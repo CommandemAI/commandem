@@ -240,6 +240,46 @@ private let commandemTitlebarBarID = NSUserInterfaceItemIdentifier("commandem-ti
 // Swift disallows static stored properties.
 private let commandemTitlebarMinAccessoryHeight: CGFloat = 28
 
+// Pure geometry for TitlebarBarAccessory.Coordinator.layout(), extracted so
+// it's unit-testable without a real NSWindow (committee audit, 2026-10-07:
+// three same-day attempts at this row's height/centering shipped with no
+// regression test for the arithmetic itself). A free enum, not a member of
+// Coordinator, because Coordinator is nested inside a generic type
+// (TitlebarBarAccessory<L, C, T>) -- referencing it from a test would
+// require specifying concrete L/C/T type parameters for no reason, since
+// none of this math touches them.
+enum TitlebarGeometry {
+    /// The accessory container's height: fills the measured title-bar band
+    /// when one is available, but never below the content's own natural
+    /// height or the hard floor. titlebarHeight is 0 (the "no band measurement
+    /// available" case) when the caller could not or chose not to measure the
+    /// band -- see CommandemApp.swift's hasVisibleTabBar guard, which passes
+    /// 0 here while a native window tab bar is visible rather than risk
+    /// including the tab bar's own height in a value this function has no way
+    /// to tell apart from the toolbar's.
+    static func targetHeight(floor: CGFloat, contentHeight: CGFloat, titlebarHeight: CGFloat) -> CGFloat {
+        max(floor, contentHeight, titlebarHeight)
+    }
+
+    /// The vertical anchor every hosted group centers on: the traffic
+    /// lights' measured centerline, or the container's own center if the
+    /// lights could not be measured (not yet placed in a window) or the
+    /// measurement fell outside the container's own bounds (wrong window,
+    /// a coordinate-space mismatch).
+    static func anchorY(lightsMidY: CGFloat?, containerHeight: CGFloat) -> CGFloat {
+        guard let y = lightsMidY, y > 0, y < containerHeight else { return containerHeight / 2 }
+        return y
+    }
+
+    /// Where to place one hosted view's origin so it's centered on anchorY,
+    /// clamped so it never renders outside the container (a view taller than
+    /// the container, or an anchor near an edge, must not produce a negative
+    /// origin or one past the bottom).
+    static func contentOriginY(anchorY: CGFloat, contentHeight: CGFloat, containerHeight: CGFloat) -> CGFloat {
+        min(max(0, anchorY - contentHeight / 2), max(0, containerHeight - contentHeight))
+    }
+}
+
 struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
     // The IsolatedHost keyed-update contract, applied here (the 2026-08-09
     // detail:Roadmap capture put 308 samples in AppKitPopUpAdaptor.updateNSView
@@ -369,7 +409,20 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         private func layout() {
             guard let w = window?.frame.width,
                   let c = container, let lh = leadingHost, let ch = centerHost, let th = trailingHost else { return }
-            let inset: CGFloat = 78          // traffic-light gutter == container's window-x origin
+            // Measured, not assumed (committee audit, 2026-10-07): a prior
+            // version hard-coded inset=78 as "the traffic-light gutter ==
+            // the container's window-x origin", but .unifiedCompact placed
+            // the container's real origin at 72 -- the hard-coded value
+            // silently drifted 6pt off after the toolbar-style change above,
+            // offsetting the search pill from true center. Read the
+            // container's actual window-x origin directly, the same
+            // convert-to-window pattern anchorY below already uses for the
+            // vertical axis, with the old constant as a startup-only
+            // fallback (before AppKit has placed the view in a window).
+            let inset: CGFloat = {
+                let x = c.convert(CGPoint.zero, to: nil).x
+                return x > 0 && x < w ? x : 78
+            }()
             let rightPad: CGFloat = 6
             let cw = max(1, w - inset - rightPad)
             lh.setFrameSize(lh.fittingSize)
@@ -384,20 +437,32 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             // the band shorter -- it only slid the content down below the
             // traffic lights' centerline (probe: container 914..946 in a 952pt
             // window with a 38pt bar, lights at 933, content center 930).
-            let titlebarHeight = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 0
-            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight, titlebarHeight)
+            //
+            // hasVisibleTabBar (committee audit finding, same day): with 2+
+            // native window tabs, `frame.height - contentLayoutRect.height`
+            // measures the toolbar PLUS the tab bar together (this adapter
+            // has no reliable way to read the tab bar's own height alone),
+            // and nothing re-triggers layout() when a tab is added/removed --
+            // so an unguarded fill would read a too-tall band once and never
+            // shrink back. Falls back to the pre-fill, content-driven sizing
+            // (TitlebarGeometry.targetHeight's titlebarHeight=0 path) in that
+            // case: a smaller, safe degraded row rather than a wrong, growing one.
+            let hasVisibleTabBar = window?.tabGroup?.isTabBarVisible ?? false
+            let titlebarHeight = (!hasVisibleTabBar ? window.map { $0.frame.height - $0.contentLayoutRect.height } : nil) ?? 0
+            let targetHeight = TitlebarGeometry.targetHeight(
+                floor: commandemTitlebarMinAccessoryHeight, contentHeight: contentHeight, titlebarHeight: titlebarHeight)
             c.frame.size = NSSize(width: cw, height: targetHeight)
             let h = c.frame.height
             // Vertical anchor: the traffic lights' centerline in container
             // coordinates, the alignment native title-bar content follows.
             // Falls back to the container's center if the lights can't be read.
-            var anchorY = h / 2
+            var measuredLightsMidY: CGFloat?
             if let win = window, let b = win.standardWindowButton(.closeButton), let sv = b.superview {
-                let y = c.convert(NSPoint(x: 0, y: sv.convert(b.frame, to: nil).midY), from: nil).y
-                if y > 0 && y < h { anchorY = y }
+                measuredLightsMidY = c.convert(NSPoint(x: 0, y: sv.convert(b.frame, to: nil).midY), from: nil).y
             }
+            let anchorY = TitlebarGeometry.anchorY(lightsMidY: measuredLightsMidY, containerHeight: h)
             func midY(_ v: NSView) -> CGFloat {
-                min(max(0, anchorY - v.frame.height / 2), max(0, h - v.frame.height))
+                TitlebarGeometry.contentOriginY(anchorY: anchorY, contentHeight: v.frame.height, containerHeight: h)
             }
             // Left group: right edge sits a margin INSIDE the sidebar's right
             // edge (not flush -- flush overlaps the divider and reads as

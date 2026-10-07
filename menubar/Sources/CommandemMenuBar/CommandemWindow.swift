@@ -5033,8 +5033,15 @@ struct ProjectDetailView: View {
             // No top padding (owner screenshot, 2026-10-07: "why isn't this row
             // centered?"). Measured: header content at 20-42pt in a 15-55pt
             // band -- 5pt above, 13pt below -- because this 8pt sat under the
-            // header's own symmetric 4pt inset. Each banner above already
-            // carries its own bottom padding, so none of them lose separation.
+            // header's own symmetric 4pt inset. CORRECTION (committee audit,
+            // same day): the claim that no banner loses separation was wrong
+            // -- every banner above keeps only its own `.padding(.bottom,
+            // Space.sm/.xs)`, so each is now 8-12pt closer to the Divider
+            // than before this change, not unaffected by it. The failing-
+            // checks row (.bottom, Space.xs = 4pt) is the tightest case.
+            // Acceptable: each banner's own bottom padding is still real
+            // separation, not zero: this removes a REDUNDANT second 8pt
+            // stacked on top of it, not the banner's own spacing.
             Divider()
 
             // Inner panes EXCEPT chat carry .id(project.name) so their

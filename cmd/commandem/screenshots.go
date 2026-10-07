@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/screenshot"
 )
 
@@ -105,7 +106,8 @@ func newestFirstAfter(shots []screenshot.Shot, after int64) []screenshot.Shot {
 // analyze command; only spend claude quota when --analyze is set.
 func onNewScreenshot(ctx context.Context, path string, auto bool, model string) {
 	base := filepath.Base(path)
-	_ = sendNotification("screenshot", "new: "+base)
+	err := sendNotification("screenshot", "new: "+base)
+	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "screenshot", notificationSurface(), err)
 	fmt.Printf("\ncommandem: new screenshot %s\n", base)
 	if !auto {
 		fmt.Printf("  analyze: commandem analyze %q\n", path)

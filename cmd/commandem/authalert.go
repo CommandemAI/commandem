@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -22,5 +23,6 @@ func alertAuthFailure(agent, _ string) {
 	}
 	_ = os.MkdirAll(filepath.Dir(marker), 0o700)
 	_ = os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
-	_ = sendNotification(agent+" sign-in expired", "Agent runs are failing. Fix: "+agents.SignInFix(agent))
+	err := sendNotification(agent+" sign-in expired", "Agent runs are failing. Fix: "+agents.SignInFix(agent))
+	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "auth", notificationSurface(), err)
 }

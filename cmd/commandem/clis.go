@@ -15,6 +15,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 )
 
@@ -309,7 +310,8 @@ func cmdCLIs(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if len(drift) > 0 {
-			_ = sendNotification("CLI health", strings.Join(drift, "; "))
+			err := sendNotification("CLI health", strings.Join(drift, "; "))
+			interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "cli-health", notificationSurface(), err)
 		}
 	}
 	return 0
