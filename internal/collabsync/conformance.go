@@ -174,30 +174,46 @@ func (a *AdversarialFakeAdapter) Describe(_ context.Context, connection Connecti
 	return cloneConformanceValue(a.Capabilities)
 }
 
-func (a *AdversarialFakeAdapter) PushCapability(_ context.Context, request CapabilityPushRequest) (CapabilityPushResult, error) {
-	if request.Binding.Capability != CollaborationCapability || request.Binding.Provider != a.Capabilities.Provider || request.Binding.Account == "" || request.Binding.Profile == "" || request.Binding.Credential.Profile != request.Binding.Profile || request.IdempotencyKey == "" {
-		return CapabilityPushResult{}, conformanceDeliveryError("invalid_envelope", "invalid collaboration capability envelope")
+// validatedConformancePush decodes and checks a reviewed push request against
+// the envelope/payload/identity/capability rules the honest fake enforces,
+// without recording any mutation. It is factored out so a deliberately BROKEN
+// adapter variant (conformance_broken_adapter_test.go) can reuse the same
+// honest validation while still injecting exactly one specific defect (a
+// malformed result, a duplicate mutation, or a capability lie) downstream of
+// it -- proving RunConformance actually rejects a bad adapter rather than
+// only ever passing a correctly-behaving one.
+func validatedConformancePush(capabilities Capabilities, request CapabilityPushRequest) (Preview, error) {
+	if request.Binding.Capability != CollaborationCapability || request.Binding.Provider != capabilities.Provider || request.Binding.Account == "" || request.Binding.Profile == "" || request.Binding.Credential.Profile != request.Binding.Profile || request.IdempotencyKey == "" {
+		return Preview{}, conformanceDeliveryError("invalid_envelope", "invalid collaboration capability envelope")
 	}
 	var preview Preview
 	if err := json.Unmarshal(request.Payload, &preview); err != nil || ValidatePreviewForPush(preview) != nil {
-		return CapabilityPushResult{}, conformanceDeliveryError("invalid_payload", "invalid reviewed collaboration preview")
+		return Preview{}, conformanceDeliveryError("invalid_payload", "invalid reviewed collaboration preview")
 	}
 	if request.PreviewDigest != preview.Digest || !validProofDigest(request.ReviewDigest) || preview.BindingID != request.Binding.ID || preview.Connection.Provider != request.Binding.Provider || preview.Connection.Account != request.Binding.Account || preview.Connection.Profile != request.Binding.Profile || preview.RemoteContainer != request.Binding.RemoteContainer {
-		return CapabilityPushResult{}, conformanceDeliveryError("identity_mismatch", "collaboration payload identity does not match binding")
+		return Preview{}, conformanceDeliveryError("identity_mismatch", "collaboration payload identity does not match binding")
 	}
-	resource, ok := a.Capabilities.Resources[preview.SourceKind]
+	resource, ok := capabilities.Resources[preview.SourceKind]
 	if !ok {
-		return CapabilityPushResult{}, conformanceDeliveryError("capability_mismatch", "resource was not advertised")
+		return Preview{}, conformanceDeliveryError("capability_mismatch", "resource was not advertised")
 	}
 	operation, ok := resource.Operations[preview.Operation]
 	if !ok || !writable(operation.Support) {
-		return CapabilityPushResult{}, conformanceDeliveryError("capability_mismatch", "operation was not advertised as writable")
+		return Preview{}, conformanceDeliveryError("capability_mismatch", "operation was not advertised as writable")
 	}
 	if preview.Egress.Visibility == VisibilityPrivate {
 		privateCapability := resource.Features[FeaturePrivateResources]
 		if privateCapability.Support != SupportSupported {
-			return CapabilityPushResult{}, conformanceDeliveryError("private_resource_unsupported", "private resource preservation was not advertised")
+			return Preview{}, conformanceDeliveryError("private_resource_unsupported", "private resource preservation was not advertised")
 		}
+	}
+	return preview, nil
+}
+
+func (a *AdversarialFakeAdapter) PushCapability(_ context.Context, request CapabilityPushRequest) (CapabilityPushResult, error) {
+	preview, err := validatedConformancePush(a.Capabilities, request)
+	if err != nil {
+		return CapabilityPushResult{}, err
 	}
 	payloadDigest := sha256.Sum256(request.Payload)
 	digest := hex.EncodeToString(payloadDigest[:])
