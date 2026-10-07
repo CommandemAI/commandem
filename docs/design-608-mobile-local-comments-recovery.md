@@ -27,13 +27,23 @@ GET1/POST0 counters, or initial-503 handler outcome. A runtime layout warning
 is retained without a cause or warning-free claim. This is one iOS 27 simulator
 at Dynamic Type Large, not physical-device or whole-suite certification.
 
-Bounded source packaging is authorized but **NOT YET ACCEPTED OR LANDED**.
-It keeps the tested view/DEBUG witness and exact Done test, preserves all five
-original HEAD UI methods, and omits only unlanded, unqualified C2 experiment
-additions. The first six-UI/six-Foundation packaged run recorded 12 PASS but
-failed finalization (native -15, wrapper 1). A separately granted diagnostics-
-never candidate then recorded 12 PASS, natural native exit 0 and actual wrapper
-exit 0. Source acceptance remains pending normal hooks and land.
+Bounded source packaging is accepted and landed as
+`6b9ff7bfc549af816d0be5b70a28191043a24fba`. It keeps the tested view/DEBUG
+witness and exact Done test, preserves all five original HEAD UI methods, and
+omits only unlanded, unqualified C2 experiment additions. The first six-UI/six-
+Foundation packaged run recorded 12 PASS but failed finalization (native -15,
+wrapper 1). The separately granted diagnostics-never candidate recorded 12
+PASS, natural native exit 0 and actual wrapper exit 0 at runtime parent
+`84426924b4407b32700e01f191b13221dda19d2f`; the internal effective diagnostics
+policy and a sole cause for the earlier finalization failure remain unmeasured.
+The three tested Swift pins were unchanged when integrated on
+`f56d47afa1b22a81be5ea78d1cb230871a1d269f`. Normal source hooks recorded two
+passes and five path-based skips; the initial capture wrapper exited 1 while
+its commit child exited 0 and the owned group remained live, so land was held.
+Later observed closure required no signals; the first, previously unexecuted
+DRYRUN land then had child and actual wrapper exits 0. The initial refusal is
+retained and the lingering-process origin remains unclassified. No native,
+stage, commit or land replay was used to replace the negative result.
 Historical pending/NOT RUN statements below retain their original time and
 scope. Broader Stage B is unimplemented; the full reducer and its 25 model
 tests remain archived and **UNLANDED**. Original Task 9 and the whole Mission
