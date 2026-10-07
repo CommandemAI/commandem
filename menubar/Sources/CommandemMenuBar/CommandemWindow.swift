@@ -5026,7 +5026,11 @@ struct ProjectDetailView: View {
                 }
             }
 
-            Divider().padding(.top, Space.sm)
+            // No top padding (owner screenshot, 2026-10-07: owner decision). Measured: header content at 20-42pt in a 15-55pt
+            // band -- 5pt above, 13pt below -- because this 8pt sat under the
+            // header's own symmetric 4pt inset. Each banner above already
+            // carries its own bottom padding, so none of them lose separation.
+            Divider()
 
             // Inner panes EXCEPT chat carry .id(project.name) so their
             // own per-project @State (CommandemLog reader, Activity feed,
