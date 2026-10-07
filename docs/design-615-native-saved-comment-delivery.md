@@ -5,8 +5,9 @@ mission_ids:
 
 # Deliver an existing Comment to a saved Markdown destination
 
-Status: bounded runtime verification passed. Final exact captures, mandatory
-normal gates, and integration remain pending.
+Status: bounded desktop source accepted and integrated in
+`1d4e932bf8b4edf8e52312980a588cea3b209f1e`. Final exact captures and mandatory
+normal full native and snapshot hooks passed before immediate dry-run land.
 No installation or broad Mission completion is claimed.
 
 ## Trigger and evidence
@@ -83,7 +84,7 @@ the link is an invitation to inspect, not a claim of outbound eligibility.
 
 ## Confidence boundary
 
-Runtime evidence is graded below, not a completed integration gate.
+Runtime and source integration evidence are graded below, with their limits.
 This desktop local-Markdown consumer advances original Mission 615 Tasks 2 and
 4 but does not close them. Other
 providers, background mirroring, mobile/web parity, physical input certification,
@@ -221,10 +222,47 @@ state presentation and no outer clipping. Lower review rows require scrolling;
 their rendered accessibility and visibility have not been certified.
 
 An inconsistency in synthetic proof labels was corrected only in the Snapshot
-presentation row. Final exact captures of the corrected row and their inspection
-are PENDING; the earlier captures do not certify that adjustment.
+presentation row. Five final 700 by 640 captures were retained from the normal
+serialized native hook without changing its renderer or tests. Root and an
+independent reviewer personally inspected all five and matched their byte hashes
+and sizes to the retention record. Visible top and lower delivery approval
+proofs agree in allowed and denied states. Unconfirmed and confirmed lower
+review rows extend below the document viewport and are not visually certified.
+The destination picker is ellipsized; the document shows its full synthetic
+destination where visible. No outer clipping was observed in these frames.
 
-Final exact captures, mandatory normal full native and snapshot hooks, and
-dry-run land remain pending. Source work is not yet integrated. No installed
-app or CLI refresh, live provider
-effect, broad Mission or Task closure, or integration completion is claimed.
+The exact eleven-path source commit passed the mandatory normal secret,
+workbench, full native and SnapshotTests hooks. Four inapplicable Go/roadmap
+hooks skipped. Successful native-hook output suppresses case totals, so none
+are inferred from it. Immediate normal dry-run land accepted source
+`1d4e932bf8b4edf8e52312980a588cea3b209f1e`; main and the workbench were clean and
+equal with zero divergence. All eleven frozen hashes matched after acceptance.
+The observer and commit process groups were absent, actual native inventory was
+empty, the shared worker was explicitly absent, and shared queue/lock markers
+were absent before releasing the desktop native slot. The installed CLI hash
+was unchanged. The post-commit hook printed only its dry-run would-install step.
+
+### Verdict per original criterion
+
+1. PASS: the original renderer control failed only the missing saved-review
+   invitation. Final document/route controls passed with exact stored selectors,
+   replies/tombstones excluded, and the real attached sheet mounted.
+2. PASS for the bounded reader: metadata/Int64 and malformed/inconsistent
+   opposites passed unchanged, and actual public basic-Source wire bytes passed
+   the exact-plan/receipt/replay correlation checks. These coverage sources are
+   separate, not pooled into a real full-metadata Swift claim.
+3. PASS for the sampled model controls: exact verbs/stdin, explicit approval,
+   selection/privacy generations, busy exclusion and uncertain retry passed.
+   Controlled asynchronous runners are not a general process-lifetime proof.
+4. PASS: actual hosted controls passed; the compiled omitted approval callback
+   caused the sole intended sent failure, and byte-exact restoration passed.
+5. PASS for isolated local CLI delivery and replay, with preservation and
+   provider-tripwire controls. No live provider or installed-runtime claim.
+6. PASS for focused controls, independent reviews, five final state captures,
+   mandatory normal native/snapshot hooks and immediate land. Scroll, physical
+   input and broader accessibility coverage remain explicitly unqualified.
+
+Only a new bounded Mission 615 task records this desktop local-Markdown consumer.
+Original Tasks 2 and 4, all other original tasks and the whole Mission remain
+open. No installed app/CLI refresh, live provider effect, or broad parity or
+release certification is claimed.
