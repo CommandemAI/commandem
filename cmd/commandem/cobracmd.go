@@ -1499,7 +1499,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTokens)),
 		withProjectCompletion(leafCobra("waste [flags] [<pattern>]",
-			"Flag Claude sessions whose model tier OUTRANKS what the complexity-aware router would pick for the task (overspend). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.",
+			"Flag Claude sessions with model-tier overspend (model OUTRANKS what the router would pick) or a low cache-hit rate (below what the session's turn count should plausibly achieve). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("all", false, "Also show noisier medium-confidence (one-tier) findings, not just high-confidence.")

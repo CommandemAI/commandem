@@ -13,10 +13,18 @@
 // one, the session is flagged, with an estimate of how much cheaper the
 // warranted tier would have been.
 //
-// This is a CLAIM about waste, so it is held to the project's measured-not-
+// Detector #2 (low cache-hit rate, cachehitrate.go): a session's ACTUAL prompt-
+// cache hit rate (tokens.Row.CacheHitRate, already computed) is compared
+// against a derived ideal for a session with that many turns. A session that
+// falls well below its own ideal is flagged -- a signal distinct from detector
+// #1 (a session can be on the right model tier and still burn money re-sending
+// context that should have been served from cache).
+//
+// Both are a CLAIM about waste, so each is held to the project's measured-not-
 // asserted bar: a labelled corpus scores the real detector and gates its
-// accuracy before it ships (see accuracy.go + docs/waste-detector-accuracy.md).
-// It is OBSERVATION ONLY -- it never writes, never spends, and never auto-acts.
+// accuracy before it ships (see accuracy.go / cache_accuracy.go and
+// docs/waste-detector-accuracy.md / docs/cache-hit-rate-detector-accuracy.md).
+// Both are OBSERVATION ONLY -- neither ever writes, spends, or auto-acts.
 //
 // HONEST LIMITS, stated so a reader grades the output correctly:
 //   - The task text is only the session's FIRST user message. A session that
@@ -46,9 +54,11 @@ import (
 	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
-// Kind enumerates the waste classes this package detects. Detector #1 is the
-// only one implemented here; a second detector (low cache-hit rate, Mission
-// 673.6) slots in as another Kind without changing the Finding shape.
+// Kind enumerates the waste classes this package detects. Detector #1
+// (below) compares model TIER against task complexity; detector #2
+// (KindLowCacheHitRate, cachehitrate.go, Mission 673.6) compares a session's
+// prompt-cache hit rate against a turn-count-derived ideal. Both share this
+// Finding shape, Confidence discipline, and the measured-corpus gate.
 const KindModelTierOverspend = "model_tier_overspend"
 
 // Confidence grades how strong the tier-mismatch SIGNAL is -- NOT how certain
@@ -66,21 +76,31 @@ const (
 // Finding is one detected waste signal for a single session. Its shape mirrors
 // the Finding types in internal/health and internal/vulnscan: identity, a short
 // kind, a confidence/severity tier, an explanation, and the evidence numbers.
+// Fields below the dashed line are detector-specific: a model-tier-overspend
+// Finding (Kind == KindModelTierOverspend) populates ExpectedModel/
+// ComplexityTier/QualityBand and leaves the cache fields zero; a
+// low-cache-hit-rate Finding (Kind == KindLowCacheHitRate, cachehitrate.go)
+// populates CacheHitRate/ExpectedCacheHitRate and leaves those three zero. A
+// consumer should branch on Kind before reading detector-specific fields.
 type Finding struct {
 	Kind            string     `json:"kind"`
 	SessionKey      string     `json:"session_key"` // tokens.Row.Key (project[:profile]:session-id)
 	Project         string     `json:"project"`
 	Label           string     `json:"label"` // the redacted task text (session title)
 	ActualModel     string     `json:"actual_model"`
-	ExpectedModel   string     `json:"expected_model"`
-	ComplexityTier  string     `json:"complexity_tier"` // llm.EstimateComplexity tier
-	QualityBand     string     `json:"quality_band"`    // llm.QualityForTier band
 	Confidence      Confidence `json:"confidence"`
 	Turns           int        `json:"turns"`
 	ActualCostUSD   float64    `json:"actual_cost_usd"`   // the session's estimated cost at its real model rates
-	ExpectedCostUSD float64    `json:"expected_cost_usd"` // the same token usage repriced at the warranted family
+	ExpectedCostUSD float64    `json:"expected_cost_usd"` // the same token usage repriced at the warranted family/rate
 	WastedUSD       float64    `json:"wasted_usd"`        // actual - expected (directional estimate, >= 0)
 	Explanation     string     `json:"explanation"`
+	// --- detector #1 (model-tier overspend) only ---
+	ExpectedModel  string `json:"expected_model,omitempty"`
+	ComplexityTier string `json:"complexity_tier,omitempty"` // llm.EstimateComplexity tier
+	QualityBand    string `json:"quality_band,omitempty"`    // llm.QualityForTier band
+	// --- detector #2 (low cache-hit rate) only ---
+	CacheHitRate         float64 `json:"cache_hit_rate,omitempty"`          // tokens.Row.CacheHitRate() actually achieved
+	ExpectedCacheHitRate float64 `json:"expected_cache_hit_rate,omitempty"` // the floor it fell below
 }
 
 // minTaskWords is the floor on how much opening text a session must carry before
@@ -157,15 +177,20 @@ func familyForQuality(quality string) string {
 	}
 }
 
-// Analyze scans a token Report's per-session rows and returns the model-tier
-// overspend findings, most-wasteful first. Pure and deterministic: it calls no
-// model and touches no network (llm.EstimateComplexity is a free NLP scorer and
-// tokens.Cost is arithmetic). Driving the real tokens.Report through here is
-// also how the accuracy benchmark exercises the shipped decision path.
+// Analyze scans a token Report's per-session rows and returns every detector's
+// findings (model-tier overspend + low cache-hit rate), most-wasteful first. A
+// single session can appear twice, once per Kind, if it trips both signals.
+// Pure and deterministic: it calls no model and touches no network
+// (llm.EstimateComplexity is a free NLP scorer and tokens.Cost is arithmetic).
+// Driving the real tokens.Report through here is also how each detector's
+// accuracy benchmark exercises the shipped decision path.
 func Analyze(rep tokens.Report) []Finding {
 	var findings []Finding
 	for _, row := range rep.BySession {
 		if f, ok := evaluateSession(row); ok {
+			findings = append(findings, f)
+		}
+		if f, ok := evaluateCacheHitRate(row); ok {
 			findings = append(findings, f)
 		}
 	}
