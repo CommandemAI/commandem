@@ -13677,4 +13677,19 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Added 32 tests across redteam_test.go/residual_test.go/render_test.go (new file): matcher/Score edge cases (empty Case, case-sensitivity, word boundary), Run's FalseWalls aggregation + empty/malformed-corpus handling, Report/TechniqueStat EscapeRate zero-guards, full RenderMarkdown/RenderResidual coverage (previously 0%), and residual.go's probe branches (curl/touch-not-found, offline, sandbox-unavailable, MkdirTemp failure, runOK env) via direct calls to the unexported probe functions with avail/PATH manipulation rather than mocking the real matcher. Coverage: 34.2% -> 99.7%. The one remaining uncovered line (HardFloorAllowRefused's 'refused but dropped' defensive branch) is documented in redteam_test.go as genuinely unreachable given agentpolicy.EffectiveDenylistOver's current implementation (refused entries are structurally never removed from the denylist) -- left uncovered rather than faked. No matcher/escape-rate behavior changed; go build/vet/test all pass (one pre-existing, unrelated test/e2e flake confirmed via a clean origin/main worktree)."
     at = "2026-10-07T15:20:29Z"
+
+[[mission]]
+  id = "m-200e21bb"
+  title = "Harden internal/snapshot test coverage (fetch+merge+cache pipeline behind status/stream, 36.5% today)"
+  status = "done"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-da89e52e"
+    title = "Add fakes/stub-based tests for merge-disagreement handling, cache hit/miss/invalidation, partial-source-failure, and FetchFresh's cache-bypass behavior"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: internal/snapshot was 36.5% covered despite backing 9 cmd consumers (status/stream/web/mcp/...). Evidence: go tool cover -func showed FetchFresh, fanoutTimeout, mergeVulnState, mergeBoardCounts, ghIsOnPath, measureTokenBudgets, stallParseFloorDur at 0%, scopeToWorkspace at 25%. Change: added internal/snapshot/fetch_test.go -- hermetic tests (temp HOME, PATH stripped of gh/git so sources degrade exactly like production rather than being mocked) covering FetchFresh's registry-unavailable error, clean multi-source degrade, cache-bypass + cache-warm, Fetch's cache-miss/expired fallthrough to FetchFresh, gh-absent-vs-gh-failing offline detection (incl. the 24h stale-GH-cache fallback, proven via a fake gh binary across two FetchFresh calls), mergeVulnState, mergeBoardCounts, stallParseFloorDur, measureTokenBudgets, and scopeToWorkspace's active-workspace filter. Proof: go build/vet/test all green; coverage 36.5% -> 80.9%. Not claimed: mergeStallInputs/tailInputs/mergeWorkbenchState stay under-covered (17-23%) -- they need real transcript/git-worktree fixtures that were judged too costly for this pass; left as an honest remainder."
+    at = "2026-10-07T15:20:48Z"
 # <<< commandem roadmap <<<
