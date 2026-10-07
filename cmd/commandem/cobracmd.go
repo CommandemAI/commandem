@@ -179,7 +179,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "privacy": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "privacy": "status", "cost": "status", "tokens": "status", "waste": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1498,6 +1498,14 @@ func subcommands() []*cobra.Command {
 				fs.IntP("top", "n", 0, "Limit the by-session view to the top N (default 20).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTokens)),
+		withProjectCompletion(leafCobra("waste [flags] [<pattern>]",
+			"Flag Claude sessions whose model tier OUTRANKS what the complexity-aware router would pick for the task (overspend). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.",
+			func(fs *pflag.FlagSet) {
+				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
+				fs.Bool("all", false, "Also show noisier medium-confidence (one-tier) findings, not just high-confidence.")
+				fs.IntP("top", "n", 0, "Limit the shown list to the top N by estimated waste (default 20).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdWaste)),
 		leafCobra("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
 			func(fs *pflag.FlagSet) {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
