@@ -13791,7 +13791,11 @@ unit_kind = "task"
 [[mission]]
   id = "m-265f96ba"
   title = "Harden internal/sysmon test coverage via PATH-faked ps/vm_stat/sqlite3 (49.8% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/sysmon reads real machine state (ps, vm_stat, a read-only sqlite3 query against the TCC permissions database) with no existing seam; coverage is 49.8%. Follow this repo's existing fake-binary-on-PATH test pattern (used for claude/codex binaries) rather than asserting against real ambient system state."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/sysmon from 49.8% to 98.5% coverage using the repo's existing fake-binary-on-PATH pattern (writeFakeBin/writeFakeBinIn, mirroring internal/snapshot and internal/claudebin). Added: topProcesses sort/filter/truncate + ps-failure tests; parsePSLine/nextField negative-path table tests; attribute's working_dir/path-segment/nested-project/Ours matching (no exec needed, registry-only); Names/axShortName fallback branches; runningCommandIndex failure + malformed-line tests; ScanAXClients's full matrix (sqlite3 missing, sqlite3 failing, empty grants, full happy path with ps cross-reference) via faked sqlite3+ps; freeRAMGB's vm_stat parsing (normal, missing-fields, command-failure, default-page-size) via faked vm_stat; and memUsedPct/Read via COMMANDEM_SYSTEM_RAM_GB plus faked ps+vm_stat together (darwin-tagged, mirroring mem_darwin.go's own platform split). PATH fix: fake dirs must append :/bin (not /usr/bin) so cat/sh resolve for heredoc scripts while the real sqlite3/vm_stat (both /usr/bin-only) stay categorically unreachable -- the initial pass without this failed on cat-not-found. Never touched the real TCC database or real ambient processes. Verification: go build/vet/test ./... all green except the pre-existing, unrelated TestBatchVerbsSelfDemote (test/e2e), reproduced failing identically on a clean origin/main worktree."
+    at = "2026-10-07T20:21:45Z"
 # <<< commandem roadmap <<<
