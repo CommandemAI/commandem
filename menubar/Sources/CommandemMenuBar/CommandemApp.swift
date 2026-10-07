@@ -382,7 +382,18 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
             let contentHeight = max(lh.frame.height, ch.frame.height, th.frame.height)
-            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight + Space.lg)
+            // Space.sm (8pt), not Space.lg (16pt): Space.lg is a card/section
+            // design token, too generous for a tight chrome row. Measured
+            // (phase 675 follow-up, owner screenshot comparison still read
+            // 40pt as taller than native apps): the search pill is already
+            // tightly sized at 22pt (TitlebarPalettePill's explicit frame);
+            // the 24pt content height here comes from the leading/trailing
+            // icon buttons' own default sizing, not this row's padding. 8pt
+            // top+bottom is the same proportion a native title-bar accessory
+            // uses -- 24+16=40 read tall, 24+8=32 reads tight. Floored at
+            // commandemTitlebarMinAccessoryHeight (28) so a future shrink of
+            // the hosted content can't collapse the row to nothing.
+            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight + Space.sm)
             c.frame.size = NSSize(width: cw, height: targetHeight)
             let h = c.frame.height
             func midY(_ v: NSView) -> CGFloat { (h - v.frame.height) / 2 }
