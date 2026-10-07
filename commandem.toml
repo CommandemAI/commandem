@@ -13519,4 +13519,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Accepted source 17a9816f0090d63b0e1ab99dac1bcacf452f0de6, normal gated commit and immediate land; no installation. Trigger/mechanism: original same-PID/key Release erased every sibling, and its released flag raced. Original direct RED before2/afterA0; first held-child run retained as I1 instrument-invalid because unattended text is buffered. I1 written before corrected repeat: actual watched B remained pipe-held after A finished with ledger0, and actual synthetic unattended C started; five healthy opposite controls and full drain passed. Separate original barrier-concurrent A release produced real flag read/write race and B deletion. Change: capture admitted existing six-field tuple, time.Equal, first-match removal under unchanged lock, sync.Once; no schema/sharing/cap/pruning/Busy/provider/lifecycle change. Frozen tests19e74bb4/e4fead70/c850da43 unchanged RED-to-GREEN; corrected normal35.870s, broader race38.428s; full uncached Go133 tested packages including e2e65.989s, full vet/build and Darwinarm64/Linuxamd64 compilation GREEN. Three independent full-file reviews clear. Old cap test explicitly authors1 and owned cleanup drainsA; original-source healthy2 controls pass1.877s. Proven bounded source and synthetic-child behavior, not real-provider/HTTP/native/Linux execution or mixed-old-runtime certification. Identical/tampered tuples and inherited best-effort locking/writes remain limits. InstalledCLI ae2098f1 unchanged; no install/restart/push/research. Whole610/615 and peer667 unchanged."
     at = "2026-10-06T08:41:29Z"
+
+[[mission]]
+  id = "m-ba4f6c30"
+  title = "Chat tabs label by their own agent, not conversation content"
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
