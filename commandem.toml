@@ -13816,7 +13816,11 @@ unit_kind = "task"
 [[mission]]
   id = "m-08d30460"
   title = "Harden internal/privacyreceipt test coverage (privacy scan receipts, 51.6% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/privacyreceipt backs commandem privacy's receipt trail (NewID, DigestFindings, Append, Recent); coverage is 51.6%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: coverage 51.6%. Change: added real tests for NewID (prefix/length/uniqueness), DigestFindings (deterministic+order-insensitive, sensitive to finding changes, per-installation salt isolation, empty-input no-op, salt file 0600/32 bytes, salt-write-failure propagation), Append (field defaults: schema_version/decision_id/trigger_kind/retention/egress incl. local-provider egress, and that explicit fields are never overwritten), and Recent (n<=0, missing file, tail-of-file n-limiting vs full-history, timestamp-ascending reordering independent of append order, corrupt-line skipping, read-error propagation, and the COMMANDEM_PRIVACY_RECEIPT_HOME override taking precedence over COMMANDEM_HOME). Proof: coverage 51.6% -> 96.9%; go build/vet/test all green except test/e2e's TestBatchVerbsSelfDemote, confirmed a pre-existing flake unrelated to this package (passes 3/3 in isolation on this branch and on a clean origin/main clone; only reproduces under full-suite system load). Not claimed: NewID's crypto/rand-failure fallback branch (unseamed, not forced)."
+    at = "2026-10-07T21:04:55Z"
 # <<< commandem roadmap <<<
