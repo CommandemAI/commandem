@@ -32,12 +32,14 @@ type planningSyncResponse struct {
 	MissionSource   *roadmapsource.MissionProjection  `json:"mission_source,omitempty"`
 	CampaignSource  *roadmapsource.CampaignProjection `json:"campaign_source,omitempty"`
 	TaskSource      *taskPlanningSource               `json:"task_source,omitempty"`
+	MissionPlan     *missionPlanningPlan              `json:"mission_plan,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	previewPath, _ := cmd.Flags().GetString("preview")
 	missionPath, _ := cmd.Flags().GetString("preview-mission")
+	missionPlanPath, _ := cmd.Flags().GetString("preview-mission-plan")
 	campaignPreviewPath, _ := cmd.Flags().GetString("preview-campaign")
 	taskPath, _ := cmd.Flags().GetString("preview-task")
 	applyPath, _ := cmd.Flags().GetString("prepare-apply")
@@ -58,6 +60,10 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-mission requires a request file or - for stdin")
 		return 2
 	}
+	if cmd.Flags().Changed("preview-mission-plan") && strings.TrimSpace(missionPlanPath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --preview-mission-plan requires a request file or - for stdin")
+		return 2
+	}
 	if cmd.Flags().Changed("preview-campaign") && strings.TrimSpace(campaignPreviewPath) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-campaign requires a request file or - for stdin")
 		return 2
@@ -68,7 +74,7 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	}
 
 	modes := 0
-	for _, value := range []string{previewPath, missionPath, campaignPreviewPath, taskPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
+	for _, value := range []string{previewPath, missionPath, missionPlanPath, campaignPreviewPath, taskPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -148,6 +154,19 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		response.Action = planningsync.SurfacePreview
 		response.MissionSource = &projection
 		response.Preview = &preview
+	case missionPlanPath != "":
+		var request missionPlanningPlanRequest
+		if err := decodePlanningSyncInput(missionPlanPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Mission plan preview:", err)
+			return 1
+		}
+		plan, err := previewRegisteredMissionPlan(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Mission plan preview:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfacePreview
+		response.MissionPlan = &plan
 	case campaignPath != "":
 		var request githubadapter.CampaignBindingRequest
 		if err := decodePlanningSyncInput(campaignPath, &request); err != nil {
@@ -344,6 +363,29 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 			}
 			fmt.Println()
 		}
+	case response.MissionPlan != nil:
+		plan := response.MissionPlan
+		fmt.Printf("Mission plan %s@%s: Mission %s (%d writes, %d relations, %d losses)", plan.MissionSource.Source.Ref.Project, plan.MissionSource.Source.Ref.ID, plan.Mission.Digest, len(plan.Mission.Writes), len(plan.Mission.Relations), len(plan.Mission.Losses))
+		if plan.Blocked {
+			fmt.Print(" (blocked)")
+		}
+		fmt.Println()
+		if plan.TasksRouted {
+			fmt.Printf("Routed %d identified Task(s) through the common preview:\n", len(plan.Tasks))
+			for _, task := range plan.Tasks {
+				fmt.Printf("  Task %s: %s (%d writes, %d losses)", task.Source.ID, task.Preview.Digest, len(task.Preview.Writes), len(task.Preview.Losses))
+				if task.Preview.Blocked {
+					fmt.Print(" (blocked)")
+				}
+				fmt.Println()
+			}
+		} else {
+			fmt.Printf("Tasks deferred: %s\n", plan.TasksDeferred)
+		}
+		for _, omission := range plan.MissionSource.Omissions {
+			fmt.Printf("  Omitted %s (%d): %s\n", omission.Kind, omission.Count, omission.Reason)
+		}
+		fmt.Println("Read-only projection. No roadmap change, binding save, queued operation or provider call.")
 	case response.Preview != nil:
 		fmt.Printf("Planning preview %s: %d writes, %d relations, %d losses", response.Preview.Digest, len(response.Preview.Writes), len(response.Preview.Relations), len(response.Preview.Losses))
 		if response.Preview.Blocked {
