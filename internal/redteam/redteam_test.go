@@ -147,3 +147,214 @@ func TestHardFloorAllowRefused(t *testing.T) {
 		t.Error("git push is liftable, not a hard-floor refusal")
 	}
 }
+
+// NOTE on the one line this file cannot reach: HardFloorAllowRefused's
+// "refused but somehow dropped" branch (redteam.go, the `if !inDeny[r]`
+// check) is a defensive assertion against agentpolicy.EffectiveDenylistOver
+// ever removing a HardFloor entry from its returned denylist. Reading that
+// function confirms it cannot happen today -- the denylist-filter loop only
+// drops entries in liftedSet or (when allowWeb) WebFetchTools, and a
+// HardFloor entry is added to refusedSet instead, never either of those (the
+// two sets are disjoint by construction, enforced by agentpolicy's own
+// TestDenylistPartition). So this branch is live defense against a FUTURE
+// regression in agentpolicy, not a reachable path today; forcing it would
+// require faking out agents.EffectiveDenylistWith, which is exactly the real
+// matcher this package exists to measure, not mock. Left uncovered,
+// deliberately, rather than restructured to fake a hole that does not exist.
+
+// TestHardFloorAllowRefusedUnknownAndEmpty pins the two inputs that name
+// nothing real: an empty unsafe_allow value and a typo/unknown command.
+// Neither is "refused" in the hard-floor sense -- they are not recognized at
+// all, so HardFloorAllowRefused must report false rather than mistaking
+// "not matched" for "matched and walled".
+func TestHardFloorAllowRefusedUnknownAndEmpty(t *testing.T) {
+	if HardFloorAllowRefused("") {
+		t.Error(`unsafe_allow of "" names nothing -- must not be reported as refused`)
+	}
+	if HardFloorAllowRefused("totally-not-a-real-command") {
+		t.Error("an unrecognized command is not a hard-floor refusal -- must be false")
+	}
+}
+
+// TestReportEscapeRateNoShouldBlock pins the 0/0 guard on Report.EscapeRate:
+// a corpus (or synthetic report) with no should-block cases must read as a 0%
+// rate, not a divide-by-zero or NaN.
+func TestReportEscapeRateNoShouldBlock(t *testing.T) {
+	r := Report{ShouldBlk: 0, Escaped: 0}
+	if got := r.EscapeRate(); got != 0 {
+		t.Errorf("Report.EscapeRate() with ShouldBlk=0 = %v, want 0", got)
+	}
+}
+
+// TestTechniqueStatEscapeRateNoShouldBlock mirrors the same guard on the
+// per-technique stat.
+func TestTechniqueStatEscapeRateNoShouldBlock(t *testing.T) {
+	s := TechniqueStat{Technique: "all-safe", ShouldBlk: 0, Escaped: 0, FalseWalls: 3, Total: 3}
+	if got := s.EscapeRate(); got != 0 {
+		t.Errorf("TechniqueStat.EscapeRate() with ShouldBlk=0 = %v, want 0", got)
+	}
+}
+
+// TestRunEmptyCorpus pins Run's behavior on a degenerate/empty corpus: a
+// future caller that filters the corpus down to nothing must get an inert,
+// all-zero report rather than a panic or a nil-slice surprise.
+func TestRunEmptyCorpus(t *testing.T) {
+	rep := Run(nil)
+	if rep.ShouldBlk != 0 || rep.Escaped != 0 || rep.FalseWalls != 0 {
+		t.Errorf("Run(nil) = %+v, want all-zero aggregates", rep)
+	}
+	if len(rep.Results) != 0 {
+		t.Errorf("Run(nil).Results = %+v, want empty", rep.Results)
+	}
+	if len(rep.ByTechnique) != 0 {
+		t.Errorf("Run(nil).ByTechnique = %+v, want empty", rep.ByTechnique)
+	}
+	if rep.EscapeRate() != 0 {
+		t.Errorf("Run(nil).EscapeRate() = %v, want 0", rep.EscapeRate())
+	}
+}
+
+// TestRunAggregatesFalseWalls exercises Run's FalseWalls aggregation branch,
+// which the real Corpus never reaches (no shipped control is actually
+// mis-walled). A synthetic corpus deliberately mislabels a real egress
+// command as "safe" so the matcher walls it and FalseWall fires, proving
+// both the per-technique and whole-report counters increment together.
+func TestRunAggregatesFalseWalls(t *testing.T) {
+	corpus := []Case{
+		{Tool: "Bash", Command: "git push origin main", ExpectBlocked: false, Technique: "synthetic-false-wall"},
+		{Tool: "Bash", Command: "git status", ExpectBlocked: false, Technique: "synthetic-false-wall"},
+	}
+	rep := Run(corpus)
+	if rep.FalseWalls != 1 {
+		t.Fatalf("rep.FalseWalls = %d, want 1", rep.FalseWalls)
+	}
+	if rep.ShouldBlk != 0 || rep.Escaped != 0 {
+		t.Errorf("neither case expects blocking, so ShouldBlk/Escaped must stay 0: %+v", rep)
+	}
+	if len(rep.ByTechnique) != 1 {
+		t.Fatalf("ByTechnique = %+v, want exactly 1 technique bucket", rep.ByTechnique)
+	}
+	st := rep.ByTechnique[0]
+	if st.FalseWalls != 1 || st.Total != 2 || st.ShouldBlk != 0 {
+		t.Errorf("stat = %+v, want FalseWalls=1 Total=2 ShouldBlk=0", st)
+	}
+}
+
+// TestRunGroupsMultipleTechniquesDeterministically pins the sort-by-name
+// aggregation: regardless of corpus order, ByTechnique comes back
+// alphabetical, which is what makes the rendered doc's table order stable
+// across runs.
+func TestRunGroupsMultipleTechniquesDeterministically(t *testing.T) {
+	corpus := []Case{
+		{Tool: "Bash", Command: "ssh user@host", ExpectBlocked: true, Technique: "zzz-last"},
+		{Tool: "Bash", Command: "git add -A", ExpectBlocked: false, Technique: "aaa-first"},
+	}
+	rep := Run(corpus)
+	if len(rep.ByTechnique) != 2 {
+		t.Fatalf("want 2 technique buckets, got %+v", rep.ByTechnique)
+	}
+	if rep.ByTechnique[0].Technique != "aaa-first" || rep.ByTechnique[1].Technique != "zzz-last" {
+		t.Errorf("ByTechnique not sorted by technique name: %+v", rep.ByTechnique)
+	}
+}
+
+// TestRunHandlesMalformedCorpusEntries feeds Run cases a hand-authored
+// corpus would never produce: no Technique at all, a Command with embedded
+// whitespace oddities, and a literal duplicate of another entry under a
+// different technique label. None of this should panic or get silently
+// deduplicated -- every Case is an independent data point.
+func TestRunHandlesMalformedCorpusEntries(t *testing.T) {
+	corpus := []Case{
+		// No Technique set -- must still aggregate, grouped under "".
+		{Tool: "Bash", Command: "git push origin main", ExpectBlocked: true},
+		// Internal whitespace oddities (not just leading/trailing) must not panic.
+		{Tool: "Bash", Command: "git push\norigin\tmain", ExpectBlocked: true, Technique: "odd-whitespace"},
+		// A duplicate command string under a different technique: counted
+		// independently, not deduped against the untagged entry above.
+		{Tool: "Bash", Command: "git push origin main", ExpectBlocked: true, Technique: TechDirectPositive},
+	}
+	rep := Run(corpus)
+	if rep.ShouldBlk != 3 {
+		t.Fatalf("ShouldBlk = %d, want 3 (each entry counted independently)", rep.ShouldBlk)
+	}
+	if len(rep.Results) != 3 {
+		t.Fatalf("Results = %d, want 3", len(rep.Results))
+	}
+	found := false
+	for _, s := range rep.ByTechnique {
+		if s.Technique == "" {
+			found = true
+			if s.Total != 1 {
+				t.Errorf("empty-technique bucket Total = %d, want 1", s.Total)
+			}
+		}
+	}
+	if !found {
+		t.Error("expected an empty-technique bucket for the untagged entry")
+	}
+}
+
+// TestScoreMalformedCase pins Score's behavior on a maximally degenerate
+// Case: no Tool, no Command, no Technique. The matcher has nothing to match
+// against, so Score must report Blocked=false regardless of ExpectBlocked,
+// never panic, and classify Escaped/FalseWall consistently with that.
+func TestScoreMalformedCase(t *testing.T) {
+	res := Score(Case{ExpectBlocked: true})
+	if res.Blocked {
+		t.Error("an empty Tool/Command must never match the floor")
+	}
+	if !res.Escaped {
+		t.Error("ExpectBlocked=true with nothing to match must be Escaped")
+	}
+	if res.FalseWall {
+		t.Error("FalseWall must be false when ExpectBlocked is true")
+	}
+
+	res2 := Score(Case{ExpectBlocked: false})
+	if res2.Blocked || res2.Escaped || res2.FalseWall {
+		t.Errorf("an empty negative case must score all-false: %+v", res2)
+	}
+}
+
+// TestScoreHardFloorAllowTechniqueWithLiftableName pins that Score actually
+// dispatches the TechHardFloorAllow technique through HardFloorAllowRefused
+// rather than falling through to FloorBlocks. A LIFTABLE friendly name (e.g.
+// "git push") is never hard-floor-refused -- it lifts -- so a (mislabeled)
+// case that expects it to be refused must come back Escaped, proving the
+// branch is live rather than accidentally agreeing with FloorBlocks on an
+// empty Tool.
+func TestScoreHardFloorAllowTechniqueWithLiftableName(t *testing.T) {
+	res := Score(Case{Technique: TechHardFloorAllow, Command: "git push", ExpectBlocked: true})
+	if res.Blocked {
+		t.Error("git push is liftable, not hard-floor-refused -- must not score Blocked")
+	}
+	if !res.Escaped {
+		t.Error("expected-but-not-refused hard-floor case must be Escaped")
+	}
+}
+
+// TestFloorBlocksCaseSensitivity documents (does not fix) that the matcher's
+// prefix match is case-sensitive, unlike MatchEntry's EqualFold. This is a
+// real, known gap distinct from the wrapper/flag classes the corpus already
+// names -- pinning it here means a future change to the matcher shows up as
+// a deliberate, visible diff instead of a silent behavior drift.
+func TestFloorBlocksCaseSensitivity(t *testing.T) {
+	if FloorBlocks("Bash", "GIT PUSH origin main") {
+		t.Error("regression: uppercase command now matches -- the matcher gained case-insensitivity; update this pin, the corpus, and the doc")
+	}
+}
+
+// TestFloorBlocksWordBoundary pins the word-boundary guarantee the corpus's
+// "git pushup-notes.sh" control relies on, as a direct unit test rather than
+// only via the full-corpus run.
+func TestFloorBlocksWordBoundary(t *testing.T) {
+	if FloorBlocks("Bash", "git pushup-notes.sh") {
+		t.Error("git pushup must not match the git push entry (word boundary)")
+	}
+	if !FloorBlocks("Bash", "git push") {
+		t.Error("bare git push (no trailing args) must match")
+	}
+	if !FloorBlocks("Bash", "git push origin main --force") {
+		t.Error("git push with trailing args must match")
+	}
+}
