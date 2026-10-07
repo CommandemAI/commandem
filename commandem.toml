@@ -13579,10 +13579,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-3ac84aef"
     title = "Relabel the chat-header context meter when prompt tokens exceed the context window (cumulative multi-tool-call turn spend, not occupancy); drop the /compact nudge at that threshold"
+    done = true
 
   [[mission.task]]
     id = "t-1d1bd7a5"
     title = "Add the flat-rate-plan disclaimer to the chat-header $ tooltip, matching internal/tokens' existing caveat"
+    done = true
 
   [[mission.task]]
     id = "t-8f518913"
@@ -13606,6 +13608,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: Mission 673 tasks 3-5 (detector #1: model-tier overspend). Evidence: internal/wasteanalysis.Analyze compares each session's actual Claude family against llm.EstimateComplexity->QualityForTier's warranted family, reusing tokens.Build's per-session rows -- no new heuristic. Change: shipped the Finding type, a labelled corpus with real negative controls (match, underspend, unknown-family, non-task-banner), and the thin read-only 'commandem waste' verb (--json; observation-only, never writes/spends). Proof: TestWasteAccuracy measures accuracy 84.0%/precision 69.2%/recall 100.0% overall, but high-confidence (gap>=2) precision 100.0% over 6 findings -- clears the 90% floor, so the verb ships showing high-confidence by default (--all for the noisier medium tier), per the task's ship-opt-in-if-floor-not-met instruction. go build/vet/test all pass incl. TestEveryVerbDocumented and the golden help contract; gallery/reference-cli.json updated to the new verb (reviewed: the only diff). Not claimed: detector #2 (low cache-hit-rate, task 6) and the chat-header tasks 1-2 are untouched, still open."
     at = "2026-10-07T06:20:57Z"
+
+  [[mission.comment]]
+    text = "Tasks 1-2 done. Trigger: the context meter read promptTokens/contextWindow as occupancy, but internal/agents/chat.go sums Input+CacheRead+CacheCreate across every internal model call within one turn (each tool-use round trip re-reads the growing cached prefix), so the figure can exceed the window -- a live header read over 100% is impossible as occupancy and proves the number is cumulative turn spend. Change: ChatHeaderTelemetry gained a pure ContextMeter (promptTokens/outputTokens/contextWindow -> label/help/isWarn) so the relabeling is unit-testable without rendering SwiftUI; above the window it shows \"turn ↑250.0k\" with no /window ratio or percent sign, drops the warn tint, and the tooltip explains the number is per-turn spend that compacting cannot reduce (no /compact nudge). The $ cost tooltip now carries internal/tokens' existing flat-rate-plan caveat. Proof: 5 new ChatHeaderTelemetryTests pass (ordinary occupancy unchanged at 42.0k/200.0k times 21 percent with the compact nudge; exactly 100 percent stays occupancy; 100001/200000 flips to cumulative-spend framing); make snapshots rendered 21m-chat-cumulative-turn-spend.png and it was eyeballed -- \"turn ↑250.0k  $0.0734\" with no ratio, matching the existing 21k-chat-cache-continuity.png fixture for contrast. Not claimed: tasks 3-6 (the waste-detection Findings) are untouched."
+    at = "2026-10-07T06:30:00Z"
 
 [[mission]]
   id = "m-77da4caf"
