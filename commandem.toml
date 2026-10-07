@@ -13749,4 +13749,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: internal/sources/registrysrc assembles the registry project source status/stream depend on; coverage was 43.9%. Evidence: go tool cover -func showed Fetch, FetchWithConfigs, stampIcons, and Available at 0%, assemble at 60.9%. Change: added internal/sources/registrysrc/fetch_test.go -- hermetic tests (COMMANDEM_HOME per test, following internal/snapshot's just-landed pattern) exercising Fetch/FetchWithConfigs end-to-end against the real on-disk registry/checks/agents/groups/icons stores: group-membership stamping, custom-icon stamping, the legacy agents.State merge (Task/Phase/WaitingInput), the runtime AgentRun override of a stale legacy State (including that Claude.WaitingInput survives the override since it's a separate field), per-project run filtering, a poisoned registry dir's error propagation, and a broken check-store's non-fatal degrade (store=nil). Also closed assemble's remaining gaps: TokenBudget/AttentionRules/IconEmoji field mapping, the long-running branch with no matching process, and the lr.Error-surfaces-as-p.Error branch via a malformed log_glob (filepath.Glob's ErrBadPattern). Proof: coverage 43.9% -> 100.0% (every function now 100%); go build/vet/test all pass (one pre-existing, unrelated test/e2e flake, TestBatchVerbsSelfDemote, confirmed by reproducing it with fetch_test.go physically removed). Not claimed: no matcher/merge behavior was changed; this is coverage-only."
     at = "2026-10-07T16:04:36Z"
+
+[[mission]]
+  id = "m-ead391ee"
+  title = "Harden internal/webverify test coverage (loopback browser-liveness verify, 39.1% today)"
+  status = "next"
+  note = "Trigger: internal/webverify.Verify backs the design->code pipeline's live-render verification over loopback-only HTTP; coverage is 39.1%."
+  issue = 0
+
+[[mission]]
+  id = "m-f101cb23"
+  title = "Harden internal/longrun test coverage (long-running process inspection, 50.0% today)"
+  status = "next"
+  note = "Trigger: internal/longrun.Inspect backs commandem status's long-run tracking via read-only pgrep/ps; coverage is 50.0%."
+  issue = 0
 # <<< commandem roadmap <<<
