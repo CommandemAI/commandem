@@ -16,13 +16,45 @@ var (
 		"run", "message", "blocked", "system",
 	})
 	notificationSurfaceSet = stringSet([]string{
-		"native", "osascript", "notification_center", "home", "dock", "menu",
+		"native", "osascript", "notify_send", "notification_center", "home", "dock", "menu",
 	})
 	notificationActionSet = stringSet([]string{
 		"default", "dismiss", "clear_all", "relaunch", "allow", "deny", "approve",
 		"open", "stop", "allow_here", "allow_global", "mark_read", "settings",
 	})
 )
+
+// RecordGoNotification appends a content-free requested + submitted/failed
+// pair for a notification sent directly by Go CLI code (the `commandem
+// notify` attention watcher and triggers/automations notify actions),
+// distinct from the macOS app's native UserNotifications producer. source
+// and surface must already be members of notificationSourceSet /
+// notificationSurfaceSet; an unknown pair fails validation and both events
+// are silently dropped rather than corrupting the journal, matching the
+// best-effort contract every other producer in this package follows --
+// evidence must never gate or delay the notification itself. outcome is
+// "attempted" rather than "accepted" on success: osascript/notify-send are
+// fire-and-forget shell-outs with no OS delivery acknowledgement, unlike the
+// native UserNotifications path that "accepted" is reserved for.
+func RecordGoNotification(journal Journal, source, surface string, sendErr error) {
+	id := NewID()
+	requested := Event{
+		ID: NewID(), Family: "notification", Stage: "requested",
+		NotificationID: id, Source: source, Surface: surface, Attempt: 1,
+		Producer: "go_cli", Redaction: "content-free",
+	}
+	_, _ = journal.Append(requested, false)
+	stage, outcome := "submitted", "attempted"
+	if sendErr != nil {
+		stage, outcome = "failed", "error"
+	}
+	terminal := Event{
+		ID: NewID(), Family: "notification", Stage: stage, Outcome: outcome,
+		NotificationID: id, Source: source, Surface: surface,
+		Producer: "go_cli", Redaction: "content-free",
+	}
+	_, _ = journal.Append(terminal, false)
+}
 
 func validateNotificationEvent(event Event) error {
 	if !notificationStageSet[event.Stage] {
