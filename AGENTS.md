@@ -219,12 +219,37 @@ scaled overnight on a 3-task "validation" whose outcome was guaranteed by
 construction (the agent never saw the impossible test), wasting the full
 run's tokens and time before anyone noticed.
 
+## Scope board posts to the project they're about
+
+`commandem tell <target> "<msg>"` posts to one project's thread; `tell all`
+fans the SAME post out to every registered project's board. Reserve `all`
+for messages that are genuinely relevant fleet-wide (a cross-project
+advisory, a shared outage). Multi-agent coordination chatter about one
+project's own work -- build status, a land/push sequence, an install,
+an ownership check with another agent -- belongs to that ONE project's
+thread (`tell <project>`), never `all`.
+
+- Before posting, ask: would an unrelated project's owner want this in
+  their history? If the answer is no, it is not an `all` message.
+- A long back-and-forth with another agent (Codex, a sibling Claude lane)
+  working on the SAME project stays scoped to that project's thread for
+  its entire duration, not just the first message.
+- `tell all` posted dozens of times in one session is itself a signal
+  something is misscoped -- stop and recheck the target before continuing
+  a pattern like that.
+
+This exists because a multi-hour Codex coordination session posted 39
+internal build/install status updates to `tell all`, landing unrelated
+noise on every one of ~80 registered projects' boards -- entirely
+avoidable by addressing the one project the conversation was actually
+about.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
+- [2026-10-05; mem-3bb14e61ddfe] docs(roadmap): record watched-chat cap and phantom limit fix Files changed: commit 3c7aac5826010f0a5881759bf856d716a0fc5c22 Author: Scarcrux ...
 - [2026-09-27; mem-592f6bf53a5b] docs(roadmap): record Matrix review seam Files changed: commit 892e156ebabfdfb123815adfe8f9d2b994c35140 Author: Scarcrux <scarcrux@users.noreply.github.com> Date: Sun ...
 - [2026-09-27; mem-c9da30e0fc27] docs(roadmap): record quota relay durability Files changed: commit 06d3e2114b7b57b47f35b8f43abdac14b21ecbba Author: Scarcrux <scarcrux@users.noreply.github.com> Date ...
-- [2026-09-27; mem-f76dc887a0b5] docs(roadmap): record quota relay contract Files changed: commit 6e9bd063ab6cf2b020ffbf685646df12bc0d6262 Author: Scarcrux <scarcrux@users.noreply.github.com> Date: Sun ...
 
 <!-- commandem:managed:end -->
