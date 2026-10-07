@@ -13714,7 +13714,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-b62a0fa9"
   title = "Harden internal/sources/registrysrc test coverage (registry project source, 43.9% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/sources/registrysrc assembles the registry project source commandem status/stream depend on; coverage is 43.9%."
   issue = 0
+
+  [[mission.task]]
+    id = "t-f66adcb3"
+    title = "Add real tests for internal/sources/registrysrc's under-tested paths: Fetch/FetchWithConfigs's registry+check-store+agent-run merge (legacy State vs runtime AgentRun override, per-project filtering), stampIcons/stampGroups materialization, dirExists real/missing paths, Available()'s detection logic, and assemble's remaining field-mapping + long-running/error-surface branches"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: internal/sources/registrysrc assembles the registry project source status/stream depend on; coverage was 43.9%. Evidence: go tool cover -func showed Fetch, FetchWithConfigs, stampIcons, and Available at 0%, assemble at 60.9%. Change: added internal/sources/registrysrc/fetch_test.go -- hermetic tests (COMMANDEM_HOME per test, following internal/snapshot's just-landed pattern) exercising Fetch/FetchWithConfigs end-to-end against the real on-disk registry/checks/agents/groups/icons stores: group-membership stamping, custom-icon stamping, the legacy agents.State merge (Task/Phase/WaitingInput), the runtime AgentRun override of a stale legacy State (including that Claude.WaitingInput survives the override since it's a separate field), per-project run filtering, a poisoned registry dir's error propagation, and a broken check-store's non-fatal degrade (store=nil). Also closed assemble's remaining gaps: TokenBudget/AttentionRules/IconEmoji field mapping, the long-running branch with no matching process, and the lr.Error-surfaces-as-p.Error branch via a malformed log_glob (filepath.Glob's ErrBadPattern). Proof: coverage 43.9% -> 100.0% (every function now 100%); go build/vet/test all pass (one pre-existing, unrelated test/e2e flake, TestBatchVerbsSelfDemote, confirmed by reproducing it with fetch_test.go physically removed). Not claimed: no matcher/merge behavior was changed; this is coverage-only."
+    at = "2026-10-07T16:04:36Z"
 # <<< commandem roadmap <<<
