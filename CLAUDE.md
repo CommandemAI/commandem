@@ -630,7 +630,20 @@ section above or in `commandem <verb> -h`.
   and reads are ~97% of tokens, so the flat rate both understated
   Opus-heavy work and overstated cache-heavy work). On a flat-rate plan
   the dollar figure is an estimate vs list pricing, not an invoice --
-  the value is the relative analysis. `internal/tokens`; `projects` list
+  the value is the relative analysis. `internal/tokens`; `waste` flag
+  Claude sessions whose model TIER outranks what the complexity-aware
+  router (`EstimateComplexity` -> `QualityForTier` -> the low/medium/high
+  -> Haiku/Sonnet/Opus tier the router + pricing already encode) would
+  pick for the session's task -- read off `tokens.Build`'s per-session
+  rows + their first-message title, so it compares REAL usage against the
+  EXISTING routing policy, inventing no heuristic. OBSERVATION-ONLY
+  (never writes, never spends, never auto-acts), high-confidence (gap>=2)
+  findings by default + `--all` for the noisier one-tier ones, `--json`.
+  It is a measured CLAIM: a labelled corpus scores the real detector and
+  gates its accuracy before it ships (`internal/wasteanalysis`;
+  docs/waste-detector-accuracy.md -- the honest headline is overall
+  precision ~69% but high-confidence precision 100%, which is WHY the
+  default shows only the clean signal); `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
   ones to analyze; `gitguard` watch registered repos' git METADATA (the
   shared config + every index, worktrees included) for out-of-band

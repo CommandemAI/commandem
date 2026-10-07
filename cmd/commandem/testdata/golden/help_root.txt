@@ -65,6 +65,7 @@ Status & observation:
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
   vulns                  Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention (--install schedules it).
+  waste                  Flag Claude sessions whose model tier OUTRANKS what the complexity-aware router would pick for the task (overspend). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.
   week                   One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.
 
 Dispatch:
