@@ -98,33 +98,19 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertEqual(damaged.normalized.fileTabs, [ChatFileTab(id: 4, project: "P", path: "a")])
     }
 
-    /// Owner, 2026-10-05: "make the chat label more useful" -- a bare
-    /// ordinal said nothing about which tab was which.
-    func testConversationLabelUsesTheFirstUserMessagesFirstLine() {
-        let chat = CommandemChat()
-        chat.messages = [.init(role: "assistant", text: "Hi, how can I help?"),
-                         .init(role: "user", text: "Add a login form\nwith email and password")]
-        XCTAssertEqual(ChatTabStrip.conversationLabel(chat), "Add a login form")
-    }
-
-    func testConversationLabelIsNilBeforeAnyUserMessage() {
-        let chat = CommandemChat()
-        XCTAssertNil(ChatTabStrip.conversationLabel(chat))
-        chat.messages = [.init(role: "assistant", text: "Welcome")]
-        XCTAssertNil(ChatTabStrip.conversationLabel(chat), "no user turn yet")
-        chat.messages = [.init(role: "user", text: "   ")]
-        XCTAssertNil(ChatTabStrip.conversationLabel(chat), "whitespace-only is not a label")
-    }
-
-    func testConversationTitleKeepsTheFullFirstLineForHover() throws {
-        let chat = CommandemChat()
-        chat.messages = [.init(role: "user", text: String(repeating: "x", count: 60))]
-        let label = try XCTUnwrap(ChatTabStrip.conversationLabel(chat))
-        XCTAssertEqual(label, String(repeating: "x", count: 60))
-        let item = ChatTabStrip.Item(id: 3, title: label, agent: "codex", busy: false)
-        XCTAssertEqual(item.displayTitle.count, 20)
-        XCTAssertTrue(item.displayTitle.hasSuffix("…"))
-        XCTAssertTrue(item.helpText.contains(label))
+    /// Owner, 2026-10-06: "change the tabs to just show the name of the
+    /// current agent" -- pins the exact wiring CommandemWindow.chatTabItems
+    /// now uses (agent-derived label, not conversation content), so a tab
+    /// that switches provider relabels itself rather than keeping a stale
+    /// content-derived title.
+    func testChatTabsLabelByTheirOwnAgentNotConversationContent() {
+        let agentOf: (Int) -> String = { id in
+            switch id { case 0: return "claude"; case 3: return "codex"; default: return "api:Example" }
+        }
+        let items = ChatTabStrip.items(ids: [0, 3, 7], agent: agentOf, busy: { _ in false },
+                                       label: { id, _ in ChatAgentPrefs.label(agentOf(id)) })
+        XCTAssertEqual(items.map(\.title), ["Claude", "Codex", "Example API"])
+        XCTAssertEqual(items[0].helpText, "Claude", "title already is the agent label; no duplicate")
     }
 
     func testItemsFallBackToThePositionalTitleWithNoLabelClosure() {

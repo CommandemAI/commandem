@@ -138,26 +138,4 @@ final class ChatTabCaptionTests: XCTestCase {
         XCTAssertNotEqual(first.helpText, second.helpText)
         XCTAssertNotEqual(first.accessibilityText, second.accessibilityText)
     }
-
-    func testConversationLabelKeepsTheFullFirstUserLine() throws {
-        let title = "Keep e\u{301} and the full first user line available beyond the compact caption"
-        let chat = CommandemChat()
-        chat.messages = [.init(role: "assistant", text: "Earlier assistant content"),
-                         .init(role: "user", text: "  " + title + "  \nFurther instructions"),
-                         .init(role: "user", text: "A later task")]
-        let label = try XCTUnwrap(ChatTabStrip.conversationLabel(chat))
-        XCTAssertEqual(Array(label.utf8), Array(title.utf8))
-        let item = ChatTabStrip.Item(id: 6, title: label, agent: "codex", busy: true)
-        XCTAssertEqual(item.title, title)
-        XCTAssertEqual(item.displayTitle.count, 20)
-        XCTAssertEqual(item.helpText, title + " · Codex · working")
-    }
-
-    func testConversationLabelRejectsWhitespaceOnlyMessages() {
-        let chat = CommandemChat()
-        for text in ["", "   ", "\t", "\n", "\r\n", " \t\n\t "] {
-            chat.messages = [.init(role: "user", text: text)]
-            XCTAssertNil(ChatTabStrip.conversationLabel(chat), "whitespace is not a conversation title")
-        }
-    }
 }

@@ -4817,15 +4817,14 @@ struct ProjectDetailView: View {
 
     private var chatTabItems: [ChatTabStrip.Item] {
         let tabs = chatTabs
-        return ChatTabStrip.items(ids: tabs.ids, file: { tabs.fileTab($0) }, agent: { id in
+        let agentFor: (Int) -> String = { id in
             id == 0 ? state.chatAgent
                 : ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
-        }, busy: { id in
+        }
+        return ChatTabStrip.items(ids: tabs.ids, file: { tabs.fileTab($0) }, agent: agentFor,
+        busy: { id in
             chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.busy ?? false
-        }, label: { id, fallback in
-            chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))
-                .flatMap(ChatTabStrip.conversationLabel) ?? fallback
-        })
+        }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) })
     }
 
     var body: some View {
