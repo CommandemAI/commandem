@@ -13780,9 +13780,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-91ea3240"
   title = "Harden internal/webshot test coverage (pure helpers only, 20.3% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/webshot.Capture launches a real headless Chrome process (not safely unit-testable without one); its PURE helper functions (chromeArgs, ChromePath, isExec, firstBytes) are 0% covered despite being ordinary deterministic Go. Scope deliberately excludes Capture itself."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/webshot from 20.3% to 37.5% coverage. Trigger: Capture spawns a real headless Chrome process and is explicitly out of scope; its pure helper functions (chromeArgs, ChromePath, isExec, firstBytes) were 0% covered despite being ordinary deterministic Go. Evidence: go tool cover -func showed chromeArgs/isExec at 100% (already indirectly exercised) but ChromePath at only 30% and firstBytes at 0%. Change: (1) extracted findChrome(override, appPaths, pathNames, lookPath) as a pure, dependency-injected search function behind ChromePath -- same precedence (override, then app paths, then PATH names) -- so the fallback ordering is testable against temp-dir fakes and a stubbed lookPath without depending on whether this machine has a real Chrome install (it does, which would otherwise make a not-found test nondeterministic); (2) extracted validateCaptureArgs as Capture's pure precondition check so it's directly testable; (3) added edge-case tests for chromeArgs (empty/unusual URL, empty/spaced outPath, negative Options), isExec (regular file, directory, nonexistent), and firstBytes (empty, shorter/equal/longer than n, n=0). Proof: go build/vet/test ./... all green; every pure helper (chromeArgs, ChromePath, findChrome, isExec, firstBytes, validateCaptureArgs) is now 100% line-covered; package total 20.3% -> 37.5%, with Capture itself still 0% BY DESIGN (never spawns a real browser in a test). The one go test ./... failure under nice -n 15 (TestBatchVerbsSelfDemote in test/e2e) is confirmed pre-existing and unrelated: it fails only when the test binary itself runs niced (it asserts on self-demotion disclosure that the outer nice wrapper interferes with) and passes cleanly un-niced -- same class already documented in the longrun mission's comment. FINDING NOT FIXED (flagged, not silently patched, per scope): isExec's name implies a permission-bit check, but its actual implementation only checks existence + non-directory -- it never inspects the execute bit, so a non-executable regular file at a Chrome path would read as usable and only fail later when exec.CommandContext actually runs it. Pinned as the current behavior in TestIsExecIgnoresPermissionBits; left for the operator to decide whether to tighten it, since this pass is coverage-only."
+    at = "2026-10-07T20:15:51Z"
 
 [[mission]]
   id = "m-265f96ba"

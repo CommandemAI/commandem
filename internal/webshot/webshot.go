@@ -33,8 +33,8 @@ type Options struct {
 // wasn't produced. A fresh temp user-data-dir is used so it never touches the
 // user's real Chrome profile.
 func Capture(ctx context.Context, url, outPath string, opts Options) error {
-	if url == "" || outPath == "" {
-		return errors.New("webshot: url and outPath are required")
+	if err := validateCaptureArgs(url, outPath); err != nil {
+		return err
 	}
 	chrome, ok := ChromePath()
 	if !ok {
@@ -98,6 +98,16 @@ func Capture(ctx context.Context, url, outPath string, opts Options) error {
 	}
 }
 
+// validateCaptureArgs is the pure precondition check Capture runs before it
+// touches the filesystem or spawns Chrome. Factored out so it's testable
+// without a browser.
+func validateCaptureArgs(url, outPath string) error {
+	if url == "" || outPath == "" {
+		return errors.New("webshot: url and outPath are required")
+	}
+	return nil
+}
+
 // chromeArgs builds the headless-Chrome argv. Pure + tested. The
 // user-data-dir isolates the run; virtual-time-budget gives the page a moment
 // to settle (JS, web fonts) before the shot.
@@ -129,26 +139,42 @@ func chromeArgs(url, outPath, userDataDir string, opts Options) []string {
 	}
 }
 
+// chromeAppPaths are the standard macOS app-bundle install locations,
+// checked in order after the COMMANDEM_CHROME override and before a PATH
+// lookup.
+var chromeAppPaths = []string{
+	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+	"/Applications/Chromium.app/Contents/MacOS/Chromium",
+	"/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+	"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+}
+
+// chromePathNames are the binary names tried via PATH as the last resort.
+var chromePathNames = []string{"google-chrome", "chromium", "chromium-browser", "chrome"}
+
 // ChromePath locates a headless-capable browser: COMMANDEM_CHROME override, then
 // the standard macOS app locations, then PATH.
 func ChromePath() (string, bool) {
-	if p := os.Getenv("COMMANDEM_CHROME"); p != "" {
-		if isExec(p) {
-			return p, true
-		}
+	return findChrome(os.Getenv("COMMANDEM_CHROME"), chromeAppPaths, chromePathNames, exec.LookPath)
+}
+
+// findChrome is the pure search/fallback logic behind ChromePath: an
+// explicit override (if it exists), then a fixed list of app-bundle
+// locations, then a PATH lookup by name. Factored out of ChromePath so the
+// fallback ordering is testable against fake paths and a stubbed PATH
+// lookup, without depending on whether this machine actually has Chrome
+// installed.
+func findChrome(override string, appPaths, pathNames []string, lookPath func(string) (string, error)) (string, bool) {
+	if override != "" && isExec(override) {
+		return override, true
 	}
-	for _, c := range []string{
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-		"/Applications/Chromium.app/Contents/MacOS/Chromium",
-		"/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
-		"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-	} {
+	for _, c := range appPaths {
 		if isExec(c) {
 			return c, true
 		}
 	}
-	for _, n := range []string{"google-chrome", "chromium", "chromium-browser", "chrome"} {
-		if p, err := exec.LookPath(n); err == nil {
+	for _, n := range pathNames {
+		if p, err := lookPath(n); err == nil {
 			return p, true
 		}
 	}
