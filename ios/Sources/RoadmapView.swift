@@ -312,6 +312,7 @@ private struct LocalCommentsView: View {
     @State private var readInFlight = false
     @State private var posting = false
     @State private var error: String?
+    @FocusState private var composerFocused: Bool
 
     private var commentsClient: CommandemAPI {
         #if DEBUG && os(iOS)
@@ -367,6 +368,7 @@ private struct LocalCommentsView: View {
             Section("Add a local comment") {
                 TextField("Comment", text: $draft, axis: .vertical)
                     .lineLimit(2...6)
+                    .focused($composerFocused)
                     .accessibilityIdentifier("comments.local.draft")
                 HStack {
                     Text("\(draft.utf8.count) / 4096 bytes")
@@ -396,6 +398,15 @@ private struct LocalCommentsView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if composerFocused {
+                    Spacer()
+                    Button("Done") { composerFocused = false }
+                        .accessibilityIdentifier("comments.local.dismiss-keyboard")
+                }
+            }
+        }
         .refreshable { await load() }
         .task {
             #if DEBUG && os(iOS)
@@ -418,14 +429,34 @@ private struct LocalCommentsView: View {
         guard !readInFlight, !posting else { return }
         readInFlight = true
         loading = true
+        #if DEBUG && os(iOS)
+        // Observe the actual accepted read, independently of URLProtocol's
+        // completion counter. Refusing evidence never refuses product work.
+        let readWitnessFixture = fixture
+        let readWitnessTicket = readWitnessFixture?.beginAcceptedRead()
+        var readWitnessOutcome: LocalCommentsRecoveryFixture.AcceptedReadOutcome?
+        #endif
         defer {
             readInFlight = false
             loading = false
+            #if DEBUG && os(iOS)
+            readWitnessFixture?.finishAcceptedRead(readWitnessTicket, outcome: readWitnessOutcome)
+            #endif
         }
         do {
             response = try await commentsClient.localComments(kind: kind, projectID: projectID, objectID: objectID)
             error = nil
+            #if DEBUG && os(iOS)
+            readWitnessOutcome = .success
+            #endif
         } catch {
+            #if DEBUG && os(iOS)
+            if let failure = error as? APIError, case .status(503) = failure {
+                readWitnessOutcome = .status503
+            } else {
+                readWitnessOutcome = .otherFailure
+            }
+            #endif
             if response == nil { self.error = error.localizedDescription }
         }
     }
@@ -458,6 +489,7 @@ private struct LocalCommentsFixtureEvidence: View {
 
     var body: some View {
         let ledger = fixture.ledger(dynamicType: dynamicType)
+        let readHandler = fixture.readHandlerWitness
         VStack(alignment: .leading, spacing: 0) {
             Text(ledger)
                 .font(.system(size: 9, design: .monospaced))
@@ -467,6 +499,14 @@ private struct LocalCommentsFixtureEvidence: View {
                 .accessibilityIdentifier("comments.local.fixture.ledger")
                 .accessibilityLabel(ledger)
                 .accessibilityValue(ledger)
+            Text(readHandler)
+                .font(.system(size: 9, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .background(.thinMaterial)
+                .accessibilityIdentifier("comments.local.fixture.read-handler")
+                .accessibilityLabel(readHandler)
+                .accessibilityValue(readHandler)
             if let ticket = fixture.heldInitialReadTicket {
                 Button("Release fixture read") { fixture.releaseHeldInitialRead(ticket) }
                     .buttonStyle(.bordered)

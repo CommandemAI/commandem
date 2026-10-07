@@ -11,15 +11,33 @@ Original Mission 608 Task 9, `t-11bb0c56`, remains open; the Mission remains
 `now`, with 11 of 12 tasks done. This slice does not create another Task or
 queue, replace the canonical design, or close broader parity work.
 
-Status: the packaged C1-only correction passed the bounded simulator sample
-recorded below: six focused gate controls, four calibrated UI controls, and
-the complete unchanged C1 recovery case. Mandatory source hooks, commit/land
-and roadmap evidence remain pending. Historical NOT RUN statements below
-preserve their pre-sample scope; they do not erase this later bounded result.
-The broader requirements remain prospective. The full reducer and its 25 model
-tests remain archived and **UNLANDED**; broader Stage B is unimplemented.
-Original Task 9 and the whole Mission remain open. This is neither broad design
-acceptance nor a current-main or physical-device runtime certificate.
+Status: the packaged C1-only correction passed six focused gate controls,
+four calibrated UI controls, and the complete unchanged C1 recovery case.
+Source `9b04e81f14f582a5041688427234af88b79a450f` and roadmap record
+`87ccb9271a0504205bc45408694d56ddd1b82414` are landed after normal gates.
+The strengthened C2 positive subsequently failed its keyboard-absence guard;
+its interrupted bundle could not be parsed. Opposite and retained-history C2
+cases remain **NOT RUN**, and C2 remains unconvicted.
+
+The separate composer Done sample now has one actual simulator PASS (30.028s),
+natural native exit 0, separately observed wrapper exit 0, four strict raw
+packets, and two independently inspected PNG/metadata pairs. One Done tap
+removed the observed software keyboard without changing the exact draft,
+GET1/POST0 counters, or initial-503 handler outcome. A runtime layout warning
+is retained without a cause or warning-free claim. This is one iOS 27 simulator
+at Dynamic Type Large, not physical-device or whole-suite certification.
+
+Bounded source packaging is authorized but **NOT YET ACCEPTED OR LANDED**.
+It keeps the tested view/DEBUG witness and exact Done test, preserves all five
+original HEAD UI methods, and omits only unlanded, unqualified C2 experiment
+additions. The first six-UI/six-Foundation packaged run recorded 12 PASS but
+failed finalization (native -15, wrapper 1). A separately granted diagnostics-
+never candidate then recorded 12 PASS, natural native exit 0 and actual wrapper
+exit 0. Source acceptance remains pending normal hooks and land.
+Historical pending/NOT RUN statements below retain their original time and
+scope. Broader Stage B is unimplemented; the full reducer and its 25 model
+tests remain archived and **UNLANDED**. Original Task 9 and the whole Mission
+remain open, now 11/12. No installed-product or current-main runtime claim.
 
 ## Trigger, evidence, and mechanism
 
@@ -844,3 +862,358 @@ invalid/preparation negatives remain immutable. Original Task 9 and whole
 Mission 608 remain open; normal source gates and the bounded roadmap record
 are still pending. No production installation, restart, provider/study run,
 deployment or push was performed by this lane.
+
+
+## C1 acceptance and C2 terminal-read instrument, source only
+
+The C1 source and record SHAs in the current status above complete only the
+initial-read recovery slice. The record preserves Task 9 open, Mission `now`,
+11 of 12 tasks done, and every previous task and comment. The original index
+lock refusal and the later successful commit's initial nonempty-group wrapper
+result remain retained negatives; the lock disappeared and the exact group
+ended naturally before acceptance continued. No lock deletion, silent replay,
+installation, provider run, or broad Task 9 closure follows from those results.
+The earlier runtime section remains a certificate for its exact sampled source
+and simulator context, not for arbitrary later main revisions.
+
+C2's new source-only parent is the accepted C1 record
+`87ccb9271a0504205bc45408694d56ddd1b82414`. Reuse the existing
+`codex-637-local-starters` workbench and previous owned simulator/cache when a
+fresh timing window is granted. Coordination record `1791342705099688000-1`
+authorizes only these four existing files: `ios/Sources/RoadmapView.swift`,
+`ios/Sources/LocalCommentsRecovery.swift`,
+`ios/UITests/LocalCommentsRecoveryUITests.swift`, and this design. It grants no
+compiler, test, native/iOS, generator, simulator, extraction, source hook,
+commit/land, Go, TOML, installation, provider, or research execution.
+
+### Cause and independently observed terminal outcome
+
+The existing catch writes a read error only when `response == nil`. After a
+successful history read, a caught failed refresh retains the response and
+suppresses that warning. This mechanism is established by source inspection;
+the visible missed-warning hypothesis is **UNMEASURED**. The transport fixture's
+`completed` count advances before the resumed API/catch/defer. Its GET2 and
+completed2 alone cannot prove that the view handled the injected failure.
+
+The bounded DEBUG iOS instrument claims an opaque accepted-read ticket only
+after the existing guards and both busy flags are set. Actual success, actual
+caught `APIError.status(503)`, or another actual caught failure classifies a
+local outcome. The captured fixture finishes that same ticket in the existing
+defer after both busy flags clear. Observer refusal never refuses product
+work. No task, await, request, retry, arbitrary error string, draft, body, URL,
+credential, or target identity is added to the observation path.
+
+The main-actor fixture permanently invalidates evidence on overlap, unready or
+unclassified completion, foreign/stale/duplicate ticket, or ordinal overflow.
+Its separate accessibility Text has identifier
+`comments.local.fixture.read-handler` and identical label/value with exactly
+five keys, for example:
+
+`schema=1;acceptedRead=2;terminalRead=2;outcome=status503;invalid=0`
+
+The existing thirteen-key transport ledger, calibration, protocol script,
+production catch/POST/API behavior, pure Foundation gate, entire C1 case, both
+calibration case bodies, and existing shared test helpers remain unchanged.
+Static source review is distinct from Swift compilation or runtime acceptance.
+
+### Written-first three-sample and viewport contract
+
+The private evidence root retains the exact accepted-read API contract
+`C2-TERMINAL-READ-WITNESS-API-CONTRACT-1.json`, SHA-256
+`dec83baf0629ddcff4b39d6b2530f40dafab1e10ec01284c0508044c038b3eb3`.
+The UI contract `C2-UI-TEST-CONTRACT-PROPOSAL-2.json` has SHA-256
+`0fff3916355b806365a08dd8c16523cd6031c32bd17c143ca63bae13a6b3fb07`;
+written-first `C2-RETAINED-READ-PREREGISTRATION-3.md` has SHA-256
+`a9bcf76f692981da626f6ea606cca6d81be1315d5ff30ae3ad8b4d62b6847e42`.
+Criteria 3 preserves all criteria 2 bytes as its prefix. Independent planning
+review found that the preceding variable viewport threshold lacked transport
+between separate one-leaf processes. That unexecuted plan is retained; fixed
+128-point reservation replaces it before UI source edits, without new runner
+inputs, shared cross-process state, fallback, or a runtime success claim.
+
+Exactly three future one-leaf samples are proposed, serially and only under a
+fresh reviewed native/iOS timing grant:
+
+1. The strengthened existing initial-503 positive must show the original exact
+   `Server returned 503.` warning, GET1/completed1, and handler1/status503.
+2. The strengthened existing verified-empty opposite must show true empty,
+   GET1/completed1, handler1/success, and no error or Retry.
+3. The focused retained-history baseline must show initial history and
+   handler1/success, then one genuine existing pull, GET2/completed2, actual
+   handler2/status503, and exact retained history and draft. After all instrument
+   guards and bound captures, its sole cause-specific assertion is the archived
+   existing `comments.local.read.error` existence assertion. No prospective
+   stale-warning, post-warning, Retry, or Refresh tail is restored.
+
+All three use the same exact synthetic draft, healthy calibration, delivered
+large type, zero runtime POST, and invalid0 in both independent witnesses.
+New C2-only helpers strictly parse both exact keysets, require matching
+accessibility label/value, and bracket each gesture and capture with unchanged
+full checkpoints. Transport completion cannot substitute for handler outcome.
+
+The keyboard must actually be present first. Exactly one existing upward List
+gesture is proposed to dismiss it; a bounded predicate then requires actual
+absence within two seconds, unchanged draft, and unchanged full checkpoints.
+Its effectiveness is **UNKNOWN / NOT RUN**. Failure stops as an invalid
+instrument; no alternate focus, key, tap, dismissal gesture, or product keyboard
+behavior is introduced. C2 must meet this prerequisite before its genuine pull.
+
+Independently align each sample using fresh draft/Post frames, the actual
+window/List/navigation intersection, and both evidence-footer frames. Reserve
+at least **128 screen-coordinate points below Post** with eight-point margins,
+keyboard absent, both anchors visible/hittable, and no warning-selector anchor.
+The positive's actual full error and guidance extent plus 16 points must fit
+within that same fixed budget; otherwise stop **INVALID**, without enlargement.
+Longer retained history must independently meet the identical geometry.
+Bounded navigation must not issue another request. Geometry alone is not a
+pixel certificate: root and an independent reviewer must inspect the named
+actual screenshots with both strict witnesses and auxiliary frame evidence.
+Separate terminal history/composer captures must retain identical handler2/
+status503 and all thirteen transport fields without another request.
+
+Only both qualified differing controls plus those C2 prerequisites and one
+failure at the original warning assertion can convict the missed-disclosure
+hypothesis. Any earlier keyboard, geometry, schema, outcome, preservation,
+request-count, or capture failure is **INVALID_INSTRUMENT / NOT_CONVICTED**.
+A C2 PASS refutes the sampled hypothesis. No sample has executed in this phase.
+No production disclosure/recovery correction is authorized before qualified
+RED. A later separately scoped correction must prove replacement history on
+GET3, cleared read failure, distinct GET4 verified-empty, preserved draft, and
+zero POST. POST uncertainty, origin/lifetime ownership, draft ABA, broad
+accessibility/readability, physical devices, and whole Task 9 remain open.
+
+
+### Pre-run correction of visibility-budget accounting
+
+Root static review found a concrete defect in the first unexecuted UI draft:
+each target reveal could spend a separate eight-up/eight-down budget, alongside
+another composer-alignment budget. Its blind direction scans also lacked a
+geometric cause. That draft (`de7bdb20`) and its narrower static CLEAR review
+are retained as **HELD negatives**, not final source acceptance or runtime
+proof. Correct only the instrument before any sample.
+
+Latest written-first `C2-RETAINED-READ-PREREGISTRATION-4.md`, SHA-256
+`27ed576b50a8486aae0f59a80aa8d44260bc8858567edf344bfff06c0696a9a2`,
+preserves all criteria 3 bytes and appends this correction. Latest UI contract
+`C2-UI-TEST-CONTRACT-PROPOSAL-3.json` has SHA-256
+`dbf3b2e4ed9f15f39e890ca407d6c63870dac3c140c9dd03e5e474cf5de5b53f`.
+Each approved case initializes one shared visibility budget exactly once. All
+history, draft and composer visibility calls together may use at most eight
+upward and eight downward gestures, counted before action and recorded in the
+auxiliary evidence. Only the single witnessed keyboard-dismissal gesture and
+the unchanged existing genuine pull helper are separate; no general navigation
+escapes the budget.
+
+History or draft reveal uses the actual existing target's frame relative to
+the usable rectangle. Composer alignment uses actual draft/Post frames and the
+fixed 128-point space requirement. Missing, horizontally clipped, conflicting,
+unhittable-contained, or indeterminate geometry stops **INVALID**, with no
+blind search, row-order guess, default direction, or warning-selector anchor.
+The same three leaves, seven capture bases, strict witnesses, fixed budget,
+sole legacy warning assertion, and C1/calibration/shared-helper preservation
+remain. Keyboard, geometry feasibility, rendering and C2 still remain **NOT RUN**.
+
+
+## Composer Done after the invalid keyboard control
+
+The first strengthened initial-503 positive, `c2-initial-status503-positive-1`,
+ran once. Its raw log records a prior actual keyboard and one app-target upward
+swipe. The keyboard-absence guard at UI392 failed; the actual returned waiter
+enum and numerical post-gesture keyboard count were not retained. The sole
+leaf failed in 30.092 seconds before composer qualification or the error-selector
+assertion. This establishes an invalid dismissal prerequisite, not a gesture
+routing, platform, or C2 disclosure defect. The opposite control and C2 baseline
+were not started.
+
+Xcode did not exit before the terminal-case deadline. Owned cleanup ended the
+child with -15; the separately observed wrapper exited 1, and the bundle was
+interrupted. One later diagnostic used a complete private COPY only. Its first
+summary child exited 64 because the required top-level `Info.plist` was missing;
+the original also lacked that file. The other three extraction steps—tests,
+leaf details and attachment export—were **NOT RUN**. All 461 original/COPY file
+paths, hashes and sizes matched, with no added COPY files; this does not certify
+empty-directory metadata. No pixels were exported or accepted. The original
+sample remains ineligible, and every preparation and runtime negative is retained.
+
+The existing composer has no explicit focus-release action. Accepted C1 pixels
+also showed keyboard occlusion of lower controls. The next useful source slice
+therefore provides an explicit user Done action. One view-owned boolean
+`@FocusState` binds only the existing draft TextField. A conditional keyboard
+toolbar exposes `Done`, identifier `comments.local.dismiss-keyboard`, only while
+that composer is focused. Its synchronous action clears only that focus. Empty
+draft must not disable it. It launches no asynchronous work or network request
+and does not write the draft, error or busy state. Existing load/post/catch/API,
+fixture/calibration, transport and handler witness, pure gate, whole C1 case,
+old C2/control methods
+and existing test helpers remain byte-exact under the source partition.
+
+Source-only ACK `1791347584972837000-1` and retained START
+`1791348133-e7ef2d7632a5` authorize only `ios/Sources/RoadmapView.swift`,
+`ios/UITests/LocalCommentsRecoveryUITests.swift` and this design. The before-edit
+snapshot is bound to parent `1d4e932bf8b4edf8e52312980a588cea3b209f1e` in
+`C2-COMPOSER-DONE-BEFORE-EDIT-MANIFEST-1.json`, SHA-256
+`82abc044aa81644ee9c16e165bbb1d7ec9ca11938626c0d8db033c2a8e2d4830`.
+Written-first, independently reviewed `C2-COMPOSER-DONE-CRITERIA-3.json` has
+SHA-256 `ac8df4a0d0d7b16862e48fff292ddfad760ac2294fc8e07918b9eec4b45d16b1`.
+Its earlier criteria remain immutable ambiguity negatives. These records grant
+no compiler, runtime, hook, commit/land, TOML or installation action.
+
+The only new leaf is `testComposerDonePreservesDraftWithoutReadOrPost`, proposed
+fresh sample `c2-composer-done-preserves-draft-1`. It uses calibrated initial503,
+GET1/POST0/completed1 and actual handler1/status503, with unchanged strict 13-key
+transport and separate five-key handler evidence. It first observes keyboard
+absence and no Done, then focuses an empty composer and requires actual keyboard
+plus enabled/hittable Done. It types the existing exact synthetic draft and
+taps that exact control once. The two-second wait's actual enum/raw value,
+numerical keyboard count/existence, fresh checkpoint, draft and geometry must
+be recorded before outcome assertions.
+
+The unchanged allowlisted 22-field raw schema has four ordered phases:
+`baseline_unfocused`, `focused_empty_draft_control`, `before_done_tap` and
+`after_done_wait`. Actual packet delivery in the retained raw log is required;
+attachment creation alone does not prove it. The named before capture is
+`composer-done-keyboard-present-before-tap`; the neutral post capture is
+`composer-done-post-tap-observation`. Each pairs an actual PNG with transport,
+handler and geometry evidence. Known absence uses qualified, unqueried null
+properties rather than invented zero frames. Already-emitted raw observations
+may survive interrupted bundle finalization, but cannot replace qualified pixels.
+
+A completed wait with actual keyboard absence, exact draft and unchanged
+checkpoints can qualify PASS after independent raw and pixel review. A qualified
+prior keyboard, delivered Done tap, fresh unchanged draft/checkpoints and actual
+retained post keyboard instead establish bounded **BEHAVIOR_NONPASS**. Raw and
+XCTest labels distinguish that behavior from **INVALID_INSTRUMENT**; missing,
+drifted, unknown or incomplete evidence remains INVALID/HOLD. Only completed or
+timedOut waiter results support the complete bounded observation; other results
+remain INVALID/HOLD. Neither branch names a product mechanism or authorizes an
+automatic correction. Current Done build/runtime are **NOT RUN**. Done success
+would not qualify C2's fixed viewport, retained-history warning or recovery.
+Broader Stage B and original Task 9 remain open at 11/12, with no focus-physics,
+physical/AX breadth, installed-product or resource-release claim.
+
+
+## Qualified Done sample and bounded source packaging
+
+The first Done sample used native grant `1791349824949892000-1` and frozen
+source parent `1dd24101b74b21dcf2682c891f04554266fa56c8`. It ran exactly
+`testComposerDonePreservesDraftWithoutReadOrPost`: one PASS, zero failures,
+zero skips, 30.028 seconds. Native child and separately observed wrapper both
+exited naturally with 0. The four ordered 22-field raw packets recorded an
+empty-draft enabled/hittable Done control, one delivered tap, actual waiter
+`completed`/raw 1, actual post keyboard count 0, exact draft preservation, and
+unchanged 13-key transport plus five-key accepted-read evidence.
+
+Root and an independent reviewer personally inspected both actual PNGs.
+Before the tap, the keyboard, Done and `Draft preserved by read retry` are
+visible. Afterward the keyboard and Done are absent, the exact draft remains
+with 29 bytes, and the initial-503 error and draft-retention text remain.
+Post is visible afterward; no Post tap, hittability or successful-delivery
+claim follows. Each 1206 by 2622 PNG matches its three hash-bound text carriers,
+402 by 874 window/scale 3, and the actual raw packet. Qualification receipt
+`C2-COMPOSER-DONE-QUALIFIED-1.json` has SHA-256
+`8fd8dfe76c623bba1601649453bfb9a68bd7d4a8a705ddcef94b494c55a4e874`.
+
+The warning `Invalid frame dimension (negative or non-finite).` remains in
+raw line 349 and summary/tests/details metadata. Later measured phase frames
+are finite; its underlying cause is not convicted. The first private artifact
+reader refused the passing case's warning child and exited 1. That refusal,
+helper and receipt remain immutable. A separately authorized, reviewed reader
+continuation retained only the exact observed warning, rejected malformed
+warning/metadata and coordinated lease/hash drift in static controls, and
+completed the remaining two carrier calls. There was one complete COPY and
+four serial COPY-only tool calls overall, without recopy, metadata replay or
+native replay. All 1,409 original files remained path/hash/size exact; the
+current COPY has 1,410 files including reader-added `database.sqlite3`.
+Both artifact groups closed, exact simulator was already shut down, and
+installed CLI identity remained unchanged. These are bounded observations,
+not future machine-wide silence or permanent resource guarantees.
+
+Packaging ACK `1791352207964450000-1` authorizes only UI/design composition
+inside the four existing owned paths. The View and DEBUG accepted-read witness
+remain byte-exact to the sampled source. All five original HEAD UI methods
+and helpers are reconstructed unchanged. Only the exact Done block and its
+strict parser/checkpoint/frame dependencies are additive. The failed C2
+positive, unrun opposite/history variants and their gesture/128-point helpers
+are omitted from shipping source, while the complete sampled source copy and
+historical negatives remain retained privately. This is source packaging,
+not relabeling those experiments as PASS. New hashes require fresh full-file
+review and separately coordinated packaged gates before normal hooks/land.
+C2 viewport, refresh/history disclosure, broader write recovery and original
+Task 9 remain open. There is no provider run, install, restart or deployment.
+
+
+## Packaged native finalization and diagnostics-policy candidate
+
+The first packaged run, `composer-done-packaged-acceptance-1`, recorded all
+12 expected PASS terminals but failed the unchanged 60-second finalization
+deadline. Owned cleanup ended Xcode with -15; the separately observed wrapper
+exited 1. A detached, sample-owned `simctl diagnose` process remained after that
+group closed. Its exact PID/start/argv ownership was checked before scoped
+cleanup, and a separate release then confirmed resource closure. These are
+retained negatives, not an accepted native batch. The blocked phase was Xcode
+test-session cleanup and test-log finalization; diagnostics as its exclusive
+cause remain unproven.
+
+Installed Xcode documentation supports `-collect-test-diagnostics never` for
+verbose diagnostics such as sysdiagnoses and log archives. Omitting the option
+uses the test-plan setting; no universal default is assumed. The candidate
+requests disabled collection and reduces potential failure forensics. Its
+effective internal-policy field was unmeasured. It changes no application
+source, assertions, selectors, parser, or deadline.
+
+Under fresh grant `1791360752899673000-1`, the single
+`composer-done-diagnostics-never-1` sample used the same frozen parent
+`84426924b4407b32700e01f191b13221dda19d2f`, three Swift hashes, owned simulator
+and existing dependency caches. All six Foundation controls and six UI cases
+passed, with 12 unique starts, 12 PASS, zero FAIL and zero SKIP. Xcode exited
+naturally with 0; the runner reported a bounded run interval of 162.732 seconds.
+The actual external wrapper also exited 0
+(session 82774, terminal chunk `c21fd9`). No stop, signal or cleanup was needed.
+The closed raw log records the delivered option and `TEST SUCCEEDED`.
+This proves completion of that bounded candidate configuration, not sole
+diagnostic causality or universal cleanup.
+
+Fresh Done packets at raw lines 245, 283, 330 and 379 preserved the strict
+22-field schema, identical 13-field transport and five-field accepted-read
+witnesses: GET1, POST0, completed1, read1/status503. One identified Done tap at
+331 led to a completed waiter/raw 1, keyboard count 0 and the exact synthetic
+draft. `COMPOSER_DONE_PASS` appears at 380; the leaf passed at 383 in 31.193
+seconds. Prior personally inspected, hash-bound Done PNGs remain prior evidence
+for the same production view/helper and Done leaf. Fresh attachment callbacks
+were recorded, but no new pixel export or view is claimed.
+
+Two nonfatal SwiftUI frame warnings remain at raw lines 253 and 508; their
+cause is unproven. A root read-only spot-check initially requested the wrong
+JSON field, `waiter_result_raw_value`, and refused with KeyError/exit 1. That
+reader negative is retained; reading the actual `waiter_result_raw` field
+passed without changing source, test assertions, helper or native results.
+Independent reviewers verified the complete raw cases, Done evidence and
+resource bindings.
+
+A separate release captured two full process metadata tables, independently
+reapplied the declared native/runner filters, and found no matching native
+process or known run-group descendant. Both exact owned-device records were
+Shutdown; the canonical build worker was explicitly absent, all three hook
+markers were absent, and the installed main app PID remained alive. No device
+action or signal occurred. Source paths, sizes, hashes and inventory remained
+unchanged. These are bounded observations, not process-lifetime ownership or
+permanent machine-wide silence.
+
+Private qualification `C2-COMPOSER-DONE-DIAGNOSTICS-NEVER-QUALIFIED-1.json`
+has SHA-256
+`32a6a8c1190ab29bb6c83f382797433eebb86e96c9293f4214bc007179ffcc37`.
+It binds raw `95f3434a00b98486e59602da56a7782ca017f2f922bace767dfed31490b97c32`,
+native result
+`47fc1f1d29c1e4f90f7227b68c34a191d54bade1077b406026e73becf325bd71`,
+actual wrapper
+`61aabdb5fe7990914f3ac36bd2d0528e5e6d6279d21b48dc09542e0ec4c8404b`,
+and resource release
+`e55d689281fee0afbbfde0370be0200bd2c9cbe2a1dfdb8cbbe49795af8cf0d4`.
+
+The proven behavior is an explicit composer Done action that dismisses the
+keyboard while preserving the draft and read/error state. Debug-only
+accepted-read evidence supports its request-neutral verification. C2 viewport,
+retained-history disclosure, broader write recovery and original Task 9 remain
+open at 11/12. This was a Debug iOS simulator run, without physical-input,
+Release-build, POST delivery, installation, restart, deployment or provider
+claims. Source acceptance and roadmap recording remain separate gates.
