@@ -78,11 +78,35 @@ import Foundation
 // neither response identities nor expected requests are derived from input.
 @MainActor
 final class LocalCommentsRecoveryFixture: ObservableObject {
+
+    struct AcceptedReadTicket: Equatable, Sendable {
+        fileprivate let identity: UUID
+        fileprivate let ordinal: UInt64
+
+        fileprivate init(ordinal: UInt64) {
+            identity = UUID()
+            self.ordinal = ordinal
+        }
+    }
+
+    enum AcceptedReadOutcome: String, Sendable {
+        case success
+        case status503
+        case otherFailure = "other_failure"
+    }
+
     private static var shared: LocalCommentsRecoveryFixture?
     let api: CommandemAPI
     @Published private(set) var isReady = false
     @Published private(set) var calibrationFailure: String?
     @Published private(set) var ledgerRevision: UInt64 = 0
+
+    @Published private(set) var readHandlerWitness: String =
+        "schema=1;acceptedRead=0;terminalRead=0;outcome=pending;invalid=0"
+    private var acceptedRead: UInt64 = 0
+    private var terminalRead: UInt64 = 0
+    private var pendingAcceptedReadTicket: AcceptedReadTicket?
+    private var readWitnessInvalid = false
     private var preparation: Task<Void, Never>?
 
     static func current() -> LocalCommentsRecoveryFixture? {
@@ -153,6 +177,44 @@ final class LocalCommentsRecoveryFixture: ObservableObject {
     private func rejectCalibration() {
         calibrationFailure = "Fixture calibration failed."
         LocalCommentsFixtureProtocol.store.failCalibration()
+    }
+
+    // Observe only accepted reads. Refusal invalidates evidence, never the load.
+    func beginAcceptedRead() -> AcceptedReadTicket? {
+        guard isReady, calibrationFailure == nil, !readWitnessInvalid,
+              pendingAcceptedReadTicket == nil, acceptedRead < UInt64.max else {
+            invalidateReadHandlerWitness()
+            return nil
+        }
+        acceptedRead += 1
+        let ticket = AcceptedReadTicket(ordinal: acceptedRead)
+        pendingAcceptedReadTicket = ticket
+        publishReadHandlerWitness(outcome: "pending")
+        return ticket
+    }
+
+    // The View supplies the actual API outcome after clearing its busy flags.
+    func finishAcceptedRead(_ ticket: AcceptedReadTicket?, outcome: AcceptedReadOutcome?) {
+        guard isReady, calibrationFailure == nil, !readWitnessInvalid,
+              let ticket, let outcome,
+              pendingAcceptedReadTicket == ticket, ticket.ordinal == acceptedRead else {
+            invalidateReadHandlerWitness()
+            return
+        }
+        pendingAcceptedReadTicket = nil
+        terminalRead = ticket.ordinal
+        publishReadHandlerWitness(outcome: outcome.rawValue)
+    }
+
+    private func invalidateReadHandlerWitness() {
+        readWitnessInvalid = true
+        pendingAcceptedReadTicket = nil
+        publishReadHandlerWitness(outcome: "invalid")
+    }
+
+    private func publishReadHandlerWitness(outcome: String) {
+        readHandlerWitness = "schema=1;acceptedRead=\(acceptedRead);terminalRead=\(terminalRead)"
+            + ";outcome=\(outcome);invalid=\(readWitnessInvalid ? 1 : 0)"
     }
 
     var heldInitialReadTicket: LocalCommentsLoadingWitnessGate.Ticket? {
