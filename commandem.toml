@@ -13753,9 +13753,18 @@ unit_kind = "task"
 [[mission]]
   id = "m-ead391ee"
   title = "Harden internal/webverify test coverage (loopback browser-liveness verify, 39.1% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/webverify.Verify backs the design->code pipeline's live-render verification over loopback-only HTTP; coverage is 39.1%."
   issue = 0
+
+  [[mission.task]]
+    id = "t-b73f192e"
+    title = "Add real tests for internal/webverify's under-tested paths: 2xx/non-2xx/redirect-refusal/timeout over the HTTP liveness check, ValidateURL/ValidateURLWithPolicy's loopback/remote accept-reject matrix, evidencePath/pruneEvidence file management, and the DevTools-pipe browser inspection (inspectChrome/call/waitForLoad/collectFor) via a hermetic fake-chrome subprocess"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: internal/webverify.Verify backs the design->code pipeline's live-render verification over loopback-only HTTP; coverage was 39.1%. Evidence: go tool cover -func showed evidencePath, safePrefix, inspectChrome, waitForLoad, collectFor, withChromeLog, and boundedBuffer.Write/String at 0%, and Verify/call/readProtocol/readFrame/diagnosticFromMessage/clip partially covered. Change: expanded internal/webverify/webverify_test.go -- hermetic httptest-server tests for the 2xx/non-2xx/redirect/timeout liveness paths and the ValidateURL(WithPolicy) accept/reject matrix (loopback vs remote, scheme, credentials, unparsable URL); direct unit tests for evidencePath/pruneEvidence (dir creation, prefix sanitization, retention bound, mkdir/not-writable failures), safePrefix, withChromeLog, clip, boundedBuffer, and protocolClient.call/waitForLoad/collectFor/readFrame/readProtocol/diagnosticFromMessage edge cases; and a re-exec'd-test-binary fake-chrome DevTools-pipe harness (TestMain intercepts an env var before any flag parsing, the standard os/exec helper-process pattern) that drives inspectChrome and full Verify() end-to-end through its real success and failure branches (happy path, diagnostics collected/capped, blank content, target/attach/runtime-enable/lifecycle/metrics-override/navigate/screenshot errors, navigate-timeout) without an installed browser or any real network call. Proof: go build/vet/test all green under -race -count=2 with zero flakes; coverage 39.1% -> 96.0% (every function 100% except Verify 96.4%, evidencePath 93.8%, inspectChrome 92.4% -- remaining gaps are OS-level failure paths -- os.Pipe exhaustion, fd Close(), Verify's no-browser-found branch -- that depend on real machine/OS state and aren't safely forceable in a hermetic test; chromeArguments' non-darwin --no-sandbox branch is unreachable on this darwin dev machine). The one go test ./... failure (test/e2e TestBatchVerbsSelfDemote) is a pre-existing, unrelated flake under full-suite load -- confirmed by reproducing it in isolation (passes) while this diff touches only webverify_test.go. Not claimed: no behavior change to Verify/inspectChrome/evidencePath -- coverage-only, as scoped."
+    at = "2026-10-07T18:42:50Z"
 
 [[mission]]
   id = "m-f101cb23"
