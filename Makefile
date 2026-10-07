@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs
+.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y vocab-recognition
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -65,6 +65,21 @@ site-verify: gallery
 # separate and still open. Needs Google Chrome; an explicit deployment gate.
 docs-a11y: gallery
 	@d=$$(mktemp -d /tmp/commandem-docs-a11y.XXXXXX) && node scripts/check_docs_findability.cjs "$$d"
+
+# Scripted product-vocabulary recognition + task-finding acceptance (Mission
+# 532 task 3): proves the Command + Proof vocabulary (Fleet, Mission,
+# Campaign, Dispatch, Matrix, Gate, Receipt, Replay, ...) is recognizable and
+# task-findable in plain English against the REAL website, docs, and CLI help
+# -- the CLI-help half renders live from the cobra tree via `commandem man
+# --markdown`, never a hand-copied sample, so it cannot drift from the binary
+# under test. A self-test plants a defect in each gate first, so every gate is
+# known to be able to go red; one negative control proves non-vacuity. NOT a
+# substitute for a human five-second recognition study -- that acceptance is
+# separate and still open (see the script's HONEST BOUNDARY header).
+vocab-recognition: build gallery
+	@d=$$(mktemp -d /tmp/commandem-vocab-recognition.XXXXXX) && \
+	./commandem man --markdown "$$d/cli-reference.md" && \
+	node scripts/check_vocab_recognition.cjs "$$d" "$$d/cli-reference.md"
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
