@@ -357,20 +357,14 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             }
         }
 
-        // The accessory row's height, like its width, must be reasserted on
-        // every layout() pass -- NOT just set once at creation. Measured
-        // directly (phase 675): NSTitlebarAccessoryViewController silently
-        // substitutes its OWN default height (52pt, observed) for whatever
-        // frame the container was created with the moment it's added via
-        // addTitlebarAccessoryViewController, because the container carries
-        // no Auto Layout constraints or intrinsicContentSize of its own. The
-        // 30pt the old code wrote at creation was therefore never actually
-        // live -- the real row was 52pt the whole time, taller than even the
-        // 38pt sidebarMenu row directly beneath it (CommandemWindow.swift),
-        // which is the visible "taller than other apps" top bar. The fix:
-        // size from the hosted content's OWN fittingSize (already read here
-        // for width) plus a fixed design-token pad, same as any other chrome
-        // row in this file -- never trust AppKit's accessory default.
+        // The accessory row's height, like its width, is reasserted on every
+        // layout() pass. CORRECTION (2026-10-07): phase 675 read AppKit's 52pt
+        // accessory default as the cause of the tall top bar and shrank the
+        // container (52 -> 40, then 40 -> 32). Neither changed the band:
+        // the band's height is the window toolbar style's (now .unifiedCompact,
+        // set on the WindowGroup), and the container is bottom-anchored inside
+        // it, so each shrink only pushed the content below the traffic lights.
+        // The container now fills the band and centers on the lights.
 
         private func layout() {
             guard let w = window?.frame.width,
@@ -382,21 +376,29 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
             let contentHeight = max(lh.frame.height, ch.frame.height, th.frame.height)
-            // Space.sm (8pt), not Space.lg (16pt): Space.lg is a card/section
-            // design token, too generous for a tight chrome row. Measured
-            // (phase 675 follow-up, owner screenshot comparison still read
-            // 40pt as taller than native apps): the search pill is already
-            // tightly sized at 22pt (TitlebarPalettePill's explicit frame);
-            // the 24pt content height here comes from the leading/trailing
-            // icon buttons' own default sizing, not this row's padding. 8pt
-            // top+bottom is the same proportion a native title-bar accessory
-            // uses -- 24+16=40 read tall, 24+8=32 reads tight. Floored at
-            // commandemTitlebarMinAccessoryHeight (28) so a future shrink of
-            // the hosted content can't collapse the row to nothing.
-            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight + Space.sm)
+            // FILL the title bar, then center on the traffic lights (Mission 675
+            // follow-up, 2026-10-07, measured with a probe + an owner
+            // screenshot). The band's height belongs to the window's toolbar
+            // style; this container is BOTTOM-anchored inside it. Shrinking the
+            // container (52 -> 40 -> 32pt, the two earlier attempts) never made
+            // the band shorter -- it only slid the content down below the
+            // traffic lights' centerline (probe: container 914..946 in a 952pt
+            // window with a 38pt bar, lights at 933, content center 930).
+            let titlebarHeight = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 0
+            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight, titlebarHeight)
             c.frame.size = NSSize(width: cw, height: targetHeight)
             let h = c.frame.height
-            func midY(_ v: NSView) -> CGFloat { (h - v.frame.height) / 2 }
+            // Vertical anchor: the traffic lights' centerline in container
+            // coordinates, the alignment native title-bar content follows.
+            // Falls back to the container's center if the lights can't be read.
+            var anchorY = h / 2
+            if let win = window, let b = win.standardWindowButton(.closeButton), let sv = b.superview {
+                let y = c.convert(NSPoint(x: 0, y: sv.convert(b.frame, to: nil).midY), from: nil).y
+                if y > 0 && y < h { anchorY = y }
+            }
+            func midY(_ v: NSView) -> CGFloat {
+                min(max(0, anchorY - v.frame.height / 2), max(0, h - v.frame.height))
+            }
             // Left group: right edge sits a margin INSIDE the sidebar's right
             // edge (not flush -- flush overlaps the divider and reads as
             // spilling into the detail). Never tuck under the traffic lights.
@@ -644,6 +646,13 @@ struct CommandemApp: App {
                 .background(WindowFrameAutosaver())
         }
         .defaultSize(width: 1080, height: 680)
+        // Compact unified toolbar: the title-bar band's HEIGHT is owned by the
+        // window's toolbar style, not by TitlebarBarAccessory (Mission 675
+        // follow-up, 2026-10-07). An owner screenshot measured the real window's
+        // band at ~51pt -- the same as a browser's tab row -- while every resize
+        // of the accessory container only moved its content down inside that
+        // band. .unifiedCompact is the native ~38pt title bar, the actual lever.
+        .windowToolbarStyle(.unifiedCompact)
         // The real macOS app menu bar (top of screen) -- the command palette and
         // the key dashboards, not just the window toolbar + the menubar dropdown.
         .commands { CommandemCommands(model: model) }
