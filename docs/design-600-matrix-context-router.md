@@ -371,6 +371,67 @@ other continuity/latency gates and the separately approved frozen Cardem
 evaluation; no labels, scorer/model activation, or GNN claim result from this
 slice.
 
+### Gate certification status (Task 7, 2026-10-07)
+
+Trigger: Task 7's six named gate categories — latency, identity, privacy,
+provider-pair, relaunch, and Cardem continuity — needed their actual current
+pass/fail state recorded against the existing suite before any release claim.
+This is a certification pass over the already-landed gates; it changed no
+production code.
+
+Evidence (all offline, hermetic, zero provider turns; `go test -count=1`, run
+2026-10-07):
+
+- **Cardem continuity (offline contract).** `internal/continuityfixtures`
+  `TestFrozenContinuityManifest` — all 22 frozen synthetic cases pass (C01–C22:
+  model/effort native resume; provider/Profile/project Continue → reviewed
+  bridge; browse restore; missing-profile / privacy-block / private-unsupported
+  / tombstoned / unproven refusals; coincident-opaque-id node separation; real
+  memory supersession / cross-project / unrelated / excluded retrieval;
+  allowed / denied / stale / empty bridge preview-review). Manifest SHA-256
+  `b26eabba…`.
+- **Identity.** `internal/transitionplan` delivery-identity suite (provider- and
+  Profile-namespaced opaque session ids, same-namespace reuse refusal, no
+  destination rebind, exact resume identity + capability) and `cmd/commandem`
+  ResolveMatrixPairIdentity (observed-provenance, native compatibility,
+  missing/ambiguous refusal) all pass.
+- **Privacy.** `internal/privacygate` + `internal/transitionplan`
+  (private-bridge durable-write refusal, standard+durable requirement, strict
+  ephemeral-provider requirement, cross-origin proof exclusion) + `cmd/commandem`
+  unregistered-session / Claude-encode-collision non-persistence all pass.
+- **Provider-pair.** `internal/providerparity` baseline (every provider ×
+  Profile × surface, honest support levels) + `internal/continuationrelay`
+  `TestMission603DeterministicVerificationMatrix` (reviewed identity routes for
+  every ordered Claude/Codex pair in both directions) pass.
+- **Relaunch.** `cmd/commandem` Matrix index suite — cached projection reuse,
+  lock-contention `cached/refresh_in_progress` fallback, preserve-last-valid on
+  refresh failure, projection bound to exact inventory, Profile-set
+  compatibility — all pass.
+- **Latency (load-insensitive portion).** The structural warm-refresh gate
+  holds: a no-change warm refresh performs zero transcript parses and scans each
+  provider root at most once, and the indexed graph is byte-identical to a clean
+  full rebuild (`TestMatrixIndexFrozenFixtureParityAndWarmReuse`). The repeatable
+  fixture warm refresh is 9.5 ms/op (`BenchmarkMatrixIndexWarm`, 10×) — far under
+  the 750 ms P2 target.
+
+Confidence and named-open items (graded honestly):
+
+- High confidence that the automated gate suite for all six categories is green
+  on these explicit synthetic/fixture inputs. This establishes API and contract
+  behavior; it is not a live cross-provider transfer result.
+- The live-corpus wall-clock p95 latency gate (100 ms cached / 750 ms warm / 1 s
+  one-change) is a load-sensitive measurement, not an offline `go test` gate. It
+  was deliberately NOT remeasured here: the host was under pressure (≈0.95
+  load/core, a Windows VM + WindowServer saturating it), and a rate measured on a
+  busy machine is not evidence. The owner-environment warm figures remain the
+  recorded reference (see P0/P2).
+- The **live blind Cardem A/B (Mission 591)** remains the one genuinely
+  outstanding item of this task. It is a separate, owner-approved, live-provider
+  experiment on a frozen Cardem worktree with an empty learning corpus (0/120
+  judgments); it cannot and must not be run from an unattended lane. Task 7's
+  checklist item therefore stays OPEN pending that live run. The
+  deterministic-Matrix release claim in the Claim boundary is unaffected.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may
