@@ -1094,6 +1094,13 @@
       "takes_project": true
     },
     {
+      "name": "waste",
+      "short": "Flag Claude sessions whose model tier OUTRANKS what the complexity-aware router would pick for the task (overspend). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.",
+      "group": "status",
+      "group_title": "Status & observation",
+      "takes_project": true
+    },
+    {
       "name": "web",
       "short": "Serve a mobile-responsive web dashboard for project status and dispatch.",
       "group": "channels",
