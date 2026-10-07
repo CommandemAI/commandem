@@ -235,6 +235,10 @@ struct WindowDragArea: NSViewRepresentable {
 // owns the whole bar. updateNSView refreshes each section so dynamic bits (the
 // approvals badge, the split icon) stay live; layout() re-centers on resize.
 private let commandemTitlebarBarID = NSUserInterfaceItemIdentifier("commandem-titlebar-bar")
+// Floor for the accessory row's content-driven height (Coordinator.layout());
+// a top-level constant because Coordinator is nested in a generic type, where
+// Swift disallows static stored properties.
+private let commandemTitlebarMinAccessoryHeight: CGFloat = 28
 
 struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
     // The IsolatedHost keyed-update contract, applied here (the 2026-08-09
@@ -281,7 +285,12 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             window = win
             win.titleVisibility = .hidden
 
-            let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: 30))
+            // The starting height matters less than it looks -- layout() runs
+            // synchronously below and re-asserts the real, content-driven
+            // height before the window ever paints. minAccessoryHeight is just
+            // a sane floor, not the fix (see layout()'s comment on why a
+            // static constant was never enough here).
+            let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: commandemTitlebarMinAccessoryHeight))
             container.autoresizesSubviews = false
             let lh = NSHostingView(rootView: leading)
             let ch = NSHostingView(rootView: center)
@@ -348,17 +357,34 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             }
         }
 
+        // The accessory row's height, like its width, must be reasserted on
+        // every layout() pass -- NOT just set once at creation. Measured
+        // directly (phase 675): NSTitlebarAccessoryViewController silently
+        // substitutes its OWN default height (52pt, observed) for whatever
+        // frame the container was created with the moment it's added via
+        // addTitlebarAccessoryViewController, because the container carries
+        // no Auto Layout constraints or intrinsicContentSize of its own. The
+        // 30pt the old code wrote at creation was therefore never actually
+        // live -- the real row was 52pt the whole time, taller than even the
+        // 38pt sidebarMenu row directly beneath it (CommandemWindow.swift),
+        // which is the visible "taller than other apps" top bar. The fix:
+        // size from the hosted content's OWN fittingSize (already read here
+        // for width) plus a fixed design-token pad, same as any other chrome
+        // row in this file -- never trust AppKit's accessory default.
+
         private func layout() {
             guard let w = window?.frame.width,
                   let c = container, let lh = leadingHost, let ch = centerHost, let th = trailingHost else { return }
             let inset: CGFloat = 78          // traffic-light gutter == container's window-x origin
             let rightPad: CGFloat = 6
             let cw = max(1, w - inset - rightPad)
-            c.frame.size.width = cw
-            let h = c.frame.height
             lh.setFrameSize(lh.fittingSize)
             ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
+            let contentHeight = max(lh.frame.height, ch.frame.height, th.frame.height)
+            let targetHeight = max(commandemTitlebarMinAccessoryHeight, contentHeight + Space.lg)
+            c.frame.size = NSSize(width: cw, height: targetHeight)
+            let h = c.frame.height
             func midY(_ v: NSView) -> CGFloat { (h - v.frame.height) / 2 }
             // Left group: right edge sits a margin INSIDE the sidebar's right
             // edge (not flush -- flush overlaps the divider and reads as
