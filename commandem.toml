@@ -13543,4 +13543,34 @@ unit_kind = "task"
   title = "Chat tabs label by their own agent, not conversation content"
   status = "done"
   issue = 0
+
+[[mission]]
+  id = "m-6a1dcadd"
+  title = "Usage-surface honesty + a measured waste-detection layer"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-3ac84aef"
+    title = "Relabel the chat-header context meter when prompt tokens exceed the context window (cumulative multi-tool-call turn spend, not occupancy); drop the /compact nudge at that threshold"
+
+  [[mission.task]]
+    id = "t-1d1bd7a5"
+    title = "Add the flat-rate-plan disclaimer to the chat-header $ tooltip, matching internal/tokens' existing caveat"
+
+  [[mission.task]]
+    id = "t-8f518913"
+    title = "Build detector #1: a Finding (internal/wasteanalysis or similar) flagging sessions where the actual model used outranks what Route would pick for that task's complexity, reusing EstimateComplexity + tokens.Build"
+
+  [[mission.task]]
+    id = "t-d9253495"
+    title = "Back detector #1 with a labeled corpus + accuracy floor, mirroring internal/llm/router_accuracy.go's pattern, before it ships enabled"
+
+  [[mission.task]]
+    id = "t-688af7d4"
+    title = "Wire detector #1 into the standard verb pattern (--json, dry-run) and surface it where route/tokens users would see it"
+
+  [[mission.task]]
+    id = "t-9b652d9f"
+    title = "Build detector #2: low-cache-hit-rate Finding reusing Row.CacheHitRate(), same corpus+floor discipline"
 # <<< commandem roadmap <<<
