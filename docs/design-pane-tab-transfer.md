@@ -496,3 +496,125 @@ context-menu + accessibility actions routed through the EXACT SAME
   in-process `sendEvent`/`postEvent` can set -- a correctly-permissioned
   `CGEvent.post(tap: .cghidEventTap)` is required, which this Mission's
   verification does not attempt against the production app.
+
+## Task 4: original tab-0 replacement and root-namespace cleanup policy (Claude, 2026-10-07)
+
+This section DEFINES the policy the task name requires ("before supporting
+its transfer") and records the pure store/state implementation that now
+backs it. The drag UI is DELIBERATELY left gated off; the last subsection
+states exactly why and what the window follow-on is.
+
+### Trigger and the one fact that makes tab 0 different
+
+Tasks 1-3 move tab N (N > 0) between panes by keeping its namespace fixed and
+re-homing only the display slot (`externalRefs` + `currentOwner`). Tab 0 is
+not a special case of that -- it is a different problem, because of one line:
+
+```
+chatTabKey(paneKey:tab:)  ->  tab == 0 ? paneKey : paneKey + "\u{1}tab:" + N
+```
+
+**Tab 0's namespace IS the pane key.** A tab-N namespace (`A\u{1}tab:1`) is a
+free-standing string that can travel to another pane unchanged. Tab 0's
+namespace is `A` -- the pane's own identity. So "move tab 0 keeping its
+namespace fixed" means the namespace `A` is now DISPLAYED in another pane,
+and the source pane `A` has no tab whose namespace is `A`. The hard question
+the task names is therefore not "where does the conversation go" (that is
+answered by the existing `externalRefs`/`currentOwner` indirection, exactly
+as for tab N); it is **what does the vacated source pane show in its first
+slot, given that it can never again produce a tab with namespace `A` without
+colliding with the conversation that just left.**
+
+### Evidence (source-grounded)
+
+- `ChatTabState.normalized` unconditionally forces `ids` to begin with `0`
+  (`s.ids.insert(0, at: 0)`). If tab 0 is removed and this is not changed, the
+  very next decode RESURRECTS an id-0 tab in the source pane. Its namespace is
+  `A`, and `basePaneKey("A")` now resolves (via `currentOwner`) to the
+  destination pane -- so the resurrected "fresh" tab 0 would silently share
+  the moved conversation's chat object, session, drafts and account. A naive
+  "fresh empty tab 0 appears" is BROKEN by construction.
+- `ChatTabState.closing` refuses only `id == 0`. A pane with no id 0 could be
+  closed down to zero tabs.
+- `basePaneKey(A)` returning the destination pane is correct for the moved
+  NAMESPACE, but `A` is also the source pane's structural identity string, and
+  several window-layer role checks (e.g. `paneKey(switchingTo:fromPaneKey:)`
+  reading `basePaneKey(previousPaneKey).hasSuffix("\u{1}secondary")`) conflate
+  "which pane a namespace is shown in" with "which structural role this pane
+  is." That conflation is harmless today only because tab 0 never moves.
+
+### Policy chosen (loses no user state) and why
+
+1. **The root conversation's namespace never changes and is never cleaned or
+   migrated.** It travels with the moved tab exactly like a tab-N move: the
+   destination allocates a fresh LOCAL display id and records
+   `externalRefs[newID] = TabRef(sourcePane, 0)`, whose formatted namespace is
+   `chatTabKey(sourcePane, 0) == sourcePane`. `currentOwner[sourcePane] =
+   destPane`. No rekey, no stop/start, no preference migration -- the doc's
+   load-bearing invariant holds for tab 0 too. All of the root namespace's
+   preferences/drafts/session pointer/account/model/mode stay attached to that
+   namespace, byte-for-byte, and are now owned by the destination pane. This
+   is why the policy loses no user state: moving tab 0 is, at the data layer,
+   identical to moving any tab.
+2. **The vacated source pane is backfilled, and NEITHER backfill promotes
+   anything INTO the root namespace** (that would be the forbidden rekey):
+   - If the source pane has other tabs, the existing next tab becomes the
+     first DISPLAY slot, keeping its OWN namespace (`A\u{1}tab:1` stays
+     `A\u{1}tab:1`). "Promoted into the first position," never "promoted into
+     the root namespace."
+   - If the source pane had ONLY tab 0, a fresh new-namespace conversation
+     (`A\u{1}tab:<next>`, an id never issued before) is opened as the first
+     slot. It is empty and inherits nothing, because the root namespace `A`
+     left with the moved tab.
+3. **The source pane is marked `rootMoved` and can never re-synthesize id 0.**
+   `normalized` stops inserting `0` for a `rootMoved` pane (and keeps inserting
+   it for every normal pane, unchanged). This is the cleanup: the root
+   namespace is not deleted (it is live in the destination) -- it is *removed
+   from the source pane's identity set* so it cannot be silently inherited.
+4. **A pane always keeps at least one tab.** `closing` now also refuses
+   emptying a pane (`ids.count > 1`), which replaces the "id 0 cannot close"
+   guarantee for a `rootMoved` pane that no longer has an id 0.
+
+Rejected alternative -- "promote the next tab INTO the root namespace `A`":
+this requires renaming that tab's namespace from `A\u{1}tab:1` to `A`, i.e. a
+rekey, which stops/starts its provider and migrates every preference key. The
+doc forbids it and it loses the live provider process. Not chosen.
+
+### What is refused (store layer)
+
+Same topology refusals as `move`, plus the root specifics: a same-pane root
+"move" (`sourcePane == destPane`), and a root move from a pane that has no id
+0 (already `rootMoved`). A conversation whose root already moved is re-moved
+with the ordinary `move` path -- its home now resolves through `externalRefs`,
+so the namespace travels again with no special casing. Every refusal returns
+`false` and writes nothing; a negative-control test asserts the persisted
+JSON and every resolved namespace are byte-identical after a refused root
+move. Runtime refusals (busy chat, pending tool confirmation, dirty file) are
+window-layer, identical to the tab-N path and not re-implemented here.
+
+### How it composes with ChatRegistry displayed-slot logic
+
+The displayed-slot bookkeeping keys on `basePaneKey(namespace)`. After a root
+move the source pane's remaining/fresh tabs all carry `A\u{1}tab:N`
+namespaces, which `basePaneKey` resolves to `A` (the source pane) -- so the
+source pane stays addressable for its own tabs, and only the bare `A`
+namespace (the moved conversation) resolves to the destination pane, which is
+correct. `rebuildOwnership` needs NO change: it already derives the index from
+`externalRefs`, and `externalRefs[newID] = TabRef(sourcePane, 0)` indexes
+`owner[chatTabKey(sourcePane,0)] = owner[A] = destPane` for free.
+
+### UI gate: DELIBERATELY left closed (recorded, not silently out of scope)
+
+`ChatTabStrip` still refuses to drag tab 0 (`item.id != 0` on `.onDrag`, in
+`moveAction`, and in `onMoveToOtherPane`), and `CommandemWindow.handleTabMove`
+still calls `ChatTabStore.move`, which still refuses tab 0. The store is
+complete and tested (`ChatTabStore.moveRoot`), but enabling the drag requires
+one window-layer change that is out of this task's pure-store scope and
+genuinely risky: the pane-ROLE checks that read `basePaneKey(paneKey)` to
+decide primary-vs-secondary (e.g. `paneKey(switchingTo:fromPaneKey:)`) would
+misread a pane whose root tab moved, because `basePaneKey("A")` then points at
+the other pane. That needs a structural pane-role lookup separate from
+namespace ownership before tab-0 drag can ship. Until that lands, the policy
+is defined, implemented in the store, and provably correct at that layer, but
+the gesture stays disabled. No installed-runtime, live-provider, or physical
+drag-delivery claim is made for tab 0.
