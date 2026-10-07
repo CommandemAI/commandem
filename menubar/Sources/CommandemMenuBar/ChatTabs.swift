@@ -51,6 +51,16 @@ struct ChatTabState: Codable, Equatable {
     /// place that distinction is resolved, so every other call site stays
     /// unchanged.
     var externalRefs: [Int: TabRef]? = nil
+    /// Mission 667 task 4: this pane's ORIGINAL tab 0 was moved to another
+    /// pane. Tab 0's namespace IS the pane key (`chatTabKey(pane, 0) == pane`),
+    /// so once it leaves, that namespace lives in the destination pane and this
+    /// pane must NEVER re-synthesize an id-0 tab -- doing so would collide with
+    /// the moved conversation's chat/session/drafts. `normalized` stops
+    /// inserting id 0 while this is set. Optional so every pre-task-4 state
+    /// decodes as `nil` (a normal pane), and a never-moved pane never grows the
+    /// key (nil optionals are omitted by the synthesized encoder), keeping the
+    /// persisted shape byte-identical for the common case.
+    var rootMoved: Bool? = nil
 
     func fileTab(_ id: Int) -> ChatFileTab? {
         fileTabs?.first { $0.id == id }
@@ -85,11 +95,14 @@ struct ChatTabState: Codable, Equatable {
         return (s, id)
     }
 
-    /// Closes `id`; tab 0 cannot be closed. Selection falls back to the
-    /// neighbor that took the closed tab's place, else the new last tab,
-    /// matching TerminalRegistry.close.
+    /// Closes `id`; tab 0 cannot be closed, and a pane is never emptied.
+    /// Selection falls back to the neighbor that took the closed tab's place,
+    /// else the new last tab, matching TerminalRegistry.close. The
+    /// `ids.count > 1` guard preserves "a pane always keeps at least one tab"
+    /// for a `rootMoved` pane, which no longer has an un-closable id 0 (Mission
+    /// 667 task 4).
     func closing(_ id: Int) -> ChatTabState {
-        guard id != 0, let idx = ids.firstIndex(of: id) else { return self }
+        guard id != 0, ids.count > 1, let idx = ids.firstIndex(of: id) else { return self }
         var s = self
         s.ids.remove(at: idx)
         s.fileTabs?.removeAll { $0.id == id }
@@ -132,8 +145,22 @@ struct ChatTabState: Codable, Equatable {
         var seen = Set<Int>()
         s.ids = s.ids.filter { $0 >= 0 && seen.insert($0).inserted }
         s.ids.removeAll { $0 == 0 }
-        s.ids.insert(0, at: 0)
-        if !s.ids.contains(s.selected) { s.selected = 0 }
+        if s.rootMoved == true {
+            // The original tab 0 (namespace == this pane key) moved to another
+            // pane; re-inserting id 0 here would resurrect a tab that collides
+            // with the moved conversation (Mission 667 task 4). Keep a non-empty
+            // strip of non-zero tabs instead, synthesizing a fresh first
+            // conversation only if a corrupt decode left it empty.
+            if s.ids.isEmpty {
+                let fresh = max(s.next, 1)
+                s.ids = [fresh]
+                s.next = fresh + 1
+                s.selected = fresh
+            }
+        } else {
+            s.ids.insert(0, at: 0)
+        }
+        if !s.ids.contains(s.selected) { s.selected = s.ids.first ?? 0 }
         s.next = max(s.next, (s.ids.max() ?? 0) + 1)
         let open = Set(s.ids)
         s.fileTabs = s.fileTabs?.filter { open.contains($0.id) && $0.id != 0 }
@@ -207,7 +234,10 @@ enum ChatTabStore {
         // entry here would forget that high-water mark (ChatTabState()'s
         // fresh `next` is 1) and the very next addTab/move-back could reissue
         // an id some OTHER pane's externalRefs still points at.
-        let kept = map.filter { $0.value.ids != [0] || $0.value.next > 1 }
+        // A `rootMoved` pane is always kept even though `next > 1` already
+        // implies it: its absence would be read back as a NORMAL empty pane
+        // that re-synthesizes id 0, colliding with the moved root namespace.
+        let kept = map.filter { $0.value.ids != [0] || $0.value.next > 1 || $0.value.rootMoved == true }
         ChatTabModel.shared.states = kept
         ChatTabModel.shared.currentOwner = rebuildOwnership(kept)
         guard let data = try? JSONEncoder().encode(kept),
@@ -308,16 +338,45 @@ enum ChatTabStore {
     /// Moves the tab shown as `sourceID` in `sourcePane` into `destPane`,
     /// before `beforeID` (nil appends). The moved chat's namespace NEVER
     /// changes -- only which pane's strip currently lists it. Refuses (no
-    /// state change, returns false) tab 0 (design doc task 4: moving the
-    /// permanent first tab needs a replacement/cleanup policy not built in
-    /// this slice), a same-pane "move" (that is `reorder`), a source id not
-    /// actually open there, or landing the SAME file already open in the
-    /// destination (refuses rather than silently duplicating or closing
-    /// one, per the design doc).
+    /// state change, returns false) tab 0 (the drag-UI path never moves the
+    /// original first tab -- that is `moveRoot`, gated off in the UI), a
+    /// same-pane "move" (that is `reorder`), a source id not actually open
+    /// there, or landing the SAME file already open in the destination
+    /// (refuses rather than silently duplicating or closing one, per the
+    /// design doc). An already-moved root conversation (a non-zero
+    /// external-ref id) is re-moved through here with no special casing.
     @discardableResult
     static func move(_ sourceID: Int, from sourcePane: String,
                      to destPane: String, before beforeID: Int?) -> Bool {
-        guard sourceID != 0, sourcePane != destPane else { return false }
+        guard sourceID != 0 else { return false }
+        return performMove(sourceID, from: sourcePane, to: destPane, before: beforeID)
+    }
+
+    /// Mission 667 task 4: moves a pane's ORIGINAL tab 0 -- whose namespace IS
+    /// the pane key -- into `destPane`. The conversation's namespace still
+    /// never changes (it travels exactly like a tab-N move, via an
+    /// `externalRefs` entry in the destination), but the vacated source pane
+    /// is marked `rootMoved` so it can never re-synthesize an id-0 tab that
+    /// would collide with the moved namespace, and it is backfilled with a
+    /// first tab: the existing next tab promoted into the first DISPLAY
+    /// position (keeping its own namespace -- not a rekey into the root
+    /// namespace), or a fresh new-namespace conversation if none remain. See
+    /// the "Task 4" section of docs/design-pane-tab-transfer.md for the policy
+    /// and why it loses no user state. Refuses a same-pane move and a pane
+    /// that has no id 0 (already `rootMoved`; re-move its conversation with the
+    /// plain `move` path). STORE-COMPLETE but intentionally NOT wired into the
+    /// drag UI: `ChatTabStrip` still refuses to drag tab 0, because enabling it
+    /// needs a window-layer pane-ROLE fix the design doc records.
+    @discardableResult
+    static func moveRoot(from sourcePane: String, to destPane: String, before beforeID: Int?) -> Bool {
+        performMove(0, from: sourcePane, to: destPane, before: beforeID)
+    }
+
+    /// The shared move core for `move` (sourceID > 0) and `moveRoot`
+    /// (sourceID == 0). Everything but the vacated-source backfill is common.
+    private static func performMove(_ sourceID: Int, from sourcePane: String,
+                                    to destPane: String, before beforeID: Int?) -> Bool {
+        guard sourcePane != destPane else { return false }
         var map = all()
         var source = map[sourcePane] ?? ChatTabState()
         guard let srcIdx = source.ids.firstIndex(of: sourceID) else { return false }
@@ -336,7 +395,22 @@ enum ChatTabStore {
         if source.externalRefs?.isEmpty == true { source.externalRefs = nil }
         source.fileTabs?.removeAll { $0.id == sourceID }
         if source.fileTabs?.isEmpty == true { source.fileTabs = nil }
-        if source.selected == sourceID {
+
+        if sourceID == 0 {
+            // The original root tab left. Its namespace (== sourcePane) travels
+            // with it, so this pane must never re-produce id 0; mark it and
+            // backfill a first slot without ever promoting anything INTO the
+            // root namespace (that would be the forbidden rekey).
+            source.rootMoved = true
+            if source.ids.isEmpty {
+                let fresh = source.next
+                source.next += 1
+                source.ids = [fresh]
+                source.selected = fresh
+            } else if source.selected == 0 || !source.ids.contains(source.selected) {
+                source.selected = source.ids[0]
+            }
+        } else if source.selected == sourceID {
             source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
         }
 
