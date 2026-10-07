@@ -328,3 +328,175 @@ test matrix.
   the latency or perceptual magnitude of the queue-versus-steer difference; and
   behavioral uptake within the steered turn. Those remain the open measurement
   task.
+
+## Addendum 2026-10-07: bounded real comparative trials (task `t-ccb193e2`)
+
+Mission 663 task "Measure comparative real-session receipt, startup and
+active-turn uptake with owner-approved bounded quota". This session ran a
+small (single-digit), real, quota-consuming sample, not a fix, per that
+task's own scope. Six real turns total: three Claude, three Codex. `commandem
+pressure` ran before every trial; every load figure below is reported
+alongside its number, per instruction.
+
+### Methodology and an incidental finding it surfaced
+
+The first attempt targeted this very workbench's own registered project
+(`Commandem-claude-663measure`) and failed closed with a busy-lock error: this
+autopilot run already holds that project's per-project agent lock under task
+`autopilot`, and `chat` vs. `autopilot` is a mixed (not all-chat) case, which
+`internal/agents/lock.go`'s policy correctly refuses rather than letting an
+unattended write race a live chat probe. Reading `agents.lock` directly during
+triage surfaced an unrelated, out-of-scope bug worth flagging for a future fix
+mission: the lock holder's `task` field for several concurrent autopilot runs
+(this one included) held the ENTIRE goal/system-prompt text verbatim
+(14,000-14,700+ characters each), not a short label like `autopilot`. That
+blob is what rendered inside the `ErrBusy` message. Not fixed here (task 1 is
+measurement-only); noted for whoever next touches `lock.go`'s task-label
+plumbing.
+
+To avoid colliding with concurrent sibling sessions' live locks on real dev
+projects, trials ran against a freshly scaffolded, otherwise-idle `blank`
+workspace project (`m663-scratch` at `/tmp/m663-scratch`, created via
+`commandem new m663-scratch --template blank`), registered only for this
+session and unregistered afterward (see Cleanup). Each trial sent one fresh
+(`--resume` unset) turn with the identical trivial prompt `"Reply with exactly
+the single word: OK. Do not use any tools."`, chosen to avoid any tool-call /
+approval branch so a single real turn could not hang waiting on an approval
+decision nobody could supply.
+
+A second structural fact, confirmed by source and by this process's own
+environment before spending any trial: the WATCHED, GATED Codex transport
+(`internal/agents/codexapproval.go`'s `runCodexApprovalTurn`, the one transport
+with any notion of an active, steerable turn) is categorically unreachable
+from this measurement session. `CodexApprovalEnabled` requires
+`os.Getenv("COMMANDEM_AGENT_RUN") != "1"`, and this autopilot run's own
+environment carries `COMMANDEM_AGENT_RUN=1` (confirmed via `env`) -- the same
+marker the agent runtime doctrine says is set on every unattended child by
+design, so that an approval gate is never armed with no human present to
+answer it. Passing `--approve` on the `chat` invocation therefore cannot change
+transport here; it would silently still take the noninteractive `exec`/`exec
+resume` path. So every Codex trial below necessarily measures that unwatched
+path, not the one the steering fix would touch -- this is the single biggest
+caveat on everything that follows, and it is a hard, by-design block, not a
+missed flag.
+
+Also confirmed directly from source before trusting any timing: the
+`COMMANDEM_CHAT_TIMING` phase-log hook (`tlog` in `internal/agents/chat.go`) is
+CLAUDE-ONLY. `ChatViaAgent` (`internal/agents/agentproxy.go`, Codex/Gemini's
+proxy) has no equivalent instrumentation anywhere in its turn path (grepped for
+`tlog`/`COMMANDEM_CHAT_TIMING`/local `time.Since` call sites; none exist). So
+"using existing timing hooks" is necessarily asymmetric: Claude trials carry a
+millisecond-resolution local phase log down to the `ready` event; Codex trials
+have only the NDJSON `ChatEvent.ts` fields, which are second-resolution, plus
+this session's own wall-clock bracketing of the whole subprocess.
+
+### Data (six trials, `m663-scratch`, identical prompt, fresh session each)
+
+Claude (`--agent claude`, default mode, default/persistent stream-json proxy):
+
+| # | load/core (pre-trial) | local ready (tlog) | hello&rarr;session | session&rarr;first content | session&rarr;result | total wall | cost | prompt/out tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.514 | 44ms | +1s | +1s | +1s | 1.806s | $0.0752 | 19370 / 4 |
+| 2 | 0.540 | 45ms | +0s | +2s | +2s | 3.024s | $0.0649 | 19706 / 4 |
+| 3 | 0.555 | 62ms | +1s | +1s | +1s | 2.319s | $0.0040 | 19370 / 4 |
+
+Codex (`--agent codex`, default mode -- the unwatched `exec`/`exec resume`
+path; `--approve` was not attempted since it is a no-op under
+`COMMANDEM_AGENT_RUN=1`, see above):
+
+| # | load/core (pre-trial) | local ready (tlog) | hello&rarr;session | session&rarr;first content | session&rarr;result | total wall | prompt/out tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.534 | n/a (no hook exists) | +0s | +4s | +4s | 4.523s | 16809 / 5 |
+| 2 | 0.543 | n/a | +1s | +2s | +2s | 4.218s | 16809 / 5 |
+| 3 | 0.506 | n/a | +1s | +2s | +2s | 4.007s | 16809 / 5 |
+
+All six load/core readings are <=0.555, under the 0.6 confound threshold
+stated in the task; none of these six trials are confounded by ambient load.
+(The very first `commandem pressure` check of this session, taken before the
+methodology pivot above and before any trial was dispatched, read 0.819/core;
+it gated nothing and is not one of the six.) The whole six-trial run spanned
+real wall-clock `2026-10-07T06:18:49Z` to `~06:20:18Z`, about 90 seconds.
+
+Descriptive summary, n=3 per arm: Claude total wall mean 2.383s (median
+2.319s); Codex total wall mean 4.249s (median 4.218s) -- Codex's unwatched path
+ran roughly 1.4-2.5x Claude's end-to-end wall time in this sample. Claude's
+local startup (process entry to `ready`, i.e. before any model work starts) is
+consistently under 65ms; Codex has no comparable instrumented boundary, so
+nothing here distinguishes Codex child-process/handshake startup from
+provider response time -- the entire `hello`-to-`result` span is one
+unresolved block for Codex, versus Claude's finer phase breakdown.
+
+### What this does and does not establish
+
+- CONFIRMED (this session, n=3 per arm, one host, one ~90s window, one
+  trivial no-tool prompt): directionally, Codex's unwatched exec path took
+  longer end to end than Claude's persistent stream-json path for a matched,
+  uncomplicated single-turn exchange, under matched sub-0.6 load/core. This is
+  consistent in DIRECTION with the owner's complaint and with the existing
+  journal data's direction, but the magnitude here (low single-digit seconds)
+  is far smaller than the journal's multi-minute/hour tail -- that tail most
+  likely reflects cross-session queue wait this isolated sample does not
+  contain, not a property of a single clean turn.
+- NOT ESTABLISHED: whether the observed Codex-vs-Claude gap is dominated by
+  per-turn child-process creation (Codex's unwatched path spawns a fresh `exec`
+  child per turn; Claude's proxy holds one persistent child for the whole
+  chat), provider-side generation time, or something else -- no instrument
+  here splits those phases for Codex.
+- NOT ESTABLISHED: anything about the WATCHED app-server/`turn/steer` path's
+  startup, receipt, or uptake latency. It is structurally unreachable from an
+  unattended session (see above); every number here is the unwatched path.
+- NOT MEASURED AT ALL: active-turn uptake (the third thing this task named).
+  A real mid-turn-correction trial needs a turn that is reliably still running
+  when the follow-up is sent -- on Claude that means a tool-use turn with a
+  measurable in-flight window (e.g. a deliberately slow tool call) plus a
+  timed second stdin write via a FIFO/coprocess harness that does not exist
+  yet; on Codex it needs the watched transport, which this session cannot
+  reach at all. Building and trusting a new mid-turn-injection harness is
+  itself exactly the kind of instrument the standing "validate an experiment
+  on a sample before the full run" directive governs (write pass/fail
+  criteria and a discriminating control first, get owner go-ahead before
+  spending trials) -- improvising one inside this bounded six-trial session,
+  without that preregistration step, would be the same mistake that directive
+  exists to prevent. So this dimension is left honestly unmeasured rather than
+  approximated.
+
+### Graded causal go/no-go decision for a future fix mission
+
+**NO-GO on treating this session's data as the trigger for the `turn/steer`
+implementation mission.** The latency gap this sample measured lives entirely
+in the UNWATCHED exec/exec-resume transport. The `turn/steer` fix (sized in the
+2026-10-06 addendum above) changes behavior only on the WATCHED app-server
+transport, and specifically changes whether a mid-turn follow-up is delivered
+into the active turn versus queued after it -- a different mechanism than
+"how long does one full unwatched turn take end to end." A faster unwatched
+path would not by itself change anything about `turn/steer`; a `turn/steer`
+implementation would not by itself change anything measured here. The two are
+not the same bottleneck, so this data cannot certify or refute the fix.
+
+The 2026-10-06 implementability verdict stands on its own evidence (source
+trace of the RPC owner already holding `sid`/`turnID`/open stdin, the existing
+mid-turn `rpc()` precedent, the Swift render path already existing) and does
+not need this session's timing numbers to proceed to sizing/scheduling. What
+this session adds is: (1) confirmatory, small-sample, directionally-consistent
+wall-clock color on the unwatched path, explicitly not the path the fix
+touches; (2) a newly-confirmed hard blocker that the REMAINING open measurement
+(watched-path receipt/uptake, and any active-turn uptake trial at all) cannot
+be completed by an unattended run, by design (`COMMANDEM_AGENT_RUN=1`), so it
+needs a human-attended session -- either the owner running a few `commandem
+chat <project> --agent codex --approve` turns themselves and comparing against
+Claude, or a dedicated fake-provider discrimination harness (the design doc's
+own "small future discrimination protocol" section, still not run, still
+needing its own preregistration + owner go-ahead before spending further real
+quota).
+
+**Recommendation:** keep `t-ccb193e2` open rather than marking it done. This
+session closes its startup/receipt-on-the-unwatched-path slice with real,
+bounded data; the watched-path and active-turn-uptake slices remain, and need
+an attended session (not another unattended autopilot run) to measure at all.
+
+### Cleanup
+
+The scratch project was unregistered (`commandem remove m663-scratch`) and its
+working directory and Claude session artifacts were deleted after data
+collection; nothing from this session's measurement apparatus was left
+registered on the host.
