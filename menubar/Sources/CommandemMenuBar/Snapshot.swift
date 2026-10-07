@@ -1850,6 +1850,26 @@ enum Snapshot {
                 .padding(16)
         }
 
+        // Mission 673.1/673.2: a turn whose cumulative token spend (summed over
+        // every internal tool-call round trip, each re-reading the cached
+        // prefix) exceeds the context window. The meter must read as per-turn
+        // SPEND ("turn ↑250.0k"), NOT "125% of context" -- occupancy caps at
+        // 100%. Alongside it the $ figure carries the flat-rate caveat in its
+        // tooltip. Eyeball: the meter shows no "/window · %" ratio here, and the
+        // dollar amount is present.
+        trace("21m-chat-cumulative-turn-spend")
+        shot("21m-chat-cumulative-turn-spend", into: dir,
+             size: CGSize(width: 480, height: 64)) {
+            let previewChat = CommandemChat()
+            previewChat.promptTokens = 250_000
+            previewChat.outputTokens = 1_200
+            previewChat.contextWindow = 200_000
+            previewChat.costUSD = 0.0734
+            previewChat.connected = true
+            return ChatHeaderTelemetry(chat: previewChat)
+                .padding(16)
+        }
+
         // Campaign detail now owns the editable definition-of-done field.
         // Render the sheet directly so its editor and the mission document below
         // it are both checked without opening an interactive presentation.
