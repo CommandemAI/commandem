@@ -13696,4 +13696,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: internal/snapshot was 36.5% covered despite backing 9 cmd consumers (status/stream/web/mcp/...). Evidence: go tool cover -func showed FetchFresh, fanoutTimeout, mergeVulnState, mergeBoardCounts, ghIsOnPath, measureTokenBudgets, stallParseFloorDur at 0%, scopeToWorkspace at 25%. Change: added internal/snapshot/fetch_test.go -- hermetic tests (temp HOME, PATH stripped of gh/git so sources degrade exactly like production rather than being mocked) covering FetchFresh's registry-unavailable error, clean multi-source degrade, cache-bypass + cache-warm, Fetch's cache-miss/expired fallthrough to FetchFresh, gh-absent-vs-gh-failing offline detection (incl. the 24h stale-GH-cache fallback, proven via a fake gh binary across two FetchFresh calls), mergeVulnState, mergeBoardCounts, stallParseFloorDur, measureTokenBudgets, and scopeToWorkspace's active-workspace filter. Proof: go build/vet/test all green; coverage 36.5% -> 80.9%. Not claimed: mergeStallInputs/tailInputs/mergeWorkbenchState stay under-covered (17-23%) -- they need real transcript/git-worktree fixtures that were judged too costly for this pass; left as an honest remainder."
     at = "2026-10-07T15:20:48Z"
+
+[[mission]]
+  id = "m-75cd2bc7"
+  title = "Harden internal/sync/notion test coverage (Notion push client, 17.8% today)"
+  status = "next"
+  note = "Trigger: internal/sync/notion.Push makes real HTTP calls to the Notion API; coverage is 17.8%. A sync client this low-covered risks silent regressions in dry-run behavior, request shaping, and error handling."
+  issue = 0
+
+[[mission]]
+  id = "m-4dbcd21f"
+  title = "Harden internal/lastaction test coverage (action-summary cache, 36.6% today)"
+  status = "next"
+  note = "Trigger: internal/lastaction backs the menubar's last-action summaries via a free-LLM background worker + file cache; coverage is 36.6%."
+  issue = 0
+
+[[mission]]
+  id = "m-b62a0fa9"
+  title = "Harden internal/sources/registrysrc test coverage (registry project source, 43.9% today)"
+  status = "next"
+  note = "Trigger: internal/sources/registrysrc assembles the registry project source commandem status/stream depend on; coverage is 43.9%."
+  issue = 0
 # <<< commandem roadmap <<<
