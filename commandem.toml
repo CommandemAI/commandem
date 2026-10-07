@@ -13657,4 +13657,20 @@ unit_kind = "task"
     id = "t-e80f5cb2"
     title = "Measure the real composited window's title-bar-accessory height via make live-snapshots, compare to sidebarMenu's 38pt and to 2-3 other installed apps' toolbar heights, reduce TitlebarBarAccessory's fixed 30pt container height to a justified value, verify no clipping of the leading/center/trailing content or the search pill at min/max window width, and capture a before/after live-snapshot screenshot"
     done = true
+
+[[mission]]
+  id = "m-967de8b1"
+  title = "Harden internal/redteam test coverage (guardrail-escape scorer, 34.2% today)"
+  status = "done"
+  note = "Trigger: internal/redteam scores the RiskyToolDenylist matcher against a labelled adversarial corpus (read-only, no execution) and backs docs/guardrail-escape-rate.md's published numbers; coverage is 34.2%. Under-tested paths on a safety-relevant scorer are worth closing."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-899d362f"
+    title = "Add real tests for internal/redteam's under-tested paths: matcher/Score edge cases, Run aggregation over malformed Case entries, render.go output, and probe-branch coverage in residual.go, with negative controls; coverage-only, no matcher behavior change"
+    done = true
+
+  [[mission.comment]]
+    text = "Added 32 tests across redteam_test.go/residual_test.go/render_test.go (new file): matcher/Score edge cases (empty Case, case-sensitivity, word boundary), Run's FalseWalls aggregation + empty/malformed-corpus handling, Report/TechniqueStat EscapeRate zero-guards, full RenderMarkdown/RenderResidual coverage (previously 0%), and residual.go's probe branches (curl/touch-not-found, offline, sandbox-unavailable, MkdirTemp failure, runOK env) via direct calls to the unexported probe functions with avail/PATH manipulation rather than mocking the real matcher. Coverage: 34.2% -> 99.7%. The one remaining uncovered line (HardFloorAllowRefused's 'refused but dropped' defensive branch) is documented in redteam_test.go as genuinely unreachable given agentpolicy.EffectiveDenylistOver's current implementation (refused entries are structurally never removed from the denylist) -- left uncovered rather than faked. No matcher/escape-rate behavior changed; go build/vet/test all pass (one pre-existing, unrelated test/e2e flake confirmed via a clean origin/main worktree)."
+    at = "2026-10-07T15:20:29Z"
 # <<< commandem roadmap <<<
