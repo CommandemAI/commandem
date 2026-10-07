@@ -13760,7 +13760,11 @@ unit_kind = "task"
 [[mission]]
   id = "m-f101cb23"
   title = "Harden internal/longrun test coverage (long-running process inspection, 50.0% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/longrun.Inspect backs commandem status's long-run tracking via read-only pgrep/ps; coverage is 50.0%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/longrun from 50.0% to 94.6% coverage. Trigger: Inspect/pgrepFirst/psElapsed/cachedCompile were untested; only lastProgress/readTail/findLatestLog had table tests. Added: Inspect integration tests (not-long-running, running-vs-absent process, log_glob malformed/no-match/relative-join, completion marker found/absent, progress_regex+progress_total combinations); pgrepFirst/psElapsed tests against a REAL process spawned by re-executing the test binary with a unique argv marker (the -test.run-restricted helper-process pattern, matching internal/capbroker's precedent), so pgrep -f/ps have something deterministic and killable to find, plus a nonexistent-pid case; cachedCompile identity-caching + invalid-pattern + concurrent-access (-race clean) tests; and two extra table cases (non-numeric progress capture, a dangling-symlink glob match) closing lastProgress/findLatestLog's remaining branches. Verification: go build/vet/test ./... all green (the lone test/e2e failure, TestBatchVerbsSelfDemote, reproduces only when the suite itself is run under nice, which collides with that test's own niceness-detection -- confirmed un-niced, where it passes; unrelated to this change). Remaining uncovered lines are defensive-only (pgrep returning malformed/empty output, os.File.Stat/Seek/ReadAll mid-read failures) needing exec/syscall fault injection to hit -- not pursued."
+    at = "2026-10-07T18:37:40Z"
 # <<< commandem roadmap <<<
