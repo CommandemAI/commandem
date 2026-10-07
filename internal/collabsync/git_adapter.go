@@ -214,6 +214,15 @@ type gitSyncEntry struct {
 	RelativePath string                   `json:"relative_path,omitempty"`
 	Sequence     uint64                   `json:"sequence"`
 	Metadata     localMarkdownFrontmatter `json:"metadata"`
+	// ContentDigest lets PushCapability detect an ordinary content edit to an
+	// already-synced document. CommitSHA cannot serve this purpose: it names
+	// the commit that LAST wrote this entry, which is only known AFTER that
+	// commit exists -- not at the point the sequence-bump decision is made,
+	// before this push's own commit has happened. digestBytes(raw) (or a
+	// fixed sentinel for a tombstone, which carries no raw body) is computable
+	// up front, mirroring local_markdown.go's prior.Digest != remoteRevision
+	// check -- the condition this adapter was missing.
+	ContentDigest string `json:"content_digest,omitempty"`
 	// Commit provenance: the Preview/Source contract this adapter receives
 	// carries no NoteDocument/CommentEntry AuthorRef (Field has no author
 	// value; Provenance only tracks Origin/Provider/Account/RemoteID), so
@@ -288,19 +297,38 @@ func (a *GitAdapter) alignToRemote(ctx context.Context, git gitSyncRunner) (remo
 	}
 	tip, verifyErr := git.run(ctx, gitSyncCommandTimeout, "rev-parse", "--verify", "--quiet", "refs/remotes/"+a.remote+"/"+a.branch+"^{commit}")
 	remoteTip = strings.TrimSpace(string(tip))
-	checkoutArgs := []string{"checkout", "-B", a.branch}
-	if verifyErr == nil && remoteTip != "" {
-		checkoutArgs = append(checkoutArgs, remoteTip)
-	} else {
+	if verifyErr != nil || remoteTip == "" {
 		remoteTip = ""
-	}
-	if _, err := git.run(ctx, gitSyncCommandTimeout, checkoutArgs...); err != nil {
+		// Unborn-branch case, distinct from "reset to remoteTip" below: there
+		// is no remote commit to check out INTO, so `checkout -B <branch>`
+		// with no target is a no-op when already on that branch -- it does
+		// NOT discard a local commit left by a push that committed here and
+		// then crashed before its own `git push` ran (the orphaned-attempt
+		// class this adapter's crash-safety doctrine already handles for the
+		// remoteTip != "" case). Force the branch back to a genuinely unborn
+		// state explicitly: delete the ref (a no-op if it doesn't exist --
+		// verified safe on a real repo), re-point HEAD at it symbolically,
+		// and empty the index, so an orphaned local commit is discarded the
+		// same as a diverged one is, rather than being silently read back as
+		// confirmed state by the loadIndex() call that follows this.
+		if _, err := git.run(ctx, gitSyncCommandTimeout, "update-ref", "-d", "refs/heads/"+a.branch); err != nil {
+			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not discard an orphaned local commit before the first push"))
+		}
+		if _, err := git.run(ctx, gitSyncCommandTimeout, "symbolic-ref", "HEAD", "refs/heads/"+a.branch); err != nil {
+			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not align HEAD to the unborn branch"))
+		}
+		if _, err := git.run(ctx, gitSyncCommandTimeout, "read-tree", "--empty"); err != nil {
+			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not clear the index before the first push"))
+		}
+	} else if _, err := git.run(ctx, gitSyncCommandTimeout, "checkout", "-B", a.branch, remoteTip); err != nil {
 		return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not align the local working tree to the Git remote"))
 	}
-	if remoteTip != "" {
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "clean", "-fdx", "--quiet"); err != nil {
-			return "", gitSyncFailure(FailureTransient, "clean_failed", errors.New("could not clear stray files from a prior attempt"))
-		}
+	// Clean unconditionally now (was remoteTip-only): a crashed first push
+	// can leave stray untracked artifact files on an unborn branch exactly
+	// as it can on an established one, and clean -fdx is a safe no-op on an
+	// already-clean tree.
+	if _, err := git.run(ctx, gitSyncCommandTimeout, "clean", "-fdx", "--quiet"); err != nil {
+		return "", gitSyncFailure(FailureTransient, "clean_failed", errors.New("could not clear stray files from a prior attempt"))
 	}
 	return remoteTip, nil
 }
@@ -456,13 +484,22 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 		}
 	}
 
+	// A tombstone has no raw body (deleted above the `if !deleted` branch);
+	// a fixed sentinel distinct from any real digestBytes output still lets
+	// the comparison detect a create->tombstone or tombstone->create flip
+	// via the existing Metadata.Tombstone check below, without needing a
+	// digest of nothing.
+	contentDigest := "tombstone"
+	if !deleted {
+		contentDigest = digestBytes(raw)
+	}
 	prior, hadPrior := index.Entries[remoteID]
 	sequence := prior.Sequence
-	if !hadPrior || prior.Metadata.Tombstone != document.metadata.Tombstone {
+	if !hadPrior || prior.Metadata.Tombstone != document.metadata.Tombstone || prior.ContentDigest != contentDigest {
 		index.Sequence++
 		sequence = index.Sequence
 	}
-	entry := gitSyncEntry{RemoteID: remoteID, BindingID: request.Binding.ID, RelativePath: document.relativePath, Sequence: sequence, Metadata: localMarkdownIndexMetadata(document.metadata), CommitMessage: commitMessage}
+	entry := gitSyncEntry{RemoteID: remoteID, BindingID: request.Binding.ID, RelativePath: document.relativePath, Sequence: sequence, Metadata: localMarkdownIndexMetadata(document.metadata), ContentDigest: contentDigest, CommitMessage: commitMessage}
 	indexPath := a.namespacePath(gitSyncIndexName)
 
 	writeIndexCommit := func(withEntry gitSyncEntry, message string) (gitSyncIndex, error) {

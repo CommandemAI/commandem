@@ -15,6 +15,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/launchd"
 )
 
@@ -309,7 +310,8 @@ func cmdCLIs(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if len(drift) > 0 {
-			_ = sendNotification("CLI health", strings.Join(drift, "; "))
+			err := sendNotification("CLI health", strings.Join(drift, "; "))
+			interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "cli-health", notificationSurface(), err)
 		}
 	}
 	return 0
