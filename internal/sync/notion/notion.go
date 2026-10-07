@@ -26,10 +26,11 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-const (
-	apiBase       = "https://api.notion.com/v1"
-	notionVersion = "2022-06-28"
-)
+const notionVersion = "2022-06-28"
+
+// apiBase is a package var (not const) so tests can point it at an
+// httptest server; production code never reassigns it.
+var apiBase = "https://api.notion.com/v1"
 
 // Row is one project's pushable status. Mapped from project.Project
 // by the caller so this package stays core-agnostic.

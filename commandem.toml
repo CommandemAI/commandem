@@ -13700,9 +13700,18 @@ unit_kind = "task"
 [[mission]]
   id = "m-75cd2bc7"
   title = "Harden internal/sync/notion test coverage (Notion push client, 17.8% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/sync/notion.Push makes real HTTP calls to the Notion API; coverage is 17.8%. A sync client this low-covered risks silent regressions in dry-run behavior, request shaping, and error handling."
   issue = 0
+
+  [[mission.task]]
+    id = "t-6b3f9a21"
+    title = "Add httptest.NewServer-backed tests for Push's dry-run no-op, create/update request shaping, findPageID's match/no-match/multiple-match/error paths, non-2xx and malformed-response handling, request timeouts, and Result accounting across a mixed batch; never call the real Notion API"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: internal/sync/notion.Push makes real HTTP calls to Notion (findPageID/createPage/updatePage) and sat at 17.8% coverage. Evidence: go tool cover -func showed Push/findPageID/createPage/updatePage/req all under-exercised; only buildProperties and LoadConfig had real tests. Mechanism: apiBase was a const, so no test could redirect requests to a local server. Change: made apiBase a package var (same pattern as internal/githubauth's deviceCodeURL/accessTokenURL -- reassigned directly by same-package tests, never by production code) and added 23 httptest.NewServer-backed tests covering dry-run (asserts zero HTTP calls via an atomic flag), exact create/update request+header shaping (Authorization/Notion-Version/Content-Type, parent vs no-parent, properties content), findPageID's no-match/match/multiple-match/non-2xx/malformed-JSON/timeout paths, createPage/updatePage's malformed-response-still-succeeds and failure paths, req()'s json.Marshal and http.NewRequestWithContext error branches, and Result accounting (Created/Updated/Failed) across a 3-row batch with one failure. Proof: go build/vet/test all green; coverage 17.8% -> 100.0%; no test opens a socket to a non-loopback address. Not claimed: no behavior change to Push -- the malformed-JSON-is-treated-as-no-match and createPage/updatePage discarding the response body are pre-existing behaviors, documented in the new tests' comments rather than altered."
+    at = "2026-10-07T16:02:59Z"
 
 [[mission]]
   id = "m-4dbcd21f"
