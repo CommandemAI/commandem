@@ -3742,6 +3742,21 @@ enum Snapshot {
             ChatTabStrip(items: captionItems, selected: 4,
                          onSelect: { _ in }, onClose: { _ in }, onAdd: {})
         }
+        // Owner, 2026-10-06: "change the tabs to just show the name of the
+        // current agent" -- built through ChatTabStrip.items(), the real
+        // production factory, so this shows what chatTabItems now actually
+        // produces (not a hand-built title like 59a/59b above).
+        let agentOf: (Int) -> String = { id in
+            switch id { case 0: return "claude"; case 3: return "codex"; default: return "api:Example" }
+        }
+        let agentLabeledItems = ChatTabStrip.items(
+            ids: [0, 3, 7], agent: agentOf, busy: { $0 == 3 },
+            label: { id, _ in ChatAgentPrefs.label(agentOf(id)) })
+        trace("59c-chat-tab-strip-by-agent")
+        shot("59c-chat-tab-strip-by-agent", into: dir, size: CGSize(width: 320, height: 48)) {
+            ChatTabStrip(items: agentLabeledItems, selected: 0,
+                         onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+        }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
