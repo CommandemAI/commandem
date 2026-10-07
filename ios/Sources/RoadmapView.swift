@@ -297,8 +297,10 @@ private struct RoadmapCampaignRow: View {
     }
 }
 
+@MainActor
 private struct LocalCommentsView: View {
     @EnvironmentObject var api: CommandemAPI
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let kind: String
     let projectID: String
     let objectID: String
@@ -307,8 +309,23 @@ private struct LocalCommentsView: View {
     @State private var response: LocalCommentsResponse?
     @State private var draft = ""
     @State private var loading = true
+    @State private var readInFlight = false
     @State private var posting = false
     @State private var error: String?
+
+    private var commentsClient: CommandemAPI {
+        #if DEBUG && os(iOS)
+        return fixture?.api ?? api
+        #else
+        return api
+        #endif
+    }
+
+    #if DEBUG && os(iOS)
+    private var fixture: LocalCommentsRecoveryFixture? {
+        LocalCommentsRecoveryFixture.current()
+    }
+    #endif
 
     var body: some View {
         List {
@@ -335,8 +352,16 @@ private struct LocalCommentsView: View {
                         Text("Showing the newest \(comments.count) of \(response?.total ?? comments.count) comments.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
-                } else {
+                } else if response != nil {
                     Text("No local comments yet.").foregroundStyle(.secondary)
+                } else {
+                    Text("Comments are unavailable. Retry to check this thread.")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("comments.local.read.unavailable")
+                    Button("Retry") { Task { await load() } }
+                        .buttonStyle(.bordered)
+                        .disabled(loading || readInFlight || posting)
+                        .accessibilityIdentifier("comments.local.retry")
                 }
             }
             Section("Add a local comment") {
@@ -348,11 +373,12 @@ private struct LocalCommentsView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                     Spacer()
                     Button(posting ? "Posting…" : "Post") { Task { await post() } }
-                        .disabled(posting || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf8.count > 4096)
+                        .disabled(loading || readInFlight || posting || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf8.count > 4096)
                         .accessibilityIdentifier("comments.local.post")
                 }
                 if let error {
                     Text(error).font(.caption).foregroundStyle(.red)
+                        .accessibilityIdentifier("comments.local.read.error")
                     Text("Your draft is still here. Retry when this Mac is reachable.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
@@ -360,29 +386,60 @@ private struct LocalCommentsView: View {
         }
         .mobileThemedScrollableBackground()
         .accessibilityIdentifier("comments.local.thread")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            #if DEBUG && os(iOS)
+            if let fixture {
+                LocalCommentsFixtureEvidence(
+                    fixture: fixture, dynamicType: String(describing: dynamicTypeSize))
+            }
+            #endif
+        }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task { await load() }
+        .task {
+            #if DEBUG && os(iOS)
+            if let fixture {
+                await fixture.prepare()
+                guard fixture.isReady else {
+                    loading = false
+                    return
+                }
+            }
+            #endif
+            await load()
+        }
     }
 
     private func load() async {
-        if response == nil { loading = true }
+        #if DEBUG && os(iOS)
+        if let fixture, !fixture.isReady { return }
+        #endif
+        guard !readInFlight, !posting else { return }
+        readInFlight = true
+        loading = true
+        defer {
+            readInFlight = false
+            loading = false
+        }
         do {
-            response = try await api.localComments(kind: kind, projectID: projectID, objectID: objectID)
+            response = try await commentsClient.localComments(kind: kind, projectID: projectID, objectID: objectID)
             error = nil
         } catch {
             if response == nil { self.error = error.localizedDescription }
         }
-        loading = false
     }
 
     private func post() async {
+        #if DEBUG && os(iOS)
+        if let fixture, !fixture.isReady { return }
+        #endif
+        guard !readInFlight, !posting, !(loading && response == nil) else { return }
         let outgoing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !outgoing.isEmpty else { return }
         posting = true
         do {
-            response = try await api.addLocalComment(kind: kind, projectID: projectID,
+            response = try await commentsClient.addLocalComment(kind: kind, projectID: projectID,
                                                      objectID: objectID, body: outgoing)
             draft = "" // only a server-confirmed durable write consumes the draft
             error = nil
@@ -392,6 +449,35 @@ private struct LocalCommentsView: View {
         posting = false
     }
 }
+
+#if DEBUG && os(iOS)
+@MainActor
+private struct LocalCommentsFixtureEvidence: View {
+    @ObservedObject var fixture: LocalCommentsRecoveryFixture
+    let dynamicType: String
+
+    var body: some View {
+        let ledger = fixture.ledger(dynamicType: dynamicType)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(ledger)
+                .font(.system(size: 9, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .background(.thinMaterial)
+                .accessibilityIdentifier("comments.local.fixture.ledger")
+                .accessibilityLabel(ledger)
+                .accessibilityValue(ledger)
+            if let ticket = fixture.heldInitialReadTicket {
+                Button("Release fixture read") { fixture.releaseHeldInitialRead(ticket) }
+                    .buttonStyle(.bordered)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 6)
+                    .accessibilityIdentifier("comments.local.fixture.release.initial-read")
+            }
+        }
+    }
+}
+#endif
 
 private struct RoadmapMissionRow: View {
     let mission: RoadmapMission
