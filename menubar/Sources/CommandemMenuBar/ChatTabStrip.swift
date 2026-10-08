@@ -8,13 +8,33 @@ import UniformTypeIdentifiers
 /// design doc). A custom UTType (not .text/.plainText) so an accidental
 /// drag from outside the app, or a stray text drop, can never be
 /// misinterpreted as a tab move.
-struct ChatTabDragPayload: Codable, Equatable {
+///
+/// Transferable (Mission 714, 2026-10-08): the strip shipped on the legacy
+/// `.onDrag { NSItemProvider }` / `.onDrop(of:)` bridge, and a real mouse
+/// drag never moved a tab in the field (owner: same project in both panes,
+/// a non-first tab -- "nothing happens"). The design doc had disclosed that
+/// a real OS-level drag was never verified; its live check called the store
+/// directly. The one drag in this app that DOES work in the field (the
+/// roadmap kanban, RoadmapBoardView) uses `.draggable` /
+/// `.dropDestination` -- the modern path whose whole purpose is carrying a
+/// custom Codable type through the drag pasteboard correctly. Same payload,
+/// same identity rules, same drop validation (CommandemWindow.handleTabMove)
+/// -- only the transport changed to the API with a working precedent here.
+struct ChatTabDragPayload: Codable, Equatable, Transferable {
     let pane: String
     let id: Int
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .commandemChatTab)
+    }
 }
 
 extension UTType {
-    static let commandemChatTab = UTType(exportedAs: "com.scarcrux.commandem.chat-tab")
+    /// Declared in Info.plist (UTExportedTypeDeclarations, conforms to
+    /// public.data) as well as here, so the pasteboard treats it as a real
+    /// exported data type rather than an app-private dynamic one.
+    static let commandemChatTab = UTType(exportedAs: "com.scarcrux.commandem.chat-tab",
+                                         conformingTo: .data)
 }
 
 /// Mission 662's tab strip: one capsule per chat tab, an inline close on every
@@ -93,15 +113,11 @@ struct ChatTabStrip: View {
         let selected: Int
     }
 
-    private func acceptDrop(_ providers: [NSItemProvider], before beforeID: Int?) -> Bool {
-        guard let onMove, let provider = providers.first,
-              provider.hasItemConformingToTypeIdentifier(UTType.commandemChatTab.identifier)
-        else { return false }
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.commandemChatTab.identifier) { data, _ in
-            guard let data, let payload = try? JSONDecoder().decode(ChatTabDragPayload.self, from: data)
-            else { return }
-            DispatchQueue.main.async { onMove(payload.pane, payload.id, beforeID) }
-        }
+    /// A decoded Transferable drop (Mission 714): items arrive already
+    /// decoded on the main actor -- no NSItemProvider load, no async hop.
+    private func accept(_ items: [ChatTabDragPayload], before beforeID: Int?) -> Bool {
+        guard let onMove, let payload = items.first else { return false }
+        onMove(payload.pane, payload.id, beforeID)
         return true
     }
 
@@ -113,17 +129,6 @@ struct ChatTabStrip: View {
     private func dropInsertionPoint(for item: Item) -> Int? {
         guard item.id == 0 else { return item.id }
         return items.count > 1 ? items[1].id : nil
-    }
-
-    private func dragProvider(pane: String, id: Int) -> NSItemProvider {
-        let provider = NSItemProvider()
-        let data = (try? JSONEncoder().encode(ChatTabDragPayload(pane: pane, id: id))) ?? Data()
-        provider.registerDataRepresentation(
-            forTypeIdentifier: UTType.commandemChatTab.identifier, visibility: .all) { completion in
-            completion(data, nil)
-            return nil
-        }
-        return provider
     }
 
     /// Move-left/move-right (design doc: "through the same validation as
@@ -146,44 +151,45 @@ struct ChatTabStrip: View {
     }
 
     /// Tab 0 is permanently first and never REORDERED (moveAction keeps
-    /// refusing it unconditionally below -- there is nothing to reorder it
-    /// against while it must stay first). But as of Mission 709 it CAN be
-    /// closed or dragged to the companion pane in exactly one shape: when
-    /// it is the pane's ONLY tab (`items.count == 1`), i.e. "the last tab in
-    /// this pane happens to be the root one." With siblings present, tab 0
-    /// stays locked exactly as before Mission 667/709 -- unchanged, lowest
-    /// risk. ChatTabStore.moveRoot is the store-layer primitive this unlocks
-    /// (CommandemWindow.handleTabMove/moveTabToOtherPane dispatch to it for
-    /// sourceID == 0); closing routes to a view-level Roadmap fallback
-    /// instead of ChatTabStore.closeTab, which refuses to ever empty a pane.
-    private func soleTabZero(_ item: Item) -> Bool {
-        item.id == 0 && items.count == 1
+    /// refusing it -- there is nothing to reorder it against while it must
+    /// stay first). It CAN be dragged to the companion pane and "Move to
+    /// Other Pane"d in EVERY shape as of Mission 714 (owner, 2026-10-08: the
+    /// sole-tab-only gate from Mission 710 "is wrong for the first tab on
+    /// the secondary pane -- I would just change that behavior").
+    /// ChatTabStore.moveRoot handles siblings by promoting the next tab into
+    /// the first display slot (never into the root namespace; Task 4 of the
+    /// design doc), so nothing in the store needed to change. CLOSE stays
+    /// sole-tab-only: ChatTabState.closing refuses id 0 with siblings
+    /// present (a pane must always keep a conversation), and for the sole
+    /// tab it is a view switch to Roadmap (Mission 710), not a store close.
+    private func closable(_ item: Item) -> Bool {
+        item.id != 0 || items.count == 1
     }
 
-    /// One pill, with drag-out (id != 0, or the sole-tab-zero case above; a
-    /// pane key is set) and drop-onto (onMove is set) wired in. A plain
-    /// conditional, not a separate ViewModifier type -- SwiftUI's ViewBuilder
-    /// already swaps branches cleanly, and the two paths differ only in
-    /// which modifiers apply.
+    /// One pill, with drag-out (a pane key is set) and drop-onto (onMove is
+    /// set) wired in. Transferable transport (`.draggable` /
+    /// `.dropDestination`), the API the roadmap board's working drag uses --
+    /// see ChatTabDragPayload. A plain conditional, not a separate
+    /// ViewModifier type -- SwiftUI's ViewBuilder already swaps branches
+    /// cleanly, and the two paths differ only in which modifiers apply.
     @ViewBuilder
     private func pillView(_ item: Item) -> some View {
-        let movable = item.id != 0 || soleTabZero(item)
         let base = ChatTabPill(item: item, selected: item.id == selected,
-                               onSelect: onSelect, onClose: movable ? onClose : nil,
+                               onSelect: onSelect, onClose: closable(item) ? onClose : nil,
                                onMoveLeft: moveAction(item.id, offset: -1),
                                onMoveRight: moveAction(item.id, offset: 1),
-                               onMoveToOtherPane: onMoveToOtherPane != nil && movable
+                               onMoveToOtherPane: onMoveToOtherPane != nil
                                    ? { onMoveToOtherPane?(item.id) } : nil)
             .id(item.id)
         if onMove != nil {
-            if movable, !paneKey.isEmpty {
-                base.onDrag { dragProvider(pane: paneKey, id: item.id) }
-                    .onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
-                        acceptDrop(providers, before: dropInsertionPoint(for: item))
+            if !paneKey.isEmpty {
+                base.draggable(ChatTabDragPayload(pane: paneKey, id: item.id))
+                    .dropDestination(for: ChatTabDragPayload.self) { items, _ in
+                        accept(items, before: dropInsertionPoint(for: item))
                     }
             } else {
-                base.onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
-                    acceptDrop(providers, before: dropInsertionPoint(for: item))
+                base.dropDestination(for: ChatTabDragPayload.self) { items, _ in
+                    accept(items, before: dropInsertionPoint(for: item))
                 }
             }
         } else {
@@ -204,8 +210,8 @@ struct ChatTabStrip: View {
                         // last pill, before "+") accepts an append-at-end move,
                         // so a drop doesn't have to land exactly on a pill.
                         Color.clear.frame(width: 16, height: 1)
-                            .onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
-                                acceptDrop(providers, before: nil)
+                            .dropDestination(for: ChatTabDragPayload.self) { items, _ in
+                                accept(items, before: nil)
                             }
                     }
                 }
