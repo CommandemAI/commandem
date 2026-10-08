@@ -4,8 +4,8 @@ mission_id: m-2fc6d03d
 
 # Mission 610: managed WebDAV files
 
-Status: implementation authored and focused verification passed; full gates
-and source acceptance pending. This advances the original
+Status: bounded source accepted as `882104204a2a111587a2f4bf20f2360f0e81c998`;
+local focused/full gates and normal dry-run source hooks passed. This advances the original
 WebDAV adapter task; it does not complete provider setup, live certification,
 native routing, or the whole Mission.
 
@@ -139,8 +139,8 @@ gap, a lost-response cross-source key reuse gap, and omitted-member defaulting
 in existing state. Private temporary-file refusal, durable key reservations,
 and zero-value existing-state decoding now have direct regression controls.
 
-Full test/vet/build and normal source hooks remain pending. No source acceptance,
-live provider round trip, or installation is implied by the focused evidence.
+Focused evidence alone does not imply live provider certification or installation.
+Full local acceptance evidence is recorded below.
 
 ## Replay authority and nested-metadata review counterexamples
 
@@ -184,4 +184,25 @@ source pins. Normal raw SHA256
 `bfdefc0bb94c62c9043f1f54431fcf854dcd28c66a91a3fbf127ae24c8752212`;
 race raw SHA256
 `09a74282a81efd54eaf483e3fa013ee81097992b23fc7a940b297d8fa40817d3`.
-Full gates and source acceptance remain pending.
+Source acceptance and its bounded limits are recorded below.
+
+## Bounded source acceptance
+
+Source `882104204a2a111587a2f4bf20f2360f0e81c998` passed the corrected full Go
+run: 7,503 passing cases, 20 explicit skips, zero failures. Vet, build and normal
+format/vet/module/secrets/workbench hooks passed; immediate workbench land
+left primary and owner workbench clean and equal. The post-commit hook
+reported dry-run Go installation only; installed CLI bytes stayed unchanged.
+No native test, application install, live provider or publication ran here.
+
+The initial full run retained 7,502 passes, 20 skips and one failure: this new
+numbered design lacked its stable Mission ID front matter. Adding the exact
+`m-2fc6d03d` YAML prefix passed the existing focused document gate and the
+corrected full run. Full green raw SHA256:
+`7a0f3835f47af03aec00d1777e7499a75bfdc4008e32e98abddacda93bf2fdb2`.
+
+Recovery qualification applies to sidecars created by the corrected code.
+Rejected prototype sidecars with pre-GET reservations are not certified for
+reuse. Mission 610's original WebDAV/Nextcloud delivery and comprehensive live
+certification tasks remain open; the source constructor has no CLI/catalog
+registration. Only the new bounded implementation task is complete.
