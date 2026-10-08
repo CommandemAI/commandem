@@ -13961,6 +13961,10 @@ unit_kind = "task"
     text = "Built and landed 2026-10-08, commit 0ed49647, in workbench claude-a11y-mission695. All four targets from the scoping note: sidebar filter Picker + 3 options, command inlet Mode Picker + 5 options (keyed on the Swift case via a new accessibilityID, not rawValue/displayName), ReceiptsView + per-row (keyed on the existing Identifiable id, sanitized), and sidebar project rows (keyed on project name, sanitized). All pure accessibility annotations, no behavior changed. swiftpm build clean; make menubar-test: 2560 tests, 32 intentional skips, 0 failures, exit 0. Building the osascript automation that uses these stays in mids-capstone/deliverables/demos/, not scoped here."
     at = "2026-10-08T08:12:43Z"
 
+  [[mission.comment]]
+    text = "2026-10-08 follow-up: commandcenter.toolbar.home on the title-bar Home toggle (fbbaac8b; build clean, menubar-test 2560/32 skipped/0 failures). Found by the first live scripted take: the inlet mode picker exists only while homeActive. Live finding for the next step: System Events (AppleScript) tree walks take >8s to reach the inlet mode picker and the toolbar overflow menu, so identifier lookups deep in the tree need an in-process AXUIElement helper (cf. scripts/axwalk.swift), not osascript. A full-tree walk for an absent ID ran 84s+ and spiked the live app's CPU; now capped by an overall deadline in mids-capstone/deliverables/demos/_lib/navigate.sh."
+    at = "2026-10-08T13:32:08Z"
+
 [[mission]]
   id = "m-3520b98f"
   title = "Unify Swift app-side support-directory resolution (ThemeStore/KillSentinel/InstanceGuard/Snapshot ui.lock)"
