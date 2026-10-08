@@ -4826,7 +4826,14 @@ struct ProjectDetailView: View {
             ChatTabStore.reorder(sourceID, in: sourcePane, before: beforeID)
             return
         }
-        guard ChatRegistry.projectName(forPaneKey: sourcePane) == project.name else { return }
+        // Cross-project refusal is SAID, not silent (Mission 714): a bare
+        // return here was indistinguishable from the drag never firing at
+        // all, which is exactly the ambiguity that made the gesture bug
+        // hard to report ("nothing happens").
+        guard ChatRegistry.projectName(forPaneKey: sourcePane) == project.name else {
+            model.flash("Tabs move between the two panes of the SAME project only.")
+            return
+        }
         let sourceState = ChatTabStore.state(for: sourcePane)
         if let file = sourceState.fileTab(sourceID) {
             if OpenBuffers.shared.isDirty(OpenBuffers.Buffer(project: file.project, path: file.path)) {

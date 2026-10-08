@@ -68,5 +68,21 @@
     <false/>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 The Commandem Authors</string>
+    <!-- The chat-tab drag payload (ChatTabStrip / ChatTabDragPayload). Declared
+         so the drag pasteboard carries it as a real exported data type; the
+         Swift side mirrors it with UTType(exportedAs:conformingTo:). -->
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.scarcrux.commandem.chat-tab</string>
+            <key>UTTypeDescription</key>
+            <string>Commandem chat tab</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

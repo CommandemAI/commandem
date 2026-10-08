@@ -713,3 +713,41 @@ was reported broken.
   `testPlainMoveStillRefusesTabZero`) UNCHANGED and still passing -- this
   change never calls the plain `.move`/`.closing` path with id 0, so their
   refusals remain live and correct for the untouched (multi-tab) case.
+
+## Mission 714: transport ported to Transferable; tab-0 gate opened fully (Claude, 2026-10-08)
+
+Trigger: with the Mission 710 build (and 3394) installed and relaunched, the
+owner reported "i still can't drag chat tabs from one pane to the other" --
+both panes on the SAME project, dragging a NON-first tab. That clears every
+store-layer and policy explanation (same-project guard passes; the tab is
+draggable by every rule above) and convicts the gesture/transport layer --
+the exact leg the "NOT covered" section above disclosed was never verified
+(the live check called `ChatTabStore.move` directly). Independently, a
+pasteboard probe showed the custom UTI itself round-trips as an
+`NSPasteboardItem` type, so the data is carryable; what was never
+exercised is the legacy `.onDrag { NSItemProvider }` bridge for a
+custom-registered data representation, which SwiftUI-on-macOS has to
+translate into pasteboard writing itself.
+
+Evidence by contrast, in this app: the one drag that works in the field
+(RoadmapBoardView's kanban cards) uses `.draggable` /
+`.dropDestination(for:)` -- the Transferable path, whose purpose is exactly
+carrying a custom `Codable` payload through the drag pasteboard. The strip
+now uses the same API: `ChatTabDragPayload: Transferable` with a
+`CodableRepresentation` on the (now also Info.plist-declared, `public.data`
+-conforming) `com.scarcrux.commandem.chat-tab` type. Drop validation is
+unchanged (`CommandemWindow.handleTabMove`); the cross-project refusal is now
+SAID (`model.flash`) instead of a bare return, since a silent refusal was
+indistinguishable from the gesture never firing.
+
+Tab-0 gate: opened for drag and "Move to Other Pane" in every shape (owner:
+the sole-tab-only rule "is wrong for the first tab on the secondary pane --
+I would just change that behavior"). `moveRoot` already promotes the next
+sibling into the first display slot, so no store change. CLOSE stays
+sole-tab-only (the store refuses closing id 0 with siblings; a pane keeps a
+conversation) -- disclosed, not silently assumed.
+
+Verification honesty: the gesture leg still cannot be driven from the
+agent's process (`AXIsProcessTrusted() == false`; a synthetic drag needs a
+HID-level `CGEvent.post`, as the earlier note records). Build + full suite
+are the claim here; the owner's hand is the gesture test.
