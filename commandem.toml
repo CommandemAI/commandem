@@ -13881,9 +13881,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-0605dbd3"
   title = "Harden internal/actions test coverage (open/dispatch primitives, 43.2% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/actions backs open/run/stop dispatch (OpenClaude/OpenAgent/OpenCode/OpenCloud/OpenTeleport, tmux detection, provider sign-in launch); coverage is 43.2%, lowest untested surface in the dispatch layer. Fully untested: inTmux, OpenAppURL, openInTmux, LaunchLine, OpenClaude, OpenAgent, OpenCode, OpenCloud, OpenTeleport, RunProviderSignIn, RunProviderSignInAt, actions_darwin.go's openAppURL/appRunning. These shell osascript/code/open; actions_test.go already has the fake-PATH pattern (see TestCodePathFoundWithoutPATH, a PATH-isolation precedent) to extend rather than invent."
   issue = 0
+
+  [[mission.comment]]
+    text = "Added test coverage for internal/actions' dispatch primitives: inTmux, LaunchLine, openInTmux (argv + name truncation), OpenCode (fake code on PATH + bad-shebang Start() failure), OpenClaude/OpenAgent/OpenCloud/OpenTeleport (tmux + terminal-dispatch branches via the runCombined mock, PATH-starved pgrep to force appRunning()==false so the real Commandem.app is never poked), RunProviderSignIn/RunProviderSignInAt (unknown-provider path in-process; the real syscall.Exec path proven two ways -- a subprocess re-exec of the test binary for genuine hand-off/exit-code behavior, and an in-process broken-shebang execve failure, which is what actually counts toward -cover since a child process's coverage counters never merge into the parent's profile), and actions_darwin.go's openAppURL (unregistered URL scheme -> clean error, no GUI side effect) + appRunning (a self-spawned process with an argv0 override so pgrep -f matches deterministically regardless of whether the real app is also running). Coverage: internal/actions 43.2% -> 87.3%. Deliberately NOT forced: claudebin.Path()==\"\"/codePath()==\"\" (their static candidate lists check real absolute paths -- /opt/homebrew/bin/claude, /usr/local/bin/code -- that genuinely exist on this machine, so the not-found branch can't be hit hermetically) and OpenClaude's appRunning()==true in-app-URL branch (would dispatch a real commandem://open/... URL to the live Commandem.app). go build/vet/test ./... all green."
+    at = "2026-10-08T03:55:33Z"
 
 [[mission]]
   id = "m-02dcb1f0"
@@ -13898,6 +13902,10 @@ unit_kind = "task"
   status = "now"
   note = "Trigger: internal/contextmanifest backs captureInteractiveContext/captureDeniedContext (the chat proxy's content-free context evidence, used by both chat.go and agentproxy.go); coverage is 60.2%. Fully untested: NewDraft, ProjectEntries, RecordFailure, Failures, Read. Same JSONL-store shape as the already-hardened internal/privacyreceipt (Mission 687) -- mirror that test pattern."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/contextmanifest from 60.2% to 88.2% coverage. Added tests for the five fully-untested functions: NewDraft (verifies no request-boundary identity is baked into the draft), ProjectEntries (empty/missing-file/discovered-files cases across CLAUDE.md/.mcp.json/.claude/agents/.claude/skills, kind mapping, available-entry shape), RecordFailure+Failures (owner-filtered round trip, nil-error no-op, support-dir-unavailable no-op, missing-file nil, corrupt-line tolerance mirroring internal/privacyreceipt's pattern), and Read (round trip, owner sanitization parity with writeAt, missing-manifest error, corrupt-manifest error). Also closed gaps in already-partial functions: IdentityEntry's empty-permission default, truncateUTF8Bytes' negative-max and partial-redaction-marker branches, writeAt's empty-base/missing-owner/turn<1/mkdir-failure error paths, boundedJSON's metadata-alone-exceeds-cap error path, List's dir/non-json/corrupt-file skip branches and missing-dir case, NextSequence's List-error fallback, and firstNonEmpty. go build ./... && go vet ./... clean; go test ./... fully green (exit 0)."
+    at = "2026-10-08T03:48:51Z"
 
 [[mission]]
   id = "m-691839e9"
