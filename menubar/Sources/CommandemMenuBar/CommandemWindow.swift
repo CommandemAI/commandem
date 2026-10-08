@@ -5277,33 +5277,22 @@ struct ProjectDetailView: View {
         .onChange(of: chat.pendingDraft != nil) { hasDraft in
             if hasDraft, chatTabs.selected != 0 { selectChatTab(0) }
         }
-        // Mission 709: this pane's root tab (0) just left for the first time
-        // -- ChatTabState.rootMoved flips exactly once, the instant
-        // ChatTabStore.moveRoot vacates it, and never clears. A DRAG landing
-        // on the companion pane's strip calls the DESTINATION's own
-        // handleTabMove (Mission 667's pull architecture), which has no
-        // reference back to THIS pane's view/state to switch it directly --
-        // only this pane, reacting to its OWN store-observed state, can. The
-        // store always backfills a stand-in tab (promote a sibling, or a
-        // fresh empty chat if none remain) so the pane is never literally
-        // empty, but that stand-in is not what the user asked to see; react
-        // on the FALSE->TRUE transition only (not "whenever true") so a
-        // pane that already had its root moved in a PRIOR session doesn't
-        // get yanked back to Roadmap every time the user deliberately
-        // returns to Chat. Mirrors requestCloseChatTab's same fallback.
-        // Mission 715 (owner, 2026-10-08: "when i dragged the first chat tab
-        // from the second pane it changed that pane to the roadmap instead
-        // of showing the remaining tab"): the switch applies ONLY when the
-        // store had nothing to promote and synthesized a fresh stand-in. A
-        // promoted sibling IS what the user had, so the pane stays on Chat
-        // showing it (the store already moved selection onto it).
+        // Mission 715: a root move that promotes an existing sibling keeps
+        // showing Chat; prepare that conversation before its next render.
         .onChange(of: chatTabs.rootMoved == true) { justLeft in
-            guard justLeft else { return }
-            if ChatTabStore.rootWasBackfilled(state.prefKey) {
-                state.tab = .roadmap
-            } else {
-                prepareChatTab(chatTabs.selected)
-            }
+            guard justLeft, !ChatTabStore.rootWasBackfilled(state.prefKey) else { return }
+            prepareChatTab(chatTabs.selected)
+        }
+        // Mission 716: `rootMoved` flips only once, so it missed a later
+        // departure of the pane's last promoted/fresh tab. Each new backfill
+        // has a never-reused ID. React only to a NEW ID, not mount/reload or
+        // "one tab remaining", which also describes a real sibling. The
+        // destination handles the drop; this source observes its own event.
+        .onChange(of: ChatTabBackfillIdentity(paneKey: state.prefKey,
+            replacementID: ChatTabStore.lastBackfillID(for: state.prefKey))) { previous, current in
+            guard chatRegistry != nil, previous.paneKey == current.paneKey,
+                  current.replacementID != nil else { return }
+            state.tab = .roadmap
         }
         // Mission 715: the whole pane is a drop target for a chat tab from
         // the companion pane, not just the pill strip (owner: "why did i

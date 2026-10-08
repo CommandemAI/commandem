@@ -14192,4 +14192,16 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: owner on the Mission 714 build (first drag that fired): 'why did i have to drag the tab directly onto the existing tab instead of just drag to the tab pane' + 'when i dragged the first chat tab from the second pane it changed that pane to the roadmap instead of showing the remaining tab.' Evidence (source): ChatTabStrip's only drop destinations were each pill + a 16pt Color.clear catcher after the last pill; CommandemWindow's .onChange(of: rootMoved == true) switched to Roadmap on EVERY first root departure, though performMove promotes a sibling when one exists (that sibling IS the user's conversation). Mechanism: (1) drop surface ~= pill area; (2) the reacting pane cannot distinguish 'promoted sibling' from 'synthesized stand-in' in persisted state (both read as tabs + rootMoved). Change: strip-wide append drop (contentShape + StripDrop modifier, 16pt catcher deleted); pane-wide dropDestination on ProjectDetailView accepting a COMPANION-pane tab as append + switching to Chat, declining same-pane payloads (only the strip reorders), isTargeted accent outline; ChatTabModel.rootBackfilled (transient, never persisted) set on fresh-stand-in backfill / cleared on sibling promotion, read via ChatTabStore.rootWasBackfilled; the Roadmap switch now fires only on backfill, else prepareChatTab(selected) and stay on Chat. Tests: ChatTabRootTransferTests +3 (siblings not recorded; sole tab recorded, destination unmarked; marker transient across reloadForTesting, cleared by reset). Verified: swift build clean; make menubar-test 2571/31 skipped/0 failures; swift build -c release clean. Honest limit: the gesture leg is still not drivable from the agent process; the owner's hand tests 'drop anywhere' + the outline. Write-up: docs/design-pane-tab-transfer.md 'Mission 715'."
     at = "2026-10-08T22:13:36Z"
+
+[[mission]]
+  id = "m-a762c222"
+  design = "docs/design-pane-tab-transfer.md"
+  title = "Keep the source pane on Roadmap after repeated last-tab transfers"
+  status = "done"
+  note = "Owner requested the documented double-hop fallback. The existing non-root move leaves ids empty after the root has already departed, while the view watches a one-time rootMoved flag. Add a fresh per-backfill witness, preserve namespaces and sibling promotion, and verify actual mounted pane fallback without claiming physical drag coverage."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner-requested repeated last-tab fallback: old store double-hop failed empty ids/selected0/next, then mounted old observer stayed Chat. Every last departure now allocates a fresh non-root namespace and emits a transient pane-keyed replacement identity; surviving siblings remain Chat. Project-switch opposite caught and corrected numeric-only event replay. Final focused 51 PASS/0 SKIP, mounted production pane plus actual AppKit Roadmap capture; preliminary full 2577 tests/31 SKIP/0 FAIL, ordinary commit hook gates final source. Physical drag/hover and Roadmap data-load completion unclaimed. Normal no-kill installation planned; no session restart or push."
+    at = "2026-10-08T22:56:26Z"
 # <<< commandem roadmap <<<

@@ -807,3 +807,49 @@ from the agent's process; the owner's hand is the test for "drop anywhere"
 and for the drop outline. The decline of same-pane drops at the pane layer
 means a pill dragged off the strip and released over the transcript does
 nothing visible -- intended, but worth knowing when reporting.
+
+## Mission 716: repeated last-tab departures
+
+Trigger: the owner requested the remaining Roadmap fallback after reading the
+Mission 715 report. The double-hop limitation recorded above has two source
+mechanisms: the non-root move removes the last remaining tab without backfill,
+and the pane observes `rootMoved`, which can change only once.
+
+The correction backfills every successful last-tab departure with
+a fresh non-root namespace and publishes that replacement's never-reused ID as a
+transient, per-pane event. The pane observes the event to switch to its own
+Roadmap. A move with a surviving sibling emits no new event and keeps the
+existing selection/promotion behavior. Mounting a pane or reloading its stored
+state is not a new departure and must not switch its view. The observation also
+includes the pane key: a reused detail view changing projects must not replay
+the other project's historical replacement ID. No persisted schema, drag
+target, composer/draft or provider lifecycle behavior changed.
+
+Verification, with criteria written before the regressions:
+
+- The old store failed the actual double-hop test: empty IDs, selected 0,
+  and no next-ID advance. After the store correction, the still-old mounted
+  observer failed to leave Chat on the second departure. Both negatives are
+  preserved, not classified as compiler/setup failures.
+- A numeric-only first observer passed the second-hop check but failed the
+  reused-view project-switch control. The pane-keyed observation corrects
+  that measured regression without changing the fallback treatment.
+- Final focused tests: all 51 transfer cases pass, no skips. Six new methods
+  cover repeated fresh IDs, moved namespace ownership, sibling preservation,
+  refusals/reorders, transient reload/reset and the real mounted detail view.
+  The mounted test additionally verifies later last-sibling fallback and
+  deliberate returns to Chat, and captures the actual rendered Roadmap pane.
+- The local full `make menubar-test` passed 2577 tests, 31 skipped, zero
+  failures before the final project-key guard. The ordinary commit gate
+  repeats that full suite on the final source; it is not inherited acceptance.
+
+Raw regression/green logs, written-first criteria and actual in-process
+AppKit captures are retained in
+`/private/tmp/commandem-pane-verification.nMTiFJ/`. The initial cloned-cache
+compile refusals remain separate setup negatives. The mounted fictional
+fixture suppresses provider starts and uses no live CLI or conversation.
+Physical drag and hover remain outside this check; no Accessibility/Screen
+Recording access is available to the agent process. The capture proves the
+fallback surface, not completion of a project's asynchronous Roadmap load.
+Installation uses the normal no-kill path: it does not restart the running
+application. This closes the double-hop limitation recorded under Mission 709.
