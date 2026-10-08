@@ -199,10 +199,23 @@ final class ChatTabModel {
     /// "one tab, rootMoved". Transient by design: it describes one in-process
     /// move, not durable tab topology, and a relaunch never needs it.
     fileprivate(set) var rootBackfilled: Set<String> = []
+    /// Mission 716: the latest fresh replacement allocated after a pane's
+    /// LAST tab moved away. Unlike `rootMoved`, this changes on every such
+    /// departure; unlike a tab count, it never mistakes sibling promotion
+    /// for an empty-pane fallback. IDs are never reused within a pane.
+    /// Transient: mounting/restoring a pane is not a new departure.
+    fileprivate(set) var lastBackfillIDs: [String: Int] = [:]
     private init() {
         states = ChatTabStore.load()
         currentOwner = ChatTabStore.rebuildOwnership(states)
     }
+}
+
+/// Include the pane key when observing a transient backfill. A reused detail
+/// view switching projects may see a different historical ID, not a new move.
+struct ChatTabBackfillIdentity: Equatable {
+    let paneKey: String
+    let replacementID: Int?
 }
 
 /// Persistence for ChatTabState, one entry per base pane key. Written only on
@@ -264,6 +277,10 @@ enum ChatTabStore {
     /// or whose root left while other tabs remained.
     static func rootWasBackfilled(_ paneKey: String) -> Bool {
         ChatTabModel.shared.rootBackfilled.contains(paneKey)
+    }
+
+    static func lastBackfillID(for paneKey: String) -> Int? {
+        ChatTabModel.shared.lastBackfillIDs[paneKey]
     }
 
     /// The TRUE (home-formatted) namespace for a local display id in
@@ -416,22 +433,27 @@ enum ChatTabStore {
         if sourceID == 0 {
             // The original root tab left. Its namespace (== sourcePane) travels
             // with it, so this pane must never re-produce id 0; mark it and
-            // backfill a first slot without ever promoting anything INTO the
-            // root namespace (that would be the forbidden rekey).
+            // backfill below without ever promoting anything INTO the root
+            // namespace (that would be the forbidden rekey).
             source.rootMoved = true
-            if source.ids.isEmpty {
-                let fresh = source.next
-                source.next += 1
-                source.ids = [fresh]
-                source.selected = fresh
-                ChatTabModel.shared.rootBackfilled.insert(sourcePane)
-            } else {
-                // A sibling is promoted into the first display slot: the
-                // pane still shows a conversation the user actually had.
-                ChatTabModel.shared.rootBackfilled.remove(sourcePane)
-                if source.selected == 0 || !source.ids.contains(source.selected) {
-                    source.selected = source.ids[0]
-                }
+        }
+        if source.ids.isEmpty {
+            // This also covers a promoted/fresh non-root tab leaving later.
+            // Keeping this inside the root-only branch left the second hop
+            // empty and silently fell selection back onto the moved id 0.
+            let fresh = source.next
+            source.next += 1
+            source.ids = [fresh]
+            source.selected = fresh
+            ChatTabModel.shared.lastBackfillIDs[sourcePane] = fresh
+            if sourceID == 0 { ChatTabModel.shared.rootBackfilled.insert(sourcePane) }
+        } else if sourceID == 0 {
+            // A sibling is promoted into the first display slot: the pane
+            // still shows a conversation the user actually had. No backfill
+            // event is emitted, so it stays on Chat.
+            ChatTabModel.shared.rootBackfilled.remove(sourcePane)
+            if source.selected == 0 || !source.ids.contains(source.selected) {
+                source.selected = source.ids[0]
             }
         } else if source.selected == sourceID {
             source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
@@ -496,6 +518,7 @@ enum ChatTabStore {
         ChatTabModel.shared.states = [:]
         ChatTabModel.shared.currentOwner = [:]
         ChatTabModel.shared.rootBackfilled = []
+        ChatTabModel.shared.lastBackfillIDs = [:]
     }
 
     /// Simulates an app restart: reloads state from UserDefaults (as a

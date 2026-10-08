@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -92,6 +94,175 @@ final class ChatTabRootTransferTests: XCTestCase {
                       "the in-memory marker is untouched by a reload within one process")
         ChatTabStore.resetForTesting()
         XCTAssertFalse(ChatTabStore.rootWasBackfilled("A"), "reset clears it like the rest of the model")
+    }
+
+    func testMovingTheBackfillAgainKeepsAFreshNonRootConversation() throws {
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        let first = try XCTUnwrap(ChatTabStore.state(for: "A").ids.first)
+        let movedNamespace = ChatTabStore.resolvedNamespace(forLocalID: first, inPane: "A")
+
+        XCTAssertTrue(ChatTabStore.move(first, from: "A", to: "B", before: nil))
+        let source = ChatTabStore.state(for: "A")
+        XCTAssertEqual(source.ids, [first + 1], "a second departure must not empty the pane")
+        XCTAssertEqual(source.selected, first + 1)
+        XCTAssertEqual(source.next, first + 2, "a moved namespace must never be reissued")
+        XCTAssertEqual(source.rootMoved, true)
+        XCTAssertFalse(source.ids.contains(0))
+        XCTAssertEqual(ChatTabStore.currentOwner(of: movedNamespace), "B")
+    }
+
+    func testEachLastTabDepartureEmitsADistinctBackfillWithoutMarkingTheDestination() throws {
+        XCTAssertNil(ChatTabStore.lastBackfillID(for: "A"))
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        for expected in 1...3 {
+            XCTAssertEqual(ChatTabStore.lastBackfillID(for: "A"), expected)
+            XCTAssertEqual(ChatTabStore.state(for: "A").ids, [expected])
+            XCTAssertNil(ChatTabStore.lastBackfillID(for: "B"))
+            if expected < 3 {
+                XCTAssertTrue(ChatTabStore.move(expected, from: "A", to: "B", before: nil))
+            }
+        }
+        XCTAssertEqual(ChatTabStore.state(for: "A").next, 4)
+    }
+
+    func testSiblingPromotionEmitsNoBackfillUntilTheLastSiblingLeaves() {
+        ChatTabStore.addTab(to: "A")
+        ChatTabStore.addTab(to: "A")
+        let remainingNamespace = ChatTabStore.resolvedNamespace(forLocalID: 2, inPane: "A")
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        XCTAssertNil(ChatTabStore.lastBackfillID(for: "A"))
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [2])
+        XCTAssertEqual(ChatTabStore.state(for: "A").selected, 2)
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 2, inPane: "A"), remainingNamespace)
+        XCTAssertNil(ChatTabStore.lastBackfillID(for: "A"))
+        XCTAssertTrue(ChatTabStore.move(2, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.lastBackfillID(for: "A"), 3)
+    }
+
+    func testRefusalsAndReordersDoNotEmitAnotherBackfill() {
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        ChatTabStore.addTab(to: "A")
+        XCTAssertFalse(ChatTabStore.move(1, from: "A", to: "A", before: nil))
+        XCTAssertFalse(ChatTabStore.move(99, from: "A", to: "B", before: nil))
+        XCTAssertFalse(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        ChatTabStore.reorder(2, in: "A", before: 1)
+        XCTAssertEqual(ChatTabStore.lastBackfillID(for: "A"), 1)
+        XCTAssertNil(ChatTabStore.lastBackfillID(for: "B"))
+    }
+
+    func testBackfillWitnessIsTransientAndReloadDoesNotEmitADeparture() {
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? ""
+        XCTAssertFalse(raw.contains("lastBackfill"))
+        ChatTabStore.reloadForTesting()
+        XCTAssertEqual(ChatTabStore.lastBackfillID(for: "A"), 1)
+        ChatTabStore.resetForTesting()
+        XCTAssertNil(ChatTabStore.lastBackfillID(for: "A"))
+    }
+
+    /// Mount the production detail view, not a copy of its fallback logic.
+    /// Deliver the actual store move while it is showing Chat. The soak gate
+    /// prevents every provider start; this fictional fixture uses no live CLI.
+    func testMountedPaneFallsToRoadmapOnTheSecondDepartureButNotOnMount() async throws {
+        let priorSoak = ProcessInfo.processInfo.environment["COMMANDEM_SOAK"]
+        setenv("COMMANDEM_SOAK", "1", 1)
+        defer {
+            if let priorSoak { setenv("COMMANDEM_SOAK", priorSoak, 1) }
+            else { unsetenv("COMMANDEM_SOAK") }
+        }
+        let _ = NSApplication.shared
+        let name = "Tab fallback fixture " + UUID().uuidString
+        let companion = ChatRegistry.storageKey(for: name, secondary: true)
+        XCTAssertTrue(ChatTabStore.moveRoot(from: name, to: companion, before: nil))
+        let first = try XCTUnwrap(ChatTabStore.state(for: name).ids.first)
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: first, inPane: name)
+        let project = CommandemProject(name: name, workingDir: "", isPeriodic: true,
+            checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+            lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+            vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet", suggest: nil, links: nil)
+        let model = CommandemModel()
+        model.commandemPath = "/usr/bin/true"
+        let state = ProjectViewState(project: name)
+        state.tab = .chat
+        let host = NSHostingView(rootView: ProjectDetailView(project: project, model: model,
+            chat: CommandemChat(), state: state, chatRegistry: ChatRegistry.shared,
+            previewLocalCommentCount: 0).frame(width: 900, height: 700))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.contentView = host
+        window.setIsVisible(true)
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+            ChatRegistry.shared.closeChatTab(namespace: namespace)
+            for id in first...(first + 3) {
+                ChatRegistry.shared.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: name, tab: id))
+            }
+            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(name)")
+        }
+        try await Task.sleep(for: .milliseconds(250))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(state.tab, .chat, "mounting a historical backfill must not yank the pane away")
+
+        XCTAssertTrue(ChatTabStore.move(first, from: name, to: companion, before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, [first + 1])
+        XCTAssertEqual(ChatTabStore.lastBackfillID(for: name), first + 1)
+        for _ in 0..<20 where state.tab != .roadmap {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(state.tab, .roadmap, "the mounted pane must react to the second departure")
+        try await Task.sleep(for: .milliseconds(100))
+        host.layoutSubtreeIfNeeded()
+        if let path = ProcessInfo.processInfo.environment["COMMANDEM_FALLBACK_CAPTURE"] {
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+        }
+
+        // Deliberately return to Chat and give the pane a real sibling.
+        // Removing one of the two tabs is the opposite treatment: it must
+        // preserve Chat, even though an old backfill event is still present.
+        state.tab = .chat
+        ChatTabStore.addTab(to: name)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(state.tab, .chat)
+        XCTAssertTrue(ChatTabStore.move(first + 1, from: name, to: companion, before: nil))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, [first + 2])
+        XCTAssertEqual(state.tab, .chat, "a surviving sibling must remain visible")
+        XCTAssertEqual(ChatTabStore.lastBackfillID(for: name), first + 1)
+
+        XCTAssertTrue(ChatTabStore.move(first + 2, from: name, to: companion, before: nil))
+        for _ in 0..<20 where state.tab != .roadmap {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(state.tab, .roadmap, "a later last-sibling departure must also fall back")
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, [first + 3])
+
+        // ProjectDetailView is reused across project switches in production.
+        // A different project's historical event is not another departure.
+        let restoredName = name + " restored"
+        let restoredCompanion = ChatRegistry.storageKey(for: restoredName, secondary: true)
+        XCTAssertTrue(ChatTabStore.moveRoot(from: restoredName, to: restoredCompanion, before: nil))
+        let restoredProject = CommandemProject(name: restoredName, workingDir: "", isPeriodic: true,
+            checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+            lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+            vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet", suggest: nil, links: nil)
+        let restoredState = ProjectViewState(project: restoredName)
+        restoredState.tab = .chat
+        defer {
+            ChatRegistry.shared.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: restoredName, tab: 1))
+            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(restoredName)")
+        }
+        host.rootView = ProjectDetailView(project: restoredProject, model: model,
+            chat: CommandemChat(), state: restoredState, chatRegistry: ChatRegistry.shared,
+            previewLocalCommentCount: 0).frame(width: 900, height: 700)
+        try await Task.sleep(for: .milliseconds(250))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(restoredState.tab, .chat, "switching projects must not replay an old departure")
     }
 
 
