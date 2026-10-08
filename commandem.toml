@@ -14010,7 +14010,11 @@ unit_kind = "task"
 [[mission]]
   id = "m-ef0bd9df"
   title = "Harden internal/rules test coverage (attention policy, 65.7% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/rules backs rules.Bucket/Focus/Suggest/Urgency/Hash/Tags, the attention policy every surface renders; TestAttentionPrecision gates its accuracy separately; coverage is 65.7%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/rules/coverage_hardening_test.go exists, go test passes, and coverage rises above 82%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/rules 65.7% -> 95.6%, test-only (internal/rules/coverage_hardening_test.go), vet- and race-clean. Covers Bucket/Urgency/Suggest explanations, Focus window boundaries, per-source Tags rendering, ack Hash inputs, and attention rendering (34 table-driven cases). TestAttentionPrecision and its fixture left untouched and still pass. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:09:27Z"
 # <<< commandem roadmap <<<
