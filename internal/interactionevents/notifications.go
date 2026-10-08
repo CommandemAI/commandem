@@ -51,7 +51,7 @@ func RecordGoNotification(journal Journal, source, surface string, sendErr error
 	}
 	terminal := Event{
 		ID: NewID(), Family: "notification", Stage: stage, Outcome: outcome,
-		NotificationID: id, Source: source, Surface: surface,
+		NotificationID: id, Source: source, Surface: surface, Attempt: 1,
 		Producer: "go_cli", Redaction: "content-free",
 	}
 	_, _ = journal.Append(terminal, false)
