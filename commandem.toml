@@ -7126,14 +7126,17 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-8a455fdc"
     title = "File the New Mexico domestic LLC online and privately retain the approved Articles"
+    done = true
 
   [[mission.task]]
     id = "t-8bd8bd7b"
     title = "Obtain the free IRS EIN after formation and store its confirmation privately"
+    done = true
 
   [[mission.task]]
     id = "t-148be099"
     title = "Request and verify the free D-U-N-S record for the exact legal entity"
+    done = true
 
   [[mission.task]]
     id = "t-6eb04d24"
@@ -7154,6 +7157,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-2a861ec8"
     title = "Upload and install one private internal TestFlight build on the physical iPhone"
+
+  [[mission.comment]]
+    text = "2026-10-08: owner confirms the LLC is filed, the EIN is obtained, and the D-U-N-S record was requested. Currently waiting on task 6 (D-U-N-S sync to Apple) before Apple Developer enrollment can proceed. Confirmed during the weekly-update deck audit in mids-capstone."
+    at = "2026-10-08T20:04:32Z"
 
 [[mission]]
   id = "m-3b5a01df"
@@ -9363,7 +9370,7 @@ unit_kind = "task"
   id = "m-3a3cb9cb"
   design = "docs/design-586-windows-port-feasibility.md"
   title = "Prototype a Windows shell around the portable Commandem core"
-  status = "later"
+  status = "next"
   note = "Trigger: owner asked whether a later Windows port is realistic without owning an x86 machine; refined 2026-10-05: start after the macOS v1.0 release (Mission 66), developing on Windows 11 ARM in a VM on this Mac. Evidence: the Go core cross-compiles for Linux, but GOOS=windows fails on internal/store's syscall.Flock, Setpgid process groups and Unix signals (docs/known-limitations.md; Mission 590 matrix), and the desktop shell is SwiftUI/AppKit, so Windows needs a new shell over the existing stream and command contracts. Development host: Apple silicon virtualizes ARM64 Windows only (Parallels is Microsoft-authorized; VMware Fusion is installed here). Windows 11 on ARM runs the x64 build under Prism emulation, which covers daily smoke tests but is not native x64, so a native x64 gate (a Windows CI runner under the PR+manual posture, or a cloud x64 VM) is required before release. Order: Mission 587 (WSL2) first as the cheapest reach for Windows power users, then core portability, then the shell spike. Confidence: high on core portability; shell stack, terminal fidelity, signing, updater, tray, credential storage, and sleep/resume remain prototype-gated."
   issue = 0
   depends_on = ["Commandem@m-625f8d30"]
@@ -9395,6 +9402,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d246e014"
     title = "Verify the claude, codex and gemini CLIs install and run on Windows ARM64 and under x64 emulation"
+
+  [[mission.comment]]
+    text = "2026-10-08: owner plans to start this next week, targeting Windows on ARM devices (stated during the weekly-update audit in mids-capstone; recorded on slide 8 of deliverables/weekly-update-2026-10-08)."
+    at = "2026-10-08T20:03:02Z"
 
 [[mission]]
   id = "m-bcbdd7de"
