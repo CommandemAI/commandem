@@ -13877,4 +13877,32 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Hardened internal/launchd from 20.5% to 90.6% coverage using the repo's existing fake-binary-on-PATH pattern (installFakeLaunchctl, mirroring internal/claudebin and internal/redteam), paired with a fake $HOME (setupFakeHome) so install/uninstall/status never touch the real ~/Library/LaunchAgents or invoke the real launchctl. Added (new file launchd_install_darwin_test.go): servicePathFor/logPathFor/LogPath's exact joined paths under a fake home; installSpec's happy path (plist written with the right label, launchctl invoked unload-then-load in that order on the exact plist path), checkAbsBin short-circuiting a relative binPath before any write or launchctl call, and a failing launchctl load surfacing its combined stderr output in the returned error; uninstallFor's remove-existing, no-op-when-missing, and tolerate-a-failing-unload-but-still-remove-the-file paths; statusForLabel's loaded-with-pid, loaded-without-pid, and not-loaded (non-zero launchctl exit -> loaded=false, pid=0, err=nil) branches; migrateLegacyLabel retiring a same-id legacy (com.scarcrux.polaris.*) plist via launchctl unload, and no-op'ing under a label that doesn't carry the default prefix; the Status/AutomationsStatus wrappers delegating correctly; and a table-driven round-trip over all nine watcher families (daemon, runner, notify, slack, claude-check, clis, links, vulns, automations) proving each one's PlistPath/Install/Uninstall hits its own label rather than drifting onto another watcher's. checkAbsBin also got a direct empty-string case in the existing OS-agnostic launchd_test.go. Every test isolates HOME to a t.TempDir() and replaces PATH with the fake launchctl script; none touch the real service manager. Proof: go build ./... && go vet ./... clean; go test ./internal/launchd/... -cover -count=1 -v all green at 90.6%; full go test ./... -count=1 green (confirmed with a fresh non-cached run after one earlier run showed a lone trailing FAIL with no attributable failing package, which did not reproduce on retry -- an unrelated transient, not caused by this change)."
     at = "2026-10-08T01:21:16Z"
+
+[[mission]]
+  id = "m-0605dbd3"
+  title = "Harden internal/actions test coverage (open/dispatch primitives, 43.2% today)"
+  status = "now"
+  note = "Trigger: internal/actions backs open/run/stop dispatch (OpenClaude/OpenAgent/OpenCode/OpenCloud/OpenTeleport, tmux detection, provider sign-in launch); coverage is 43.2%, lowest untested surface in the dispatch layer. Fully untested: inTmux, OpenAppURL, openInTmux, LaunchLine, OpenClaude, OpenAgent, OpenCode, OpenCloud, OpenTeleport, RunProviderSignIn, RunProviderSignInAt, actions_darwin.go's openAppURL/appRunning. These shell osascript/code/open; actions_test.go already has the fake-PATH pattern (see TestCodePathFoundWithoutPATH, a PATH-isolation precedent) to extend rather than invent."
+  issue = 0
+
+[[mission]]
+  id = "m-02dcb1f0"
+  title = "Harden internal/checks test coverage (periodic check scheduler, 60.2% today)"
+  status = "now"
+  note = "Trigger: internal/checks backs commandem daemon's periodic check_command runner; coverage is 60.2%. Fully untested: scheduler.go's Scheduler.Run/tick/runOne/okGlyph (the daemon's actual loop body) plus thin path wrappers HistoryPath/OpenHistory/StorePath/LoadStore. Scheduler.Run takes a cancellable context.Context and an injected lister func, with a settable TickEvery duration -- cleanly testable with a short TickEvery + a context.WithTimeout + a fake lister, no real sleeping required."
+  issue = 0
+
+[[mission]]
+  id = "m-529a9f2f"
+  title = "Harden internal/contextmanifest test coverage (interactive-context evidence store, 60.2% today)"
+  status = "now"
+  note = "Trigger: internal/contextmanifest backs captureInteractiveContext/captureDeniedContext (the chat proxy's content-free context evidence, used by both chat.go and agentproxy.go); coverage is 60.2%. Fully untested: NewDraft, ProjectEntries, RecordFailure, Failures, Read. Same JSONL-store shape as the already-hardened internal/privacyreceipt (Mission 687) -- mirror that test pattern."
+  issue = 0
+
+[[mission]]
+  id = "m-691839e9"
+  title = "Harden internal/provider test coverage (tool-calling HTTP stream variants, 60.3% today)"
+  status = "now"
+  note = "Trigger: internal/provider's chat_tools.go (StreamToolChat, nativeToolDefinitions, addUsage, streamAnthropicToolChat, streamGeminiToolChat) is entirely 0% covered, while the non-tool-calling siblings in chat_protocols.go (streamAnthropicChat 91.1%, streamGeminiChat 93.3%) are well tested in chat_protocols_test.go -- mirror that exact httptest.Server SSE-fixture pattern for the tool-calling variants rather than inventing a new one."
+  issue = 0
 # <<< commandem roadmap <<<
