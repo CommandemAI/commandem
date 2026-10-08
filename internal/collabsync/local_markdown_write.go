@@ -75,16 +75,19 @@ func PrepareLocalMarkdownWrite(request LocalMarkdownWriteRequest) (LocalMarkdown
 	if err != nil {
 		return LocalMarkdownWritePlan{}, err
 	}
+	caps, mapping, err := markdownFileCapabilities(adapter.markdownProvider())
+	if err != nil {
+		return LocalMarkdownWritePlan{}, err
+	}
 	binding := Binding{
 		ID:              request.BindingID,
-		Connection:      ConnectionRef{Provider: LocalMarkdownProvider, Account: request.Account, Profile: request.Profile},
+		Connection:      ConnectionRef{Provider: adapter.markdownProvider(), Account: request.Account, Profile: request.Profile},
 		LocalProjectID:  request.Source.Target.ProjectID,
 		RemoteContainer: adapter.Root(),
 		Direction:       DirectionBoth,
 		Authority:       AuthorityLocalPrimary,
-		Mapping:         LocalMarkdownMapping(),
+		Mapping:         mapping,
 	}
-	caps := LocalMarkdownCapabilities()
 	preview, err := PreviewProjection(request.Source, binding, caps, request.Operation)
 	if err != nil {
 		return LocalMarkdownWritePlan{}, err
@@ -146,6 +149,10 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 	if err != nil {
 		return LocalMarkdownWriteResult{}, err
 	}
+	caps, mapping, err := markdownFileCapabilities(adapter.markdownProvider())
+	if err != nil {
+		return LocalMarkdownWriteResult{}, err
+	}
 	binding := Binding{
 		ID:              plan.Request.BindingID,
 		Connection:      plan.Preview.Connection,
@@ -153,9 +160,8 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 		RemoteContainer: adapter.Root(),
 		Direction:       DirectionBoth,
 		Authority:       AuthorityLocalPrimary,
-		Mapping:         LocalMarkdownMapping(),
+		Mapping:         mapping,
 	}
-	caps := LocalMarkdownCapabilities()
 	queued, replayed, err := existingLocalMarkdownWrite(store, plan)
 	if err != nil {
 		return LocalMarkdownWriteResult{}, err

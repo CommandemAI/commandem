@@ -62,7 +62,10 @@ func PrepareSavedLocalMarkdownComment(binding CapabilityBinding, request SavedLo
 	request.Source = copySavedLocalMarkdownCommentSource(request.Source)
 	request.PrivacyMode = mode
 	ownedBinding := cloneCapabilityBinding(binding)
-	caps := LocalMarkdownCapabilities()
+	caps, _, err := markdownFileCapabilities(binding.Provider)
+	if err != nil {
+		return SavedLocalMarkdownCommentPlan{}, err
+	}
 	preview, err := PreviewProjection(request.Source, contract, caps, OperationCreate)
 	if err != nil {
 		return SavedLocalMarkdownCommentPlan{}, errors.New("saved Local Markdown Comment preview cannot project the captured source")
@@ -132,7 +135,16 @@ func InspectSavedLocalMarkdownComment(store *OperationsStore, request SavedLocal
 	if !found {
 		return SavedLocalMarkdownCommentPlan{}, errors.New("saved Local Markdown Comment preview binding was not found")
 	}
-	return PrepareSavedLocalMarkdownComment(binding, request)
+	plan, err := PrepareSavedLocalMarkdownComment(binding, request)
+	if err != nil {
+		return SavedLocalMarkdownCommentPlan{}, err
+	}
+	if binding.Provider == ObsidianVaultFilesProvider {
+		if _, err := NewConfiguredMarkdownAdapter(binding); err != nil {
+			return SavedLocalMarkdownCommentPlan{}, err
+		}
+	}
+	return plan, nil
 }
 
 func validateSavedLocalMarkdownCommentRequest(request SavedLocalMarkdownCommentRequest) (privacy.Mode, error) {
@@ -162,7 +174,7 @@ func validateSavedLocalMarkdownCommentBinding(binding CapabilityBinding, request
 	if !savedLocalMarkdownCommentUTF8(reflect.ValueOf(binding), 0) {
 		return Binding{}, errors.New("saved Local Markdown Comment preview binding contains invalid UTF-8")
 	}
-	if binding.Capability != CollaborationCapability || binding.Provider != LocalMarkdownProvider || binding.ID != request.BindingID || binding.ContractDigest != request.ContractDigest || !validProofDigest(binding.ContractDigest) {
+	if binding.Capability != CollaborationCapability || (binding.Provider != LocalMarkdownProvider && binding.Provider != ObsidianVaultFilesProvider) || binding.ID != request.BindingID || binding.ContractDigest != request.ContractDigest || !validProofDigest(binding.ContractDigest) {
 		return Binding{}, errors.New("saved Local Markdown Comment preview requires the exact saved collaboration binding and contract digest")
 	}
 	for _, identity := range []string{binding.ID, binding.Account, binding.Profile, binding.LocalProject} {
@@ -190,9 +202,14 @@ func validateSavedLocalMarkdownCommentBinding(binding CapabilityBinding, request
 	if err != nil || !reflect.DeepEqual(runtime.Binding, contract) {
 		return Binding{}, errors.New("saved Local Markdown Comment preview contract disagrees with its saved envelope")
 	}
-	caps := LocalMarkdownCapabilities()
-	if binding.CapabilityRevision != caps.EvidenceRevision || !reflect.DeepEqual(contract.Mapping, LocalMarkdownMapping()) {
+	caps, mapping, err := markdownFileCapabilities(binding.Provider)
+	if err != nil || binding.CapabilityRevision != caps.EvidenceRevision || !reflect.DeepEqual(contract.Mapping, mapping) {
 		return Binding{}, errors.New("saved Local Markdown Comment preview requires current Local Markdown mapping and capability evidence")
+	}
+	if binding.Provider == ObsidianVaultFilesProvider {
+		if _, _, err := configuredMarkdownContract(binding); err != nil {
+			return Binding{}, err
+		}
 	}
 	return contract, nil
 }

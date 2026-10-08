@@ -83,6 +83,8 @@ func localMarkdownSetupDiagnostic(err error) string {
 		"setup input contains duplicate object members",
 		"Local Markdown setup requires an existing real directory",
 		"Local Markdown setup directory identity cannot be resolved",
+		"Local Markdown setup requires exactly one directory or Obsidian vault",
+		"Local Markdown setup requires an existing valid Obsidian vault",
 		"Local Markdown setup plan no longer matches its reviewed request",
 		"Local Markdown setup approval digest does not match the reviewed plan",
 		"collaboration setup state and lock must be outside the destination directory",
