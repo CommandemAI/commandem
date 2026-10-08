@@ -14033,4 +14033,34 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/rules 65.7% -> 95.6%, test-only (internal/rules/coverage_hardening_test.go), vet- and race-clean. Covers Bucket/Urgency/Suggest explanations, Focus window boundaries, per-source Tags rendering, ack Hash inputs, and attention rendering (34 table-driven cases). TestAttentionPrecision and its fixture left untouched and still pass. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
     at = "2026-10-08T13:09:27Z"
+
+[[mission]]
+  id = "m-7d0017b3"
+  title = "Harden internal/cache test coverage (snapshot cache TTL/invalidation, 63.6% today)"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-cb7972b8"
+  title = "Harden internal/screenshot test coverage (screenshot discovery/watch, 61.2% today)"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-499e6bed"
+  title = "Harden internal/links test coverage (link-check hook runner + state, 65.9% today)"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-5b204cb1"
+  title = "Harden internal/persona test coverage (security persona bundles, 66.7% today)"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-3cf1a2bf"
+  title = "Harden internal/theme test coverage (VS Code theme import/palette, 69.7% today)"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
