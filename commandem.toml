@@ -10030,6 +10030,10 @@ unit_kind = "task"
     text = "2026-10-07 code-review follow-up: notification lifecycle evidence (interactionevents.RecordGoNotification) was wired at only 2 of 6 sendNotification call sites. Added it to the remaining 4: authalert.go, claudecheck.go, clis.go, screenshots.go. Commit 504342e4."
     at = "2026-10-08T00:03:29Z"
 
+  [[mission.comment]]
+    text = "Observation, not convicted (per the validate-before-fixing directive): TestAccountSaltFirstUseIsCrossProcessCreateOnce (internal/interactionevents/events_test.go) failed once under 'go test ./internal/... -cover' (12 real child processes racing readOrCreateAccountSalt's O_EXCL-then-100x2ms-retry path) but passed 30/30 in isolated repetition and 15/15 under synthetic all-core CPU saturation (yes x16, load 4.53/core). The one real failure's printed map value was visibly corrupted by unrelated packages' coverage-summary lines interleaving mid-message in the shared terminal output, so the exact evidence is inconclusive -- could be a genuine rare race in the 200ms loser-retry budget under real multi-package test-binary contention, or purely a terminal-interleaving artifact with no underlying bug. Did not reproduce on demand, so not fixing blind. Flagging for whoever next touches this file: rerun under 'go test ./internal/... -cover -count=5' a few times to see if it recurs, and if so, instrument (log actual winner-write duration vs loser-wait duration) before changing the retry constants."
+    at = "2026-10-08T01:01:42Z"
+
 [[mission]]
   id = "m-3049b987"
   design = "docs/design-603-quota-context-relay.md"
