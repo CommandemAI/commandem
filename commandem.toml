@@ -13999,9 +13999,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-e77970cd"
   title = "Harden internal/smartgroup test coverage (filter-expression evaluator, 64.7% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/smartgroup backs smartgroup filter expressions (dirty/attention/tag:X/ahead>N/stalled + and/or/not) evaluated next to rules.Bucket for every shell's sidebar; coverage is 64.7%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/smartgroup/coverage_hardening_test.go exists, go test passes, and coverage rises above 82%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/smartgroup 64.7% -> 98.8%, test-only (internal/smartgroup/coverage_hardening_test.go), vet- and race-clean. Covers the filter-expression parser (precedence, parentheses, malformed-input errors) and each predicate's true/false branch against synthetic project snapshots (5 tests, 29 assertions). Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:08:26Z"
 
 [[mission]]
   id = "m-ef0bd9df"
