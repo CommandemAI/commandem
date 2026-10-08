@@ -12,8 +12,7 @@ struct BriefEditorView: View {
     @State private var lastError = ""
 
     private var directivesPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return "\(home)/Library/Application Support/commandem/directives.md"
+        CommandemSupportDir.resolved.appendingPathComponent("directives.md").path
     }
 
     var body: some View {

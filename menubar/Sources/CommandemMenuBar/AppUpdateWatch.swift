@@ -37,9 +37,7 @@ enum AppUpdateWatch {
 
     /// Append one line to <support>/update_watch.log (size-capped by rewrite).
     static func note(_ msg: String) {
-        let dir = (NSHomeDirectory() as NSString)
-            .appendingPathComponent("Library/Application Support/Commandem")
-        let path = (dir as NSString).appendingPathComponent("update_watch.log")
+        let path = CommandemSupportDir.resolved.appendingPathComponent("update_watch.log").path
         let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
         if let h = FileHandle(forWritingAtPath: path) {
             h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()

@@ -62,17 +62,21 @@ func buildStatusSpokenSummary(_ summary: IntentStatusSummary, cached: Bool = fal
 }
 
 enum IntentStatusCache {
-    static func url(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        home.appendingPathComponent("Library/Application Support/commandem/intent-status-summary.json")
+    static func url(home: URL? = nil) -> URL {
+        // Explicit home injection remains available for isolated tests; the
+        // application's default cache shares every other support consumer.
+        let support = home.map { $0.appendingPathComponent("Library/Application Support/commandem") }
+            ?? CommandemSupportDir.resolved
+        return support.appendingPathComponent("intent-status-summary.json")
     }
 
-    static func load(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> IntentStatusSummary? {
+    static func load(home: URL? = nil) -> IntentStatusSummary? {
         guard let data = try? Data(contentsOf: url(home: home)) else { return nil }
         return try? JSONDecoder().decode(IntentStatusSummary.self, from: data)
     }
 
     static func save(_ summary: IntentStatusSummary,
-                     home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+                     home: URL? = nil) {
         let target = url(home: home)
         do {
             try FileManager.default.createDirectory(

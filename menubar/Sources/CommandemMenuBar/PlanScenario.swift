@@ -183,9 +183,7 @@ struct PlanScenarioReview: Identifiable, Equatable {
 
 enum PlanScenarioStore {
     static func defaultURL(fileManager: FileManager = .default) -> URL {
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return support.appendingPathComponent("commandem/plan-scenario.json")
+        CommandemSupportDir.resolve(fileManager: fileManager).appendingPathComponent("plan-scenario.json")
     }
 
     static func load(from url: URL = defaultURL()) throws -> PlanScenarioDocument {
