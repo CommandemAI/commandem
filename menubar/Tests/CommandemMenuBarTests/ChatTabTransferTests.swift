@@ -268,4 +268,43 @@ final class ChatTabTransferTests: XCTestCase {
     func testProjectNameExtractsFromASecondaryPaneKey() {
         XCTAssertEqual(ChatRegistry.projectName(forPaneKey: "Commandem\u{1}secondary"), "Commandem")
     }
+
+    // MARK: "Move to Other Pane" sibling-key formula (regression)
+    //
+    // The row action / VoiceOver "Move to Other Pane" used to route through
+    // `onMove`, which a strip can only ever bind as ITSELF-as-destination --
+    // so `sourcePane == state.prefKey` always held and the move silently
+    // became a same-pane reorder (the tab never actually left). The fix
+    // (ProjectDetailView.moveTabToOtherPane) computes an explicit sibling
+    // key by flipping `secondary` on the SAME formula the pane's own key was
+    // built from, rather than reusing the pull-shaped handler. These pin
+    // that the flipped formula actually resolves to the OTHER pane in both
+    // directions, and never to the pane calling it.
+    func testOtherPaneKeyFlipsFromPrimaryToSecondary() {
+        let primary = ChatRegistry.storageKey(for: "Commandem", secondary: false)
+        let other = ChatRegistry.storageKey(for: "Commandem", secondary: !false)
+        XCTAssertEqual(other, "Commandem\u{1}secondary")
+        XCTAssertNotEqual(other, primary, "must never resolve back to the pane that called it")
+    }
+
+    func testOtherPaneKeyFlipsFromSecondaryToPrimary() {
+        let secondary = ChatRegistry.storageKey(for: "Commandem", secondary: true)
+        let other = ChatRegistry.storageKey(for: "Commandem", secondary: !true)
+        XCTAssertEqual(other, "Commandem")
+        XCTAssertNotEqual(other, secondary, "must never resolve back to the pane that called it")
+    }
+
+    func testMoveToOtherPaneFormulaActuallyRelocatesTheTab() {
+        // End-to-end through the real primitive: a tab filed under the
+        // PRIMARY pane's formulaic key, pushed with the flipped-secondary
+        // formula, lands at the secondary pane's key -- the exact push
+        // moveTabToOtherPane performs, as opposed to the old bug's
+        // self-targeted pull that left it in place.
+        let primary = ChatRegistry.storageKey(for: "Commandem", secondary: false)
+        let secondary = ChatRegistry.storageKey(for: "Commandem", secondary: true)
+        ChatTabStore.addTab(to: primary)   // primary: [0,1]
+        XCTAssertTrue(ChatTabStore.move(1, from: primary, to: secondary, before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: primary).ids, [0], "gone from the pane that pushed it")
+        XCTAssertEqual(ChatTabStore.state(for: secondary).ids, [0, 1], "arrived at the sibling pane")
+    }
 }

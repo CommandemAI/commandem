@@ -4819,6 +4819,43 @@ struct ProjectDetailView: View {
         }
     }
 
+    /// The "Move to Other Pane" row action/VoiceOver action (Mission 667),
+    /// fixed: it used to route through `handleTabMove` via `onMove`, which
+    /// this pane's OWN strip can only ever bind as ITSELF-as-destination
+    /// (`sourcePane == state.prefKey` short-circuits to a same-pane
+    /// reorder -- the tab never actually left). A strip has no reference to
+    /// the SIBLING pane's handler to call instead, so the push has to be
+    /// built here, in the pane that actually HOLDS the tab, with an
+    /// explicit destination computed from the formulaic sibling key --
+    /// not through the pull-shaped `handleTabMove`. Mirrors its dirty-file
+    /// and pending-confirmation guards. A no-op when there's no chatRegistry
+    /// (snapshot/off-screen call sites) or the sibling key resolves to this
+    /// same pane (shouldn't happen -- secondary flips the formula -- but
+    /// never move a tab onto itself).
+    private func moveTabToOtherPane(_ sourceID: Int) {
+        guard let chatRegistry else { return }
+        let otherPane = ChatRegistry.storageKey(for: project.name, secondary: !secondaryChat)
+        guard otherPane != state.prefKey else { return }
+        if let file = chatTabs.fileTab(sourceID) {
+            if OpenBuffers.shared.isDirty(OpenBuffers.Buffer(project: file.project, path: file.path)) {
+                model.flash("Save or revert \((file.path as NSString).lastPathComponent) "
+                    + "before moving it to the other pane.")
+                return
+            }
+        } else {
+            let ns = ChatTabStore.resolvedNamespace(forLocalID: sourceID, inPane: state.prefKey)
+            if let chat = chatRegistry.existingChat(project: project.name, key: ns),
+               chat.pendingConfirm != nil {
+                model.flash("Finish the pending confirmation before moving this chat to the other pane.")
+                return
+            }
+            ComposerFlushRegistry.flushIfMounted(ns)
+        }
+        if !ChatTabStore.move(sourceID, from: state.prefKey, to: otherPane, before: nil) {
+            model.flash("Couldn't move that tab (it may already be open in the other pane).")
+        }
+    }
+
     /// Opens a session from History or the session graph in the selected
     /// chat tab; with a file tab showing, Chat 1 receives it instead.
     private func openSessionInChat(_ id: String, agent: String?, account: String?) {
@@ -5074,7 +5111,8 @@ struct ProjectDetailView: View {
                                      onClose: requestCloseChatTab,
                                      onAdd: addChatTab,
                                      paneKey: state.prefKey,
-                                     onMove: handleTabMove)
+                                     onMove: handleTabMove,
+                                     onMoveToOtherPane: moveTabToOtherPane)
                     }
                     if let file = tabs.fileTab(tabs.selected) {
                         FilePaneView(project: file.project,
