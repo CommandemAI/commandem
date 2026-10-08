@@ -13892,9 +13892,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-02dcb1f0"
   title = "Harden internal/checks test coverage (periodic check scheduler, 60.2% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/checks backs commandem daemon's periodic check_command runner; coverage is 60.2%. Fully untested: scheduler.go's Scheduler.Run/tick/runOne/okGlyph (the daemon's actual loop body) plus thin path wrappers HistoryPath/OpenHistory/StorePath/LoadStore. Scheduler.Run takes a cancellable context.Context and an injected lister func, with a settable TickEvery duration -- cleanly testable with a short TickEvery + a context.WithTimeout + a fake lister, no real sleeping required."
   issue = 0
+
+  [[mission.comment]]
+    text = "Added internal/checks/scheduler_test.go (Scheduler.Run/tick/runOne/okGlyph, each reaching 100% statement coverage) and internal/checks/paths_test.go (HistoryPath/OpenHistory/StorePath/LoadStore, isolated via COMMANDEM_HOME). Coverage: 60.2% -> 95.8% (go test -cover -race clean). Remaining gaps are pre-existing OS-fault-injection paths in checks.go/history.go/store.go (e.g. MkdirAll/marshal failures), outside this mission's scheduler+wrapper scope."
+    at = "2026-10-08T03:48:57Z"
 
 [[mission]]
   id = "m-529a9f2f"
