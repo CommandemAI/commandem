@@ -705,6 +705,18 @@ struct CommandemApp: App {
                 .onOpenURL { url in
                     handleCommandemURL(url)
                 }
+                // An EXISTING main window claims every external URL
+                // (commandem://open/..., the Dock menu's project list, the
+                // Shortcuts "Open project" intent -- all of which arrive via
+                // NSWorkspace.open, i.e. from OUTSIDE the scene). Without
+                // this, WindowGroup's default delivers each external event
+                // by instantiating a NEW window (mids-capstone demo take 6,
+                // 2026-10-08: two windows confirmed via CGWindowList after one
+                // `open commandem://open/p1-demo`). Before native tab merging
+                // was disabled (Mission 708) each stray window silently became
+                // a second "Commandem" tab. With no main window open, the
+                // scene still creates one, which is the wanted behavior.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 // Multi-window tabbing/registry setup. The window FRAME is
                 // persisted + restored by SwiftUI's WindowGroup(id:) natively
                 // (per-instance "<id>-AppWindow-N" key) -- no manual autosave
