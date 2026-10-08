@@ -10825,6 +10825,11 @@ unit_kind = "task"
     title = "Ship durable explicit Obsidian vault configuration and reviewed file delivery/retry through strict standalone setup, preserving portable Markdown and refusing lost vault scope."
     done = true
 
+  [[mission.task]]
+    id = "t-b58feb41"
+    title = "Ship explicit reviewed ordinary Git delivery and saved Pull with branch/path selection, actual commit provenance, checkout preservation and stale-write refusal; keep private-auth/live certification separate."
+    done = true
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -10896,6 +10901,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger/evidence: saved retry reconstructed a vault-reviewed destination as an ordinary directory; the original real retry delivered after .obsidian removal (RED0.149s retained in tool transcript). Mechanism: persisted binding lost selected vault semantics. Change: explicit obsidian_vault_files / obsidian-vault-files/v1 durable contract, strict read-only setup/factory, saved delivery/retry revalidation and CLI configuration through existing setup flags; old directory behavior remains compatible. Verified: full uncached Go/e2e7874PASS20namedSKIP0FAIL, vet/build, focused core/CLI race and private actual-binary preview/refusal/configuration/inspection preserve vault bytes. Normal source hooks required; no installation/restart. This bounded Task12 ships durable configured file mode and reviewed delivery, not whole original Task2: file watching/nested-watch HOLD, live Obsidian/Sync, native Note ancestry and broad two-writer certification stay open. Existing local_markdown bindings are not inferred/migrated to vault mode; static catalog/native UI evidence unchanged."
     at = "2026-10-08T22:59:14Z"
+
+  [[mission.comment]]
+    text = "Trigger/evidence: original ordinary Git transport missed external committed edits, removed unrelated checkout files and accepted stale artifact overwrites (three real local-bare RED controls). Review also convicted private-network approval, URLrewrite redirection, remote-symlink escape and Git-attribute CRLF loss. Change: dedicated owned clone; durable exact repository/remote endpoint/branch/path selection; commit-based frozen-page cursor/provenance; reviewed artifact preconditions; strict privacy/URLrewrite/symlink/state/direction checks; exact raw blob staging; preview/apply/saved Pull CLI. Verified: corrected full Go/e2e8062PASS20SKIP0FAIL, focused14normal/race, CLI153racePASS, actual private-binary preview/wrong-approval/delivery/replay/Pull1->0, vet/build and independent source/routing review. Original root dispatch precedence regression retained as full8046PASS20SKIP16FAIL; source placement corrected without weakening old assertions. Normal source hooks required; installation DRYRUN. Bounded Task13 ships reviewed ordinary Git source/product delivery; originalTask3 stays open for private-remote auth/live certification, Task7/whole610 remain open. Network-private content blocked; logical Profile is not certified account isolation. No generic operation-ID-only retry, native Note import/ancestry, attachment copying, watcher or implicit publication claim. Evidence generic-git/v2: old sequence cursors and old payloads refuse; no migration."
+    at = "2026-10-08T23:17:01Z"
 
 [[mission]]
   id = "m-1c5df524"
