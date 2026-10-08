@@ -4761,7 +4761,23 @@ struct ProjectDetailView: View {
 
     /// Closing a tab mid-turn would kill the reply in flight, so a busy tab
     /// asks first.
+    ///
+    /// Mission 709 follow-up (owner, 2026-10-08): closing a pane's LAST tab
+    /// -- always tab 0 today, since ChatTabStore.closing refuses to empty a
+    /// pane for any id -- used to silently no-op (the close button was
+    /// hidden for id 0 specifically, so this path was unreachable; the sole
+    /// non-zero case in an already-rootMoved pane WAS reachable and DID
+    /// silently no-op, with no feedback). "Close" on a pane's only tab never
+    /// had a sane delete semantics anyway (a pane always keeps at least one
+    /// tab, by design) -- what the user actually wants is "stop looking at
+    /// chat here," so this switches the pane to its own project's Roadmap
+    /// instead. The tab/chat itself is untouched: switching back to Chat
+    /// shows it exactly as it was.
     private func requestCloseChatTab(_ tab: Int) {
+        if chatTabs.ids.count == 1 {
+            state.tab = .roadmap
+            return
+        }
         let busy = chatTabs.fileTab(tab) == nil
             && (chatRegistry?.existingChat(project: project.name, key: chatNamespace(tab))?.busy ?? false)
         if busy { pendingTabClose = tab } else { closeChatTab(tab) }
@@ -4814,7 +4830,18 @@ struct ProjectDetailView: View {
             }
             ComposerFlushRegistry.flushIfMounted(ns)
         }
-        if !ChatTabStore.move(sourceID, from: sourcePane, to: state.prefKey, before: beforeID) {
+        // Mission 709: tab 0 (the SOURCE pane's own root conversation) is
+        // store-complete via ChatTabStore.moveRoot (docs/design-pane-tab-
+        // transfer.md, Task 4) but was never dispatched to from here -- the
+        // UI gate (ChatTabStrip.soleTabZero) only OFFERS this drag when tab 0
+        // is the source pane's sole tab, so sourcePane always ends up
+        // `rootMoved` after, never truly emptied. `ordinary move` still
+        // refuses id 0 outright (ChatTabStore.move's own guard), so the
+        // dispatch has to happen here, by id.
+        let moved = sourceID == 0
+            ? ChatTabStore.moveRoot(from: sourcePane, to: state.prefKey, before: beforeID)
+            : ChatTabStore.move(sourceID, from: sourcePane, to: state.prefKey, before: beforeID)
+        if !moved {
             model.flash("Couldn't move that tab (it may already be open in the other pane).")
         }
     }
@@ -4851,7 +4878,11 @@ struct ProjectDetailView: View {
             }
             ComposerFlushRegistry.flushIfMounted(ns)
         }
-        if !ChatTabStore.move(sourceID, from: state.prefKey, to: otherPane, before: nil) {
+        // See handleTabMove's matching comment: tab 0 dispatches to moveRoot.
+        let moved = sourceID == 0
+            ? ChatTabStore.moveRoot(from: state.prefKey, to: otherPane, before: nil)
+            : ChatTabStore.move(sourceID, from: state.prefKey, to: otherPane, before: nil)
+        if !moved {
             model.flash("Couldn't move that tab (it may already be open in the other pane).")
         }
     }
@@ -5222,6 +5253,23 @@ struct ProjectDetailView: View {
         // it rather than leave it waiting behind another tab.
         .onChange(of: chat.pendingDraft != nil) { hasDraft in
             if hasDraft, chatTabs.selected != 0 { selectChatTab(0) }
+        }
+        // Mission 709: this pane's root tab (0) just left for the first time
+        // -- ChatTabState.rootMoved flips exactly once, the instant
+        // ChatTabStore.moveRoot vacates it, and never clears. A DRAG landing
+        // on the companion pane's strip calls the DESTINATION's own
+        // handleTabMove (Mission 667's pull architecture), which has no
+        // reference back to THIS pane's view/state to switch it directly --
+        // only this pane, reacting to its OWN store-observed state, can. The
+        // store always backfills a stand-in tab (promote a sibling, or a
+        // fresh empty chat if none remain) so the pane is never literally
+        // empty, but that stand-in is not what the user asked to see; react
+        // on the FALSE->TRUE transition only (not "whenever true") so a
+        // pane that already had its root moved in a PRIOR session doesn't
+        // get yanked back to Roadmap every time the user deliberately
+        // returns to Chat. Mirrors requestCloseChatTab's same fallback.
+        .onChange(of: chatTabs.rootMoved == true) { justLeft in
+            if justLeft { state.tab = .roadmap }
         }
         .alert("Close this chat tab?", isPresented: Binding(
             get: { pendingTabClose != nil }, set: { if !$0 { pendingTabClose = nil } })) {

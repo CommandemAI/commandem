@@ -618,3 +618,98 @@ namespace ownership before tab-0 drag can ship. Until that lands, the policy
 is defined, implemented in the store, and provably correct at that layer, but
 the gesture stays disabled. No installed-runtime, live-provider, or physical
 drag-delivery claim is made for tab 0.
+
+## Mission 709 follow-up: UI gate opened, narrowly (Claude, 2026-10-08)
+
+Trigger: the owner asked where chat-tab drag-between-panes had gone, then,
+once the companion-pane feature was explained and the (separate) "Move to
+Other Pane" direction bug was fixed, reported dragging a tab produced
+nothing and that the FIRST tab could not be closed or dragged -- i.e. this
+exact gate.
+
+**The cited risk is now confirmed moot in production.** A full audit of
+every `basePaneKey(paneKey)` call site (`CommandemChat.swift`,
+`ChatTabStrip.swift`, `FileLinkOpen.swift`, `LiveSnapshot.swift`) found
+`paneKey(switchingTo:fromPaneKey:)` -- the ONE function the risk section
+named -- has ZERO production callers (only its own unit tests exercise it
+directly; `grep -rn "switchingTo:"` across `Sources/` returns nothing).
+Every live project-switch / pane-role decision already routes through the
+EXPLICIT, structural `ProjectDetailView.secondaryChat: Bool` flag (set once
+at the pane's instantiation site, never derived from `basePaneKey`) composed
+with `ChatRegistry.storageKey(for:secondary:)` -- see `moveTabToOtherPane`'s
+`otherPane` computation, added for Mission 709's prior fix. So the
+structural pane-role lookup the gate was waiting on already existed where it
+mattered; it just hadn't been checked against this specific gate before
+unlocking it. `paneKey(switchingTo:fromPaneKey:)` itself is left untouched
+(dead code, zero regression surface either way).
+
+**What opened, narrowly, matching exactly what was asked ("when the last tab
+is dragged over"):** tab 0 becomes draggable/closable ONLY when it is the
+pane's SOLE tab (`ChatTabStrip.soleTabZero`, `items.count == 1`). With any
+sibling tab present, tab 0 stays locked, byte-for-byte the pre-709 behavior
+-- zero regression risk for the common multi-tab case, which was never what
+was reported broken.
+
+- **Drag** (`handleTabMove` the pull/destination path, `moveTabToOtherPane`
+  the push/menu path): both now dispatch `sourceID == 0` to
+  `ChatTabStore.moveRoot` instead of the always-tab-0-refusing `.move`. The
+  vacated source pane is backfilled by the store exactly per Task 4's policy
+  (promote a sibling, or synthesize a fresh empty conversation) -- that
+  backfill is never what the user asked to see, so...
+- **...a reactive `.onChange(of: chatTabs.rootMoved == true)` in
+  `ProjectDetailView.body`** catches the FALSE->TRUE transition (fires
+  exactly once, the instant this pane's root vacates) and switches
+  `state.tab` to `.roadmap`. Reactive rather than threaded through the
+  initiating call, on purpose: a pull-initiated drag runs entirely inside
+  the DESTINATION pane's own `handleTabMove`, which has no reference back to
+  THIS pane's view/state to flip directly -- only this pane, observing its
+  own store-derived state, can. Covers both initiation directions (push,
+  pull) uniformly with no cross-pane coupling.
+- **Close** (`requestCloseChatTab`): a pane's LAST tab (any id -- the store
+  refuses to empty a pane regardless of which id) never had sane delete
+  semantics ("a pane always keeps >=1 tab" is unconditional). Reinterpreted
+  as a VIEW switch, not a destructive op: `chatTabs.ids.count == 1` ->
+  `state.tab = .roadmap` directly, no `ChatTabStore.closeTab` call at all.
+  The tab/chat is untouched underneath; returning to Chat shows it exactly
+  as it was. This also fixes a smaller, separate pre-existing silent no-op:
+  closing a `rootMoved` pane's sole NON-zero tab (the X button was never
+  gated for that case) used to hit the store's `ids.count > 1` refusal with
+  no feedback at all.
+
+**Disclosed, not silently out of scope:**
+- The "same project vs different project" roadmap choice the owner
+  described only applies to the DRAG case in principle (closing is
+  single-pane, so it trivially reduces to "this pane's own project").
+  Implemented as: always this pane's OWN project's Roadmap on both paths --
+  a cross-project companion split showing the OTHER pane's project was not
+  implemented as a distinct branch, because `state.tab = .roadmap` already
+  resolves against `project.name`, i.e. the pane's own project, for EVERY
+  case including same-project drag. A true "different projects ->
+  specifically the FIRST pane's roadmap" distinction would require the
+  REACTING pane to know the companion's project, which it does not
+  currently read; not needed for the common case (one project open across
+  both panes) and left for a follow-up if a real cross-project-companion
+  workflow surfaces the gap.
+- **The double-hop edge case is NOT covered**: a `rootMoved` pane's sole
+  NON-zero tab (i.e., a pane whose root already moved away once, backfilled
+  with exactly one fresh tab, and THAT tab now also gets dragged away) does
+  not trigger the reactive Roadmap switch, because `rootMoved` is already
+  `true` and the FALSE->TRUE transition this watches for cannot fire again
+  (nothing clears `rootMoved`, by design -- see Task 4). `ChatTabStore.
+  performMove`'s non-root branch also does not backfill an emptied `ids`
+  array the way the root branch does, so this specific second-order path
+  could transiently leave `chatTabs.ids` empty until next reload. Rare
+  (requires two consecutive moves out of the SAME pane) and NOT exercised by
+  the reported bug; a future fix should extend the reactive trigger to any
+  `ids.count` transition from 1 to 0, not just the `rootMoved` flag.
+- No live mouse-drag-gesture verification was performed for this change (the
+  store-layer `moveRoot` mechanics are unit-tested per Task 4; the new
+  surface is purely WHICH function the window layer dispatches to, by id --
+  not independently re-verifiable by a scripted CGEvent drag session with
+  any confidence, per the project's own notes on synthetic drag-session
+  physics). Verified: `swift build` clean, the full `make menubar-test`
+  suite green including every existing tab-0 refusal test
+  (`testMoveRefusesTabZero`, `testReorderingTabZeroIsRefused`,
+  `testPlainMoveStillRefusesTabZero`) UNCHANGED and still passing -- this
+  change never calls the plain `.move`/`.closing` path with id 0, so their
+  refusals remain live and correct for the untouched (multi-tab) case.
