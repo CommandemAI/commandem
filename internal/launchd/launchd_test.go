@@ -145,6 +145,18 @@ func TestLabelPrefixOverride(t *testing.T) {
 	}
 }
 
+func TestCheckAbsBin(t *testing.T) {
+	if err := checkAbsBin("/usr/bin/commandem"); err != nil {
+		t.Errorf("absolute path should be accepted: %v", err)
+	}
+	if err := checkAbsBin("relative/commandem"); err == nil {
+		t.Error("relative path should be rejected")
+	}
+	if err := checkAbsBin(""); err == nil {
+		t.Error("empty path should be rejected")
+	}
+}
+
 func TestLabelsShareDefaultPrefix(t *testing.T) {
 	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel} {
 		if !strings.HasPrefix(l, defaultLabelPrefix+".") {
