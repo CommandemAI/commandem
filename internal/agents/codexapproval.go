@@ -73,6 +73,21 @@ func (w *codexStderr) Write(p []byte) (int, error) {
 // stdin remains available for request responses while generation is in flight.
 func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
+	// Mirrors chat.go's COMMANDEM_CHAT_TIMING instrumentation for Claude's
+	// resume-per-turn path (Mission 663): the watched Codex app-server turn
+	// has no equivalent phase visibility, so a cross-agent steering/resume
+	// latency comparison had no Codex-side numbers to compare against.
+	timing := os.Getenv("COMMANDEM_CHAT_TIMING") == "1"
+	turnStart := time.Now()
+	tlog := func(phase string) {
+		if !timing {
+			return
+		}
+		fmt.Fprintf(os.Stderr,
+			"commandem-codex-timing: %6dms  %s\n",
+			time.Since(turnStart).Milliseconds(), phase)
+	}
+	tlog("entered runCodexApprovalTurn")
 	cmd := codexbin.CommandAt(ctx, opts.AgentHome, "app-server", "--listen", "stdio://")
 	cmd.Dir = opts.WorkingDir
 	reapProcessGroup(cmd)
@@ -89,6 +104,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if err = cmd.Start(); err != nil {
 		return sid, err
 	}
+	tlog("app-server spawned")
 	defer func() {
 		_ = stdin.Close()
 		_ = cmd.Cancel()
@@ -167,6 +183,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true}}); err != nil {
 		return sid, err
 	}
+	tlog("initialize ack")
 	if err = enc.Encode(map[string]any{"method": "initialized"}); err != nil {
 		return sid, err
 	}
@@ -196,6 +213,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		return sid, fmt.Errorf("Codex resumed an unexpected thread")
 	}
 	sid = thread.Thread.ID
+	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
 	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandboxPolicy": map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
 	if opts.Model != "" && opts.Model != "default" {
@@ -221,6 +239,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		return sid, fmt.Errorf("Codex turn/start returned no turn ID")
 	}
 	turnID := start.Turn.ID
+	tlog("turn/start ack")
+	firstContentLogged := false
+	logFirstContent := func() {
+		if firstContentLogged {
+			return
+		}
+		firstContentLogged = true
+		tlog("first content event")
+	}
 	var pending []codexPendingApproval
 	defer func() {
 		for _, p := range pending {
@@ -570,12 +597,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			}
 		case "item/reasoning/summaryTextDelta":
 			if p.Delta != "" {
+				logFirstContent()
 				reasoningStreamed[p.ItemID] = true
 				emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: p.Delta})
 			}
 		case "item/agentMessage/delta":
+			logFirstContent()
 			emit(ChatEvent{Event: "delta", Ts: nowRFC(), Text: p.Delta})
 		case "item/started":
+			logFirstContent()
 			item := p.Item
 			if item.Type == "fileChange" {
 				if err := cacheFile(item); err != nil {
@@ -627,6 +657,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				return sid, fmt.Errorf("Codex turn failed: %s", detail)
 			}
+			tlog("turn/completed")
 			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})
 			return sid, nil
 		}
