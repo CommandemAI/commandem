@@ -3562,6 +3562,7 @@ struct CommandemWindowView: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(homeActive ? Color.accentColor : .secondary)
+                    .accessibilityIdentifier("commandcenter.toolbar.home")
                     .keyboardShortcut("h", modifiers: [.command, .shift])
                     .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
                     // Notification center (phase 138): one ranked stream of
