@@ -14077,6 +14077,10 @@ unit_kind = "task"
 [[mission]]
   id = "m-3cf1a2bf"
   title = "Harden internal/theme test coverage (VS Code theme import/palette, 69.7% today)"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/theme 69.7% -> 90.8%, test-only (internal/theme/coverage_hardening_test.go), vet- and race-clean. 6 tests cover JSONC parsing, palette normalization with missing keys, tokenColors scope mapping, and ls/use/active-marker persistence. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:22:42Z"
 # <<< commandem roadmap <<<
