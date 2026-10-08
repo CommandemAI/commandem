@@ -239,6 +239,27 @@ func TestRecordGoNotification_FailureWritesFailedStage(t *testing.T) {
 	}
 }
 
+// TestRecordGoNotification_RealCallSiteSourcesValidate pins every source
+// string an actual cmd/commandem call site passes to RecordGoNotification
+// (authalert.go "auth", claudecheck.go "claude-version", clis.go
+// "cli-health", screenshots.go "screenshot"). Each previously shipped
+// silently dropping its evidence: none were in notificationSourceSet, so
+// validateNotificationEvent rejected both rows and Append's best-effort
+// contract swallowed the error with no visible failure anywhere. Adding a
+// new call site with an unlisted source must fail this test, not ship silent.
+func TestRecordGoNotification_RealCallSiteSourcesValidate(t *testing.T) {
+	for _, source := range []string{"auth", "claude-version", "cli-health", "screenshot"} {
+		path := filepath.Join(t.TempDir(), "notify.jsonl")
+		journal := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(100, 0) }}
+		RecordGoNotification(journal, source, "osascript", nil)
+
+		events, stats := Read(path)
+		if stats.Invalid != 0 || len(events) != 2 {
+			t.Fatalf("source %q: events=%+v stats=%+v (dropped -- not in notificationSourceSet)", source, events, stats)
+		}
+	}
+}
+
 // TestRecordGoNotification_FeedsNotificationMetrics proves the Go CLI
 // producer lands in the same report.Notifications aggregation path the
 // macOS app's producer already uses (Mission 602 task 4's "same reporting
