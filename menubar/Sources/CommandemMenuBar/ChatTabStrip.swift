@@ -145,21 +145,38 @@ struct ChatTabStrip: View {
         return { onMove(paneKey, id, beforeID) }
     }
 
-    /// One pill, with drag-out (id != 0, a pane key is set) and drop-onto
-    /// (onMove is set) wired in. A plain conditional, not a separate
-    /// ViewModifier type -- SwiftUI's ViewBuilder already swaps branches
-    /// cleanly, and the two paths differ only in which modifiers apply.
+    /// Tab 0 is permanently first and never REORDERED (moveAction keeps
+    /// refusing it unconditionally below -- there is nothing to reorder it
+    /// against while it must stay first). But as of Mission 709 it CAN be
+    /// closed or dragged to the companion pane in exactly one shape: when
+    /// it is the pane's ONLY tab (`items.count == 1`), i.e. "the last tab in
+    /// this pane happens to be the root one." With siblings present, tab 0
+    /// stays locked exactly as before Mission 667/709 -- unchanged, lowest
+    /// risk. ChatTabStore.moveRoot is the store-layer primitive this unlocks
+    /// (CommandemWindow.handleTabMove/moveTabToOtherPane dispatch to it for
+    /// sourceID == 0); closing routes to a view-level Roadmap fallback
+    /// instead of ChatTabStore.closeTab, which refuses to ever empty a pane.
+    private func soleTabZero(_ item: Item) -> Bool {
+        item.id == 0 && items.count == 1
+    }
+
+    /// One pill, with drag-out (id != 0, or the sole-tab-zero case above; a
+    /// pane key is set) and drop-onto (onMove is set) wired in. A plain
+    /// conditional, not a separate ViewModifier type -- SwiftUI's ViewBuilder
+    /// already swaps branches cleanly, and the two paths differ only in
+    /// which modifiers apply.
     @ViewBuilder
     private func pillView(_ item: Item) -> some View {
+        let movable = item.id != 0 || soleTabZero(item)
         let base = ChatTabPill(item: item, selected: item.id == selected,
-                               onSelect: onSelect, onClose: item.id == 0 ? nil : onClose,
+                               onSelect: onSelect, onClose: movable ? onClose : nil,
                                onMoveLeft: moveAction(item.id, offset: -1),
                                onMoveRight: moveAction(item.id, offset: 1),
-                               onMoveToOtherPane: onMoveToOtherPane != nil && item.id != 0
+                               onMoveToOtherPane: onMoveToOtherPane != nil && movable
                                    ? { onMoveToOtherPane?(item.id) } : nil)
             .id(item.id)
         if onMove != nil {
-            if item.id != 0, !paneKey.isEmpty {
+            if movable, !paneKey.isEmpty {
                 base.onDrag { dragProvider(pane: paneKey, id: item.id) }
                     .onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
                         acceptDrop(providers, before: dropInsertionPoint(for: item))
