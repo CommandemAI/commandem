@@ -14097,4 +14097,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: owner screenshot (2026-10-08 9:23am) showed two main windows merged into one native macOS window-tab bar, both titled 'Commandem' with no project/pane label -- read as two copies of the app rather than two windows. WindowFrameAutosaver previously opted every main window into .preferred tabbing + addTabbedWindow (commit 296a5720). Fix: tabbingMode = .disallowed; Cmd+N / File > New Window / the toolbar + still open additional independent windows, they just no longer merge into a tab group. Verified: swift build clean, make menubar-test 2560/32 skipped/0 failures."
     at = "2026-10-08T15:42:32Z"
+
+[[mission]]
+  id = "m-2d20105c"
+  title = "Fix 'Move to Other Pane' chat-tab action: pushed through the pull-shaped handleTabMove, so it only reordered within its own pane"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner asked 'where is the dragging of tabs between panes? i thought we implemented that.' Traced Mission 667's ChatTabStrip: mouse drag-and-drop between the primary/companion split's two tab strips was correctly wired (the DESTINATION pane's own onDrop invokes ITS OWN handleTabMove with the origin pane as sourcePane, so sourcePane != state.prefKey and the real cross-pane move runs). But the row action / VoiceOver 'Move to Other Pane' routed through the SAME onMove, which a strip can only ever bind as itself-as-destination -- so sourcePane == state.prefKey always held and it silently fell into the same-pane reorder branch; the tab never actually left. A strip has no reference to the sibling pane's own handler to push into. Fix: ChatTabStrip gained a dedicated onMoveToOtherPane(sourceID) callback; ProjectDetailView.moveTabToOtherPane computes the sibling's key directly (ChatRegistry.storageKey(for:, secondary: !secondaryChat)) and pushes with the same dirty-file/pending-confirm guards handleTabMove already had, instead of reusing the pull-shaped handler. 3 new regression tests (ChatTabTransferTests) pin the sibling-key formula both directions and the actual relocation. Verified: swift build clean, make menubar-test 2563/32 skipped/0 failures (2560 baseline + 3 new)."
+    at = "2026-10-08T15:55:38Z"
 # <<< commandem roadmap <<<
