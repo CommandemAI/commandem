@@ -72,9 +72,19 @@ struct ChatTabStrip: View {
     /// local id in THIS strip it landed before (nil = append at the end).
     /// nil disables accepting drops. The caller (CommandemWindow) owns all
     /// validation -- project match, dirty-file/busy refusal, same-pane vs
-    /// cross-pane -- so drop and the move-left/right/other-pane menu actions
-    /// below share exactly one path into ChatTabStore.
+    /// cross-pane -- so a drop and the move-left/right menu actions below
+    /// share exactly one path into ChatTabStore.
     var onMove: ((_ sourcePane: String, _ sourceID: Int, _ beforeID: Int?) -> Void)? = nil
+    /// "Move to Other Pane" (the row action/VoiceOver action, Mission 667):
+    /// a SEPARATE callback from `onMove`, deliberately. `onMove` is only
+    /// ever bound to THIS strip's own pane-as-destination (a drop target
+    /// pulling a tab IN), so routing this button through it made every
+    /// call a same-pane no-op reorder -- the strip has no reference to the
+    /// sibling pane's own handler to push INTO instead. The caller supplies
+    /// a direct push (source = this pane, known) with its own destination
+    /// resolution. nil hides the action (no companion to move to / the
+    /// caller doesn't support it, e.g. a snapshot or test call site).
+    var onMoveToOtherPane: ((_ sourceID: Int) -> Void)? = nil
 
     /// Observe list/selection together, and consume the delivered value rather
     /// than a selection captured by the previous render's onChange closure.
@@ -145,8 +155,8 @@ struct ChatTabStrip: View {
                                onSelect: onSelect, onClose: item.id == 0 ? nil : onClose,
                                onMoveLeft: moveAction(item.id, offset: -1),
                                onMoveRight: moveAction(item.id, offset: 1),
-                               onMoveToOtherPane: onMove != nil && item.id != 0
-                                   ? { onMove?(paneKey, item.id, nil) } : nil)
+                               onMoveToOtherPane: onMoveToOtherPane != nil && item.id != 0
+                                   ? { onMoveToOtherPane?(item.id) } : nil)
             .id(item.id)
         if onMove != nil {
             if item.id != 0, !paneKey.isEmpty {
