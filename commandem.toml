@@ -13970,4 +13970,18 @@ unit_kind = "task"
   status = "next"
   note = "Trigger: 2026-10-08 Explore-agent website audit (gallery/ source + dist/ build output) ahead of v1.0 public release. Three findings left open, not mechanical: (1) scripts/verify_docs_freshness.py reports 24 files changed-but-unreviewed since gallery/docs-review.json's last pin (commit 11249a60, reviewed 2026-10-05) -- content pages (guide-collaboration.html, reference-collaboration.html), reference-cli.json, build/verify scripts, several CLI Go sources, and a cluster of chat-tabs/saved-views/settings/collaboration Swift files. make site-verify fails on this right now; closing it needs someone to actually re-read each page against its current source and either confirm it's still accurate or update it, then re-pin docs-review.json -- not a mechanical fix. (2) The hero/showcase screenshots (gallery/shots/01-command-center-current.png and 5 siblings) are from commit bc25d2a18, 2026-09-28; ~106 commits have touched menubar/Sources since, including direct title-bar/chrome changes (0a3ac111, 2ccadcfc, c57d86a4, 6d7860c0, cbe8e18e) and Monitor-pane edits one day after that screenshot was taken. Not proven wrong without re-rendering, but due for a fresh capture via scripts/site_screenshots.py before launch. (3) Antigravity is a shipped provider (CLAUDE.md's current HETEROGENEOUS moat claim) but nearly invisible publicly: README.md never mentions it, gallery/capabilities.html's support matrix scopes to Claude/Codex/Gemini/local only, the sole public mention is one caveat line in docs.html. Either add it to the capabilities matrix with its real limits or make the scoping explicit -- currently just silent. Structural note also from the audit: nothing currently enforces dist/ is rebuilt clean immediately before deploy (the registry-URL leak this session hand-fixed could recur); worth a pre-deploy CI check hashing dist/ against a clean rebuild rather than relying on manual discipline."
   issue = 0
+
+[[mission]]
+  id = "m-20f68cc5"
+  title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"
+  status = "now"
+  note = "Trigger: internal/health backs commandem health/--apply across every registered repo (pre-commit, tests, linting, trunk-based, gitignore, roadmap-current, brief currency, forge/hook prefs); coverage is 60.0%. Dispatched to Codex as an isolated --worktree autopilot run; gate asserts a new test file exists AND go test ./internal/health/ passes AND coverage rises above 75%."
+  issue = 0
+
+[[mission]]
+  id = "m-10300033"
+  title = "Harden internal/llm test coverage (provider routing + HTTP providers, 58.0% today)"
+  status = "now"
+  note = "Trigger: internal/llm backs route/--model auto, EstimateComplexity routing, and the OpenAI-compatible/local/gemini HTTP provider paths; coverage is 58.0%. Dispatched to Codex as an isolated --worktree autopilot run with httptest-only fakes (never a real provider); gate asserts a new test file exists AND go test ./internal/llm/ passes AND coverage rises above 72%."
+  issue = 0
 # <<< commandem roadmap <<<
