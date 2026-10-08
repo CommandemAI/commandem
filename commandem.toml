@@ -14087,4 +14087,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/theme 69.7% -> 90.8%, test-only (internal/theme/coverage_hardening_test.go), vet- and race-clean. 6 tests cover JSONC parsing, palette normalization with missing keys, tokenColors scope mapping, and ls/use/active-marker persistence. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
     at = "2026-10-08T13:22:42Z"
+
+[[mission]]
+  id = "m-617cb6d8"
+  title = "Disable native macOS window-tab merging (identical 'Commandem' titles made two windows read as duplicate app instances)"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner screenshot (2026-10-08 9:23am) showed two main windows merged into one native macOS window-tab bar, both titled 'Commandem' with no project/pane label -- read as two copies of the app rather than two windows. WindowFrameAutosaver previously opted every main window into .preferred tabbing + addTabbedWindow (commit 296a5720). Fix: tabbingMode = .disallowed; Cmd+N / File > New Window / the toolbar + still open additional independent windows, they just no longer merge into a tab group. Verified: swift build clean, make menubar-test 2560/32 skipped/0 failures."
+    at = "2026-10-08T15:42:32Z"
 # <<< commandem roadmap <<<
