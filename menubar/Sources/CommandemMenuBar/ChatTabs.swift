@@ -190,6 +190,15 @@ final class ChatTabModel {
     /// rebuilt from each pane's `externalRefs` on load (see `load()`), so
     /// there is exactly one source of truth on disk.
     fileprivate(set) var currentOwner: [String: String] = [:]
+    /// Pane keys whose root tab (0) left with NO sibling to promote, so the
+    /// store synthesized a fresh, empty stand-in conversation (Mission 715).
+    /// The reacting pane reads this to decide between "show the sibling the
+    /// user already had" and "nothing real remains, switch to Roadmap" --
+    /// a decision it cannot make from the persisted state alone, because
+    /// after the move a promoted sibling and a fresh stand-in both look like
+    /// "one tab, rootMoved". Transient by design: it describes one in-process
+    /// move, not durable tab topology, and a relaunch never needs it.
+    fileprivate(set) var rootBackfilled: Set<String> = []
     private init() {
         states = ChatTabStore.load()
         currentOwner = ChatTabStore.rebuildOwnership(states)
@@ -247,6 +256,14 @@ enum ChatTabStore {
 
     static func state(for paneKey: String) -> ChatTabState {
         all()[paneKey] ?? ChatTabState()
+    }
+
+    /// Whether `paneKey`'s most recent root move (this process) left it with
+    /// a synthesized stand-in rather than a promoted sibling -- see
+    /// ChatTabModel.rootBackfilled. False for a pane whose root never moved,
+    /// or whose root left while other tabs remained.
+    static func rootWasBackfilled(_ paneKey: String) -> Bool {
+        ChatTabModel.shared.rootBackfilled.contains(paneKey)
     }
 
     /// The TRUE (home-formatted) namespace for a local display id in
@@ -407,8 +424,14 @@ enum ChatTabStore {
                 source.next += 1
                 source.ids = [fresh]
                 source.selected = fresh
-            } else if source.selected == 0 || !source.ids.contains(source.selected) {
-                source.selected = source.ids[0]
+                ChatTabModel.shared.rootBackfilled.insert(sourcePane)
+            } else {
+                // A sibling is promoted into the first display slot: the
+                // pane still shows a conversation the user actually had.
+                ChatTabModel.shared.rootBackfilled.remove(sourcePane)
+                if source.selected == 0 || !source.ids.contains(source.selected) {
+                    source.selected = source.ids[0]
+                }
             }
         } else if source.selected == sourceID {
             source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
@@ -472,6 +495,7 @@ enum ChatTabStore {
         UserDefaults.standard.removeObject(forKey: defaultsKey)
         ChatTabModel.shared.states = [:]
         ChatTabModel.shared.currentOwner = [:]
+        ChatTabModel.shared.rootBackfilled = []
     }
 
     /// Simulates an app restart: reloads state from UserDefaults (as a
