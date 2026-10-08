@@ -75,9 +75,27 @@ enum TranscriptDoc {
         copyPayloads[h] = s
         // Bounded by DISTINCT block contents across the session (each already
         // held in the message model). A generous cap guards a pathological
-        // session; visible blocks re-register on the next build, so a trim only
-        // ever drops off-screen entries.
-        if copyPayloads.count > 4096 { copyPayloads = [h: s] }
+        // session; visible blocks re-register on the next build, so a trim
+        // only ever drops off-screen entries -- EXCEPT one: `optionChecked`
+        // (below) holds ids independent of any rebuild, surviving until the
+        // user sends or clears them, so a CHECKED multi-select option is
+        // "on-screen" by that definition even between rebuilds. The old
+        // `copyPayloads = [h: s]` wipe didn't know that and could evict a
+        // just-checked option's payload the moment enough OTHER content
+        // (a busy session streaming new code blocks) crossed the cap --
+        // `optionIsChecked` stayed true (a separate, unbounded store), so the
+        // checkbox kept showing checked, but `optionsend`'s `compactMap {
+        // copyPayload($0) }` silently dropped it, so "Use N selected" did
+        // nothing: no error, no composer text, no rebuild (owner report,
+        // 2026-10-08, "I've seen this issue multiple times" -- exactly what a
+        // busy multi-agent session streaming lots of distinct blocks would
+        // trigger repeatedly). Protect currently-checked entries from the
+        // trim; only truly idle ones are dropped.
+        if copyPayloads.count > 4096 {
+            let protect = optionChecked
+            copyPayloads = copyPayloads.filter { protect.contains($0.key) }
+            copyPayloads[h] = s
+        }
         return h
     }
 
