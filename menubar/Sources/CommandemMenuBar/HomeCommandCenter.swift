@@ -30,6 +30,19 @@ struct HomeCommandBar: View {
         var displayName: String {
             self == .message ? ConversationLanguage.workInChat : rawValue
         }
+        // Stable, not user-facing: rawValue/displayName can be localized or
+        // renamed, but a scripted demo (mids-capstone/deliverables/demos/)
+        // needs a target that never changes under it. Keyed on the Swift
+        // case itself, not the display string. Commandem roadmap 695.
+        var accessibilityID: String {
+            switch self {
+            case .goal: return "commandcenter.inlet.mode.goal"
+            case .command: return "commandcenter.inlet.mode.command"
+            case .queue: return "commandcenter.inlet.mode.queue"
+            case .announce: return "commandcenter.inlet.mode.announce"
+            case .message: return "commandcenter.inlet.mode.message"
+            }
+        }
     }
     // ONE scope vocabulary, one order, everywhere (review C3: All|Group vs
     // Group|All projects vs a Tag that existed in one surface only).
@@ -113,9 +126,13 @@ struct HomeCommandBar: View {
                 Spacer()
             }
             Picker("", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.displayName).tag($0) }
+                ForEach(Mode.allCases) {
+                    Text($0.displayName).tag($0)
+                        .accessibilityIdentifier($0.accessibilityID)
+                }
             }
             .pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("commandcenter.inlet.mode")
 
             HStack(spacing: Space.sm) {
                 scopeSelector

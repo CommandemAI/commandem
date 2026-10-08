@@ -2175,10 +2175,14 @@ struct CommandemWindowView: View {
             Spacer().frame(width: 6)
             Picker("", selection: $filter) {
                 Text("All").tag(SidebarFilter.all)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.all")
                 Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.attention")
                 Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.active")
             }
             .pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("commandcenter.sidebar.filter")
             WorkspacePopoverButton(model: model)
             Button { selectSidebarActivity(.files) } label: {
                 Image(systemName: sidebarActivity == .files ? "folder.fill" : "folder")
@@ -3740,6 +3744,11 @@ struct CommandemWindowView: View {
                 })
                 .equatable()
                 .tag(p.name)
+                // Keyed on the project name, not index: stable across sort
+                // order and filter changes, and matches what a scripted demo
+                // (mids-capstone/deliverables/demos/) already knows -- the
+                // project name it registered. Commandem roadmap 695.
+                .accessibilityIdentifier("commandcenter.sidebar.project.\(String(p.name.map { $0.isLetter || $0.isNumber ? $0 : "-" }))")
                 .contextMenu { rowMenu(p) }
                 // Configurable click actions (Settings -> Layout). BOTH are
                 // .simultaneousGesture so List-native selection, the hover
