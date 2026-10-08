@@ -14234,4 +14234,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Independent global Last chat tab fallback preference added under Settings > Chat: Show Roadmap default or Stay on Chat. Source-convicted unconditional move/sole-close assignments now share an action-time policy; project opening default stays independent. All 60 focused tests passed with no failures/skips, including actual native selection persistence and both rendered mounted-pane treatments. Settings and Chat/Roadmap captures personally inspected; sibling and project-switch controls stay green. Evidence /private/tmp/commandem-pane-preference.IdJuGT/. Normal full Swift commit gate must pass before immediate land; normal no-kill release install follows, no app restart or composer redesign."
     at = "2026-10-08T23:16:05Z"
+
+  [[mission.comment]]
+    text = "Final acceptance: all mandatory source commit gates passed, including the full Swift suite. Source landed on main as 7c9c68c5. Normal optimized release build completed in 199.40s and installed build 3404; its ff4f3ee5 stamp includes a later disjoint Go-test/roadmap commit, with all five preference production-source files still byte-identical to accepted 7c9c68c5. Installed and assembled binaries match SHA256 0fb6bcdd012ffe384d980d8d6498e8010b2733f1baaa418234a043473aebf310; deep/strict signature passed and all six delivered Mach-O components support ARM64. Existing app PID 36821/birth 18:27:15 remained unchanged. Full Settings and both choice snapshots inspected. No push or app restart; relaunch is the owners choice. Evidence /private/tmp/commandem-pane-preference.IdJuGT/."
+    at = "2026-10-08T23:27:39Z"
 # <<< commandem roadmap <<<
