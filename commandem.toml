@@ -14109,8 +14109,17 @@ unit_kind = "task"
 [[mission]]
   id = "m-5b204cb1"
   title = "Harden internal/persona test coverage (security persona bundles, 66.7% today)"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.task]]
+    id = "t-fe38f836"
+    title = "Add discriminating security-preset mismatch, conservative default, exact lookup and independent-descriptor tests; verify 100% package statement coverage and equality-omission regression controls."
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger/evidence: internal/persona measured66.7% statement coverage; existing Matches already had100% statements but lacked changed-module/floor-lift negatives. Change: test-only preset self-posture positives,40 independent changed-setting negatives across4presets, conservative defaults, exact Find boundaries and independent stable descriptors/IDs. Discrimination: private overlays omitting ONLY module equality or floor-lift equality still passed the4old tests but failed28module/4floor-lift new leaves. Production source untouched; no actual production vulnerability was convicted or fixed. Verified coverage100.0%, focusednormal/race tool receipts, independently reviewed overlay/rawcoverage artifacts, full uncached Go/e2e8110PASS20namedSKIP0FAIL, vet/build and read-only review. Full JSON SHAde5b2f37cf5da04250c3c0dffd8d126e89d2115f4eced72018f91be6f4c9da52. Normal source hooks required; installation DRYRUN. This closes the coverage Mission only: package APIs/current presets/statement coverage, not all possible matcher defects, arbitrary custom-persona validation or CLI/security-application behavior."
+    at = "2026-10-08T23:22:51Z"
 
 [[mission]]
   id = "m-3cf1a2bf"
