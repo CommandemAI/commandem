@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,35 +25,28 @@ import (
 // capability/auth/conflict analysis this implementation follows.
 const (
 	GenericGitProvider         = "generic_git"
-	GenericGitEvidenceRevision = "generic-git/v1"
+	GenericGitEvidenceRevision = "generic-git/v2"
 	gitSyncSchemaVersion       = 1
 	gitSyncIndexName           = ".commandem-collaboration-index.json"
 	gitSyncDefaultRemote       = "origin"
-	gitSyncMaxFileBytes        = 2 << 20
+	gitSyncMaxFileBytes        = 1 << 20
 	gitSyncFetchTimeout        = 30 * time.Second
 	gitSyncCommandTimeout      = 20 * time.Second
 )
 
-// GitAdapter is the real, non-stub generic Git synchronization adapter. It
-// is structurally the Local Markdown shape with commits standing in for
-// revisions (same per-document JSON-frontmatter Markdown format, reusing
-// Local Markdown's render/parse/write-application helpers directly -- they
-// are already provider-neutral), plus three things Local Markdown cannot
-// offer because it has no remote: branch/path selection, commit provenance,
-// and pull-before-push conflict detection via Git's own fast-forward-only
-// push semantics (the force-with-lease analog named in the spike doc).
-//
-// GitAdapter exclusively owns the working tree at Repository: Push and Pull
-// both realign it (fetch, then hard-reset to the fetched remote tip) before
-// reading or writing anything, so the adapter never has to reconcile stray
-// uncommitted edits the way Local Markdown's folder-is-the-truth model does.
-// A caller must give it a dedicated clone, not a path shared with unrelated
-// manual edits.
+// GitAdapter synchronizes explicitly selected managed Markdown in an ordinary
+// remote repository. The selected user checkout supplies identity/remote
+// configuration only; every checkout, staging, cleanup and commit occurs in a
+// private owned clone. Push requires an artifact precondition captured by the
+// reviewed Git delivery API. Pull observes actual Git trees and changing
+// commits, including ordinary Git writers that do not modify our sidecar.
 type GitAdapter struct {
-	repository string // abs, cleaned local working-tree clone this adapter exclusively manages
+	repository string // canonical ordinary checkout; read only
 	branch     string
 	namespace  string // slash-separated subdirectory scoping notes/comments within the clone; "" is the clone root
 	remote     string
+	remoteURL  string
+	worktree   string // private owned clone; never the ordinary checkout
 }
 
 // NewGitAdapter configures the adapter against the "origin" remote.
@@ -69,27 +61,12 @@ func NewGitAdapterWithRemote(repository, branch, namespace, remote string) (*Git
 }
 
 func newGitAdapter(repository, branch, namespace, remote string) (*GitAdapter, error) {
-	repository = strings.TrimSpace(repository)
-	if repository == "" {
-		return nil, errors.New("generic Git repository is required")
-	}
-	abs, err := filepath.Abs(repository)
+	selection, gitDir, err := resolveGitSelection(context.Background(), GitSelection{Repository: repository, Remote: remote, Branch: branch, Namespace: namespace})
 	if err != nil {
-		return nil, errors.New("generic Git repository path is invalid")
+		return nil, err
 	}
-	// Reuses the same branch/namespace validation git_workspace_inspect.go's
-	// read-only prerequisite check already established for this exact shape.
-	if branch == "" || branch == "HEAD" || branch == "@" || strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "refs/") || strings.TrimSpace(branch) != branch || hasGitInspectionControl(branch) {
-		return nil, errors.New("generic Git branch is invalid")
-	}
-	if namespace != "" && !gitInspectionNamespaceValid(namespace) {
-		return nil, errors.New("generic Git namespace is invalid")
-	}
-	remote = strings.TrimSpace(remote)
-	if remote == "" || strings.HasPrefix(remote, "-") || hasGitInspectionControl(remote) {
-		return nil, errors.New("generic Git remote name is invalid")
-	}
-	return &GitAdapter{repository: filepath.Clean(abs), branch: branch, namespace: namespace, remote: remote}, nil
+	owned := filepath.Join(gitDir, "commandem-collabsync", localMarkdownShortDigest(canonicalJSON(selection)), "tree")
+	return &GitAdapter{repository: selection.Repository, branch: branch, namespace: namespace, remote: remote, remoteURL: selection.RemoteURL, worktree: owned}, nil
 }
 
 func (a *GitAdapter) Repository() string {
@@ -129,11 +106,11 @@ func GitAdapterCapabilities() Capabilities {
 		FeatureMentions:         supported,
 		FeatureAttachments:      supported,
 		FeaturePermissions:      {Support: SupportPartial, Reason: "repository and filesystem permissions are preserved; collaborator ACLs are not modeled"},
-		FeatureWatchers:         supported,
+		FeatureWatchers:         unsupported("explicit polling only; no generic Git daemon watcher is installed"),
 		FeatureWebhooks:         unsupported("a bare Git repository exposes no webhooks; a forge sitting on top of Git is a separate adapter"),
 		FeatureCursors:          supported,
 		FeatureOfflineWrites:    supported,
-		FeaturePrivateResources: supported,
+		FeaturePrivateResources: {Support: SupportPartial, Reason: "explicit local filesystem remotes are supported; network repository privacy and private authentication are not certified"},
 		FeatureIdempotency:      supported,
 		FeatureTombstones:       supported,
 		FeatureRichText:         {Support: SupportPartial, Reason: "portable Markdown is preserved; provider-native opaque blocks are unavailable"},
@@ -201,13 +178,10 @@ func (a *GitAdapter) Describe(_ context.Context, connection ConnectionRef) (Capa
 	return GitAdapterCapabilities(), nil
 }
 
-// gitSyncEntry is the per-document record in the committed sidecar index.
-// Unlike Local Markdown's index (which lives OUTSIDE the synced folder and
-// is only ever a local cache the folder-walk can rebuild), this index is
-// committed INSIDE the synced namespace: after this adapter's mandatory
-// pull-before-write realignment, the working tree always exactly matches
-// whatever was last pushed, so the index IS the authoritative ledger of
-// sequence numbers and tombstones, not a derived cache of them.
+// gitSyncEntry retains acknowledged delivery/tombstone metadata and original
+// sync commit provenance. Its sequence is bookkeeping, not a pull journal:
+// ordinary Git edits need not update this sidecar. Pull reconciles actual
+// tracked files and changing commits with commit-based cursors.
 type gitSyncEntry struct {
 	RemoteID     string                   `json:"remote_id"`
 	BindingID    string                   `json:"binding_id"`
@@ -228,8 +202,8 @@ type gitSyncEntry struct {
 	// value; Provenance only tracks Origin/Provider/Account/RemoteID), so
 	// this records exactly what IS genuinely available at this layer -- the
 	// Git commit's own native identity and timestamp, linked durably to the
-	// document it wrote. CommitAuthor reflects the ambient git identity that
-	// performed the sync (the environment this adapter delegates auth to),
+	// document it wrote. CommitAuthor reflects the fixed non-personal sync identity that
+	// performed the sync,
 	// not the collaboration-layer human/agent author.
 	CommitSHA     string    `json:"commit_sha"`
 	CommitAuthor  string    `json:"commit_author"`
@@ -268,11 +242,15 @@ func (a *GitAdapter) validateRequestBinding(binding CapabilityBinding, push bool
 	if err != nil || filepath.Clean(root) != a.repository {
 		return errors.New("generic Git binding container does not match the configured repository")
 	}
+	contract, err := decodeGitBindingContract(binding)
+	if err != nil || canonicalJSON(contract.Selection) != canonicalJSON(a.selection()) {
+		return errors.New("generic Git binding does not retain the exact destination selection")
+	}
 	return nil
 }
 
 func (a *GitAdapter) namespacePath(elems ...string) string {
-	return filepath.Join(append([]string{a.repository, filepath.FromSlash(a.namespace)}, elems...)...)
+	return filepath.Join(append([]string{a.worktree, filepath.FromSlash(a.namespace)}, elems...)...)
 }
 
 // repoRelative turns a path relative to the adapter's namespace into a
@@ -292,49 +270,48 @@ func (a *GitAdapter) repoRelative(relative string) string {
 // writes a document before this has run, so every operation starts from
 // verified-current remote state rather than a possibly-stale local view.
 func (a *GitAdapter) alignToRemote(ctx context.Context, git gitSyncRunner) (remoteTip string, err error) {
-	if _, err := git.run(ctx, gitSyncFetchTimeout, "fetch", "--prune", "--quiet", a.remote); err != nil {
-		return "", gitSyncFailure(FailureTransient, "fetch_failed", errors.New("could not fetch the configured Git remote"))
+	remote, err := git.run(ctx, gitSyncFetchTimeout, "ls-remote", "--heads", a.remoteURL, "refs/heads/"+a.branch)
+	if err != nil {
+		return "", gitSyncFailure(FailureTransient, "fetch_failed", errors.New("could not read the selected Git remote"))
 	}
-	tip, verifyErr := git.run(ctx, gitSyncCommandTimeout, "rev-parse", "--verify", "--quiet", "refs/remotes/"+a.remote+"/"+a.branch+"^{commit}")
-	remoteTip = strings.TrimSpace(string(tip))
-	if verifyErr != nil || remoteTip == "" {
-		remoteTip = ""
-		// Unborn-branch case, distinct from "reset to remoteTip" below: there
-		// is no remote commit to check out INTO, so `checkout -B <branch>`
-		// with no target is a no-op when already on that branch -- it does
-		// NOT discard a local commit left by a push that committed here and
-		// then crashed before its own `git push` ran (the orphaned-attempt
-		// class this adapter's crash-safety doctrine already handles for the
-		// remoteTip != "" case). Force the branch back to a genuinely unborn
-		// state explicitly: delete the ref (a no-op if it doesn't exist --
-		// verified safe on a real repo), re-point HEAD at it symbolically,
-		// and empty the index, so an orphaned local commit is discarded the
-		// same as a diverged one is, rather than being silently read back as
-		// confirmed state by the loadIndex() call that follows this.
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "update-ref", "-d", "refs/heads/"+a.branch); err != nil {
-			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not discard an orphaned local commit before the first push"))
+	if len(strings.TrimSpace(string(remote))) != 0 {
+		if _, err := git.run(ctx, gitSyncFetchTimeout, "fetch", "--quiet", "--no-tags", a.remoteURL, "+refs/heads/"+a.branch+":refs/remotes/commandem/selected"); err != nil {
+			return "", gitSyncFailure(FailureTransient, "fetch_failed", errors.New("could not fetch the selected Git branch"))
 		}
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "symbolic-ref", "HEAD", "refs/heads/"+a.branch); err != nil {
-			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not align HEAD to the unborn branch"))
+		tip, err := git.run(ctx, gitSyncCommandTimeout, "rev-parse", "--verify", "refs/remotes/commandem/selected^{commit}")
+		if err != nil {
+			return "", gitSyncFailure(FailureTransient, "fetch_failed", errors.New("selected Git branch tip could not be read"))
 		}
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "read-tree", "--empty"); err != nil {
-			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not clear the index before the first push"))
-		}
-	} else if _, err := git.run(ctx, gitSyncCommandTimeout, "checkout", "-B", a.branch, remoteTip); err != nil {
-		return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not align the local working tree to the Git remote"))
+		remoteTip = strings.TrimSpace(string(tip))
 	}
-	// Clean unconditionally now (was remoteTip-only): a crashed first push
-	// can leave stray untracked artifact files on an unborn branch exactly
-	// as it can on an established one, and clean -fdx is a safe no-op on an
-	// already-clean tree.
+	if remoteTip == "" {
+		for _, args := range [][]string{{"update-ref", "-d", "refs/heads/" + a.branch}, {"symbolic-ref", "HEAD", "refs/heads/" + a.branch}, {"read-tree", "--empty"}} {
+			if _, err := git.run(ctx, gitSyncCommandTimeout, args...); err != nil {
+				return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not restore an unborn owned Git branch"))
+			}
+		}
+	} else {
+		if _, err := git.run(ctx, gitSyncCommandTimeout, "reset", "--hard", "--quiet", remoteTip); err != nil {
+			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not discard interrupted owned Git writes"))
+		}
+		if _, err := git.run(ctx, gitSyncCommandTimeout, "checkout", "--quiet", "-B", a.branch, remoteTip); err != nil {
+			return "", gitSyncFailure(FailureTransient, "checkout_failed", errors.New("could not align the owned Git branch"))
+		}
+	}
 	if _, err := git.run(ctx, gitSyncCommandTimeout, "clean", "-fdx", "--quiet"); err != nil {
-		return "", gitSyncFailure(FailureTransient, "clean_failed", errors.New("could not clear stray files from a prior attempt"))
+		return "", gitSyncFailure(FailureTransient, "clean_failed", errors.New("could not clean the owned Git workspace"))
 	}
 	return remoteTip, nil
 }
 
 func (a *GitAdapter) loadIndex() (gitSyncIndex, error) {
-	raw, err := os.ReadFile(a.namespacePath(gitSyncIndexName))
+	if err := a.checkOwnedPath(gitSyncIndexName); err != nil {
+		return gitSyncIndex{}, err
+	}
+	if err := refuseSymlink(a.namespacePath(gitSyncIndexName)); err != nil {
+		return gitSyncIndex{}, errors.New("generic Git sidecar must be a regular file")
+	}
+	raw, err := readBoundedFile(a.namespacePath(gitSyncIndexName), gitSyncMaxFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return emptyGitSyncIndex(), nil
 	}
@@ -357,36 +334,6 @@ func (a *GitAdapter) loadIndex() (gitSyncIndex, error) {
 	return index, nil
 }
 
-func (a *GitAdapter) reconcileDocuments(index gitSyncIndex, binding CapabilityBinding) (map[string]localMarkdownDocument, error) {
-	documents := map[string]localMarkdownDocument{}
-	for remoteID, entry := range index.Entries {
-		if entry.BindingID != binding.ID {
-			continue
-		}
-		if entry.Metadata.Tombstone {
-			documents[remoteID] = localMarkdownDocument{metadata: entry.Metadata, remoteRevision: entry.CommitSHA, relativePath: entry.RelativePath}
-			continue
-		}
-		path := a.namespacePath(filepath.FromSlash(entry.RelativePath))
-		raw, err := readBoundedFile(path, gitSyncMaxFileBytes)
-		if err != nil {
-			return nil, fmt.Errorf("read generic Git artifact %q: %w", remoteID, err)
-		}
-		if err := refuseSymlink(path); err != nil {
-			return nil, err
-		}
-		metadata, body, managed, err := parseLocalMarkdown(raw)
-		if err != nil || !managed {
-			return nil, fmt.Errorf("parse generic Git artifact %q: %w", remoteID, err)
-		}
-		if err := validateGitMetadata(metadata, binding); err != nil {
-			return nil, err
-		}
-		documents[remoteID] = localMarkdownDocument{metadata: metadata, body: body, remoteRevision: entry.CommitSHA, relativePath: entry.RelativePath}
-	}
-	return documents, nil
-}
-
 func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushRequest) (CapabilityPushResult, error) {
 	if err := a.validateRequestBinding(request.Binding, true); err != nil {
 		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "invalid_binding", err)
@@ -394,20 +341,23 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 	if strings.TrimSpace(request.IdempotencyKey) == "" {
 		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "invalid_envelope", errors.New("idempotency key is required"))
 	}
-	var preview Preview
-	if err := json.Unmarshal(request.Payload, &preview); err != nil || ValidatePreviewForPush(preview) != nil {
+	var payload gitDeliveryPayload
+	if err := decodeOwnedMarkdownJSON(request.Payload, &payload); err != nil || ValidatePreviewForPush(payload.Preview) != nil || !validGitExpectedRevision(payload.ExpectedRevision) || payload.SelectionDigest != rawDigest(mustJSON(a.selection())) {
 		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "invalid_payload", errors.New("reviewed collaboration preview is invalid"))
+	}
+	preview := payload.Preview
+	if preview.Egress.Visibility == VisibilityPrivate && !gitSelectionLocalOnly(a.selection()) {
+		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "private_remote_unverified", errors.New("private Git delivery requires a certified private destination; network repository privacy is unknown"))
 	}
 	if request.PreviewDigest != preview.Digest || !validProofDigest(request.ReviewDigest) || preview.BindingID != request.Binding.ID || preview.Connection.Provider != request.Binding.Provider || preview.Connection.Account != request.Binding.Account || preview.Connection.Profile != request.Binding.Profile || preview.RemoteContainer != request.Binding.RemoteContainer {
 		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "identity_mismatch", errors.New("reviewed preview does not match the generic Git binding"))
 	}
-	release, err := basestore.Lock(filepath.Join(a.repository, ".git", "commandem-collabsync"))
+	git, release, err := a.ensureOwnedWorkspace(ctx)
 	if err != nil {
-		return CapabilityPushResult{}, gitSyncFailure(FailureTransient, "lock_failed", errors.New("could not acquire the generic Git adapter lock"))
+		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "workspace_invalid", err)
 	}
 	defer release()
 
-	git := gitSyncRunner{root: a.repository}
 	preFetchTip, err := a.alignToRemote(ctx, git)
 	if err != nil {
 		return CapabilityPushResult{}, err
@@ -423,13 +373,21 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 		}
 		return prior.Result, nil
 	}
-	documents, err := a.reconcileDocuments(index, request.Binding)
+	documents, err := a.readGitDocuments(ctx, git, preFetchTip, index, request.Binding)
 	if err != nil {
 		return CapabilityPushResult{}, err
 	}
 
 	remoteID := gitRemoteID(request.Binding.ID, preview.SourceKind, preview.SourceID)
 	document, exists := documents[remoteID]
+	actualRevision := "missing"
+	if exists {
+		actualRevision = document.remoteRevision
+	}
+	if actualRevision != payload.ExpectedRevision {
+		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "remote_changed", errors.New("Git artifact changed since review; preserving the remote winner and requiring a fresh review"))
+	}
+
 	if !exists {
 		document = localMarkdownDocument{metadata: localMarkdownFrontmatter{SchemaVersion: localMarkdownSchemaVersion, BindingID: request.Binding.ID, Provider: request.Binding.Provider, Account: request.Binding.Account, RemoteID: remoteID, Kind: preview.SourceKind, SourceID: preview.SourceID, Target: preview.Target, Visibility: preview.Egress.Visibility}}
 	}
@@ -456,6 +414,9 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 		document.relativePath = filepath.Join(localMarkdownKindDir(preview.SourceKind), remoteID+".md")
 	}
 	path := a.namespacePath(filepath.FromSlash(document.relativePath))
+	if err := a.checkOwnedPath(filepath.ToSlash(document.relativePath)); err != nil {
+		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "invalid_artifact_path", err)
+	}
 	if err := refuseSymlink(path); err != nil {
 		return CapabilityPushResult{}, gitSyncFailure(FailurePermanent, "invalid_artifact_path", err)
 	}
@@ -472,7 +433,7 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 		if err := basestore.WriteAtomic(path, raw, 0o600); err != nil {
 			return CapabilityPushResult{}, gitSyncFailure(FailureTransient, "write_failed", err)
 		}
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "add", "--", a.repoRelative(document.relativePath)); err != nil {
+		if err := git.stageExactFile(ctx, a.repoRelative(document.relativePath)); err != nil {
 			return CapabilityPushResult{}, gitSyncFailure(FailureTransient, "git_add_failed", err)
 		}
 	} else if _, err := os.Stat(path); err == nil {
@@ -513,7 +474,7 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 		if err := basestore.WriteAtomic(indexPath, append(raw, '\n'), 0o600); err != nil {
 			return gitSyncIndex{}, gitSyncFailure(FailureTransient, "write_failed", err)
 		}
-		if _, err := git.run(ctx, gitSyncCommandTimeout, "add", "--", a.repoRelative(gitSyncIndexName)); err != nil {
+		if err := git.stageExactFile(ctx, a.repoRelative(gitSyncIndexName)); err != nil {
 			return gitSyncIndex{}, gitSyncFailure(FailureTransient, "git_add_failed", err)
 		}
 		if _, err := git.run(ctx, gitSyncCommandTimeout, "commit", "--quiet", "-m", message); err != nil {
@@ -568,15 +529,20 @@ func (a *GitAdapter) PushCapability(ctx context.Context, request CapabilityPushR
 // beat it to the remote.
 func (a *GitAdapter) pushWithConflictDetection(ctx context.Context, git gitSyncRunner, preFetchTip string) error {
 	refspec := "HEAD:refs/heads/" + a.branch
-	if _, err := git.run(ctx, gitSyncFetchTimeout, "push", a.remote, refspec); err == nil {
+	if _, err := git.run(ctx, gitSyncFetchTimeout, "push", a.remoteURL, refspec); err == nil {
 		return nil
 	}
-	if _, fetchErr := git.run(ctx, gitSyncFetchTimeout, "fetch", "--prune", "--quiet", a.remote); fetchErr == nil {
-		tip, _ := git.run(ctx, gitSyncCommandTimeout, "rev-parse", "--verify", "--quiet", "refs/remotes/"+a.remote+"/"+a.branch+"^{commit}")
-		if strings.TrimSpace(string(tip)) != preFetchTip {
-			return gitSyncFailure(FailureTransient, "push_diverged", errors.New("the Git remote advanced since the last pull; refusing to overwrite, will retry after a fresh pull"))
+	if tip, readErr := git.run(ctx, gitSyncFetchTimeout, "ls-remote", "--heads", a.remoteURL, "refs/heads/"+a.branch); readErr == nil {
+		fields := strings.Fields(string(tip))
+		current := ""
+		if len(fields) != 0 {
+			current = fields[0]
+		}
+		if current != preFetchTip {
+			return gitSyncFailure(FailureTransient, "push_diverged", errors.New("Git remote advanced; retry retains the reviewed artifact precondition"))
 		}
 	}
+
 	return gitSyncFailure(FailureTransient, "push_rejected", errors.New("git push was rejected; will retry after a fresh pull"))
 }
 
@@ -587,67 +553,20 @@ func (a *GitAdapter) PullCapability(ctx context.Context, request CapabilityPullR
 	if request.Limit <= 0 || request.Limit > 500 {
 		return CapabilityPullPage{}, gitSyncFailure(FailurePermanent, "invalid_limit", errors.New("pull limit must be between 1 and 500"))
 	}
-	cursor, err := parseGitSyncCursor(request.Cursor)
+	cursor, err := parseGitTreeCursor(request.Cursor)
 	if err != nil {
 		return CapabilityPullPage{}, gitSyncFailure(FailurePermanent, "cursor_invalid", err)
 	}
-	release, err := basestore.Lock(filepath.Join(a.repository, ".git", "commandem-collabsync"))
+	git, release, err := a.ensureOwnedWorkspace(ctx)
 	if err != nil {
-		return CapabilityPullPage{}, gitSyncFailure(FailureTransient, "lock_failed", errors.New("could not acquire the generic Git adapter lock"))
+		return CapabilityPullPage{}, gitSyncFailure(FailurePermanent, "workspace_invalid", err)
 	}
 	defer release()
-
-	git := gitSyncRunner{root: a.repository}
-	if _, err := a.alignToRemote(ctx, git); err != nil {
-		return CapabilityPullPage{}, err
-	}
-	index, err := a.loadIndex()
+	tip, err := a.alignToRemote(ctx, git)
 	if err != nil {
 		return CapabilityPullPage{}, err
 	}
-	if cursor > index.Sequence {
-		return CapabilityPullPage{}, gitSyncFailure(FailurePermanent, "cursor_invalid", errors.New("pull cursor is ahead of the generic Git journal"))
-	}
-	documents, err := a.reconcileDocuments(index, request.Binding)
-	if err != nil {
-		return CapabilityPullPage{}, err
-	}
-	entries := make([]gitSyncEntry, 0, len(index.Entries))
-	for _, entry := range index.Entries {
-		if entry.BindingID == request.Binding.ID && entry.Sequence > cursor {
-			entries = append(entries, entry)
-		}
-	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Sequence == entries[j].Sequence {
-			return entries[i].RemoteID < entries[j].RemoteID
-		}
-		return entries[i].Sequence < entries[j].Sequence
-	})
-	if len(entries) > request.Limit {
-		entries = entries[:request.Limit]
-	}
-	page := CapabilityPullPage{Events: []CapabilityRemoteEvent{}}
-	last := cursor
-	for _, entry := range entries {
-		document, ok := documents[entry.RemoteID]
-		if !ok {
-			document = localMarkdownDocument{metadata: entry.Metadata, remoteRevision: entry.CommitSHA, relativePath: entry.RelativePath}
-		}
-		event, err := gitSyncEvent(document, request.Binding)
-		if err != nil {
-			return CapabilityPullPage{}, err
-		}
-		page.Events = append(page.Events, event)
-		last = entry.Sequence
-	}
-	page.Complete = len(entries) == 0 || last == index.Sequence
-	if page.Complete {
-		page.NextCursor = strconv.FormatUint(index.Sequence, 10)
-	} else {
-		page.NextCursor = strconv.FormatUint(last, 10)
-	}
-	return page, nil
+	return a.pullGitTree(ctx, request, git, tip, cursor)
 }
 
 func gitSyncEvent(document localMarkdownDocument, binding CapabilityBinding) (CapabilityRemoteEvent, error) {
@@ -682,7 +601,7 @@ func validateGitMetadata(metadata localMarkdownFrontmatter, binding CapabilityBi
 	if metadata.SchemaVersion != localMarkdownSchemaVersion {
 		return fmt.Errorf("unsupported generic Git artifact schema %d", metadata.SchemaVersion)
 	}
-	if metadata.Provider != binding.Provider || metadata.Account != binding.Account {
+	if metadata.BindingID != binding.ID || metadata.Provider != binding.Provider || metadata.Account != binding.Account {
 		return errors.New("generic Git artifact provenance does not match its binding")
 	}
 	if metadata.RemoteID != gitRemoteID(binding.ID, metadata.Kind, metadata.SourceID) {
@@ -756,7 +675,27 @@ func gitSyncFailure(kind FailureKind, code string, cause error) error {
 // errors are translated to fixed-content messages: raw git stderr is never
 // returned to a caller, matching this package's established doctrine of
 // never surfacing raw subprocess diagnostics.
-type gitSyncRunner struct{ root string }
+type gitSyncRunner struct {
+	root      string
+	overrides []string
+}
+
+// Stage the exact reviewed bytes. `git add` applies repository attributes even
+// with core.autocrlf=false; a text rule otherwise changes mixed CRLF/LF bodies.
+// Writing the raw blob and cache entry avoids content filters/normalization
+// while retaining ordinary, append-only commits and non-force pushes.
+func (r gitSyncRunner) stageExactFile(ctx context.Context, relative string) error {
+	object, err := r.run(ctx, gitSyncCommandTimeout, "hash-object", "-w", "--no-filters", "--", relative)
+	if err != nil {
+		return err
+	}
+	sha := strings.TrimSpace(string(object))
+	if !validGitCommitID(sha) {
+		return errors.New("Git exact content object identity is invalid")
+	}
+	_, err = r.run(ctx, gitSyncCommandTimeout, "update-index", "--add", "--cacheinfo", "100644", sha, relative)
+	return err
+}
 
 func (r gitSyncRunner) run(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
 	if ctx == nil {
@@ -764,12 +703,12 @@ func (r gitSyncRunner) run(ctx context.Context, timeout time.Duration, args ...s
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	full := append([]string{
-		"--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull,
+	full := append(append([]string{
+		"--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false",
 		"-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-C", r.root,
-	}, args...)
+	}, r.overrides...), args...)
 	cmd := exec.CommandContext(runCtx, "git", full...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = gitSyncEnvironment()
 	cmd.WaitDelay = time.Second
 	var stdout gitInspectionOutput
 	cmd.Stdout, cmd.Stderr = &stdout, io.Discard
