@@ -751,3 +751,59 @@ Verification honesty: the gesture leg still cannot be driven from the
 agent's process (`AXIsProcessTrusted() == false`; a synthetic drag needs a
 HID-level `CGEvent.post`, as the earlier note records). Build + full suite
 are the claim here; the owner's hand is the gesture test.
+
+## Mission 715: drop anywhere in the pane; a vacated root keeps its siblings (Claude, 2026-10-08)
+
+Trigger: the owner on the Mission 714 build, the first drag that actually
+fired: "it kinda worked but why did i have to drag the tab directly onto the
+existing tab instead of just drag to the tab pane... also when i dragged the
+first chat tab from the second pane it changed that pane to the roadmap
+instead of showing the remaining tab that existed on the same pane." Two
+distinct defects, both source-convicted; neither needed the gesture driven.
+
+**Drop target.** The strip's only destinations were each pill and a 16pt
+`Color.clear` catcher after the last pill (Mission 667's "so a drop doesn't
+have to land exactly on a pill" was a 16pt sliver, which in practice is
+exactly landing on a pill). Fix, two nested layers, validation untouched
+(`handleTabMove` is still the one path):
+
+- `ChatTabStrip` accepts an append-at-end drop over its WHOLE padded area
+  (`contentShape(Rectangle())` + a `StripDrop` modifier, enabled only when
+  `onMove` is set so snapshot/test call sites are unchanged). Pills remain
+  nested destinations and win where they are, so insert-before precision is
+  as before. The 16pt catcher is deleted.
+- `ProjectDetailView` (the whole pane: title row, strip, transcript,
+  composer, or whatever non-chat tab is showing) accepts a chat tab from the
+  COMPANION pane as an append, then switches itself to Chat so the arriving
+  tab is visible. Same-pane payloads are declined at this layer (`return
+  false`) so dragging a pill into its own transcript is not silently a
+  move-to-end; only the strip reorders. `isTargeted` drives an accent
+  outline overlay so the drop zone is visible while hovering.
+
+**Vacated root.** Mission 709's reactive `.onChange(of: chatTabs.rootMoved
+== true)` switched the source pane to Roadmap on EVERY first root departure,
+on the reasoning that the store's backfill "is never what the user asked to
+see." That reasoning holds for the synthesized fresh stand-in (no siblings)
+and is wrong for a promoted sibling, which IS a conversation the user had.
+The reacting pane cannot tell the two apart from persisted state (both read
+as one-or-more tabs + `rootMoved`), so the store records which happened:
+`ChatTabModel.rootBackfilled` (transient, in-memory, never persisted; a
+relaunch never needs it), set by `performMove`'s root branch when it
+synthesizes a fresh tab and cleared when it promotes a sibling;
+`ChatTabStore.rootWasBackfilled(pane)` reads it. The pane now switches to
+Roadmap only on backfill, else stays on Chat with the promoted sibling
+selected (the store already moved selection there; `prepareChatTab` keeps
+ChatPaneView mounted across the switch, as a tab click does).
+
+Tests: `ChatTabRootTransferTests` gains three cases (siblings -> not
+recorded; sole tab -> recorded, destination never marked; marker survives a
+reload within the process and clears on reset). Verified: `swift build`
+clean; `make menubar-test` 2571 tests, 31 skipped, 0 failures; `swift build
+-c release` clean (the ProjectDetailView body grew two modifiers, so the
+type-check ceiling was checked, not assumed).
+
+Verification honesty, unchanged from 714: the gesture leg cannot be driven
+from the agent's process; the owner's hand is the test for "drop anywhere"
+and for the drop outline. The decline of same-pane drops at the pane layer
+means a pill dragged off the strip and released over the transcript does
+nothing visible -- intended, but worth knowing when reporting.

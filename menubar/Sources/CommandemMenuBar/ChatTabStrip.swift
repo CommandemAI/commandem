@@ -206,13 +206,6 @@ struct ChatTabStrip: View {
                         ForEach(items) { item in
                             pillView(item)
                         }
-                        // A trailing drop catcher: empty strip space (after the
-                        // last pill, before "+") accepts an append-at-end move,
-                        // so a drop doesn't have to land exactly on a pill.
-                        Color.clear.frame(width: 16, height: 1)
-                            .dropDestination(for: ChatTabDragPayload.self) { items, _ in
-                                accept(items, before: nil)
-                            }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -228,6 +221,28 @@ struct ChatTabStrip: View {
                 .accessibilityLabel("New chat tab")
         }
         .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
+        // The WHOLE strip accepts an append-at-end drop (Mission 715) --
+        // every pixel of it, not a 16pt catcher after the last pill (the
+        // Mission 667 shape, which in practice meant "land exactly on a
+        // pill or nothing happens"). Pills are nested destinations and win
+        // where they are, so insert-before precision is unchanged.
+        .contentShape(Rectangle())
+        .modifier(StripDrop(enabled: onMove != nil) { items in accept(items, before: nil) })
+    }
+
+    /// `.dropDestination` cannot be applied conditionally inline; a modifier
+    /// keeps the body one expression for both the drop-enabled strip and the
+    /// snapshot/test call sites that pass no `onMove`.
+    private struct StripDrop: ViewModifier {
+        let enabled: Bool
+        let accept: ([ChatTabDragPayload]) -> Bool
+        func body(content: Content) -> some View {
+            if enabled {
+                content.dropDestination(for: ChatTabDragPayload.self) { items, _ in accept(items) }
+            } else {
+                content
+            }
+        }
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change

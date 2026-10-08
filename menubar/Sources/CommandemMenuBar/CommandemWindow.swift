@@ -4703,6 +4703,9 @@ struct ProjectDetailView: View {
     // pane key), so reading them in body tracks changes. Provider switching
     // moved into ChatTabHost, which owns it per chat namespace.
     @State private var pendingTabClose: Int?
+    /// A chat tab from the companion pane is hovering over this pane
+    /// (Mission 715); drives the drop-target outline only.
+    @State private var tabDropTargeted = false
     // Snapshot-only count injection keeps the visual gate hermetic. Live detail
     // loads the one content-free Project count in its own task below.
     var previewLocalCommentCount: Int? = nil
@@ -5288,8 +5291,47 @@ struct ProjectDetailView: View {
         // pane that already had its root moved in a PRIOR session doesn't
         // get yanked back to Roadmap every time the user deliberately
         // returns to Chat. Mirrors requestCloseChatTab's same fallback.
+        // Mission 715 (owner, 2026-10-08: "when i dragged the first chat tab
+        // from the second pane it changed that pane to the roadmap instead
+        // of showing the remaining tab"): the switch applies ONLY when the
+        // store had nothing to promote and synthesized a fresh stand-in. A
+        // promoted sibling IS what the user had, so the pane stays on Chat
+        // showing it (the store already moved selection onto it).
         .onChange(of: chatTabs.rootMoved == true) { justLeft in
-            if justLeft { state.tab = .roadmap }
+            guard justLeft else { return }
+            if ChatTabStore.rootWasBackfilled(state.prefKey) {
+                state.tab = .roadmap
+            } else {
+                prepareChatTab(chatTabs.selected)
+            }
+        }
+        // Mission 715: the whole pane is a drop target for a chat tab from
+        // the companion pane, not just the pill strip (owner: "why did i
+        // have to drag the tab directly onto the existing tab instead of
+        // just drag to the tab pane"). Nested destinations keep precision
+        // where it exists -- a pill still inserts before itself, the strip
+        // appends -- and this outer catcher takes everything else: the
+        // transcript, the composer, or a pane currently showing another
+        // tab, which switches to Chat so the arriving tab is visible.
+        // Same-pane drops are declined here (only the strip reorders) so a
+        // pill dragged into its own transcript is not silently moved to
+        // the end. Validation stays in handleTabMove (one path).
+        .dropDestination(for: ChatTabDragPayload.self) { items, _ in
+            guard chatRegistry != nil, let payload = items.first,
+                  payload.pane != state.prefKey else { return false }
+            handleTabMove(sourcePane: payload.pane, sourceID: payload.id, beforeID: nil)
+            if state.tab != .chat { state.tab = .chat }
+            return true
+        } isTargeted: { targeted in
+            if tabDropTargeted != targeted { tabDropTargeted = targeted }
+        }
+        .overlay {
+            if tabDropTargeted {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+                    .padding(2)
+                    .allowsHitTesting(false)
+            }
         }
         .alert("Close this chat tab?", isPresented: Binding(
             get: { pendingTabClose != nil }, set: { if !$0 { pendingTabClose = nil } })) {

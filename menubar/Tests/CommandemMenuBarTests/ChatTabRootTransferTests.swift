@@ -64,6 +64,37 @@ final class ChatTabRootTransferTests: XCTestCase {
 
     // MARK: vacated-pane backfill -- fresh conversation when none remain
 
+    // MARK: Mission 715 -- the reacting pane must tell "a sibling was
+    // promoted" from "a stand-in was synthesized"; both read as one tab +
+    // rootMoved in the persisted state, so the store records which.
+
+    func testRootMoveWithSiblingsIsNotRecordedAsBackfill() {
+        ChatTabStore.addTab(to: "A")   // A: [0, 1]
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        XCTAssertFalse(ChatTabStore.rootWasBackfilled("A"),
+                       "a promoted sibling is what the user had; the pane keeps showing Chat")
+    }
+
+    func testRootMoveOfSoleTabIsRecordedAsBackfill() {
+        XCTAssertFalse(ChatTabStore.rootWasBackfilled("A"), "nothing moved yet")
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        XCTAssertTrue(ChatTabStore.rootWasBackfilled("A"),
+                      "the fresh stand-in is not what the user asked to see; the pane falls to Roadmap")
+        XCTAssertFalse(ChatTabStore.rootWasBackfilled("B"), "the destination is never marked")
+    }
+
+    func testBackfillMarkerIsTransient() {
+        XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
+        XCTAssertTrue(ChatTabStore.rootWasBackfilled("A"))
+        ChatTabStore.reloadForTesting()
+        XCTAssertEqual(ChatTabStore.state(for: "A").rootMoved, true, "the durable flag survives a reload")
+        XCTAssertTrue(ChatTabStore.rootWasBackfilled("A"),
+                      "the in-memory marker is untouched by a reload within one process")
+        ChatTabStore.resetForTesting()
+        XCTAssertFalse(ChatTabStore.rootWasBackfilled("A"), "reset clears it like the rest of the model")
+    }
+
+
     func testVacatedSingleTabPaneGetsAFreshFirstConversationNotTheRootNamespace() {
         // A has only tab 0.
         XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
