@@ -2,6 +2,8 @@ package collabsync
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"sync"
 )
 
@@ -29,9 +31,11 @@ import (
 // which adapter is plugged in underneath.
 type LocalMarkdownConformanceDriver struct {
 	adapter *LocalMarkdownAdapter
+	// A test-only defective push can be injected without replacing the real
+	// discovery, root or durable-ledger observation boundary.
+	pushDelegate CapabilityOperationsAdapter
 
 	mu            sync.Mutex
-	pushSeen      map[string]struct{}
 	pushCount     int
 	pushMutations int
 	pullSteps     []fakePullStep
@@ -46,7 +50,7 @@ func NewLocalMarkdownConformanceDriver(dir string) (*LocalMarkdownConformanceDri
 	if err != nil {
 		return nil, err
 	}
-	return &LocalMarkdownConformanceDriver{adapter: adapter, pushSeen: map[string]struct{}{}}, nil
+	return &LocalMarkdownConformanceDriver{adapter: adapter}, nil
 }
 
 func (d *LocalMarkdownConformanceDriver) Describe(ctx context.Context, connection ConnectionRef) (Capabilities, error) {
@@ -54,17 +58,35 @@ func (d *LocalMarkdownConformanceDriver) Describe(ctx context.Context, connectio
 }
 
 func (d *LocalMarkdownConformanceDriver) PushCapability(ctx context.Context, request CapabilityPushRequest) (CapabilityPushResult, error) {
-	result, err := d.adapter.PushCapability(ctx, request)
+	// Count the inner adapter's durable accepted-push ledger, not the outer
+	// request key. An adapter that changes the key on replay must remain
+	// observable to the same suite. This counts logical ledger mutations;
+	// it makes no claim about physical file writes. The fixture owns this
+	// isolated root, and the mutex serializes its before/push/after boundary.
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	indexPath := filepath.Join(d.adapter.Root(), localMarkdownIndexName)
+	before, err := loadLocalMarkdownIndex(indexPath)
+	if err != nil {
+		return CapabilityPushResult{}, fmt.Errorf("inspect Local Markdown conformance ledger before push: %w", err)
+	}
+	delegate := d.pushDelegate
+	if delegate == nil {
+		delegate = d.adapter
+	}
+	result, err := delegate.PushCapability(ctx, request)
 	if err != nil {
 		return result, err
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	d.pushCount++
-	if _, replay := d.pushSeen[request.IdempotencyKey]; !replay {
-		d.pushSeen[request.IdempotencyKey] = struct{}{}
-		d.pushMutations++
+	after, err := loadLocalMarkdownIndex(indexPath)
+	if err != nil {
+		return result, fmt.Errorf("inspect Local Markdown conformance ledger after push: %w", err)
 	}
+	if len(after.Pushes) < len(before.Pushes) {
+		return result, fmt.Errorf("Local Markdown conformance accepted-push ledger shrank")
+	}
+	d.pushMutations += len(after.Pushes) - len(before.Pushes)
 	return result, nil
 }
 

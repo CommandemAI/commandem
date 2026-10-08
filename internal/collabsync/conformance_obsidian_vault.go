@@ -22,7 +22,7 @@ func NewObsidianVaultConformanceDriver(vault string) (*ObsidianVaultConformanceD
 		return nil, err
 	}
 	return &ObsidianVaultConformanceDriver{LocalMarkdownConformanceDriver: &LocalMarkdownConformanceDriver{
-		adapter: adapter, pushSeen: map[string]struct{}{},
+		adapter: adapter,
 	}}, nil
 }
 
