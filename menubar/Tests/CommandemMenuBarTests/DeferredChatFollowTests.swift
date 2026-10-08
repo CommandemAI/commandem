@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import CommandemMenuBar
 
-/// These controls certify the production delivery gate, not native viewport
-/// movement or the transcript's enrollment and opening classification.
+/// These controls certify the production enrollment predicate and delivery
+/// gate, not native viewport movement.
 /// Every queued callback fulfills an attempt expectation outside the guarded
 /// action. Missing callbacks/timeouts invalidate a run; they are not policy RED.
 @MainActor
@@ -13,6 +13,47 @@ final class DeferredChatFollowTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         return (name, defaults)
+    }
+
+    func testFallbackEnrollmentThreeModeMatrix() {
+        for mode in ChatAutoScrollMode.allCases {
+            for pinned in [false, true] {
+                XCTAssertTrue(mode.followsFallbackCount(opening: true, ownSend: false, wasAtBottom: pinned))
+                XCTAssertEqual(mode.followsFallbackCount(opening: false, ownSend: true, wasAtBottom: pinned), mode != .never)
+                let expected = mode == .always || (mode == .atBottomOnly && pinned)
+                XCTAssertEqual(mode.followsFallbackCount(opening: false, ownSend: false, wasAtBottom: pinned), expected)
+            }
+        }
+    }
+
+    func testEnrolledOwnSendAndBusyCallbacksAreRevokedBeforeDelivery() async throws {
+        for mode in [ChatAutoScrollMode.atBottomOnly, .always] {
+            let suite = try isolatedDefaults()
+            defer { suite.defaults.removePersistentDomain(forName: suite.name) }
+            suite.defaults.set(mode.rawValue, forKey: ChatAutoScrollPrefs.key)
+            // Use the SAME predicates used by the production view. A default
+            // own-send enrolls while reading; busy enrolls while pinned.
+            XCTAssertTrue(mode.followsFallbackCount(opening: false, ownSend: true, wasAtBottom: false))
+            XCTAssertTrue(mode.followsActivity(wasAtBottom: true))
+            let complete = expectation(description: "Three enrolled callbacks attempted")
+            complete.expectedFulfillmentCount = 3
+            complete.assertForOverFulfill = true
+            var attempts: [String] = []
+            var delivered: [String] = []
+            let attempt: (String) -> Void = { label in
+                attempts.append(label)
+                XCTAssertEqual(ChatAutoScrollPrefs.mode(in: suite.defaults), .never)
+                DeferredChatFollow.deliver(in: suite.defaults) { delivered.append(label) }
+                complete.fulfill()
+            }
+            Task { @MainActor in attempt("own-send-task") }
+            DispatchQueue.main.async { attempt("own-send-main") }
+            DispatchQueue.main.async { attempt("busy-main") }
+            suite.defaults.set(ChatAutoScrollMode.never.rawValue, forKey: ChatAutoScrollPrefs.key)
+            await fulfillment(of: [complete], timeout: 3)
+            XCTAssertEqual(attempts.sorted(), ["busy-main", "own-send-main", "own-send-task"])
+            XCTAssertEqual(delivered, [])
+        }
     }
 
     func testCountTaskAndMainQueueCallbacksReadNeverAtDelivery() async throws {

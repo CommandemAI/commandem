@@ -24,6 +24,13 @@ enum ChatAutoScrollMode: String, CaseIterable, Identifiable {
         case .never: false
         }
     }
+
+    /// Fallback count enrollment, shared with its queue-policy controls.
+    /// Opening/replay is navigation; a local send keeps the historical default
+    /// jump. Neither exception lets automatic activity follow under Never.
+    func followsFallbackCount(opening: Bool, ownSend: Bool, wasAtBottom: Bool) -> Bool {
+        opening || (self != .never && ownSend) || followsActivity(wasAtBottom: wasAtBottom)
+    }
 }
 
 enum ChatAutoScrollPrefs {

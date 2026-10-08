@@ -1661,6 +1661,9 @@ struct ChatTranscriptView: View, Equatable {
                             .equatable()
                             .id(m.id)
                             .background {
+                                if AutoScrollLiveProbe.enabled {
+                                    AutoScrollReaderProbe(messageID: m.id)
+                                }
                                 if AutoScrollLiveProbe.enabled, m.id == chat.messages.last?.id {
                                     AutoScrollBottomProbe(lastRowID: m.id)
                                 }
@@ -1735,8 +1738,8 @@ struct ChatTranscriptView: View, Equatable {
                 let firstContent = !hasInitialContent && !chat.messages.isEmpty
                 hasInitialContent = hasInitialContent || !chat.messages.isEmpty
                 let ownSend = chat.messages.last.map { $0.role == "user" && !$0.historical } ?? false
-                guard firstContent || (autoScrollMode != .never && ownSend)
-                    || autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
+                guard autoScrollMode.followsFallbackCount(opening: firstContent, ownSend: ownSend,
+                                                         wasAtBottom: atBottom) else { return }
                 if ownSend, autoScrollMode != .never { setAtBottom(true) }
                 newMarkerTS = nil
                 markRead()
