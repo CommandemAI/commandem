@@ -13974,9 +13974,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/health backs commandem health/--apply across every registered repo (pre-commit, tests, linting, trunk-based, gitignore, roadmap-current, brief currency, forge/hook prefs); coverage is 60.0%. Dispatched to Codex as an isolated --worktree autopilot run; gate asserts a new test file exists AND go test ./internal/health/ passes AND coverage rises above 75%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed bb0e3498. Codex isolated autopilot run (worktree + workspace-write sandbox, verify gate: new file exists + go test passes + coverage floor) raised internal/health from 60.0% to 84.4% in one turn. Independently re-verified from a fresh detached worktree before landing: only internal/health/coverage_hardening_test.go added (7 tests: large files, LFS patterns, backup status, linter fix, gitignore fix, per-project check runner, posture loading; 37 assertions), zero production code changed, 14 TempDir/env isolations, vet- and race-clean. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:02:40Z"
 
 [[mission]]
   id = "m-10300033"
