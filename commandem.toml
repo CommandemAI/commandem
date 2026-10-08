@@ -13920,13 +13920,17 @@ unit_kind = "task"
 [[mission]]
   id = "m-529a9f2f"
   title = "Harden internal/contextmanifest test coverage (interactive-context evidence store, 60.2% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/contextmanifest backs captureInteractiveContext/captureDeniedContext (the chat proxy's content-free context evidence, used by both chat.go and agentproxy.go); coverage is 60.2%. Fully untested: NewDraft, ProjectEntries, RecordFailure, Failures, Read. Same JSONL-store shape as the already-hardened internal/privacyreceipt (Mission 687) -- mirror that test pattern."
   issue = 0
 
   [[mission.comment]]
     text = "Hardened internal/contextmanifest from 60.2% to 88.2% coverage. Added tests for the five fully-untested functions: NewDraft (verifies no request-boundary identity is baked into the draft), ProjectEntries (empty/missing-file/discovered-files cases across CLAUDE.md/.mcp.json/.claude/agents/.claude/skills, kind mapping, available-entry shape), RecordFailure+Failures (owner-filtered round trip, nil-error no-op, support-dir-unavailable no-op, missing-file nil, corrupt-line tolerance mirroring internal/privacyreceipt's pattern), and Read (round trip, owner sanitization parity with writeAt, missing-manifest error, corrupt-manifest error). Also closed gaps in already-partial functions: IdentityEntry's empty-permission default, truncateUTF8Bytes' negative-max and partial-redaction-marker branches, writeAt's empty-base/missing-owner/turn<1/mkdir-failure error paths, boundedJSON's metadata-alone-exceeds-cap error path, List's dir/non-json/corrupt-file skip branches and missing-dir case, NextSequence's List-error fallback, and firstNonEmpty. go build ./... && go vet ./... clean; go test ./... fully green (exit 0)."
     at = "2026-10-08T03:48:51Z"
+
+  [[mission.comment]]
+    text = "Closing: work landed in 0cff5541 (88.2%, re-measured today); status had been left at now."
+    at = "2026-10-08T13:19:39Z"
 
 [[mission]]
   id = "m-691839e9"
