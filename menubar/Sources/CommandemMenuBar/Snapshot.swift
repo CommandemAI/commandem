@@ -894,6 +894,17 @@ enum Snapshot {
         shot("26a-settings-chat", into: dir, size: CGSize(width: 640, height: 720)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
+        let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
+        for mode in ChatTabFallbackPrefs.Mode.allCases {
+            UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+            shot("26a-settings-last-tab-\(mode.rawValue)", into: dir,
+                 size: CGSize(width: 520, height: 180)) {
+                Form { Section("Conversation behavior") { ChatTabFallbackSetting() } }
+                    .formStyle(.grouped)
+            }
+        }
+        if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
+        else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {

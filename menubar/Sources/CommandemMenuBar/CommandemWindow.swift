@@ -4785,13 +4785,12 @@ struct ProjectDetailView: View {
     /// non-zero case in an already-rootMoved pane WAS reachable and DID
     /// silently no-op, with no feedback). "Close" on a pane's only tab never
     /// had a sane delete semantics anyway (a pane always keeps at least one
-    /// tab, by design) -- what the user actually wants is "stop looking at
-    /// chat here," so this switches the pane to its own project's Roadmap
-    /// instead. The tab/chat itself is untouched: switching back to Chat
-    /// shows it exactly as it was.
+    /// tab, by design). It follows the last-tab fallback preference instead
+    /// (Roadmap by default, or stay on Chat). The tab/chat itself is untouched:
+    /// switching back to Chat shows it exactly as it was.
     private func requestCloseChatTab(_ tab: Int) {
         if chatTabs.ids.count == 1 {
-            state.tab = .roadmap
+            state.showLastChatTabFallback()
             return
         }
         let busy = chatTabs.fileTab(tab) == nil
@@ -5292,7 +5291,7 @@ struct ProjectDetailView: View {
             replacementID: ChatTabStore.lastBackfillID(for: state.prefKey))) { previous, current in
             guard chatRegistry != nil, previous.paneKey == current.paneKey,
                   current.replacementID != nil else { return }
-            state.tab = .roadmap
+            state.showLastChatTabFallback()
         }
         // Mission 715: the whole pane is a drop target for a chat tab from
         // the companion pane, not just the pill strip (owner: "why did i

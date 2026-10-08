@@ -14213,4 +14213,16 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-requested repeated last-tab fallback: old store double-hop failed empty ids/selected0/next, then mounted old observer stayed Chat. Every last departure now allocates a fresh non-root namespace and emits a transient pane-keyed replacement identity; surviving siblings remain Chat. Project-switch opposite caught and corrected numeric-only event replay. Final focused 51 PASS/0 SKIP, mounted production pane plus actual AppKit Roadmap capture; preliminary full 2577 tests/31 SKIP/0 FAIL, ordinary commit hook gates final source. Physical drag/hover and Roadmap data-load completion unclaimed. Normal no-kill installation planned; no session restart or push."
     at = "2026-10-08T22:56:26Z"
+
+[[mission]]
+  id = "m-748768d4"
+  design = "docs/design-pane-tab-transfer.md"
+  title = "Make the last chat tab fallback a preference"
+  status = "done"
+  note = "Owner wants an opt-out from the automatic Roadmap fallback. Source inspection found unconditional Roadmap switches on last-tab moves and sole-tab close; project default view only controls opening. Add an independent global Chat preference defaulting to Roadmap, with Stay on Chat as the opposite. Preserve fresh namespaces, sibling promotion and project-switch guards. Verify stored policy, actual settings control and mounted repeated departures before normal full-suite gates and no-kill installation."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Independent global Last chat tab fallback preference added under Settings > Chat: Show Roadmap default or Stay on Chat. Source-convicted unconditional move/sole-close assignments now share an action-time policy; project opening default stays independent. All 60 focused tests passed with no failures/skips, including actual native selection persistence and both rendered mounted-pane treatments. Settings and Chat/Roadmap captures personally inspected; sibling and project-switch controls stay green. Evidence /private/tmp/commandem-pane-preference.IdJuGT/. Normal full Swift commit gate must pass before immediate land; normal no-kill release install follows, no app restart or composer redesign."
+    at = "2026-10-08T23:16:05Z"
 # <<< commandem roadmap <<<

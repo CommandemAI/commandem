@@ -165,6 +165,20 @@ final class ChatTabRootTransferTests: XCTestCase {
     /// Deliver the actual store move while it is showing Chat. The soak gate
     /// prevents every provider start; this fictional fixture uses no live CLI.
     func testMountedPaneFallsToRoadmapOnTheSecondDepartureButNotOnMount() async throws {
+        try await verifyMountedFallback(.roadmap)
+    }
+
+    func testMountedPaneStaysOnChatWhenFallbackIsDisabled() async throws {
+        try await verifyMountedFallback(.chat)
+    }
+
+    private func verifyMountedFallback(_ mode: ChatTabFallbackPrefs.Mode) async throws {
+        let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
+        UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+        defer {
+            if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
+            else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+        }
         let priorSoak = ProcessInfo.processInfo.environment["COMMANDEM_SOAK"]
         setenv("COMMANDEM_SOAK", "1", 1)
         defer {
@@ -209,23 +223,33 @@ final class ChatTabRootTransferTests: XCTestCase {
         XCTAssertTrue(ChatTabStore.move(first, from: name, to: companion, before: nil))
         XCTAssertEqual(ChatTabStore.state(for: name).ids, [first + 1])
         XCTAssertEqual(ChatTabStore.lastBackfillID(for: name), first + 1)
-        for _ in 0..<20 where state.tab != .roadmap {
+        // Allow a real SwiftUI render even in the Chat opposite: an immediate
+        // pre-render assertion would trivially pass before the observer runs.
+        try await Task.sleep(for: .milliseconds(250))
+        for _ in 0..<20 where state.tab != mode.tab {
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertEqual(state.tab, .roadmap, "the mounted pane must react to the second departure")
+        XCTAssertEqual(state.tab, mode.tab, "the mounted pane must honor the current fallback choice")
         try await Task.sleep(for: .milliseconds(100))
         host.layoutSubtreeIfNeeded()
         if let path = ProcessInfo.processInfo.environment["COMMANDEM_FALLBACK_CAPTURE"] {
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+            try png.write(to: URL(fileURLWithPath: path + "-" + mode.rawValue + ".png"),
+                          options: .withoutOverwriting)
         }
 
         // Deliberately return to Chat and give the pane a real sibling.
         // Removing one of the two tabs is the opposite treatment: it must
         // preserve Chat, even though an old backfill event is still present.
         state.tab = .chat
+        // Changing Settings affects only the next action, never the current
+        // pane. Flip away and back while mounted to make that distinction real.
+        UserDefaults.standard.set(mode == .chat ? "roadmap" : "chat", forKey: ChatTabFallbackPrefs.key)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(state.tab, .chat, "a preference write is not a last-tab departure")
+        UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
         ChatTabStore.addTab(to: name)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(state.tab, .chat)
@@ -236,10 +260,11 @@ final class ChatTabRootTransferTests: XCTestCase {
         XCTAssertEqual(ChatTabStore.lastBackfillID(for: name), first + 1)
 
         XCTAssertTrue(ChatTabStore.move(first + 2, from: name, to: companion, before: nil))
-        for _ in 0..<20 where state.tab != .roadmap {
+        try await Task.sleep(for: .milliseconds(250))
+        for _ in 0..<20 where state.tab != mode.tab {
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertEqual(state.tab, .roadmap, "a later last-sibling departure must also fall back")
+        XCTAssertEqual(state.tab, mode.tab, "a later last-sibling departure must honor the preference")
         XCTAssertEqual(ChatTabStore.state(for: name).ids, [first + 3])
 
         // ProjectDetailView is reused across project switches in production.

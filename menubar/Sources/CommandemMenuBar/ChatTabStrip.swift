@@ -161,7 +161,8 @@ struct ChatTabStrip: View {
     /// design doc), so nothing in the store needed to change. CLOSE stays
     /// sole-tab-only: ChatTabState.closing refuses id 0 with siblings
     /// present (a pane must always keep a conversation), and for the sole
-    /// tab it is a view switch to Roadmap (Mission 710), not a store close.
+    /// tab it follows the fallback preference (Roadmap by default), not a
+    /// store close.
     private func closable(_ item: Item) -> Bool {
         item.id != 0 || items.count == 1
     }

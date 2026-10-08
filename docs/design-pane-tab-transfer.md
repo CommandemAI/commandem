@@ -853,3 +853,42 @@ Recording access is available to the agent process. The capture proves the
 fallback surface, not completion of a project's asynchronous Roadmap load.
 Installation uses the normal no-kill path: it does not restart the running
 application. This closes the double-hop limitation recorded under Mission 709.
+
+## Mission 717: opt out of the last-chat-tab Roadmap fallback
+
+Trigger: after requesting the repeated-departure fallback, the owner asked
+for a preference so users who do not want Roadmap can stay on Chat. Source
+inspection found unconditional Roadmap assignments in the backfill observer
+and sole-tab close action. The existing per-project default view only controls
+opening a project; it is not a fallback preference.
+
+Settings > Chat > Conversation behavior now offers **Last chat tab fallback**:
+**Show Roadmap** (unchanged default) or **Stay on Chat**. The global
+`commandem.lastChatTabFallback` value is independent of project-opening and
+automatic companion-pane settings. Both last-tab actions read the current
+choice when they happen, through `ProjectViewState.showLastChatTabFallback`.
+An absent or unknown value uses Roadmap. Reset clears the choice to that
+default, and Settings search includes last-tab/fallback/Roadmap terms.
+
+Only the shown view changes. A move still creates a fresh non-root namespace
+without reclaiming the moved conversation. Closing a sole tab still preserves
+that tab/session; Stay on Chat leaves it visible. Multi-tab close, sibling
+promotion, drag targets, project-switch guards and provider lifecycle are
+unchanged. Changing Settings alone does not switch an existing pane; the next
+last-tab action uses the new value.
+
+Verification criteria were written before implementation in
+`/private/tmp/commandem-pane-preference.IdJuGT/CRITERIA.md`. Checks cover stored
+defaults/unknown values/round trips, the shared action-time policy, searchable
+Reset classification, actual native Settings selection, and both choices in
+the real mounted detail view receiving repeated store departures. The
+opposite control waits for an actual SwiftUI render: merely asserting Chat
+before the observer runs would not qualify an opt-out. Captures use fictional
+fixtures with provider starts suppressed, not a physical drag or live chat.
+The focused run passed all 60 transfer/settings checks, zero skips/failures.
+The actual native segmented control wrote both values; captured Settings and
+mounted Chat/Roadmap surfaces were personally inspected. The shared close
+policy is unit-checked with the sole conversation preserved; physical close
+and dragging are not claimed as scripted interaction. Normal full Swift gates
+and a no-kill release install remain required before acceptance; composer
+redesign is outside this preference change.

@@ -1,6 +1,29 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The same production control is rendered by the Chat settings form and its
+/// focused visual check. No window-level AppStorage observer is needed: panes
+/// read this choice at the next last-tab action.
+struct ChatTabFallbackSetting: View {
+    @AppStorage(ChatTabFallbackPrefs.key) private var rawMode = ChatTabFallbackPrefs.defaultMode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Last chat tab fallback", selection: Binding(
+                get: { (ChatTabFallbackPrefs.Mode(rawValue: rawMode) ?? .roadmap).rawValue },
+                set: { rawMode = $0 })) {
+                ForEach(ChatTabFallbackPrefs.Mode.allCases, id: \.rawValue) { mode in
+                    Text(mode.label).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text("When a pane's last chat tab moves or closes, show Roadmap or stay on Chat. Closing a sole tab keeps its conversation; moving it leaves a fresh chat.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// Stable destinations shared by Settings' sidebar and contextual links in
 /// the rest of the app. Keeping the IDs here prevents a button from silently
 /// landing on a stale tab after Settings is reorganized.
@@ -238,7 +261,8 @@ struct SettingsWindowView: View {
     // Per-tab keywords so a search for an inner setting routes to its section.
     private static let searchKeywords: [String: [String]] = [
         "chat-defaults": ["chat", "conversation", "message", "render", "markdown", "suggestion",
-                          "reply", "snippet", "prompt", "thinking words", "resume", "em"],
+                          "reply", "snippet", "prompt", "thinking words", "resume", "em",
+                          "last tab", "last chat tab", "fallback", "roadmap"],
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
                   "playback", "text to speech", "tts", "read aloud", "auto read", "automatic",
                   "spoken conversation", "conversation", "siri", "volume", "rate"],
@@ -369,6 +393,7 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("chat-defaults") { Section("Conversation behavior") {
+                ChatTabFallbackSetting()
                 Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
                 Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
                 Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
@@ -971,6 +996,7 @@ struct SettingsWindowView: View {
         ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
+        ChatTabFallbackPrefs.key,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",

@@ -1153,6 +1153,25 @@ enum ProjectDefaultViewPrefs {
     }
 }
 
+/// An action-time preference, independent of a project's opening view. The
+/// store still backfills a fresh namespace; only what the vacated pane shows
+/// is configurable. An absent/unknown value preserves the shipped fallback.
+enum ChatTabFallbackPrefs {
+    static let key = "commandem.lastChatTabFallback"
+    static let defaultMode = Mode.roadmap.rawValue
+
+    enum Mode: String, CaseIterable {
+        case roadmap, chat
+
+        var tab: ProjectDetailView.Tab { self == .roadmap ? .roadmap : .chat }
+        var label: String { self == .roadmap ? "Show Roadmap" : "Stay on Chat" }
+    }
+
+    static func mode(in defaults: UserDefaults = .standard) -> Mode {
+        defaults.string(forKey: key).flatMap(Mode.init(rawValue:)) ?? .roadmap
+    }
+}
+
 // Checkout choice is pane- and provider-scoped. A Codex workbench in the
 // primary pane must not move Claude, or the secondary pane, away from main.
 // The base project remains the conversation/preference identity; this bit only
@@ -1248,6 +1267,12 @@ final class ProjectViewState: ObservableObject {
     // project behaved this way, which read as "I select a session and nothing
     // happens".
     @Published var chatReloadNonce: Int = 0
+
+    /// Used by both last-tab move and sole-tab close. Read the current choice
+    /// only when that action happens, not on preference writes or pane mount.
+    func showLastChatTabFallback(in defaults: UserDefaults = .standard) {
+        tab = ChatTabFallbackPrefs.mode(in: defaults).tab
+    }
 
     /// Open a session because the user asked for it. Always (re)loads.
     func selectSession(_ id: String, agent: String? = nil, account: String? = nil) {
