@@ -84,12 +84,18 @@ func prepareDeliveryRetry(state OperationsState, request DeliveryRetryRequest) (
 		return DeliveryRetryPlan{}, errors.New("delivery attempt limit reached; no retry was started")
 	}
 	binding, ok := capabilityBinding(state, CollaborationCapability, op.BindingID)
-	if !ok || binding.Provider != LocalMarkdownProvider {
-		return DeliveryRetryPlan{}, errors.New("relaunch recovery currently supports Local Markdown only; no destination or account was inferred")
+	if !ok || (binding.Provider != LocalMarkdownProvider && binding.Provider != ObsidianVaultFilesProvider) {
+		return DeliveryRetryPlan{}, errors.New("relaunch recovery currently supports Local Markdown and configured Obsidian files only; no destination or account was inferred")
 	}
 	runtime, err := runtimeBindingFromCapability(binding)
-	if err != nil || !binding.PushEnabled || binding.Credential.Reference != "" || binding.Credential.Profile != binding.Profile || binding.ContractDigest != op.BindingDigest || binding.CapabilityRevision != LocalMarkdownEvidenceRevision || op.CapabilityRevision != binding.CapabilityRevision || binding.RemoteContainer != filepath.Clean(binding.RemoteContainer) || !filepath.IsAbs(binding.RemoteContainer) || digestValue(runtime.Binding.Mapping) != digestValue(LocalMarkdownMapping()) {
+	caps, mapping, capabilityErr := markdownFileCapabilities(binding.Provider)
+	if err != nil || capabilityErr != nil || !binding.PushEnabled || binding.Credential.Reference != "" || binding.Credential.Profile != binding.Profile || binding.ContractDigest != op.BindingDigest || binding.CapabilityRevision != caps.EvidenceRevision || op.CapabilityRevision != binding.CapabilityRevision || binding.RemoteContainer != filepath.Clean(binding.RemoteContainer) || !filepath.IsAbs(binding.RemoteContainer) || digestValue(runtime.Binding.Mapping) != digestValue(mapping) {
 		return DeliveryRetryPlan{}, errors.New("delivery binding, mapping or capability evidence changed; prepare a fresh review")
+	}
+	if binding.Provider == ObsidianVaultFilesProvider {
+		if _, _, err := configuredMarkdownContract(binding); err != nil {
+			return DeliveryRetryPlan{}, err
+		}
 	}
 	if op.Audit == nil || validateCapabilityAudit(op.Audit) != nil || (op.Audit.PrivacyMode != privacy.ModeStandard && op.Audit.PrivacyMode != privacy.ModeStrict) || (op.Audit.Decision != privacy.DecisionAllow && op.Audit.Decision != privacy.DecisionRequireAck) || op.Audit.Retention.Provider != RetentionLocalFilesystem {
 		return DeliveryRetryPlan{}, errors.New("delivery lacks compatible original privacy evidence; prepare a fresh review")
@@ -129,6 +135,9 @@ func prepareDeliveryRetry(state OperationsState, request DeliveryRetryRequest) (
 		}{op, binding, checkpoint.RateLimitedUntil}),
 		Effect: "Deliver the original approved revision to the original Local Markdown folder. Later local edits are not included. Preserve the operation and idempotency key; respect leases and retry deadlines. Folder replication outside Commandem is not certified."}
 	plan.Text, plan.DisplayTruncated = resolutionText(outboundScanText(preview))
+	if binding.Provider == ObsidianVaultFilesProvider {
+		plan.Effect = "Deliver the original approved revision to the original Obsidian vault's dedicated Commandem namespace. The existing real vault and .obsidian directory are rechecked before delivery. Preserve the operation and idempotency key; respect leases and retry deadlines. Automatic watching and Obsidian Sync are not enabled."
+	}
 	plan.Digest = digestValue(plan)
 	return plan, nil
 }
@@ -165,7 +174,15 @@ func ApplyDeliveryRetry(ctx context.Context, store *OperationsStore, plan Delive
 	if digestValue(current) != digestValue(plan) {
 		return DeliveryRetryResult{}, errors.New("delivery changed after review; refresh before retrying")
 	}
-	adapter, err := NewLocalMarkdownAdapter(plan.Destination)
+	state, _, err := InspectOperationsState(store)
+	if err != nil {
+		return DeliveryRetryResult{}, err
+	}
+	binding, found := capabilityBinding(state, CollaborationCapability, plan.BindingID)
+	if !found {
+		return DeliveryRetryResult{}, errors.New("delivery binding is no longer present")
+	}
+	adapter, err := NewConfiguredMarkdownAdapter(binding)
 	if err != nil {
 		return DeliveryRetryResult{}, err
 	}
@@ -192,7 +209,7 @@ func ApplyDeliveryRetry(ctx context.Context, store *OperationsStore, plan Delive
 	if err != nil {
 		return DeliveryRetryResult{}, fmt.Errorf("delivery retry failed; original operation remains in Sync Activity: %w", err)
 	}
-	state, _, err := InspectOperationsState(store)
+	state, _, err = InspectOperationsState(store)
 	if err != nil {
 		return DeliveryRetryResult{}, err
 	}

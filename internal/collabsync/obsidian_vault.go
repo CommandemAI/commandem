@@ -99,5 +99,6 @@ func localMarkdownWriteAdapter(request LocalMarkdownWriteRequest) (*LocalMarkdow
 			return nil, errors.New("Obsidian write directory does not match its dedicated vault namespace")
 		}
 	}
+	adapter.provider = ObsidianVaultFilesProvider
 	return adapter, nil
 }

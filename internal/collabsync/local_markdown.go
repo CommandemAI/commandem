@@ -34,7 +34,8 @@ const (
 // cursors, and tombstone metadata; it never duplicates a Markdown body.
 type LocalMarkdownAdapter struct {
 	root      string
-	vaultRoot string // optional explicit file-compatibility scope, not a provider
+	vaultRoot string // optional legacy compatibility or configured vault scope
+	provider  string // empty retains the legacy directory/compatibility identity
 }
 
 func NewLocalMarkdownAdapter(root string) (*LocalMarkdownAdapter, error) {
@@ -146,10 +147,11 @@ func (a *LocalMarkdownAdapter) Describe(_ context.Context, connection Connection
 	if a == nil {
 		return Capabilities{}, errors.New("Local Markdown adapter is required")
 	}
-	if connection.Provider != LocalMarkdownProvider || strings.TrimSpace(connection.Account) == "" || strings.TrimSpace(connection.Profile) == "" {
+	if connection.Provider != a.markdownProvider() || strings.TrimSpace(connection.Account) == "" || strings.TrimSpace(connection.Profile) == "" {
 		return Capabilities{}, errors.New("Local Markdown connection provider, account, and Profile are required")
 	}
-	return LocalMarkdownCapabilities(), nil
+	caps, _, err := markdownFileCapabilities(a.markdownProvider())
+	return caps, err
 }
 
 type localMarkdownFrontmatter struct {
@@ -359,8 +361,16 @@ func (a *LocalMarkdownAdapter) validateRequestBinding(binding CapabilityBinding,
 	if a == nil {
 		return errors.New("Local Markdown adapter is required")
 	}
-	if binding.Capability != CollaborationCapability || binding.Provider != LocalMarkdownProvider || binding.Account == "" || binding.Profile == "" || binding.Credential.Profile != binding.Profile || binding.Credential.Reference != "" {
+	if binding.Capability != CollaborationCapability || binding.Provider != a.markdownProvider() || binding.Account == "" || binding.Profile == "" || binding.Credential.Profile != binding.Profile || binding.Credential.Reference != "" {
 		return errors.New("Local Markdown requires a collaboration binding, account/Profile identity, and no credential")
+	}
+	if binding.Provider == ObsidianVaultFilesProvider {
+		if a.vaultRoot == "" {
+			return errors.New("configured Obsidian delivery requires explicit vault scope")
+		}
+		if _, _, err := configuredMarkdownContract(binding); err != nil {
+			return err
+		}
 	}
 	if push && !binding.PushEnabled || !push && !binding.PullEnabled {
 		return errors.New("Local Markdown binding direction refuses this operation")
