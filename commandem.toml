@@ -14061,8 +14061,12 @@ unit_kind = "task"
 [[mission]]
   id = "m-499e6bed"
   title = "Harden internal/links test coverage (link-check hook runner + state, 65.9% today)"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/links 65.9% -> 98.5%, test-only (internal/links/coverage_hardening_test.go), vet- and race-clean. 6 tests cover state load/save/corrupt quarantine, result parsing, and hook execution via fake scripts in t.TempDir(). Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:22:30Z"
 
 [[mission]]
   id = "m-5b204cb1"
