@@ -13,6 +13,7 @@ func TestRoundTrip(t *testing.T) {
 	orig := os.Getenv("HOME")
 	// Point HOME at the temp dir so support.Dir() resolves there.
 	t.Setenv("HOME", tmp)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	defer func() { _ = os.Setenv("HOME", orig) }()
 
 	e := &Entry{
@@ -49,6 +50,7 @@ func TestRoundTrip(t *testing.T) {
 func TestReadMissingFile(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 
 	got := Read(10 * time.Second)
 	if got != nil {
@@ -59,6 +61,7 @@ func TestReadMissingFile(t *testing.T) {
 func TestReadExpired(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 
 	e := &Entry{
 		Projects: []project.Project{{Name: "stale"}},
@@ -77,6 +80,7 @@ func TestReadExpired(t *testing.T) {
 func TestReadFresh(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 
 	e := &Entry{
 		Projects: []project.Project{{Name: "fresh"}},
