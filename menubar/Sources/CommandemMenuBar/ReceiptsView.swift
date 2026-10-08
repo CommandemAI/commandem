@@ -112,12 +112,14 @@ struct ReceiptsView: View {
                         }
                         ForEach(filtered.reversed()) { r in
                             ReceiptRow(receipt: r).equatable()
+                                .accessibilityIdentifier("commandcenter.receipts.row.\(r.accessibilitySuffix)")
                         }
                     }
                     .padding()
                 }
             }
         }
+        .accessibilityIdentifier("commandcenter.receipts")
         .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 560)
         .task(id: period) {
             groupFilter = nil
@@ -472,6 +474,13 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let finished_at: String
 
     var id: String { finished_at + project + task }
+    // id sanitized for use as an AX identifier suffix: ids can embed slashes
+    // and colons (timestamps, paths), which some automation parses as path
+    // separators. Standard-library only, no Foundation dependency added to
+    // this file. Commandem roadmap 695.
+    var accessibilitySuffix: String {
+        String(id.map { $0.isLetter || $0.isNumber ? $0 : "-" })
+    }
 
     func matches(_ lowercasedQuery: String) -> Bool {
         let fields: [String?] = [project, reason, task, agent, model, effort, account, fallback_account,
