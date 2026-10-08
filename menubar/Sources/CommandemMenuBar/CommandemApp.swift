@@ -190,25 +190,21 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
     private final class AutosaverView: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            // Multi-window configuration, once per window:
-            //  - register with the lifecycle registry (weak);
-            //  - opt into native tabbing, scoped so ONLY Commandem main
-            //    windows merge together (.preferred = Cmd+N lands as a tab,
-            //    the pathem model; drag out for a separate window).
+            // Multi-window configuration, once per window: register with the
+            // lifecycle registry (weak); native TAB merging is deliberately
+            // OFF (owner, 2026-10-08). It shipped `.preferred` +
+            // addTabbedWindow (the pathem model: Cmd+N lands as a tab, drag
+            // out for a separate window), but every main window titles
+            // itself "Commandem" with no per-window project/pane label, so
+            // two tabs read as two copies of the app rather than two windows
+            // -- confusing, not a bug. `.disallowed` keeps multi-window (Cmd+N
+            // / File > New Window / the toolbar "+" still open additional,
+            // independent windows); each just opens and stays separate
+            // rather than merging into one tabbed window.
             guard let w = window else { return }
             MainActor.assumeIsolated {
-                let existing = MainWindowRegistry.shared.liveWindows().first { $0 !== w }
                 MainWindowRegistry.shared.add(w)
-                w.tabbingIdentifier = "commandem-main"
-                w.tabbingMode = .preferred
-                if let host = existing {
-                    // EXPLICIT tabbing: `.preferred` alone is decided by AppKit
-                    // at window placement, which happens BEFORE this hook runs
-                    // for a SwiftUI-created window. addTabbedWindow is
-                    // deterministic: a second window always lands as a native
-                    // tab of the first; drag it out for a real separate window.
-                    host.addTabbedWindow(w, ordered: .above)
-                }
+                w.tabbingMode = .disallowed
             }
         }
     }
@@ -1786,11 +1782,12 @@ struct CommandemCommands: Commands {
             .keyboardShortcut("w", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {
-            // Cmd+N is the NEW WINDOW gesture (it lands as a native project
-            // tab under .preferred tabbing). Replacing .newItem had silently
-            // deleted SwiftUI's automatic New Window item, so Cmd+N no-oped
-            // after the WindowGroup migration -- caught by the scripted
-            // gesture verification, not by eye. New Project moves to Cmd+Shift+N.
+            // Cmd+N is the NEW WINDOW gesture (opens a separate window --
+            // native tab merging is off, see WindowFrameAutosaver). Replacing
+            // .newItem had silently deleted SwiftUI's automatic New Window
+            // item, so Cmd+N no-oped after the WindowGroup migration --
+            // caught by the scripted gesture verification, not by eye. New
+            // Project moves to Cmd+Shift+N.
             Button("New Window") { openWindow(id: CommandemApp.windowID) }
                 .keyboardShortcut("n", modifiers: .command)
             Button("New Project…") { run("add") }
