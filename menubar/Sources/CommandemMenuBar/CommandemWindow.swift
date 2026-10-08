@@ -2425,6 +2425,7 @@ struct CommandemWindowView: View {
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { openMonitor(.runs) } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
+                    .accessibilityIdentifier("commandcenter.toolbar.receipts")
                 Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
@@ -2456,6 +2457,7 @@ struct CommandemWindowView: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .accessibilityIdentifier("commandcenter.toolbar.overflow")
             .menuStyle(.borderlessButton).fixedSize()
             .popover(isPresented: $showSavedViews) {
                 if let project = selection {
