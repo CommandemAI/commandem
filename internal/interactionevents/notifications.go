@@ -14,6 +14,7 @@ var (
 	notificationSourceSet = stringSet([]string{
 		"update", "approval", "plan", "fleet", "attention", "killed", "review",
 		"run", "message", "blocked", "system",
+		"auth", "claude-version", "cli-health", "screenshot",
 	})
 	notificationSurfaceSet = stringSet([]string{
 		"native", "osascript", "notify_send", "notification_center", "home", "dock", "menu",
