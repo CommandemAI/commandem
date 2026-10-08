@@ -14051,8 +14051,12 @@ unit_kind = "task"
 [[mission]]
   id = "m-cb7972b8"
   title = "Harden internal/screenshot test coverage (screenshot discovery/watch, 61.2% today)"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/screenshot 61.2% -> 85.7%, test-only (internal/screenshot/coverage_hardening_test.go), vet- and race-clean. 3 tests cover discovery ordering, extension filtering, missing-dir handling, and watch-diff logic over files in t.TempDir(). Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:22:12Z"
 
 [[mission]]
   id = "m-499e6bed"
