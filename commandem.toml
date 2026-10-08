@@ -14041,8 +14041,12 @@ unit_kind = "task"
 [[mission]]
   id = "m-7d0017b3"
   title = "Harden internal/cache test coverage (snapshot cache TTL/invalidation, 63.6% today)"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/cache 63.6% -> 97.0%, test-only (internal/cache/coverage_hardening_test.go), vet- and race-clean. Also hardened the 4 pre-existing cache tests: they set only HOME, so an exported COMMANDEM_HOME would have pointed them at the real support dir; each now isolates COMMANDEM_HOME too (the one change outside the new file, test-only). 5 new tests cover TTL expiry, invalidation, corrupt-file handling, and concurrent read/write. Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:22:04Z"
 
 [[mission]]
   id = "m-cb7972b8"
