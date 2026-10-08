@@ -38,7 +38,7 @@ enum AutoScrollLiveProbe {
     }
 
     private struct Verdict: Codable {
-        let schema = "commandem.autoscroll-verification/1"
+        let schema = "commandem.autoscroll-verification/2"
         var status: String
         var detail: String
         var positions: [String: Position]
@@ -47,10 +47,11 @@ enum AutoScrollLiveProbe {
         var actualSettingsMousePresses: Int
         var events: [String]
         var followGeometry: [FollowGeometry]
+        var readerRows: [String: [TranscriptReaderOracle.Row]]
         let limitations = [
             "Fictional data in an actual NSWindow hosting the production transcript views; no provider process or real session.",
             "Document streaming is outside its scroll region; streaming movement is checked on the fallback renderer.",
-            "View-hierarchy captures can omit composited surfaces; native scroll offsets are the behavioral evidence.",
+            "View-hierarchy captures can omit composited surfaces; fallback reader checks require realized message UUID/viewport geometry. Native offsets remain diagnostics.",
             "Queued mode-switch and busy callback controls remain unverified: fallback pin/setup did not isolate deferred delivery from synchronous following. They run only as explicit diagnostics.",
         ]
     }
@@ -137,6 +138,11 @@ enum AutoScrollLiveProbe {
     }
 
     private static var positions: [String: Position] = [:]
+    private static var readerRows: [String: [TranscriptReaderOracle.Row]] = [:]
+    private static var readerFrames = NSHashTable<NSView>.weakObjects()
+    private static var readerIDs: [ObjectIdentifier: UUID] = [:]
+    private static var readerDocuments = NSHashTable<NSTextView>.weakObjects()
+    private static var readerRanges: [ObjectIdentifier: [UUID: NSRange]] = [:]
     private static var assertions: [String: Bool] = [:]
     private static var actualMousePresses = 0
     private static var actualSettingsMousePresses = 0
@@ -156,6 +162,16 @@ enum AutoScrollLiveProbe {
     private static weak var fixtureChat: CommandemChat?
     private static var fallbackThinkingFrames = NSHashTable<NSView>.weakObjects()
     private static var fallbackLatestFrames = NSHashTable<NSView>.weakObjects()
+    static func registerReader(_ frame: NSView, id: UUID) {
+        guard enabled else { return }
+        readerFrames.add(frame)
+        readerIDs[ObjectIdentifier(frame)] = id
+    }
+    static func registerReaderDocument(_ view: NSTextView, ranges: [UUID: NSRange]) {
+        guard enabled else { return }
+        readerDocuments.add(view)
+        readerRanges[ObjectIdentifier(view)] = ranges
+    }
     static func registerFallbackBottom(_ frame: NSView, isSentinel: Bool, lastRowID: UUID?) {
         guard enabled else { return }
         fallbackBottomFrames.add(frame)
@@ -287,16 +303,22 @@ enum AutoScrollLiveProbe {
                     assertions["\(prefix)-mode-delivered"] = true
                     let first = try record("\(prefix)-initial", scroll)
                     try capture(window, "\(prefix)-01-initial", output)
-                    try require(first.atBottom, "\(prefix): initial conversation navigation did not open at latest.")
+                    try require(try atLatest("\(prefix)-initial", renderer: renderer), "\(prefix): initial conversation navigation did not open at latest.")
                     assertions["\(prefix)-initial-navigation"] = true
                     // At-bottom activity differs in Never, so this is also the
                     // discriminating negative control for the instrument.
                     fixture.chat.messages.append(.init(role: "assistant", text: appendedText("At-bottom append")))
                     await settle(0.8)
                     let pinned = try record("\(prefix)-pinned-append", scroll)
-                    try require(pinned.bottom > first.bottom + 20, "\(prefix): appended content did not grow the real document.")
+                    if renderer == "fallback" {
+                        try require(readerRows["\(prefix)-pinned-append"]?.contains(where: { $0.id == fixture.chat.messages.last?.id }) == true,
+                                    "\(prefix): appended message has no realized semantic frame.")
+                    } else {
+                        try require(pinned.bottom > first.bottom + 20, "\(prefix): appended content did not grow the real document.")
+                    }
                     assertions["\(prefix)-append-treatment-delivered"] = true
-                    try require(mode == .never ? abs(pinned.origin - first.origin) <= 2 && !pinned.atBottom : pinned.atBottom,
+                    let pinnedLatest = try atLatest("\(prefix)-pinned-append", renderer: renderer)
+                    try require(try mode == .never ? preservesReader("\(prefix)-initial", "\(prefix)-pinned-append", renderer: renderer) && !pinnedLatest : pinnedLatest,
                                 "\(prefix): at-bottom append ignored the selected mode.")
                     assertions["\(prefix)-pinned-append"] = true
                     // A real native scroll changes the production renderer's
@@ -314,7 +336,8 @@ enum AutoScrollLiveProbe {
                         await compareFailedFollow(fixture, scroll: scroll, window: window,
                             prefix: "\(prefix)-failed-append", output: output, sameCount: true)
                     }
-                    try require(mode == .always ? after.atBottom : abs(after.origin - before.origin) <= 2,
+                    try require(try mode == .always ? atLatest("\(prefix)-reading-append", renderer: renderer)
+                        : preservesReader("\(prefix)-reading-before", "\(prefix)-reading-append", renderer: renderer),
                                 "\(prefix): append while reading violated the mode.")
                     assertions["\(prefix)-reading-append"] = true
                     try await readEarlier(scroll)
@@ -323,7 +346,8 @@ enum AutoScrollLiveProbe {
                     fixture.chat.messages[fixture.chat.messages.count - 1].text += appendedText("Same-message update")
                     await settle(0.8)
                     let updateAfter = try record("\(prefix)-update-after", scroll)
-                    try require(mode == .always ? updateAfter.atBottom : abs(updateAfter.origin - updateBefore.origin) <= 2,
+                    try require(try mode == .always ? atLatest("\(prefix)-update-after", renderer: renderer)
+                        : preservesReader("\(prefix)-update-before", "\(prefix)-update-after", renderer: renderer),
                                 "\(prefix): same-message content update violated the mode.")
                     assertions["\(prefix)-same-message-update"] = true
                     if renderer == "fallback" {
@@ -333,7 +357,8 @@ enum AutoScrollLiveProbe {
                         fixture.chat.streaming = appendedText("Live streaming tick")
                         await settle(0.8)
                         let streamingAfter = try record("\(prefix)-stream-after", scroll)
-                        try require(mode == .always ? streamingAfter.atBottom : abs(streamingAfter.origin - streamingBefore.origin) <= 2,
+                        try require(try mode == .always ? atLatest("\(prefix)-stream-after", renderer: renderer)
+                            : preservesReader("\(prefix)-stream-before", "\(prefix)-stream-after", renderer: renderer),
                                     "\(prefix): streaming activity violated the mode.")
                         assertions["\(prefix)-streaming"] = true
                         fixture.chat.streaming = ""
@@ -345,7 +370,7 @@ enum AutoScrollLiveProbe {
                     fixture.fontSize = "110"
                     await settle(0.7)
                     let styleAfter = try record("\(prefix)-style-after", scroll)
-                    try require(abs(styleAfter.origin - styleBefore.origin) <= 2,
+                    try require(try preservesReader("\(prefix)-style-before", "\(prefix)-style-after", renderer: renderer),
                                 "\(prefix): appearance rebuild moved the reader.")
                     assertions["\(prefix)-appearance-preserves-reader"] = true
                     window.setContentSize(NSSize(width: 1250, height: 850))
@@ -353,12 +378,15 @@ enum AutoScrollLiveProbe {
                     let resized = try record("\(prefix)-resize", scroll)
                     let font = NSFont.systemFont(ofSize: ChatAppearancePrefs.size(fixture.fontSize))
                     let lineTolerance = Double(ceil(font.ascender - font.descender + font.leading))
-                    try require(resizePreservesReader(before: styleAfter, after: resized, tolerance: lineTolerance),
+                    let resizePreserved = try renderer == "fallback"
+                        ? preservesReader("\(prefix)-style-after", "\(prefix)-resize", renderer: renderer, tolerance: lineTolerance)
+                        : resizePreservesReader(before: styleAfter, after: resized, tolerance: lineTolerance)
+                    try require(resizePreserved,
                                 "\(prefix): resizing moved a reader beyond one text line or necessary native range clamping.")
                     assertions["\(prefix)-resize-preserves-reader"] = true
                     let expected = min(styleAfter.origin, resized.nativeBottom)
                     events.append("resize-oracle: \(prefix), drift=\(resized.origin - expected), one-line=\(lineTolerance), native-max=\(resized.nativeBottom)")
-                    if resized.nativeBottom - expected > lineTolerance {
+                    if renderer == "document", resized.nativeBottom - expected > lineTolerance {
                         var bottomJump = resized
                         bottomJump.origin = resized.nativeBottom
                         try require(!resizePreservesReader(before: styleAfter, after: bottomJump, tolerance: lineTolerance),
@@ -375,7 +403,7 @@ enum AutoScrollLiveProbe {
                     try press(latest, window: window)
                     await settle(0.8)
                     let jumped = try record("\(prefix)-manual-latest", scroll)
-                    try require(jumped.atBottom, "\(prefix): real mouse Latest did not jump to the bottom.")
+                    try require(try atLatest("\(prefix)-manual-latest", renderer: renderer), "\(prefix): real mouse Latest did not jump to the bottom.")
                     assertions["\(prefix)-manual-latest"] = true
                     try capture(window, "\(prefix)-04-manual-latest", output)
                     // Local sends preserve the fallback's historical default
@@ -393,7 +421,8 @@ enum AutoScrollLiveProbe {
                         await compareFailedFollow(fixture, scroll: scroll, window: window,
                             prefix: "\(prefix)-failed-own-send", output: output, sameCount: mode == .always)
                     }
-                    try require(ownSendFollows ? sent.atBottom : abs(sent.origin - userBefore.origin) <= 2,
+                    try require(try ownSendFollows ? atLatest("\(prefix)-user-message", renderer: renderer)
+                        : preservesReader("\(prefix)-user-before", "\(prefix)-user-message", renderer: renderer),
                                 "\(prefix): local send violated current default/Never behavior.")
                     assertions["\(prefix)-user-message"] = true
 
@@ -458,7 +487,8 @@ enum AutoScrollLiveProbe {
                     let after = try record("fallback-queued-\(label)-after", scroll)
                     try capture(window, "fallback-queued-\(label)", output)
                     try require(!cancelNextQueuedFollow, "The cancelled-hop treatment never reached the production queue observer.")
-                    try require(cancel ? abs(after.origin - before.origin) <= 2 : after.atBottom,
+                    try require(try cancel ? preservesReader("fallback-queued-\(label)-before", "fallback-queued-\(label)-after", renderer: "fallback")
+                        : atLatest("fallback-queued-\(label)-after", renderer: "fallback"),
                                 "\(label) queued own-send callback violated the private mode change.")
                     assertions["fallback-queued-\(label)-control"] = true
                 }
@@ -489,7 +519,8 @@ enum AutoScrollLiveProbe {
                         let visible = scroll.contentView.bounds
                         return rect.intersects(visible) && rect.maxY <= visible.maxY + 24
                     }
-                    try require(cancel ? abs(after.origin - before.origin) <= 2 : after.origin > before.origin + 30 && thinkingVisible,
+                    try require(try cancel ? preservesReader("fallback-busy-\(label)-before", "fallback-busy-\(label)-after", renderer: "fallback")
+                        : after.origin > before.origin + 30 && thinkingVisible,
                                 "\(label) queued busy callback violated the private mode change.")
                     assertions["fallback-busy-\(label)-control"] = true
                 }
@@ -556,14 +587,14 @@ enum AutoScrollLiveProbe {
             try write(Verdict(status: "PASS", detail: "Verified \(renderers.joined(separator: ", ")): \(scope); \(actualMousePresses) real mouse Latest presses.",
                               positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
                               actualSettingsMousePresses: actualSettingsMousePresses, events: events,
-                              followGeometry: followGeometry), output)
+                              followGeometry: followGeometry, readerRows: readerRows), output)
             log("PASS; evidence: \(output.path)")
             exit(0)
         } catch {
             try? write(Verdict(status: "FAIL", detail: error.localizedDescription,
                                positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
                                actualSettingsMousePresses: actualSettingsMousePresses, events: events,
-                               followGeometry: followGeometry), output)
+                               followGeometry: followGeometry, readerRows: readerRows), output)
             log("FAIL: \(error.localizedDescription); evidence: \(output.path)")
             exit(1)
         }
@@ -633,8 +664,45 @@ enum AutoScrollLiveProbe {
     private static func record(_ key: String, _ scroll: NSScrollView) throws -> Position {
         let value = position(scroll)
         positions[key] = value
+        readerRows[key] = semanticRows(scroll)
         try require(value.bottom > 100, "The fixture transcript is not scrollable (\(key)).")
         return value
+    }
+    private static func semanticRows(_ scroll: NSScrollView) -> [TranscriptReaderOracle.Row] {
+        guard let document = scroll.documentView, let chat = fixtureChat else { return [] }
+        let currentIDs = Set(chat.messages.map(\.id))
+        var rows = readerFrames.allObjects.compactMap { frame -> TranscriptReaderOracle.Row? in
+            guard frame.window === scroll.window, belongsToDocument(frame, document),
+                  let id = readerIDs[ObjectIdentifier(frame)], currentIDs.contains(id) else { return nil }
+            let rect = frame.convert(frame.bounds, to: document)
+            return .init(id: id, minY: rect.minY, maxY: rect.maxY)
+        }
+        for view in readerDocuments.allObjects where view.window === scroll.window && belongsToDocument(view, document) {
+            guard let layout = view.layoutManager, let container = view.textContainer,
+                  let text = view.textStorage, let ranges = readerRanges[ObjectIdentifier(view)] else { continue }
+            for (id, range) in ranges where currentIDs.contains(id) && range.length > 0
+                && range.location >= 0 && range.location <= text.length && range.length <= text.length - range.location {
+                let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+                rect.origin.x += view.textContainerOrigin.x
+                rect.origin.y += view.textContainerOrigin.y
+                rect = view.convert(rect, to: document)
+                rows.append(.init(id: id, minY: rect.minY, maxY: rect.maxY))
+            }
+        }
+        return rows.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+    private static func preservesReader(_ before: String, _ after: String, renderer: String, tolerance: Double = 2) throws -> Bool {
+        guard let a = positions[before], let b = positions[after] else { throw ProbeError("Missing reader samples.") }
+        guard renderer == "fallback" else { return abs(a.origin - b.origin) <= 2 }
+        let anchor = try TranscriptReaderOracle.capture(readerRows[before] ?? [], origin: a.origin, height: a.viewport)
+        return try TranscriptReaderOracle.preserves(anchor, rows: readerRows[after] ?? [], origin: b.origin, height: b.viewport, tolerance: tolerance)
+    }
+    private static func atLatest(_ key: String, renderer: String) throws -> Bool {
+        guard let p = positions[key] else { throw ProbeError("Missing Latest sample.") }
+        guard renderer == "fallback" else { return p.atBottom }
+        guard let id = fixtureChat?.messages.last?.id else { throw ProbeError("Missing Latest message identity.") }
+        return try TranscriptReaderOracle.atLatest(id, rows: readerRows[key] ?? [], origin: p.origin, height: p.viewport)
     }
     private static func belongsToDocument(_ frame: NSView, _ document: NSView) -> Bool {
         var ancestor: NSView? = frame
@@ -718,6 +786,17 @@ enum AutoScrollLiveProbe {
     }
     private static func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
     private static func log(_ message: String) { FileHandle.standardError.write(Data("commandem-autoscroll: \(message)\n".utf8)) }
+}
+
+struct AutoScrollReaderProbe: NSViewRepresentable {
+    let messageID: UUID
+    func makeNSView(context: Context) -> AutoScrollLiveProbe.LatestFrame.Frame { .init() }
+    func updateNSView(_ view: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) {
+        AutoScrollLiveProbe.registerReader(view, id: messageID)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 16, height: proposal.height ?? 16)
+    }
 }
 
 struct AutoScrollLatestProbe: NSViewRepresentable {

@@ -2971,8 +2971,9 @@ struct TranscriptDocView: NSViewRepresentable {
         // docKey guard so it's always current even on an early return).
         let msgs = messages, st = style, nm = newMarker
         context.coordinator.rebuild = { [weak tv] in
-            tv?.textStorage?.setAttributedString(
-                TranscriptDoc.build(msgs, style: st, newMarker: nm, policy: policy))
+            let built = TranscriptDoc.buildWithRanges(msgs, style: st, newMarker: nm, policy: policy)
+            tv?.textStorage?.setAttributedString(built.text)
+            if let tv { AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges) }
         }
         context.coordinator.onToggleFold = onToggleFold
         // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
@@ -2992,8 +2993,9 @@ struct TranscriptDocView: NSViewRepresentable {
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         context.coordinator.heights = [:]
-        tv.textStorage?.setAttributedString(
-            TranscriptDoc.build(messages, style: style, newMarker: newMarker, policy: policy))
+        let built = TranscriptDoc.buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy)
+        tv.textStorage?.setAttributedString(built.text)
+        AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,

@@ -13002,7 +13002,7 @@ unit_kind = "task"
   design = "docs/design-autoscroll-preference.md"
   title = "Chat auto-scroll preference"
   status = "now"
-  note = "Partial delivery installed in verified build3131 (75d6b07f): shared Always/default/Never preference, Settings/reset/search, default own-send preservation and convicted native navigation/find fixes. Actual fictional windows prove all three document modes and Latest clicks; same-mounted conversation switching succeeds while runtime session-ID restart preserves reader, and both explicit find controls pass. Final fallback matrix remains FAIL: callbacks delivered but reading viewport stayed around messages14-17 instead of Latest. Cause and full fallback acceptance remain open; queued mode-switch/busy probes remain unconvicted, with no guessed callback rewrite. Settings style-button actions, debug/release gates and exact installed artifact pass; Go CLI unchanged. Two remaining tasks stay open."
+  note = "Shared Always/default/Never preference and delivery revocation are landed. New test-level enrollment/actual Task-main-queue controls discriminate own-send and busy callbacks after a persisted Never switch. The isolated fallback verifier now keys reader preservation and Latest to realized message UUID/viewport geometry, including settled TextKit ranges, rather than lazy document estimates. Native three-mode and integrated queued-window acceptance remain blocked by macOS Accessibility/Screen Recording permissions; original v8/v9 FAIL receipts and both original open tasks are preserved. No speculative scrolling/layout rewrite."
   issue = 0
   estimate = "XS"
 
@@ -13017,6 +13017,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-468aaba8"
     title = "Revoke already queued fallback automatic-follow deliveries after selecting Never while preserving opening navigation"
+    done = true
+
+  [[mission.task]]
+    id = "t-73dead9b"
+    title = "Certify production fallback enrollment and queued delivery at test level; add a strict message-relative native reader oracle"
     done = true
 
   [[mission.comment]]
@@ -13038,6 +13043,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: the fallback count Task/main-queue and busy main-queue actions did not reread the preference after enrollment. Source 19c2a0847d44f6fe0db85271ae5105f31de6d03d adds a shared delivery gate that reads the persisted current mode, rejects automatic Never, and preserves captured first-content opening/replay navigation, existing enqueue policy, targets, scheduling and delivery telemetry. Actual six focused methods pass; omitting only the guard yields three ordinary revocation assertion failures and three healthy/navigation passes; exact restoration passes the same six. Task/GCD attempts are witnessed outside the guarded action and private persisted modes are observed before delivery. Final mandatory normal secret/workbench/native hooks and immediate DRYRUN land passed; full native totals are suppressed and not inferred. Owned commit group needed bounded cleanup after successful child exit, with lingering origin unclassified; final scoped native/group/worker/marker observations support resource release only, not lifetime proof. Compiler/linker warnings and the guard-omission negative are retained in the linked design/private evidence. This certifies callback delivery revocation, not native viewport preservation or the retained fallback layout/target-resolution cause. Earlier real-window queued controls remain confounded and neither original Task1 nor Task2 is closed. Only new bounded Task3 is done; status now, existing note/design, both original tasks and all prior records remain unchanged. No install, restart, push, provider, research or study action by this lane."
     at = "2026-10-07T08:37:11Z"
+
+  [[mission.comment]]
+    text = "Trigger: queued fallback work and estimated LazyVStack offsets left the original acceptance tasks open. Change: extract the existing count enrollment predicate without changing behavior; test real queued Task/main-queue attempts with the current persisted mode; instrument realized tail rows and settled TextKit UUID ranges. Seventeen focused tests PASS, including same-reader document rebasing, different-message/missing-anchor/duplicate/non-finite refusal, bottom-jump rejection, latest identity, three-mode enrollment and queued Never revocation. Production targets/scheduling are unchanged. Native acceptance NOT RUN because current Accessibility/event-posting/Screen Recording permissions are denied; no historical failed receipt is relabeled. Only the new bounded test-level task is completed; Mission and original tasks remain open. Mandatory normal full Swift gate accompanies this commit; no restart or push."
+    at = "2026-10-08T23:40:30Z"
 
 [[mission]]
   id = "m-d836e06f"
