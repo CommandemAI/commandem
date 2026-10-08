@@ -36,18 +36,36 @@ extension ProcessInfo {
 /// by this directory, so two processes sharing a bundle ID (the common case)
 /// still share one defaults domain regardless of any env var here.
 enum CommandemSupportDir {
-    static var resolved: URL {
-        let env = ProcessInfo.processInfo.environment
-        if let o = (env["COMMANDEM_SUPPORT_DIR"] ?? env["POLARIS_SUPPORT_DIR"])?
-            .trimmingCharacters(in: .whitespaces), !o.isEmpty {
+    static var resolved: URL { resolve() }
+
+    static func resolve(environment: [String: String] = ProcessInfo.processInfo.environment,
+                        fileManager: FileManager = .default) -> URL {
+        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
+        return resolve(environment: environment, applicationSupport: base)
+    }
+
+    /// Go's homeOverride selects the first NONEMPTY canonical/legacy value.
+    /// A present-but-blank canonical value must not mask a usable legacy one.
+    static func resolve(environment: [String: String], applicationSupport: URL) -> URL {
+        func firstNonempty(_ keys: [String]) -> String? {
+            for key in keys {
+                if let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+                    return value
+                }
+            }
+            return nil
+        }
+        if let o = firstNonempty(["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]) {
             return URL(fileURLWithPath: (o as NSString).expandingTildeInPath, isDirectory: true)
         }
-        if let h = (env["COMMANDEM_HOME"] ?? env["POLARIS_HOME"])?
-            .trimmingCharacters(in: .whitespaces), !h.isEmpty {
-            return URL(fileURLWithPath: h, isDirectory: true)
+        if let h = firstNonempty(["COMMANDEM_HOME", "POLARIS_HOME"]) {
+            // Match Go's trailing-slash cleanup, including its root-only
+            // override falling back to the default (not to the legacy alias).
+            var path = h
+            while path.hasSuffix("/") { path.removeLast() }
+            if !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
         }
-        return (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support"))
-            .appendingPathComponent("commandem", isDirectory: true)
+        return applicationSupport.appendingPathComponent("commandem", isDirectory: true)
     }
 }
