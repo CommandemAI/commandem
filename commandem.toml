@@ -13992,9 +13992,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-2646e118"
   title = "Harden internal/gatecontract test coverage (evidence-backed completion contracts, 62.2% today)"
-  status = "now"
+  status = "done"
   note = "Trigger: internal/gatecontract backs commandem gate (show/validate/resolve/preflight) and the GateContract/GatePreflight/GateResult model the verifier trust loop depends on; coverage is 62.2%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/gatecontract/coverage_hardening_test.go exists, go test passes, and coverage rises above 80%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Landed via an isolated Codex autopilot run, independently re-verified from a fresh worktree before landing: internal/gatecontract 62.2% -> 82.3%, test-only (internal/gatecontract/coverage_hardening_test.go), vet- and race-clean. Covers canonical revision hashing stability, validation refusals, typed outcomes, and future-schema refusal (8 tests, 48 assertions). Autopilot's own commit carried the raw prompt as its subject, so it was cherry-picked into a workbench with a Conventional Commit + Mission trailer per the Codex dispatch recipe."
+    at = "2026-10-08T13:09:37Z"
 
 [[mission]]
   id = "m-e77970cd"
