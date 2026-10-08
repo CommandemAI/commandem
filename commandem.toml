@@ -13866,4 +13866,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Hardened internal/sources/gh from 34.0% to 99.1% coverage using the repo's existing fake-binary-on-PATH pattern (newFakeGH, mirroring internal/claudebin and internal/redteam). Added: inspect's PR-list parsing (multi-PR tallies, author/reviewer matching, the me=\"\" tally-skip guard, empty list, non-zero gh exit, a nonexistent cmd.Dir, and malformed JSON triggering the log.Warnf path); CurrentUser's login trim, failure, and blank-output cases; Fetch's multi-dir fan-out (covered-but-absent repos vs genuinely present ones), its cache round-trip (CoveredDirs/CurrentUser/Results), proof the cache-hit path never shells out again (gh pulled off PATH between calls), refusal to serve a different user's cache, and COMMANDEM_GH_NO_CACHE suppressing the write; Snapshot's four branches (fresh-cache serve with no gh on PATH at all, gh absent, gh present but unauthenticated, and the full authenticated fetch path); and the cache helpers directly (missing file, corrupt JSON, the disabled-env guard, a writeCache/readCache round trip, and writeCache's no-support-dir no-op). Every test isolates COMMANDEM_HOME to a fresh temp dir and replaces PATH with a fake gh script; none call the real gh/GitHub API. Proof: go build/vet/test ./... all green except the pre-existing, unrelated TestBatchVerbsSelfDemote (test/e2e), reproduced failing identically on a clean origin/main clone. Not claimed: one defensive json.Marshal-failure branch in writeCache, unreachable given ghCache's plain string/time.Time/map[string]project.GHStatus fields -- documented, not forced."
     at = "2026-10-08T00:14:21Z"
+
+[[mission]]
+  id = "m-44ab4a03"
+  title = "Harden internal/launchd test coverage (plist generation + launchctl install/uninstall for every watcher, 20.5% today)"
+  status = "now"
+  note = "Trigger: internal/launchd backs every periodic watcher's launchd install (runner, claude-check, clis, links, vulnscan) via per-watcher plist generation and launchctl load/unload; coverage is 20.5%, lowest of any remaining internal/ package in the Mission 674-688 coverage series. Follow the fake-binary-on-PATH pattern already used for codex/claude/gh shells where the code execs launchctl; the plist XML generation itself is pure and should be tested directly without shelling anything."
+  issue = 0
 # <<< commandem roadmap <<<
