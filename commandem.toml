@@ -13843,4 +13843,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: coverage 51.6%. Change: added real tests for NewID (prefix/length/uniqueness), DigestFindings (deterministic+order-insensitive, sensitive to finding changes, per-installation salt isolation, empty-input no-op, salt file 0600/32 bytes, salt-write-failure propagation), Append (field defaults: schema_version/decision_id/trigger_kind/retention/egress incl. local-provider egress, and that explicit fields are never overwritten), and Recent (n<=0, missing file, tail-of-file n-limiting vs full-history, timestamp-ascending reordering independent of append order, corrupt-line skipping, read-error propagation, and the COMMANDEM_PRIVACY_RECEIPT_HOME override taking precedence over COMMANDEM_HOME). Proof: coverage 51.6% -> 96.9%; go build/vet/test all green except test/e2e's TestBatchVerbsSelfDemote, confirmed a pre-existing flake unrelated to this package (passes 3/3 in isolation on this branch and on a clean origin/main clone; only reproduces under full-suite system load). Not claimed: NewID's crypto/rand-failure fallback branch (unseamed, not forced)."
     at = "2026-10-07T21:04:55Z"
+
+[[mission]]
+  id = "m-2e505b31"
+  title = "Harden internal/sources/gh test coverage (PR/review data source, 34.0% today)"
+  status = "next"
+  note = "Trigger: internal/sources/gh.Fetch/inspect/CurrentUser shell the real gh CLI; coverage is 34.0%. Follow the fake-binary-on-PATH pattern already used for sysmon/claudebin, never the real GitHub API."
+  issue = 0
 # <<< commandem roadmap <<<
