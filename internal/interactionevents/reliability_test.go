@@ -194,3 +194,40 @@ func TestJournalReadFailureIsExplicitRatherThanEmptyEvidence(t *testing.T) {
 		}
 	}
 }
+
+// TestReliabilityProjectsGoNotificationSends closes Mission 602 task 4's
+// notification half: RecordGoNotification's requested->submitted/failed pairs
+// already had a validated schema but were excluded from BuildReliability's
+// family allowlist, so they never reached the same discriminating reliability
+// report voice/app/approval/mobile already get.
+func TestReliabilityProjectsGoNotificationSends(t *testing.T) {
+	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	start := now.Add(-time.Minute)
+	end := start.Add(time.Second)
+	notifRow := func(id, stage, outcome string, ms int64, at time.Time) Event {
+		// A unique per-row ID (NewID() in production), joined by the SHARED
+		// NotificationID; both rows carry Attempt 1 like RecordGoNotification.
+		return Event{SchemaVersion: 1, ID: id + "-" + stage, Family: "notification", Stage: stage, Outcome: outcome,
+			NotificationID: id, Source: "auth", Surface: "osascript", Attempt: 1, ObservedAt: at, ElapsedMS: ms,
+			Producer: "go_cli", Redaction: "content-free"}
+	}
+	rows := []Event{
+		notifRow("ok", "requested", "", 0, start), notifRow("ok", "submitted", "attempted", 40, end),
+		notifRow("err", "requested", "", 0, start), notifRow("err", "failed", "error", 5, end),
+	}
+	p := writeReliabilityRows(t, rows, "")
+	r, err := BuildReliability([]string{p}, now, "notification", privacy.ModeStandard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := reliabilityNamed(t, r, "go_cli_send")
+	if m.Starts != 2 || m.Completed != 2 || m.Successes != 1 {
+		t.Fatalf("bad counts %+v", m)
+	}
+	if m.Outcomes["attempted"] != 1 || m.Outcomes["error"] != 1 {
+		t.Fatalf("outcomes not bucketed, fell through to unknown: %+v", m.Outcomes)
+	}
+	if m.SuccessRate == nil || *m.SuccessRate != 0.5 {
+		t.Fatalf("success rate %+v", m.SuccessRate)
+	}
+}

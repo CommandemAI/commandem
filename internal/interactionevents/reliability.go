@@ -59,31 +59,36 @@ type ReliabilityReport struct {
 type reliabilitySpec struct {
 	family, name, start string
 	terminal, success   []string
-	source              string
+	source, producer    string
 }
 
 var reliabilitySpecs = []reliabilitySpec{
-	{"approval", "decision", "requested", []string{"resolved", "expired"}, []string{"allow", "deny", "approved", "denied"}, ""},
-	{"mobile", "pairing", "pair_requested", []string{"pair_finished"}, []string{"success"}, ""},
-	{"mobile", "pair_payload", "pair_payload_received", []string{"pair_payload_rejected"}, nil, ""},
-	{"mobile", "reachability", "reachability_probe_started", []string{"reachability_probe_finished"}, []string{"reachable"}, ""},
-	{"mobile", "chat_stream", "chat_send_started", []string{"chat_stream_finished"}, []string{"success"}, ""},
-	{"voice", "capture", "capture_started", []string{"recognized", "cancelled", "failed"}, []string{"completed"}, ""},
-	{"voice", "command", "previewed", []string{"executed"}, []string{"succeeded"}, ""},
-	{"voice", "playback", "playback_started", []string{"playback_completed", "playback_cancelled", "failed"}, []string{"completed"}, "playback"},
-	{"app", "launch_ready", "launched", []string{"launch_ready"}, []string{"ready"}, ""},
-	{"app", "first_usable", "launched", []string{"first_usable"}, []string{"ready"}, ""},
-	{"app", "project_switch", "project_switch_started", []string{"pane_ready"}, []string{"ready"}, "project_switch"},
-	{"app", "pane_load", "pane_load_started", []string{"pane_ready"}, []string{"ready"}, "pane_load"},
-	{"app", "pressure_recovery", "pressure_started", []string{"pressure_recovered"}, []string{"recovered"}, ""},
+	{family: "approval", name: "decision", start: "requested", terminal: []string{"resolved", "expired"}, success: []string{"allow", "deny", "approved", "denied"}},
+	{family: "mobile", name: "pairing", start: "pair_requested", terminal: []string{"pair_finished"}, success: []string{"success"}},
+	{family: "mobile", name: "pair_payload", start: "pair_payload_received", terminal: []string{"pair_payload_rejected"}},
+	{family: "mobile", name: "reachability", start: "reachability_probe_started", terminal: []string{"reachability_probe_finished"}, success: []string{"reachable"}},
+	{family: "mobile", name: "chat_stream", start: "chat_send_started", terminal: []string{"chat_stream_finished"}, success: []string{"success"}},
+	{family: "voice", name: "capture", start: "capture_started", terminal: []string{"recognized", "cancelled", "failed"}, success: []string{"completed"}},
+	{family: "voice", name: "command", start: "previewed", terminal: []string{"executed"}, success: []string{"succeeded"}},
+	{family: "voice", name: "playback", start: "playback_started", terminal: []string{"playback_completed", "playback_cancelled", "failed"}, success: []string{"completed"}, source: "playback"},
+	{family: "app", name: "launch_ready", start: "launched", terminal: []string{"launch_ready"}, success: []string{"ready"}},
+	{family: "app", name: "first_usable", start: "launched", terminal: []string{"first_usable"}, success: []string{"ready"}},
+	{family: "app", name: "project_switch", start: "project_switch_started", terminal: []string{"pane_ready"}, success: []string{"ready"}, source: "project_switch"},
+	{family: "app", name: "pane_load", start: "pane_load_started", terminal: []string{"pane_ready"}, success: []string{"ready"}, source: "pane_load"},
+	{family: "app", name: "pressure_recovery", start: "pressure_started", terminal: []string{"pressure_recovered"}, success: []string{"recovered"}},
+	// producer-scoped to go_cli: the macOS app ALSO emits family="notification"
+	// "requested" rows, but its own terminal stages (presented/suppressed) are
+	// a different lifecycle already covered by the plain notification funnel
+	// report, not this CLI-send reliability projection.
+	{family: "notification", name: "go_cli_send", start: "requested", terminal: []string{"submitted", "failed"}, success: []string{"attempted"}, producer: "go_cli"},
 }
 
 func BuildReliability(paths []string, now time.Time, family string, mode privacy.Mode) (ReliabilityReport, error) {
 	if mode != privacy.ModeStandard && mode != privacy.ModeStrict && mode != privacy.ModeIncognito {
 		return ReliabilityReport{}, fmt.Errorf("invalid reliability privacy mode")
 	}
-	if family != "" && family != "approval" && family != "mobile" && family != "voice" && family != "app" {
-		return ReliabilityReport{}, fmt.Errorf("reliability supports approval, mobile, voice or app")
+	if family != "" && family != "approval" && family != "mobile" && family != "voice" && family != "app" && family != "notification" {
+		return ReliabilityReport{}, fmt.Errorf("reliability supports approval, mobile, voice, app or notification")
 	}
 	r := ReliabilityReport{SchemaVersion: 1, GeneratedAt: now.UTC(), Status: "observed_window", PrivacyMode: mode, Retention: defaultReadLimits(), SourceStatus: map[string]string{}, Sources: map[string]ReadStats{}, Metrics: []ReliabilityMetric{}, Limits: []string{
 		"Counts cover recorded starts in a bounded retained window, not every user interaction.",
@@ -94,6 +99,7 @@ func BuildReliability(paths []string, now time.Time, family string, mode privacy
 		"Pair-payload acceptance has no completion event; unrejected payloads remain incomplete rather than presumed accepted.",
 		"Voice outcomes measure lifecycle execution, not acoustic accuracy or user intent.",
 		"App responsiveness covers recorded ready/pressure endpoints, not frame stalls or a release certification.",
+		"Notification success means the Go CLI send call itself did not error (\"attempted\"); it is not OS delivery, a user opening it, or any acted/cleared outcome, which this producer cannot observe.",
 		"Unknown build attribution and ambiguous/clock-invalid joins are excluded from timing; no identifiers or bodies are emitted.",
 	}}
 	if mode == privacy.ModeIncognito {
@@ -157,7 +163,8 @@ func BuildReliability(paths []string, now time.Time, family string, mode privacy
 		}
 		byRelease := map[string][]Event{}
 		for _, e := range events {
-			if e.Family == s.family && (e.Stage == s.start || hasValue(s.terminal, e.Stage)) && (s.source == "" || e.Source == s.source) {
+			if e.Family == s.family && (e.Stage == s.start || hasValue(s.terminal, e.Stage)) &&
+				(s.source == "" || e.Source == s.source) && (s.producer == "" || e.Producer == s.producer) {
 				release := "not_attributed"
 				if e.Family == "app" {
 					release = releaseLabel(e)
@@ -200,8 +207,13 @@ func projectReliability(s reliabilitySpec, release string, events []Event, now t
 	groups := map[string][]Event{}
 	for _, e := range events {
 		id := e.ID
-		if s.family == "approval" && e.ApprovalID != "" {
+		switch {
+		case s.family == "approval" && e.ApprovalID != "":
 			id = e.ApprovalID
+		case s.family == "notification" && e.NotificationID != "":
+			// RecordGoNotification gives its requested/terminal rows distinct
+			// Event.IDs (each a fresh NewID()); only NotificationID joins them.
+			id = e.NotificationID
 		}
 		key := id + fmt.Sprintf("\x00%d", e.Attempt)
 		groups[key] = append(groups[key], e)
@@ -240,7 +252,7 @@ func projectReliability(s reliabilitySpec, release string, events []Event, now t
 		}
 		m.Completed++
 		outcome := "unknown"
-		for _, v := range []string{"allow", "deny", "approved", "denied", "timeout", "failed", "cancelled", "success", "reachable", "unreachable", "unknown", "completed", "empty", "partial", "succeeded", "ready", "recovered"} {
+		for _, v := range []string{"allow", "deny", "approved", "denied", "timeout", "failed", "cancelled", "success", "reachable", "unreachable", "unknown", "completed", "empty", "partial", "succeeded", "ready", "recovered", "attempted", "error"} {
 			if end.Outcome == v {
 				outcome = v
 				break
