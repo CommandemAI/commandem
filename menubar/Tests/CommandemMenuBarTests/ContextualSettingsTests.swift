@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -30,6 +31,87 @@ final class ContextualSettingsTests: XCTestCase {
             "configure:all-settings",
         ])
         XCTAssertEqual(ConfigurationDestination.profiles.title, "Profiles")
+    }
+
+    func testLastChatTabPreferenceDefaultsAndRoundTrips() throws {
+        let name = "commandem.tests.tabfallback." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .roadmap)
+        defaults.set("future-mode", forKey: ChatTabFallbackPrefs.key)
+        XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .roadmap)
+        for mode in ChatTabFallbackPrefs.Mode.allCases {
+            defaults.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+            let reopened = try XCTUnwrap(UserDefaults(suiteName: name))
+            XCTAssertEqual(ChatTabFallbackPrefs.mode(in: reopened), mode)
+        }
+        XCTAssertTrue(SettingsWindowView.resettableKeys.contains(ChatTabFallbackPrefs.key))
+        for term in ["last tab", "last chat tab", "fallback", "roadmap"] {
+            XCTAssertTrue(SettingsWindowView.matchesSection("chat-defaults", query: term))
+        }
+    }
+
+    func testFallbackActionReadsLatestChoiceAndPreservesTheSoleConversation() throws {
+        let name = "Fallback action fixture " + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(name)")
+        }
+        let state = ProjectViewState(project: name)
+        let sole = ChatTabStore.state(for: name)
+        state.tab = .chat
+        state.showLastChatTabFallback(in: defaults)
+        XCTAssertEqual(state.tab, .roadmap)
+        defaults.set("chat", forKey: ChatTabFallbackPrefs.key)
+        XCTAssertEqual(state.tab, .roadmap, "Settings alone must not change the pane")
+        state.showLastChatTabFallback(in: defaults)
+        XCTAssertEqual(state.tab, .chat, "the next action must read the updated choice")
+        XCTAssertEqual(ChatTabStore.state(for: name), sole, "fallback never closes or rekeys the sole tab")
+    }
+
+    func testSettingsFallbackControlSavesTheActualNativeSelection() async throws {
+        let name = "commandem.tests.tabfallback.control." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let _ = NSApplication.shared
+        let host = NSHostingView(rootView:
+            Form { Section("Conversation behavior") { ChatTabFallbackSetting() } }
+                .formStyle(.grouped).defaultAppStorage(defaults)
+                .frame(width: 520, height: 180))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 180),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.contentView = host
+        window.setIsVisible(true)
+        defer { window.orderOut(nil); window.contentView = nil }
+        try await Task.sleep(for: .milliseconds(200))
+        host.layoutSubtreeIfNeeded()
+        func segmentedControl(in view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl { return control }
+            return view.subviews.lazy.compactMap { segmentedControl(in: $0) }.first
+        }
+        let control = try XCTUnwrap(segmentedControl(in: host))
+        XCTAssertEqual(control.segmentCount, 2)
+        XCTAssertEqual(control.label(forSegment: 0), "Show Roadmap")
+        XCTAssertEqual(control.label(forSegment: 1), "Stay on Chat")
+        XCTAssertEqual(control.selectedSegment, 0)
+        XCTAssertTrue(control.isEnabled)
+        control.selectedSegment = 1
+        XCTAssertTrue(control.sendAction(control.action, to: control.target))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .chat)
+        host.layoutSubtreeIfNeeded()
+        if let path = ProcessInfo.processInfo.environment["COMMANDEM_FALLBACK_CAPTURE"] {
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: path + "-settings.png"), options: .withoutOverwriting)
+        }
+        control.selectedSegment = 0
+        XCTAssertTrue(control.sendAction(control.action, to: control.target))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .roadmap)
     }
 
     func testOpenSettingsSelectsSectionBeforeRaisingWindowCommand() {
