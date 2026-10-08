@@ -13988,4 +13988,25 @@ unit_kind = "task"
   status = "now"
   note = "Trigger: internal/llm backs route/--model auto, EstimateComplexity routing, and the OpenAI-compatible/local/gemini HTTP provider paths; coverage is 58.0%. Dispatched to Codex as an isolated --worktree autopilot run with httptest-only fakes (never a real provider); gate asserts a new test file exists AND go test ./internal/llm/ passes AND coverage rises above 72%."
   issue = 0
+
+[[mission]]
+  id = "m-2646e118"
+  title = "Harden internal/gatecontract test coverage (evidence-backed completion contracts, 62.2% today)"
+  status = "now"
+  note = "Trigger: internal/gatecontract backs commandem gate (show/validate/resolve/preflight) and the GateContract/GatePreflight/GateResult model the verifier trust loop depends on; coverage is 62.2%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/gatecontract/coverage_hardening_test.go exists, go test passes, and coverage rises above 80%."
+  issue = 0
+
+[[mission]]
+  id = "m-e77970cd"
+  title = "Harden internal/smartgroup test coverage (filter-expression evaluator, 64.7% today)"
+  status = "now"
+  note = "Trigger: internal/smartgroup backs smartgroup filter expressions (dirty/attention/tag:X/ahead>N/stalled + and/or/not) evaluated next to rules.Bucket for every shell's sidebar; coverage is 64.7%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/smartgroup/coverage_hardening_test.go exists, go test passes, and coverage rises above 82%."
+  issue = 0
+
+[[mission]]
+  id = "m-ef0bd9df"
+  title = "Harden internal/rules test coverage (attention policy, 65.7% today)"
+  status = "now"
+  note = "Trigger: internal/rules backs rules.Bucket/Focus/Suggest/Urgency/Hash/Tags, the attention policy every surface renders; TestAttentionPrecision gates its accuracy separately; coverage is 65.7%. Socket-free package, dispatched to Codex as an isolated --worktree autopilot run; gate asserts internal/rules/coverage_hardening_test.go exists, go test passes, and coverage rises above 82%."
+  issue = 0
 # <<< commandem roadmap <<<
