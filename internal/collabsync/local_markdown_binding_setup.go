@@ -27,6 +27,7 @@ type LocalMarkdownBindingSetupRequest struct {
 	Profile       string       `json:"profile"`
 	ProjectID     string       `json:"project_id"`
 	Directory     string       `json:"directory"`
+	ObsidianVault string       `json:"obsidian_vault,omitempty"`
 	PrivacyMode   privacy.Mode `json:"privacy_mode,omitempty"`
 	Acknowledged  bool         `json:"acknowledged"`
 }
@@ -64,30 +65,56 @@ func PrepareLocalMarkdownBindingSetup(request LocalMarkdownBindingSetupRequest) 
 	for _, field := range []struct{ name, value string }{
 		{"binding id", request.BindingID}, {"account", request.Account},
 		{"Profile", request.Profile}, {"project id", request.ProjectID},
-		{"directory", request.Directory},
 	} {
 		if !validLocalMarkdownSetupIdentity(field.value) {
 			return LocalMarkdownBindingSetupPlan{}, fmt.Errorf("%s must be nonempty valid UTF-8 without padding or control characters", field.name)
 		}
 	}
+	if (request.Directory == "") == (request.ObsidianVault == "") {
+		return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup requires exactly one directory or Obsidian vault")
+	}
+	selected := request.Directory
+	if request.ObsidianVault != "" {
+		selected = request.ObsidianVault
+	}
+	if !validLocalMarkdownSetupIdentity(selected) {
+		return LocalMarkdownBindingSetupPlan{}, errors.New("directory or vault must be nonempty valid UTF-8 without padding or control characters")
+	}
 	mode, err := privacy.ParseMode(string(request.PrivacyMode))
 	if err != nil {
 		return LocalMarkdownBindingSetupPlan{}, err
 	}
-	root, err := filepath.Abs(request.Directory)
-	if err != nil || refuseDirectorySymlink(root) != nil {
-		return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup requires an existing real directory")
+	provider, fileMode := LocalMarkdownProvider, "directory"
+	root := ""
+	if request.ObsidianVault != "" {
+		inspection, err := InspectObsidianVault(request.ObsidianVault)
+		if err != nil {
+			return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup requires an existing valid Obsidian vault")
+		}
+		root = inspection.ManagedDirectory
+		request.ObsidianVault = filepath.Dir(root)
+		provider, fileMode = ObsidianVaultFilesProvider, "obsidian_vault"
+	} else {
+		root, err = filepath.Abs(request.Directory)
+		if err != nil || refuseDirectorySymlink(root) != nil {
+			return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup requires an existing real directory")
+		}
+		root, err = filepath.EvalSymlinks(root)
+		if err != nil {
+			return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup directory identity cannot be resolved")
+		}
+		request.Directory = filepath.Clean(root)
 	}
-	root, err = filepath.EvalSymlinks(root)
+	request.PrivacyMode = mode
+	caps, mapping, err := markdownFileCapabilities(provider)
 	if err != nil {
-		return LocalMarkdownBindingSetupPlan{}, errors.New("Local Markdown setup directory identity cannot be resolved")
+		return LocalMarkdownBindingSetupPlan{}, err
 	}
-	request.Directory, request.PrivacyMode = filepath.Clean(root), mode
 	binding := Binding{
 		ID:             request.BindingID,
-		Connection:     ConnectionRef{Provider: LocalMarkdownProvider, Account: request.Account, Profile: request.Profile},
-		LocalProjectID: request.ProjectID, RemoteContainer: request.Directory,
-		Direction: DirectionPush, Authority: AuthorityLocalPrimary, Mapping: LocalMarkdownMapping(),
+		Connection:     ConnectionRef{Provider: provider, Account: request.Account, Profile: request.Profile},
+		LocalProjectID: request.ProjectID, RemoteContainer: root,
+		Direction: DirectionPush, Authority: AuthorityLocalPrimary, Mapping: mapping,
 	}
 	if err := ValidateBinding(binding); err != nil {
 		return LocalMarkdownBindingSetupPlan{}, err
@@ -95,8 +122,8 @@ func PrepareLocalMarkdownBindingSetup(request LocalMarkdownBindingSetupRequest) 
 	plan := LocalMarkdownBindingSetupPlan{
 		SchemaVersion: LocalMarkdownBindingSetupSchemaVersion, Request: request,
 		Binding: binding, Credential: CredentialReference{Profile: request.Profile},
-		CapabilityEvidence: LocalMarkdownCapabilities().EvidenceRevision,
-		FileMode:           "directory", Retention: RetentionLocalFilesystem,
+		CapabilityEvidence: caps.EvidenceRevision,
+		FileMode:           fileMode, Retention: RetentionLocalFilesystem,
 		Disclosures: []string{
 			"Configuration only: no Note or Comment is saved, queued or exported by setup.",
 			"Push-only and local-primary; setup does not import, watch or change destination defaults.",
@@ -106,6 +133,10 @@ func PrepareLocalMarkdownBindingSetup(request LocalMarkdownBindingSetupRequest) 
 			"Current Markdown and tombstones, not immutable history, editor certification or Obsidian Sync.",
 		},
 		Denials: []string{},
+	}
+	if fileMode == "obsidian_vault" {
+		plan.Disclosures[3] = "An existing real Obsidian vault and .obsidian directory are required; the dedicated Commandem namespace is not created by setup."
+		plan.Disclosures = append(plan.Disclosures, "The saved vault scope is rechecked for explicit delivery/retry; automatic file watching and Obsidian Sync are not enabled.")
 	}
 	if !request.Acknowledged {
 		plan.Denials = append(plan.Denials, "standalone destination configuration requires explicit acknowledgement")
@@ -143,7 +174,11 @@ func ApplyLocalMarkdownBindingSetup(store *OperationsStore, plan LocalMarkdownBi
 	if store == nil || strings.TrimSpace(store.Path()) == "" {
 		return LocalMarkdownBindingSetupResult{}, errors.New("collaboration operations store path is required")
 	}
-	statePath, err := localMarkdownSetupStatePath(store.Path(), plan.Binding.RemoteContainer)
+	scopeDirectory := plan.Binding.RemoteContainer
+	if plan.Request.ObsidianVault != "" {
+		scopeDirectory = plan.Request.ObsidianVault
+	}
+	statePath, err := localMarkdownSetupStatePath(store.Path(), scopeDirectory)
 	if err != nil {
 		return LocalMarkdownBindingSetupResult{}, err
 	}

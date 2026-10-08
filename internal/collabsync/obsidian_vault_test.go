@@ -74,7 +74,11 @@ func TestObsidianReviewedRoundTripPreservesUnrelatedFilesAndRenameIdentity(t *te
 	if err != nil || replay.Created || replay.OperationID != result.OperationID {
 		t.Fatalf("replay=%+v err=%v", replay, err)
 	}
-	adapter, err := NewObsidianVaultAdapter(vault)
+	state, _, err := store.Load()
+	if err != nil || len(state.CapabilityBindings) != 1 {
+		t.Fatal("reviewed vault write did not persist one exact binding", err)
+	}
+	adapter, err := NewConfiguredMarkdownAdapter(state.CapabilityBindings[0])
 	if err != nil {
 		t.Fatal(err)
 	}

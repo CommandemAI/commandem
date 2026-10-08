@@ -105,7 +105,7 @@ func ApplySavedLocalMarkdownCommentDelivery(ctx context.Context, store *Operatio
 	if op.State == DeliveryDone {
 		return savedLocalMarkdownCommentDeliveryResult(op, false), nil
 	}
-	adapter, err := NewLocalMarkdownAdapter(plan.Inspection.Binding.RemoteContainer)
+	adapter, err := NewConfiguredMarkdownAdapter(plan.Inspection.Binding)
 	if err != nil {
 		return LocalMarkdownWriteResult{}, errors.New("saved Local Markdown Comment delivery cannot construct its local adapter")
 	}
@@ -250,11 +250,21 @@ func enqueueSavedLocalMarkdownCommentDelivery(store *OperationsStore, plan Saved
 			if _, err := savedLocalMarkdownCommentDeliveryCurrentBinding(state, plan); err != nil {
 				return CapabilityOperation{}, false, err
 			}
+			if inspection.Binding.Provider == ObsidianVaultFilesProvider {
+				if _, err := NewConfiguredMarkdownAdapter(inspection.Binding); err != nil {
+					return CapabilityOperation{}, false, err
+				}
+			}
 		}
 		return current, false, nil
 	}
 	if _, err := savedLocalMarkdownCommentDeliveryCurrentBinding(state, plan); err != nil {
 		return CapabilityOperation{}, false, err
+	}
+	if inspection.Binding.Provider == ObsidianVaultFilesProvider {
+		if _, err := NewConfiguredMarkdownAdapter(inspection.Binding); err != nil {
+			return CapabilityOperation{}, false, err
+		}
 	}
 	for _, current := range state.CapabilityReviews {
 		if current.ID == review.ID {
