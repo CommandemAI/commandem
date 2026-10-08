@@ -15,20 +15,7 @@ import Foundation
 // seconds; this is microseconds) and never touches the per-token render path.
 enum KillSentinel {
     static var path: String {
-        // Mirror the Go support.homeOverride: COMMANDEM_HOME (legacy POLARIS_HOME)
-        // is used VERBATIM as the whole support dir (no "commandem" subdir), so a
-        // `commandem kill` that writes the sentinel there is still seen. Without
-        // this, an app started with the override would never see the brake.
-        let env = ProcessInfo.processInfo.environment
-        for k in ["COMMANDEM_HOME", "POLARIS_HOME"] {
-            if let v = env[k]?.trimmingCharacters(in: .whitespaces), !v.isEmpty {
-                return v + "/agents.runner.stop"
-            }
-        }
-        let base = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path
-            ?? (NSHomeDirectory() + "/Library/Application Support")
-        return base + "/commandem/agents.runner.stop"
+        CommandemSupportDir.resolved.appendingPathComponent("agents.runner.stop").path
     }
 
     static var active: Bool {

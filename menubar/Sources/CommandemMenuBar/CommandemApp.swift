@@ -19,10 +19,17 @@ import SwiftUI
 // activating -- see reference_commandem_focus_steal_snapshot + Snapshot.swift --
 // so only the singleton guard remains.)
 enum InstanceGuard {
+    // Shares CommandemSupportDir.resolved (EnvCompat.swift) with ThemeStore
+    // and KillSentinel, so every app-side resolver honors the SAME override
+    // vars in the SAME precedence. Without this, two instances launched
+    // under DIFFERENT overrides for true isolation (e.g. a demo instance
+    // with its own registry/state) could collide on the SAME fixed lock
+    // path -- or, worse, get their own lock but still share real state
+    // through whichever OTHER resolver didn't check the override, which is
+    // exactly what happened before this file and ThemeStore were unified.
+    static var supportDir: URL { CommandemSupportDir.resolved }
     private static let logURL: URL = {
-        let base = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                    ?? URL(fileURLWithPath: NSTemporaryDirectory()))
-            .appendingPathComponent("commandem", isDirectory: true)
+        let base = supportDir
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("instance-guard.log")
     }()
@@ -50,9 +57,7 @@ enum InstanceGuard {
         // a duplicate can't acquire it (LOCK_NB -> EWOULDBLOCK) and quits before
         // any window. The OS releases the lock automatically on exit/crash (fd
         // close), so there's never a stale lock.
-        let dir = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                   ?? URL(fileURLWithPath: NSTemporaryDirectory()))
-            .appendingPathComponent("commandem", isDirectory: true)
+        let dir = supportDir
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let lockPath = dir.appendingPathComponent(".singleton.lock").path
         let fd = open(lockPath, O_CREAT | O_RDWR, 0o644)

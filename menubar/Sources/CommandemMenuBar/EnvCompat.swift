@@ -10,3 +10,44 @@ extension ProcessInfo {
         environment["COMMANDEM_\(name)"] ?? environment["POLARIS_\(name)"]
     }
 }
+
+/// The ONE support-directory resolver every app-side consumer must share.
+/// Before this, three independent copies existed (ThemeStore.supportDir,
+/// KillSentinel.path, InstanceGuard.supportDir) that each checked a
+/// DIFFERENT subset of the override env vars, so a launch isolated via one
+/// var (e.g. COMMANDEM_HOME, the Go-core-compatible contract CLAUDE.md
+/// documents) still shared real state through whichever resolver didn't
+/// check it -- an audited "isolated instance" fix that still wrote into the
+/// real support dir and corrupted the real app's lifecycle marker.
+///
+/// Precedence, narrowest-wins:
+/// 1. COMMANDEM_SUPPORT_DIR (or legacy POLARIS_SUPPORT_DIR) -- a Swift-only,
+///    non-user-facing knob that redirects ALL app-side state. Exists for the
+///    soak/live-snapshot harnesses, which run BESIDE a live app on purpose
+///    and need the narrowest possible override; tilde-expanded.
+/// 2. COMMANDEM_HOME (or legacy POLARIS_HOME) -- the Go core's own
+///    documented override (internal/support.Dir/homeOverride), used
+///    VERBATIM with no tilde expansion, matching the Go side exactly so a
+///    Swift and Go process sharing this var land in the same directory.
+/// 3. The real ~/Library/Application Support/commandem.
+///
+/// Known remaining gap, not fixed by this resolver alone (recorded honestly
+/// rather than overclaimed): UserDefaults are keyed by bundle identifier, not
+/// by this directory, so two processes sharing a bundle ID (the common case)
+/// still share one defaults domain regardless of any env var here.
+enum CommandemSupportDir {
+    static var resolved: URL {
+        let env = ProcessInfo.processInfo.environment
+        if let o = (env["COMMANDEM_SUPPORT_DIR"] ?? env["POLARIS_SUPPORT_DIR"])?
+            .trimmingCharacters(in: .whitespaces), !o.isEmpty {
+            return URL(fileURLWithPath: (o as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        if let h = (env["COMMANDEM_HOME"] ?? env["POLARIS_HOME"])?
+            .trimmingCharacters(in: .whitespaces), !h.isEmpty {
+            return URL(fileURLWithPath: h, isDirectory: true)
+        }
+        return (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support"))
+            .appendingPathComponent("commandem", isDirectory: true)
+    }
+}
