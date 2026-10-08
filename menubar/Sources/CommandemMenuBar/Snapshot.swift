@@ -71,10 +71,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             || ProcessInfo.processInfo.commandemEnv("SOAK") != nil {
             return
         }
-        let support = (
-            NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true).first
-            ?? NSHomeDirectory() + "/Library/Application Support"
-        ) + "/commandem"
+        // Shares InstanceGuard.supportDir (CommandemApp.swift) rather than its
+        // own copy of the lookup, so a COMMANDEM_HOME override is honored here
+        // too -- this ui.lock check runs in applicationWillFinishLaunching,
+        // EARLIER than InstanceGuard.quitIfDuplicate(), so a second, truly
+        // isolated instance (different COMMANDEM_HOME) must pass THIS gate
+        // first or it never reaches the later one.
+        let support = InstanceGuard.supportDir.path
         try? FileManager.default.createDirectory(
             atPath: support, withIntermediateDirectories: true)
         let lockPath = support + "/ui.lock"
