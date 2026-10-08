@@ -1805,6 +1805,14 @@ struct CommandemCommands: Commands {
             Button("New Project…") { run("add") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Project (Guided)…") { run("guidedNew") }
+            // Cmd+T: a new CHAT TAB (Mission 662's ChatTabStrip "+", which had
+            // no keyboard shortcut -- owner request, 2026-10-08). Targets the
+            // PRIMARY pane of the selected project; with a companion pane
+            // open there is no per-pane keyboard-focus signal to route to the
+            // other one (disclosed scope, not silently assumed).
+            Button("New Chat Tab") { run("newChatTab") }
+                .keyboardShortcut("t", modifiers: .command)
+                .disabled(focusedProject == nil)
         }
         // A real menu bar: the ~25 dialogs + tab switching + project dispatch
         // that were only reachable via the tray / palette / shortcuts now have

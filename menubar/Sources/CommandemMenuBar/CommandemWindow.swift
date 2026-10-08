@@ -1142,6 +1142,18 @@ struct CommandemWindowView: View {
         }
     }
 
+    /// Cmd+T (owner request, 2026-10-08): a new chat tab via the keyboard,
+    /// matching ChatTabStrip's "+" (Mission 662). Targets the PRIMARY pane's
+    /// tab strip -- a menu-bar command has no per-pane keyboard-focus signal
+    /// to route to the companion pane instead when one is open (disclosed,
+    /// not silently assumed; the "+" button stays the precise per-pane way
+    /// to add a tab to a specific strip). A no-op with nothing selected
+    /// (the menu item is also disabled then, via focusedProject).
+    private func addNewChatTab() {
+        guard let sel = selection else { return }
+        ChatTabStore.addTab(to: ChatRegistry.storageKey(for: sel, secondary: false))
+    }
+
     // secondPaneShowing reports whether the free second pane currently displays
     // anything -- an explicit pinned pane OR the auto roadmap companion.
     private var secondPaneShowing: Bool {
@@ -3353,6 +3365,7 @@ struct CommandemWindowView: View {
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
             case "toggleSecondPane": toggleSecondPane()
+            case "newChatTab": addNewChatTab()
             case "project:prev": stepSelection(-1)
             case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true
