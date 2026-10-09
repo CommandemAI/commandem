@@ -79,6 +79,8 @@ final class SnapshotTests: XCTestCase {
             "00j-recovery-inbox-conflict.png",
             "00j-recovery-inbox-empty.png",
             "00j-recovery-inbox-unavailable.png",
+            "00j-retry-batch-preview.png",
+            "00j-retry-batch-unavailable.png",
             "00w-delivery-evidence-complete.png",
             "00w-delivery-evidence-legacy.png",
             "00w-delivery-evidence-orphan.png",

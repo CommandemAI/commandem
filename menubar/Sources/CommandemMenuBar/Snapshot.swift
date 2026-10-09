@@ -566,7 +566,8 @@ enum Snapshot {
                    let inbox = try? CollaborationRecoveryInboxEnvelope.decode(bytes).recoveryInbox {
                     shot("00j-recovery-inbox-\(mode)", into: dir, size: CGSize(width: 660, height: 740)) {
                         CollaborationRecoveryInboxContent(inbox: inbox, connected: true,
-                            loading: false, error: nil, reload: {}, close: {})
+                            loading: false, error: nil, reload: {}, close: {},
+                            previewRetries: mode == "retry" ? {} : nil)
                     }
                 }
             }
@@ -574,6 +575,21 @@ enum Snapshot {
         shot("00j-recovery-inbox-unavailable", into: dir, size: CGSize(width: 660, height: 740)) {
             CollaborationRecoveryInboxContent(inbox: nil, connected: true, loading: false,
                 error: CollaborationRecoveryInboxModel.readFailure, reload: {}, close: {})
+        }
+        if let inboxData = try? Data(contentsOf: inboxRoot.appendingPathComponent("testdata/collaboration-recovery-inbox-v1.json")),
+           let inbox = try? CollaborationRecoveryInboxEnvelope.decode(inboxData).recoveryInbox,
+           let request = try? CollaborationRecoveryRetryPreviewRequest(inbox: inbox),
+           let data = try? Data(contentsOf: inboxRoot.appendingPathComponent("testdata/collaboration-recovery-retry-preview-v1.json")),
+           let preview = try? CollaborationRecoveryRetryPreviewEnvelope.decode(data, expected: request).preview {
+            shot("00j-retry-batch-preview", into: dir, size: CGSize(width: 660, height: 740)) {
+                CollaborationRecoveryRetryPreviewContent(preview: preview, working: false,
+                    error: nil, canReload: true, reload: {}, close: {})
+            }
+        }
+        shot("00j-retry-batch-unavailable", into: dir, size: CGSize(width: 660, height: 740)) {
+            CollaborationRecoveryRetryPreviewContent(preview: nil, working: false,
+                error: CollaborationRecoveryRetryPreviewModel.readFailure, canReload: true,
+                reload: {}, close: {})
         }
         if let recovery = collaborationSyncFixture(withRecovery: true) {
             shot("00j-collaboration-recovery", into: dir, size: CGSize(width: 650, height: 620)) {
