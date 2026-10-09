@@ -14214,11 +14214,25 @@ unit_kind = "task"
   id = "m-b0ab227a"
   title = "External commandem:// URLs (open, Dock menu, Shortcuts intent) spawn a new main window instead of reusing the open one"
   status = "now"
+  note = "Continuation: the external-event scene claim was already landed. Authenticated off-screen native/fixture baseline exposed another duplicate-window path: tray-hidden registered windows were omitted by the visibility census. Activation now selects current/last keyed registered windows and retires only actually closed windows. Original baseline: eight cases, two failed cases/six assertions; fresh corrected eleven cases PASS including ordinary NSWindow orderOut, actual close notification, exact frame/content and independent sibling controls. Native external Apple Event and assembled window counts remain unverified; the whole Mission stays now. Normal source gates are required before land. No owner app action or provider launch."
   issue = 0
+
+  [[mission.task]]
+    id = "t-138f9750"
+    title = "Reuse the registered hidden main window on summon, retire actually closed windows, and preserve sibling frame/content state"
+    done = true
+
+  [[mission.task]]
+    id = "t-7f57e576"
+    title = "Verify native external URL, Dock and Shortcuts delivery reuses the intended assembled main window after relaunch"
 
   [[mission.comment]]
     text = "Trigger: mids-capstone demo take 6 (2026-10-08) captured two overlapping Commandem windows after one 'open commandem://open/p1-demo'. Mechanism: the sole WindowGroup hosts .onOpenURL but had no handlesExternalEvents, so SwiftUI delivered each EXTERNAL event (NSWorkspace.open: the open command, Dock menu project list DockMenu.swift:171, Shortcuts Open-project intent CommandemIntents.swift:328) by instantiating a new window. Before Mission 708 each stray window silently merged in as a second native 'Commandem' tab (likely the source of the owner's 9:23am two-tab screenshot; not proven). Red control on the pre-fix live build (pid 3399): 1 -> 2 main windows, the new one 1080x680 (scene default), via a CGWindowList counter (layer 0, height > 200). Fix: .handlesExternalEvents(preferring: [\"*\"], allowing: [\"*\"]) on the WindowGroup content so an existing main window claims the URL; with no window open the scene still creates one. Build clean; make menubar-test 2563/32 skipped/0 failures. Green live check pending a relaunch onto the new build."
     at = "2026-10-08T19:56:59Z"
+
+  [[mission.comment]]
+    text = "Owner relaunched build3423 and requested continuation. Hidden-window activation correction qualified with11 local scripted native/fixture tests; baseline negative and external-claim omission control retained. Source wiring establishes URL/Dock/intent connections only, not external Apple Event delivery. Explicit New Window remains independent; no session/account/state routing change. Original live acceptance remains pending."
+    at = "2026-10-09T04:37:31Z"
 
 [[mission]]
   id = "m-ba8a1ce8"
