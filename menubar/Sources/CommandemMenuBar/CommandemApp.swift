@@ -1192,7 +1192,11 @@ struct MenuContent: View {
             Button {
                 AppUpdateWatch.relaunch()
             } label: {
-                Label("Relaunch to update", systemImage: "arrow.clockwise.circle")
+                Label(RelaunchProgress.shared.inProgress
+                          ? RelaunchProgress.buttonTitle(inProgress: true,
+                                                         waiting: RelaunchProgress.shared.waitingChats)
+                          : "Relaunch to update",
+                      systemImage: "arrow.clockwise.circle")
             }
         }
         // Always-available changelog (opt-in reading; the update banner links

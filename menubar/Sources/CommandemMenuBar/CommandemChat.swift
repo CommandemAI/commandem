@@ -3384,6 +3384,10 @@ final class CommandemChat {
         // reaches stop() through the normal paths and clears busy too.
     }
 
+    /// Ends a quit-pause NOW (a second Relaunch press): the same idempotent
+    /// finish the busy-cleared edge and the bounded timer use.
+    func forceFinishPauseForQuit() { busyClearedForQuit?() }
+
     private func finishPauseForQuit(completion: @escaping () -> Void) {
         // Idempotent: whichever of (the busy-cleared edge, the bounded
         // timer) fires first wins; the other is a no-op against a nil slot.
@@ -5357,19 +5361,44 @@ final class ChatRegistry: ObservableObject {
     // down -- callers (SnapshotDelegate.applicationShouldTerminate) defer
     // real app termination until then via
     // NSApp.reply(toApplicationShouldTerminate:).
-    func stopAllForQuit(completion: @escaping () -> Void) {
+    //
+    // `boundSeconds` lets Relaunch use a shorter wait than Quit, and
+    // `onWaiting` reports how many BUSY chats are still being waited on, so
+    // the wait is visible instead of reading as a press that did nothing.
+    func stopAllForQuit(boundSeconds: TimeInterval = ChatLifecyclePrefs.boundedWaitSeconds,
+                        onWaiting: ((Int) -> Void)? = nil,
+                        completion: @escaping () -> Void) {
         let policy = ChatLifecyclePrefs.pauseOnQuit
         let live = Array(chats.values)
         chats.removeAll()
         guard !live.isEmpty else { completion(); return }
         var remaining = live.count
+        var waiting = live.filter { $0.busy && policy != .never }
+        pausingForQuit = waiting
+        onWaiting?(waiting.count)
         for c in live {
             c.evidenceStopReason = "quit"
-            c.pauseForQuit(policy: policy) {
+            c.pauseForQuit(policy: policy, boundSeconds: boundSeconds) { [weak self] in
+                if let i = waiting.firstIndex(where: { $0 === c }) {
+                    waiting.remove(at: i)
+                    self?.pausingForQuit = waiting
+                    onWaiting?(waiting.count)
+                }
                 remaining -= 1
                 if remaining == 0 { completion() }
             }
         }
+    }
+
+    /// Chats a quit/relaunch is still waiting on (busy mid-turn).
+    private var pausingForQuit: [CommandemChat] = []
+
+    /// Stop waiting: finish every pending quit-pause now. Each finish runs the
+    /// same stop + persist path the timer would, so nothing is orphaned.
+    func forceFinishQuit() {
+        let pending = pausingForQuit
+        pausingForQuit = []
+        for c in pending { c.forceFinishPauseForQuit() }
     }
 }
 

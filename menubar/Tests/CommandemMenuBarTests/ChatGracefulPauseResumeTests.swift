@@ -148,6 +148,33 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
         XCTAssertTrue(completed, "drain fires once the turn actually ends, however long that took")
     }
 
+    // A second Relaunch press means "now" (owner, 2026-10-08: relaunch
+    // sometimes needed two presses). The force must end even an unbounded
+    // drain at once, through the same idempotent finish -- exactly one
+    // completion, and the proxy stopped rather than orphaned.
+    func testForceFinishEndsAQuitPauseImmediatelyAndOnlyOnce() {
+        let chat = makeChat(pane: "force")
+        chat.busy = true
+        var count = 0
+        chat.pauseForQuit(policy: .drain, boundSeconds: 60) { count += 1 }
+        XCTAssertEqual(count, 0, "still waiting on the busy turn")
+        chat.forceFinishPauseForQuit()
+        XCTAssertEqual(count, 1, "the force finishes the pause synchronously")
+        XCTAssertFalse(chat.busy, "stop() ran, so nothing is left running")
+        chat.forceFinishPauseForQuit()
+        chat.busy = false
+        XCTAssertEqual(count, 1, "a later edge or second force must not fire again")
+    }
+
+    @MainActor func testRelaunchTitleNamesTheWaitAndTheEscape() {
+        XCTAssertEqual(RelaunchProgress.buttonTitle(inProgress: false, waiting: 0), "Relaunch to Update")
+        XCTAssertEqual(RelaunchProgress.buttonTitle(inProgress: true, waiting: 0), "Relaunching…")
+        XCTAssertEqual(RelaunchProgress.buttonTitle(inProgress: true, waiting: 1),
+                       "Waiting for 1 running chat… Relaunch Now")
+        XCTAssertEqual(RelaunchProgress.buttonTitle(inProgress: true, waiting: 2),
+                       "Waiting for 2 running chats… Relaunch Now")
+    }
+
     // MARK: - (b) unsent/held text persists to the right lane
 
     func testUnsentTextPersistsAndRestoresToTheRightLane() throws {

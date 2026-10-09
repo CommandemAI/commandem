@@ -48,7 +48,9 @@ struct UpdateBanner: View {
                 .controlSize(bannerControlSize).fixedSize()
                 .help("See what changed in the installed update")
                 Button { AppUpdateWatch.relaunch() } label: {
-                    Text("Relaunch to Update")
+                    Text(RelaunchProgress.buttonTitle(
+                        inProgress: RelaunchProgress.shared.inProgress,
+                        waiting: RelaunchProgress.shared.waitingChats))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).controlSize(bannerControlSize)

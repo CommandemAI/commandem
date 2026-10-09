@@ -1,6 +1,7 @@
 import AppKit
 import CommandemRelaunch
 import Foundation
+import Observation
 
 /// Commandem's binding to the repository-owned, independent relaunch helper.
 ///
@@ -51,11 +52,35 @@ enum AppUpdateWatch {
     /// Keep the graceful pause FIRST. The independent helper additionally waits
     /// for this PID to exit (bounded, no forced kill), instead of guessing that
     /// a one-second sleep is enough for the termination delegate.
+    ///
+    /// The wait used to be silent: with a chat mid-turn the first press sat
+    /// out the full 8s quit bound showing nothing, and a second press
+    /// "worked" only because the first had already emptied the chat registry
+    /// (owner, 2026-10-08: "sometimes i need to press relaunch twice").
+    /// Now the wait is capped at `relaunchWaitSeconds`, `RelaunchProgress`
+    /// names it in the banner and menu, and a second press means "now".
     @MainActor static func relaunch() {
-        ChatRegistry.shared.stopAllForQuit {
-            if !CommandemRelaunch.relaunch() { note("relaunch helper refused or failed; application remains open") }
+        let progress = RelaunchProgress.shared
+        if progress.inProgress {
+            note("relaunch pressed again; not waiting for \(progress.waitingChats) running chat(s)")
+            ChatRegistry.shared.forceFinishQuit()
+            return
+        }
+        progress.inProgress = true
+        ChatRegistry.shared.stopAllForQuit(boundSeconds: relaunchWaitSeconds,
+                                           onWaiting: { progress.waitingChats = $0 }) {
+            progress.waitingChats = 0
+            if !CommandemRelaunch.relaunch() {
+                progress.inProgress = false
+                note("relaunch helper refused or failed; application remains open")
+            }
         }
     }
+
+    /// A relaunch is a deliberate click, so it waits less than Quit's 8s for a
+    /// running turn to reach a clean stop. The turn's unsent/held text is
+    /// persisted either way.
+    static let relaunchWaitSeconds: TimeInterval = 3
 
     /// Re-checks staleness on demand, independent of the background poll.
     ///
@@ -145,5 +170,20 @@ enum AppUpdateWatch {
     static func observationRevision(_ installed: Date?) -> String {
         guard let installed else { return "installed-build" }
         return String(Int(installed.timeIntervalSince1970))
+    }
+}
+
+/// Observable relaunch state for the banner and menu: whether a relaunch is
+/// under way and how many mid-turn chats it is waiting on.
+@MainActor @Observable final class RelaunchProgress {
+    static let shared = RelaunchProgress()
+    var inProgress = false
+    var waitingChats = 0
+
+    /// Pure label, so the copy is testable without rendering.
+    static func buttonTitle(inProgress: Bool, waiting: Int) -> String {
+        guard inProgress else { return "Relaunch to Update" }
+        guard waiting > 0 else { return "Relaunching…" }
+        return "Waiting for \(waiting) running chat\(waiting == 1 ? "" : "s")… Relaunch Now"
     }
 }
