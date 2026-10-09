@@ -2,12 +2,112 @@ import XCTest
 import SwiftUI
 import AppKit
 import Darwin
+import ImageIO
 @testable import CommandemMenuBar
 
 // Matched actual-source controls retain passive spacing evidence and reject
 // the reproduced quiet-host rotation overlap and multiline custom-word row.
 @MainActor
 final class ActivityIndicatorSpacingTests: XCTestCase {
+    func testCaptureBoundaryStripeCannotBecomeClock() throws {
+        let reference = try inkGeometry(oracleImage(), row: 0)
+        for edge in [OracleInk(1259...1259, 0...0, 8),
+                     OracleInk(1259...1259, 0...209, 15)] {
+            let actual = try inkGeometry(oracleImage(extra: [edge]), row: 0)
+            for name in ["wordInkRight", "clockInkLeft", "clockInkRight", "inkGap", "wordInkHeight"] {
+                XCTAssertEqual(metric(name, in: actual), metric(name, in: reference), name)
+            }
+            XCTAssertTrue(actual.contains("captureBoundaryExcluded=true"))
+        }
+        // Opt-in saved-artifact control: read the authentic failed capture
+        // without mutating it. Normal gates always run the synthetic controls.
+        if let path = ProcessInfo.processInfo.environment["COMMANDEM_ACTIVITY_SPACING_ARCHIVE"] {
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil))
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            XCTAssertEqual(image.width, 518)
+            XCTAssertEqual(image.height, 259)
+            for row in 0..<3 {
+                let actual = try inkGeometry(image, row: row)
+                XCTAssertTrue(actual.contains("captureBoundaryExcluded=true"))
+                XCTAssertTrue((6...11).contains(try XCTUnwrap(metric("inkGap", in: actual))))
+                XCTAssertLessThanOrEqual(try XCTUnwrap(metric("clockInkRight", in: actual)), 182)
+                print("activity-spacing-authentic row=\(row) \(actual)")
+            }
+        }
+    }
+
+    func testClockOracleRefusesUnknownBoundaryAndInteriorInk() throws {
+        for artifact in [OracleInk(1259...1259, 0...209, 16),
+                         OracleInk(1259...1259, 100...100, 8),
+                         OracleInk(1200...1200, 0...209, 8),
+                         OracleInk(1258...1259, 0...209, 8)] {
+            let actual = try inkGeometry(oracleImage(extra: [artifact]), row: 0)
+            XCTAssertNil(metric("inkGap", in: actual), "Unknown component must refuse: \(actual)")
+        }
+        let tiny = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                                           bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        tiny.setFillColor(CGColor(gray: 8.0 / 255, alpha: 1))
+        tiny.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let tinyImage = try XCTUnwrap(tiny.makeImage())
+        // A degenerate capture may refuse cropping or return unknown groups,
+        // but must not read a nonexistent preceding column or qualify text.
+        let geometry = try? inkGeometry(tinyImage, row: 0)
+        XCTAssertNil(geometry.flatMap { metric("inkGap", in: $0) })
+    }
+
+    func testClockOracleRetainsGapAndCompleteClockDiscrimination() throws {
+        let reference = try inkGeometry(oracleImage(), row: 0)
+        XCTAssertTrue((6...11).contains(try XCTUnwrap(metric("inkGap", in: reference))))
+        let wide = try inkGeometry(oracleImage(clock: 300...359), row: 0)
+        XCTAssertFalse((6...11).contains(try XCTUnwrap(metric("inkGap", in: wide))))
+        let outside = try inkGeometry(oracleImage(word: 490...570, clock: 594...653), row: 0)
+        XCTAssertGreaterThan(try XCTUnwrap(metric("clockInkRight", in: outside)), 182)
+        let clipped = try inkGeometry(oracleImage(clock: 194...210), row: 0)
+        func width(_ value: String) throws -> Double {
+            try XCTUnwrap(metric("clockInkRight", in: value)) - XCTUnwrap(metric("clockInkLeft", in: value))
+        }
+        XCTAssertGreaterThan(abs(try width(clipped) - width(reference)), 1)
+        for clock in [Optional<ClosedRange<Int>>.none, 171...230] {
+            let actual = try inkGeometry(oracleImage(clock: clock), row: 0)
+            XCTAssertNil(metric("inkGap", in: actual), "Missing/merged clock must refuse: \(actual)")
+        }
+    }
+
+    private struct OracleInk {
+        let x: ClosedRange<Int>
+        let y: ClosedRange<Int>
+        let intensity: UInt8
+        init(_ x: ClosedRange<Int>, _ y: ClosedRange<Int>, _ intensity: UInt8) {
+            self.x = x; self.y = y; self.intensity = intensity
+        }
+    }
+
+    private func oracleImage(word: ClosedRange<Int> = 90...170,
+                             clock: ClosedRange<Int>? = 194...253,
+                             extra: [OracleInk] = []) throws -> CGImage {
+        let rowBytes = 1260 * 4
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1260, height: 210,
+                                             bitsPerComponent: 8, bytesPerRow: rowBytes,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        for pixel in 0..<(1260 * 210) {
+            for channel in 0..<3 { bytes[pixel * 4 + channel] = 0 }
+            bytes[pixel * 4 + 3] = 255
+        }
+        var ink = [OracleInk(word, 90...110, 128)] + extra
+        if let clock { ink.append(OracleInk(clock, 95...105, 64)) }
+        for region in ink {
+            for y in region.y {
+                for x in region.x {
+                    for channel in 0..<3 { bytes[y * rowBytes + x * 4 + channel] = region.intensity }
+                }
+            }
+        }
+        return try XCTUnwrap(context.makeImage())
+    }
+
     func testMountedActivityWordsStayAdjacentToCompleteClocks() async throws {
         guard HostConstraintStats.quiet else { throw XCTSkip("Requires default constraint-quiet host") }
         let suiteName = "commandem-spacing-test-\(UUID().uuidString)"
@@ -140,15 +240,28 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
         var columns: [Int] = []
         var wordMinY = crop.height
         var wordMaxY = -1
+        var captureBoundaryExcluded = false
         for x in Int(80 * scale)..<crop.width {
             var visible = false
+            var maximumIntensity: UInt8 = 0
+            var touchesBoundary = false
             for y in 0..<crop.height {
                 let intensity = bytes[y * rowBytes + x * 4]
-                if intensity >= 8 { visible = true }
+                maximumIntensity = max(maximumIntensity, intensity)
+                if intensity >= 8 {
+                    visible = true
+                    if y == 0 || y == crop.height - 1 { touchesBoundary = true }
+                }
                 // Secondary word ink is brighter than the tertiary clock.
                 if intensity >= 96 { wordMinY = min(wordMinY, y); wordMaxY = max(wordMaxY, y) }
             }
-            if visible { columns.append(x) }
+            // Measured WindowServer capture-outline artifact, not text ink.
+            // Never suppress a bright edge, an interior component or a glyph
+            // wholly inside the row. Unknown shapes remain invalid below.
+            if x > 0, x == crop.width - 1, visible, maximumIntensity <= 15, touchesBoundary,
+               (0..<crop.height).allSatisfy({ bytes[$0 * rowBytes + (x - 1) * 4] < 8 }) {
+                captureBoundaryExcluded = true
+            } else if visible { columns.append(x) }
         }
         guard let first = columns.first else { return "blank" }
         var groups: [ClosedRange<Int>] = []
@@ -159,14 +272,14 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
             previous = column
         }
         groups.append(groupStart...previous)
-        guard groups.count >= 2, let clock = groups.last else { return "groups=\(groups)" }
+        guard groups.count == 2, let clock = groups.last else { return "groups=\(groups)" }
         let word = groups[groups.count - 2]
         let gap = CGFloat(clock.lowerBound - word.upperBound - 1) / (3 * scale)
         let clockLeft = CGFloat(clock.lowerBound) / (3 * scale)
         let clockRight = CGFloat(clock.upperBound) / (3 * scale)
         let wordRight = CGFloat(word.upperBound) / (3 * scale)
         let wordHeight = CGFloat(max(0, wordMaxY - wordMinY + 1)) / (3 * scale)
-        return "wordInkRight=\(wordRight),clockInkLeft=\(clockLeft),clockInkRight=\(clockRight),inkGap=\(gap),wordInkHeight=\(wordHeight),groups=\(groups)"
+        return "wordInkRight=\(wordRight),clockInkLeft=\(clockLeft),clockInkRight=\(clockRight),inkGap=\(gap),wordInkHeight=\(wordHeight),groups=\(groups),captureBoundaryExcluded=\(captureBoundaryExcluded)"
     }
 
     private func metric(_ name: String, in metrics: String) -> Double? {

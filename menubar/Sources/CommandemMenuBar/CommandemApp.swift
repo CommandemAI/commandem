@@ -105,6 +105,9 @@ private struct LaunchWindowOpener: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .onAppear {
+#if DEBUG
+                guard !WindowReuseNativeProbe.requested else { return }
+#endif
                 // Never open/activate the window under the snapshot harness --
                 // that process renders off-screen and must not steal focus.
                 guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
@@ -615,6 +618,12 @@ struct HideSidebarToggle: ViewModifier {
 @main
 struct CommandemApp: App {
     init() {
+#if DEBUG
+        if WindowReuseNativeProbe.requested {
+            WindowReuseNativeProbe.prepare(model: model)
+            return // before singleton, orphan ledger, defaults, accounts or services
+        }
+#endif
         // SINGLETON GUARD (must be first): if another Commandem instance already
         // holds the lock, this one is a redundant duplicate -- quit IMMEDIATELY,
         // before any scene/window is built, so there's no window flash. (Good
@@ -725,6 +734,18 @@ struct CommandemApp: App {
         return AccentChoice(rawValue: accentName)?.color
     }
 
+    @ViewBuilder private var mainWindowContent: some View {
+#if DEBUG
+        if WindowReuseNativeProbe.active {
+            WindowReuseNativeProbeView(model: model)
+        } else {
+            CommandemWindowView(model: model)
+        }
+#else
+        CommandemWindowView(model: model)
+#endif
+    }
+
     var body: some Scene {
         // The main window is the PRIMARY scene (declared first) so the app is a
         // proper windowed Dock app: a standard title bar AND a real
@@ -741,13 +762,19 @@ struct CommandemApp: App {
         // owned chat/terminal state is shared, so two windows on the same
         // project mirror the one live session (correct under @Observable).
         WindowGroup("Commandem", id: CommandemApp.windowID) {
-            CommandemWindowView(model: model)
+            mainWindowContent
                 .frame(minWidth: 900, minHeight: 560)
                 .tint(themeAccent)
                 .themedForeground()
                 .preferredColorScheme(themeColorScheme)
                 .onOpenURL { url in
+#if DEBUG
+                    WindowReuseNativeProbe.beforeURL(url)
+#endif
                     handleCommandemURL(url)
+#if DEBUG
+                    WindowReuseNativeProbe.afterURL(url, model: model)
+#endif
                 }
                 // An EXISTING main window claims every external URL
                 // (commandem://open/..., the Dock menu's project list, the
@@ -806,6 +833,9 @@ struct CommandemApp: App {
             // (the focus-steal fix above relies on the App body not observing).
             MenuBarLabel(model: model)
                 .task {
+#if DEBUG
+                    guard !WindowReuseNativeProbe.requested else { return }
+#endif
                     // Run ONCE PER PROCESS via a static flag, NOT `if stream ==
                     // nil`. The MenuBarExtra label is recreated every ~15 min
                     // (scene re-init on the check-scheduler tick), which reset

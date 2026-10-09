@@ -14223,7 +14223,7 @@ unit_kind = "task"
   id = "m-b0ab227a"
   title = "External commandem:// URLs (open, Dock menu, Shortcuts intent) spawn a new main window instead of reusing the open one"
   status = "now"
-  note = "Continuation: the external-event scene claim was already landed. Authenticated off-screen native/fixture baseline exposed another duplicate-window path: tray-hidden registered windows were omitted by the visibility census. Activation now selects current/last keyed registered windows and retires only actually closed windows. Original baseline: eight cases, two failed cases/six assertions; fresh corrected eleven cases PASS including ordinary NSWindow orderOut, actual close notification, exact frame/content and independent sibling controls. Native external Apple Event and assembled window counts remain unverified; the whole Mission stays now. Normal source gates are required before land. No owner app action or provider launch."
+  note = "Native URL/scene sample qualified in an isolated DEBUG accessory fixture: two real external Apple Events reached the production callback and kept one exact native window/frame/content/marker; genuine explicit New Window made two. Omitting only the existing scene claim made the same real URL create a second window; exact source restored. Absent isolation environment refused before normal bootstrap. A first private-directory guard refusal was retained, diagnosed as Foundation path normalization, and corrected with strict POSIX canonical/type/mode controls. Owner app/process, installed bundle and default scheme handler stayed unchanged during these samples. This does not certify Dock/Shortcuts, full project panes, receiver selection among siblings or physical drag; original assembled acceptance remains open. Prior registry-only context: Continuation: the external-event scene claim was already landed. Authenticated off-screen native/fixture baseline exposed another duplicate-window path: tray-hidden registered windows were omitted by the visibility census. Activation now selects current/last keyed registered windows and retires only actually closed windows. Original baseline: eight cases, two failed cases/six assertions; fresh corrected eleven cases PASS including ordinary NSWindow orderOut, actual close notification, exact frame/content and independent sibling controls. Native external Apple Event and assembled window counts remain unverified; the whole Mission stays now. Normal source gates are required before land. No owner app action or provider launch."
   issue = 0
 
   [[mission.task]]
@@ -14235,6 +14235,11 @@ unit_kind = "task"
     id = "t-7f57e576"
     title = "Verify native external URL, Dock and Shortcuts delivery reuses the intended assembled main window after relaunch"
 
+  [[mission.task]]
+    id = "t-5308df9f"
+    title = "Qualify isolated native external URL scene reuse with actual callback, window-state and omission controls"
+    done = true
+
   [[mission.comment]]
     text = "Trigger: mids-capstone demo take 6 (2026-10-08) captured two overlapping Commandem windows after one 'open commandem://open/p1-demo'. Mechanism: the sole WindowGroup hosts .onOpenURL but had no handlesExternalEvents, so SwiftUI delivered each EXTERNAL event (NSWorkspace.open: the open command, Dock menu project list DockMenu.swift:171, Shortcuts Open-project intent CommandemIntents.swift:328) by instantiating a new window. Before Mission 708 each stray window silently merged in as a second native 'Commandem' tab (likely the source of the owner's 9:23am two-tab screenshot; not proven). Red control on the pre-fix live build (pid 3399): 1 -> 2 main windows, the new one 1080x680 (scene default), via a CGWindowList counter (layer 0, height > 200). Fix: .handlesExternalEvents(preferring: [\"*\"], allowing: [\"*\"]) on the WindowGroup content so an existing main window claims the URL; with no window open the scene still creates one. Build clean; make menubar-test 2563/32 skipped/0 failures. Green live check pending a relaunch onto the new build."
     at = "2026-10-08T19:56:59Z"
@@ -14242,6 +14247,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner relaunched build3423 and requested continuation. Hidden-window activation correction qualified with11 local scripted native/fixture tests; baseline negative and external-claim omission control retained. Source wiring establishes URL/Dock/intent connections only, not external Apple Event delivery. Explicit New Window remains independent; no session/account/state routing change. Original live acceptance remains pending."
     at = "2026-10-09T04:37:31Z"
+
+  [[mission.comment]]
+    text = "Trigger: continue the remaining external-URL acceptance without signing, TCC or owner-app changes. Evidence: refusal xclj6qv8 native78; valid-directory guard1 PASS; fresh native positive qqhua49s delivered two exact callback/navigation tokens to native180674, preserved full frame/content/marker, then explicit New Window added180676. Same pipeline with ONLY scene-claim omission i9vv_h0d created180682 alongside180680 on its first real URL. Both samples natural0/external0/no cleanup; exact production App source restored, owner/default handler preserved. Initial nahsryp6 rejected valid private directories before URL delivery; retained instrument negative, not a product failure. Root plus independent reader audited actual receipts. Limited native scene fixture qualification only; original assembled/Dock/Shortcuts task remains pending. Normal full Swift/secret/roadmap/workbench gates must pass before land."
+    at = "2026-10-09T12:55:08Z"
 
 [[mission]]
   id = "m-ba8a1ce8"
@@ -14416,5 +14425,13 @@ unit_kind = "task"
   title = "Swift tests stop writing to the real interaction journal"
   status = "done"
   note = "Trigger: reconstructing the 2026-10-09 held-message loss required hand-filtering interaction_events.jsonl -- 123 'pause-resume-*' fixture rows plus 12-row held bursts with no project, appended by every swift test run (each pre-fix run of the focused suite at 05:27-05:34Z added 12-15 rows). Mechanism: InteractionEventJournal.url defaulted to the support dir whenever a test left pathOverride nil. Change: under XCTest the default is a per-process temp file (ChatProcessLedger/ChatTrace precedent); test pins it. Effect: 92 journal-touching tests run, real journal pause-resume count 123 -> 123. Not done: existing fixture rows left in place (the no-project bursts are not reliably distinguishable from real rows)."
+  issue = 0
+
+[[mission]]
+  id = "m-aef25ae5"
+  design = "menubar/Tests/WindowReuse/NATIVE-URL-PREREGISTRATION.md"
+  title = "Keep captured window outlines out of the activity-clock pixel oracle"
+  status = "done"
+  note = "Trigger: the mandatory Mission711 commit gate failed four spacing assertions in one existing test (2656 tests,31 skips); no commit occurred. Actual saved rotating-0 capture and source-equivalent CoreGraphics decode show word37..83 and clock93..146 adjacent, but faint capture-edge column517 was selected as the clock, creating a false300pt gap. Change: test reader excludes ONLY a single final-column faint8..15 component touching the crop boundary with the preceding column blank, then requires exactly two text groups. All existing gap6..11/right<=182/full-clock-width/rotation/quiet-host assertions and production UI remain unchanged. Effect: actual archived capture restores7.297pt gap in all3 rows; healthy endpoint/full-edge controls pass, bright/interior/short/two-column artifacts refuse, wide gap/missing/merged/truncated/out-of-bounds clocks remain rejected. Four focused tests including actual mounted screenshots passed natural0, no skips. Log /private/tmp/m711-spacing-oracle-controls-1.log; original gate/PNG retained. Narrow measured oracle qualification, not universal screenshot artifact or product spacing fix. Normal full source gate remains required before land. Final review corrected a missing x>0 bound before the preceding-column read; one-pixel capture refuses. Final focused4 PASS/0FAIL/0SKIP natural0, actual archived geometry identical; controls-2.log SHA04afaa47758027cbdc7ea889fb07216c23754d084294e8e80129a6e867c85706. Original negative and controls1 preserved."
   issue = 0
 # <<< commandem roadmap <<<
