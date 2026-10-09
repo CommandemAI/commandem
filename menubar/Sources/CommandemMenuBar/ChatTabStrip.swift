@@ -43,6 +43,15 @@ extension UTType {
 /// grammar for "several sessions in this pane". Short and shallow by
 /// construction (a handful of tabs), so it stays a plain HStack per the
 /// short-list exception to the document-rendering rule.
+/// Re-evaluates `content` whenever `state` publishes. Lets a parent that
+/// observes a DIFFERENT ProjectViewState still redraw one leaf when a
+/// per-tab state changes, without subscribing the whole parent body.
+struct ObservingViewState<Content: View>: View {
+    @ObservedObject var state: ProjectViewState
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 struct ChatTabStrip: View {
     struct Item: Equatable, Identifiable {
         let id: Int
