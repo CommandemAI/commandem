@@ -108,10 +108,24 @@ func ValidateSurfaceSchema(version int) error {
 // content-free diagnostic text; credentials and provider payloads do not
 // belong in this contract.
 type HealthRecord struct {
+	Account   string `json:"account,omitempty"`
+	Profile   string `json:"profile,omitempty"`
 	BindingID string `json:"binding_id"`
 	State     string `json:"state"`
 	CheckedAt string `json:"checked_at,omitempty"`
 	Detail    string `json:"detail,omitempty"`
+}
+
+// ConnectionHealthRecord aggregates content-free health for one provider/account/Profile.
+// Profile is part of the identity so a revoked login cannot affect another Profile.
+type ConnectionHealthRecord struct {
+	Provider         string   `json:"provider"`
+	Account          string   `json:"account"`
+	Profile          string   `json:"profile"`
+	Bindings         int      `json:"bindings"`
+	State            string   `json:"state"`
+	RateLimitedUntil string   `json:"rate_limited_until,omitempty"`
+	FailureCodes     []string `json:"failure_codes"`
 }
 
 // ConflictRecord names the identity and revisions of a field-level conflict.
@@ -145,15 +159,16 @@ type ReceiptRecord struct {
 // SurfaceSnapshot is the additive JSON boundary for Planning Sync operations.
 // Slices are always non-nil so JSON consumers receive [] rather than null.
 type SurfaceSnapshot struct {
-	SchemaVersion int              `json:"schema_version"`
-	Capability    string           `json:"capability"`
-	Availability  []Availability   `json:"availability"`
-	Bindings      []BindingRecord  `json:"bindings"`
-	Previews      []Preview        `json:"previews"`
-	Operations    []OperationDraft `json:"operations"`
-	Health        []HealthRecord   `json:"health"`
-	Conflicts     []ConflictRecord `json:"conflicts"`
-	Receipts      []ReceiptRecord  `json:"receipts"`
+	ConnectionHealth []ConnectionHealthRecord `json:"connection_health"`
+	SchemaVersion    int                      `json:"schema_version"`
+	Capability       string                   `json:"capability"`
+	Availability     []Availability           `json:"availability"`
+	Bindings         []BindingRecord          `json:"bindings"`
+	Previews         []Preview                `json:"previews"`
+	Operations       []OperationDraft         `json:"operations"`
+	Health           []HealthRecord           `json:"health"`
+	Conflicts        []ConflictRecord         `json:"conflicts"`
+	Receipts         []ReceiptRecord          `json:"receipts"`
 }
 
 // ContractSnapshot reports the pure-contract boundary for consumers that have
@@ -173,12 +188,13 @@ func ContractSnapshot() SurfaceSnapshot {
 			{Action: SurfaceConflicts, Available: false, Reason: runtimeReason},
 			{Action: SurfaceReceipts, Available: false, Reason: runtimeReason},
 		},
-		Bindings:   []BindingRecord{},
-		Previews:   []Preview{},
-		Operations: []OperationDraft{},
-		Health:     []HealthRecord{},
-		Conflicts:  []ConflictRecord{},
-		Receipts:   []ReceiptRecord{},
+		Bindings:         []BindingRecord{},
+		Previews:         []Preview{},
+		Operations:       []OperationDraft{},
+		Health:           []HealthRecord{},
+		ConnectionHealth: []ConnectionHealthRecord{},
+		Conflicts:        []ConflictRecord{},
+		Receipts:         []ReceiptRecord{},
 	}
 }
 
@@ -198,12 +214,13 @@ func runtimeContractSnapshot() SurfaceSnapshot {
 			{Action: SurfaceConflicts, Available: true},
 			{Action: SurfaceReceipts, Available: true},
 		},
-		Bindings:   []BindingRecord{},
-		Previews:   []Preview{},
-		Operations: []OperationDraft{},
-		Health:     []HealthRecord{},
-		Conflicts:  []ConflictRecord{},
-		Receipts:   []ReceiptRecord{},
+		Bindings:         []BindingRecord{},
+		Previews:         []Preview{},
+		Operations:       []OperationDraft{},
+		Health:           []HealthRecord{},
+		ConnectionHealth: []ConnectionHealthRecord{},
+		Conflicts:        []ConflictRecord{},
+		Receipts:         []ReceiptRecord{},
 	}
 }
 
