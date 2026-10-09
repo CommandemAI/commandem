@@ -37,42 +37,7 @@ type missionPollResponse struct {
 // Only sync invocations are intercepted; the handler refuses wrong targets.
 // Flag text in an unrelated message stays text.
 func missionPollRequested(args []string) bool {
-	if len(args) < 2 {
-		return false
-	}
-	requested := false
-	for _, arg := range args {
-		if arg == "--"+missionPollFlag || strings.HasPrefix(arg, "--"+missionPollFlag+"=") {
-			requested = true
-		}
-	}
-	if !requested {
-		return false
-	}
-	first := 0
-	if args[0] != "sync" {
-		// Invalid prefix-flag syntax must also fail without startup cleanup.
-		// Skip known flag values so a message/path containing "sync" is not
-		// mistaken for the verb. Cobra still owns syntax validation.
-		root := newRootCmd()
-		syncCmd, _, err := root.Find([]string{"sync"})
-		if err != nil {
-			return false
-		}
-		for first < len(args) && strings.HasPrefix(args[first], "-") {
-			arg := args[first]
-			first++
-			if arg == "--" {
-				break
-			}
-			name, _, hasValue := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-			flag := syncCmd.Flags().Lookup(name)
-			if !hasValue && flag != nil && flag.NoOptDefVal == "" && first < len(args) {
-				first++
-			}
-		}
-	}
-	return first < len(args) && args[first] == "sync"
+	return readOnlySyncModeRequested(args, missionPollFlag)
 }
 
 func executeMissionPoll(args []string) int {
