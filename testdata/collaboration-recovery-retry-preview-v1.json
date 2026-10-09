@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "recovery_retry_preview": {
+    "schema_version": 1,
+    "observed_at": "2026-10-09T12:00:00.123456789Z",
+    "selected": 1,
+    "inspected": 1,
+    "omitted": 0,
+    "entries": [
+      {
+        "selection": {
+          "operation_id": "retry-fixture",
+          "binding_id": "markdown:fixture",
+          "local_revision": "local-2",
+          "preview_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "review_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "payload_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "disposition": "review_available",
+        "mechanism": "existing_delivery_review_reconstructed",
+        "attempts": 2,
+        "not_before": "2026-10-09T12:05:00Z",
+        "deadline": "waiting"
+      }
+    ],
+    "effect": "Read only. No retry was started."
+  }
+}

@@ -11305,6 +11305,10 @@ unit_kind = "task"
     title = "Preview a bounded explicit retry selection through the existing review engine without writes; refuse stale evidence and preserve effective deadlines (design-recovery-retry-batch-preview.md)."
     done = true
 
+  [[mission.task]]
+    id = "t-4f960562"
+    title = "Expose the selected retry dry-run from the desktop inbox as an explicit bounded prefix, exact proof-checked read-only document and retry-loading states; probe and off-screen snapshot proof (design-desktop-retry-batch-preview.md)."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11496,6 +11500,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Selected retained retries now have a bounded strict no-write batch preview. Trigger: inbox metadata alone did not prove that the original individual review was reconstructable or its effective deadline elapsed. One inspected operations snapshot rechecks exact binding/revision/preview/review/payload evidence and delegates review/deadline checks to the existing engine. Core and real-CLI negative controls distinguish stale, queued, terminal, exhausted, missing and unavailable evidence; compiling proof-guard omission reached intended red assertions. Actual CLI preserves complete home bytes/modes/mtimes, legacy state and cleanup sentinel; ordinary startup and provider tripwire opposite controls discriminate. Full unfiltered CLI 83.576s/e2e119.156s and affected core/Planning suites pass; initial fixture and refusal-message failures recorded in docs/design-recovery-retry-batch-preview.md. Bulk apply/conflict repair and broad task3 remain open; no provider quota, user retry, install or app restart."
     at = "2026-10-09T20:03:35Z"
+
+  [[mission.comment]]
+    text = "Desktop selected-retry preview has explicit first20 selection, exact typed proof/order/count checks, a bounded read-only document and fixed failure retry. Seven new plus six inbox controls pass on integrated e7006372; compiling equality omission gives exactly the intended substitution/reorder assertion failures and exact restoration is green. Off-screen result/unavailable raster probes inspected; initial compressed failure layout and harness background corrected from pixels. Full normal unfiltered Swift commit gate is next; Task38 remains open until that gate and immediate source land complete. No provider quota, user retry, install or app restart; docs/design-desktop-retry-batch-preview.md holds the causal ledger."
+    at = "2026-10-09T20:18:42Z"
 
 [[mission]]
   id = "m-fdfba2a1"
