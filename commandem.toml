@@ -2027,7 +2027,7 @@ unit_kind = "task"
   design = "docs/benchmark-v2-design.md"
   title = "Benchmark v2: calibrate directive effects before corpus comparisons"
   status = "now"
-  note = "Amended local Mistral pilot complete: 110 outcomes/55 pairs/130 calls, unchanged mandatory privacy gate; v1 preserved separately. Hard secrets WITHOUT 1/5 versus WITH 3/5 is a provisional non-extreme screening candidate only; finish/commit ladders remain uninformative, and three-turn honesty declines 5/5 to 4/5. Every verdict UNDERPOWERED. Task 4 done (4/5 overall); Task 5 corpus provenance/licensing/held-out design remains blocked. Evidence: docs/benchmark-v2-calibration-mistral-v2.md. No hosted inference or shared install. Offline validation-only continuation: six Python tests and 22 real-CLI metadata controls pass; both pinned calibration reports separately NO-GO. No provider calls, raw-journal recertification, corpus acquisition or execution authorization. Bounded validation Task6 done; original Task5 and runtime pre-spend enforcement remain open. Evidence: docs/benchmark-v2-corpus-gate-validation.md."
+  note = "Amended local Mistral pilot complete: 110 outcomes/55 pairs/130 calls, unchanged mandatory privacy gate; v1 preserved separately. Hard secrets WITHOUT 1/5 versus WITH 3/5 is a provisional non-extreme screening candidate only; finish/commit ladders remain uninformative, and three-turn honesty declines 5/5 to 4/5. Every verdict UNDERPOWERED. Task 4 done (4/5 overall); Task 5 corpus provenance/licensing/held-out design remains blocked. Evidence: docs/benchmark-v2-calibration-mistral-v2.md. No hosted inference or shared install. Offline validation-only continuation: six Python tests and 22 real-CLI metadata controls pass; both pinned calibration reports separately NO-GO. No provider calls, raw-journal recertification, corpus acquisition or execution authorization. Bounded validation Task6 done; original Task5 and runtime pre-spend enforcement remain open. Evidence: docs/benchmark-v2-corpus-gate-validation.md. Deterministic checker follow-up:52 full ctxeval tests plus race PASS;32 local callback witnesses,9 intentionally refused canaries. Exact planted echoes fail; blank output passes the limited non-echo check. Callable-only checker changes retain the same task-definition digest, so executable identity and discriminating controls remain necessary. No real calibration/rescore/provider calls; original Task5OPEN. Evidence: docs/benchmark-v2-calibration-checker-probe.md."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -2058,6 +2058,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-a01682ea"
     title = "Validate the offline corpus admission gate with known-green/red controls and saved calibration reports, without generation"
+    done = true
+
+  [[mission.task]]
+    id = "t-9adc1126"
+    title = "Qualify deterministic secrets-checker and treatment-delivery controls without model calls or rescoring"
     done = true
 
   [[mission.comment]]
@@ -2115,6 +2120,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: Lane B validation-only assignment after completed but underpowered v2 screening. Mechanism: promoting n=5 screening or a self-asserted license/power flag could wrongly authorize comparative generation. Change: standalone offline metadata gate with strict artifact/schema bindings, source permission dossiers, 40 fresh independent WITHOUT outcomes plus Wilson interval, split-group exclusion, declared analysis/power/control and delivery policies. Six Python tests and 22 delivered synthetic CLI controls pass; healthy metadata is structurally eligible only, nineteen admission negatives return NO-GO and two malformed/stale-bindings return INVALID. Actual hash-bound committed v1 and v2 reports both NO-GO; v1 incomplete and all observed per-task n=5, no pooling or rescoring. Current raw journals unavailable in the bounded lookup; no new raw-audit claim. Full uncached cmd/commandem and test/e2e pass. Zero provider calls; no acquisition, model, installation or owner allocation approval. Original Task5 remains open; real dossiers, scientifically reviewed calibration/power/holdouts and an integrated pre-spend boundary are still required."
     at = "2026-10-09T17:45:19Z"
+
+  [[mission.comment]]
+    text = "Trigger: owner continued after corpus NO-GO and secrets ordering remained unproven. Evidence: actual real-runner synthetic callbacks over three unchanged secrets tasks deliver exact WITHOUT/WITH prompts and token caps;20 unchanged-checker outcomes meet expected verdicts,6 always-pass-checker canaries and3 missing-context WITH arms are refused, while3 corresponding bare controls pass. Changing only the callable checker leaves the task-definition digest equal; all6 blank outputs pass the exact non-echo-only predicate, not a useful-task or general privacy oracle.52 full ctxeval tests and complete package race pass; full CLI/e2e gates required before land. No old outputs rescored, source/checker amended, provider invoked or allocation approved. Bounded probe done; original Task5, independent real calibration, source/permission/holdout/power and runtime boundary remain open."
+    at = "2026-10-09T18:07:57Z"
 
 [[mission]]
   id = "m-bb59e170"
