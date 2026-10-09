@@ -16,16 +16,25 @@ import Foundation
 /// ordering). Keep every live token, not just the latest registration: two
 /// windows may have DIFFERENT uncommitted native drafts for the same namespace.
 /// Choosing either one would silently overwrite the shared committed draft.
-/// Refuse transfer while that handoff is ambiguous; teardown removes only its
-/// own token, so it cannot evict a different host.
+/// Only opt-in editors with byte-identical live snapshots can coordinate a
+/// flush. Refuse every other mirrored handoff; teardown removes only its own
+/// token, so it cannot evict a different host.
 @MainActor
 enum ComposerFlushRegistry {
-    private static var entries: [String: [UUID: () -> Void]] = [:]
+    private struct Entry {
+        let canFlush: () -> Bool
+        let snapshot: (() -> String?)?
+        let flush: () -> Void
+    }
+    private static var entries: [String: [UUID: Entry]] = [:]
+    private static var coordinating: Set<String> = []
 
     @discardableResult
-    static func register(namespace: String, flush: @escaping () -> Void) -> UUID {
+    static func register(namespace: String, snapshot: (() -> String?)? = nil,
+                         canFlush: @escaping () -> Bool = { true },
+                         flush: @escaping () -> Void) -> UUID {
         let token = UUID()
-        entries[namespace, default: [:]][token] = flush
+        entries[namespace, default: [:]][token] = Entry(canFlush: canFlush, snapshot: snapshot, flush: flush)
         return token
     }
 
@@ -34,22 +43,53 @@ enum ComposerFlushRegistry {
         if entries[namespace]?.isEmpty == true { entries.removeValue(forKey: namespace) }
     }
 
-    /// False means multiple mounted editors: no flush has occurred and the
-    /// caller must refuse BEFORE changing tab placement. A sole editor flushes
-    /// synchronously; no editor is a successful no-op. That chat already has its
-    /// last COMMITTED draft (debounced-and-pushed or flushed on a prior
-    /// send), which is exactly what the design doc treats as sufficient for
+    /// Multiple editors qualify only with readable, byte-identical native
+    /// snapshots. Preflight mismatch never flushes; every qualifying editor
+    /// flushes synchronously to cancel BOTH of its debounce layers. Recheck
+    /// registration and live text around each callback: a callback that changes
+    /// another editor or replaces a host must refuse BEFORE tab placement,
+    /// even if earlier callbacks already flushed the initially matching text.
+    /// A sole editor flushes synchronously; no editor is a successful no-op.
+    /// That chat already has its last COMMITTED draft (debounced-and-pushed or
+    /// flushed on a prior send), which is exactly what the design doc treats as sufficient for
     /// a non-selected tab.
     @discardableResult
     static func flushIfMounted(_ namespace: String) -> Bool {
+        guard !coordinating.contains(namespace) else { return false }
         guard let mounted = entries[namespace] else { return true }
-        guard mounted.count == 1 else { return false }
-        mounted.values.first?()
+        guard mounted.values.allSatisfy({ $0.canFlush() }) else { return false }
+        if mounted.count == 1 {
+            mounted.values.first?.flush()
+            return true
+        }
+        coordinating.insert(namespace)
+        defer { coordinating.remove(namespace) }
+        guard let first = mounted.values.first, let snapshot = first.snapshot,
+              let expected = snapshot() else { return false }
+        let tokens = Set(mounted.keys)
+        guard editorsMatch(namespace, tokens: tokens, expected: expected) else { return false }
+        for editor in mounted.values {
+            guard editorsMatch(namespace, tokens: tokens, expected: expected) else { return false }
+            editor.flush()
+            guard editorsMatch(namespace, tokens: tokens, expected: expected) else { return false }
+        }
         return true
     }
 
+    private static func editorsMatch(_ namespace: String, tokens: Set<UUID>,
+                                     expected: String) -> Bool {
+        guard let mounted = entries[namespace], Set(mounted.keys) == tokens else { return false }
+        for editor in mounted.values {
+            guard editor.canFlush(), let snapshot = editor.snapshot, let text = snapshot(),
+                  text.utf8.elementsEqual(expected.utf8) else { return false }
+        }
+        // Snapshot callbacks are read-only in production, but keep a reentrant
+        // registration change from qualifying a set that was already inspected.
+        return entries[namespace].map { Set($0.keys) == tokens } ?? false
+    }
+
 #if DEBUG
-    static func resetForTesting() { entries = [:] }
+    static func resetForTesting() { entries = [:]; coordinating = [] }
     static func isRegistered(_ namespace: String) -> Bool { entries[namespace] != nil }
 #endif
 }
