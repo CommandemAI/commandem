@@ -101,7 +101,7 @@ func (e *missionOwnerExecutor) Run(_ context.Context, command githubadapter.CLIC
 		if state == "" {
 			state = "open"
 		}
-		value = map[string]any{"number": 42, "node_id": "I_owner_fixture", "title": title, "state": state, "updated_at": "2026-10-09T14:00:00Z", "is_pull_request": false}
+		value = map[string]any{"number": 42, "node_id": "I_owner_fixture", "url": "https://api.github.com/repos/fixture/private/issues/42", "title": title, "state": state, "updated_at": "2026-10-09T14:00:00Z", "is_pull_request": false}
 	default:
 		e.t.Fatalf("unexpected GET: %+v", command)
 	}
