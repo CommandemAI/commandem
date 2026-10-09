@@ -19,6 +19,7 @@ from reference_inventory import SOURCES
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS = tuple(dict.fromkeys((
     "Makefile",
+    "scripts/verify_site_package.py",
     "menubar/build.sh",
     "cmd/commandem/account.go",
     "cmd/commandem/agents.go",
@@ -86,6 +87,7 @@ CONTRACTS = tuple(dict.fromkeys((
 ) + SOURCES + ("cmd/commandem/man.go",)))
 ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
 REVIEW_FILES = ("scripts/site_styles.py", "scripts/site_screenshots.py", "scripts/build-gallery.py", "gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
+                "scripts/test_verify_site_package.py",
                 "gallery/site.css", "gallery/site.js", "gallery/reference.js",
                 "gallery/reference-coverage.json", "gallery/reference-cli.json",
                 "scripts/reference_inventory.py", "scripts/verify_reference.py",

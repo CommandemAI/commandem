@@ -52,7 +52,9 @@ gallery: recipes-index
 site-verify: gallery
 	@python3 scripts/test_verify_site.py
 	@python3 scripts/test_verify_docs_freshness.py
+	@python3 scripts/test_verify_site_package.py
 	@python3 scripts/verify-site.py
+	@python3 scripts/verify_site_package.py
 	@python3 scripts/verify_docs_freshness.py
 
 # Scripted handbook acceptance (Mission 637 task 5): a real headless Chrome
