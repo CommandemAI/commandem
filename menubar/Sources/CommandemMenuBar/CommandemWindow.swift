@@ -5002,9 +5002,16 @@ struct ProjectDetailView: View {
 
     private var chatTabItems: [ChatTabStrip.Item] {
         let tabs = chatTabs
+        let selectedAgent = selectedChatState.chatAgent
+        // The SELECTED tab's agent comes from its live view state, not
+        // defaults: an agent switch in a new tab otherwise kept the old label
+        // until something else redrew the strip (owner report, 2026-10-09).
+        // Non-selected tabs cannot change agent while hidden, so their
+        // persisted pref is current.
         let agentFor: (Int) -> String = { id in
-            id == 0 ? state.chatAgent
-                : ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
+            if id == 0 { return state.chatAgent }
+            if id == tabs.selected { return selectedAgent }
+            return ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
         }
         return ChatTabStrip.items(ids: tabs.ids, file: { tabs.fileTab($0) }, agent: agentFor,
         busy: { id in
@@ -5242,13 +5249,19 @@ struct ProjectDetailView: View {
                 let ns = chatNamespace(tabs.selected)
                 VStack(spacing: 0) {
                     if chatRegistry != nil {
-                        ChatTabStrip(items: chatTabItems, selected: tabs.selected,
-                                     onSelect: selectChatTab,
-                                     onClose: requestCloseChatTab,
-                                     onAdd: addChatTab,
-                                     paneKey: state.prefKey,
-                                     onMove: handleTabMove,
-                                     onMoveToOtherPane: moveTabToOtherPane)
+                        // Observes the selected tab's own view state, which
+                        // this detail view does not (it observes the pane's
+                        // tab-0 state), so a per-tab agent switch redraws the
+                        // strip's caption immediately.
+                        ObservingViewState(state: selectedChatState) {
+                            ChatTabStrip(items: chatTabItems, selected: tabs.selected,
+                                         onSelect: selectChatTab,
+                                         onClose: requestCloseChatTab,
+                                         onAdd: addChatTab,
+                                         paneKey: state.prefKey,
+                                         onMove: handleTabMove,
+                                         onMoveToOtherPane: moveTabToOtherPane)
+                        }
                     }
                     if let file = tabs.fileTab(tabs.selected) {
                         FilePaneView(project: file.project,
