@@ -357,6 +357,7 @@ extension ChatPaneView {
                           // (option chip / copy-to-composer) both change the key.
                           focusKey: "\(project)#\(composerFocusNonce)",
                           flushKey: chatNamespace,
+                          allowsMirroredTransfer: !privacyMode.usesEphemeralRetention,
                           onFlushPersist: {
                               // The SECOND debounce layer (design doc: "cancel
                               // both"). Read `draft` fresh -- flush() above has

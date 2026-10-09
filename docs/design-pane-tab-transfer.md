@@ -892,3 +892,57 @@ policy is unit-checked with the sole conversation preserved; physical close
 and dragging are not claimed as scripted interaction. Normal full Swift gates
 and a no-kill release install remain required before acceptance; composer
 redesign is outside this preference change.
+
+## Mission 667 follow-up: matching retained mirrored drafts
+
+Trigger: the owner approved continuing simultaneous mirrored-editor work.
+The accepted safety gate correctly refused divergent native buffers, but also
+refused two byte-identical drafts because it checked only editor count. This
+follow-up enables the bounded case that needs no winning-draft selection.
+
+`ComposerFlushRegistry` now reads opt-in live snapshots from EVERY mounted
+native editor. Only ordinary retained drafts, readable/unmarked native text,
+present persistence hooks and byte-identical UTF-8 buffers qualify. It flushes
+each participant synchronously, cancelling its native and persistence debounce
+layers, while rechecking token identity and live text around each callback.
+A preflush conflict causes zero flush/persist writes. If an initially matching
+callback creates a conflict, prior matching writes may have happened, but
+placement is refused; there is no rollback/merge claim. Both cross-pane caller
+routes still keep their existing project, confirmation and file guards.
+
+Native reuse exposed a stale Coordinator binding. A coherent reused editor now
+reads its current binding. A namespace change while native bytes differ from
+lastPushed OR native work remains pending latches an explicit transfer refusal
+until a new host mounts. This applies to sole and mirrored registry flushes.
+The old binding, queued work and native buffer are not reset; ordinary same-scope
+typing remains untouched. An executed debounce clears its pending handle before
+the binding setter. No generic close/dismantle, send, account or session policy
+changes belong to this unit.
+
+Criteria were written before execution in
+`menubar/ComposerMirrorCoordinationCriteria.md`. Actual native tests use separate
+windows, real ComposerField NSTextViews/Coordinators, production ordinary and
+ephemeral ChatTabHost fixtures, and the real tab store, with provider starts
+suppressed. The count-only baseline had 7 passing/9 failing cases (45 assertions).
+Outside-transfer standalone unflushed rekey/dismantle negatives are retained,
+not hidden or claimed fixed: changing every close/reset policy could lose old
+unsaved typing, so final lifecycle controls instead qualify preflush-before-move
+and refuse unsupported rekeys. A corrected fixture first had one test failure:
+its old single-host assertion incorrectly required removal of the still-mounted
+second mirror. The assertion now requires that surviving token.
+
+The corrected 19-case run passed. Temporarily omitting ONLY UTF-8 snapshot
+equality made BOTH actual conflicting-draft controls fail (12 assertions), with
+real unsafe writes/root movement. The exact safety code was restored before
+85 combined mirror/transfer/root/history/submission cases all passed, zero
+skips/failures, actual outer exit 0. The criteria file binds every raw log,
+source archive, terminal and per-criterion grade. Full normal Swift commit
+gates and source land remain separate acceptance requirements.
+
+This proves matching ordinary retained-draft coordination, not arbitrary
+multi-window conflict resolution. Different drafts, missing hooks, marked text,
+ephemeral mirrors and incoherent reused scopes remain refused. Sending from
+an unsupported-rekey host, general project-switch/close retention, physical
+drag/TCC delivery, and live provider continuity remain uncertified. Original
+Tasks 3/5 and Mission 667 stay open; the bounded matching-draft task can be
+recorded independently without broad completion or installed-runtime claims.

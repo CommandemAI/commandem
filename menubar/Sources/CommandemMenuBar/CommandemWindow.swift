@@ -4851,7 +4851,8 @@ struct ProjectDetailView: View {
                 return
             }
             guard ComposerFlushRegistry.flushIfMounted(ns) else {
-                model.flash("This chat has more than one mounted editor. Close its other chat view before moving it.")
+                model.flash("This chat's open editors have different drafts or cannot share their draft safely. "
+                    + "Preserve the drafts you need, then close the other chat view before moving it.")
                 return
             }
         }
@@ -4902,7 +4903,8 @@ struct ProjectDetailView: View {
                 return
             }
             guard ComposerFlushRegistry.flushIfMounted(ns) else {
-                model.flash("This chat has more than one mounted editor. Close its other chat view before moving it.")
+                model.flash("This chat's open editors have different drafts or cannot share their draft safely. "
+                    + "Preserve the drafts you need, then close the other chat view before moving it.")
                 return
             }
         }
