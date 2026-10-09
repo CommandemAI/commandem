@@ -1882,6 +1882,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--preview-binding-removal` | With collaboration: review removal of an unused saved destination configuration (`-` reads stdin); no writes, destination access or provider calls. |
 | `--preview-campaign` | With planning: load an exact registered project's durable Campaign into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-delivery-retry` | With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes. |
+| `--preview-recovery-retries` | With collaboration, `--dry-run` and `--json`: inspect a bounded exact retry selection through the existing review engine (`-` reads stdin); no writes or provider access. |
 | `--preview-forge-comment` | With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none. |
 | `--preview-local-markdown` | With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin). |
 | `--preview-local-markdown-setup` | With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write. |
