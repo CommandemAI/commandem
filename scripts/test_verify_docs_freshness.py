@@ -57,6 +57,7 @@ class FreshnessTests(unittest.TestCase):
 
     def test_owned_product_helpers_remain_reviewed_contracts(self):
         for path in (
+            "scripts/verify_site_package.py",
             "cmd/commandem/notes_private.go",
             "cmd/commandem/planning_sync_task.go",
             "cmd/commandem/planning_sync.go",
