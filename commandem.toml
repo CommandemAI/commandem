@@ -14349,4 +14349,20 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Verified live 2026-10-08 by the owner: after Relaunch to update, the main Claude chat reopened on 170f0d03 and the dragged Codex tab reopened on its prior thread."
     at = "2026-10-09T02:12:18Z"
+
+[[mission]]
+  id = "m-e45aa903"
+  title = "Expand truncated thinking updates from the chat transcript"
+  status = "done"
+  note = "Owner-reported thinking cutoff is reproduced and corrected in the settled transcript. Authentic unchanged-code baseline:4 cases,2 failed cases/10 assertions; the real attributed thinking link returned unhandled and delivered zero fold callbacks. New explicit Show full thinking / Collapse thinking link routes body fold, uses message-scoped expansion and renders the entire stored update beyond6000 characters. Native delegate/NSTextView controls plus unchanged transcript actions/tool-run controls:29 PASS/0 failures; short thinking and tool-output caps retained. Existing legacy tool-expanded callers remain compatible. Live token-rate preview cap intentionally unchanged; no raw/provider-private reasoning, account/session/storage/TCC or app-restart changes. Normal full source hooks required before landing."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-2f600819"
+    title = "Route the real thinking link to reversible message-scoped expansion and reveal retained text beyond the old cap"
+    done = true
+
+  [[mission.comment]]
+    text = "Causal regression and controls are in menubar/Tests/ThinkingExpansion/PREREGISTRATION.md and ThinkingExpansionTests.swift. Original failure and corrected raw logs retained locally. Acceptance is native renderer/delegate plus normal local gates, not physical mouse/TCC or loaded-owner-process verification."
+    at = "2026-10-09T03:58:04Z"
 # <<< commandem roadmap <<<

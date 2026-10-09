@@ -421,8 +421,8 @@ enum TranscriptDoc {
             // messages displayed... separated from the other steps that are
             // less meaningful"). So the content shows by default -- a dim
             // italic PREVIEW, distinct from both the folded tool noise and
-            // the reply prose -- and the arrowhead expands the rest in place,
-            // capped like every text sink.
+            // the reply prose. Explicit expansion opts into the whole stored
+            // update; only the collapsed preview has a layout cap.
             let headPara = para(before: 8, spacing: 2)
             let headFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
             func thinkRun(_ s: String, link: URL? = nil) -> NSAttributedString {
@@ -434,10 +434,13 @@ enum TranscriptDoc {
             }
             let displayText = ThinkingPresentation.text(m.text)
             let overPreview = displayText.count > thinkingPreviewCap
+            let expandedThinking = expandedBody || expandedTool
             out.append(thinkRun("\u{2733} Thinking"))
             if overPreview {
-                out.append(thinkRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
-                                    link: linkURL(action: "tool", message: m.id)))
+                // The settled document routes body folds, not tool toggles.
+                // Its former tool link never reached expansion state.
+                out.append(thinkRun(expandedThinking ? "  \u{25B4} Collapse thinking" : "  \u{25BE} Show full thinking",
+                                    link: linkURL(action: "fold", message: m.id)))
             }
             out.append(thinkRun("\n"))
             let bodyAttrs: [NSAttributedString.Key: Any] = [
@@ -445,13 +448,8 @@ enum TranscriptDoc {
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: para(spacing: 2),
             ]
-            if expandedTool || !overPreview {
-                let slice = DisplaySlice.head(displayText, cap: DisplaySlice.rowCap)
-                out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: bodyAttrs))
-                if slice.hidden > 0 {
-                    out.append(chrome("… +\(slice.hidden) more chars\n",
-                                      style: style, color: .tertiaryLabelColor))
-                }
+            if expandedThinking || !overPreview {
+                out.append(NSAttributedString(string: displayText + "\n", attributes: bodyAttrs))
             } else {
                 // Preview slices at a word boundary near the cap so the
                 // visible thought reads as prose, not a mid-word chop.
