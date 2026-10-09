@@ -1156,16 +1156,44 @@ struct CommandemWindowView: View {
         ChatTabStore.addTab(to: pane)
     }
 
+    /// Cmd+Shift+[ / Cmd+Shift+] (owner request, 2026-10-09): the previous /
+    /// next chat tab in the selected project's PRIMARY pane, wrapping -- the
+    /// same primary-pane targeting and disclosed limit as Cmd+T above. The
+    /// departing composer is flushed first (the e7006372 tab-switch
+    /// data-loss fix), and the detail view is brought to Chat so the switch
+    /// is visible rather than happening behind another tab.
+    private func cycleChatTab(_ delta: Int) {
+        guard let sel = selection else { return }
+        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
+        guard ChatTabStore.state(for: pane).ids.count > 1 else { return }
+        flushDepartingComposer(forPane: pane)
+        ChatTabStore.cycle(by: delta, in: pane)
+        chatRegistry.viewState(for: sel).tab = .chat
+    }
+
     /// Pane-level sibling of ProjectDetailView.flushDepartingComposer: Cmd+T
     /// (which has no per-pane keyboard-focus signal, so it always targets
     /// the primary pane) auto-selects the new tab the same way addChatTab
     /// does, so it needs the same pre-switch flush of whatever tab was
     /// active before it.
     private func flushDepartingComposer(forPane pane: String) {
-        let tabs = ChatTabStore.state(for: pane)
-        guard tabs.fileTab(tabs.selected) == nil else { return }
-        ComposerFlushRegistry.flushIfMounted(
-            ChatTabStore.resolvedNamespace(forLocalID: tabs.selected, inPane: pane))
+        ComposerFlushRegistry.flushSelectedChatTab(inPane: pane)
+    }
+
+    /// Opens a project file as a tab in the selected project's PRIMARY chat
+    /// strip, where it previews and edits in place (owner request,
+    /// 2026-10-09: file previews and editing live in the tab bar, VS Code
+    /// style). The sidebar file browser and Quick Open both route here; with
+    /// no project selected there is no strip, so the second pane remains the
+    /// fallback.
+    private func openFileTab(project: String, relativePath: String) {
+        guard let sel = selection else {
+            openSecondaryPreview(.file(project, relativePath))
+            return
+        }
+        FileLinkOpen.openAsChatTab(project: project, relativePath: relativePath,
+                                   paneKey: ChatRegistry.storageKey(for: sel, secondary: false),
+                                   model: model)
     }
 
     // secondPaneShowing reports whether the free second pane currently displays
@@ -2580,7 +2608,7 @@ struct CommandemWindowView: View {
             if let project = selectedSidebarProject {
                 SidebarFileBrowser(
                     project: project.name, workingDir: project.workingDir,
-                    onOpenFile: { rel in openSecondaryPreview(.file(project.name, rel)) },
+                    onOpenFile: { rel in openFileTab(project: project.name, relativePath: rel) },
                     onBack: { openSidebarActivity(.projects) })
             } else {
                 sidebarNeedsProject("Files")
@@ -2763,7 +2791,7 @@ struct CommandemWindowView: View {
                    let p = model.projects.first(where: { $0.name == sel }) {
                     QuickOpenSheet(project: p.name,
                                    workingDir: (p.workingDir as NSString).expandingTildeInPath) { rel in
-                        openSecondaryPreview(.file(p.name, rel))
+                        openFileTab(project: p.name, relativePath: rel)
                     }
                 }
             }
@@ -3397,6 +3425,8 @@ struct CommandemWindowView: View {
             case "project:next": stepSelection(1)
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
+            case "chatTab:prev": cycleChatTab(-1)
+            case "chatTab:next": cycleChatTab(1)
             case "project:prev": stepSelection(-1)
             case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true
