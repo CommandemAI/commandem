@@ -646,7 +646,19 @@ final class CommandemChat {
         // scheduleHoldRelease.
         var midTurn: Bool = false
     }
-    var quotaHold: QuotaHold? = nil
+    var quotaHold: QuotaHold? = nil {
+        // The persisted held queue carries its hold (ChatUnsentPrefs
+        // .Snapshot.holdResetsAt), so a hold that starts, ends, or changes
+        // its reset or send-at-reset choice while messages are held rewrites
+        // the record. A repeated limit hit (hits += 1) does not.
+        didSet {
+            guard !heldSends.isEmpty,
+                  oldValue?.resetsAt != quotaHold?.resetsAt
+                    || oldValue?.sendAtReset != quotaHold?.sendAtReset
+            else { return }
+            persistUnsentForQuit()
+        }
+    }
     // A CONTEXT-OVERFLOW ("prompt is too long") is a DIFFERENT failure class
     // from quotaHold above: there is no reset to wait for, so it is retried
     // immediately rather than held. Owner report 2026-09-30 (mid-incident,
@@ -3322,7 +3334,14 @@ final class CommandemChat {
             resend = ChatUnsentPrefs.Item(text: r, images: pendingImages, wire: nil,
                                           roadmapRef: pendingResendRoadmapRef)
         }
-        ChatUnsentPrefs.save(ChatUnsentPrefs.Snapshot(pendingResend: resend, held: held), for: key)
+        var snap = ChatUnsentPrefs.Snapshot(pendingResend: resend, held: held)
+        if !held.isEmpty, let h = quotaHold, let at = h.resetsAt {
+            snap.holdResetsAt = at
+            snap.holdSendAtReset = h.sendAtReset
+            snap.holdCredits = h.kind == .credits
+            snap.holdReason = h.reason
+        }
+        ChatUnsentPrefs.save(snap, for: key)
     }
 
     /// Applies a PRIOR quit's persisted unsent/held text once this chat's
@@ -3334,7 +3353,7 @@ final class CommandemChat {
     /// force-send pattern (so a restored quota-held item can re-enter the
     /// SAME quota-hold machinery if the limit is still in effect); chip
     /// leaves the items for sendRestoredUnsent()/discardRestoredUnsent().
-    func applyRestoredUnsentIfAny() {
+    func applyRestoredUnsentIfAny(now: Date = Date()) {
         guard let key = unsentStorageKey else { return }
         guard pendingResend == nil, heldSends.isEmpty else { return }
         guard let snap = ChatUnsentPrefs.load(for: key) else { return }
@@ -3343,6 +3362,26 @@ final class CommandemChat {
         var items = snap.held
         if let r = snap.pendingResend { items.insert(r, at: 0) }
         guard !items.isEmpty else { return }
+        // The limit these were held for has not reset yet: restore the HOLD,
+        // not a send. Sending now is what lost them on 2026-10-09 -- the
+        // provider rejects each one, and a rejected turn is not re-held, so
+        // the reset finds an empty queue. Each item goes back through send()'s
+        // held branch (queued bubble + heldSends, which re-persists with the
+        // hold), and the release timer is re-armed. This outranks the chip
+        // preference: the hold banner already offers Send now and dismiss.
+        if quotaHold == nil, let at = snap.holdResetsAt, at > now {
+            quotaHold = QuotaHold(kind: snap.holdCredits == true ? .credits : .limit,
+                                  reason: snap.holdReason ?? "Provider limit (held across relaunch)",
+                                  resetsAt: at, hits: 1, startedAt: now,
+                                  sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset)
+            for item in items {
+                send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef)
+            }
+            scheduleHoldRelease()
+            ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=hold resetsAt=\(ISO8601DateFormatter().string(from: at))")
+            return
+        }
+        ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=\(ChatLifecyclePrefs.resumeUnsent.rawValue)")
         switch ChatLifecyclePrefs.resumeUnsent {
         case .autoResend:
             for item in items {

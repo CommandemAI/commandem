@@ -257,6 +257,64 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
         XCTAssertEqual(chat.restoredUnsent.count, 2, "a second ready must not duplicate the chip")
     }
 
+    // Owner 2026-10-09: "relaunching got rid of all the messages queued to
+    // send after reset". The record carried the queue but not its hold, so a
+    // relaunch before the reset auto-resent them into the live limit. The
+    // hold must travel with the queue and come back as a hold.
+    func testHeldQueuePersistsItsHoldAndRelaunchRestoresTheHoldNotASend() throws {
+        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)  // autoResend
+        let reset = Date().addingTimeInterval(3600)
+        let before = makeChat(pane: "hold-relaunch")
+        let key = try XCTUnwrap(before.unsentStorageKey)
+        before.quotaHold = .init(kind: .limit, reason: "You've hit your session limit", resetsAt: reset,
+                                 hits: 1, startedAt: Date(), sendAtReset: true)
+        before.send("held one")
+        before.send("held two")
+        let snap = try XCTUnwrap(ChatUnsentPrefs.load(for: key))
+        XCTAssertEqual(snap.held.map(\.text), ["held one", "held two"])
+        XCTAssertEqual(try XCTUnwrap(snap.holdResetsAt).timeIntervalSince1970,
+                       reset.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(snap.holdSendAtReset, true)
+
+        // The relaunched instance for the same lane.
+        let after = makeChat(pane: "hold-relaunch")
+        after.applyRestoredUnsentIfAny()
+        XCTAssertEqual(after.quotaHold?.resetsAt?.timeIntervalSince1970 ?? 0,
+                       reset.timeIntervalSince1970, accuracy: 0.001, "the hold comes back")
+        XCTAssertEqual(after.quotaHold?.sendAtReset, true, "and keeps the send-at-reset choice")
+        XCTAssertEqual(after.heldCount, 2, "both messages are held again, not sent")
+        XCTAssertEqual(after.messages.filter { $0.queued }.map(\.text), ["held one", "held two"])
+        XCTAssertNotNil(ChatUnsentPrefs.load(for: key)?.holdResetsAt,
+                        "still held, so a second relaunch restores them again")
+    }
+
+    // Control: once the reset has passed, the restore behaves as before
+    // (auto-resend), so the fix cannot strand messages behind a stale hold.
+    func testRestoredHoldWhoseResetHasPassedResendsAsBefore() throws {
+        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)
+        let chat = makeChat(pane: "hold-expired")
+        let key = try XCTUnwrap(chat.unsentStorageKey)
+        var snap = ChatUnsentPrefs.Snapshot(
+            pendingResend: nil, held: [.init(text: "held", images: [], wire: nil, roadmapRef: nil)])
+        snap.holdResetsAt = Date().addingTimeInterval(-60)
+        ChatUnsentPrefs.save(snap, for: key)
+        chat.applyRestoredUnsentIfAny()
+        XCTAssertNil(chat.quotaHold, "an expired hold is not re-entered")
+        XCTAssertEqual(chat.heldCount, 0)
+        XCTAssertNil(ChatUnsentPrefs.load(for: key))
+    }
+
+    // Records written before the hold fields existed still decode.
+    func testLegacyUnsentRecordWithoutHoldFieldsStillDecodes() throws {
+        let chat = makeChat(pane: "hold-legacy")
+        let key = try XCTUnwrap(chat.unsentStorageKey)
+        UserDefaults.standard.set(Data(#"{"held":[{"text":"old","images":[]}]}"#.utf8),
+                                  forKey: "commandem.chatUnsent.\(key)")
+        let snap = try XCTUnwrap(ChatUnsentPrefs.load(for: key))
+        XCTAssertEqual(snap.held.map(\.text), ["old"])
+        XCTAssertNil(snap.holdResetsAt)
+    }
+
     func testApplyRestoredUnsentNeverClobbersAnActiveSessionsOwnPending() {
         let chat = makeChat(pane: "no-clobber")
         let key = try! XCTUnwrap(chat.unsentStorageKey)

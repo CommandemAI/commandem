@@ -554,6 +554,17 @@ enum ChatUnsentPrefs {
     struct Snapshot: Codable, Equatable {
         var pendingResend: Item?
         var held: [Item]
+        // The quota hold the held items were waiting on (owner 2026-10-09,
+        // "relaunching got rid of all the messages queued to send after
+        // reset"). Only the QUEUE used to persist, so a relaunch restored
+        // four held messages with no hold, auto-resent them into a limit
+        // still in effect (reset 05:20Z, relaunch 04:31Z), the provider
+        // rejected each one, and the reset had nothing left to deliver.
+        // Additive: records written before this decode with these nil.
+        var holdResetsAt: Date? = nil
+        var holdSendAtReset: Bool? = nil
+        var holdCredits: Bool? = nil
+        var holdReason: String? = nil
         var isEmpty: Bool { pendingResend == nil && held.isEmpty }
     }
 
