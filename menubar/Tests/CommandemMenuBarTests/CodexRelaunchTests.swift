@@ -1,0 +1,118 @@
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class CodexRelaunchTests: XCTestCase {
+    private func clean(_ project: String) {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    /// Exercise the real session-event writer, then reconstruct the view state
+    /// without its live chat object, as on an app relaunch. Auto is stored as
+    /// an absent pick key; the saved session must still beat the fresh fallback.
+    func testSessionEventSurvivesColdStartInEveryCodexNamespaceAndProfile() {
+        let project = "codex-relaunch-" + UUID().uuidString
+        defer { clean(project) }
+        let secondary = ChatRegistry.storageKey(for: project, secondary: true)
+        let namespaces = [project, secondary,
+                          ChatRegistry.chatTabKey(paneKey: project, tab: 1),
+                          ChatRegistry.chatTabKey(paneKey: secondary, tab: 1)]
+        for account in ["default", "work"] {
+            for namespace in namespaces {
+                ChatAgentPrefs.setAgent("codex", for: namespace)
+                AgentAccountPrefs.set(account, agent: "codex", for: project, preferenceKey: namespace)
+                let pref = AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "codex", account: account)
+                let state = ProjectViewState(project: project, prefKey: namespace)
+                let live = CommandemChat()
+                live.registryPreferenceKey = namespace
+                live.start(commandemPath: nil, project: project, mode: "default",
+                           resume: nil, agent: "codex", account: account)
+                let session = UUID().uuidString
+                live.handle(Data("{\"event\":\"session\",\"session_id\":\"\(session)\"}".utf8))
+
+                XCTAssertEqual(ChatLiveSessionPrefs.id(for: project, agent: "codex", preferenceKey: pref), session)
+                XCTAssertNil(UserDefaults.standard.object(forKey: "commandem.chatPickByProvider.codex.\(pref)"))
+                let restored = ProjectViewState(project: project, prefKey: namespace)
+                XCTAssertEqual(restored.chatPick, .auto, "saved \(account) session in \(namespace) must resume")
+                XCTAssertEqual(CommandemChat.resumeID(agent: restored.chatAgent, pick: restored.chatPick,
+                                                      project: project, preferenceKey: pref), session)
+                XCTAssertEqual(state.chatAgent, restored.chatAgent)
+            }
+        }
+    }
+
+    func testConsumedExplicitFreshPickResumesOnNextLaunch() {
+        let project = "codex-consumed-fresh-" + UUID().uuidString
+        defer { clean(project) }
+        let namespace = ChatRegistry.chatTabKey(paneKey: project, tab: 1)
+        ChatAgentPrefs.setAgent("codex", for: namespace)
+        AgentAccountPrefs.set("default", agent: "codex", for: project, preferenceKey: namespace)
+        let state = ProjectViewState(project: project, prefKey: namespace)
+        state.chatPick = .fresh
+        let live = CommandemChat()
+        live.registryPreferenceKey = namespace
+        live.start(commandemPath: nil, project: project, mode: "default", resume: nil, agent: "codex")
+        live.handle(Data(#"{"event":"session","session_id":"new-thread"}"#.utf8))
+        XCTAssertEqual(ChatPickPrefs.pick(for: namespace, agent: "codex"), .auto)
+        let restored = ProjectViewState(project: project, prefKey: namespace)
+        XCTAssertEqual(restored.chatPick, .auto)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                              project: project, preferenceKey: namespace), "new-thread")
+    }
+
+    func testNewSlotDoesNotAdoptAnotherPaneProviderOrProfilesSession() {
+        let project = "codex-new-slot-" + UUID().uuidString
+        defer { clean(project) }
+        let namespace = ChatRegistry.storageKey(for: project, secondary: true)
+        ChatAgentPrefs.setAgent("codex", for: namespace)
+        AgentAccountPrefs.set("work", agent: "codex", for: project, preferenceKey: namespace)
+        ChatLiveSessionPrefs.set("primary-thread", for: project, agent: "codex")
+        ChatLiveSessionPrefs.set("other-provider", for: project, agent: "claude", preferenceKey: namespace)
+        ChatLiveSessionPrefs.set("default-profile-thread", for: project, agent: "codex", preferenceKey: namespace)
+        let restored = ProjectViewState(project: project, prefKey: namespace)
+        XCTAssertEqual(restored.chatPick, .fresh)
+        let pref = AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "codex", account: "work")
+        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                            project: project, preferenceKey: pref))
+    }
+
+    func testExplicitFreshAndHistoryChoicesStillOverrideSavedSession() {
+        let project = "codex-explicit-pick-" + UUID().uuidString
+        defer { clean(project) }
+        let namespace = ChatRegistry.chatTabKey(paneKey: project, tab: 1)
+        ChatAgentPrefs.setAgent("codex", for: namespace)
+        AgentAccountPrefs.set("default", agent: "codex", for: project, preferenceKey: namespace)
+        ChatLiveSessionPrefs.set("saved-thread", for: project, agent: "codex", preferenceKey: namespace)
+        for pick in [SessionPick.fresh, .providerResume("codex", "chosen-thread")] {
+            ChatPickPrefs.setPick(pick, for: namespace, agent: "codex")
+            let restored = ProjectViewState(project: project, prefKey: namespace)
+            XCTAssertEqual(restored.chatPick, pick)
+            XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                                  project: project, preferenceKey: namespace),
+                           pick == .fresh ? nil : "chosen-thread")
+        }
+    }
+
+    func testMovedTabResumesUsingItsOriginalNamespaceAfterStoreReload() throws {
+        let project = "codex-moved-relaunch-" + UUID().uuidString
+        ChatTabStore.resetForTesting()
+        defer { clean(project); ChatTabStore.resetForTesting() }
+        let source = ChatRegistry.storageKey(for: project, secondary: true)
+        ChatTabStore.addTab(to: source)
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: source)
+        ChatAgentPrefs.setAgent("codex", for: namespace)
+        AgentAccountPrefs.set("default", agent: "codex", for: project, preferenceKey: namespace)
+        ChatLiveSessionPrefs.set("moved-thread", for: project, agent: "codex", preferenceKey: namespace)
+        XCTAssertTrue(ChatTabStore.move(1, from: source, to: project, before: nil))
+        ChatTabStore.reloadForTesting()
+        let destinationID = try XCTUnwrap(ChatTabStore.state(for: project).ids.last)
+        let restoredNamespace = ChatTabStore.resolvedNamespace(forLocalID: destinationID, inPane: project)
+        XCTAssertEqual(restoredNamespace, namespace)
+        let restored = ProjectViewState(project: project, prefKey: restoredNamespace)
+        XCTAssertEqual(restored.chatPick, .auto)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                              project: project, preferenceKey: restoredNamespace), "moved-thread")
+    }
+}
