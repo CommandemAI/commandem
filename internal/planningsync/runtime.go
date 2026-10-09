@@ -295,8 +295,9 @@ func (r *Runtime) Snapshot() (SurfaceSnapshot, error) {
 		return SurfaceSnapshot{}, err
 	}
 	for _, item := range health {
-		snapshot.Health = append(snapshot.Health, HealthRecord{BindingID: item.BindingID, State: item.State, CheckedAt: item.UpdatedAt.UTC().Format(timeLayout), Detail: healthDetail(item)})
+		snapshot.Health = append(snapshot.Health, HealthRecord{Account: healthBindingAccount(state.CapabilityBindings, item.BindingID), Profile: healthBindingProfile(state.CapabilityBindings, item.BindingID), BindingID: item.BindingID, State: item.State, CheckedAt: item.UpdatedAt.UTC().Format(timeLayout), Detail: healthDetail(item)})
 	}
+	snapshot.ConnectionHealth = healthConnections(state.CapabilityBindings, health, state.CapabilityOutbox)
 	for _, stored := range state.CapabilityConflicts {
 		if stored.Capability != RuntimeCapability {
 			continue
