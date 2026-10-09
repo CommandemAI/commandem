@@ -2795,6 +2795,25 @@
         "source": "menubar/Sources/CommandemMenuBar/ChatStylePreset.swift"
       },
       "target": "reference-settings.html#conversation-style"
+    },
+    "control:SettingsWindow:Picker:Last chat tab fallback": {
+      "evidence": {
+        "kind": "control",
+        "key": "Last chat tab fallback",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#last-chat-tab-fallback"
+    },
+    "preference:SettingsWindow:rawMode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "rawMode",
+        "storage": "ChatTabFallbackPrefs.key",
+        "initializer": "ChatTabFallbackPrefs.defaultMode",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#last-chat-tab-fallback-preference"
     }
   }
 }

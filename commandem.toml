@@ -14067,13 +14067,17 @@ unit_kind = "task"
 [[mission]]
   id = "m-914cd4b5"
   title = "Website pre-launch audit follow-up: docs-freshness backlog, screenshot refresh, Antigravity coverage"
-  status = "next"
+  status = "now"
   note = "Trigger: 2026-10-08 Explore-agent website audit (gallery/ source + dist/ build output) ahead of v1.0 public release. Three findings left open, not mechanical: (1) scripts/verify_docs_freshness.py reports 24 files changed-but-unreviewed since gallery/docs-review.json's last pin (commit 11249a60, reviewed 2026-10-05) -- content pages (guide-collaboration.html, reference-collaboration.html), reference-cli.json, build/verify scripts, several CLI Go sources, and a cluster of chat-tabs/saved-views/settings/collaboration Swift files. make site-verify fails on this right now; closing it needs someone to actually re-read each page against its current source and either confirm it's still accurate or update it, then re-pin docs-review.json -- not a mechanical fix. (2) The hero/showcase screenshots (gallery/shots/01-command-center-current.png and 5 siblings) are from commit bc25d2a18, 2026-09-28; ~106 commits have touched menubar/Sources since, including direct title-bar/chrome changes (0a3ac111, 2ccadcfc, c57d86a4, 6d7860c0, cbe8e18e) and Monitor-pane edits one day after that screenshot was taken. Not proven wrong without re-rendering, but due for a fresh capture via scripts/site_screenshots.py before launch. (3) Antigravity is a shipped provider (CLAUDE.md's current HETEROGENEOUS moat claim) but nearly invisible publicly: README.md never mentions it, gallery/capabilities.html's support matrix scopes to Claude/Codex/Gemini/local only, the sole public mention is one caveat line in docs.html. Either add it to the capabilities matrix with its real limits or make the scoping explicit -- currently just silent. Structural note also from the audit: nothing currently enforces dist/ is rebuilt clean immediately before deploy (the registry-URL leak this session hand-fixed could recur); worth a pre-deploy CI check hashing dist/ against a clean rebuild rather than relying on manual discipline."
   issue = 0
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
+
+  [[mission.comment]]
+    text = "Website readiness batch in codex-site-readiness-batch: Missions 729 (Antigravity documentation), 730 (isolated clean packaging verification) and 731 (per-contract handbook review). Original screenshot refresh remains outside this batch. Baseline freshness has 31 changed contracts; actual current source/output gate passed both clean output and an extra non-input file, proving the packaging gap after correcting two missing Chat settings reference entries."
+    at = "2026-10-09T13:24:21Z"
 
 [[mission]]
   id = "m-20f68cc5"
@@ -14433,5 +14437,26 @@ unit_kind = "task"
   title = "Keep captured window outlines out of the activity-clock pixel oracle"
   status = "done"
   note = "Trigger: the mandatory Mission711 commit gate failed four spacing assertions in one existing test (2656 tests,31 skips); no commit occurred. Actual saved rotating-0 capture and source-equivalent CoreGraphics decode show word37..83 and clock93..146 adjacent, but faint capture-edge column517 was selected as the clock, creating a false300pt gap. Change: test reader excludes ONLY a single final-column faint8..15 component touching the crop boundary with the preceding column blank, then requires exactly two text groups. All existing gap6..11/right<=182/full-clock-width/rotation/quiet-host assertions and production UI remain unchanged. Effect: actual archived capture restores7.297pt gap in all3 rows; healthy endpoint/full-edge controls pass, bright/interior/short/two-column artifacts refuse, wide gap/missing/merged/truncated/out-of-bounds clocks remain rejected. Four focused tests including actual mounted screenshots passed natural0, no skips. Log /private/tmp/m711-spacing-oracle-controls-1.log; original gate/PNG retained. Narrow measured oracle qualification, not universal screenshot artifact or product spacing fix. Normal full source gate remains required before land. Final review corrected a missing x>0 bound before the preceding-column read; one-pixel capture refuses. Final focused4 PASS/0FAIL/0SKIP natural0, actual archived geometry identical; controls-2.log SHA04afaa47758027cbdc7ea889fb07216c23754d084294e8e80129a6e867c85706. Original negative and controls1 preserved."
+  issue = 0
+
+[[mission]]
+  id = "m-65267018"
+  title = "Document Antigravity support and limitations in the public handbook"
+  status = "done"
+  note = "Completed source-backed Antigravity README and capability-matrix coverage. Inspected the native adapter, exact --conversation routing, model catalog_text contract, named-account rejection, native archive census and recorded adapter assessment. Added six explicit matrix cells plus chat/model/permission recovery copy, preserving unavailable archive, Profile, scoped-approval, Incognito and turn-usage states. The built table has six aligned columns in all seven rows; live local Chrome AX and screenshot confirm readable rendered content. Corrected the two newly missing last-chat-tab-fallback reference entries from their actual SettingsWindow/ChatPrefs declarations. Existing eleven reference-repair checks and the 39-page source/output verifier pass. Browser docs acceptance passes with its planted-defect controls. Full handbook freshness is intentionally still red pending Mission 731 review. No vendor request, native app change, install or publication."
+  issue = 0
+
+[[mission]]
+  id = "m-af090cf6"
+  title = "Verify packaged website output against an isolated clean build"
+  status = "now"
+  note = "Website readiness batch under Mission 697. Trigger: the audit found deployment output can remain stale or contaminated because no gate compares it with a clean source build. First inspect the current builder and deployment commands; add a bounded read-only packaging check only if the gap reproduces. Acceptance: current exact output passes; changed, missing and extra output fail; checks preserve caller output and do not publish or clean unknown files. Verify through the real build pipeline and integrate into the local site gate."
+  issue = 0
+
+[[mission]]
+  id = "m-433fa748"
+  title = "Review and refresh stale handbook contracts before release"
+  status = "now"
+  note = "Website readiness batch under Missions 697 and 637. Trigger: the existing handbook freshness gate reports 31 reviewed files changed. Review each changed source contract and affected page against the pinned source, correct obsolete claims and examples, retain a per-contract verdict, then update review evidence only for the reviewed tree. Acceptance: all required reference, freshness, build, offline/link and browser checks pass; a stale-contract control still fails. This batch does not certify human task finding or refresh native screenshots."
   issue = 0
 # <<< commandem roadmap <<<

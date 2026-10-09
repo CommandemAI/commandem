@@ -62,6 +62,14 @@ early but real, and the tool I use daily.
 
 **Claude Code integration.** Launch headless agent tasks (`commandem ask`), live bidirectional chat (`commandem chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, non-overridable tool denylist, quota-gated).
 
+**Provider choice.** Chat with Claude, Codex, Gemini, Antigravity, or a configured
+local model. The Antigravity adapter streams native `agy` chat and continues the
+exact returned conversation ID. Its native archive browser, named Profiles,
+scoped shared approvals, and turn-level usage meter are unavailable. Sandboxed
+tools follow native Antigravity policy; Full access requires an explicit choice.
+See the [provider capability matrix](gallery/capabilities.html#antigravity) for
+the supported scope and limits.
+
 **Native macOS app.** SwiftUI menubar + window shell consuming the CLI's NDJSON stream. Sidebar with attention/active/idle buckets, per-project detail with a real interactive terminal (PTY, multiple sessions, persists across switches), files, diff, search, a full Claude chat, and agent tabs. No Electron, no web server.
 
 **Themeable + accessible.** App-wide appearance (Light / Dark / Auto), accent color, and one-click theme presets. A dedicated Accessibility section with high-contrast presets and color-blind-safe (Okabe-Ito) palettes — including a toggle that remaps the green/red status colors so pass/fail stays distinguishable for red-green CVD.
