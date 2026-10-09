@@ -14293,11 +14293,15 @@ unit_kind = "task"
 [[mission]]
   id = "m-51db4cd7"
   title = "Resume saved Codex chats in secondary panes and extra tabs on relaunch"
-  status = "now"
+  status = "done"
   note = "Trigger: owner reports Codex chat fails to resume when Commandem relaunches. Evidence: ProjectViewState.init unconditionally defaults non-primary namespaces to fresh despite a saved pane-owned Codex session; the provider-switch path already checks that pointer. Reproduce the persisted-session cold-start failure, preserve new-pane/provider/account isolation and explicit picks, fix the convicted fallback, then run focused and full Swift checks and install normally without restarting live chats."
   issue = 0
 
   [[mission.comment]]
     text = "Reproduction confirmed: original code failed 16 state assertions across secondary/extra/moved tabs and both default/named Codex profiles; the mounted production ChatPaneView omitted --resume, switched to fresh-thread and lost history (four assertions). Fix uses the existing provider/account/pane-owned session pointer before choosing the fresh fallback. Focused verification: 116 tests passed, zero failures/skips, including session-event persistence, moved namespace reload, explicit fresh/history choices, isolation controls and mounted --resume plus transcript replay. Full commit gates and normal no-kill release installation are next; real vendor inference and an actual app quit/relaunch are not claimed."
     at = "2026-10-09T00:49:21Z"
+
+  [[mission.comment]]
+    text = "Fixed and locally verified: Auto removes its stored pick key, so cold-start initialization incorrectly chose fresh in secondary and extra-tab namespaces even with a saved provider/account/pane-owned Codex session. Original source failed 16 persistence/resume assertions and four mounted-pane assertions. The corrected fallback passed all 116 focused tests (zero failures/skips), including session-event writing, named/default profiles, moved namespaces, explicit choices and isolation controls; the actual mounted ChatPaneView now sends --resume and displays the saved transcript. Full Swift commit gate and go test ./... passed; after integrating the concurrent Go change, go test ./internal/agents also passed. Source landed on main as c5636e01. The optimized app build completed in 220.11s and installed build 3413 (89241d36, byte-identical menubar source to landed c5636e01). make verify-install passed: installed executable matches assembled package, deep/strict persistent signing and designated requirements match, all six delivered Mach-O components support ARM64, CLI stamp matches integrated source. Current app PID/birth stayed unchanged. No real vendor inference or actual app quit/relaunch was exercised; the fix takes effect on the next user relaunch. Evidence logs: /tmp/commandem-codex-resume-*.log."
+    at = "2026-10-09T01:18:02Z"
 # <<< commandem roadmap <<<
