@@ -14304,4 +14304,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Fixed and locally verified: Auto removes its stored pick key, so cold-start initialization incorrectly chose fresh in secondary and extra-tab namespaces even with a saved provider/account/pane-owned Codex session. Original source failed 16 persistence/resume assertions and four mounted-pane assertions. The corrected fallback passed all 116 focused tests (zero failures/skips), including session-event writing, named/default profiles, moved namespaces, explicit choices and isolation controls; the actual mounted ChatPaneView now sends --resume and displays the saved transcript. Full Swift commit gate and go test ./... passed; after integrating the concurrent Go change, go test ./internal/agents also passed. Source landed on main as c5636e01. The optimized app build completed in 220.11s and installed build 3413 (89241d36, byte-identical menubar source to landed c5636e01). make verify-install passed: installed executable matches assembled package, deep/strict persistent signing and designated requirements match, all six delivered Mach-O components support ARM64, CLI stamp matches integrated source. Current app PID/birth stayed unchanged. No real vendor inference or actual app quit/relaunch was exercised; the fix takes effect on the next user relaunch. Evidence logs: /tmp/commandem-codex-resume-*.log."
     at = "2026-10-09T01:18:02Z"
+
+[[mission]]
+  id = "m-47e56e59"
+  title = "Oversized picked session resumes its continuation"
+  status = "done"
+  note = "Trigger: owner saw the 'too large to replay' notice on every relaunch. Evidence: 4+ fresh sessions each carrying the same a7ecfd87 summary. Mechanism: the explicit-pick guard never recorded which session continued the pick. Change (bbd1b5ba): OversizeRedirect in agents.json; e2e fake-claude test fails without the fix, passes with it."
+  issue = 0
+
+[[mission]]
+  id = "m-2fffe689"
+  title = "Relaunch wait visible; second press immediate"
+  status = "done"
+  note = "Trigger: owner needed to press Relaunch twice. Mechanism: the first press silently waited up to 8s for a mid-turn chat. Change (21524127): 3s cap, 'Waiting for N running chats… Relaunch Now' label, second press force-finishes. 20 tests pass. Not yet observed live."
+  issue = 0
+
+[[mission]]
+  id = "m-4f94b16f"
+  title = "Keep harness traffic out of real chat history"
+  status = "done"
+  note = "Trigger: owner screenshot of a session picker full of probe prompts. Evidence: 734 of 799 Commandem sessions were single-turn harness cells. Mechanism: claude files sessions by cwd; 14 capstone scripts + 3 Python preflights ran bare claude -p from the repo. Change: claude_scratch / scratch_cwd() run them from /tmp/commandem-capstone-scratch, verified with a fake-claude control and one real haiku call. 734 sessions moved to ~/.claude/session-quarantine/Commandem-probes-2026-10-08 (manifest kept)."
+  issue = 0
 # <<< commandem roadmap <<<
