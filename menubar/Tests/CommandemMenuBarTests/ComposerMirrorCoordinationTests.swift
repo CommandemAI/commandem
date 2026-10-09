@@ -100,6 +100,19 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             window.orderOut(nil)
             window.contentView = nil
         }
+
+        /// Simulates SwiftUI reusing THIS SAME NSHostingView/Coordinator for a
+        /// different namespace (no .id() across a tab or project switch) by
+        /// assigning a new rootView in place -- the exact mechanism
+        /// ChatPaneView/ChatTabHost rely on, and the one that let one dirty
+        /// handoff anywhere permanently disable this host (2026-10-09 audit
+        /// finding 1).
+        func switchNamespace(to newNamespace: String, probe newProbe: DraftProbe) {
+            host.rootView = ComposerField(
+                text: newProbe.binding, placeholder: "Fixture draft", isEnabled: true,
+                onSend: {}, flushKey: newNamespace, allowsMirroredTransfer: true,
+                onFlushPersist: { newProbe.persistFlushedDraft() })
+        }
     }
 
     private static func findEditor(in view: NSView) -> ComposerTextView? {
@@ -601,5 +614,74 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             for editor in editors { XCTAssertEqual(editor.string, fresh) }
         }
         XCTAssertFalse(chat.isRunning, "provider starts must remain suppressed")
+    }
+
+    // MARK: - Host reuse across a namespace switch (2026-10-09 audit finding 1)
+    //
+    // ChatPaneView deliberately has no .id() across a tab or project switch
+    // (the reused-host freeze fix), so the SAME ComposerField host/Coordinator
+    // shows a different namespace after one. A switch landing inside the
+    // 450ms native-typing debounce window used to leave mirrorScopeIsCoherent
+    // FALSE for the rest of that host's lifetime once broken: wrong-tab draft
+    // delivery (the stale text from before the switch stays on screen), send
+    // no longer clearing the composer, and every later ComposerFlushRegistry
+    // flush silently refused. Two independent fixes, tested separately below:
+    // prevention (flush before the switch, at the real call sites) and
+    // recovery (a clean handoff restores coherence, so one missed flush
+    // anywhere is bounded to that one switch, not permanent).
+
+    func testFlushBeforeNamespaceSwitchNeverBreaksCoherenceAndDeliversTheNewDraft() async throws {
+        let field = MountedField(namespace: "prevent-a")
+        defer { field.detach() }
+        try await field.mount()
+        try field.type("prevent-a draft still in the 450ms debounce window")
+
+        // The fix at the real call sites (ProjectDetailView.selectChatTab/
+        // addChatTab, CommandemWindowView.addNewChatTab and its project-switch
+        // onChange): flush BEFORE the namespace changes, while still coherent.
+        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("prevent-a"))
+
+        let probeB = DraftProbe()
+        probeB.draft = "prevent-b's own saved draft"
+        probeB.saved = probeB.draft
+        field.switchNamespace(to: "prevent-b", probe: probeB)
+        try await Task.sleep(for: .milliseconds(80))
+
+        let coordinator = try XCTUnwrap(field.editor?.delegate as? ComposerField.Coordinator)
+        XCTAssertTrue(coordinator.mirrorScopeIsCoherent, "a flushed handoff must never break coherence")
+        XCTAssertEqual(field.editor?.string, "prevent-b's own saved draft",
+                       "the new namespace's own draft must load, not the old tab's leftover text")
+        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("prevent-b"), "flush must keep working for the new namespace")
+    }
+
+    func testCoherenceRecoversAfterACleanHandoffEvenAfterAnEarlierDirtyOne() async throws {
+        let field = MountedField(namespace: "recover-a")
+        defer { field.detach() }
+        try await field.mount()
+        try field.type("unflushed recover-a text")
+
+        // An UNPATCHED caller: switch namespace without flushing first --
+        // exactly the pre-fix bug, and still possible from any site this
+        // change doesn't cover (e.g. a future one).
+        let probeB = DraftProbe()
+        field.switchNamespace(to: "recover-b", probe: probeB)
+        try await Task.sleep(for: .milliseconds(80))
+        let coordinator = try XCTUnwrap(field.editor?.delegate as? ComposerField.Coordinator)
+        XCTAssertFalse(coordinator.mirrorScopeIsCoherent, "a genuinely dirty handoff must still break coherence")
+
+        // Something cleans up the stranded native buffer (the same
+        // Coordinator.flush send() itself calls, which bypasses the
+        // registry's canFlush gate -- exactly how a user hitting Send on the
+        // stuck content would recover it in the field).
+        coordinator.flush(try XCTUnwrap(field.editor))
+
+        // A LATER, CLEAN handoff (nothing unflushed now) must restore
+        // coherence. Before this fix it stayed false for the rest of the
+        // host's lifetime, so every later move was silently refused.
+        let probeC = DraftProbe()
+        field.switchNamespace(to: "recover-c", probe: probeC)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(coordinator.mirrorScopeIsCoherent, "a clean handoff must restore coherence")
+        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("recover-c"), "flushing must work again after recovery")
     }
 }
