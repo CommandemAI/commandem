@@ -665,10 +665,14 @@ Answer resolves it: an unchanged send records `sent`, and a changed send
 records `edited` with a locally computed edit-distance bucket, then `sent`.
 Picking another suggestion before sending, or closing the chat, records
 `abandoned`. Auto-continue turns never resolve a seed. The compared strings
-stay in memory; only the bucket label is written. Explicit rating is still
-missing because it needs its own control in the chat pane. Clearing the draft
-by hand without sending is not detected as abandonment until the next pick,
-send, or chat close.
+stay in memory; only the bucket label is written. The composer already offers
+explicit Useful, Distracting, and Stale ratings after a suggestion-backed send;
+the observed rating seed has its text cleared, and dismissal writes no rating.
+A native editor edit to empty now consumes an uncommitted suggestion seed and
+records abandonment immediately, before the 450ms draft debounce. Programmatic
+send/restore/flush clears are not manual editing events; a pending deferred send
+keeps its seed for the ready/send drain. The bounded native-editor controls and
+limits are recorded in `design-600-manual-clear-abandonment.md`.
 Model/effort, prompt-quality, Matrix-context, and transition suggestions also
 remain uninstrumented. The legacy raw-text starter acceptance log remains only
 as input to the current deterministic ranker; it is not counted as a successful

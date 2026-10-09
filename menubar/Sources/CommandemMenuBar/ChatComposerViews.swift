@@ -349,6 +349,7 @@ extension ChatPaneView {
                           agentMention: AgentIdentityPrefs.name,
                           agentMentions: MentionRoute.agents,
                           onSend: submit,
+                          onManualClear: chat.abandonSuggestionOnManualDraftClear,
                           onRecall: historyPrev,
                           onRecallForward: historyNext,
                           onRecallCancel: historyCancel,

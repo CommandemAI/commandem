@@ -963,6 +963,14 @@ final class CommandemChat {
         ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "rated", rating: rating)
     }
 
+    // Only an actual editor clear calls this. A queued model-switch send has
+    // already committed its draft, so leave its seed for the ready/send drain.
+    func abandonSuggestionOnManualDraftClear() {
+        guard pendingResend == nil, let seed = pendingSuggestionSeed else { return }
+        pendingSuggestionSeed = nil
+        ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "abandoned")
+    }
+
     func dismissSuggestionRating() {
         suggestionRatingSeed = nil
     }

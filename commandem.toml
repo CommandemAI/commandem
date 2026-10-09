@@ -9828,6 +9828,11 @@ unit_kind = "task"
     title = "Explain delivered context ratings with a responsive inline guide"
     done = true
 
+  [[mission.task]]
+    id = "t-4cfd0f46"
+    title = "Record immediate manual native-editor clear abandonment without attributing later sends; preserve categorical ratings, deferred sends and private retention."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
@@ -9943,6 +9948,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 7 gate certification (2026-10-07, offline, zero provider turns): all six categories GREEN in the automated suite — latency (structural zero-parse + clean-rebuild parity; fixture warm 9.5ms/op << 750ms), identity (transitionplan delivery-identity + ResolveMatrixPairIdentity), privacy (privacygate + private-bridge durable-write refusal + unregistered non-persistence), provider-pair (providerparity baseline + Mission603 verification matrix), relaunch (Matrix index cached/contention/preserve-last-valid/projection-bound), Cardem continuity (continuityfixtures frozen 22/22). NOT toggled done: the live blind Cardem A/B (Mission 591, owner-gated, live provider, empty 0/120 corpus) is out of scope for an unattended lane and the live-corpus p95 latency was not remeasured on a loaded host. See design-600 'Gate certification status (Task 7, 2026-10-07)'."
     at = "2026-10-07T05:59:17Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 bounded Lane A: inventory found Useful/Distracting/Stale rating UI and content-free post-send rating state already shipped, so no duplicate control. Native manual clear left its pending seed alive: actual offscreen editor became empty, yet old pipeline produced no abandonment and attributed an unrelated send as edited/sent (1 case/2 intended failures). Added only a coherent native-empty callback and pending-seed consumption, excluding already queued pendingResend; programmatic clear/flush is not manual editing. Compiled callback omission repeats the same semantic failures; exact field restoration then 42 focused outcomes/mounted mirror/rating-height controls PASS, including all3 categorical ratings, Strict/Incognito, deferred send, exact IDs and teardown dedupe. Criteria/verdicts first in docs/design-600-manual-clear-abandonment.md. Normal full unfiltered Swift hook gates commit/land acceptance; final terminal on scoped board, not inferred here. New bounded task t-4cfd0f46 only; original Task8/Mission600 remain open for Lane B and broader coverage. No provider, capture, TCC, install/restart or push."
+    at = "2026-10-09T22:54:18Z"
 
 [[mission]]
   id = "m-87a3f2a2"

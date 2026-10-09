@@ -27,6 +27,9 @@ struct ComposerField: NSViewRepresentable {
     var agentMention: String = ""
     var agentMentions: [String] = []
     var onSend: () -> Void
+    // A native edit to empty is distinct from a programmatic send/restore/flush
+    // clear. Deliver it before the debounced binding can hide the transition.
+    var onManualClear: (() -> Void)? = nil
     // History ring (shell/Cursor idiom). onRecall fires on Up when the caret is
     // on the FIRST line (walk BACK through prior user messages); onRecallForward
     // on Down while cycling (walk FORWARD); onRecallCancel on Escape (restore the
@@ -113,6 +116,7 @@ struct ComposerField: NSViewRepresentable {
 
         scroll.documentView = tv
         context.coordinator.onFlushPersist = onFlushPersist
+        context.coordinator.onManualClear = onManualClear
         context.coordinator.allowsMirroredTransfer = allowsMirroredTransfer
         if !flushKey.isEmpty {
             context.coordinator.registeredKey = flushKey
@@ -170,6 +174,7 @@ struct ComposerField: NSViewRepresentable {
         }
         if context.coordinator.mirrorScopeIsCoherent {
             context.coordinator.text = $text
+            context.coordinator.onManualClear = onManualClear
         }
         // Apply an EXTERNAL binding change (draft restore on project switch,
         // clear-on-send, the roadmap "work on this in chat" tee-up), but NEVER
@@ -356,6 +361,7 @@ struct ComposerField: NSViewRepresentable {
         var registeredKey: String?
         var registrationToken: UUID?
         var onFlushPersist: (() -> Void)?
+        var onManualClear: (() -> Void)?
         var allowsMirroredTransfer = false
         var mirrorScopeIsCoherent = true
         private var syncItem: DispatchWorkItem?
@@ -403,6 +409,7 @@ struct ComposerField: NSViewRepresentable {
 
         func textDidChange(_ note: Notification) {
             guard let tv = note.object as? ComposerTextView else { return }
+            if mirrorScopeIsCoherent, tv.string.isEmpty { onManualClear?() }
             let perfT0 = CommandemExec.perfEnabled ? Date() : nil
             defer {
                 if let perfT0 {
