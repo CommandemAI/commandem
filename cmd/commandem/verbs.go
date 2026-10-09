@@ -1937,7 +1937,7 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	}
-	for _, name := range []string{"preview-git-delivery", "apply-git-delivery", "pull-git-binding", "inspect-git-workspace", "preview-note-resolution", "apply-note-resolution", "preview-delivery-retry", "apply-delivery-retry", "preview-local-markdown-setup", "apply-local-markdown-setup", "preview-binding-removal", "apply-binding-removal"} {
+	for _, name := range []string{"preview-git-delivery", "apply-git-delivery", "pull-git-binding", "preview-webdav-delivery", "apply-webdav-delivery", "pull-webdav-binding", "retry-webdav-delivery", "inspect-git-workspace", "preview-note-resolution", "apply-note-resolution", "preview-delivery-retry", "apply-delivery-retry", "preview-local-markdown-setup", "apply-local-markdown-setup", "preview-binding-removal", "apply-binding-removal"} {
 		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "collaboration") {
 			fmt.Fprintf(os.Stderr, "commandem: --%s is only used with sync collaboration\n", name)
 			return 2
