@@ -4,6 +4,27 @@ import XCTest
 
 @MainActor
 final class WindowReuseTests: XCTestCase {
+    func testNativeProbeCanonicalDirectoryGuardRejectsAliasAndPublicMode() throws {
+        let root = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+            .appendingPathComponent("commandem-window-reuse-guard-" + UUID().uuidString,
+                                    isDirectory: true)
+        let support = root.appendingPathComponent("support", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: false,
+                                    attributes: [.posixPermissions: 0o700])
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: support, withIntermediateDirectories: false,
+                                    attributes: [.posixPermissions: 0o700])
+
+        XCTAssertTrue(WindowReuseNativeProbe.privateDirectoryIsCanonical(root.path))
+        XCTAssertTrue(WindowReuseNativeProbe.privateDirectoryIsCanonical(support.path))
+        let alias = "/tmp/" + root.lastPathComponent
+        XCTAssertFalse(WindowReuseNativeProbe.privateDirectoryIsCanonical(alias))
+        XCTAssertFalse(WindowReuseNativeProbe.privateDirectoryIsCanonical(alias + "/support"))
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: support.path)
+        XCTAssertFalse(WindowReuseNativeProbe.privateDirectoryIsCanonical(support.path))
+    }
+
     // Model ordering/key flags without ever displaying a native window.
     private final class FixtureWindow: NSWindow {
         var fixtureVisible = false

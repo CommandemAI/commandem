@@ -40,6 +40,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // standard behavior is unchanged. NEVER quits under the snapshot/soak
     // harnesses -- they open and close the window programmatically.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+#if DEBUG
+        if WindowReuseNativeProbe.requested { return false }
+#endif
         let env = ProcessInfo.processInfo
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
@@ -49,6 +52,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ note: Notification) {
+#if DEBUG
+        if WindowReuseNativeProbe.requested {
+            MainActor.assumeIsolated { WindowReuseNativeProbe.requireReady() }
+            NSApp.setActivationPolicy(.accessory)
+            return
+        }
+#endif
         if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") != nil {
             // Render OFF-SCREEN without ever becoming a foreground app. The
             // snapshot process is the FULL @main app, so without this it would
@@ -100,6 +110,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+#if DEBUG
+        if WindowReuseNativeProbe.requested {
+            MainActor.assumeIsolated { WindowReuseNativeProbe.requireReady() }
+            return
+        }
+#endif
         guard let out = ProcessInfo.processInfo
             .commandemEnv("SNAPSHOT"), !out.isEmpty else {
             AppResponsivenessEvidence.didFinishLaunching()
@@ -128,6 +144,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // applicationWillTerminate's stopAll() runs against nothing and is a
     // harmless no-op.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+#if DEBUG
+        if WindowReuseNativeProbe.requested { return .terminateNow }
+#endif
         let env = ProcessInfo.processInfo
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
@@ -163,6 +182,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // above is now the PRIMARY, preference-aware path; this stays as a fast
     // fallback for any termination route that skips shouldTerminate.
     func applicationWillTerminate(_ note: Notification) {
+#if DEBUG
+        if WindowReuseNativeProbe.requested { return }
+#endif
         AppResponsivenessEvidence.willTerminate()
         MainActor.assumeIsolated {
             // Coalesced read bookmarks reach disk here (see ChatLastRead):
