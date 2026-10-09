@@ -1908,6 +1908,10 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 // read back into commandem state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed("inspect-recovery-inbox") && (len(args) == 0 || args[0] != "collaboration") {
+		fmt.Fprintln(os.Stderr, "commandem: --inspect-recovery-inbox is only used with sync collaboration")
+		return 2
+	}
 	if cmd.Flags().Changed("inspect-native-note-inventory") && (len(args) == 0 || args[0] != "collaboration") {
 		fmt.Fprintln(os.Stderr, "commandem: --inspect-native-note-inventory is only used with sync collaboration")
 		return 2

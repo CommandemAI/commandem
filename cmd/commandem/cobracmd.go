@@ -327,6 +327,7 @@ func subcommands() []*cobra.Command {
 				fs.String("preview-note-resolution", "", "With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches.")
 				fs.String("apply-note-resolution", "", "With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write.")
 				fs.String("preview-delivery-retry", "", "With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes.")
+				fs.Bool("inspect-recovery-inbox", false, "With collaboration and --json: inspect durable pending retries and conflicts with causal revision evidence; no writes or provider access.")
 				fs.String("apply-delivery-retry", "", "With collaboration: retry the exact reviewed durable delivery (`-` reads stdin); preserves deadlines, leases and idempotency.")
 				fs.String("apply-local-markdown", "", "With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin).")
 				fs.String("preview-forge-comment", "", "With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none.")
@@ -1925,6 +1926,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if recoveryInboxRequested(args) {
+		return executeRecoveryInbox(args)
+	}
 	log.Init()
 	// --all-workspaces (anywhere in argv): bypass the active-workspace scoping
 	// for THIS invocation. Subcommands DisableFlagParsing, so intercept + strip

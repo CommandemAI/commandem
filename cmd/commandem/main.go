@@ -18,6 +18,11 @@ import (
 )
 
 func main() {
+	// This diagnostic must not run normal startup's abandoned-session cleanup
+	// or legacy support migration, even when its flags are invalid.
+	if recoveryInboxRequested(os.Args[1:]) {
+		os.Exit(executeRecoveryInbox(os.Args[1:]))
+	}
 	if purged, err := incognito.RecoverAbandoned(); err != nil {
 		log.Warnf("incognito crash cleanup failed: %v", err)
 	} else if purged > 0 {
