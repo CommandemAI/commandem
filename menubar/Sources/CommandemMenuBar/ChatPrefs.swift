@@ -704,8 +704,24 @@ enum ChatPickPrefs {
         return !ChatLiveSessionPrefs.isRecorded(slot: slot, agent: agent ?? "claude")
     }
 
-    static func setPick(_ p: SessionPick, for project: String, agent: String? = nil) {
+    static func setPick(_ p: SessionPick, for project: String, agent: String? = nil,
+                        callerFile: String = #fileID, callerLine: Int = #line) {
         let k = key(project, agent: agent)
+        // Every CHANGE names its writer in chat_events.log (2026-10-08): a tab
+        // switch replaced a pinned Codex conversation with "fresh" and the
+        // stored value carried no origin, so the writer had to be inferred
+        // from which keys changed. The next unexpected flip names itself.
+        let previous = UserDefaults.standard.string(forKey: k) ?? ""
+        let next: String
+        switch p {
+        case .auto: next = ""
+        case .fresh: next = "fresh"
+        case .resume(let id): next = "resume:" + id
+        case .providerResume(let owner, let id): next = "provider:\(owner):" + id
+        }
+        if previous != next {
+            ChatTrace.note("PICK-SET key=\(k) \(previous.isEmpty ? "auto" : previous)->\(next.isEmpty ? "auto" : next) via=\(callerFile):\(callerLine)")
+        }
         freshLock.lock()
         if p == .fresh { freshThisLaunch.insert(k) } else { freshThisLaunch.remove(k) }
         freshLock.unlock()

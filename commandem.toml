@@ -13545,6 +13545,10 @@ unit_kind = "task"
     text = "Owner requested the remaining non-live transfer work. Actual two-NSTextView/coordinator baseline failed: the latest registered editor overwrote the committed draft (one case, two assertions). Registry now retains every token and refuses without flushing when more than one editor is mounted; both drop/pull and move-to-other-pane routes stop before store mutation and explain why. Four new regression methods plus existing transfer/root/composer controls: 63 PASS, zero failures. This is in-process native-editor evidence, not live multiwindow/physical drag or merged-draft certification; original Tasks3/5 remain open. Initial inherited Swift6.1 versus Xcode SDK manifest refusal was a preparation negative, corrected with installed XcodeDefault, not a product defect."
     at = "2026-10-09T00:13:06Z"
 
+  [[mission.comment]]
+    text = "2026-10-08 field data loss: switching between two moved Codex tabs on DIFFERENT Profiles (default vs reg-at-scarcrux-com) replaced the arriving tab's pinned thread 01a0c56a with a fresh session and cleared a 44-message transcript. Evidence: chat_events.log ACCOUNT-RESOLVE switch -> reg, then CLEARED resume=<fresh> msgs=44; persisted picks showed 'fresh' under the arriving tab AND under the LEFT tab's namespace with the arriving tab's Profile -- a key only the pane's account onChange builds (stale closure: old namespace + new account, no stored pick, non-project fallback .fresh). Change: a switch-driven account move no longer re-resolves the pick (accountMovedBySwitch); every pick write now logs its caller (PICK-SET). Confidence: mechanism inferred from the written keys, NOT reproduced -- a mounted ChatTabHost switch test passes with and without the guard. Pin restored by hand; thread file intact."
+    at = "2026-10-09T02:51:12Z"
+
 [[mission]]
   id = "m-532c90c1"
   design = "docs/design-swarm-loadouts.md"

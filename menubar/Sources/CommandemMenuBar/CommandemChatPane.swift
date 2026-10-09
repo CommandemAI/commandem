@@ -188,6 +188,14 @@ struct ChatPaneView: View {
     // Keep the running identity honest until then: changing agentAccount
     // immediately would relabel a turn that is still using the old CODEX_HOME.
     @State private var pendingAgentAccount: String?
+    // Set when a TAB/PROJECT switch (not the user) moves agentAccount, so the
+    // account onChange below does not re-resolve the session pick. Two tabs on
+    // different Profiles (default vs a named codex account) made every switch
+    // look like an in-conversation account change: the stale handler built a
+    // key from the tab being left plus the new account, found nothing, fell
+    // back to "New conversation" and cleared a 44-message transcript (owner
+    // 2026-10-08). The arriving tab's pick is already loaded by its own state.
+    @State private var accountMovedBySwitch = false
     @State private var pendingAgentAccountClearsOverride = false
     @State private var activeWorkModeID = ""
     // The (agent, model, effort) triple queueModelSwitch() last considered
@@ -1408,6 +1416,10 @@ struct ChatPaneView: View {
                 fallback: base == project ? .auto : .fresh)
         }
         .onChange(of: agentAccount) { newAccount in
+            if accountMovedBySwitch {
+                accountMovedBySwitch = false
+                return
+            }
             guard AgentAccountPrefs.supports(chatAgent) else { return }
             if pendingAgentHandoff?.targetAgent == chatAgent {
                 pick = .fresh
@@ -1501,8 +1513,10 @@ struct ChatPaneView: View {
             SpeechPlaybackController.shared.stop()
             loadedDraftKey = key
             consumePendingDraft()
-            agentAccount = AgentAccountPrefs.supports(newAgent)
+            let switchedAccount = AgentAccountPrefs.supports(newAgent)
                 ? AgentAccountPrefs.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
+            if switchedAccount != agentAccount { accountMovedBySwitch = true }
+            agentAccount = switchedAccount
             // Read side of the account trace (writes trace in AgentAccountPrefs):
             // which agent + key a switch resolved, so a wrong account on
             // switch shows whether the value or the lookup was wrong.
