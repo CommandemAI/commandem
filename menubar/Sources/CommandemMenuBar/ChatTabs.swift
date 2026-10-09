@@ -122,6 +122,17 @@ struct ChatTabState: Codable, Equatable {
         return s
     }
 
+    /// Selects the tab `delta` places from the current one in display order,
+    /// wrapping at both ends (the Cmd+Shift+[ / Cmd+Shift+] chat-tab cycle,
+    /// owner request 2026-10-09). File tabs are stops too: they share the
+    /// strip with conversations. A lone tab, or a selection no longer in
+    /// `ids`, is returned unchanged.
+    func cycling(by delta: Int) -> ChatTabState {
+        guard ids.count > 1, let idx = ids.firstIndex(of: selected) else { return self }
+        let n = ids.count
+        return selecting(ids[((idx + delta) % n + n) % n])
+    }
+
     /// Moves `id` to a new position within this SAME pane (no namespace or
     /// ownership change at all -- a cross-pane move is a different
     /// operation, `ChatTabStore.move`). `beforeID` nil appends at the end.
@@ -330,6 +341,14 @@ enum ChatTabStore {
         map[paneKey] = next
         save(map)
         return next
+    }
+
+    /// Moves the selection `delta` tabs along `paneKey`'s strip, wrapping.
+    /// See ChatTabState.cycling(by:).
+    @discardableResult
+    static func cycle(by delta: Int, in paneKey: String) -> ChatTabState {
+        let current = state(for: paneKey)
+        return select(current.cycling(by: delta).selected, in: paneKey)
     }
 
     /// Closes the tab and sweeps every preference written under its TRUE

@@ -53,6 +53,18 @@ enum ComposerFlushRegistry {
     /// That chat already has its last COMMITTED draft (debounced-and-pushed or
     /// flushed on a prior send), which is exactly what the design doc treats as sufficient for
     /// a non-selected tab.
+    /// Flushes the composer of `pane`'s currently selected chat tab, before a
+    /// caller changes that pane's selection (a new tab, a file tab, the
+    /// Cmd+Shift+[ / ] cycle). A selected FILE tab has no composer. Shared so
+    /// every selection-changing path gets the e7006372 draft-loss guard, not
+    /// just the strip's own clicks.
+    @discardableResult
+    static func flushSelectedChatTab(inPane pane: String) -> Bool {
+        let tabs = ChatTabStore.state(for: pane)
+        guard tabs.fileTab(tabs.selected) == nil else { return true }
+        return flushIfMounted(ChatTabStore.resolvedNamespace(forLocalID: tabs.selected, inPane: pane))
+    }
+
     @discardableResult
     static func flushIfMounted(_ namespace: String) -> Bool {
         guard !coordinating.contains(namespace) else { return false }
