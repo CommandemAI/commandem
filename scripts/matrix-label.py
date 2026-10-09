@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Interactive keyboard-driven labeller for Matrix session-relationship
+judgments (Mission 592: "Train and validate Matrix retrieval before the
+Cardem transfer test").
+
+Why this exists: `commandem sessions` already has the full labelling CLI
+(`--label-queue`, `--label`, `--label-batch`) -- this script adds nothing new
+to the product. It just makes answering ~110 "are these two sessions
+related?" questions fast: one key per judgment, candidates shown with their
+titles/projects/providers/reasons, submitted in small batches so nothing is
+lost if you stop partway, and progress shown against the exact gate the
+corpus must clear (docs/mission-592-corpus-sample.md). It does not train
+anything, read Cardem, or call a provider -- it only reads the existing
+session graph (already-cached titles/metadata) and writes your judgments to
+the same matrix_feedback.jsonl the CLI writes.
+
+Labels are YOUR judgment alone. The script never infers, guesses, or
+defaults a label; every row needs an explicit keypress.
+
+Usage:
+    python3 scripts/matrix-label.py            # cross-provider first, then general
+    python3 scripts/matrix-label.py --general  # skip the cross-provider pass
+
+Keys while a pair is shown:
+    r  related        u  unrelated        s  skip (ask again later)
+    ?  show more context (full titles)    q  quit (saves what you've labelled)
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import termios
+import tty
+from dataclasses import dataclass
+
+COMMANDEM = "commandem"
+BATCH_SIZE = 10  # submit often; a crash or Ctrl-C loses at most this many
+
+
+def run_json(args: list[str]) -> dict:
+    out = subprocess.run([COMMANDEM, *args, "--json"], capture_output=True, text=True)
+    if out.returncode not in (0, 1):  # 1 = NO-GO/not-ready, still valid JSON
+        sys.stderr.write(out.stderr)
+        raise SystemExit(f"commandem {' '.join(args)} failed (exit {out.returncode})")
+    try:
+        return json.loads(out.stdout)
+    except json.JSONDecodeError:
+        sys.stderr.write(out.stdout + out.stderr)
+        raise SystemExit(f"commandem {' '.join(args)} did not return JSON")
+
+
+def status() -> dict:
+    return run_json(["sessions", "--learning-status"])["corpus"]
+
+
+def fetch_queue(cross_provider: bool, limit: int = 60) -> list[dict]:
+    args = ["sessions", "--label-queue", "--limit", str(limit)]
+    if cross_provider:
+        args.append("--cross-provider")
+    return run_json(args)["candidates"]
+
+
+def submit(batch: list[tuple[dict, str]]) -> dict:
+    payload = [{"from": c["from"], "to": c["to"], "label": label} for c, label in batch]
+    return run_json(["sessions", "--label-batch", json.dumps(payload)])
+
+
+def read_key() -> str:
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        ch = sys.stdin.read(1)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    return ch
+
+
+def shorten(s: str, n: int) -> str:
+    s = s or "(untitled)"
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def render(candidate: dict, index: int, total: int, corpus: dict) -> None:
+    bal = ""
+    if corpus["labels"]:
+        bal = f" (related {corpus['related']}/unrelated {corpus['unrelated']})"
+    print(
+        f"\n[{index}/{total}]  labels {corpus['labels']}/{corpus['minimum_labels']}"
+        f"  cross-provider {corpus['cross_provider_labels']}/{corpus['minimum_cross_provider_labels']}"
+        f"  projects {corpus['projects']}/{corpus['minimum_projects']}{bal}"
+    )
+    print(f"  A  [{candidate['from_project']}/{candidate['from_provider']}] {shorten(candidate.get('from_title',''), 70)}")
+    print(f"  B  [{candidate['to_project']}/{candidate['to_provider']}]   {shorten(candidate.get('to_title',''), 70)}")
+    reasons = ", ".join(candidate.get("reasons") or []) or "(no stated reason)"
+    print(f"     similarity={candidate['features']['similarity']:.2f}  why sampled: {reasons}")
+    print("  Are A and B part of the same real task/thread? [r]elated  [u]nrelated  [s]kip  [?]more  [q]uit ", end="", flush=True)
+
+
+def main() -> None:
+    general_only = "--general" in sys.argv[1:]
+    print("Matrix labelling. One key per pair; nothing is inferred for you.")
+    print("Ctrl-C or q saves what you've labelled so far and stops cleanly.\n")
+
+    passes = [False] if general_only else [True, False]
+    total_recorded = 0
+    try:
+        for cross_provider_pass in passes:
+            while True:
+                corpus = status()
+                if corpus["labels"] >= corpus["minimum_labels"] and corpus["cross_provider_labels"] >= corpus["minimum_cross_provider_labels"]:
+                    print("\nBoth label-count and cross-provider thresholds are met. Stopping this pass.")
+                    break
+                queue = fetch_queue(cross_provider_pass)
+                if not queue:
+                    print(f"\nNo more {'cross-provider ' if cross_provider_pass else ''}candidates available right now.")
+                    break
+                if cross_provider_pass and corpus["cross_provider_labels"] >= corpus["minimum_cross_provider_labels"]:
+                    print("\nCross-provider minimum met; moving to the general pass.")
+                    break
+
+                batch: list[tuple[dict, str]] = []
+                for i, candidate in enumerate(queue, 1):
+                    render(candidate, i, len(queue), corpus)
+                    while True:
+                        key = read_key().lower()
+                        print(key)
+                        if key in ("r", "u", "s"):
+                            break
+                        if key == "q":
+                            if batch:
+                                submit(batch)
+                                total_recorded += len(batch)
+                            print(f"\nStopped. Recorded {total_recorded} judgment(s) this session.")
+                            return
+                        if key == "?":
+                            print(f"     A full: {candidate.get('from_title','(untitled)')}")
+                            print(f"     B full: {candidate.get('to_title','(untitled)')}")
+                            continue
+                        if key == "\x03":  # Ctrl-C
+                            raise KeyboardInterrupt
+                        print("     (press r, u, s, ?, or q)")
+                    if key == "s":
+                        continue
+                    label = "related" if key == "r" else "unrelated"
+                    batch.append((candidate, label))
+                    if len(batch) >= BATCH_SIZE:
+                        result = submit(batch)
+                        total_recorded += len(batch)
+                        print(f"  -> saved {result['labels_added']} judgments ({result['labels']} total on disk)")
+                        batch = []
+                if batch:
+                    result = submit(batch)
+                    total_recorded += len(batch)
+                    print(f"  -> saved {result['labels_added']} judgments ({result['labels']} total on disk)")
+    except KeyboardInterrupt:
+        print(f"\nInterrupted. Recorded {total_recorded} judgment(s) this session.")
+        return
+
+    final = status()
+    print(
+        f"\nDone for now: {final['labels']}/{final['minimum_labels']} labels, "
+        f"{final['cross_provider_labels']}/{final['minimum_cross_provider_labels']} cross-provider, "
+        f"{final['projects']}/{final['minimum_projects']} projects, "
+        f"ready={final['ready']}"
+    )
+    if not final["ready"]:
+        print(f"Still blocked: {final['blocked_reason']}")
+
+
+if __name__ == "__main__":
+    main()
