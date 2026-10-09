@@ -623,6 +623,16 @@ enum ChatLiveSessionPrefs {
         UserDefaults.standard.removeObject(
             forKey: key(project, agent: agent, preferenceKey: preferenceKey))
     }
+
+    /// Whether a conversation is recorded for a session-preference SLOT
+    /// (`ChatPickPrefs`' key: a project, pane or tab namespace, optionally
+    /// account-qualified) without knowing which project owns it -- the slot
+    /// is either its own project key or a pane-scoped one, so check both.
+    static func isRecorded(slot: String, agent: String) -> Bool {
+        guard !slot.isEmpty else { return false }
+        return [key("", agent: agent, preferenceKey: slot), key(slot, agent: agent, preferenceKey: nil)]
+            .contains { !(UserDefaults.standard.string(forKey: $0) ?? "").isEmpty }
+    }
 }
 
 // ChatPickPrefs persists which session a pane/provider slot is driving
@@ -651,7 +661,10 @@ enum ChatPickPrefs {
                 ? UserDefaults.standard.string(forKey: key(project, agent: nil)) : nil)
         guard let raw,
               !raw.isEmpty else { return fallback }
-        if raw == "fresh" { return .fresh }
+        if raw == "fresh" {
+            return freshIsLive(key(project, agent: agent), slot: project, agent: agent)
+                ? .fresh : .auto
+        }
         if raw.hasPrefix("provider:") {
             let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
             if parts.count == 3, (["codex", "gemini", "antigravity", "local"].contains(parts[1])), !parts[2].isEmpty {
@@ -665,8 +678,37 @@ enum ChatPickPrefs {
         return .auto
     }
 
+    // "New conversation" is a ONE-SHOT: it asks THIS launch for a blank
+    // session. A "fresh" persisted by an earlier launch outlived that intent
+    // (the app quit before the fresh session reported an id, or a pane's
+    // computed fallback was written back as an explicit pick), and honoring it
+    // opened a blank chat on every relaunch while the slot's recorded
+    // conversation sat unused -- what a tab dragged between panes showed
+    // (owner 2026-10-08). Keys written "fresh" this launch keep their meaning.
+    nonisolated(unsafe) private static var freshThisLaunch = Set<String>()
+    private static let freshLock = NSLock()
+
+    /// A persisted "fresh" is honored if written this launch, or when the slot
+    /// has nothing recorded to resume, or when the slot's privacy mode keeps no
+    /// conversation (an Incognito tab must never be steered into a resume).
+    private static func freshIsLive(_ k: String, slot: String, agent: String?) -> Bool {
+        freshLock.lock()
+        let thisLaunch = freshThisLaunch.contains(k)
+        freshLock.unlock()
+        if thisLaunch { return true }
+        let paneKey = slot.components(separatedBy: "#").first ?? slot
+        let project = paneKey.components(separatedBy: "\u{1}").first ?? paneKey
+        if PrivacyModePrefs.effective(project: project, paneKey: paneKey).usesEphemeralRetention {
+            return true
+        }
+        return !ChatLiveSessionPrefs.isRecorded(slot: slot, agent: agent ?? "claude")
+    }
+
     static func setPick(_ p: SessionPick, for project: String, agent: String? = nil) {
         let k = key(project, agent: agent)
+        freshLock.lock()
+        if p == .fresh { freshThisLaunch.insert(k) } else { freshThisLaunch.remove(k) }
+        freshLock.unlock()
         switch p {
         case .auto:
             UserDefaults.standard.removeObject(forKey: k)

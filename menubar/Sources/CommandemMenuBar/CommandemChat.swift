@@ -1522,6 +1522,10 @@ final class CommandemChat {
     // handler can detect a proxy fall-back (asked for a concrete session,
     // got a fresh one) and self-heal the persisted pick.
     private var requestedResume: String?
+    // The pick the proxy deliberately skipped as oversized (hello
+    // skipped_resume). Its continuation's id arrives with the first `session`
+    // event, and the persisted pin moves forward to it then.
+    private var repinFrom: String?
     private var startedProject = ""
 
     // The registry key this chat was created under (set at creation by
@@ -1703,6 +1707,7 @@ final class CommandemChat {
         if !pendingTierResend { tierSuperSession = false; tierDemotionText = nil; tierDemotionDraft = nil }
         pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
+        repinFrom = nil
         startedProject = project
         // Stashed so the hello handler can RETRY this exact start once when a
         // specific resume comes back empty (the held-session race: the model-
@@ -2288,6 +2293,30 @@ final class CommandemChat {
            startedProject == project, let sid = sessionID, !sid.isEmpty { return sid }
         return Self.resumeID(agent: agent, pick: pick, project: project,
                              preferenceKey: pref)
+    }
+
+    /// Moves a persisted pin from `old` to `new` (oversize redirect / skip),
+    /// keeping its provider form. A no-op unless the slot is still pinned to
+    /// `old`: an Auto pick already follows the live-session record, and a pin
+    /// the user changed meanwhile is theirs. Deliberately leaves controlKey
+    /// alone -- the running process IS this conversation; only the NEXT launch
+    /// needs the new id.
+    private func repinPick(from old: String, to new: String) {
+        let prefKey = sessionPreferenceKey
+        let provider = lastStartArgs?.agent ?? "claude"
+        guard let next = Self.repinned(ChatPickPrefs.pick(for: prefKey, agent: provider),
+                                       from: old, to: new) else { return }
+        ChatPickPrefs.setPick(next, for: prefKey, agent: provider)
+        ChatTrace.note("RESUME-REPIN \(startedProject) \(old.prefix(8))->\(new.prefix(8))")
+    }
+
+    static func repinned(_ pick: SessionPick, from old: String, to new: String) -> SessionPick? {
+        guard !new.isEmpty, old != new else { return nil }
+        switch pick {
+        case .resume(let id) where id == old: return .resume(new)
+        case .providerResume(let owner, let id) where id == old: return .providerResume(owner, new)
+        default: return nil
+        }
     }
 
     // controlKey is the conversation-identity string. SINGLE source of truth for
@@ -3737,6 +3766,18 @@ final class CommandemChat {
             }
             connected = true
             lastError = nil
+            // An oversized pick is skipped (skipped_resume) or followed to its
+            // recorded continuation (resumed != requested) BY POLICY, not by
+            // failure: retrying it only spawned a second fresh session and
+            // repeated the notice. Move the persisted pin forward instead, so
+            // later launches ask for the continuation itself.
+            let skippedPick = (ev.skippedResume ?? "").isEmpty ? nil : ev.skippedResume
+            if let req = requestedResume, let skipped = skippedPick, skipped == req {
+                repinFrom = req
+            } else if let req = requestedResume, !req.isEmpty, req != "@latest",
+                      let got = ev.resumed, !got.isEmpty, got != req {
+                repinPick(from: req, to: got)
+            }
             // A specific resume that SUCCEEDED clears the retry guard, so a
             // later transient failure of the same id gets its own retry.
             if let req = requestedResume, !req.isEmpty, req != "@latest",
@@ -3752,7 +3793,7 @@ final class CommandemChat {
             // in a fresh chat and then wiped the pick, so it never recovered).
             // Only a SECOND empty-resumed for the same id degrades to fresh.
             if let req = requestedResume, !req.isEmpty, req != "@latest",
-               (ev.resumed ?? "").isEmpty, resumeRetriedFor != req,
+               (ev.resumed ?? "").isEmpty, resumeRetriedFor != req, skippedPick == nil,
                let args = lastStartArgs {
                 resumeRetriedFor = req
                 NSLog("commandem-chat: resume of %@ fell back; retrying once", String(req.prefix(8)))
@@ -3772,7 +3813,7 @@ final class CommandemChat {
                 return
             }
             if let req = requestedResume, !req.isEmpty, req != "@latest",
-               (ev.resumed ?? "").isEmpty {
+               (ev.resumed ?? "").isEmpty, skippedPick == nil {
                 // Second failure for this id: genuinely unresumable (deleted,
                 // or held by a process that isn't letting go). Degrade to a
                 // fresh pick -- and drop the app's own live-session record if
@@ -3830,6 +3871,10 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                if let from = repinFrom {
+                    repinFrom = nil
+                    repinPick(from: from, to: s)
+                }
                 // "New conversation" is a ONE-SHOT, not a sticky mode. Once the
                 // fresh session has a real id, revert the persisted pick from
                 // .fresh to .auto so the NEXT app launch resumes THIS
@@ -4727,6 +4772,7 @@ struct ChatEvent: Decodable {
     let mode: String?
     let project: String?
     let resumed: String?
+    let skippedResume: String?  // hello: oversized pick skipped by policy
     let historical: Bool?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
@@ -4765,6 +4811,7 @@ struct ChatEvent: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
+        case skippedResume = "skipped_resume"
         case historical, overage, diff, flagged, pending, elevated, incognito
         case elevatedNote = "elevated_note"
         case pattern, floor

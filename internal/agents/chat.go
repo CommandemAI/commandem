@@ -327,10 +327,17 @@ type ChatEvent struct {
 	SeedInjected bool   `json:"seed_injected,omitempty"`
 	Session      string `json:"session_id,omitempty"` // hello/result
 	Schema       int    `json:"schema_version,omitempty"`
-	Mode         string `json:"mode,omitempty"`      // hello
-	Project      string `json:"project,omitempty"`   // hello
-	Resumed      string `json:"resumed,omitempty"`   // hello (resumed session id)
-	Incognito    bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
+	Mode         string `json:"mode,omitempty"`    // hello
+	Project      string `json:"project,omitempty"` // hello
+	Resumed      string `json:"resumed,omitempty"` // hello (resumed session id)
+	// SkippedResume (hello) names the explicitly picked session this spawn
+	// DELIBERATELY did not replay because it is over the resume ceiling. An
+	// empty Resumed alone reads as a transient failure, which made the app
+	// retry the same doomed pick (a second fresh session, a repeated notice);
+	// this tells it the skip is policy, so it re-pins to the continuation
+	// instead. Additive + omitempty.
+	SkippedResume string `json:"skipped_resume,omitempty"`
+	Incognito     bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -1986,6 +1993,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// treated a missing Claude list as full legacy support.
 		Capabilities: []string{"interrupt", "images", "compact", "fork", "quick_answer"},
 		Project:      opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
+		SkippedResume: oversizeRedirectFrom,
 		// ContinuityReason names why THIS spawn does not carry forward the
 		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),

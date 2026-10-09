@@ -69,6 +69,11 @@ func TestOversizedPickResumesItsContinuationOnNextSpawn(t *testing.T) {
 	if !strings.Contains(out1, "too large to replay") {
 		t.Fatalf("first spawn must disclose the oversize skip:\n%s", out1)
 	}
+	// The hello names the deliberate skip, so the app re-pins instead of
+	// retrying the doomed pick as if it were a transient resume failure.
+	if !strings.Contains(out1, `"skipped_resume":"`+picked+`"`) {
+		t.Fatalf("first spawn's hello must name the skipped pick:\n%s", out1)
+	}
 	if strings.Contains(args1, picked) {
 		t.Fatalf("first spawn must not replay the oversized pick: %q", args1)
 	}
@@ -76,6 +81,12 @@ func TestOversizedPickResumesItsContinuationOnNextSpawn(t *testing.T) {
 	args2, out2 := run()
 	if strings.Contains(out2, "too large to replay") {
 		t.Fatalf("second spawn repeated the oversize notice instead of following the redirect:\n%s", out2)
+	}
+	if strings.Contains(out2, "skipped_resume") {
+		t.Fatalf("a followed redirect is a real resume, not a skip:\n%s", out2)
+	}
+	if !strings.Contains(out2, `"resumed":"`+fresh+`"`) {
+		t.Fatalf("second spawn's hello must report the continuation it resumed:\n%s", out2)
 	}
 	if !strings.Contains(args2, "--resume\n"+fresh) {
 		t.Fatalf("second spawn must resume the continuation %s, got args %q", fresh, args2)

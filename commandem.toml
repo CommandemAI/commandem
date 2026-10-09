@@ -14325,4 +14325,11 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner screenshot of a session picker full of probe prompts. Evidence: 734 of 799 Commandem sessions were single-turn harness cells. Mechanism: claude files sessions by cwd; 14 capstone scripts + 3 Python preflights ran bare claude -p from the repo. Change: claude_scratch / scratch_cwd() run them from /tmp/commandem-capstone-scratch, verified with a fake-claude control and one real haiku call. 734 sessions moved to ~/.claude/session-quarantine/Commandem-probes-2026-10-08 (manifest kept)."
   issue = 0
+
+[[mission]]
+  id = "m-b23216e4"
+  title = "Chats keep their conversation across relaunch: oversize re-pin + stale New-conversation pick"
+  status = "done"
+  note = "Trigger (owner 2026-10-08): the main Claude chat reopened as a new session on every restart with the 150 MB oversize notice (5 continuations of a7ecfd87 in one day), and a Codex tab dragged between panes reopened blank. Evidence: the claude pin stayed resume:a7ecfd87 and the app retried the deliberate skip as a transient failure (a second fresh spawn); the moved tab's slot held a persisted pick 'fresh' from an earlier launch that outranked its recorded thread 01a11e1b. Change: hello carries skipped_resume, the app stops retrying and moves the pin to the continuation (or to a followed redirect); a 'fresh' pick persisted by an EARLIER launch reads as Auto when the slot has a recorded conversation (Incognito panes excepted). Tests: StaleFreshPickTests went red without the fix (2 failures), green with it; full Swift suite 2441 pass; Go oversize test asserts the hello field. Not claimed: a live app relaunch end to end."
+  issue = 0
 # <<< commandem roadmap <<<
