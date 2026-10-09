@@ -161,11 +161,15 @@ struct CollaborationRecoveryPanel: View {
                 error: resolution.error, close: { resolution.plan = nil },
                 apply: { Task { if await resolution.apply() { onResolved() } } })
         }
-        .sheet(item: $retry.plan) { plan in
-            CollaborationDeliveryRetrySheet(plan: plan, working: retry.working,
-                error: retry.error, close: { retry.plan = nil },
-                apply: { Task { if await retry.apply() { onResolved() } } })
+        .sheet(item: retry.presentationBinding()) { review in
+            CollaborationDeliveryRetrySheet(plan: review.plan, working: retry.working,
+                error: retry.error, close: { retry.cancel(generation: review.generation) },
+                apply: { Task {
+                    if await retry.apply(reviewID: review.plan.id, generation: review.generation) { onResolved() }
+                } })
+                .onDisappear { retry.cancel(generation: review.generation) }
         }
+        .onDisappear { retry.cancel() }
     }
 
     private func evidence(_ label: String, _ value: String) -> some View {

@@ -53,6 +53,15 @@ public struct CollaborationRecoveryRetryPreviewRequest: Encodable, Equatable, Se
         }
     }
 
+    /// One frozen entry for individual review, never a new prefix selection.
+    public init(selection: CollaborationRecoveryRetrySelection) throws {
+        guard [selection.operationID, selection.bindingID, selection.localRevision].allSatisfy(CollaborationRecoveryRetrySelection.validIdentity),
+              [selection.previewDigest, selection.reviewDigest, selection.payloadDigest].allSatisfy(CollaborationRecoveryRetrySelection.validProof) else {
+            throw CollaborationRecoveryRetryPreviewError.unavailableSelection
+        }
+        selections = [selection]
+    }
+
     public func encoded() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
