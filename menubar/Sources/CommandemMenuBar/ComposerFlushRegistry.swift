@@ -13,35 +13,39 @@ import Foundation
 /// late old-host disappearance cannot unregister a new host or overwrite its
 /// text." A composer is torn down and a new one for the SAME namespace can
 /// mount before the old one's dismantle runs (SwiftUI does not guarantee
-/// ordering); unregister checks the token so a late, stale teardown can never
-/// evict a newer registration.
+/// ordering). Keep every live token, not just the latest registration: two
+/// windows may have DIFFERENT uncommitted native drafts for the same namespace.
+/// Choosing either one would silently overwrite the shared committed draft.
+/// Refuse transfer while that handoff is ambiguous; teardown removes only its
+/// own token, so it cannot evict a different host.
 @MainActor
 enum ComposerFlushRegistry {
-    private struct Entry {
-        let token: UUID
-        let flush: () -> Void
-    }
-    private static var entries: [String: Entry] = [:]
+    private static var entries: [String: [UUID: () -> Void]] = [:]
 
     @discardableResult
     static func register(namespace: String, flush: @escaping () -> Void) -> UUID {
         let token = UUID()
-        entries[namespace] = Entry(token: token, flush: flush)
+        entries[namespace, default: [:]][token] = flush
         return token
     }
 
     static func unregister(namespace: String, token: UUID) {
-        guard entries[namespace]?.token == token else { return }
-        entries.removeValue(forKey: namespace)
+        entries[namespace]?.removeValue(forKey: token)
+        if entries[namespace]?.isEmpty == true { entries.removeValue(forKey: namespace) }
     }
 
-    /// Flushes `namespace`'s live editor if one is currently mounted; a
-    /// no-op otherwise. A chat without a mounted composer already has its
+    /// False means multiple mounted editors: no flush has occurred and the
+    /// caller must refuse BEFORE changing tab placement. A sole editor flushes
+    /// synchronously; no editor is a successful no-op. That chat already has its
     /// last COMMITTED draft (debounced-and-pushed or flushed on a prior
     /// send), which is exactly what the design doc treats as sufficient for
     /// a non-selected tab.
-    static func flushIfMounted(_ namespace: String) {
-        entries[namespace]?.flush()
+    @discardableResult
+    static func flushIfMounted(_ namespace: String) -> Bool {
+        guard let mounted = entries[namespace] else { return true }
+        guard mounted.count == 1 else { return false }
+        mounted.values.first?()
+        return true
     }
 
 #if DEBUG
