@@ -2006,8 +2006,8 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 
 **Trunk-based workflow:**
 
-- All work commits direct to `master`. Feature branches only for genuinely speculative spikes that may not land.
-- No force-push to `master`. History is append-only once pushed.
+- All work commits direct to `main`. Feature branches only for genuinely speculative spikes that may not land.
+- No force-push to `main`. History is append-only once pushed.
 - No `--no-verify` to skip pre-commit hooks. If a hook fails, fix the issue and create a new commit.
 - Small, atomic commits per module/feature beat mega-commits — split when in doubt.
 
@@ -2022,14 +2022,14 @@ if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
 and a conservative `golangci-lint` (config in `.golangci.yml`, a curated
 low-noise set that passes on the current tree).
 
-**Trigger posture: PR + manual only, NOT per-push to master (owner decision
+**Trigger posture: PR + manual only, NOT per-push to main (owner decision
 2026-09-05, "make CI more local for now").** On a solo, trunk-based repo that
-pushes to `master` many times a day, a per-push run emailed a failure on every
+pushes to `main` many times a day, a per-push run emailed a failure on every
 commit -- and several tests are macOS-only, so they red on `ubuntu-latest`
 regardless (a real Linux-portability gap in the test suite, not the change
 under test). That is pure noise. So `on:` is `pull_request` + `workflow_dispatch`
 only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
-(`go test ./...`) hooks are the enforcement for master; server CI stays the
+(`go test ./...`) hooks are the enforcement for main; server CI stays the
 trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
 "Run workflow" button. **`make ci-local` runs the ENTIRE server gate locally**
 (build + fmt/vet + tests + govulncheck + golangci-lint, same pinned version +
@@ -2039,8 +2039,8 @@ minutes and CI was paused fleet-wide (Pathem's per-push macOS runs billed at
 PR+manual posture, and the small repos' CI workflows are `gh workflow
 disable`d). Its first run immediately caught 5 called stdlib vulns fixed by
 the go1.26.6 toolchain bump -- run it before a release tag. Re-add the `push:` trigger at OSS launch (when a green
-master badge is worth the noise) AND after the macOS-only tests are made to
-skip cleanly on Linux (`testing.Short()` / build tags) so a re-enabled master
+main badge is worth the noise) AND after the macOS-only tests are made to
+skip cleanly on Linux (`testing.Short()` / build tags) so a re-enabled main
 run is green, not red.
 
 **Parallel sessions (a known, benign commit failure):** the pre-commit
