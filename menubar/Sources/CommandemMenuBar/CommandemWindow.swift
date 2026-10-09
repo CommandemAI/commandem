@@ -1151,7 +1151,21 @@ struct CommandemWindowView: View {
     /// (the menu item is also disabled then, via focusedProject).
     private func addNewChatTab() {
         guard let sel = selection else { return }
-        ChatTabStore.addTab(to: ChatRegistry.storageKey(for: sel, secondary: false))
+        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
+        flushDepartingComposer(forPane: pane)
+        ChatTabStore.addTab(to: pane)
+    }
+
+    /// Pane-level sibling of ProjectDetailView.flushDepartingComposer: Cmd+T
+    /// (which has no per-pane keyboard-focus signal, so it always targets
+    /// the primary pane) auto-selects the new tab the same way addChatTab
+    /// does, so it needs the same pre-switch flush of whatever tab was
+    /// active before it.
+    private func flushDepartingComposer(forPane pane: String) {
+        let tabs = ChatTabStore.state(for: pane)
+        guard tabs.fileTab(tabs.selected) == nil else { return }
+        ComposerFlushRegistry.flushIfMounted(
+            ChatTabStore.resolvedNamespace(forLocalID: tabs.selected, inPane: pane))
     }
 
     // secondPaneShowing reports whether the free second pane currently displays
@@ -3170,6 +3184,23 @@ struct CommandemWindowView: View {
             return true
         }
         .onChange(of: selection) { sel in
+            // Flush the OUTGOING project's active composer before anything
+            // else below reads or mutates selection state. ChatPaneView
+            // deliberately has no .id() across a project switch (the reused-
+            // host freeze fix), so a switch inside the 450ms native-typing
+            // debounce window used to hand that reused host an unflushed
+            // draft -- same mechanism, same fix, as the within-project
+            // tab-switch case (ProjectDetailView.flushDepartingComposer,
+            // 2026-10-09 audit finding 1). Must run before `lastProject` is
+            // overwritten below: lastProject is still the departing project
+            // here.
+            if sel != lastProject {
+                let tabs = ChatTabStore.state(for: lastProject)
+                if tabs.fileTab(tabs.selected) == nil {
+                    ComposerFlushRegistry.flushIfMounted(
+                        ChatTabStore.resolvedNamespace(forLocalID: tabs.selected, inPane: lastProject))
+                }
+            }
             // Mirror the selection for the launch-restore fallback (see the
             // lastSelectionRaw declaration). Never cleared on nil: "last
             // project" should survive passing through the no-selection state.
@@ -4764,13 +4795,27 @@ struct ProjectDetailView: View {
                               agent: chatRegistry.viewState(project: project.name, key: ns).chatAgent)
     }
 
+    /// Flushes the departing tab's live composer BEFORE anything switches
+    /// namespace, so a click inside the 450ms native-typing debounce window
+    /// never hands the reused composer host an unflushed draft (2026-10-09
+    /// audit finding 1: once dirty, ComposerField's coherence flag used to
+    /// stay broken for the host's whole lifetime -- wrong-tab draft
+    /// delivery, clear-on-send no longer clearing, every later move
+    /// refused). A file tab has no composer to flush.
+    private func flushDepartingComposer(_ tab: Int) {
+        guard chatTabs.fileTab(tab) == nil else { return }
+        ComposerFlushRegistry.flushIfMounted(chatNamespace(tab))
+    }
+
     private func selectChatTab(_ tab: Int) {
         guard tab != chatTabs.selected else { return }
+        flushDepartingComposer(chatTabs.selected)
         prepareChatTab(tab)
         ChatTabStore.select(tab, in: state.prefKey)
     }
 
     private func addChatTab() {
+        flushDepartingComposer(chatTabs.selected)
         let next = ChatTabStore.addTab(to: state.prefKey)
         prepareChatTab(next.selected)
     }

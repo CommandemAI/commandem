@@ -149,10 +149,24 @@ struct ComposerField: NSViewRepresentable {
         // or reset its only unsaved native buffer. Undo-to-base can have equal
         // text with pending work, so bytes alone are not a safe boundary.
         let nextKey = flushKey.isEmpty ? nil : flushKey
-        if context.coordinator.registeredKey != nextKey,
-           context.coordinator.hasPendingNativeSync
-                || !tv.string.utf8.elementsEqual(context.coordinator.lastPushed.utf8) {
-            context.coordinator.mirrorScopeIsCoherent = false
+        if context.coordinator.registeredKey != nextKey {
+            if context.coordinator.hasPendingNativeSync
+                    || !tv.string.utf8.elementsEqual(context.coordinator.lastPushed.utf8) {
+                context.coordinator.mirrorScopeIsCoherent = false
+            } else {
+                // A CLEAN handoff (nothing unflushed -- either there never was,
+                // or a caller already flushed it via ComposerFlushRegistry
+                // before changing the namespace; see selectChatTab/addChatTab/
+                // addNewChatTab/the project-switch onChange) restores
+                // coherence for the new namespace. Without this,
+                // mirrorScopeIsCoherent was write-once-false for this host's
+                // entire lifetime: ONE dirty handoff anywhere permanently
+                // disabled draft delivery and flushing for every namespace
+                // this reused host would EVER show again (2026-10-09 audit
+                // finding 1 -- wrong-tab draft delivery, clear-on-send no
+                // longer clearing, every later tab move silently refused).
+                context.coordinator.mirrorScopeIsCoherent = true
+            }
         }
         if context.coordinator.mirrorScopeIsCoherent {
             context.coordinator.text = $text
