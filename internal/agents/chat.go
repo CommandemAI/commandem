@@ -1586,6 +1586,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// (consumed once, in the stdin classifier goroutine -- written before that
 	// goroutine starts, so no lock needed).
 	var continuationSeed string
+	// oversizeRedirectFrom is the PICKED session id an explicit pick skipped as
+	// oversized; once the fresh session's id is known it is recorded as that
+	// pick's redirect (Store.SetOversizeRedirect), so the next spawn resumes the
+	// continuation instead of starting yet another fresh session.
+	var oversizeRedirectFrom string
 	resumeCeiling := resumeCeilingBytes()
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
@@ -1661,10 +1666,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// (observed live: a stale pick of a 215MB session). Honoring the pick
 		// would be fake -- the memwatch kills it anyway -- so it gets the same
 		// skip + disclosure + carried context as @latest.
+		//
+		// A pick already skipped once resolves through its recorded redirect
+		// first (owner, 2026-10-08: the notice repeated on every spawn and each
+		// spawn abandoned the previous continuation). Only a redirect whose
+		// session still exists is followed; a pruned one falls through to the
+		// original skip. The redirect target is then size-checked like any
+		// pick, so a continuation that itself outgrows the ceiling chains on.
+		picked := opts.ResumeID
+		if agentStore != nil {
+			if to, ok := agentStore.OversizeRedirect(ChatSessionStoreKey(opts.Project, "claude", opts.Account), picked); ok {
+				if _, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, to); exists {
+					opts.ResumeID = to
+					tlog("followed oversize redirect")
+				}
+			}
+		}
 		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
 			if size := statSize(p); size > resumeCeiling {
 				id := opts.ResumeID
 				opts.ResumeID = ""
+				oversizeRedirectFrom = picked
 				skippedOversizeNote = fmt.Sprintf(
 					"The picked session (%s, %d MB) is too large to replay -- past %d MB the "+
 						"reload wedges the chat and gets killed by the memory watchdog, so this "+
@@ -2129,6 +2151,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				gate.setSession(event.Session)
 			}
 			emit(event)
+		}
+	}
+	if oversizeRedirectFrom != "" && agentStore != nil {
+		inner := approvalAwareEmit
+		key := ChatSessionStoreKey(opts.Project, "claude", opts.Account)
+		var recorded atomic.Bool
+		approvalAwareEmit = func(event ChatEvent) {
+			if event.Event == "session" && event.Session != "" && recorded.CompareAndSwap(false, true) {
+				_ = agentStore.SetOversizeRedirect(key, oversizeRedirectFrom, event.Session)
+			}
+			inner(event)
 		}
 	}
 	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, approvalAwareEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
