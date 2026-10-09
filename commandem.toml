@@ -14406,4 +14406,15 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner 2026-10-09, 'relaunching got rid of all the messages queued to send after reset'. Evidence: interaction_events + announce receipts show 4 held messages (03:50-04:12Z, the codex operator notes) restored at the 04:31Z relaunch, auto-resent while the limit (reset 05:20Z) was still live, rejected by claude, and absent from the 05:20Z release (only the 2 post-relaunch messages retried). Mechanism: ChatUnsentPrefs persisted the held QUEUE but not the HOLD, so the restored chat had no quotaHold and force-sent; a provider-rejected turn is not re-held. Change: Snapshot gains additive holdResetsAt/holdSendAtReset/holdCredits/holdReason; a restore before the reset re-enters the hold through send()'s held branch and re-arms the release timer; UNSENT-RESTORED trace line. Effect: regression test red without the restore block (0 held, no hold), green with it; expired-hold control still resends; legacy record decodes. Not claimed: no live relaunch-under-limit check yet; a limit-rejected active turn is still not re-held in general (separate gap)."
   issue = 0
+
+  [[mission.comment]]
+    text = "Correction (same session): the 'rejected active turn is not re-held' gap is NOT a loss for claude -- claude keeps a limit-rejected prompt in the session transcript (dfd9ee3e: the 4 restored notes sit before the 05:20Z turn with only is_error replies), so the next delivered turn carries it to the model. Not changed, since no lost case is convicted; codex/gemini resume-per-turn behavior is unverified."
+    at = "2026-10-09T12:22:34Z"
+
+[[mission]]
+  id = "m-033b49b7"
+  title = "Swift tests stop writing to the real interaction journal"
+  status = "done"
+  note = "Trigger: reconstructing the 2026-10-09 held-message loss required hand-filtering interaction_events.jsonl -- 123 'pause-resume-*' fixture rows plus 12-row held bursts with no project, appended by every swift test run (each pre-fix run of the focused suite at 05:27-05:34Z added 12-15 rows). Mechanism: InteractionEventJournal.url defaulted to the support dir whenever a test left pathOverride nil. Change: under XCTest the default is a per-process temp file (ChatProcessLedger/ChatTrace precedent); test pins it. Effect: 92 journal-touching tests run, real journal pause-resume count 123 -> 123. Not done: existing fixture rows left in place (the no-project bursts are not reliably distinguishable from real rows)."
+  issue = 0
 # <<< commandem roadmap <<<
