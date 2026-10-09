@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+import SwiftUI
 @testable import CommandemMenuBar
 
 /// Mission 667: moving an additional chat/file tab between two panes'
@@ -228,6 +230,109 @@ final class ChatTabTransferTests: XCTestCase {
     }
 
     // MARK: ComposerFlushRegistry
+
+    func testMirroredNativeEditorsNeverChooseAnArbitraryDraft() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        var committed = "last committed"
+        var flushes = 0
+        let binding = Binding<String>(get: { committed }, set: { committed = $0 })
+        let first = NSTextView(frame: .zero)
+        first.string = "uncommitted first window"
+        let second = NSTextView(frame: .zero)
+        second.string = "uncommitted second window"
+        let firstCoordinator = ComposerField.Coordinator(text: binding)
+        let secondCoordinator = ComposerField.Coordinator(text: binding)
+        let firstToken = ComposerFlushRegistry.register(namespace: "mirrored") {
+            flushes += 1
+            firstCoordinator.flush(first)
+        }
+        let secondToken = ComposerFlushRegistry.register(namespace: "mirrored") {
+            flushes += 1
+            secondCoordinator.flush(second)
+        }
+
+        ComposerFlushRegistry.flushIfMounted("mirrored")
+        XCTAssertEqual(flushes, 0, "two live editors are ambiguous, even if the newer one registered last")
+        XCTAssertEqual(committed, "last committed", "refusal must not select either uncommitted draft")
+        XCTAssertEqual(first.string, "uncommitted first window")
+        XCTAssertEqual(second.string, "uncommitted second window")
+
+        ComposerFlushRegistry.unregister(namespace: "mirrored", token: firstToken)
+        flushes = 0
+        ComposerFlushRegistry.flushIfMounted("mirrored")
+        XCTAssertEqual(flushes, 1, "the surviving sole editor remains flushable")
+        XCTAssertEqual(committed, "uncommitted second window")
+        ComposerFlushRegistry.unregister(namespace: "mirrored", token: secondToken)
+    }
+
+    func testMirroredTransferRefusesBeforeNamespaceOrPanePlacementChanges() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        ChatTabStore.addTab(to: "source")
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "source")
+        let sourceBefore = ChatTabStore.state(for: "source")
+        let destinationBefore = ChatTabStore.state(for: "destination")
+        var flushes = 0
+        let first = ComposerFlushRegistry.register(namespace: namespace) { flushes += 1 }
+        let second = ComposerFlushRegistry.register(namespace: namespace) { flushes += 1 }
+        // Same ordering as both production cross-pane routes: refusal must
+        // precede the store mutation, never undo an already-published move.
+        func move() -> Bool {
+            guard ComposerFlushRegistry.flushIfMounted(namespace) else { return false }
+            return ChatTabStore.move(1, from: "source", to: "destination", before: nil)
+        }
+        XCTAssertFalse(move())
+        XCTAssertEqual(flushes, 0)
+        XCTAssertEqual(ChatTabStore.state(for: "source"), sourceBefore)
+        XCTAssertEqual(ChatTabStore.state(for: "destination"), destinationBefore)
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "source"), namespace)
+        XCTAssertFalse(ChatTabStore.rootWasBackfilled("source"))
+        ComposerFlushRegistry.unregister(namespace: namespace, token: second)
+        XCTAssertTrue(move(), "once only one editor remains, normal transfer still works")
+        XCTAssertEqual(flushes, 1)
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "destination"), namespace)
+        ComposerFlushRegistry.unregister(namespace: namespace, token: first)
+    }
+
+    func testMirroredTeardownInEitherOrderKeepsTheSurvivingEditor() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        for removeNewerFirst in [false, true] {
+            var calls: [String] = []
+            let older = ComposerFlushRegistry.register(namespace: "mirrored") { calls.append("older") }
+            let newer = ComposerFlushRegistry.register(namespace: "mirrored") { calls.append("newer") }
+            XCTAssertFalse(ComposerFlushRegistry.flushIfMounted("mirrored"))
+            XCTAssertTrue(calls.isEmpty)
+            let removed = removeNewerFirst ? newer : older
+            let survivor = removeNewerFirst ? older : newer
+            ComposerFlushRegistry.unregister(namespace: "mirrored", token: removed)
+            ComposerFlushRegistry.unregister(namespace: "mirrored", token: removed)
+            XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("mirrored"))
+            XCTAssertEqual(calls, [removeNewerFirst ? "older" : "newer"])
+            ComposerFlushRegistry.unregister(namespace: "mirrored", token: survivor)
+            XCTAssertFalse(ComposerFlushRegistry.isRegistered("mirrored"))
+            XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("mirrored"))
+        }
+    }
+
+    func testMirroredEditorsDoNotBlockAnIndependentNamespace() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        var ambiguousCalls = 0
+        var healthyCalls = 0
+        let first = ComposerFlushRegistry.register(namespace: "ambiguous") { ambiguousCalls += 1 }
+        let second = ComposerFlushRegistry.register(namespace: "ambiguous") { ambiguousCalls += 1 }
+        let healthy = ComposerFlushRegistry.register(namespace: "healthy") { healthyCalls += 1 }
+        XCTAssertFalse(ComposerFlushRegistry.flushIfMounted("ambiguous"))
+        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("healthy"))
+        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("unmounted"))
+        XCTAssertEqual(ambiguousCalls, 0)
+        XCTAssertEqual(healthyCalls, 1)
+        ComposerFlushRegistry.unregister(namespace: "ambiguous", token: first)
+        ComposerFlushRegistry.unregister(namespace: "ambiguous", token: second)
+        ComposerFlushRegistry.unregister(namespace: "healthy", token: healthy)
+    }
 
     func testFlushRegistryCallsTheRegisteredClosure() {
         ComposerFlushRegistry.resetForTesting()

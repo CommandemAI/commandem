@@ -4850,7 +4850,10 @@ struct ProjectDetailView: View {
                 model.flash("Finish the pending confirmation before moving this chat to the other pane.")
                 return
             }
-            ComposerFlushRegistry.flushIfMounted(ns)
+            guard ComposerFlushRegistry.flushIfMounted(ns) else {
+                model.flash("This chat has more than one mounted editor. Close its other chat view before moving it.")
+                return
+            }
         }
         // Mission 709: tab 0 (the SOURCE pane's own root conversation) is
         // store-complete via ChatTabStore.moveRoot (docs/design-pane-tab-
@@ -4898,7 +4901,10 @@ struct ProjectDetailView: View {
                 model.flash("Finish the pending confirmation before moving this chat to the other pane.")
                 return
             }
-            ComposerFlushRegistry.flushIfMounted(ns)
+            guard ComposerFlushRegistry.flushIfMounted(ns) else {
+                model.flash("This chat has more than one mounted editor. Close its other chat view before moving it.")
+                return
+            }
         }
         // See handleTabMove's matching comment: tab 0 dispatches to moveRoot.
         let moved = sourceID == 0
