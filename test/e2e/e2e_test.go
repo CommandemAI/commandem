@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -2458,5 +2459,34 @@ func TestSessionsProviderListingAndSelectedView(t *testing.T) {
 	}
 	if _, _, code := c.run("sessions", "--json", "--agent", "unsupported", "history-provider"); code != 2 {
 		t.Fatalf("unsupported provider exit %d", code)
+	}
+}
+
+// A flag-first invocation of the recovery inbox must take the exact same
+// no-side-effect dispatch as the canonical ordering -- cobra accepts flags
+// before positionals for every verb, and this exact ordering used to fall
+// through to normal startup, which migrates a legacy ~/Library/Application
+// Support/polaris dir to commandem (2026-10-09 audit + fix).
+func TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the legacy polaris->commandem migration is darwin-only")
+	}
+	c := newCLI(t)
+	legacy := filepath.Join(c.home, "Library", "Application Support", "polaris")
+	if err := os.MkdirAll(legacy, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "state.json"), []byte(`{"schema_version":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := c.run("sync", "--json", "collaboration", "--inspect-recovery-inbox")
+	if code != 0 || stderr != "" || !strings.Contains(out, `"recovery_inbox"`) {
+		t.Fatalf("flag-first recovery inbox: code=%d stderr=%q out=%q", code, stderr, out)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("legacy polaris dir must survive a flag-first recovery-inbox call: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.home, "Library", "Application Support", "commandem")); err == nil {
+		t.Fatal("recovery-inbox dispatch must never trigger the legacy migration")
 	}
 }
