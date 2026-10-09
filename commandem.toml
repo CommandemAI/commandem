@@ -11324,6 +11324,11 @@ unit_kind = "task"
     title = "Open one captured desktop retry in the existing original-delivery review with exact proof/freshness correlation, explicit approval and generation-safe receipt refresh (design-615-original-delivery-review.md)."
     done = true
 
+  [[mission.task]]
+    id = "t-3e2b2489"
+    title = "Refresh source-integrated generic Git and managed WebDAV authoring capability/delivery/conformance evidence with hermetic refusal controls and explicit catalog/live limitations; documentation only."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11531,6 +11536,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 bounded Task39 original-delivery navigation verified. Trigger/source evidence: captured desktop retry preview could not reach the existing single-operation review. Reuse that path only after exact selected operation/binding/revision/three-proof correlation and plan-singleton-plan raw equality. Final focused33 tests PASS; whole-plan-guard removal RED24 assertions across8 mutations, restored; supported offscreen production Cancel/Close/reopen and four PNGs checked. Standalone full Swift2689 tests/32 opt-in or environment skips/0 failures PASS; normal unfiltered commit gate required for final copy delta. In-flight Close explicitly does not cancel submitted CLI delivery. Broad inbox/history/parity, bulk retry and live/provider proofs remain open; no engine/provider/privacy/installed-app state change, install, restart or push."
     at = "2026-10-09T21:19:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 Task7 bounded authoring/evidence refresh: Oct5 guide omitted shipped generic Git v2 (612102c6) and managed WebDAV v1 (88210420; reviewed delivery753e3238) as present at main086a846f. Criteria written before guide changes in docs/design-615-authoring-evidence-refresh.md. Documentation now names actual operation/evidence rows, provider-owned exact reviewed prepare/apply/pull/retry seams, shared queue/state and account/Profile/credential scope; distinguishes Git temporary remote-read preview from pure no-HTTP WebDAV preparation, real local bare-Git/TLS operations from queued hostile conformance Pulls, retained ETag/stale-review/ancestry/private/live limitations and source vs static-catalog availability. Catalog remains Local Markdown/fake, no runtime/Supported/Beta promotion. Exact documented positive block (five fixtures+example4.008s) and eleven refusal/document tests2.303s PASS with delivered-name logs; intentionally nonexistent new Git selected test makes existing compiled document gate RED, exact guide restoration SHA54fc745e PASS. Existing matrix regression covers original3 descriptors; four new rows are pinned-source inspected, no new source/tests. Full unfiltered uncached CLI33.766s then e2e55.681s serial, complete collabsync49.426s, vet/build PASS. Normal applicable hooks and immediate normal land gate commit; installDRYRUN. Only new bounded Task39 t-3e2b2489 done; originalTask7/M615 remain now/open. Three owned docs/roadmap files only, source/catalog hashes unchanged. No queued foreign units/primary610record imported, provider calls/writes, Swift/native/app/capture/install/restart/push or shared/runtime/test edits. Actual SHA/hooks/land outcome remains scoped board evidence, not inferred main completion."
+    at = "2026-10-09T22:05:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 Current two-unit envelope clarification for bounded Task39: guide now explicitly names accepted WebDAV concurrent-local-writer and live synchronization-token certification gaps, which prior288ba2eb linked but did not fully name. D7 criterion written before wording change in the same causal guide ledger. Accepted-design/descriptor-linked wording checks PASS; two in-memory false universal-multiwriter/live-cursor claims RED. Existing document/link/matrix/selector, actual conditional/unsafe race and separate-store replay controls PASS. Final guide SHA07ab0f4d. Full unfiltered uncached CLI33.243s then e2e55.674s then complete collabsync49.482s serial PASS; vet/build PASS, normal applicable hooks and immediate land gate amendment with installDRYRUN. Prior288 preserved by owned backup, only own unlanded three-file doc unit amended. Runtime/test/catalog hashes remain086a846f; originalTask7/M615 remain now/open.617a94ddc49 remains clean/verified, exact ce7 parent and bd1 backup preserved. Foreign primary610five-line record remains untouched; no provider/native/app/install/restart/push actions or additional scope."
+    at = "2026-10-09T22:14:03Z"
 
 [[mission]]
   id = "m-fdfba2a1"
