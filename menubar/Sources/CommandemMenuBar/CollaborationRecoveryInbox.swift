@@ -128,6 +128,8 @@ struct CollaborationRecoveryInboxContent: View {
     let error: String?
     let reload: () -> Void
     let close: () -> Void
+    var previewRetries: (() -> Void)? = nil
+    var previewWorking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -162,6 +164,12 @@ struct CollaborationRecoveryInboxContent: View {
                 Text(loading ? "Reading retained local evidence…" : "Inspection starts no delivery or conflict repair.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
+                if let inbox, !inbox.retries.isEmpty, let previewRetries {
+                    let count = min(inbox.retries.count, CollaborationRecoveryRetryPreviewRequest.entryLimit)
+                    Button("Preview first \(count) \(count == 1 ? "retry" : "retries")", action: previewRetries)
+                        .disabled(loading || previewWorking || !connected)
+                        .accessibilityIdentifier("collaboration.recovery-inbox.preview-retries")
+                }
                 if inbox != nil {
                     Button("Refresh", action: reload).disabled(loading || !connected)
                         .accessibilityIdentifier("collaboration.recovery-inbox.refresh")
@@ -175,17 +183,32 @@ struct CollaborationRecoveryInboxContent: View {
 
 struct CollaborationRecoveryInboxSheet: View {
     @StateObject private var model: CollaborationRecoveryInboxModel
+    @StateObject private var retryModel: CollaborationRecoveryRetryPreviewModel
+    @State private var showingRetryPreview = false
     let close: () -> Void
 
     init(commandemPath: String, close: @escaping () -> Void) {
         _model = StateObject(wrappedValue: .init(commandemPath: commandemPath))
+        _retryModel = StateObject(wrappedValue: .init(commandemPath: commandemPath))
         self.close = close
     }
 
     var body: some View {
         CollaborationRecoveryInboxContent(inbox: model.inbox, connected: !model.commandemPath.isEmpty,
             loading: model.loading, error: model.error,
-            reload: { Task { await model.load() } }, close: close)
+            reload: { Task { await model.load() } }, close: close,
+            previewRetries: {
+                guard let inbox = model.inbox, retryModel.capture(inbox) else { return }
+                showingRetryPreview = true
+                Task { await retryModel.reload() }
+            }, previewWorking: retryModel.working)
             .task { await model.load() }
+            .sheet(isPresented: $showingRetryPreview) {
+                CollaborationRecoveryRetryPreviewContent(preview: retryModel.preview,
+                    working: retryModel.working, error: retryModel.error,
+                    canReload: !retryModel.commandemPath.isEmpty && retryModel.request != nil,
+                    reload: { Task { await retryModel.reload() } },
+                    close: { showingRetryPreview = false })
+            }
     }
 }

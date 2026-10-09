@@ -9,7 +9,11 @@
       "state": "retry", "at": "2026-10-09T12:00:00Z",
       "local_revision": "local-2", "base_revision": "", "remote_id": "", "remote_revision": "",
       "attempts": 2, "next_attempt_at": "2026-10-09T12:05:00Z", "failure_code": "rate_limited",
-      "evidence": [{"name": "review_digest", "value": "fixture-review-digest"}],
+      "evidence": [
+        {"name": "preview_digest", "value": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+        {"name": "review_digest", "value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+        {"name": "payload_digest", "value": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}
+      ],
       "unknown": ["base_revision", "remote_id", "remote_revision"]
     }],
     "conflicts": [{
