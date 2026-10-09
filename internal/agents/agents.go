@@ -102,6 +102,13 @@ type State struct {
 	// found with session ID"). Recorded only when a real user turn was
 	// sent, so abandoned spawns never become the resume target.
 	LastChatSession string `json:"last_chat_session,omitempty"`
+	// OversizeRedirects maps a PICKED session id that was too large to
+	// replay to the fresh session that continued it. Without it, a pane that
+	// keeps an oversized session pinned started a NEW fresh session on every
+	// spawn (relaunch, reconnect, re-bind), repeating the oversize notice and
+	// abandoning the previous continuation each time (owner, 2026-10-08).
+	// Additive; older binaries ignore it.
+	OversizeRedirects map[string]string `json:"oversize_redirects,omitempty"`
 }
 
 // Store persists one State per project at
@@ -251,6 +258,41 @@ func (s *Store) LastChatSession(project string) (string, bool) {
 		return "", false
 	}
 	return st.LastChatSession, true
+}
+
+// OversizeRedirect returns the session that continued an oversized picked
+// session, if one was recorded.
+func (s *Store) OversizeRedirect(project, picked string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.data[project]
+	if st == nil || picked == "" {
+		return "", false
+	}
+	to, ok := st.OversizeRedirects[picked]
+	return to, ok && to != ""
+}
+
+// SetOversizeRedirect records that the oversized picked session continues as
+// `to`. Upserts the project State like SetLastChatSession.
+func (s *Store) SetOversizeRedirect(project, picked, to string) error {
+	if picked == "" || to == "" || picked == to {
+		return nil
+	}
+	return s.mutate(func() error {
+		st := s.data[project]
+		if st == nil {
+			now := time.Now().UTC()
+			st = &State{Project: project, CreatedAt: now}
+			s.data[project] = st
+		}
+		if st.OversizeRedirects == nil {
+			st.OversizeRedirects = map[string]string{}
+		}
+		st.OversizeRedirects[picked] = to
+		st.UpdatedAt = time.Now().UTC()
+		return nil
+	})
 }
 
 // SetLastChatSession records the session id of the chat the proxy just
