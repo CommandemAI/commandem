@@ -8,11 +8,14 @@ Why this exists: `commandem sessions` already has the full labelling CLI
 to the product. It just makes answering ~110 "are these two sessions
 related?" questions fast: one key per judgment, candidates shown with their
 titles/projects/providers/reasons, submitted in small batches so nothing is
-lost if you stop partway, and progress shown against the exact gate the
+lost on an ordinary quit, and progress shown against the exact gate the
 corpus must clear (docs/mission-592-corpus-sample.md). It does not train
-anything, read Cardem, or call a provider -- it only reads the existing
-session graph (already-cached titles/metadata) and writes your judgments to
-the same matrix_feedback.jsonl the CLI writes.
+anything. WARNING: the live CLI refreshes the session graph for queue and
+save operations; this can read transcripts across projects and invoke embedding
+work. Filtering Cardem candidates afterward is not proof its source was unseen.
+This is not the offline validation sample and is not suitable for a Cardem-unseen
+study until the backend has a qualified no-scan path. Only explicit judgments
+are written to the same matrix_feedback.jsonl the CLI writes.
 
 Labels are YOUR judgment alone. The script never infers, guesses, or
 defaults a label; every row needs an explicit keypress.
@@ -32,7 +35,6 @@ import subprocess
 import sys
 import termios
 import tty
-from dataclasses import dataclass
 
 COMMANDEM = "commandem"
 BATCH_SIZE = 10  # submit often; a crash or Ctrl-C loses at most this many
@@ -40,14 +42,12 @@ BATCH_SIZE = 10  # submit often; a crash or Ctrl-C loses at most this many
 
 def run_json(args: list[str]) -> dict:
     out = subprocess.run([COMMANDEM, *args, "--json"], capture_output=True, text=True)
-    if out.returncode not in (0, 1):  # 1 = NO-GO/not-ready, still valid JSON
-        sys.stderr.write(out.stderr)
-        raise SystemExit(f"commandem {' '.join(args)} failed (exit {out.returncode})")
+    if out.returncode != 0:
+        raise SystemExit(f"commandem sessions failed (exit {out.returncode}); no acknowledged result.")
     try:
         return json.loads(out.stdout)
     except json.JSONDecodeError:
-        sys.stderr.write(out.stdout + out.stderr)
-        raise SystemExit(f"commandem {' '.join(args)} did not return JSON")
+        raise SystemExit("commandem sessions did not return valid JSON; no acknowledged result.")
 
 
 def status() -> dict:
@@ -63,7 +63,12 @@ def fetch_queue(cross_provider: bool, limit: int = 60) -> list[dict]:
 
 def submit(batch: list[tuple[dict, str]]) -> dict:
     payload = [{"from": c["from"], "to": c["to"], "label": label} for c, label in batch]
-    return run_json(["sessions", "--label-batch", json.dumps(payload)])
+    result = run_json(["sessions", "--label-batch", json.dumps(payload)])
+    if (type(result) is not dict or result.get("recorded") is not True or
+            type(result.get("labels_added")) is not int or result["labels_added"] != len(batch) or
+            type(result.get("labels")) is not int or result["labels"] < len(batch)):
+        raise SystemExit("Save was not acknowledged; check learning status before retrying.")
+    return result
 
 
 def read_key() -> str:
@@ -101,18 +106,38 @@ def render(candidate: dict, index: int, total: int, corpus: dict) -> None:
 def main() -> None:
     general_only = "--general" in sys.argv[1:]
     print("Matrix labelling. One key per pair; nothing is inferred for you.")
-    print("Ctrl-C or q saves what you've labelled so far and stops cleanly.\n")
+    print("Live CLI operations may refresh transcripts/embeddings; not an offline or Cardem-unseen run.")
+    print("Ctrl-C or q flushes pending judgments; only acknowledged saves count. Interrupted saves remain unknown.\n")
 
     passes = [False] if general_only else [True, False]
     total_recorded = 0
+    batch: list[tuple[dict, str]] = []
+    seen_pairs = set()
+    save_unknown = False
+
+    def flush() -> None:
+        nonlocal batch, total_recorded, save_unknown
+        if not batch:
+            return
+        pending, batch = batch, []  # an interrupted in-flight write must not be retried
+        try:
+            result = submit(pending)
+        except (KeyboardInterrupt, SystemExit):
+            save_unknown = True
+            print("\nSave not acknowledged; its outcome is unknown. Check status before retrying.")
+            raise
+        total_recorded += result["labels_added"]
+        print(f"  -> saved {result['labels_added']} judgments ({result['labels']} total on disk)")
+
     try:
         for cross_provider_pass in passes:
             while True:
                 corpus = status()
-                if corpus["labels"] >= corpus["minimum_labels"] and corpus["cross_provider_labels"] >= corpus["minimum_cross_provider_labels"]:
-                    print("\nBoth label-count and cross-provider thresholds are met. Stopping this pass.")
+                if corpus["ready"] is True:
+                    print("\nAll corpus readiness thresholds are met. Stopping this pass.")
                     break
                 queue = fetch_queue(cross_provider_pass)
+                queue = [c for c in queue if tuple(sorted((c["from"], c["to"]))) not in seen_pairs]
                 if not queue:
                     print(f"\nNo more {'cross-provider ' if cross_provider_pass else ''}candidates available right now.")
                     break
@@ -120,7 +145,7 @@ def main() -> None:
                     print("\nCross-provider minimum met; moving to the general pass.")
                     break
 
-                batch: list[tuple[dict, str]] = []
+                saved_before_queue = total_recorded
                 for i, candidate in enumerate(queue, 1):
                     render(candidate, i, len(queue), corpus)
                     while True:
@@ -129,9 +154,7 @@ def main() -> None:
                         if key in ("r", "u", "s"):
                             break
                         if key == "q":
-                            if batch:
-                                submit(batch)
-                                total_recorded += len(batch)
+                            flush()
                             print(f"\nStopped. Recorded {total_recorded} judgment(s) this session.")
                             return
                         if key == "?":
@@ -141,20 +164,23 @@ def main() -> None:
                         if key == "\x03":  # Ctrl-C
                             raise KeyboardInterrupt
                         print("     (press r, u, s, ?, or q)")
+                    seen_pairs.add(tuple(sorted((candidate["from"], candidate["to"]))))
                     if key == "s":
                         continue
                     label = "related" if key == "r" else "unrelated"
                     batch.append((candidate, label))
                     if len(batch) >= BATCH_SIZE:
-                        result = submit(batch)
-                        total_recorded += len(batch)
-                        print(f"  -> saved {result['labels_added']} judgments ({result['labels']} total on disk)")
-                        batch = []
-                if batch:
-                    result = submit(batch)
-                    total_recorded += len(batch)
-                    print(f"  -> saved {result['labels_added']} judgments ({result['labels']} total on disk)")
+                        flush()
+                flush()
+                if total_recorded == saved_before_queue:
+                    print("\nNo new judgments in this pass; stopping instead of reloading skipped pairs.")
+                    break
     except KeyboardInterrupt:
+        if not save_unknown:
+            try:
+                flush()
+            except KeyboardInterrupt:
+                print("\nSave interrupted; check status before retrying.")
         print(f"\nInterrupted. Recorded {total_recorded} judgment(s) this session.")
         return
 
