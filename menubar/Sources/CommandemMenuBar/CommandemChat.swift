@@ -2319,6 +2319,21 @@ final class CommandemChat {
         guard let next = Self.repinned(ChatPickPrefs.pick(for: prefKey, agent: provider),
                                        from: old, to: new) else { return }
         ChatPickPrefs.setPick(next, for: prefKey, agent: provider)
+        // The write above only reaches disk. A LIVE ProjectViewState for this
+        // exact pane -- the common case, since a repin only fires for a chat
+        // the user has open -- keeps its own in-memory chatPick, which still
+        // reads `old`. Left alone, that stale value gets written back to disk
+        // the next time anything re-assigns chatPick (even to its own current
+        // value -- ProjectViewState's didSet persists unconditionally), undoing
+        // this repin a turn or two later (field trace, chat_events.log
+        // 2026-10-09: RESUME-REPIN a7ecfd87->dfd9ee3e at 04:31:14, then
+        // PICK-SET dfd9ee3e->a7ecfd87 24s later with no user action). Recompute
+        // from the LIVE value (not `next`): if the user repinned it themselves
+        // meanwhile, repinned(...) returns nil and this is correctly a no-op.
+        if let live = ChatRegistry.shared.existingViewState(key: prefKey),
+           let liveNext = Self.repinned(live.chatPick, from: old, to: new) {
+            live.chatPick = liveNext
+        }
         ChatTrace.note("RESUME-REPIN \(startedProject) \(old.prefix(8))->\(new.prefix(8))")
     }
 
@@ -5215,6 +5230,13 @@ final class ChatRegistry: ObservableObject {
     func viewState(for project: String, secondary: Bool = false) -> ProjectViewState {
         viewState(project: project, key: Self.storageKey(for: project, secondary: secondary))
     }
+
+    /// Non-creating lookup: returns a ProjectViewState only if one already
+    /// exists for this exact key. repinPick uses this to keep a LIVE pane's
+    /// in-memory pick in sync with a persisted repin -- allocating one just to
+    /// update it would be a pointless side effect for a chat whose pane was
+    /// never opened (e.g. a background/mention turn).
+    func existingViewState(key: String) -> ProjectViewState? { viewStates[key] }
 
     /// The view state for any chat namespace: a pane key or a chat tab.
     func viewState(project: String, key: String) -> ProjectViewState {

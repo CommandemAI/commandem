@@ -1322,6 +1322,15 @@ final class ProjectViewState: ObservableObject {
     }
     @Published var chatPick: SessionPick {
         didSet {
+            // A redundant re-assignment (a SwiftUI binding round-trip, a picker
+            // re-rendering with its current selection) must never re-persist a
+            // value that is already current -- and, load-bearing, must never
+            // re-persist a value that is STALE because something updated the
+            // on-disk pin without updating this in-memory property (repinPick;
+            // see its 2026-10-09 doc comment). Guarding on no-op reassignment
+            // closes that whole class at the one place every write passes
+            // through, regardless of which caller forgot to update live state.
+            guard chatPick != oldValue else { return }
             let account = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: prefKey) : "default"
             let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
