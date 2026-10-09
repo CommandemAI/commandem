@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -30,8 +29,11 @@ func recoveryInboxRequested(args []string) bool {
 	if len(args) < 3 || args[0] != "sync" || args[1] != "collaboration" {
 		return false
 	}
+	// Only an enabled flag selects the mode: an explicit =false is "off", and
+	// whichever handler owns the invocation refuses it as an irrelevant flag
+	// in its own words (the e2e all-flags contract).
 	for _, arg := range args[2:] {
-		if arg == "--inspect-recovery-inbox" || strings.HasPrefix(arg, "--inspect-recovery-inbox=") {
+		if arg == "--inspect-recovery-inbox" || arg == "--inspect-recovery-inbox=true" {
 			return true
 		}
 	}
@@ -84,6 +86,12 @@ func dispatchCollaborationRecoveryInbox(cmd *cobra.Command) (bool, int) {
 		}
 	})
 	inspect, _ := cmd.Flags().GetBool("inspect-recovery-inbox")
+	// An explicit =false beside another mode is that mode's irrelevant flag:
+	// let its handler refuse it in its own words (the e2e all-flags contract).
+	// Alone, it still refuses here before any state is read.
+	if !inspect && invalid {
+		return false, 0
+	}
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	if invalid || !inspect || !jsonOutput {
 		fmt.Fprintln(os.Stderr, "commandem: --inspect-recovery-inbox requires --json and accepts only --dry-run; other sync flags are refused")
