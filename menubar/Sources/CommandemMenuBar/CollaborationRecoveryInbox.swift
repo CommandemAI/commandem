@@ -13,6 +13,7 @@ final class CollaborationRecoveryInboxModel: ObservableObject {
     @Published private(set) var loading = false
     let commandemPath: String
     private let runner: CollaborationCatalogRunner
+    private var generation: UInt64 = 0
 
     init(commandemPath: String, inbox: CollaborationRecoveryInbox? = nil,
          runner: CollaborationCatalogRunner? = nil) {
@@ -25,14 +26,16 @@ final class CollaborationRecoveryInboxModel: ObservableObject {
 
     func load() async {
         guard !loading else { return }
+        let token = generation
         guard !commandemPath.isEmpty else {
             inbox = nil
             error = Self.disconnected
             return
         }
         loading = true
-        defer { loading = false }
+        defer { if generation == token { loading = false } }
         let result = await runner(Self.arguments)
+        guard generation == token, !Task.isCancelled else { return }
         guard result.ok else {
             inbox = nil
             error = Self.readFailure
@@ -45,6 +48,11 @@ final class CollaborationRecoveryInboxModel: ObservableObject {
             inbox = nil
             self.error = Self.contractFailure
         }
+    }
+
+    func cancel() {
+        generation &+= 1
+        inbox = nil; error = nil; loading = false
     }
 }
 
@@ -182,33 +190,101 @@ struct CollaborationRecoveryInboxContent: View {
 }
 
 struct CollaborationRecoveryInboxSheet: View {
+    private struct Capture: Identifiable {
+        let generation: UInt64
+        var id: UInt64 { generation }
+    }
     @StateObject private var model: CollaborationRecoveryInboxModel
     @StateObject private var retryModel: CollaborationRecoveryRetryPreviewModel
-    @State private var showingRetryPreview = false
+    @StateObject private var delivery: CollaborationDeliveryRetryModel
+    @State private var retryCapture: Capture?
     let close: () -> Void
 
     init(commandemPath: String, close: @escaping () -> Void) {
         _model = StateObject(wrappedValue: .init(commandemPath: commandemPath))
         _retryModel = StateObject(wrappedValue: .init(commandemPath: commandemPath))
+        _delivery = StateObject(wrappedValue: .init(commandemPath: commandemPath))
+        self.close = close
+    }
+
+    init(model: CollaborationRecoveryInboxModel, retryModel: CollaborationRecoveryRetryPreviewModel,
+         delivery: CollaborationDeliveryRetryModel, close: @escaping () -> Void) {
+        _model = StateObject(wrappedValue: model)
+        _retryModel = StateObject(wrappedValue: retryModel)
+        _delivery = StateObject(wrappedValue: delivery)
         self.close = close
     }
 
     var body: some View {
         CollaborationRecoveryInboxContent(inbox: model.inbox, connected: !model.commandemPath.isEmpty,
             loading: model.loading, error: model.error,
-            reload: { Task { await model.load() } }, close: close,
+            reload: { Task { await model.load() } }, close: {
+                model.cancel(); retryModel.cancel(); delivery.cancel(); retryCapture = nil
+                close()
+            },
             previewRetries: {
                 guard let inbox = model.inbox, retryModel.capture(inbox) else { return }
-                showingRetryPreview = true
-                Task { await retryModel.reload() }
+                let capture = Capture(generation: retryModel.generation)
+                retryCapture = capture
+                Task {
+                    guard retryModel.generation == capture.generation else { return }
+                    await retryModel.reload()
+                }
             }, previewWorking: retryModel.working)
             .task { await model.load() }
-            .sheet(isPresented: $showingRetryPreview) {
+            .sheet(item: previewBinding(retryCapture)) { capture in
                 CollaborationRecoveryRetryPreviewContent(preview: retryModel.preview,
                     working: retryModel.working, error: retryModel.error,
                     canReload: !retryModel.commandemPath.isEmpty && retryModel.request != nil,
-                    reload: { Task { await retryModel.reload() } },
-                    close: { showingRetryPreview = false })
+                    reload: {
+                        Task {
+                            guard retryModel.generation == capture.generation else { return }
+                            delivery.cancel()
+                            await retryModel.reload()
+                        }
+                    }, close: { closePreview(capture) },
+                    review: { selection in
+                        Task {
+                            guard retryModel.generation == capture.generation,
+                                  retryModel.preview?.entries.contains(where: {
+                                      $0.selection == selection && $0.disposition == "review_available"
+                                  }) == true else { return }
+                            await delivery.preview(selection: selection)
+                        }
+                    }, reviewWorking: delivery.working, reviewError: delivery.plan == nil ? delivery.error : nil)
+                    .id(capture.generation)
+                    .onDisappear { closePreview(capture) }
+                    .sheet(item: delivery.presentationBinding()) { review in
+                        CollaborationDeliveryRetrySheet(plan: review.plan, working: delivery.working,
+                            error: delivery.error,
+                            close: { delivery.cancel(generation: review.generation) },
+                            apply: {
+                                Task {
+                                    await delivery.apply(review, capturedPreview: retryModel,
+                                        captureGeneration: capture.generation) {
+                                        if retryCapture?.generation == capture.generation { retryCapture = nil }
+                                        await model.load()
+                                    }
+                                }
+                            })
+                            .onDisappear { delivery.cancel(generation: review.generation) }
+                    }
             }
+            .onDisappear {
+                model.cancel(); retryModel.cancel(); delivery.cancel(); retryCapture = nil
+            }
+    }
+
+    private func closePreview(_ capture: Capture) {
+        guard retryCapture?.generation == capture.generation else { return }
+        retryCapture = nil
+        retryModel.cancel(generation: capture.generation)
+        delivery.cancel()
+    }
+
+    private func previewBinding(_ presented: Capture?) -> Binding<Capture?> {
+        Binding(get: { retryCapture }, set: { value in
+            if value == nil, let presented { closePreview(presented) }
+        })
     }
 }
