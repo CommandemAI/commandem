@@ -164,15 +164,59 @@ private struct LaunchWindowOpener: View {
 final class MainWindowRegistry {
     static let shared = MainWindowRegistry()
     private let table = NSHashTable<NSWindow>.weakObjects()
+    private weak var lastActiveWindow: NSWindow?
+    private var observers: [NSObjectProtocol] = []
     // True while the app is minimized to the tray (windows hidden, not
     // closed): suppresses the last-window teardown until restore.
     var trayMinimized = false
 
-    func add(_ w: NSWindow) { table.add(w) }
+    init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let w = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.table.contains(w) else { return }
+                self.lastActiveWindow = w
+            }
+        })
+        observers.append(center.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let w = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                self?.table.remove(w)
+                if self?.lastActiveWindow === w { self?.lastActiveWindow = nil }
+            }
+        })
+    }
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func add(_ w: NSWindow) {
+        table.add(w)
+        if w.isKeyWindow { lastActiveWindow = w }
+    }
     func liveWindows() -> [NSWindow] {
         table.allObjects.filter { $0.isVisible || $0.isMiniaturized }
     }
     func first() -> NSWindow? { liveWindows().first }
+
+    // Minimize-to-tray explicitly orders windows out, so visibility cannot
+    // decide whether summon needs to create one. Keep the visibility census
+    // above for lifecycle/diagnostics; activation also reuses hidden entries
+    // until willClose removes them. Prefer the user's current/last key window
+    // rather than NSHashTable order when independent main windows are open.
+    func activationWindow() -> NSWindow? {
+        let windows = table.allObjects
+        if let key = windows.first(where: { $0.isKeyWindow }) { return key }
+        if let lastActiveWindow, table.contains(lastActiveWindow) { return lastActiveWindow }
+        return windows.first(where: { $0.isMainWindow })
+            ?? liveWindows().first ?? windows.first
+    }
 }
 
 // WindowConfigurator does the multi-window TABBING/registry setup only. It does
@@ -862,22 +906,34 @@ struct CommandemApp: App {
     static var didOpenAtLaunch = false
 
     // raiseOrOpen brings an existing main window to the front, or opens one if
-    // none is live. Under WindowGroup a bare openWindow(id:) SPAWNS a new
+    // none remains registered. Under WindowGroup a bare openWindow(id:) SPAWNS a new
     // window every call -- so the tray "Open", the summon hotkey, and the
     // launch opener all route here to get raise-don't-duplicate semantics
     // (Cmd+N remains the explicit "another window/tab" gesture).
     static func raiseOrOpen(_ openWindow: OpenWindowAction) {
-        MainWindowRegistry.shared.trayMinimized = false
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-            NSApp.unhide(nil)
-        }
-        if let w = MainWindowRegistry.shared.first() {
-            w.makeKeyAndOrderFront(nil)
-        } else {
+        raiseOrOpen(registry: .shared, prepare: {
+            if NSApp.activationPolicy() != .regular {
+                NSApp.setActivationPolicy(.regular)
+                NSApp.unhide(nil)
+            }
+        }, raise: { $0.makeKeyAndOrderFront(nil) }, open: {
             openWindow(id: windowID)
+        }, activate: { NSApp.activate(ignoringOtherApps: true) })
+    }
+
+    // Production window choice with injectable AppKit effects: fixture tests
+    // exercise this seam without activating the app or creating visible windows.
+    static func raiseOrOpen(registry: MainWindowRegistry, prepare: () -> Void,
+                            raise: (NSWindow) -> Void, open: () -> Void,
+                            activate: () -> Void) {
+        registry.trayMinimized = false
+        prepare()
+        if let w = registry.activationWindow() {
+            raise(w)
+        } else {
+            open()
         }
-        NSApp.activate(ignoringOtherApps: true)
+        activate()
     }
     // didStartServices guards the one-shot service startup (stream + login-item
     // reconcile + focus logger) against the same label-recreation churn. Without
