@@ -9503,7 +9503,7 @@ unit_kind = "task"
   design = "docs/design-592-matrix-training-before-cardem.md"
   title = "Train and validate Matrix retrieval before the Cardem transfer test"
   status = "now"
-  note = "Trigger: the owner correctly challenged running the Cardem continuity test before the Matrix has meaningful training. Evidence: learning status is 0 labels against a 20-label mechanical minimum; no model is active, and the current deterministic pair-hash holdout can place sessions from the same project in both train and holdout. Mechanism: sparse, unstratified feedback cannot establish cross-project or cross-provider generalization, and training on Cardem would contaminate the intended unseen transfer test. Change: add a low-friction diverse-pair labeling queue, retain content-free provenance needed for grouped evaluation, collect a preregistered multi-project/multi-provider corpus that excludes Cardem, compare the interpretable calibrator against the deterministic baseline on held-out projects, and make a data-based go/no-go decision before any message-passing GNN prototype. Effect target: activate only a scorer that improves held-out ranking/calibration without subgroup regressions, then use Cardem as the first untouched external transfer case. Confidence: the data and split deficiencies are proven; useful learnability remains unknown."
+  note = "2026-10-09 bounded saved-data validation: NO-GO for full corpus/training. Ten unique valid stored judgments span9 projects/3 providers, but only3 cross-provider pairs,70/30 class balance and largest project30%; preregistered120/30/40%/25% requirements fail. Three unlabeled candidates only,0 inferred labels/provider calls; Cardem source history untouched. Seven complete Python tests/eight actual same-pipeline known-green/red controls and full uncached cmd/commandem+test/e2e gates PASS. Dataset SHA068d8ffd; per-criterion report docs/mission-592-corpus-sample.md. Original Task3 remains OPEN; this advances validation only, not collection/scorer activation. Prior causal contract: The owner challenged Cardem testing before meaningful Matrix training; sparse unstratified feedback and project leakage cannot establish transfer generalization. Keep Cardem unseen, collect120 representative human judgments, then grouped evaluation/promotion gates and a data-based GNN decision before any external transfer."
   campaign = "Prove the cross-project moat"
   issue = 0
   estimate = "L"
@@ -9544,6 +9544,11 @@ unit_kind = "task"
     title = "Prepare offline synthetic agent/model/project continuity fixtures with stale and privacy controls"
     done = true
 
+  [[mission.task]]
+    id = "t-1b3fc54e"
+    title = "Validate a bounded saved non-Cardem corpus sample with discriminating controls and report every admission criterion"
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -9575,6 +9580,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04: Offline continuity fixture slice complete: 22 frozen synthetic cases and per-case verdict artifact. Real memory.Search -> provenance-bearing BridgePreview -> reviewed payload observes current decision and excludes superseded text; denied/stale payloads empty. Native resume vs bridge/clean, Profile/provider opaque-ID separation, project-scope/irrelevance, privacy, tombstoned/unproven/empty evidence controls all pass; requested/resolved attribution remains honest. Repeat results byte-identical. Scoped fixture/memory/graph/TransitionPlan race checks and full Go/e2e/vet pass. Approved parent design unchanged; no corpus labels, hosted turns, training/GNN activation, Cardem ingestion, production API, installed binary or research mutation. Real collection/promotion/Cardem tasks remain pending; companion design records the strengthened sample and confidence."
     at = "2026-10-04T15:09:09Z"
+
+  [[mission.comment]]
+    text = "Bounded offline corpus validation (LaneB, no provider calls) completed 2026-10-09. Actual saved cache:234 non-Cardem sessions/25 projects/Claude+Codex+Gemini, last updated2026-09-28; not a current complete census. Actual feedback:10 unique typed stored judgments/9 projects/3 providers/3 cross-provider/7 related+3 unrelated/largest project3of10. NO-GO: missing110 judgments, cross-provider count<30, minority30%<40%, concentration30%>25%. Three unlabeled metadata candidates only; zero inferred labels/training/model activation; Cardem transcript files untouched. Seven complete script tests and eight same-pipeline known-green/red controls PASS, including reverse duplicates counting3 not120 and Cardem exclusion. Existing source/cardem/privacy gates not relaxed. Original Task3 remains open; detailed per-criterion verdict/hashes: docs/mission-592-corpus-sample.md. Existing corpus ownership is stored operator feedback, not independent human-authorship certification. Full collection/evaluation remains subject to owner go-ahead."
+    at = "2026-10-09T16:07:15Z"
 
 [[mission]]
   id = "m-cc030d2b"
