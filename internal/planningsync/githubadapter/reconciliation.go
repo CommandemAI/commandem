@@ -23,7 +23,7 @@ const (
 )
 
 // IssueReadRequest carries only the exact non-secret binding identity. There
-// is deliberately no production reader or mutation method in this slice.
+// is deliberately no mutation method in the read-only reader contract.
 type IssueReadRequest struct {
 	Connection planningsync.ConnectionRef   `json:"connection"`
 	Repository string                       `json:"repository"`
@@ -41,6 +41,11 @@ type IssueObservation struct {
 	State         string
 	IsPullRequest bool
 }
+
+// ErrMissionIssueReadUnavailable is a sanitized refusal reason, not evidence
+// of deletion or an unavailable success entry. PreviewMissionPoll returns it
+// only for the CLI reader's exact request-bound final GET process failure.
+var ErrMissionIssueReadUnavailable = errors.New("GitHub Mission Issue read_unavailable; deletion_or_access_unknown")
 
 type IssueReader interface {
 	ReadIssue(context.Context, IssueReadRequest) (IssueObservation, error)
@@ -100,17 +105,24 @@ type FieldReconciliation struct {
 	Disposition   FieldDisposition   `json:"disposition"`
 }
 
+// MissionLifecycleDisposition labels an exact observed disagreement, not an
+// accepted transition, deletion proof or instruction to mutate a Mission.
+type MissionLifecycleDisposition string
+
+const LifecycleRemoteClosedLocalOpen MissionLifecycleDisposition = "remote_closed_local_open"
+
 type MissionReconciliation struct {
-	BindingID      string                `json:"binding_id"`
-	Target         IssueReadRequest      `json:"target"`
-	LocalRevision  string                `json:"local_revision"`
-	RemoteRevision string                `json:"remote_revision,omitempty"`
-	BaseLocal      string                `json:"base_local_revision,omitempty"`
-	BaseRemote     string                `json:"base_remote_revision,omitempty"`
-	BaselineNeeded bool                  `json:"baseline_needed"`
-	HasConflicts   bool                  `json:"has_conflicts"`
-	Fields         []FieldReconciliation `json:"fields"`
-	DeferredFields []planningsync.Field  `json:"deferred_fields"`
+	BindingID            string                      `json:"binding_id"`
+	Target               IssueReadRequest            `json:"target"`
+	LocalRevision        string                      `json:"local_revision"`
+	RemoteRevision       string                      `json:"remote_revision,omitempty"`
+	BaseLocal            string                      `json:"base_local_revision,omitempty"`
+	BaseRemote           string                      `json:"base_remote_revision,omitempty"`
+	BaselineNeeded       bool                        `json:"baseline_needed"`
+	HasConflicts         bool                        `json:"has_conflicts"`
+	LifecycleDisposition MissionLifecycleDisposition `json:"lifecycle_disposition,omitempty"`
+	Fields               []FieldReconciliation       `json:"fields"`
+	DeferredFields       []planningsync.Field        `json:"deferred_fields"`
 }
 
 type MissionPollPreview struct {
@@ -200,6 +212,11 @@ func PreviewMissionPoll(ctx context.Context, reader IssueReader, targets []Missi
 			return MissionPollPreview{}, fmt.Errorf("Mission polling interrupted: %w", ctx.Err())
 		}
 		if err != nil {
+			// Admit only our private, exact-target evidence. A public sentinel,
+			// matching text or wrapped provider error is not trustworthy evidence.
+			if unavailable, ok := err.(*issueReadUnavailableError); ok && unavailable != nil && unavailable.request == request {
+				return MissionPollPreview{}, ErrMissionIssueReadUnavailable
+			}
 			// Provider errors may contain private Issue text or credentials.
 			return MissionPollPreview{}, errors.New("GitHub Mission polling read failed")
 		}
@@ -211,6 +228,11 @@ func PreviewMissionPoll(ctx context.Context, reader IssueReader, targets []Missi
 		}
 		entry.BaseLocal, entry.BaseRemote = contract.Stamp.LocalRevision, contract.Stamp.RemoteRevision
 		entry.RemoteRevision = remote.Revision
+		// Compare current explicit projections independently of field baselines.
+		// A closed Issue may still disagree after local edits reopen the projection.
+		if remote.State == "closed" && projected[i][planningsync.FieldStatus] == "open" {
+			entry.LifecycleDisposition = LifecycleRemoteClosedLocalOpen
+		}
 		values := issueFields(remote)
 		for _, field := range missionPollFields {
 			base := contract.Stamp.Fields[field]
