@@ -60,3 +60,8 @@ deploy/node/.env
 # XcodeGen output (generated from ios/project.yml, never committed)
 ios/*.xcodeproj/
 sweep-matrix.jsonl
+
+# wrangler (Cloudflare Pages) local build cache -- holds the account id
+# + account name, never meant to be committed (caught 2026-10-09 audit:
+# 0c0843dfd tracked it for ~6 weeks).
+.wrangler/

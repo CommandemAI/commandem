@@ -88,7 +88,7 @@ jobs:
           cache: true
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v7
         with:
           # Config lives in .golangci.yml (a conservative, non-noisy set
           # that passes on the current tree; widen as debt is paid down).
