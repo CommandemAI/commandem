@@ -14379,4 +14379,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Causal regression and controls are in menubar/Tests/ThinkingExpansion/PREREGISTRATION.md and ThinkingExpansionTests.swift. Original failure and corrected raw logs retained locally. Acceptance is native renderer/delegate plus normal local gates, not physical mouse/TCC or loaded-owner-process verification."
     at = "2026-10-09T03:58:04Z"
+
+[[mission]]
+  id = "m-a6c49599"
+  title = "Preserve saved conversations when switching chat tabs across providers"
+  status = "now"
+  note = "Trigger: owner reports this Codex chat loaded then went blank. Evidence: field log at 2026-10-09T04:31:13Z records its pinned provider session changed to fresh during a switch to Claude, followed by transcript clearing. Mechanism: the agent onChange closure retains the departing tab binding, while the project-only guard admits a provider change from a different namespace. Authentic corrected baseline: cross-provider mounted host fails four pin-preservation assertions; same-provider Profile control passes. Change: include namespace in PaneAgentIdentity and admit only changes within the same project and namespace. Effect: 30 focused Swift tests pass, including exact resume transport, persisted pins and native NSTextView content through both tab directions; go test ./... passes. Full Swift commit gate and signed install verification remain pending. The fixture initially omitted hello.resumed and used the default SwiftUI renderer; both instrument errors were corrected before the baseline verdict. No live app relaunch or vendor call is claimed."
+  issue = 0
 # <<< commandem roadmap <<<

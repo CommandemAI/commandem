@@ -9,10 +9,12 @@ import UniformTypeIdentifiers
 // ChatActions.swift, and the pref stores in ChatPrefs.swift -- a pure
 // file split of the former single-file CommandemChatPane.
 
-/// The (project, agent) pair the agent-change handler observes, so the
-/// handler can tell an agent change within a project from a project switch.
+/// The conversation and provider the agent-change handler observes. A tab
+/// switch within one project must not be mistaken for a provider change in
+/// the conversation being left.
 struct PaneAgentIdentity: Equatable {
     let project: String
+    let namespace: String
     let agent: String
 }
 
@@ -1369,14 +1371,16 @@ struct ChatPaneView: View {
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
-        .onChange(of: PaneAgentIdentity(project: project, agent: chatAgent)) { next in
-            // A project switch between projects on different agents changes
-            // chatAgent too. This closure's `project`/`chat`/`pick` are the
-            // project being left, so acting here resolved the OLD project's
-            // account and wrote a pick into the OLD project's state. The
-            // project handler owns a switch; this one owns an agent change
-            // within the same project.
-            guard next.project == project else { return }
+        .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,
+                                       agent: chatAgent)) { next in
+            // onChange captures the previous render's chat and pick binding.
+            // Switching tabs between Codex and Claude changed only the agent
+            // under the old project-only guard: it looked up Claude in the
+            // departing Codex namespace, fell back to fresh, and overwrote
+            // that Codex tab's saved pin. The conversation-switch handler
+            // owns project AND namespace changes; this handler owns a provider
+            // change inside the same conversation.
+            guard next.project == project, next.namespace == chatNamespace else { return }
             let newAgent = next.agent
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             pendingAgentAccount = nil

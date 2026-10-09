@@ -19,8 +19,10 @@ final class ProjectSwitchKeyTests: XCTestCase {
     }
 
     func testAgentIdentityDistinguishesAProjectSwitchFromAnAgentChange() {
-        let before = PaneAgentIdentity(project: "Commandem", agent: "claude")
-        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Pathem", agent: "codex"))
-        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Commandem", agent: "codex"))
+        let before = PaneAgentIdentity(project: "Commandem", namespace: "Commandem", agent: "claude")
+        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Pathem", namespace: "Pathem", agent: "codex"))
+        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Commandem", namespace: "Commandem", agent: "codex"))
+        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Commandem", namespace: "Commandem\u{1}secondary",
+                                                    agent: "claude"))
     }
 }
