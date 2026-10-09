@@ -14332,4 +14332,8 @@ unit_kind = "task"
   status = "done"
   note = "Trigger (owner 2026-10-08): the main Claude chat reopened as a new session on every restart with the 150 MB oversize notice (5 continuations of a7ecfd87 in one day), and a Codex tab dragged between panes reopened blank. Evidence: the claude pin stayed resume:a7ecfd87 and the app retried the deliberate skip as a transient failure (a second fresh spawn); the moved tab's slot held a persisted pick 'fresh' from an earlier launch that outranked its recorded thread 01a11e1b. Change: hello carries skipped_resume, the app stops retrying and moves the pin to the continuation (or to a followed redirect); a 'fresh' pick persisted by an EARLIER launch reads as Auto when the slot has a recorded conversation (Incognito panes excepted). Tests: StaleFreshPickTests went red without the fix (2 failures), green with it; full Swift suite 2441 pass; Go oversize test asserts the hello field. Not claimed: a live app relaunch end to end."
   issue = 0
+
+  [[mission.comment]]
+    text = "Verified live 2026-10-08 by the owner: after Relaunch to update, the main Claude chat reopened on 170f0d03 and the dragged Codex tab reopened on its prior thread."
+    at = "2026-10-09T02:12:18Z"
 # <<< commandem roadmap <<<
