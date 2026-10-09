@@ -1895,6 +1895,19 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--save-binding` | With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin). |
 | `--save-review` | With planning: persist an exact approved outbound review (`-` reads stdin). |
 
+Mission polling entries add `lifecycle_disposition: "remote_closed_local_open"`
+only for an exact verified closed Issue whose current local status explicitly
+maps to open. Existing field change/conflict dispositions remain independent.
+This label is an observation, not an accepted close or apply instruction.
+Other observations omit the optional label; missing baselines stay unknown
+without a read. A final Issue GET process failure after exact account and
+repository validation refuses with exit 1, empty stdout and the fixed diagnostic
+`read_unavailable; deletion_or_access_unknown`. This does not distinguish
+not-found, inaccessible, authentication or network causes. Cancellation,
+oversized output, earlier account/repository failures, and successful malformed
+or retargeted responses retain the ordinary refusal. Every refusal discards the
+complete pass; polling never mutates local status or stamps.
+
 ### `commandem sync-state [flags]`
 
 Sync commandem state across machines via iCloud Drive.
