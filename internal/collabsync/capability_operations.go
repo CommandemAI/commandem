@@ -802,11 +802,27 @@ func (s *OperationsStore) runClaimedCapabilityPush(ctx context.Context, capabili
 }
 
 func (s *OperationsStore) ApplyCapabilityPullPage(capability, bindingID string, page CapabilityPullPage) ([]CapabilityInboxEvent, error) {
+	return s.applyCapabilityPullPage(capability, bindingID, page, nil)
+}
+
+// A Run page belongs to the configuration and Pull cursor captured before
+// provider I/O. Compare both under the same lock as the inbox/cursor commit;
+// timestamps and Push-only checkpoint changes do not invalidate a Pull.
+// Equal or reused cursors are not an ordering token or ABA protection.
+func (s *OperationsStore) applyCapabilityPullPage(capability, bindingID string, page CapabilityPullPage, captured *CapabilityPullRequest) ([]CapabilityInboxEvent, error) {
 	added := []CapabilityInboxEvent{}
 	err := s.update(func(state *OperationsState, now time.Time) error {
 		binding, ok := capabilityBinding(*state, capability, bindingID)
 		if !ok {
 			return fmt.Errorf("binding %q not found for capability %q", bindingID, capability)
+		}
+		if captured != nil {
+			if !sameImportedCapabilityBinding(binding, captured.Binding) {
+				return fmt.Errorf("capability pull binding %q changed during the provider request; retry Pull with the current binding", bindingID)
+			}
+			if checkpointFor(*state, capabilityCheckpointID(capability, bindingID)).PullCursor != captured.Cursor {
+				return fmt.Errorf("capability pull cursor for binding %q changed during the provider request; retry Pull from the current cursor", bindingID)
+			}
 		}
 		if !binding.PullEnabled {
 			return errors.New("capability binding is push-only")
@@ -878,6 +894,7 @@ func (s *OperationsStore) RunCapabilityPullPage(ctx context.Context, capability,
 		return nil, fmt.Errorf("binding %q not found for capability %q", bindingID, capability)
 	}
 	checkpoint := checkpointFor(state, capabilityCheckpointID(capability, bindingID))
+	captured := CapabilityPullRequest{Binding: cloneCapabilityBinding(binding), Cursor: checkpoint.PullCursor, Limit: limit}
 	page, err := adapter.PullCapability(ctx, CapabilityPullRequest{Binding: binding, Cursor: checkpoint.PullCursor, Limit: limit})
 	if err != nil {
 		return nil, err
@@ -885,7 +902,7 @@ func (s *OperationsStore) RunCapabilityPullPage(ctx context.Context, capability,
 	if len(page.Events) > limit {
 		return nil, fmt.Errorf("adapter returned %d events for limit %d", len(page.Events), limit)
 	}
-	return s.ApplyCapabilityPullPage(capability, bindingID, page)
+	return s.applyCapabilityPullPage(capability, bindingID, page, &captured)
 }
 
 func (s *OperationsStore) RecordCapabilityConflict(conflict CapabilityConflict) (CapabilityConflict, bool, error) {
