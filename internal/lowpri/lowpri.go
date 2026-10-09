@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"syscall"
 )
 
 // niceLevel is the demotion target. 19 is the value the starvation A/B
@@ -45,16 +44,10 @@ func Demote(reason string) {
 		return
 	}
 	once.Do(func() {
-		if err := syscall.Setpriority(syscall.PRIO_PROCESS, 0, niceLevel); err == nil {
+		if err := setPriority(); err == nil {
 			fmt.Fprintf(os.Stderr,
 				"commandem: %s runs at background priority so it cannot starve the GUI (COMMANDEM_NO_DEMOTE=1 opts out)\n",
 				reason)
 		}
 	})
-}
-
-// DemotedForTesting reports the process's current nice level (testing seam).
-func DemotedForTesting() int {
-	n, _ := syscall.Getpriority(syscall.PRIO_PROCESS, 0)
-	return n
 }

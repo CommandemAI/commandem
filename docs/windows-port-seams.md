@@ -1,0 +1,106 @@
+# Mission 586 task 1: Windows CLI build seams
+
+## Trigger, evidence, and mechanism
+
+The requested Windows ARM64 and x64 build lane initially failed on Unix-only
+`syscall.Flock`, priority calls, process attributes, and signals, plus missing
+Windows action and service implementations. After those failures were removed,
+the CLI exposed additional detached-process and private scratchpad seams.
+
+The change isolates those implementations behind platform files. Darwin and
+Linux function bodies are preserved, with file-lock calls routed through a
+small wrapper over the same `flock` operations. Windows implements file locking,
+process identity probes, and background priority using the existing `x/sys`
+dependency. Operations requiring unfinished Windows safety bridges return
+explicit errors before launching a child or writing private content.
+
+## Seams touched
+
+| Package / surface | Unix mechanism retained | Windows behavior |
+| --- | --- | --- |
+| `internal/filelock` (new) | Blocking exclusive `flock`, nonblocking `LOCK_NB`, `LOCK_UN` | Real `LockFileEx` / `UnlockFileEx` across the full file range, including empty sentinels. Only `ERROR_LOCK_VIOLATION` means nonblocking contention; other errors remain errors. |
+| `internal/store` | Existing `.lck` files, locking and unlock lifetime | Real file locks through `internal/filelock`. Existing API contracts remain: `Lock` returns failures, `TryLock` declines on lock failure, `WithLock` logs degradation before its best-effort callback. |
+| `internal/policy` grants | Exclusive lock around permission read/modify/write | Real file locks; acquisition errors propagate. File names and permissions unchanged. |
+| `internal/agents` state locks | Existing best-effort `flock` callback and permanent `.lck` identity | Real file locks; open/acquire failure returns a contextual error without running the callback. |
+| `internal/agents`, `internal/approvals` PID probes | Signal 0 and `ps -p PID -o lstart=` for PID reuse checks | Real `OpenProcess` / zero-time handle wait for liveness and `GetProcessTimes` creation identity. Unknown liveness probe failures conservatively count as alive. |
+| `internal/incognito` abandoned-owner probe | Signal 0, with EPERM counted as alive | Same native Windows liveness probe; uninspectable processes do not trigger abandoned-owner cleanup. |
+| `internal/agents` subprocess confinement / cancellation | `Setsid`, negative-PID SIGTERM, bounded wait | Explicit unsupported error in `exec.Cmd.Err`, so `Start` refuses the child; cancellation also returns an unsupported error. Windows Job Object containment and tree termination remain unfinished. |
+| `internal/agents` memory watchdog | `ps` RSS polling, PID identity recheck, group SIGTERM then SIGKILL | RSS reads return an explicit unsupported error. A requested positive memory limit is disclosed as unsupported on stderr. Agent launch is already refused by the process confinement seam. |
+| `internal/checks` check execution | `/bin/sh -c`, `Setpgid`, group SIGKILL, bounded wait | Explicit unsupported error before spawning: Windows shell execution and safe cancellation are not implemented. |
+| `internal/lowpri` | Existing nice-19 `setpriority` and `getpriority` | Real `SetPriorityClass(IDLE_PRIORITY_CLASS)` and priority-class readback; existing opt-out and demotion message retained. Windows priority is not a measured Unix nice equivalence. |
+| `internal/launchd` service paths / install / uninstall / status / logs | Darwin LaunchAgents / launchctl; Linux systemd user units | Every Windows service seam returns a contextual "not supported on Windows yet" error. No service files are written and no success is reported. |
+| `internal/actions` app / terminal / provider sign-in dispatch | Darwin AppleScript and `open`; Linux terminal resolution and `xdg-open`; Unix `syscall.Exec` for sign-in | Terminal/app opens and sign-in process replacement return explicit unsupported errors. App-running probe is false because the macOS shell is absent. Existing command planning remains shared. |
+| `internal/webverify` Chrome inspection | DevTools on inherited FDs 3/4, `Setpgid`, group SIGKILL cleanup | Explicit unsupported error for Chrome pipe transport and process-group cleanup; browser success cannot be reported through this seam. URL validation and HTTP liveness remain shared. |
+| `cmd/commandem` run / detach | Shell process groups and session detachment, log redirection | Explicit unsupported errors before spawning. |
+| `cmd/commandem` usage refresh | `script` PTY, process group, polling, group termination; detached auto-refresh child | Manual probe returns an explicit unsupported error. Auto-refresh prints an unsupported diagnostic and does not launch a child. |
+| `cmd/commandem` roadmap background sync / locking | Detached `Setsid` sync child and existing per-project `.lock` flock | Background sync prints an unsupported diagnostic. Explicit sync uses real Windows file locking and aborts on open/acquire failure; Unix best-effort locking remains unchanged. |
+| `internal/process` (new), `cmd/commandem` kill | Existing Unix signal operation | Signal / process-group kill returns an explicit unsupported error. The CLI reports it and refuses to label that live worker killed. |
+| `cmd/commandem` private scratchpad append | Descriptor-pinned `openat`, `O_NOFOLLOW`, owner / link / identity checks, mode 0600 | Explicit unsupported error before any directory creation or append. Windows ACL and reparse-point validation remain unfinished. |
+| `cmd/commandem` notifications | Darwin notifications and Linux `notify-send` | Explicit unsupported error; notification surface identifies Windows as unsupported. |
+
+This is an inventory of the seams changed to establish compilation, not a claim
+that every platform assumption in the module has been converted. In particular,
+existing non-Darwin fallbacks, shell commands, Unix approval sockets, Darwin
+Keychain integration, filesystem permissions, and Windows executable discovery
+still require a runtime audit. The existing CapBroker fallback outside Darwin /
+Linux has no native peer-lineage probe; compilation does not validate that
+security boundary.
+
+## Validation and confidence
+
+The initial Windows AMD64 build reproduced the reported compile failures. The
+Windows AMD64 / ARM64, Linux AMD64, and Darwin builds all passed, as did
+`go vet ./...` on the Darwin ARM64 host (Go 1.27.1). Formatting and diff checks
+also passed. No dependency or module file was changed.
+
+New file-lock tests use separately opened handles on an empty sentinel to prove
+nonblocking contention, release, blocking acquisition, and closed-handle errors.
+Windows-only tests cover refusal to spawn an unconfined agent, explicit service
+and signal errors, and current-process identity. These are cross-compiled here;
+native Windows execution is still required to validate Win32 runtime behavior.
+All four Windows test binaries (locks, process probes, services, and the isolated
+agent-spawn refusal test) compiled for AMD64 and ARM64.
+
+The host test run passed `internal/filelock`, `internal/store`, `internal/policy`,
+`internal/launchd`, `internal/checks`, `internal/lowpri`, and `internal/incognito`.
+Focused CLI checks and the browser suite excluding socket-binding tests passed.
+
+The full touched-package test gate is **not claimed as passed** in the restricted
+worker. Existing `TestAppRunningDetectsMatchingProcess` fails because `pgrep`
+cannot inspect the spawned fake process; `TestWriteListGetRemove` fails because
+`ps` cannot read the live owner's creation time. Agent concurrency tests also
+lose their `ps` creation identity and prune a live holder:
+`TestPerProjectLock`, `TestWatchedChatsMayShareProjectButNothingElseMay`,
+`TestGlobalCapBoundsDistinctProjects`, and `TestPerProjectCapOverride`. Focused
+agent persistence, process-group cleanup, and injectable watchdog tests passed.
+A direct `ps` call
+returns `operation not permitted`. These Unix process functions were preserved;
+the tests were not changed. A browser test missed in the first exclusion list
+also failed at socket bind; the corrected exclusion covers every socket-binding
+browser test. The orchestrator must run the complete existing tests outside this
+sandbox, including approval sockets and HTTP fixtures, before accepting the gate.
+
+## Remaining Mission 586 tasks 2-3
+
+Task 2, "Prototype one shell stack against the existing stream and command
+contracts": build a vertical Windows shell slice consuming the canonical
+JSON/NDJSON contracts. Measure project status, one provider chat with stable
+session identity, one approval round trip, and pane close/reopen. Compare a
+native WinUI 3 candidate with a credible alternative before selecting the stack.
+
+Task 3, "Implement Windows terminal, credential, tray, notification, and process
+bridges": replace the explicit unsupported seams with reviewed bridges. This
+includes ConPTY and Windows command quoting, Job Objects for descendant
+containment and cancellation, a native RSS watchdog, Task Scheduler/service
+lifecycle without respawning an intentionally killed runner, Credential Manager
+or DPAPI, owner-only ACLs and reparse-point defenses for private state, tray and
+notification lifecycle, and approval/peer identity transport. Audit AppData
+paths and provider CLI discovery rather than assuming Unix shell commands or
+POSIX file modes have Windows semantics.
+
+Run file-lock and PID-identity tests on Windows 11 ARM and native x64, including
+independent processes, access denial, cancellation with grandchildren,
+sleep/resume, and installer repair/uninstall. x64 emulation is useful smoke
+coverage but does not replace native x64 acceptance. This task establishes a
+build lane; it does not claim a usable Windows agent runtime, desktop shell, or
+release candidate.
