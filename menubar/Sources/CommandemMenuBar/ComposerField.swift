@@ -48,6 +48,10 @@ struct ComposerField: NSViewRepresentable {
     // "" skips registration (callers that don't need external flush, e.g.
     // off-screen snapshot fixtures).
     var flushKey: String = ""
+    // Mirrored transfer needs an ordinary retained draft. Ephemeral drafts
+    // require a separate memory handoff, so callers opt in only when their
+    // persistence hook can retain the flushed text for an arriving composer.
+    var allowsMirroredTransfer: Bool = false
     // Called immediately after the native-editor flush pushes the live text
     // into the `text` binding: the SECOND debounce layer (binding ->
     // ChatDraftPrefs, 400ms in ChatPaneView) lives above this view, so the
@@ -109,10 +113,19 @@ struct ComposerField: NSViewRepresentable {
 
         scroll.documentView = tv
         context.coordinator.onFlushPersist = onFlushPersist
+        context.coordinator.allowsMirroredTransfer = allowsMirroredTransfer
         if !flushKey.isEmpty {
             context.coordinator.registeredKey = flushKey
             context.coordinator.registrationToken = ComposerFlushRegistry.register(
-                namespace: flushKey) { [weak tv, weak coordinator = context.coordinator] in
+                namespace: flushKey,
+                snapshot: { [weak tv, weak coordinator = context.coordinator] in
+                    guard let tv, let coordinator, coordinator.allowsMirroredTransfer,
+                          coordinator.onFlushPersist != nil,
+                          !tv.hasMarkedText() else { return nil }
+                    return tv.string
+                }, canFlush: { [weak coordinator = context.coordinator] in
+                    coordinator?.mirrorScopeIsCoherent == true
+                }) { [weak tv, weak coordinator = context.coordinator] in
                 guard let tv, let coordinator else { return }
                 coordinator.flush(tv)
                 coordinator.onFlushPersist?()
@@ -129,13 +142,29 @@ struct ComposerField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let tv = nsView.documentView as? ComposerTextView else { return }
+        // A legal transfer flushes BEFORE this host can change scope. If a
+        // reused host instead changes namespace with unresolved native typing,
+        // keep its old binding/work untouched and refuse all transfer flushes
+        // until a fresh host mounts. Never feed that queued work a new binding
+        // or reset its only unsaved native buffer. Undo-to-base can have equal
+        // text with pending work, so bytes alone are not a safe boundary.
+        let nextKey = flushKey.isEmpty ? nil : flushKey
+        if context.coordinator.registeredKey != nextKey,
+           context.coordinator.hasPendingNativeSync
+                || !tv.string.utf8.elementsEqual(context.coordinator.lastPushed.utf8) {
+            context.coordinator.mirrorScopeIsCoherent = false
+        }
+        if context.coordinator.mirrorScopeIsCoherent {
+            context.coordinator.text = $text
+        }
         // Apply an EXTERNAL binding change (draft restore on project switch,
         // clear-on-send, the roadmap "work on this in chat" tee-up), but NEVER
         // clobber what the user is actively typing. Our own debounced pushes
         // (see textDidChange) echo back as text == coordinator.lastPushed, which
         // we ignore so a mid-debounce parent re-render can't reset the field to a
         // stale value and drop keystrokes.
-        if tv.string != text && text != context.coordinator.lastPushed {
+        if context.coordinator.mirrorScopeIsCoherent,
+           tv.string != text && text != context.coordinator.lastPushed {
             tv.string = text
             context.coordinator.lastPushed = text
         }
@@ -159,6 +188,7 @@ struct ComposerField: NSViewRepresentable {
         // registered closure (below) reads it off the coordinator at flush
         // time, never a value captured once at registration.
         context.coordinator.onFlushPersist = onFlushPersist
+        context.coordinator.allowsMirroredTransfer = allowsMirroredTransfer
         // Re-register if the namespace changed under a REUSED view (defensive;
         // ChatPaneView typically gets fresh identity per namespace, but this
         // keeps the registry correct even if that ever stops holding).
@@ -168,7 +198,15 @@ struct ComposerField: NSViewRepresentable {
             }
             context.coordinator.registeredKey = flushKey.isEmpty ? nil : flushKey
             context.coordinator.registrationToken = flushKey.isEmpty ? nil : ComposerFlushRegistry.register(
-                namespace: flushKey) { [weak tv, weak coordinator = context.coordinator] in
+                namespace: flushKey,
+                snapshot: { [weak tv, weak coordinator = context.coordinator] in
+                    guard let tv, let coordinator, coordinator.allowsMirroredTransfer,
+                          coordinator.onFlushPersist != nil,
+                          !tv.hasMarkedText() else { return nil }
+                    return tv.string
+                }, canFlush: { [weak coordinator = context.coordinator] in
+                    coordinator?.mirrorScopeIsCoherent == true
+                }) { [weak tv, weak coordinator = context.coordinator] in
                 guard let tv, let coordinator else { return }
                 coordinator.flush(tv)
                 coordinator.onFlushPersist?()
@@ -304,7 +342,10 @@ struct ComposerField: NSViewRepresentable {
         var registeredKey: String?
         var registrationToken: UUID?
         var onFlushPersist: (() -> Void)?
+        var allowsMirroredTransfer = false
+        var mirrorScopeIsCoherent = true
         private var syncItem: DispatchWorkItem?
+        var hasPendingNativeSync: Bool { syncItem != nil }
         init(text: Binding<String>) {
             self.text = text
             self.lastPushed = text.wrappedValue
@@ -316,7 +357,9 @@ struct ComposerField: NSViewRepresentable {
         func flush(_ tv: NSTextView) {
             syncItem?.cancel(); syncItem = nil
             lastPushed = tv.string
-            if text.wrappedValue != tv.string { text.wrappedValue = tv.string }
+            // String equality treats canonically equivalent Unicode as equal;
+            // transfer must retain the actual native draft bytes as inspected.
+            if !text.wrappedValue.utf8.elementsEqual(tv.string.utf8) { text.wrappedValue = tv.string }
         }
 
         // Cache the project's git-tracked files (for @-mentions), loaded once
@@ -366,6 +409,7 @@ struct ComposerField: NSViewRepresentable {
             syncItem?.cancel()
             let item = DispatchWorkItem { [weak self, weak tv] in
                 guard let self, let tv else { return }
+                self.syncItem = nil
                 self.lastPushed = tv.string
                 self.text.wrappedValue = tv.string
             }
