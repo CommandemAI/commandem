@@ -222,6 +222,7 @@ func TestRecoveryInboxRequestedOnlyForSyncCollaboration(t *testing.T) {
 	}{
 		{[]string{"sync", "collaboration", "--inspect-recovery-inbox", "--json"}, true},
 		{[]string{"sync", "collaboration", "--json", "--inspect-recovery-inbox=true"}, true},
+		{[]string{"sync", "collaboration", "--json", "--inspect-recovery-inbox=false"}, false},
 		{[]string{"tell", "nowhere", "--inspect-recovery-inbox"}, false},
 		{[]string{"announce", "--yes", "--", "Commandem", "--inspect-recovery-inbox"}, false},
 		{[]string{"sync", "notion", "--inspect-recovery-inbox"}, false},
