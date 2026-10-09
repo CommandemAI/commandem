@@ -62,12 +62,16 @@ struct DeferredMenu: NSViewRepresentable {
     }
 
     /// A title-labeled trigger: the deferred replacement for a `Menu` whose
-    /// label is Text (an AppKit pop-up button). Small control size to match
-    /// the composer's caption chrome.
-    init(title: String, accessibilityLabel: String, tint: NSColor? = nil,
+    /// label is Text. Drawn BORDERLESS with an optional leading symbol, and
+    /// meant to be wrapped in `.composerChip()` at the call site, so it shares
+    /// one shape with the SwiftUI Agent/Model/Effort selectors (owner,
+    /// 2026-10-08: "loadout and internal have a different design than the
+    /// other buttons" -- the old accessory-bar bezel was the odd one out).
+    init(title: String, symbolName: String? = nil, accessibilityLabel: String,
+         tint: NSColor? = nil,
          contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
-        self.symbolName = nil
+        self.symbolName = symbolName
         self.title = title
         self.isGlyph = false
         self.accessibilityLabel = accessibilityLabel
@@ -107,15 +111,21 @@ struct DeferredMenu: NSViewRepresentable {
             b.bezelStyle = .regularSquare
             b.font = NSFont.systemFont(ofSize: 15, weight: .medium)
         } else if let title {
-            // Pull-down look without the pop-up machinery: a small bordered
-            // button whose title carries the current value. The control shape
-            // and explicit label provide the menu affordance without a second
-            // sorting/reordering-like glyph beside every selection.
+            // Chip look: borderless text (+ optional leading symbol); the
+            // rounded fill comes from the SwiftUI `.composerChip()` wrapper so
+            // it is the SAME shape the SwiftUI selectors draw.
             b.title = title
-            b.isBordered = true
-            b.bezelStyle = .accessoryBarAction
-            b.controlSize = .small
-            b.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+            b.isBordered = false
+            b.bezelStyle = .regularSquare
+            b.font = NSFont.systemFont(ofSize: ComposerChip.fontSize)
+            if let symbolName {
+                b.image = NSImage(systemSymbolName: symbolName,
+                                  accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize,
+                                                   weight: .regular))
+                b.imagePosition = .imageLeading
+                b.imageHugsTitle = true
+            }
         } else {
             b.isBordered = false
             b.bezelStyle = .regularSquare
@@ -245,4 +255,37 @@ private final class SecondaryMenuButton: NSButton {
         if let secondaryAction { secondaryAction(event) }
         else { super.rightMouseDown(with: event) }
     }
+}
+
+/// The ONE chip shape every composer configuration control shares: Loadout,
+/// privacy, Profile, Agent, Model, Effort, and Tools. Before this, the
+/// AppKit-backed menus drew an accessory-bar bezel while the SwiftUI selectors
+/// drew a label plus a filled value, so one row mixed two designs (owner,
+/// 2026-10-08). Both now draw icon + value inside this fill; the control's
+/// name moves to the tooltip and VoiceOver, which is what condenses the row.
+struct ComposerChip: ViewModifier {
+    static let fontSize: CGFloat = 11
+    static let symbolSize: CGFloat = 9
+
+    /// The imported theme's foreground (else the system label color), pinned
+    /// explicitly: an unpinned borderless NSButton title dims to the inactive
+    /// control color, and a light theme once left a title white on a pale
+    /// control across a nested hosting boundary.
+    static var foreground: NSColor {
+        ThemeStore.current.map { NSColor(Color(hex: $0.foreground)) } ?? .labelColor
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            // A translucent primary fill rather than Surface.elevated: in the
+            // composer the elevated surface matched the inset it sits on, so
+            // the chip shape disappeared and only the text spacing remained.
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+extension View {
+    func composerChip() -> some View { modifier(ComposerChip()) }
 }

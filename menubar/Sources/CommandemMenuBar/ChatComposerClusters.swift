@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // The composer bar's two menu clusters, extracted from ChatPaneView extension
 // properties into EQUATABLE child structs (the ChatTranscriptView boundary
@@ -723,9 +724,19 @@ struct ComposerControlsCluster: View, Equatable {
                              model.openSettings(.chat)
                          }]
                      }) {
-            var items: [DeferredMenu.Item] = [
-                .init(title: "New conversation") { pick = .fresh }
-            ]
+            var items: [DeferredMenu.Item] = []
+            // The live session id, copyable (owner, 2026-10-08: the session
+            // menu is where the id belongs, not trailing text in the header).
+            // Read at click time, so it is never a stale capture.
+            if let sid = chat.sessionID, !sid.isEmpty {
+                items.append(.init(title: "Current session \(sid.prefix(8))", isHeader: true))
+                items.append(.init(title: "Copy session ID") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(sid, forType: .string)
+                })
+                items.append(.separator)
+            }
+            items.append(.init(title: "New conversation") { pick = .fresh })
             if !sessions.isEmpty {
                 items.append(.separator)
                 items.append(.init(title: "Resume a session", isHeader: true))
