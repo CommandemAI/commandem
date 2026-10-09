@@ -223,10 +223,17 @@ func TestRecoveryInboxRequestedOnlyForSyncCollaboration(t *testing.T) {
 		{[]string{"sync", "collaboration", "--inspect-recovery-inbox", "--json"}, true},
 		{[]string{"sync", "collaboration", "--json", "--inspect-recovery-inbox=true"}, true},
 		{[]string{"sync", "collaboration", "--json", "--inspect-recovery-inbox=false"}, false},
+		// Cobra accepts flags before positionals for every verb; this exact
+		// ordering ran the normal startup path (legacy support-dir migration
+		// included) instead of the no-side-effect dispatch (2026-10-09 audit,
+		// reproduced against a seeded ~/Library/.../polaris dir).
+		{[]string{"sync", "--json", "collaboration", "--inspect-recovery-inbox"}, true},
+		{[]string{"sync", "--inspect-recovery-inbox", "collaboration"}, true},
 		{[]string{"tell", "nowhere", "--inspect-recovery-inbox"}, false},
 		{[]string{"announce", "--yes", "--", "Commandem", "--inspect-recovery-inbox"}, false},
 		{[]string{"sync", "notion", "--inspect-recovery-inbox"}, false},
 		{[]string{"sync", "collaboration", "--json"}, false},
+		{[]string{"sync", "--inspect-recovery-inbox"}, false},
 	} {
 		if got := recoveryInboxRequested(tc.args); got != tc.want {
 			t.Errorf("recoveryInboxRequested(%q) = %v, want %v", tc.args, got, tc.want)
