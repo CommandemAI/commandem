@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -82,6 +83,24 @@ func (e *missionLifecycleExecutor) Run(ctx context.Context, command githubadapte
 	if stage != "issue" {
 		return result, err
 	}
+	switch e.mode {
+	case "process-failed", "network-failed", "auth-failed":
+		return githubadapter.CLICommandResult{ExitCode: 7, Stderr: []byte(e.mode + " private-provider-canary")}, nil
+	case "executor-error":
+		return githubadapter.CLICommandResult{}, errors.New("private-transport-canary")
+	case "cancel-error":
+		return githubadapter.CLICommandResult{ExitCode: 7}, context.Canceled
+	case "deadline-error":
+		return githubadapter.CLICommandResult{ExitCode: 7}, context.DeadlineExceeded
+	case "oversize-stdout":
+		return githubadapter.CLICommandResult{ExitCode: 7, Stdout: bytes.Repeat([]byte("x"), (1<<20)+1)}, nil
+	case "oversize-stderr", "oversize-success-stderr":
+		result.Stderr = bytes.Repeat([]byte("x"), (1<<20)+1)
+		if e.mode == "oversize-stderr" {
+			result.ExitCode = 7
+		}
+		return result, nil
+	}
 	if e.mode == "malformed" {
 		return githubadapter.CLICommandResult{Stdout: []byte(`{"title":`)}, nil
 	}
@@ -106,7 +125,7 @@ func (e *missionLifecycleExecutor) Run(ctx context.Context, command githubadapte
 }
 
 func TestMissionPollSavedLifecycleRefusalsPreserveAcceptedState(t *testing.T) {
-	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "malformed", "retarget", "node-retarget", "missing-url", "pre-cancelled", "cancel-user", "cancel-repository", "cancel-issue"} {
+	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "executor-error", "cancel-error", "deadline-error", "oversize-stdout", "oversize-stderr", "oversize-success-stderr", "malformed", "retarget", "node-retarget", "missing-url", "pre-cancelled", "cancel-user", "cancel-repository", "cancel-issue"} {
 		t.Run(mode, func(t *testing.T) {
 			dir, store, request, mission := missionLifecycleFixture(t)
 			before, err := os.ReadFile(store.Path())
@@ -138,6 +157,10 @@ func TestMissionPollSavedLifecycleRefusalsPreserveAcceptedState(t *testing.T) {
 				}
 			} else if err == nil || !reflect.DeepEqual(preview, githubadapter.MissionPollPreview{}) {
 				t.Fatalf("lifecycle refusal admitted/partial: %+v %v", preview, err)
+			}
+			wantUnavailable := mode == "not-found" || mode == "gone" || mode == "process-failed" || mode == "network-failed" || mode == "auth-failed" || mode == "executor-error"
+			if errors.Is(err, githubadapter.ErrMissionIssueReadUnavailable) != wantUnavailable {
+				t.Fatalf("saved CLI reason: got %v want unavailable=%t", err, wantUnavailable)
 			}
 			if err != nil && strings.Contains(err.Error(), "canary") {
 				t.Fatal("provider error leaked")

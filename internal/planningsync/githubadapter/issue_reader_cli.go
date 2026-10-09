@@ -25,6 +25,17 @@ func NewCLIIssueReader(executor CLICommandExecutor, identity CLIIdentity) (*CLII
 	return &CLIIssueReader{executor: executor, identity: identity}, nil
 }
 
+// Only this reader's final resource GET can produce request-bound evidence.
+// The process result cannot establish deletion, HTTP status or access cause.
+// Neither error retains transport text, response bytes or an underlying cause.
+var errMissionGETProcessFailed = errors.New("Mission polling GitHub GET failed")
+
+type issueReadUnavailableError struct {
+	request IssueReadRequest
+}
+
+func (*issueReadUnavailableError) Error() string { return ErrMissionIssueReadUnavailable.Error() }
+
 const missionRepositoryReadQuery = `{full_name:.full_name,private:.private,fork:.fork,has_issues:.has_issues}`
 const missionIssueReadQuery = `{number:.number,node_id:.node_id,url:.url,title:.title,state:.state,updated_at:.updated_at,is_pull_request:has("pull_request")}`
 
@@ -61,6 +72,9 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 	}
 	raw, err = r.get(ctx, "repos/"+request.Repository+"/issues/"+strconv.Itoa(number), missionIssueReadQuery)
 	if err != nil {
+		if err == errMissionGETProcessFailed {
+			return zero, &issueReadUnavailableError{request: request}
+		}
 		return zero, err
 	}
 	var issue struct {
@@ -94,8 +108,16 @@ func (r *CLIIssueReader) get(ctx context.Context, path, query string) ([]byte, e
 	// Empty Connection.Endpoint denotes github.com. An inherited GH_HOST
 	// must not retarget this exact saved identity to an enterprise server.
 	result, err := r.executor.Run(ctx, CLICommand{Args: []string{"api", "--hostname", "github.com", "--method", "GET", path, "--jq", query}})
-	if err != nil || ctx.Err() != nil || result.ExitCode != 0 || len(result.Stdout) > 1<<20 {
-		return nil, errors.New("Mission polling GitHub GET failed")
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return nil, errors.New("Mission polling read interrupted")
+	}
+	// Size/identity uncertainty must not become resource unavailability, even
+	// when the same process also failed. Reject oversized captured streams.
+	if len(result.Stdout) > 1<<20 || len(result.Stderr) > 1<<20 {
+		return nil, errors.New("Mission polling GitHub GET output is oversized")
+	}
+	if err != nil || result.ExitCode != 0 {
+		return nil, errMissionGETProcessFailed
 	}
 	return result.Stdout, nil
 }

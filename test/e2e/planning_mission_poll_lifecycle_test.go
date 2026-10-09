@@ -96,7 +96,9 @@ case "$6" in
   repos/fixture/private/issues/42|repos/fixture/private/issues/43)
     if [ "$condition" = not-found ] || { [ "$condition" = later-not-found ] && [ "$6" = repos/fixture/private/issues/43 ]; }; then printf 'HTTP 404 private-provider-canary' >&2; exit 1; fi
     if [ "$condition" = gone ]; then printf 'HTTP 410 private-provider-canary' >&2; exit 1; fi
-    if [ "$condition" = process-failed ]; then printf 'private-provider-canary' >&2; exit 7; fi
+    if [ "$condition" = process-failed ] || [ "$condition" = network-failed ] || [ "$condition" = auth-failed ]; then printf '%s private-provider-canary' "$condition" >&2; exit 7; fi
+    if [ "$condition" = oversize-stdout ]; then dd if=/dev/zero bs=1048577 count=1 2>/dev/null; exit 7; fi
+    if [ "$condition" = oversize-stderr ]; then dd if=/dev/zero bs=1048577 count=1 2>/dev/null | cat >&2; exit 7; fi
     if [ "$condition" = malformed ]; then printf '{"title":'; exit 0; fi
     case "$6" in */42) cat "$fixture/issue42.json" ;; */43) cat "$fixture/issue43.json" ;; esac ;;
   *) printf rejected > "$fixture/forbidden"; exit 99 ;;
@@ -126,7 +128,7 @@ esac
 	}
 	baseline := collaborationFileModesTree(t, c.home)
 	t.Setenv("PATH", provider+":"+os.Getenv("PATH"))
-	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found"} {
+	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found"} {
 		t.Run(mode, func(t *testing.T) {
 			write("condition", []byte(mode))
 			if err := os.WriteFile(filepath.Join(provider, "calls"), nil, 0600); err != nil {
@@ -144,6 +146,9 @@ esac
 					value["node_id"] = "I_other"
 				case "missing-url":
 					delete(value, "url")
+				}
+				if mode == "later-not-found" {
+					value["state"] = "closed"
 				}
 				raw, err := json.Marshal(value)
 				if err != nil {
@@ -172,8 +177,26 @@ esac
 				if response.Preview.Entries[0].Fields[1].Disposition != want {
 					t.Fatalf("closed classification: %+v", response)
 				}
+				wantLifecycle := githubadapter.MissionLifecycleDisposition("")
+				if mode == "closed" {
+					wantLifecycle = githubadapter.LifecycleRemoteClosedLocalOpen
+				}
+				if response.Preview.Entries[0].LifecycleDisposition != wantLifecycle {
+					t.Fatalf("closure label missing or assigned to open/open: %+v", response.Preview)
+				}
+				if mode != "closed" && strings.Contains(out, `"lifecycle_disposition"`) {
+					t.Fatal("open/open emitted a lifecycle label")
+				}
 			} else if code != 1 || out != "" || !strings.Contains(stderr, "Mission polling refused") {
 				t.Fatalf("refusal leaked success/partial: exit=%d err=%s out=%s", code, stderr, out)
+			}
+			wantUnavailable := mode == "not-found" || mode == "gone" || mode == "process-failed" || mode == "network-failed" || mode == "auth-failed" || mode == "later-not-found"
+			if wantUnavailable {
+				if stderr != "commandem: Mission polling refused: read_unavailable; deletion_or_access_unknown\n" {
+					t.Fatalf("missing fixed uncertain final-GET diagnostic: %q", stderr)
+				}
+			} else if strings.Contains(stderr, "read_unavailable") || strings.Contains(stderr, "deletion_or_access_unknown") {
+				t.Fatalf("invalid/early read mislabeled unavailable: %q", stderr)
 			}
 			if strings.Contains(out+stderr, "canary") || strings.Contains(out+stderr, "HTTP 404") || strings.Contains(out+stderr, "HTTP 410") {
 				t.Fatal("private provider detail or field value emitted")
