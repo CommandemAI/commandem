@@ -26,7 +26,7 @@ func NewCLIIssueReader(executor CLICommandExecutor, identity CLIIdentity) (*CLII
 }
 
 const missionRepositoryReadQuery = `{full_name:.full_name,private:.private,fork:.fork,has_issues:.has_issues}`
-const missionIssueReadQuery = `{number:.number,node_id:.node_id,title:.title,state:.state,updated_at:.updated_at,is_pull_request:has("pull_request")}`
+const missionIssueReadQuery = `{number:.number,node_id:.node_id,url:.url,title:.title,state:.state,updated_at:.updated_at,is_pull_request:has("pull_request")}`
 
 func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest) (IssueObservation, error) {
 	var zero IssueObservation
@@ -66,12 +66,17 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 	var issue struct {
 		Number        int    `json:"number"`
 		NodeID        string `json:"node_id"`
+		URL           string `json:"url"`
 		Title         string `json:"title"`
 		State         string `json:"state"`
 		UpdatedAt     string `json:"updated_at"`
 		IsPullRequest *bool  `json:"is_pull_request"`
 	}
-	if json.Unmarshal(raw, &issue) != nil || issue.Number != number || issue.IsPullRequest == nil || *issue.IsPullRequest {
+	// The requested endpoint can redirect. A stable node/number is insufficient
+	// evidence of the repository that actually returned this resource.
+	expectedURL := "https://api.github.com/repos/" + request.Repository + "/issues/" + strconv.Itoa(number)
+	if json.Unmarshal(raw, &issue) != nil || issue.Number != number || issue.IsPullRequest == nil || *issue.IsPullRequest ||
+		!strings.EqualFold(issue.URL, expectedURL) {
 		return zero, errors.New("Mission polling response is not the exact existing Issue")
 	}
 	remote := IssueObservation{IssueReadRequest: request, NodeID: issue.NodeID, Revision: issue.UpdatedAt,

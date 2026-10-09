@@ -49,7 +49,7 @@ esac
 	if err := os.WriteFile(filepath.Join(provider, "gh"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	issue := []byte(`{"number":42,"node_id":"I_poll_fixture","title":"Accepted baseline title","state":"open","updated_at":"2026-10-09T14:00:00Z","is_pull_request":false}`)
+	issue := []byte(`{"number":42,"node_id":"I_poll_fixture","url":"https://api.github.com/repos/fixture/private/issues/42","title":"Accepted baseline title","state":"open","updated_at":"2026-10-09T14:00:00Z","is_pull_request":false}`)
 	if err := os.WriteFile(filepath.Join(provider, "issue.json"), issue, 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -55,7 +55,7 @@ func (e *missionReadExecutor) Run(_ context.Context, command CLICommand) (CLICom
 		if e.mode == "state" {
 			state = "future"
 		}
-		value = map[string]any{"number": number, "node_id": "I_fixture", "title": e.title, "state": state,
+		value = map[string]any{"number": number, "node_id": "I_fixture", "url": "https://api.github.com/repos/" + e.request.Repository + "/issues/42", "title": e.title, "state": state,
 			"updated_at": "issue-rev-2", "is_pull_request": e.mode == "pr"}
 	default:
 		e.t.Fatalf("unsupported GET path: %s", path)
