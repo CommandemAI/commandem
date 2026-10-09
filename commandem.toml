@@ -14282,4 +14282,11 @@ unit_kind = "task"
   status = "now"
   note = "Owner requested automated live drag verification. Fresh native probes report Accessibility=false, event posting=false and screen capture=false. Accessibility settings opened and native permission requests made, but no grants were approved; no drag issued and no live conversation moved. OS approval by the user is the current blocker. After approval: recheck permissions, use an isolated production-view fixture, record actual HID mouse-down/drag/drop plus native destination/hover and state evidence, include refusal/sibling controls, never replace drag delivery with a direct store move. Not accepted or completed; no app restart or permission database bypass."
   issue = 0
+
+[[mission]]
+  id = "m-ed2fefd6"
+  title = "Condense and unify the chat composer's config row"
+  status = "done"
+  note = "Trigger: owner screenshot 2026-10-08 -- session id printed twice, Profile missing, Loadout/privacy drawn as bezeled buttons beside caption+value selectors, wide gaps. Evidence: SwiftUI Menu label rendered by AppKit dropped the chip fill; maxWidth frames spread Agent/Model/Effort. Change (1ea2bea7): all seven controls are DeferredMenu chips sharing ComposerChip (symbol + value), 4pt spacing; session id moved to the session menu (Copy session ID) and the connection dot (hover/click to copy); Profile always shown. Verified by build, 66 tests, 21i/21j off-screen renders, live-snapshots."
+  issue = 0
 # <<< commandem roadmap <<<
