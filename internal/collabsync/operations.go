@@ -563,13 +563,27 @@ func (s *OperationsStore) FailPush(operationID, leaseID string, failure error, p
 // advancing its cursor. Duplicate exact events are harmless; an EventID reused
 // for different bytes fails the page without moving the cursor.
 func (s *OperationsStore) ApplyPullPage(bindingID string, page PullPage) ([]InboxEvent, error) {
-	state, _, err := s.Load()
-	if err != nil {
-		return nil, err
-	}
-	runtime, ok := runtimeBinding(state, bindingID)
-	if !ok {
-		return nil, fmt.Errorf("binding %q not found", bindingID)
+	return s.applyPullPage(bindingID, page, nil)
+}
+
+func (s *OperationsStore) applyPullPage(bindingID string, page PullPage, captured *CapabilityPullRequest) ([]InboxEvent, error) {
+	var runtime RuntimeBinding
+	if captured != nil {
+		var err error
+		runtime, err = runtimeBindingFromCapability(captured.Binding)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		state, _, err := s.Load()
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		runtime, ok = runtimeBinding(state, bindingID)
+		if !ok {
+			return nil, fmt.Errorf("binding %q not found", bindingID)
+		}
 	}
 	events := make([]CapabilityRemoteEvent, 0, len(page.Changes))
 	for _, change := range page.Changes {
@@ -586,7 +600,7 @@ func (s *OperationsStore) ApplyPullPage(bindingID string, page PullPage) ([]Inbo
 		}
 		events = append(events, CapabilityRemoteEvent{EventID: change.EventID, RemoteID: change.RemoteID, RemoteRevision: change.RemoteRevision, Payload: payload, Deletion: deletion})
 	}
-	added, err := s.ApplyCapabilityPullPage(CollaborationCapability, bindingID, CapabilityPullPage{Events: events, NextCursor: page.NextCursor, Complete: page.Complete})
+	added, err := s.applyCapabilityPullPage(CollaborationCapability, bindingID, CapabilityPullPage{Events: events, NextCursor: page.NextCursor, Complete: page.Complete}, captured)
 	if err != nil {
 		return nil, err
 	}
@@ -625,6 +639,7 @@ func (s *OperationsStore) RunCollaborationPullPage(ctx context.Context, bindingI
 		return nil, errors.New("collaboration binding is push-only")
 	}
 	checkpoint := checkpointFor(state, capabilityCheckpointID(CollaborationCapability, bindingID))
+	captured := CapabilityPullRequest{Binding: cloneCapabilityBinding(binding), Cursor: checkpoint.PullCursor, Limit: limit}
 	page, err := adapter.PullCapability(ctx, CapabilityPullRequest{Binding: binding, Cursor: checkpoint.PullCursor, Limit: limit})
 	if err != nil {
 		return nil, err
@@ -650,7 +665,7 @@ func (s *OperationsStore) RunCollaborationPullPage(ctx context.Context, bindingI
 		}
 		changes = append(changes, change)
 	}
-	return s.ApplyPullPage(bindingID, PullPage{Changes: changes, NextCursor: page.NextCursor, Complete: page.Complete})
+	return s.applyPullPage(bindingID, PullPage{Changes: changes, NextCursor: page.NextCursor, Complete: page.Complete}, &captured)
 }
 
 func inboxEventFromCapability(event CapabilityInboxEvent) (InboxEvent, error) {
