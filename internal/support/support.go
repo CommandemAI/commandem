@@ -81,6 +81,10 @@ var migrateOnce sync.Once
 //
 // "" if no base can be resolved (a home-less environment with no override).
 func Dir() string {
+	return resolveDir(true)
+}
+
+func resolveDir(migrate bool) string {
 	if h := homeOverride(); h != "" {
 		return h
 	}
@@ -91,7 +95,14 @@ func Dir() string {
 	if runtime.GOOS == "darwin" {
 		base := filepath.Join(home, "Library", "Application Support")
 		newDir := filepath.Join(base, dirName)
-		migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
+		if migrate {
+			migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
+		} else if _, err := os.Stat(newDir); os.IsNotExist(err) {
+			legacy := filepath.Join(base, legacyDirName)
+			if info, err := os.Stat(legacy); err == nil && info.IsDir() {
+				return legacy
+			}
+		}
 		return newDir
 	}
 	// Linux / other: XDG Base Directory.
@@ -136,6 +147,17 @@ func migrateLegacyDir(base, newDir string) {
 // (the old inline code returned "" on the same condition).
 func Path(parts ...string) string {
 	base := Dir()
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(append([]string{base}, parts...)...)
+}
+
+// InspectionPath resolves state without moving the legacy support directory.
+// If only that directory exists on macOS, inspect it in place. Calling this
+// does not consume Dir's one-time migration or create any directory.
+func InspectionPath(parts ...string) string {
+	base := resolveDir(false)
 	if base == "" {
 		return ""
 	}

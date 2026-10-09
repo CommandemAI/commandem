@@ -47,6 +47,9 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-git-delivery FILE | --apply-git-delivery FILE --approve-digest DIGEST | --pull-git-binding ID | --preview-webdav-delivery FILE | --apply-webdav-delivery FILE --approve-digest DIGEST | --pull-webdav-binding ID | --retry-webdav-delivery OP_ID | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-native-note-inventory FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
+	if handled, code := dispatchCollaborationRecoveryInbox(cmd); handled {
+		return code
+	}
 	if handled, code := dispatchCollaborationGitWorkspaceInspection(cmd); handled {
 		return code
 	}
