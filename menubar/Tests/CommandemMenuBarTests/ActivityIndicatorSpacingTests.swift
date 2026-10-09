@@ -125,7 +125,7 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
         let plain = CommandemChat()
         let narrow = CommandemChat()
         let statsBefore = HostConstraintStats.snapshot()
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1260, height: 630),
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1260, height: 630),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: VStack(spacing: 0) {
@@ -137,6 +137,11 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
             .scaleEffect(3, anchor: .topLeading)
             .frame(width: 1260, height: 630, alignment: .topLeading)
             .background(Color.black))
+        // Ordered in so it draws and ticks, but parked off every display (the
+        // SavedCommentDeliveryWiringTests precedent): CGWindowListCreateImage
+        // reads this window's own buffer by ID, so position does not affect the
+        // capture. At (40, 40) it flashed a 3x-zoomed activity row on the
+        // owner's desktop during every pre-commit Swift run (2026-10-09).
         window.orderFrontRegardless()
         defer { quiet.busy = false; plain.busy = false; narrow.busy = false; window.orderOut(nil); window.close() }
         try await Task.sleep(nanoseconds: 400_000_000)

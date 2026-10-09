@@ -58,13 +58,18 @@ final class ChatElapsedClockTests: XCTestCase {
         let start = Date().addingTimeInterval(-65)
         chat.turnStartedAt = start
         let statsBefore = HostConstraintStats.snapshot()
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1260, height: 210),
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1260, height: 210),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: QuietActivityHost(chat: chat, defaults: defaults)
             .frame(width: 420, height: 70)
             .scaleEffect(3, anchor: .topLeading)
             .frame(width: 1260, height: 210, alignment: .topLeading))
+        // Ordered in so it draws and ticks, but parked off every display (the
+        // SavedCommentDeliveryWiringTests precedent): CGWindowListCreateImage
+        // reads this window's own buffer by ID, so position does not affect the
+        // capture. At (40, 40) it flashed a 3x-zoomed activity row on the
+        // owner's desktop during every pre-commit Swift run (2026-10-09).
         window.orderFrontRegardless()
         defer { chat.busy = false; window.orderOut(nil); window.close() }
 
