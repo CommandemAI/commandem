@@ -2,13 +2,15 @@
 
 This contributor guide covers Commandem's existing, source-integrated adapter
 seam. It is **not a dynamic plugin** installation format, a public SDK stability
-promise, or a claim that every planned provider works. Reviewed October 5, 2026.
+promise, or a claim that every planned provider works. Reviewed October 9, 2026, against source 086a846f.
 
 Trigger and evidence: the shared runtime, real Local Markdown reference and
 reusable adversarial suite exist, but their authoring instructions were spread
 across the implementation and a long design record. This guide joins those
-contracts and links each claim to executable evidence. It changes no delivery
-policy, credentials, catalog availability or installed runtime.
+contracts and links each claim to executable evidence. The October 9 refresh
+adds shipped Git/WebDAV descriptors and delivery seams that the original guide
+omitted; see the [criteria and verdict record](design-615-authoring-evidence-refresh.md).
+It changes no delivery policy, credentials, catalog availability or installed runtime.
 
 ## What an adapter owns
 
@@ -32,6 +34,10 @@ descriptors remain authoritative; a declared operation is not live acceptance.
 | `local_markdown/note` | `read`, `create`, `edit`, `delete` | `local-markdown/v1` |
 | `local_markdown/comment` | `read`, `create`, `edit`, `delete`, `reply`, `react`, `resolve` | `local-markdown/v1` |
 | `forge_github/comment` | `create`, `edit`, `delete` | `forge-github/gh-cli/v1` |
+| `generic_git/note` | `read`, `create`, `edit`, `delete` | `generic-git/v2` |
+| `generic_git/comment` | `read`, `create`, `edit`, `delete`, `reply`, `react`, `resolve` | `generic-git/v2` |
+| `webdav_managed_files/note` | `read`, `create`, `edit`, `delete` | `webdav-managed-files/v1` |
+| `webdav_managed_files/comment` | `read`, `create`, `edit`, `delete`, `reply`, `react`, `resolve` | `webdav-managed-files/v1` |
 | `adversarial_fake/note` | `read`, `create`, `edit`, `delete` | `adversarial-fake/v1` |
 | `adversarial_fake/comment` | `read`, `create`, `edit`, `delete`, `reply`, `react`, `resolve` | `adversarial-fake/v1` |
 
@@ -51,6 +57,35 @@ descriptors remain authoritative; a declared operation is not live acceptance.
   explicit live certification, even though the descriptor declares private
   resources. See [forge source](../internal/collabsync/forge_comment.go) and
   [deterministic evidence](../internal/collabsync/conformance_forge_comment_test.go).
+- **Generic Git:** managed Markdown in an explicitly selected ordinary
+  repository/remote/branch/namespace, with mutations in a private owned clone.
+  Preconditions include the reviewed artifact revision and ordinary non-force
+  push; current-state Pull observes ordinary remote edits and deletions.
+  Revision-history/Note ancestry, daemon watchers, webhooks and deep links are
+  unsupported. Permissions, rich text and private resources are partial;
+  selected local filesystem remotes have deterministic evidence, while network
+  privacy/authentication remain uncertified. Attachment/mention/reaction fields
+  preserve portable metadata, not uploads or notifications. See
+  [descriptor and transport](../internal/collabsync/git_adapter.go),
+  [reviewed delivery](../internal/collabsync/git_delivery.go) and
+  [bounded source acceptance](design-610-git-shipping.md).
+- **Managed WebDAV files:** managed Markdown in one existing canonical HTTPS
+  collection, with per-request reference-based Basic credentials and private
+  revision/delivery sidecars. Strong ETag preconditions are partial: they protect
+  acknowledged baselines and in-flight remote races, but the review does not
+  bind an observed expected ETag. These fixtures do not certify arbitrary
+  delayed local reviews or concurrent local writers; retain the accepted
+  [claim limits](design-610-webdav-managed-files.md#claim-limits).
+  Current-file/tombstone polling and bounded
+  snapshot pagination provide partial cursors, not immutable Note ancestry or
+  server synchronization tokens. Server ACLs/private resources, watchers,
+  webhooks, deep links and revision history are unsupported; offline delivery
+  still requires a server, with offline queuing owned by the shared outbox.
+  Portable metadata is not binary attachment delivery or Nextcloud OCS/native
+  Comments. See [descriptor and transport](../internal/collabsync/webdav_managed_files.go),
+  [reviewed delivery](../internal/collabsync/webdav_delivery.go),
+  [adapter acceptance](design-610-webdav-managed-files.md) and
+  [product-delivery evidence](design-610-webdav-delivery.md).
 - **Adversarial fake:** test-only, no network or real authorization. Its declared
   operations/features are controlled fixture inputs; they never justify enabling
   an external integration.
@@ -64,7 +99,11 @@ provider or guarantee an installed client has the same source version.
 `ValidateCollaborationSurface` checks descriptor honesty and required actions;
 [surface tests](../internal/collabsync/surface_test.go) pin missing-action,
 content-free and test-only behavior. Consumers must preserve `Open` reasons and
-must not promote a reference or test-only record to a Supported product badge.
+must not promote a reference or test-only record to a Supported product badge. Git and
+managed WebDAV have source constructors and explicit reviewed delivery APIs/CLI
+paths; they are absent from this static catalog. Their presence in the source
+matrix above does not add a configured browser choice, health certification,
+Supported/Beta badge or installed-client parity.
 
 ### File modes in the catalog
 
@@ -158,6 +197,38 @@ Start with the [Local Markdown implementation](../internal/collabsync/local_mark
 for a real narrow adapter, or the [forge adapter](../internal/collabsync/forge_comment.go)
 for an injected command transport. Provider-specific code stays at this
 boundary, not in Notes, Comments, Roadmap, Plan or mobile views.
+
+### Provider-owned reviewed delivery extensions
+
+The generic transport interface is not sufficient to construct every product
+request. Git retains `git_selection` in its binding and the reviewed artifact
+precondition/selection digest in its payload. Use `PrepareGitDelivery` and
+`ApplyGitDelivery` with the exact plan digest; `PullGitDelivery` records typed
+inbox events through the existing shared runtime. Preparation may read the
+selected remote into temporary files, while preserving the ordinary checkout
+and creating no durable outbox/binding state. Account names the configured Git
+remote; Profile is a logical identity, not certified credential isolation.
+Existing noninteractive Git configuration owns transport authentication.
+The [Git workflow](design-610-git-shipping.md) names the exact selection,
+privacy refusals and CLI flags. A generic plain Preview is not a replacement for
+that retained provider-owned request.
+
+WebDAV similarly uses `PrepareWebDAVDelivery`, `ApplyWebDAVDelivery`,
+`RetryWebDAVDelivery` and `PullWebDAVDelivery` through the common queue and
+approval engine. Its provider-owned contract/payload bind the exact collection,
+Profile and credential reference. Preparation is pure: no credential lookup,
+HTTP or durable state. Apply requires the exact outer plan digest, not merely a
+privacy or preview digest. A trusted resolver supplies credentials only for
+actual requests; the CLI reference names an environment variable containing a strict credential
+object, never values in requests/plans or committed examples. Selecting logical
+account/Profile does not prove server account ownership or private authorization.
+The [WebDAV workflow](design-610-webdav-delivery.md) documents retry deadlines,
+private sidecar scope and completed replay without credential resolution.
+
+Both saved Pull paths record/deduplicate bounded inbox observations; these calls
+do not import native Notes/Comments or grant new write authority. These delivery
+seams add no second queue. Remote stale-write refusals are not themselves native
+NoteConflict objects, and the constructors do not register a catalog adapter.
 
 ## Bind projection, privacy and approval
 
@@ -258,11 +329,11 @@ It creates no real project or account, uses no credentials and cleans up after
 the run. The same file contains the complete `adapterGuideFixture` helper;
 that helper is test code, not an exported production constructor.
 
-From the repository root, run the example and all three existing fixtures:
+From the repository root, run the example and all five adapter fixtures:
 
 ```sh
 unset GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
-GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '^(ExampleRunConformance_adapterGuide|TestAdversarialFakePassesReusableCollaborationConformance|TestLocalMarkdownPassesReusableCollaborationConformance|TestForgeCommentPassesReusableCollaborationConformance)$'
+GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '^(ExampleRunConformance_adapterGuide|TestAdversarialFakePassesReusableCollaborationConformance|TestLocalMarkdownPassesReusableCollaborationConformance|TestForgeCommentPassesReusableCollaborationConformance|TestGitAdapterPassesReusableCollaborationConformance|TestWebDAVManagedFilesPassesReusableCollaborationConformance)$'
 ```
 
 Expected result: the selected Go tests pass. The example asserts both
@@ -278,13 +349,30 @@ scanning, rename handling or watcher delivery. Those have separate evidence in
 [local_markdown_test.go](../internal/collabsync/local_markdown_test.go) and
 [local_markdown_watch_test.go](../internal/collabsync/local_markdown_watch_test.go).
 
+The [Git driver](../internal/collabsync/conformance_git_adapter.go) delegates
+real Git pushes to a throwaway local bare remote. It captures a precondition for
+the generic suite's requests; exact product review and ordinary-writer Pull
+have separate [delivery](../internal/collabsync/git_delivery_test.go) and
+[shipping tests](../internal/collabsync/git_adapter_shipping_test.go). Its queued
+hostile Pull pages test the shared engine, not real remote reconciliation.
+
+The [managed WebDAV conformance driver](../internal/collabsync/conformance_webdav_managed_files_test.go)
+delegates real conditional HTTP pushes to a temporary local TLS server and
+counts accepted PUT mutations. Its hostile Pull pages are also queue-driven.
+Separate [managed-file tests](../internal/collabsync/webdav_managed_files_test.go),
+[HTTP tests](../internal/collabsync/webdav_managed_files_http_test.go) and
+[delivery-preservation tests](../internal/collabsync/webdav_delivery_preservation_test.go)
+cover actual listing/GET pagination, ETag races, lost responses and
+separate-store replay without write-baseline adoption. Local TLS evidence is
+not live Nextcloud/server ACL/account/revocation certification.
+
 ## Prove that the gate can fail
 
 Run the documented negative controls, not only successful fixtures:
 
 ```sh
 unset GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
-GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '^(TestAdapterGuideDocumentContract|TestAdapterGuideCapabilityMatrixMatchesSource|TestAdapterGuideSelectorRejectsVacuousEvidence|TestAdapterGuideReviewControls|TestConformanceRejectsUntruthfulCapabilityDiscovery|TestAdversarialFakeIdempotencySeparatesRequestsFromMutations)$'
+GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '^(TestAdapterGuideDocumentContract|TestAdapterGuideCapabilityMatrixMatchesSource|TestAdapterGuideSelectorRejectsVacuousEvidence|TestAdapterGuideReviewControls|TestConformanceRejectsUntruthfulCapabilityDiscovery|TestAdversarialFakeIdempotencySeparatesRequestsFromMutations|TestGitAdapterShippingStaleReviewedWritePreservesRemoteWinner|TestGitDeliveryRefusesPlanTamperAndStateInsideCheckout|TestWebDAVManagedFilesRaceInstrumentDiscriminatesOmittedPrecondition|TestWebDAVDeliverySeparateStorePullAndReplayCannotGrantWriteBaseline|TestWebDAVDeliveryRefusalsBeforeStateOrTransport)$'
 ```
 
 The expected outer test result is PASS because each test asserts a refusal:
@@ -295,6 +383,16 @@ The expected outer test result is PASS because each test asserts a refusal:
 - A provider accepting a write before a process crash receives the same retry
   request, but records one logical mutation. Reusing that key for different
   reviewed bytes is refused, not counted as a new accepted write.
+
+The Git controls preserve an ordinary remote winner after a stale reviewed
+write and refuse modified plans or unsafe state paths. The WebDAV race control
+runs both a real conditional adapter and a deliberately stripped-precondition
+adapter: only the unsafe control overwrites the racing canary. Separate-store
+Pull/replay refuses a new write without granting a baseline; approval/privacy
+refusals resolve no credentials and send no HTTP. These are local fixtures,
+not external provider writes. The document gate rejects nonexistent/duplicate
+selectors and broken repository-local evidence links rather than counting a
+zero-test run as validation.
 
 The reusable suite also checks cross-Profile setup, private-resource refusal,
 receipt binding, throttling, deletion tombstones, cursor-atomic pagination,
@@ -315,6 +413,8 @@ Do not delete that gap to obtain a stronger badge.
 | Adversarial fake | Shared policy/recovery discrimination against injected observations | A working external provider or real authorization |
 | Local Markdown reference | Actual file pushes/discovery plus deterministic shared-runtime conformance | Immutable remote history, collaborator ACLs, or universal watcher/device support |
 | Forge injected fixture | Adapter command boundary and recovery with synthetic `GHRunner` responses | A live private-repository/account/revocation round trip |
+| Generic Git source/local-remote fixture | Actual Git pushes, reviewed artifact preconditions, current-tree Pull and shared-runtime conformance | Network private authentication, collaborator ACLs, immutable Note ancestry, daemon watchers or catalog availability |
+| Managed WebDAV source/local TLS fixture | Conditional managed-file operations, acknowledged ETag/race protection, recovery/polling and shared-runtime conformance | Arbitrary stale reviews or concurrent local writers, live synchronization tokens/server/Nextcloud behavior, ACL/private-access certification, immutable Note ancestry or catalog availability |
 | Opt-in live certification | Precisely recorded operations on a declared provider/version/account/resource | Other operations, provider families or future versions |
 
 The [current catalog projection](../internal/collabsync/surface.go) distinguishes
