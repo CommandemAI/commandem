@@ -252,6 +252,9 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
             MainActor.assumeIsolated {
                 MainWindowRegistry.shared.add(w)
                 w.tabbingMode = .disallowed
+                // Also drop AppKit's own Show Previous/Next Tab menu items:
+                // they claim Cmd+Shift+[ / ], now the chat-tab cycle.
+                NSWindow.allowsAutomaticWindowTabbing = false
             }
         }
     }
@@ -1902,6 +1905,16 @@ struct CommandemCommands: Commands {
             // other one (disclosed scope, not silently assumed).
             Button("New Chat Tab") { run("newChatTab") }
                 .keyboardShortcut("t", modifiers: .command)
+                .disabled(focusedProject == nil)
+            // Cmd+Shift+[ / ]: previous/next chat tab (owner request,
+            // 2026-10-09), the Safari/Terminal tab chord. Free since native
+            // window tabbing was turned off (83bce6a4); same primary-pane
+            // targeting as New Chat Tab.
+            Button("Previous Chat Tab") { run("chatTab:prev") }
+                .keyboardShortcut("[", modifiers: [.command, .shift])
+                .disabled(focusedProject == nil)
+            Button("Next Chat Tab") { run("chatTab:next") }
+                .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled(focusedProject == nil)
         }
         // A real menu bar: the ~25 dialogs + tab switching + project dispatch

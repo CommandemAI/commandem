@@ -74,6 +74,9 @@ enum FileLinkOpen {
     static func openAsChatTab(project: String, relativePath: String, paneKey: String,
                               model: CommandemModel) {
         let pane = ChatRegistry.basePaneKey(paneKey)
+        // The file tab takes the selection, unmounting the chat composer:
+        // save its draft first (the e7006372 tab-switch guard).
+        ComposerFlushRegistry.flushSelectedChatTab(inPane: pane)
         ChatTabStore.openFile(project: project, path: relativePath, in: pane)
         let paneProject = pane.components(separatedBy: "\u{1}").first ?? pane
         ChatRegistry.shared.viewState(project: paneProject, key: pane).tab = .chat
