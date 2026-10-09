@@ -26,18 +26,33 @@ type collaborationRecoveryInboxResponse struct {
 // audit). Other spellings fall through to normal dispatch, which still serves
 // the inbox through dispatchCollaborationRecoveryInbox.
 func recoveryInboxRequested(args []string) bool {
-	if len(args) < 3 || args[0] != "sync" || args[1] != "collaboration" {
+	// args[0] == "sync" is the hijack guard: it is what keeps a message
+	// carrying this flag's TEXT (e.g. `tell X "--inspect-recovery-inbox"`)
+	// from ever reaching this check. Beyond that, cobra accepts flags before
+	// positionals ("both orderings now work for every verb", CLAUDE.md), so
+	// `sync --json collaboration --inspect-recovery-inbox` is a real,
+	// supported invocation -- requiring "collaboration" and the flag to sit
+	// at fixed positions missed it and fell through to normal startup,
+	// which runs the legacy support-dir migration this diagnostic promises
+	// never to trigger (reproduced hermetically: a seeded ~/Library/.../
+	// polaris dir was renamed to commandem under the flag-first ordering).
+	if len(args) < 3 || args[0] != "sync" {
 		return false
 	}
-	// Only an enabled flag selects the mode: an explicit =false is "off", and
-	// whichever handler owns the invocation refuses it as an irrelevant flag
-	// in its own words (the e2e all-flags contract).
-	for _, arg := range args[2:] {
-		if arg == "--inspect-recovery-inbox" || arg == "--inspect-recovery-inbox=true" {
-			return true
+	sawCollaboration := false
+	sawFlag := false
+	for _, arg := range args[1:] {
+		switch {
+		case arg == "collaboration":
+			sawCollaboration = true
+		// Only an enabled flag selects the mode: an explicit =false is
+		// "off", and whichever handler owns the invocation refuses it as an
+		// irrelevant flag in its own words (the e2e all-flags contract).
+		case arg == "--inspect-recovery-inbox" || arg == "--inspect-recovery-inbox=true":
+			sawFlag = true
 		}
 	}
-	return false
+	return sawCollaboration && sawFlag
 }
 
 func executeRecoveryInbox(args []string) int {

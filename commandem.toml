@@ -11453,6 +11453,10 @@ unit_kind = "task"
     text = "Lane A desktop slice: b46f353e exposes retained retries/conflicts but the adapter area did not consume it. Added a dedicated inspection-only model and bounded selectable document sheet, including exact trigger/mechanism/evidence/revisions and explicit unknowns; entry survives catalog failure. Six focused probes pass with schema/duplicate/negative-attempt/wrong-state/input-cap refusals, private-body omission, byte render bounds, single-flight exact argv and failed-read Retry recovery. Four off-screen retry/conflict/empty/failure screenshots inspected. Full unfiltered Swift commit hook gates landing. No live app restart or provider request; repair/bulk retry/notification scope remains open. Design/evidence: docs/design-desktop-recovery-inbox.md."
     at = "2026-10-09T16:10:41Z"
 
+  [[mission.comment]]
+    text = "2026-10-09 audit follow-up: recoveryInboxRequested (b46f353e/87754659) required collaboration/the flag at fixed argv positions; cobra accepts flags before positionals for every verb (per CLAUDE.md), so 'sync --json collaboration --inspect-recovery-inbox' fell through to normal startup, which migrates a legacy ~/Library/Application Support/polaris dir -- exactly what the no-side-effect guarantee promises never happens. Reproduced independently (seeded polaris dir renamed to commandem under the flag-first ordering). Fixed: match collaboration + the enabled flag as bare tokens anywhere in args[1:], keeping args[0]==sync as the hijack guard. New unit test cases + a hermetic e2e test (TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration) prove it: red without the fix (legacy dir vanishes), green with it."
+    at = "2026-10-09T18:00:28Z"
+
 [[mission]]
   id = "m-fdfba2a1"
   design = "docs/design-616-planning-sync-connections.md"
