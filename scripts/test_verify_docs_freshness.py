@@ -58,6 +58,11 @@ class FreshnessTests(unittest.TestCase):
     def test_owned_product_helpers_remain_reviewed_contracts(self):
         for path in (
             "scripts/verify_site_package.py",
+            "cmd/commandem/model.go",
+            "internal/agents/antigravity.go",
+            "docs/antigravity-adapter-assessment.md",
+            "menubar/Sources/CommandemMenuBar/GestureBindingSettings.swift",
+            "menubar/Sources/CommandemMenuBar/GestureBindingSettingsModel.swift",
             "cmd/commandem/notes_private.go",
             "cmd/commandem/planning_sync_task.go",
             "cmd/commandem/planning_sync.go",
