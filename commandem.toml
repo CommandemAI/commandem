@@ -11622,6 +11622,11 @@ unit_kind = "task"
     title = "Normalize injected GitHub Planning runner failures to fixed codes while preserving retry lifecycle and content-free durable receipts"
     done = true
 
+  [[mission.task]]
+    id = "t-55a93648"
+    title = "Expose strict no-write Mission polling over verified gh GET transport and persist per-field baselines only through accepted existing sync-owner outcomes, with discriminating controls and full CLI/e2e gates."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -11741,6 +11746,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 task 5 slice (Codex autopilot, Claude-audited): githubadapter.PreviewMissionPoll -- read-only, injected-client, bounded (<=100 reads/pass) three-way preview of Mission title/status vs Issue fields using a new additive per-field MissionSyncStamp; reports unchanged/local/remote/converged/conflict, refuses on missing/foreign stamps instead of guessing. Not wired to CLI/daemon/live transport; no remote writes. Audit: vet + race tests green; mutation (conflict predicate disabled) turns TestMissionPollDetectsConcurrentTitleConflictNegativeControl + DiscriminatesFieldChanges red. Remaining task 5: stamp persistence by a sync owner, CLI surface, lifecycle/fork/private-repo policy. docs/design-planning-sync-reconciliation.md"
     at = "2026-10-09T15:28:00Z"
+
+  [[mission.comment]]
+    text = "Lane A continuation: e1db4414 lacked real transport/CLI and accepted baseline persistence. Added strict sync planning --preview-mission-poll FILE --dry-run --json over fixed github.com GET reads with exact saved identities, private non-fork repository/Issue guards and explicit unknown baselines; preview preserves the complete local tree and never stamps. Existing roadmap sync owner alone captures title/status stamps after accepted write-back, exact repository/host read-back, field agreement and fresh source/binding checks; other extension values and checkpoints remain preserved, pending proofs/drift refuse. Forbidden PATCH and startup-cleanup controls discriminate; disabled conflict/agreement predicates reached intended failing assertions and were restored. Initial full CLI routing refusals and invalid prefix cleanup regression were caught and corrected. Full cmd/commandem and test/e2e passed twice, including the integrated fdde4c39 tree; all Planning and shared-store tests passed. No live provider query or app restart. Remaining task 5 scheduling, lifecycle and broader field scope stays open. Evidence: docs/design-planning-mission-poll-cli.md."
+    at = "2026-10-09T19:41:13Z"
 
 [[mission]]
   id = "m-afb52f79"

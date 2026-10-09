@@ -290,7 +290,8 @@ func subcommands() []*cobra.Command {
 			}, cmdTell)),
 		leafCobra("sync", "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
+				fs.Bool("dry-run", false, "Print intended upserts; make no API calls except read-only Mission polling.")
+				fs.String("preview-mission-poll", "", "With planning, --dry-run and --json: compare exact saved Mission bindings via verified gh GET reads (`-` reads stdin); no writes or baseline advancement.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
 				fs.Bool("json", false, "Emit a versioned machine-readable JSON object.")
 				fs.String("preview", "", "With planning: build a deterministic projection from a request JSON file (`-` reads stdin).")
@@ -1926,6 +1927,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if missionPollRequested(args) {
+		return executeMissionPoll(args)
+	}
 	if recoveryInboxRequested(args) {
 		return executeRecoveryInbox(args)
 	}

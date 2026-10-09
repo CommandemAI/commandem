@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -158,6 +159,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 	}
 	fp := fresh.Missions
 	wrote := false
+	var accepted []registry.Mission
 	now := time.Now().Format(time.RFC3339)
 	for _, oc := range outcomes {
 		for i := range fp {
@@ -172,6 +174,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 				}
 				fp[i].SyncHash, fp[i].SyncedAt = oc.act.NewStamp, now
 				wrote = true
+				accepted = append(accepted, fp[i])
 			default:
 				// A pull applies only while the mission is STILL untouched
 				// since its stamp (or unstamped) -- app wins to the last
@@ -190,6 +193,7 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 				}
 				fp[i].SyncedAt = now
 				wrote = true
+				accepted = append(accepted, fp[i])
 			}
 			break
 		}
@@ -198,6 +202,10 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		if err := registry.WriteMissions(wd, fp); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
+		}
+		store := collabsync.NewOperationsStore(support.InspectionPath("collaboration-operations.json"), nil)
+		if err := recordAcceptedRoadmapMissionStamps(ctx, wd, project, accepted, store, roadmapSyncCLIExecutor{workingDir: wd}); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: accepted Mission field baseline was not recorded; verification failed or source/binding evidence changed")
 		}
 	}
 	return 0

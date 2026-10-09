@@ -1,0 +1,141 @@
+---
+mission_ids:
+  - m-8feb9153
+---
+
+# Mission polling CLI and accepted field baselines
+
+Trigger: Mission 617 task 5's e1db4414 preview lacks a real read transport,
+strict CLI boundary and an accepted-success baseline writer. The existing
+roadmap sync owner already accepts pushes/pulls and guards fresh local state;
+the shared binding store supports exact identities but its ordinary save can
+overwrite a concurrently changed contract. A read must not become acceptance.
+
+## Criteria written before implementation
+
+- `sync planning --preview-mission-poll FILE --dry-run --json` takes only a
+  schema-1 exact registered project, ordered durable binding IDs, limit and
+  expected GitHub login. It joins saved bindings to authored Mission sources.
+  Explicit empty/false or unrelated flags refuse before input or provider I/O.
+  This mode bypasses normal startup cleanup, support migration and plugins.
+- Limit defaults to 20, maximum 100. An unprocessed suffix is explicit. Every
+  selected target is validated before transport. Missing baselines stay unknown.
+- The production reader verifies the expected active login, exact private,
+  non-fork Issues repository, canonical Issue number/node and non-PR response.
+  It emits fixed GET argv only, no stdin, writes, account switch or pagination.
+  A stamped target costs at most three GETs under the pass's context deadline.
+  Remote field values, credentials and provider errors never enter diagnostics.
+- Dry-run leaves manifest, registry, operations, legacy support and incognito
+  bytes/directory entries unchanged. It never advances an existing stamp.
+- Only the existing roadmap sync owner persists a field stamp, after an
+  accepted outcome and successful local write-back, fresh exact source checks
+  and read-back title/state agreement. Failed writes/closes, mismatched remote
+  fields, PRs, node retargeting, account/mapping/binding drift and concurrent
+  local edits must not advance the field baseline.
+- Baseline capture requires Account to name the verified gh login; arbitrary
+  legacy account aliases have no inferred login. Profile stays an exact saved
+  identity. Legacy bindings without explicit title/status mappings remain
+  unstampable. This restriction must be disclosed rather than silently filled.
+- An exact contract update preserves other extension values byte-for-byte,
+  rejects pending reviews/deliveries and refuses concurrent contract changes.
+  It does not reset checkpoints or overwrite unrelated store state.
+- Negative controls must discriminate: divergent title edits report conflict;
+  accepted local/remote mismatch cannot stamp; a transport tripwire rejects
+  any command other than the three fixed GET shapes. No live GitHub calls are
+  needed. Run full `go test ./cmd/commandem` and `go test ./test/e2e`, plus
+  relevant Planning and shared-store tests, before landing.
+
+These are explicit observations and baseline recording for the two implemented
+fields. Scheduled polling, remote writes from preview, conflict application,
+remaining fields and fork/public-repository support remain outside this unit.
+There is no atomic transaction across the manifest and shared store: capture
+checks the authored source after its read-back and stores the accepted revision;
+later edits compare against that revision rather than being overwritten.
+
+## Operator contract
+
+```json
+{
+  "schema_version": 1,
+  "local_project": "Exact registered project",
+  "binding_ids": ["saved-binding-id"],
+  "limit": 20,
+  "expected_github_login": "configured-login"
+}
+```
+
+Save the request privately, then use
+`commandem sync planning --preview-mission-poll REQUEST.json --dry-run --json`
+(or `-` for stdin). Request size is limited to 2 MiB and 1,000 binding IDs;
+only the selected prefix is processed, with `has_more` for the remainder. The
+preview reports field dispositions and revision/identity metadata, never titles
+or field values. It may become stale after either local projection or remote
+read; it is not a merge or apply approval. Missing stamps produce
+`baseline_needed`, no field verdict and no GitHub read.
+
+Every GET explicitly names `github.com`, so inherited `GH_HOST` cannot change
+the saved target. Account verification observes the active gh login; it does
+not switch accounts or claim that independently running account switches are
+an atomic transaction with this pass. A named Profile remains binding identity.
+
+Existing `roadmap PROJECT --sync`/`--pull` owns accepted baseline capture.
+Only accepted outcomes actually written back are candidates, not quiet reads
+or failed pushes. Capture also checks the legacy owner's `gh repo view` result
+against the exact saved repository so equal Issue numbers cannot retarget it.
+Profiles are named saved Connection identities, not independently selected gh
+configuration directories; the active gh login must match Account. Existing
+legacy account aliases and mappings are not silently converted. There are no
+new remote writes, auto repair, polling loop or retry in the preview path.
+
+## Validation evidence
+
+Focused controls passed for read classification, strict flags, saved identity
+and bounds, accepted stamp capture and exact-store concurrency. The real-binary
+fixture delivered the existing sync-owner write and read-back path, recorded
+the stamp, then proved a failed write left it unchanged. Its subsequent dry-run
+logged exactly three GETs, detected divergent title changes, emitted no title
+values and preserved the complete home tree (bytes, entries, modes and mtimes).
+Every irrelevant flag from the real help inventory refused before stdin or gh
+access. The abandoned incognito sentinel survived preview and was then removed
+by ordinary startup, proving the cleanup control could discriminate.
+
+The fake transport was first given a PATCH and rejected it with exit 99 and a
+marker. Disabling the conflict predicate made the new transport classification
+test fail with `has_conflicts:false` and `converged`. Disabling accepted-field
+agreement made both the owner mismatch/failed-close tests and extension helper
+test fail by recording an unaccepted baseline. Both predicates were restored.
+The first agreement mutant removed its only use of a variable and failed to
+compile; that was not counted as discrimination. Its replacement compiled and
+reached the intended assertions.
+
+Full unfiltered CLI/e2e and relevant Planning/shared-store gates are required
+before landing. These are local deterministic fixtures, not live private-repo
+certification. Public/fork repositories are refused; advanced lifecycle,
+rate-limit policy, remaining fields and background polling remain open.
+
+The first full CLI run failed two existing tests: early polling dispatch
+changed the exact refusal causes owned by standalone Git workspace and saved
+Comment inspection. An explicitly empty polling flag now reaches those
+readers' existing pre-input refusal checks; it cannot invoke an action. Their
+controls and the subsequent full CLI gate pass. A prefix-flag control initially
+assumed supported syntax, but the binary rejected it after purging an abandoned
+incognito sentinel. The corrected criterion is safe refusal of that invalid
+syntax. Detection now locates the sync verb after leading known flag values;
+Cobra still rejects the syntax, through the no-startup wrapper.
+
+Final verdicts: all criteria above passed in local fixtures. Full
+`go test ./cmd/commandem -count=1` passed (32.470s), full
+`go test ./test/e2e -count=1` passed (59.242s), all four Planning packages
+passed, and the full shared-store package passed (67.956s). After six incoming
+main commits, including order-independent recovery-inbox routing and new e2e
+contracts, the workbench was advanced to fdde4c39 with all owned changes
+preserved. Both complete gates passed again on that combined tree (36.868s CLI,
+62.035s e2e). Installed `gh` help also confirms the hostname/method flags and
+repository name/URL fields; no live provider query was run. Commit hooks still
+gate formatting, vet, secret scanning, roadmap consistency and workbench use.
+
+Proven: the source integration observes and classifies the exact bounded
+fixtures without preview writes; the existing sync owner records the two
+accepted fields and refuses the tested disagreements/drift. Not claimed:
+installed-binary support, live permission/privacy certification or completion
+of Mission 617 task 5's remaining scheduling/lifecycle/reconciliation scope.

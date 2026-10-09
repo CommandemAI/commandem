@@ -1,0 +1,96 @@
+package githubadapter
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/planningsync"
+)
+
+// CLIIssueReader has no mutation method. Account must name the expected login;
+// an arbitrary Connection alias cannot prove which active gh account it means.
+type CLIIssueReader struct {
+	executor CLICommandExecutor
+	identity CLIIdentity
+}
+
+func NewCLIIssueReader(executor CLICommandExecutor, identity CLIIdentity) (*CLIIssueReader, error) {
+	if executor == nil || identity.Account == "" || identity.Profile == "" || identity.Profile != strings.TrimSpace(identity.Profile) ||
+		!validGitHubPathPart(identity.Login) || identity.Account != identity.Login {
+		return nil, errors.New("Mission polling requires an exact account/login and Profile")
+	}
+	return &CLIIssueReader{executor: executor, identity: identity}, nil
+}
+
+const missionRepositoryReadQuery = `{full_name:.full_name,private:.private,fork:.fork,has_issues:.has_issues}`
+const missionIssueReadQuery = `{number:.number,node_id:.node_id,title:.title,state:.state,updated_at:.updated_at,is_pull_request:has("pull_request")}`
+
+func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest) (IssueObservation, error) {
+	var zero IssueObservation
+	owner, name, err := splitRepository(request.Repository)
+	number, numberErr := strconv.Atoi(request.Object.RemoteID)
+	if r == nil || r.executor == nil || err != nil || !validGitHubPathPart(owner) || !validGitHubPathPart(name) ||
+		numberErr != nil || number < 1 || strconv.Itoa(number) != request.Object.RemoteID ||
+		request.Connection.Provider != Provider || request.Connection.Endpoint != "" ||
+		request.Connection.Account != r.identity.Account || request.Connection.Profile != r.identity.Profile ||
+		request.Object.RemoteKind != "issue" || request.Object.Source.Kind != planningsync.KindMission ||
+		request.Object.Source.Project == "" || request.Object.Source.ID == "" {
+		return zero, errors.New("Mission polling Issue read identity is invalid")
+	}
+	login, err := r.get(ctx, "user", ".login")
+	if err != nil || strings.TrimSpace(string(login)) != r.identity.Login {
+		return zero, errors.New("Mission polling active GitHub login does not match the saved account")
+	}
+	raw, err := r.get(ctx, "repos/"+request.Repository, missionRepositoryReadQuery)
+	if err != nil {
+		return zero, err
+	}
+	var repository struct {
+		FullName  string `json:"full_name"`
+		Private   *bool  `json:"private"`
+		Fork      *bool  `json:"fork"`
+		HasIssues *bool  `json:"has_issues"`
+	}
+	if json.Unmarshal(raw, &repository) != nil || !strings.EqualFold(repository.FullName, request.Repository) ||
+		repository.Private == nil || !*repository.Private || repository.Fork == nil || *repository.Fork ||
+		repository.HasIssues == nil || !*repository.HasIssues {
+		return zero, errors.New("Mission polling requires the exact private non-fork Issues repository")
+	}
+	raw, err = r.get(ctx, "repos/"+request.Repository+"/issues/"+strconv.Itoa(number), missionIssueReadQuery)
+	if err != nil {
+		return zero, err
+	}
+	var issue struct {
+		Number        int    `json:"number"`
+		NodeID        string `json:"node_id"`
+		Title         string `json:"title"`
+		State         string `json:"state"`
+		UpdatedAt     string `json:"updated_at"`
+		IsPullRequest *bool  `json:"is_pull_request"`
+	}
+	if json.Unmarshal(raw, &issue) != nil || issue.Number != number || issue.IsPullRequest == nil || *issue.IsPullRequest {
+		return zero, errors.New("Mission polling response is not the exact existing Issue")
+	}
+	remote := IssueObservation{IssueReadRequest: request, NodeID: issue.NodeID, Revision: issue.UpdatedAt,
+		Title: issue.Title, State: issue.State}
+	if err := validateIssueObservation(request, remote); err != nil {
+		return zero, err
+	}
+	return remote, nil
+}
+
+func (r *CLIIssueReader) get(ctx context.Context, path, query string) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, errors.New("Mission polling read interrupted")
+	}
+	// Empty Connection.Endpoint denotes github.com. An inherited GH_HOST
+	// must not retarget this exact saved identity to an enterprise server.
+	result, err := r.executor.Run(ctx, CLICommand{Args: []string{"api", "--hostname", "github.com", "--method", "GET", path, "--jq", query}})
+	if err != nil || ctx.Err() != nil || result.ExitCode != 0 || len(result.Stdout) > 1<<20 {
+		return nil, errors.New("Mission polling GitHub GET failed")
+	}
+	return result.Stdout, nil
+}

@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if missionPollRequested(os.Args[1:]) {
+		os.Exit(executeMissionPoll(os.Args[1:]))
+	}
 	// This diagnostic must not run normal startup's abandoned-session cleanup
 	// or legacy support migration, even when its flags are invalid.
 	if recoveryInboxRequested(os.Args[1:]) {
