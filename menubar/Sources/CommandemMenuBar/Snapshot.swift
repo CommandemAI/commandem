@@ -1817,9 +1817,12 @@ enum Snapshot {
             DeferredMenu(
                 title: ChatPaneView.profileHeaderTitle(
                     current: "reg-at-first-example", pending: "reg-at-second-example"),
+                symbolName: "person.crop.circle",
                 accessibilityLabel: "Agent Profile switch pending") {
                     []
                 }
+                .fixedSize()
+                .composerChip()
                 .padding(16)
         }
 

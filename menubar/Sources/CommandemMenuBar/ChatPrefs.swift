@@ -176,8 +176,10 @@ struct ModeMenu: View {
         // 183 main-thread samples in exactly that updateNSView chain. While
         // closed this is ONE NSButton; items build at click time (the
         // DeferredMenu doctrine: menus in hot subtrees defer).
-        DeferredMenu(title: "Tools: \(ChatModePrefs.providerLabel(mode, agent: agent))",
+        DeferredMenu(title: ChatModePrefs.providerLabel(mode, agent: agent),
+                     symbolName: "wrench.and.screwdriver",
                      accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.providerLabel(mode, agent: agent))",
+                     tint: ComposerChip.foreground,
                      contextItems: onOpenSettings.map { openSettings in
                          { [.init(title: "Security Settings…", action: openSettings)] }
                      }) {
@@ -187,7 +189,9 @@ struct ModeMenu: View {
                     checked: m == ChatModePrefs.effective(mode, agent: agent)) { mode = m }
             }
         }
-        .help("Execution mode for \(ChatAgentPrefs.label(agent))")
+        .fixedSize()
+        .composerChip()
+        .help("Tools: \(ChatModePrefs.providerLabel(mode, agent: agent)). Execution mode for \(ChatAgentPrefs.label(agent))")
     }
 }
 

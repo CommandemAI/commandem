@@ -444,7 +444,8 @@ struct ChatPaneView: View {
     }
 
     var loadoutHeaderControl: some View {
-        DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
+        DeferredMenu(title: activeWorkModeName, symbolName: "slider.horizontal.3",
+                     accessibilityLabel: "Loadout", tint: ComposerChip.foreground,
                      contextItems: {
                          [.init(title: "Loadout Settings…") {
                              model.openSettings(.loadouts)
@@ -457,14 +458,17 @@ struct ChatPaneView: View {
                     disabled: chat.busy) { applyWorkModeToPane(workMode) }
             }
         }
-        .font(.caption2)
         .fixedSize()
+        .composerChip()
         .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
     }
 
     var privacyHeaderControl: some View {
-        DeferredMenu(title: privacyPreflight?.toolbarLabel(for: privacyMode) ?? "Privacy: \(privacyMode.label)",
+        DeferredMenu(title: privacyPreflight?.toolbarLabel(for: privacyMode) ?? privacyMode.label,
+                     symbolName: "lock.shield",
                      accessibilityLabel: "Privacy preflight",
+                     tint: privacyPreflight?.allows(privacyMode) == false
+                         ? NSColor.systemOrange : ComposerChip.foreground,
                      contextItems: {
                          [.init(title: "Privacy Settings…") {
                              model.openSettings(.security)
@@ -480,28 +484,28 @@ struct ChatPaneView: View {
                     }
             }
         }
-        .font(.caption2)
         .fixedSize()
-        .foregroundStyle(privacyPreflight?.allows(privacyMode) == false ? Color.orange : Color.secondary)
+        .composerChip()
         .help((privacyPreflight.map {
             "Privacy preflight: \($0.compactLabel). \($0.explanation(for: privacyMode))"
         } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
     }
 
-    /// Hidden entirely on the default Profile with nothing switching (owner,
-    /// 2026-10-06: "Profile: default" is permanently true for most sessions
-    /// -- the one time it's worth a header control is when you're actually
-    /// ON something else, or mid-switch). Reachable the same way regardless
-    /// -- Loadout and Agent Settings both offer account switching -- so
-    /// nothing is lost, only the always-on default-case chrome.
+    /// Shown whenever the agent supports Profiles, default included. Hiding
+    /// it on "default" (2026-10-06) removed the only one-click way to SWITCH
+    /// Profile from the chat, and the owner missed it the next day ("the
+    /// profile button is missing"). The chip form keeps it as cheap as the
+    /// label-free value the earlier change was after.
     @ViewBuilder var profileHeaderControl: some View {
-        if AgentAccountProfiles.supports(chatAgent), agentAccount != "default" || pendingAgentAccount != nil {
+        if AgentAccountProfiles.supports(chatAgent) {
             DeferredMenu(
                 title: Self.profileHeaderTitle(
                     current: agentAccount, pending: pendingAgentAccount),
+                symbolName: "person.crop.circle",
                 accessibilityLabel: pendingAgentAccount.map {
                     "Agent Profile \(agentAccount), switching to \($0) after the current turn"
                 } ?? "Agent Profile \(agentAccount)",
+                tint: ComposerChip.foreground,
                 contextItems: {
                     [.init(title: "Agent Settings…") {
                         model.openSettings(.agents)
@@ -529,8 +533,8 @@ struct ChatPaneView: View {
                     }
                     return items
                 }
-                .font(.caption2)
                 .fixedSize()
+                .composerChip()
             .help(pendingAgentAccount.map {
                 "Profile \(agentAccount) is running. Switches to \($0) after the current turn."
             } ?? "Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
@@ -565,28 +569,6 @@ struct ChatPaneView: View {
             agent: chatAgent)
     }
 
-    /// The agent badge, when this chat is proxying a non-Claude provider.
-    /// Shared by both branches below so it stays in exactly one place.
-    /// sessionLabel ("Most recent", "New conversation", ...) names WHICH
-    /// conversation this is; the raw id is shown alongside only when it adds
-    /// information sessionLabel doesn't already carry.
-    var sessionTrailer: some View {
-        HStack(spacing: Space.xs) {
-            Text(sessionLabel)
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-            if let sid = chat.sessionID, !sid.isEmpty,
-               !sessionLabel.hasSuffix(sid.prefix(8)) {
-                Text(sid.prefix(8))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize()
-                    .help("\(ChatAgentPrefs.label(chatAgent)) session \(sid)")
-            }
-        }
-    }
-
     /// The ONE per-conversation configuration row: Loadout / privacy /
     /// Profile / workbench lead the SAME row as the Agent/Model/Effort
     /// pickers (owner, 2026-10-05: "why can't you consolidate that into this
@@ -612,7 +594,7 @@ struct ChatPaneView: View {
     /// to consolidate); only telemetry + session, the lower-priority
     /// trailing status text, drop to a second row.
     private var leadingChatControls: some View {
-        HStack(spacing: Space.sm) {
+        HStack(spacing: 4) {
             loadoutHeaderControl
             privacyHeaderControl
             profileHeaderControl
@@ -620,11 +602,13 @@ struct ChatPaneView: View {
         }
     }
 
+    /// Telemetry only. The session id used to trail here as well, and it
+    /// printed TWICE when the picked session differed from the live one (a
+    /// too-large pick resumed fresh: "Session a7ecfd87 a7a87311"). It now
+    /// lives where it belongs: the session menu (copyable) and the connection
+    /// dot's tooltip (click to copy) -- owner, 2026-10-08.
     private var trailingChatStatus: some View {
-        HStack(spacing: Space.sm) {
-            ChatHeaderTelemetry(chat: chat)
-            sessionTrailer
-        }
+        ChatHeaderTelemetry(chat: chat)
     }
 
     var chatContextHeader: some View {

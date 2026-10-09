@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// The chat header's LIVE telemetry, isolated.
 ///
@@ -102,6 +103,13 @@ struct ChatHeaderTelemetry: View {
         + "pricing. On a flat-rate plan actual spend differs; use it for relative "
         + "analysis, not as a billed amount."
 
+    /// Pure, so the tooltip copy is testable without rendering.
+    static func connectionHelp(connected: Bool, sessionID: String) -> String {
+        let state = connected ? "Connected" : "Disconnected"
+        guard !sessionID.isEmpty else { return state }
+        return "\(state) · session \(sessionID)\nClick to copy the session ID."
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatHeaderTelemetry")
         HStack(spacing: 6) {
@@ -133,10 +141,25 @@ struct ChatHeaderTelemetry: View {
                     .foregroundStyle(.secondary)
                     .help("\(chat.filesTouchedCount) file(s) touched this session")
             }
-            Circle()
-                .fill(chat.connected ? StatusPalette.good : Color.secondary)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
+            // The session id's home in the header (owner, 2026-10-08): hover
+            // the connection dot to read it, click to copy. It used to print
+            // as trailing text, twice when a picked session resumed fresh.
+            let sid = chat.sessionID ?? ""
+            Button {
+                guard !sid.isEmpty else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(sid, forType: .string)
+            } label: {
+                Circle()
+                    .fill(chat.connected ? StatusPalette.good : Color.secondary)
+                    .frame(width: 8, height: 8)
+                    .padding(3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Self.connectionHelp(connected: chat.connected, sessionID: sid))
+            .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
+            .accessibilityHint(sid.isEmpty ? "" : "Copies session ID \(sid)")
         }
     }
 }

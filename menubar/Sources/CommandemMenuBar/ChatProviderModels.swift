@@ -261,31 +261,22 @@ struct ChatProviderPicker: View {
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
-    // Native menu-style Pickers can retain their AppKit title color across a
-    // nested hosting boundary. Pin the imported palette foreground directly;
-    // the visual light-theme audit caught white titles on a pale control.
-    private var pickerForeground: Color {
-        ThemeStore.current.map { Color(hex: $0.foreground) } ?? .primary
-    }
-
     var body: some View {
-        HStack {
+        HStack(spacing: 4) {
             leading()
-            ProviderSelectionMenu(title: "Agent", selection: $agent,
+            ProviderSelectionMenu(title: "Agent", symbol: "sparkles", selection: $agent,
                                   choices: AgentModelPreferences.visibleAgents(raw: preferencesRaw,
                                                                                selected: agent),
-                                  label: ChatAgentPrefs.label, maxWidth: 120,
-                                  foreground: pickerForeground,
+                                  label: ChatAgentPrefs.label,
                                   handoffAction: canHandoff ? onHandoff : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
                                   onSettingsAction: onOpenSettings)
-            ProviderSelectionMenu(title: "Model", selection: $model,
+            ProviderSelectionMenu(title: "Model", symbol: "cpu", selection: $model,
                                   choices: ChatProviderModels.models(for: agent, selected: model,
                                                                     preferencesRaw: preferencesRaw,
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw) },
-                                  maxWidth: 190, foreground: pickerForeground,
                                   contextActionTitle: supportsCustomModel
                                       ? "Enter Custom \(ChatAgentPrefs.label(agent)) Model…" : nil,
                                   onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
@@ -303,30 +294,25 @@ struct ChatProviderPicker: View {
                     }
                     .padding().frame(width: 300)
                 }
-            // Use the same selector chrome as Agent and Model. Effort was
-            // originally added with DeferredMenu, whose native accessory-bar
-            // bezel made one member of this three-control group look unrelated.
-            // This picker is already isolated with the other provider controls,
-            // and its bounded 4-6 choices stay well below the eager-menu cost
-            // that DeferredMenu exists to avoid in streaming row subtrees.
+            // Same chip as every other control in this row (ComposerChip).
             if let effort, agent == "codex" || agent == "antigravity" || agent == "claude" || agent.isEmpty {
                 ProviderSelectionMenu(
-                    title: "Effort", selection: effort,
+                    title: "Effort", symbol: "gauge.with.dots.needle.50percent", selection: effort,
                     choices: ChatProviderModels.efforts(for: agent, model: model,
                                                         account: account),
                     label: { value in
                         value == "default" ? "Provider default" : ChatEffortPrefs.label(value)
                     },
-                    maxWidth: 150, foreground: pickerForeground,
                     settingsActionTitle: "Agents & Models Settings…",
                     onSettingsAction: onOpenSettings)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             trailing()
         }
         .font(.caption)
         .help("Choose the agent, model, and effort. Right-click a selector for Agents & Models Settings.")
-        .padding(8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         // Refresh the codex catalog when the picker shows codex (appear or a
         // provider change) -- an event path, not a render path; .task dies
         // with the view and refreshCodex self-limits to one shell per minute.
@@ -388,61 +374,63 @@ struct ChatProviderPicker: View {
 /// label here keeps the two provider controls legible in either appearance.
 private struct ProviderSelectionMenu: View {
     let title: String
+    let symbol: String
     @Binding var selection: String
     let choices: [String]
     let label: (String) -> String
-    let maxWidth: CGFloat
-    let foreground: Color
     var contextActionTitle: String? = nil
     var onContextAction: (() -> Void)? = nil
     var handoffAction: ((String) -> Void)? = nil
     var settingsActionTitle: String? = nil
     var onSettingsAction: (() -> Void)? = nil
 
+    /// Long model ids would otherwise widen the whole row; the full value is
+    /// in the menu, the tooltip, and VoiceOver.
+    static let titleCap = 24
+
+    // A DeferredMenu chip, the same control Loadout/privacy/Profile use, so
+    // the whole row is ONE design (owner, 2026-10-08). The SwiftUI Menu this
+    // replaced rendered its label through AppKit, which dropped the chip fill
+    // and font, and its maxWidth frame spread the three selectors across the
+    // row. No visible "Agent"/"Model"/"Effort" caption: the symbol identifies
+    // the control; the name rides the tooltip and VoiceOver.
     var body: some View {
-        HStack(spacing: 5) {
-            Text(title).lineLimit(1).fixedSize()
-            Menu {
-                ForEach(choices, id: \.self) { value in
-                    Button {
-                        selection = value
-                    } label: {
-                        if selection == value {
-                            Text("✓  " + label(value))
-                        } else {
-                            Text(label(value))
-                        }
-                    }
+        let current = label(selection)
+        DeferredMenu(title: ChatPaneView.compactHeaderValue(current, cap: Self.titleCap),
+                     symbolName: symbol,
+                     accessibilityLabel: "\(title): \(current)",
+                     tint: ComposerChip.foreground,
+                     contextItems: contextItems) {
+            var items = choices.map { value in
+                DeferredMenu.Item(title: label(value), checked: value == selection) {
+                    selection = value
                 }
-                if let handoffAction, choices.contains(where: { $0 != selection }) {
-                    Divider()
-                    Menu("Continue this conversation with…") {
-                        ForEach(choices.filter { $0 != selection }, id: \.self) { value in
-                            Button(label(value)) { handoffAction(value) }
-                        }
-                    }
-                }
-            } label: {
-                Text(label(selection)).lineLimit(1)
-                    .foregroundStyle(foreground)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Surface.elevated.color ?? Color(nsColor: .controlBackgroundColor),
-                                in: RoundedRectangle(cornerRadius: 6))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel(title)
+            let others = choices.filter { $0 != selection }
+            if let handoffAction, !others.isEmpty {
+                items.append(.separator)
+                items.append(DeferredMenu.Item(
+                    title: "Continue this conversation with…",
+                    submenu: others.map { value in
+                        DeferredMenu.Item(title: label(value)) { handoffAction(value) }
+                    }))
+            }
+            return items
         }
-        .frame(maxWidth: maxWidth)
-        .contextMenu {
-            if let contextActionTitle, let onContextAction {
-                Button(contextActionTitle, action: onContextAction)
-            }
-            if contextActionTitle != nil, settingsActionTitle != nil { Divider() }
-            if let settingsActionTitle, let onSettingsAction {
-                Button(settingsActionTitle, action: onSettingsAction)
-            }
+        .fixedSize()
+        .composerChip()
+        .help("\(title): \(current). Right-click for settings.")
+    }
+
+    private var contextItems: (() -> [DeferredMenu.Item])? {
+        var list: [DeferredMenu.Item] = []
+        if let contextActionTitle, let onContextAction {
+            list.append(.init(title: contextActionTitle, action: onContextAction))
         }
+        if let settingsActionTitle, let onSettingsAction {
+            if !list.isEmpty { list.append(.separator) }
+            list.append(.init(title: settingsActionTitle, action: onSettingsAction))
+        }
+        return list.isEmpty ? nil : { list }
     }
 }

@@ -68,13 +68,17 @@ struct ChatWorkbenchControls: View {
     var body: some View {
         if agent != "claude" && agent != "local" {
             if active {
+                // The header's chip shape (ComposerChip), tinted purple to
+                // keep "you are in a workbench" visible at a glance.
                 Text(info?.branch ?? "agent/\(agent)")
-                    .font(.caption2.monospaced().weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Color.purple.opacity(0.16), in: Capsule())
+                    .font(.system(size: ComposerChip.fontSize).monospaced().weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
                     .help(info?.detail ?? "Running in the agent workbench")
                 Button(action: onLand) {
                     Image(systemName: "arrow.triangle.merge")
+                        .font(.system(size: ComposerChip.fontSize))
+                        .composerChip()
                 }
                 .buttonStyle(.borderless)
                 .disabled(workbenchBusy || chatBusy || info?.canLand != true)
@@ -83,6 +87,8 @@ struct ChatWorkbenchControls: View {
                       : "Land this workbench onto \(info?.trunk ?? "trunk")")
                 Button(action: onMain) {
                     Image(systemName: "arrow.uturn.backward.circle")
+                        .font(.system(size: ComposerChip.fontSize))
+                        .composerChip()
                 }
                 .buttonStyle(.borderless)
                 .disabled(chatBusy)
@@ -90,6 +96,8 @@ struct ChatWorkbenchControls: View {
             } else {
                 Button(action: onEnable) {
                     Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: ComposerChip.fontSize))
+                        .composerChip()
                 }
                 .buttonStyle(.borderless)
                 .disabled(workbenchBusy || chatBusy || !commandemAvailable)

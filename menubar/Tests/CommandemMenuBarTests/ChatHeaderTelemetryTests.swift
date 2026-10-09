@@ -97,4 +97,16 @@ final class ChatHeaderTelemetryTests: XCTestCase {
                       "it must point the user at relative analysis")
         XCTAssertFalse(tip.contains("—"), "no em-dashes in user-facing strings (CLAUDE.md)")
     }
+
+    // The session id moved off the header row onto the connection dot
+    // (owner, 2026-10-08): the tooltip must carry the FULL id plus the copy
+    // affordance, and say nothing about a session before one exists.
+    func testConnectionHelpCarriesSessionIDAndCopyHint() {
+        let help = ChatHeaderTelemetry.connectionHelp(
+            connected: true, sessionID: "a7a87311-0000-4000-8000-000000000000")
+        XCTAssertTrue(help.contains("a7a87311-0000-4000-8000-000000000000"))
+        XCTAssertTrue(help.contains("Click to copy"))
+        XCTAssertEqual(ChatHeaderTelemetry.connectionHelp(connected: false, sessionID: ""),
+                       "Disconnected")
+    }
 }
