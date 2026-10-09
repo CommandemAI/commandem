@@ -11291,6 +11291,11 @@ unit_kind = "task"
     title = "Expose the read-only retained retry/conflict inbox in a bounded desktop document sheet with explicit unknowns, failed-read Retry loading, probes and off-screen snapshots."
     done = true
 
+  [[mission.task]]
+    id = "t-2a2f5eca"
+    title = "Preview a bounded explicit retry selection through the existing review engine without writes; refuse stale evidence and preserve effective deadlines (design-recovery-retry-batch-preview.md)."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11478,6 +11483,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 audit follow-up: recoveryInboxRequested (b46f353e/87754659) required collaboration/the flag at fixed argv positions; cobra accepts flags before positionals for every verb (per CLAUDE.md), so 'sync --json collaboration --inspect-recovery-inbox' fell through to normal startup, which migrates a legacy ~/Library/Application Support/polaris dir -- exactly what the no-side-effect guarantee promises never happens. Reproduced independently (seeded polaris dir renamed to commandem under the flag-first ordering). Fixed: match collaboration + the enabled flag as bare tokens anywhere in args[1:], keeping args[0]==sync as the hijack guard. New unit test cases + a hermetic e2e test (TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration) prove it: red without the fix (legacy dir vanishes), green with it."
     at = "2026-10-09T18:00:28Z"
+
+  [[mission.comment]]
+    text = "Selected retained retries now have a bounded strict no-write batch preview. Trigger: inbox metadata alone did not prove that the original individual review was reconstructable or its effective deadline elapsed. One inspected operations snapshot rechecks exact binding/revision/preview/review/payload evidence and delegates review/deadline checks to the existing engine. Core and real-CLI negative controls distinguish stale, queued, terminal, exhausted, missing and unavailable evidence; compiling proof-guard omission reached intended red assertions. Actual CLI preserves complete home bytes/modes/mtimes, legacy state and cleanup sentinel; ordinary startup and provider tripwire opposite controls discriminate. Full unfiltered CLI 83.576s/e2e119.156s and affected core/Planning suites pass; initial fixture and refusal-message failures recorded in docs/design-recovery-retry-batch-preview.md. Bulk apply/conflict repair and broad task3 remain open; no provider quota, user retry, install or app restart."
+    at = "2026-10-09T20:03:35Z"
 
 [[mission]]
   id = "m-fdfba2a1"

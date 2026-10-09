@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if recoveryRetryPreviewRequested(os.Args[1:]) {
+		os.Exit(executeRecoveryRetryPreview(os.Args[1:]))
+	}
 	if missionPollRequested(os.Args[1:]) {
 		os.Exit(executeMissionPoll(os.Args[1:]))
 	}

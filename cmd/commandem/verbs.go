@@ -1870,6 +1870,26 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 // read back into commandem state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(recoveryRetryPreviewFlag) {
+		path, _ := cmd.Flags().GetString(recoveryRetryPreviewFlag)
+		if path == "" && len(args) == 1 && args[0] == "collaboration" {
+			// Preserve these strict readers' existing refusal-cause contracts.
+			// Both reject every irrelevant changed flag before any input read.
+			if cmd.Flags().Changed("inspect-git-workspace") {
+				_, code := dispatchCollaborationGitWorkspaceInspection(cmd)
+				return code
+			}
+			if cmd.Flags().Changed("preview-saved-local-markdown-comment") {
+				_, code := dispatchSavedLocalMarkdownCommentPreview(cmd)
+				return code
+			}
+			if cmd.Flags().Changed("preview-native-local-markdown-comment-delivery") {
+				_, code := dispatchNativeSavedLocalMarkdownCommentDelivery(cmd)
+				return code
+			}
+		}
+		return cmdRecoveryRetryPreview(cmd, args)
+	}
 	if cmd.Flags().Changed(missionPollFlag) {
 		path, _ := cmd.Flags().GetString(missionPollFlag)
 		if path == "" && len(args) == 1 && args[0] == "collaboration" {
