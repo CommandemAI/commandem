@@ -35,6 +35,21 @@ if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$gi
     exit 0
 fi
 
+# UNREVIEWED unattended output never installs (2026-10-09 field incident):
+# an `autopilot --worktree` run commits its result on a polaris/autopilot-*
+# branch in a throwaway worktree (orchestrate/conduct: polaris/orch-*). That
+# commit fired this hook and installed ~/go/bin/commandem from code nobody
+# had reviewed -- the binary the app execs for every verb. Those branches
+# are review-then-merge by doctrine, so they build and record nothing here;
+# the reviewed land on trunk installs as usual. Workbench branches
+# (agent/*) still install: committing there is a deliberate human/agent act.
+branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
+case "$branch" in
+    polaris/autopilot-*|polaris/orch-*)
+        echo "post-commit: unreviewed autopilot branch ($branch) -- skipping install; review and land it first."
+        exit 0 ;;
+esac
+
 # hookstate lives under the COMMON git dir (shared across every linked
 # worktree), NOT --git-dir (which for a linked worktree is that worktree's
 # OWN .git/worktrees/<name> subdir). This matters for two reasons below:

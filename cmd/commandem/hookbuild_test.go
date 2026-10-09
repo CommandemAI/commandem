@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,5 +80,67 @@ func TestSweepHookBuildFailuresOnePerMarker(t *testing.T) {
 	})
 	if len(got) != 1 || got[0].Project != "Commandem" || got[0].SHA != "abc" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// An autopilot/orchestrate worktree commit is unreviewed output: the hook must
+// not install from it (2026-10-09: a Codex autopilot commit installed
+// ~/go/bin/commandem from its unreviewed branch). A workbench branch with the
+// same Go change still installs, so the guard is branch-specific rather than a
+// blanket skip. Runs the real hook in dry-run mode in a throwaway repo.
+func TestPostCommitSkipsInstallOnUnreviewedAutopilotBranches(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash unavailable")
+	}
+	hook, err := filepath.Abs(filepath.Join("..", "..", "scripts", "git-hooks", "post-commit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(dir string, env []string, name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+		}
+		return string(out)
+	}
+	for _, tc := range []struct {
+		branch      string
+		wantInstall bool
+	}{
+		{"polaris/autopilot-Commandem-20261009-111433-759b", false},
+		{"polaris/orch-Commandem-2-20261008-222402-2-9235", false},
+		{"agent/claude-hookguard", true},
+		{"main", true},
+	} {
+		t.Run(tc.branch, func(t *testing.T) {
+			dir := t.TempDir()
+			env := []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1",
+				"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+				"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid"}
+			run(dir, env, "git", "init", "-q", "-b", tc.branch)
+			// diff-tree lists nothing for a root commit, so the change under
+			// test needs a parent.
+			run(dir, env, "git", "commit", "-q", "--allow-empty", "-m", "base")
+			if err := os.MkdirAll(filepath.Join(dir, "internal", "x"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "internal", "x", "x.go"), []byte("package x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			run(dir, env, "git", "add", "-A")
+			run(dir, env, "git", "commit", "-q", "-m", "change")
+			out := run(dir, append(env, "COMMANDEM_HOOK_DRYRUN=1"), "bash", hook)
+			installs := strings.Contains(out, "would run: make install")
+			if installs != tc.wantInstall {
+				t.Fatalf("branch %s: install=%v, want %v\n%s", tc.branch, installs, tc.wantInstall, out)
+			}
+			if !tc.wantInstall && !strings.Contains(out, "unreviewed autopilot branch") {
+				t.Fatalf("branch %s: skip must explain itself\n%s", tc.branch, out)
+			}
+		})
 	}
 }
