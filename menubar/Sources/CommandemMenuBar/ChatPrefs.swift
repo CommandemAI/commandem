@@ -1333,8 +1333,12 @@ final class ProjectViewState: ObservableObject {
             ? AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: pk) : "default"
         let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
             pk, agent: agent, account: account)
+        // Auto is persisted by removing the pick key. On relaunch, a pane
+        // with its own saved session must resume it, even without a pick key.
+        let hasPaneSession = ChatLiveSessionPrefs.id(
+            for: project, agent: agent, preferenceKey: sessionPref) != nil
         self.chatPick = ChatPickPrefs.pick(for: sessionPref, agent: agent,
-                                           fallback: pk == project ? .auto : .fresh)
+                                           fallback: pk != project && !hasPaneSession ? .fresh : .auto)
         AppResponsivenessEvidence.beginPaneLoad(
             project: project, paneKey: pk, pane: tab.rawValue)
     }

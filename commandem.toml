@@ -14289,4 +14289,15 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner screenshot 2026-10-08 -- session id printed twice, Profile missing, Loadout/privacy drawn as bezeled buttons beside caption+value selectors, wide gaps. Evidence: SwiftUI Menu label rendered by AppKit dropped the chip fill; maxWidth frames spread Agent/Model/Effort. Change (1ea2bea7): all seven controls are DeferredMenu chips sharing ComposerChip (symbol + value), 4pt spacing; session id moved to the session menu (Copy session ID) and the connection dot (hover/click to copy); Profile always shown. Verified by build, 66 tests, 21i/21j off-screen renders, live-snapshots."
   issue = 0
+
+[[mission]]
+  id = "m-51db4cd7"
+  title = "Resume saved Codex chats in secondary panes and extra tabs on relaunch"
+  status = "now"
+  note = "Trigger: owner reports Codex chat fails to resume when Commandem relaunches. Evidence: ProjectViewState.init unconditionally defaults non-primary namespaces to fresh despite a saved pane-owned Codex session; the provider-switch path already checks that pointer. Reproduce the persisted-session cold-start failure, preserve new-pane/provider/account isolation and explicit picks, fix the convicted fallback, then run focused and full Swift checks and install normally without restarting live chats."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Reproduction confirmed: original code failed 16 state assertions across secondary/extra/moved tabs and both default/named Codex profiles; the mounted production ChatPaneView omitted --resume, switched to fresh-thread and lost history (four assertions). Fix uses the existing provider/account/pane-owned session pointer before choosing the fresh fallback. Focused verification: 116 tests passed, zero failures/skips, including session-event persistence, moved namespace reload, explicit fresh/history choices, isolation controls and mounted --resume plus transcript replay. Full commit gates and normal no-kill release installation are next; real vendor inference and an actual app quit/relaunch are not claimed."
+    at = "2026-10-09T00:49:21Z"
 # <<< commandem roadmap <<<
