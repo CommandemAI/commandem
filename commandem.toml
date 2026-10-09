@@ -12182,6 +12182,10 @@ unit_kind = "task"
     text = "Task 5 (t-60fe6d2c) scripted acceptance. Trigger: human task-finding and keyboard/screen-reader acceptance were the last open task; prior slices verified pages/links/pixels/search-states/freshness but never ran a browser over finding/keyboard/semantics, and warned against renaming DOM focusability as that study. Mechanism: findability rests on the on-page search that indexes the seven section.guide blocks; keyboard/AT use rests on the skip link, #main landmark, named navs, heading outline, img alt and link text across docs.html + six guide-* + troubleshooting. Fix (8c64ebba, additive): scripts/check_docs_findability.cjs, wired as make docs-a11y, drives real headless Chrome and asserts 11 realistic newcomer queries each surface the right guide and exclude a named wrong section with the live-region count; a result link reaches its section in view; empty/no-result/over-length/reset states; keyboard order (skip first, zero positive tabindex, search+topic+guide reachable), skip moves focus into #main, a real Tab walk rings each control; and screen-reader semantics on 8 pages, after a self-test that plants defects so the gate is known to go red. Verified: three stable runs PASS (self-test catches planted defects; 11/11 finding; all search states; 44 focusable, skip first, 0 positive tabindex, focus->#main with a 3px ring, 8/8 Tab stops ringed; 8/8 pages clean); go build + pre-push go test ./... pass. Graded: PROVEN is the scripted browser behavior. NOT PROVEN / still open: a live screen-reader (VoiceOver/NVDA) announcement pass and human usability -- this gate does not certify those and does not change any installation or publication claim. Observed-not-fixed: the synonym 'switch engines/providers' misses Connect (text says 'changing engines'); reachable via transition/handoff/change-engines/bridge; a content fix would force a freshness restamp (out of scope). The handbook's 22 inherited freshness failures are unchanged -- the only pinned file I touched (Makefile) was already drifted; none added."
     at = "2026-10-06T23:28:05Z"
 
+  [[mission.comment]]
+    text = "Website readiness batch complete: m-65267018 Antigravity documentation, m-af090cf6 isolated read-only package verification, and m-433fa748 differential handbook review are done and locally verified. Reviewed source0e54c1d1; make site-verify, reference controls and Docs/reference browser acceptance pass. Ledger docs/website-handbook-review-2026-10-09.md records31 verdicts, negative controls and remaining limits. Native screenshot refresh and human task-finding/live-screen-reader acceptance remain open; no deployment or native app restart."
+    at = "2026-10-09T13:52:46Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
@@ -14079,6 +14083,10 @@ unit_kind = "task"
     text = "Website readiness batch in codex-site-readiness-batch: Missions 729 (Antigravity documentation), 730 (isolated clean packaging verification) and 731 (per-contract handbook review). Original screenshot refresh remains outside this batch. Baseline freshness has 31 changed contracts; actual current source/output gate passed both clean output and an extra non-input file, proving the packaging gap after correcting two missing Chat settings reference entries."
     at = "2026-10-09T13:24:21Z"
 
+  [[mission.comment]]
+    text = "Website readiness batch complete: m-65267018 Antigravity documentation, m-af090cf6 isolated read-only package verification, and m-433fa748 differential handbook review are done and locally verified. Reviewed source0e54c1d1; make site-verify, reference controls and Docs/reference browser acceptance pass. Ledger docs/website-handbook-review-2026-10-09.md records31 verdicts, negative controls and remaining limits. Native screenshot refresh and human task-finding/live-screen-reader acceptance remain open; no deployment or native app restart."
+    at = "2026-10-09T13:52:46Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"
@@ -14456,7 +14464,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-433fa748"
   title = "Review and refresh stale handbook contracts before release"
-  status = "now"
-  note = "Website readiness batch under Missions 697 and 637. Trigger: the existing handbook freshness gate reports 31 reviewed files changed. Review each changed source contract and affected page against the pinned source, correct obsolete claims and examples, retain a per-contract verdict, then update review evidence only for the reviewed tree. Acceptance: all required reference, freshness, build, offline/link and browser checks pass; a stale-contract control still fails. This batch does not certify human task finding or refresh native screenshots."
+  status = "done"
+  note = "Completed the source-backed handbook review at 0e54c1d1. Trigger: 31 reviewed files changed against 11249a60. Inspected every listed source/prose delta and recorded per-file verdicts in docs/website-handbook-review-2026-10-09.md; unchanged contracts retain prior review by hash. Corrected Saved View extra-tab/manual/automatic restoration, Input/gesture-file scope, chat close/move/Cmd-T, persona starters, max_fanout precedence, whole-Mission preview/loss refusal, configured Obsidian retry and desktop collaboration setup/removal/delivery scope. Preserved dated research/example/provenance qualifications. Updated exact metadata and 138-file evidence only after review; source pin contains the hashed contracts. Effect: complete make site-verify PASS (39 pages;57 site/8 freshness/8 package tests); actual CLI 162 verbs match;46 reference tests and20 removal-guide controls PASS. Current real-manifest copy passes then rejects a modified ChatPrefs contract. Docs browser11/11 tasks,8/8 focus rings,8 clean semantic pages; reference62 observations/11 pages at1280/390 light/dark and offline/no-JS, zero failures/external attempts. Chrome AX/screenshot verified corrected Saved View guide. Earlier failures retained and repaired, including missing reference entries and a provenance qualifier assertion. Native screenshots, human/live-AT acceptance and hosted/provider certification remain open in parents697/637. No app restart, install or deployment."
   issue = 0
 # <<< commandem roadmap <<<
