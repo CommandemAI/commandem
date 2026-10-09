@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "recovery_inbox": {
+    "schema_version": 1,
+    "retries": [{
+      "id": "retry-fixture", "binding_id": "markdown:fixture",
+      "source_kind": "comment", "source_id": "comment-fixture",
+      "trigger": "delivery_retry_scheduled", "mechanism": "durable_delivery_retry_schedule",
+      "state": "retry", "at": "2026-10-09T12:00:00Z",
+      "local_revision": "local-2", "base_revision": "", "remote_id": "", "remote_revision": "",
+      "attempts": 2, "next_attempt_at": "2026-10-09T12:05:00Z", "failure_code": "rate_limited",
+      "evidence": [{"name": "review_digest", "value": "fixture-review-digest"}],
+      "unknown": ["base_revision", "remote_id", "remote_revision"]
+    }],
+    "conflicts": [{
+      "id": "conflict-fixture", "binding_id": "markdown:fixture",
+      "source_kind": "", "source_id": "note-fixture", "inbox_event_id": "event-fixture",
+      "trigger": "conflict_detected", "mechanism": "retained_revision_conflict",
+      "state": "pending", "at": "2026-10-09T11:00:00Z",
+      "local_revision": "local-3", "base_revision": "base-1",
+      "remote_id": "remote-fixture", "remote_revision": "remote-4",
+      "evidence": [{"name": "inbox_payload_digest", "value": "fixture-inbox-digest"}],
+      "unknown": ["source_kind"]
+    }]
+  }
+}

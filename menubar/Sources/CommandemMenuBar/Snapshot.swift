@@ -552,6 +552,29 @@ enum Snapshot {
                     loading: loading, error: error, retry: {})
             }
         }
+        let inboxRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        if let data = try? Data(contentsOf: inboxRoot.appendingPathComponent("testdata/collaboration-recovery-inbox-v1.json")),
+           var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let original = object["recovery_inbox"] as? [String: Any] {
+            for mode in ["retry", "conflict", "empty"] {
+                var payload = original
+                if mode != "retry" { payload["retries"] = [] as [String] }
+                if mode != "conflict" { payload["conflicts"] = [] as [String] }
+                object["recovery_inbox"] = payload
+                if let bytes = try? JSONSerialization.data(withJSONObject: object),
+                   let inbox = try? CollaborationRecoveryInboxEnvelope.decode(bytes).recoveryInbox {
+                    shot("00j-recovery-inbox-\(mode)", into: dir, size: CGSize(width: 660, height: 740)) {
+                        CollaborationRecoveryInboxContent(inbox: inbox, connected: true,
+                            loading: false, error: nil, reload: {}, close: {})
+                    }
+                }
+            }
+        }
+        shot("00j-recovery-inbox-unavailable", into: dir, size: CGSize(width: 660, height: 740)) {
+            CollaborationRecoveryInboxContent(inbox: nil, connected: true, loading: false,
+                error: CollaborationRecoveryInboxModel.readFailure, reload: {}, close: {})
+        }
         if let recovery = collaborationSyncFixture(withRecovery: true) {
             shot("00j-collaboration-recovery", into: dir, size: CGSize(width: 650, height: 620)) {
                 CollaborationRecoveryPanel(presentation: .init(snapshot: recovery))

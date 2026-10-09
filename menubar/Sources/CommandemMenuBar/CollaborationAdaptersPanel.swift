@@ -217,6 +217,7 @@ struct CollaborationCatalogPresentation: Equatable {
 struct CollaborationAdaptersPanel: View {
     @StateObject private var model: CollaborationAdaptersPanelModel
     @State private var addingDestination = false
+    @State private var inspectingRecoveryInbox = false
     let projectNames: [String]?
 
     init(commandemPath: String, projectNames: [String]? = nil) {
@@ -232,17 +233,32 @@ struct CollaborationAdaptersPanel: View {
     }
 
     var body: some View {
-        Group {
-            if let snapshot = model.snapshot {
-                catalog(snapshot)
-            } else {
-                CollaborationCatalogReadStatusView(connected: !model.commandemPath.isEmpty,
-                    loading: model.loading, error: model.error,
-                    retry: { Task { await model.load() } })
+        VStack(spacing: 0) {
+            Group {
+                if let snapshot = model.snapshot {
+                    catalog(snapshot)
+                } else {
+                    CollaborationCatalogReadStatusView(connected: !model.commandemPath.isEmpty,
+                        loading: model.loading, error: model.error,
+                        retry: { Task { await model.load() } })
+                }
             }
+            Divider()
+            HStack {
+                Button("Recovery inbox", systemImage: "tray") { inspectingRecoveryInbox = true }
+                    .disabled(model.commandemPath.isEmpty)
+                    .accessibilityIdentifier("collaboration.recovery-inbox.open")
+                    .help("Read retained retry and conflict evidence. No repair or delivery is started.")
+                Spacer()
+            }
+            .padding(12)
         }
         .frame(minWidth: 680, minHeight: 600)
         .task { if model.snapshot == nil { await model.load() } }
+        .sheet(isPresented: $inspectingRecoveryInbox) {
+            CollaborationRecoveryInboxSheet(commandemPath: model.commandemPath,
+                close: { inspectingRecoveryInbox = false })
+        }
         .sheet(isPresented: $addingDestination) {
             CollaborationDestinationSetupSheet(commandemPath: model.commandemPath,
                 referenceChoices: .init(projectNames: projectNames,
