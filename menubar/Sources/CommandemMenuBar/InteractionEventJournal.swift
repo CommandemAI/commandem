@@ -281,8 +281,20 @@ enum InteractionEventJournal {
     nonisolated(unsafe) private static var seenByPath: [String: Set<String>] = [:]
     nonisolated(unsafe) private static var saltByPath: [String: Data] = [:]
 
+    // Under XCTest the default is a private per-process file (the
+    // ChatProcessLedger/ChatTrace precedent). Chat tests that never set
+    // pathOverride were appending fixture rows (project "pause-resume-*",
+    // 12-row held bursts with no project) to the owner's real journal,
+    // interleaved with genuine events -- the log that reconstructed the
+    // 2026-10-09 held-message loss, and had to be filtered by hand to do it.
     static var url: URL {
-        pathOverride ?? ThemeStore.supportDir.appendingPathComponent("interaction_events.jsonl")
+        if let pathOverride { return pathOverride }
+        if NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("commandem-test-\(getpid())-interaction_events.jsonl")
+        }
+        return ThemeStore.supportDir.appendingPathComponent("interaction_events.jsonl")
     }
 
     static func append(_ event: InteractionEventRecord, incognito: Bool) {
