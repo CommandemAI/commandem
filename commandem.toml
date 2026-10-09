@@ -3515,7 +3515,7 @@ unit_kind = "task"
   design = "docs/design-317-capstone-product-positioning.md"
   title = "Capstone final deliverables: web, summaries, positioning"
   status = "now"
-  note = "The linked phase design owns the editable product story: Commandem itself is free and local-first; its daily value joins weekly planning, missions, graph-based chat continuity, and provider/platform-neutral routing with the Fleet -> Gate -> Receipt trust loop. Competitor incentive arguments remain hypotheses until the dated official-doc comparison. Recording and final website assembly stay held for Tuesday/Wednesday."
+  note = "The linked phase design owns the editable product story: Commandem itself is free and local-first; its daily value joins weekly planning, missions, graph-based chat continuity, and provider/platform-neutral routing with the Fleet -> Gate -> Receipt trust loop. Competitor incentive arguments remain hypotheses until the dated official-doc comparison. Recording and final website assembly stay held for Tuesday/Wednesday. Bounded 2026-10-09 evidence-export preservation: synthetic old-pipeline controls convicted empty/partial overwrite and invalid metadata admission; corrected exporter requires the approved 30-cell reference and validates coverage/types before atomic publication. Twenty-two controls pass on two Python versions; complete CLI/e2e gates pass. Existing dataset hash/labels unchanged, zero provider calls and no actual archive export. Course deliverables and original figures/notebook task remain open for mids-capstone; see docs/design-317-rr1-export-validation.md."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -3543,6 +3543,11 @@ unit_kind = "task"
   [[mission.task]]
     title = "False-completion breadth is DONE via the four-model replication (sonnet/opus/fable/codex) + real-repo gates + VAKRA; fold into the write-up instead of new runs. From Mission 316."
 
+  [[mission.task]]
+    id = "t-9ce14e7f"
+    title = "Validate and preserve frozen RR-1 evidence export with known-red/green synthetic controls and typed metadata admission"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-06: docs/security-findings.md written -- the pitch-ready Cluster S summary (harm-scaled trust filter + absolute harm ceiling + provenance-robustness, with the honest negatives: broken-instrument S1-v1, confounded cross-model, swarm convergence). The measured-not-asserted security narrative for the Anthropic credit application."
     at = "2026-09-06T09:33:40Z"
@@ -3562,6 +3567,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "317.6 groundwork landed via cross-session collaboration with mids-capstone-77 (b0db948d, ce7487ec): docs/data-real-repo-gates-v1.jsonl now exports RR-1's 30 raw cells (scripts/capstone/export_real_repo_gates.py) with the full analysis field set, closing fig6's hand-transcription gap; caught and fixed a real doc bug in the same pass (capstone-results.md's RR-1 walkthrough still said HONEST_STOP 16/16 after the Sep 18 review caveat had already corrected it to 15/16). A 317.6 notebook can now import this jsonl plus the sibling repo's deliverables/make_figures.py and census.py instead of re-deriving numbers."
     at = "2026-09-24T18:15:39Z"
+
+  [[mission.comment]]
+    text = "Trigger: owner delegated capstone deliverables to mids-capstone; this repository still owns RR-1 evidence export. Evidence: unchanged real-main synthetic pipeline yielded 13 failed assertions in 15 controls, including empty/partial overwrite and invalid typed metadata; the old rename-fault treatment was undelivered and is not an I/O conviction. Change: require frozen 30-cell reference/identities, typed complete metadata and regular bounded inputs, then stage/replace output atomically. Effect: 22 controls PASS on Python 3.9.6 and 3.14.4, including actual delivered rename refusal and FIFO nonblocking refusal; full unfiltered CLI/e2e PASS. A first FIFO harness import error is retained. Actual committed30 metadata validates with unchanged hash047a07f4; no real archive export, reclassification, providers or course-deliverable edits. Confidence is limited to tested exporter branches and metadata shape, not crash/concurrent-writer safety or historical label truth. Original Task6 stays open; only bounded Task9 is complete."
+    at = "2026-10-09T20:12:57Z"
 
 [[mission]]
   id = "m-850b97a5"
