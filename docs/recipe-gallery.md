@@ -101,17 +101,29 @@ Build it with:
 
 ```bash
 make gallery        # -> dist/*.html + inlined catalog data and local assets
-make site-verify    # -> build, checker fixtures and source/output links
+make site-verify    # -> build, checker fixtures, links, review and package checks
 open dist/index.html   # the landing page; links to the recipe gallery
 ```
 
-As reviewed on 2026-10-03, the builder emits eight self-contained pages: the
-landing, recipe gallery, marketplace, playground, privacy, security, Docs and
-404 page. Source and dist filenames match, so `.html` cross-links work in both
-layouts, including direct `file://` preview. `build-gallery.py` inlines the
-recipe data into the gallery and marketplace data into the storefront. The
-Docs landing has task primers; full procedures and handbook search remain open
-under [Mission 637](design-637-website-documentation-guides.md).
+The builder uses the explicit page inventory in `scripts/site_content.py`,
+including the landing, catalogs, handbook guides and references, Journal,
+privacy, security and 404 page. Source and dist filenames match, so `.html`
+cross-links work in both layouts, including direct `file://` preview.
+`build-gallery.py` inlines recipe data into the gallery and marketplace data
+into the storefront. Docs has task primers and local search; scripted
+findability checks are available through `make docs-a11y`. Human task finding
+and live screen-reader acceptance remain open under
+[Mission 637](design-637-website-documentation-guides.md).
+
+Before deployment, `make site-verify` also compares `dist/` with an isolated
+build from tracked website inputs and a freshly compiled CLI's builtin recipe
+export. Missing files, extra files, stale bytes and linked files fail the gate.
+The check preserves the inspected output, including unexpected files: inspect
+and resolve a failure rather than deleting unknown output automatically.
+To inspect an already prepared package without rebuilding that package, run
+`python3 scripts/verify_site_package.py --dist /path/to/package`.
+This verifies local packaging; hosted cache behavior and deployment approval
+remain separate.
 
 > **Historical removal (2026-07), superseded by the current build:** the old
 > interactive `playground.html` (a client-side
