@@ -11308,6 +11308,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-4f960562"
     title = "Expose the selected retry dry-run from the desktop inbox as an explicit bounded prefix, exact proof-checked read-only document and retry-loading states; probe and off-screen snapshot proof (design-desktop-retry-batch-preview.md)."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11504,6 +11505,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Desktop selected-retry preview has explicit first20 selection, exact typed proof/order/count checks, a bounded read-only document and fixed failure retry. Seven new plus six inbox controls pass on integrated e7006372; compiling equality omission gives exactly the intended substitution/reorder assertion failures and exact restoration is green. Off-screen result/unavailable raster probes inspected; initial compressed failure layout and harness background corrected from pixels. Full normal unfiltered Swift commit gate is next; Task38 remains open until that gate and immediate source land complete. No provider quota, user retry, install or app restart; docs/design-desktop-retry-batch-preview.md holds the causal ledger."
     at = "2026-10-09T20:18:42Z"
+
+  [[mission.comment]]
+    text = "Desktop selected-retry preview landed a11c3cc3 after the full normal unfiltered Swift hook, including complete SnapshotTests and both new required PNGs. Seven new and six inbox controls pass; model argv/stdin witnesses prove exact first20 and frozen read-only retry. Compiling proof/order-guard omission produced exactly two intended red assertions, restored source is green. One selectable noneditable TextKit document, independent field/count/64KiB caps, content-free errors and single-flight/disconnected controls pass. Actual complete-harness inbox entry/result/unavailable pixels were inspected without clipping; initial failure-region compression and raster-harness mismatch are recorded. Secret/roadmap/workbench gates passed; explicit post-commit DRYRUN, no installation, app restart, user delivery or provider call. Tasks37/38 are bounded dry-run continuations; originalTask3 and overall615 remain now/open for bulk apply/conflict repair and further catalog certification. Evidence: docs/design-desktop-retry-batch-preview.md."
+    at = "2026-10-09T20:26:42Z"
+
+  [[mission.comment]]
+    text = "Integration SHA clarification for the preceding desktop verification record: a11c3cc3 is the verified workbench source commit. Workbench land replayed it over disjoint benchmark exporter14f87986 as main80b94406. Source main/workbench was clean and divergence zero. All full Swift/complete SnapshotTests, focused negative controls and inspected-pixel verdicts remain unchanged; the final design ledger records both identities."
+    at = "2026-10-09T20:27:54Z"
 
 [[mission]]
   id = "m-fdfba2a1"

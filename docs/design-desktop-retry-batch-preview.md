@@ -86,7 +86,14 @@ Retry preview / Preview again / Close controls without clipping.
 
 Upstream composer fix e7006372 was integrated before the final controls with
 all owned source/test bytes verified after exact-stash restoration. Its source
-paths are disjoint from this change. Criterion 5's full normal unfiltered Swift
-hook, including complete SnapshotTests, remains the commit/landing gate; the
-final receipt and task completion record follow only after it passes. No live
-provider, installation or app restart has been used.
+paths are disjoint from this change. Criterion 5 passed: the normal unfiltered
+Swift commit hook completed, including the full SnapshotTests subprocess and
+both new required PNG assertions. The actual full-harness inbox entry, result
+and unavailable state were also copied and visually inspected while that
+subprocess continued through the remaining cases. Secret, roadmap and
+workbench gates passed. Workbench commit a11c3cc3 replayed over the disjoint benchmark export unit
+14f87986 and landed as 80b94406 with zero divergence.
+Go hooks correctly skipped this Swift-only unit; its preceding CLI/core/e2e
+gates are recorded in the selected-retry CLI ledger. All five criteria pass
+within the stated local source boundary. No live provider, installation or app
+restart has been used; the post-commit hook explicitly reported DRYRUN.
