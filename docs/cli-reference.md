@@ -1867,7 +1867,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--connection-profile` | With GitHub migration/discovery: Connection Profile identity. |
 | `--credential-ref` | With --migrate-github: optional environment-variable or keychain:item reference; never a secret value. |
 | `--discover-github` | With planning: read GitHub Issues, Milestones, and linked Projects capabilities for one project. |
-| `--dry-run` | Print intended upserts; make no API calls. |
+| `--dry-run` | Print intended upserts; make no API calls except read-only Mission polling. |
 | `--enqueue-review` | With planning: atomically consume a durable review into the shared outbox (`-` reads stdin). |
 | `--github-login` | With --discover-github: select and verify a stored github.com login without switching the active gh account. |
 | `--github-repository` | With --migrate-github or --discover-github: exact owner/repo (required). |
@@ -1886,6 +1886,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--preview-local-markdown` | With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin). |
 | `--preview-local-markdown-setup` | With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write. |
 | `--preview-mission` | With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls. |
+| `--preview-mission-poll` | With planning, `--dry-run` and `--json`: compare exact saved Mission bindings via verified gh GET reads (`-` reads stdin); no writes or baseline advancement. |
 | `--preview-note-resolution` | With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches. |
 | `--preview-saved-local-markdown-comment` | With collaboration: inspect an exact saved destination and preview one local Comment (`-` reads stdin); no writes, destination access or provider calls, apply unavailable. |
 | `--preview-saved-local-markdown-comment-delivery` | With collaboration: review delivery of one local Comment through its exact saved push-only destination (`-` reads stdin); no writes or destination access. |

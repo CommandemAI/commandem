@@ -1870,6 +1870,23 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 // read back into commandem state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(missionPollFlag) {
+		path, _ := cmd.Flags().GetString(missionPollFlag)
+		if path == "" && len(args) == 1 && args[0] == "collaboration" {
+			// An explicitly empty polling mode is an irrelevant flag on
+			// these existing standalone readers. Preserve their exact refusal
+			// cause; both Visit all changed flags before reading any input.
+			if cmd.Flags().Changed("inspect-git-workspace") {
+				_, code := dispatchCollaborationGitWorkspaceInspection(cmd)
+				return code
+			}
+			if cmd.Flags().Changed("preview-saved-local-markdown-comment") {
+				_, code := dispatchSavedLocalMarkdownCommentPreview(cmd)
+				return code
+			}
+		}
+		return cmdMissionPoll(cmd, args)
+	}
 	if cmd.Flags().Changed("inspect-recovery-inbox") && (len(args) == 0 || args[0] != "collaboration") {
 		fmt.Fprintln(os.Stderr, "commandem: --inspect-recovery-inbox is only used with sync collaboration")
 		return 2
