@@ -15,6 +15,7 @@ final class CollaborationRecoveryRetryPreviewModel: ObservableObject {
     @Published private(set) var working = false
     let commandemPath: String
     private let runner: CollaborationResolutionRunner
+    private(set) var generation: UInt64 = 0
 
     init(commandemPath: String, runner: CollaborationResolutionRunner? = nil) {
         self.commandemPath = commandemPath
@@ -31,6 +32,7 @@ final class CollaborationRecoveryRetryPreviewModel: ObservableObject {
     @discardableResult
     func capture(_ inbox: CollaborationRecoveryInbox) -> Bool {
         guard !working else { return false }
+        generation &+= 1
         preview = nil; request = nil; error = nil
         do { request = try CollaborationRecoveryRetryPreviewRequest(inbox: inbox) }
         catch { self.error = Self.selectionFailure }
@@ -39,16 +41,32 @@ final class CollaborationRecoveryRetryPreviewModel: ObservableObject {
 
     func reload() async {
         guard !working, let request else { return }
+        let token = generation
         preview = nil; error = nil
         guard !commandemPath.isEmpty else { error = Self.disconnected; return }
         working = true
-        defer { working = false }
+        defer { if generation == token { working = false } }
         guard let input = try? request.encoded() else { error = Self.selectionFailure; return }
         let result = await runner(Self.arguments, input)
+        guard generation == token, !Task.isCancelled else { return }
         guard result.ok else { error = Self.readFailure; return }
         do {
             preview = try CollaborationRecoveryRetryPreviewEnvelope.decode(Data(result.output.utf8), expected: request).preview
         } catch { self.error = Self.contractFailure }
+    }
+
+    func cancel(generation expected: UInt64? = nil) {
+        guard expected == nil || expected == generation else { return }
+        generation &+= 1
+        preview = nil; request = nil; error = nil; working = false
+    }
+
+    /// Only the still-open captured selection may refresh after confirmation.
+    @discardableResult
+    func consume(generation expected: UInt64) -> Bool {
+        guard generation == expected, request != nil else { return false }
+        cancel(generation: expected)
+        return true
     }
 }
 
@@ -103,6 +121,24 @@ struct CollaborationRecoveryRetryPreviewContent: View {
     let canReload: Bool
     let reload: () -> Void
     let close: () -> Void
+    var review: ((CollaborationRecoveryRetrySelection) -> Void)? = nil
+    var reviewWorking = false
+    var reviewError: String? = nil
+    @State private var selectedOperationID: String?
+
+    private var reviewable: [CollaborationRecoveryRetryPreviewEntry] {
+        Array((preview?.entries ?? []).prefix(CollaborationRecoveryRetryPreviewRequest.entryLimit)
+            .filter { $0.disposition == "review_available" })
+    }
+
+    private var selected: CollaborationRecoveryRetrySelection? {
+        reviewable.first { $0.selection.operationID == selectedOperationID }?.selection
+            ?? reviewable.first?.selection
+    }
+
+    static func selectionLabel(_ selection: CollaborationRecoveryRetrySelection) -> String {
+        CollaborationOperationEvidence.escaped(selection.operationID, limit: 96).0
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -130,14 +166,36 @@ struct CollaborationRecoveryRetryPreviewContent: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if let review, let selected {
+                HStack {
+                    Picker("Original delivery", selection: Binding(
+                        get: { self.selected?.operationID ?? "" }, set: { selectedOperationID = $0 })) {
+                        ForEach(reviewable, id: \.selection.operationID) { entry in
+                            Text(Self.selectionLabel(entry.selection)).tag(entry.selection.operationID)
+                        }
+                    }
+                    .accessibilityIdentifier("collaboration.retry-batch.selection")
+                    .disabled(working || reviewWorking)
+                    Button("Review original delivery") { review(selected) }
+                        .accessibilityIdentifier("collaboration.retry-batch.review-original")
+                        .disabled(working || reviewWorking)
+                }
+                Text("Review reads one original operation. Delivery still requires explicit approval and the CLI's current deadline and lease checks.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if reviewWorking { ProgressView("Reading original delivery…").controlSize(.small) }
+            if let reviewError {
+                Text(reviewError).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
-                Text("Read only · No retry started").font(.caption2).foregroundStyle(.secondary)
+                Text("Preview reads only · Delivery requires separate approval").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 if preview != nil {
-                    Button("Preview again", action: reload).disabled(working || !canReload)
+                    Button("Preview again", action: reload).disabled(working || reviewWorking || !canReload)
                         .accessibilityIdentifier("collaboration.retry-batch.refresh")
                 }
                 Button("Close", action: close).keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("collaboration.retry-batch.close")
             }
         }
         .padding(18).frame(width: 660, height: 740)

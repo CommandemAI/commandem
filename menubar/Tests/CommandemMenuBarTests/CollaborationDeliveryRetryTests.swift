@@ -48,7 +48,7 @@ final class CollaborationDeliveryRetryTests: XCTestCase {
         })
         await model.preview(operationID: "operation-1")
         XCTAssertNil(model.plan)
-        XCTAssertTrue(model.error?.contains("no account inferred") == true)
+        XCTAssertEqual(model.error, CollaborationDeliveryRetryModel.readFailure)
         let confirmed = await model.apply()
         XCTAssertFalse(confirmed)
         let all = await calls.read()
@@ -65,7 +65,7 @@ final class CollaborationDeliveryRetryTests: XCTestCase {
         let confirmed = await model.apply()
         XCTAssertFalse(confirmed)
         XCTAssertNotNil(model.plan)
-        XCTAssertTrue(model.error?.contains("Not due") == true)
+        XCTAssertEqual(model.error, CollaborationDeliveryRetryModel.applyFailure)
         XCTAssertFalse(model.working)
     }
 

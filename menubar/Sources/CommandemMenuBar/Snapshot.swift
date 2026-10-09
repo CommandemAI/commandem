@@ -583,7 +583,12 @@ enum Snapshot {
            let preview = try? CollaborationRecoveryRetryPreviewEnvelope.decode(data, expected: request).preview {
             shot("00j-retry-batch-preview", into: dir, size: CGSize(width: 660, height: 740)) {
                 CollaborationRecoveryRetryPreviewContent(preview: preview, working: false,
-                    error: nil, canReload: true, reload: {}, close: {})
+                    error: nil, canReload: true, reload: {}, close: {}, review: { _ in })
+            }
+            shot("00j-original-review-refused", into: dir, size: CGSize(width: 660, height: 740)) {
+                CollaborationRecoveryRetryPreviewContent(preview: preview, working: false,
+                    error: nil, canReload: true, reload: {}, close: {}, review: { _ in },
+                    reviewError: CollaborationDeliveryRetryModel.capturedReviewFailure)
             }
         }
         shot("00j-retry-batch-unavailable", into: dir, size: CGSize(width: 660, height: 740)) {

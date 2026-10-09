@@ -11319,6 +11319,11 @@ unit_kind = "task"
     title = "Expose the selected retry dry-run from the desktop inbox as an explicit bounded prefix, exact proof-checked read-only document and retry-loading states; probe and off-screen snapshot proof (design-desktop-retry-batch-preview.md)."
     done = true
 
+  [[mission.task]]
+    id = "t-d3586131"
+    title = "Open one captured desktop retry in the existing original-delivery review with exact proof/freshness correlation, explicit approval and generation-safe receipt refresh (design-615-original-delivery-review.md)."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11522,6 +11527,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Integration SHA clarification for the preceding desktop verification record: a11c3cc3 is the verified workbench source commit. Workbench land replayed it over disjoint benchmark exporter14f87986 as main80b94406. Source main/workbench was clean and divergence zero. All full Swift/complete SnapshotTests, focused negative controls and inspected-pixel verdicts remain unchanged; the final design ledger records both identities."
     at = "2026-10-09T20:27:54Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 bounded Task39 original-delivery navigation verified. Trigger/source evidence: captured desktop retry preview could not reach the existing single-operation review. Reuse that path only after exact selected operation/binding/revision/three-proof correlation and plan-singleton-plan raw equality. Final focused33 tests PASS; whole-plan-guard removal RED24 assertions across8 mutations, restored; supported offscreen production Cancel/Close/reopen and four PNGs checked. Standalone full Swift2689 tests/32 opt-in or environment skips/0 failures PASS; normal unfiltered commit gate required for final copy delta. In-flight Close explicitly does not cancel submitted CLI delivery. Broad inbox/history/parity, bulk retry and live/provider proofs remain open; no engine/provider/privacy/installed-app state change, install, restart or push."
+    at = "2026-10-09T21:19:29Z"
 
 [[mission]]
   id = "m-fdfba2a1"
