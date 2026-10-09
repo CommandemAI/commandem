@@ -5,14 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 	"time"
-
-	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/process"
+	"github.com/spf13/cobra"
 )
 
 // cmdKill is the hard kill switch for the 15b runtime. It lands
@@ -135,7 +136,10 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 		if killShouldSignal(r, targeted) {
 			// Best-effort: the process may already be gone (reconcile
 			// would have caught a dead one; this covers the live case).
-			_ = syscall.Kill(r.PID, syscall.SIGTERM)
+			if err := process.Signal(r.PID, syscall.SIGTERM); err != nil && runtime.GOOS == "windows" {
+				fmt.Fprintf(os.Stderr, "commandem: kill worker: %v\n", err)
+				return 1
+			}
 		} else if targeted && r.PID > 0 {
 			fmt.Println(i18n.T("kill.fleet_worker", r.RunID))
 		}

@@ -9378,6 +9378,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ea97b7a7"
     title = "Inventory Darwin-only core seams and establish Windows ARM64/x64 CLI builds"
+    done = true
 
   [[mission.task]]
     id = "t-49a787d9"
@@ -9406,6 +9407,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-08: owner plans to start this next week, targeting Windows on ARM devices (stated during the weekly-update audit in mids-capstone; recorded on slide 8 of deliverables/weekly-update-2026-10-08)."
     at = "2026-10-08T20:03:02Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 task 1 done (Codex autopilot, Claude-audited): GOOS=windows amd64+arm64 and linux/amd64 build ./...; Unix code moved behind build tags (667/683 removed lines re-added verbatim in non-Windows files; the other 16 are syscall calls routed through new thin wrappers internal/filelock + internal/process whose Unix bodies are the same flock/kill). Windows: real LockFileEx, OpenProcess liveness, IDLE priority; agent spawn, checks, service install, process-group kill return explicit unsupported errors. Audit: full suite + e2e green on darwin; fixed a stale privacygate allowlist key (usageprobe.go -> usageprobe_unix.go); one agents swarm test failed once under load 34/16c, 15/15 reruns green. Inventory: docs/windows-port-seams.md. Remaining: tasks 2-6 (shell, bridges, CI, signed RC, VM)."
+    at = "2026-10-09T15:56:43Z"
 
 [[mission]]
   id = "m-bcbdd7de"

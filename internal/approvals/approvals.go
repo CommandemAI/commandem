@@ -16,13 +16,10 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
@@ -216,31 +213,6 @@ func alive(e Entry) bool {
 	}
 	startMemoMu.Unlock()
 	return st == e.ProcStarted
-}
-
-// pidAlive reports whether pid is a running process. signal 0 checks
-// without delivering: nil = alive, ESRCH = gone, EPERM = alive-not-ours.
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
-}
-
-// procStarted returns `ps -p PID -o lstart=` (trimmed) or "" on failure.
-// Opaque equality compare only (a pid-reuse guard), never parsed. A
-// local copy so this package does not import internal/agents (which
-// imports this package).
-func procStarted(pid int) string {
-	if pid <= 0 {
-		return ""
-	}
-	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // sanitize maps an id to a filename-safe slug (ids are already alnum +

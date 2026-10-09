@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Package agents - memory watchdog for long-lived worker subprocesses.
 //
 // macOS does not reliably enforce RLIMIT_RSS or RLIMIT_AS for Mach-based

@@ -37,7 +37,7 @@ var spawnSeams = map[string]seamStatus{
 	// context at all. Each entry states the fact that makes it safe.
 	"internal/agents/realusage.go": {
 		reason: "subscription usage probe; a fixed argv with no project context or prompt"},
-	"cmd/commandem/usageprobe.go": {
+	"cmd/commandem/usageprobe_unix.go": {
 		reason: "legacy subscription usage fallback; empty probe directory and fixed prompt carry no project or user context"},
 	"internal/agents/geminiacp.go": {
 		reason: "ACP transport reached only from the gated agentproxy turn path"},

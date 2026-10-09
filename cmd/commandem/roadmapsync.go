@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -56,7 +55,11 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 		fmt.Fprintln(os.Stderr, "commandem: `gh` (GitHub CLI) is required. Install it: https://cli.github.com/")
 		return 1
 	}
-	unlock := lockRoadmapSync(project)
+	unlock, lockErr := lockRoadmapSyncChecked(project)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: roadmap sync: %v\n", lockErr)
+		return 1
+	}
 	defer unlock()
 
 	cfg, err := registry.LoadManifest(wd)
@@ -200,55 +203,6 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 	return 0
 }
 
-// maybeAutoSyncRoadmap opportunistically spawns a DETACHED, fire-and-forget
-// `commandem roadmap <project> --sync` -- the no-daemon auto-sync. Called after
-// a roadmap mutation (push the edit through promptly) and on a plain roadmap
-// read (the app's tab open; debounced to stay bounded + quiet). It never
-// blocks, never errors, and is a no-op when nothing is linked or gh is absent.
-func maybeAutoSyncRoadmap(wd, project string, missions []registry.Mission, afterMutation bool) {
-	if os.Getenv(noAutoSyncEnv) == "1" || project == "" {
-		return
-	}
-	linked, dirty := false, false
-	for _, mission := range missions {
-		if mission.Issue <= 0 {
-			continue
-		}
-		linked = true
-		if roadmap.MissionFingerprint(mission) != mission.SyncHash {
-			dirty = true
-		}
-	}
-	if !linked {
-		return
-	}
-	if afterMutation && !dirty {
-		return // e.g. a task toggled and untoggled; nothing to push
-	}
-	if _, err := exec.LookPath("gh"); err != nil {
-		return
-	}
-	if !afterMutation && !roadmapSyncDebounceOK(project) {
-		return // a read only re-syncs occasionally; mutations always push through
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	child := exec.Command(exe, "roadmap", project, "--sync")
-	child.Env = os.Environ()
-	child.Stdin = nil
-	if lf := roadmapSyncLog(); lf != nil {
-		fmt.Fprintf(lf, "\n=== roadmap sync %s @ %s ===\n", project, time.Now().Format(time.RFC3339))
-		child.Stdout, child.Stderr = lf, lf
-		defer lf.Close()
-	}
-	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if child.Start() == nil {
-		_ = child.Process.Release()
-	}
-}
-
 // roadmapSyncDebounceOK rate-limits read-triggered auto-syncs to one attempt
 // per window per project (mtime of a stamp file), touching the stamp when it
 // grants a run.
@@ -268,30 +222,6 @@ func roadmapSyncDebounceOK(project string) bool {
 	}
 	_ = os.Chtimes(p, time.Now(), time.Now())
 	return true
-}
-
-// lockRoadmapSync serializes syncs of one project across processes (a toggle
-// burst spawns several children; they run in turn, each against fresh state,
-// so the last one pushes the final shape). Returns the unlock func; lock
-// failures degrade to running unserialized rather than not at all.
-func lockRoadmapSync(project string) func() {
-	dir := roadmapSyncStateDir()
-	if dir == "" {
-		return func() {}
-	}
-	_ = os.MkdirAll(dir, 0o755)
-	lf, err := os.OpenFile(filepath.Join(dir, registry.Slug(project)+".lock"), os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return func() {}
-	}
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-		lf.Close()
-		return func() {}
-	}
-	return func() {
-		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
-		lf.Close()
-	}
 }
 
 func roadmapSyncStateDir() string {

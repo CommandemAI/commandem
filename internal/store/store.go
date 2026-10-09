@@ -25,8 +25,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
+	"github.com/Scarcrux/commandem/internal/filelock"
 	"github.com/Scarcrux/commandem/internal/log"
 )
 
@@ -59,12 +59,12 @@ func TryLock(path string) (release func(), ok bool, err error) {
 	if err != nil {
 		return noop, false, err
 	}
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if ok, err := filelock.TryLock(lf); err != nil || !ok {
 		lf.Close()
 		return noop, false, nil // EWOULDBLOCK: another process holds it
 	}
 	return func() {
-		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+		_ = filelock.Unlock(lf)
 		_ = lf.Close()
 	}, true, nil
 }
@@ -82,12 +82,12 @@ func Lock(path string) (release func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: open lock %s.lck: %w", path, err)
 	}
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+	if err := filelock.Lock(lf); err != nil {
 		_ = lf.Close()
 		return nil, fmt.Errorf("store: lock %s.lck: %w", path, err)
 	}
 	return func() {
-		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+		_ = filelock.Unlock(lf)
 		_ = lf.Close()
 	}, nil
 }
@@ -99,11 +99,11 @@ func WithLock(path string, fn func() error) error {
 		return fn()
 	}
 	defer lf.Close()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+	if err := filelock.Lock(lf); err != nil {
 		log.Warnf("store: cannot lock %s.lck (%v); proceeding UNLOCKED -- a concurrent writer could lose this update", path, err)
 		return fn()
 	}
-	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	defer filelock.Unlock(lf)
 	return fn()
 }
 

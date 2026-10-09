@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
@@ -324,35 +322,6 @@ func busiest(hs []holder, global bool, limit int) *ErrBusy {
 	}
 }
 
-// withFileLock runs fn while holding an exclusive advisory lock on a
-// sibling <path>.lck, making the lock-file read-modify-write atomic
-// across processes (and goroutines - each call opens its own fd, so
-// flock serializes them too). Best-effort: if the lock fd can't be
-// opened we still run fn (degrades to the prior unsynchronized
-// behavior rather than wedging agents).
-//
-// <path>.lck is a deliberate permanent sentinel: it is the lock
-// identity itself, never removed (the release path may unlink the
-// holder file <path>, but NOT <path>.lck). Removing it would let two
-// processes flock two different inodes at the same name and lose
-// mutual exclusion. An empty zero-byte .lck left on disk is correct
-// and intended.
-func withFileLock(path string, fn func()) error {
-	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		fn()
-		return nil
-	}
-	defer lf.Close()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-		fn()
-		return nil
-	}
-	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
-	fn()
-	return nil
-}
-
 // maxHolderAge is an absolute staleness backstop: a holder older than
 // this is pruned even if its pid still looks alive. pidAlive treats
 // EPERM (a pid owned by another user) as alive, so after a crash +
@@ -403,38 +372,10 @@ func holderStillValid(h holder, now time.Time, alive func(int) bool, lstart func
 	return true
 }
 
-// ProcLstart returns `ps -p PID -o lstart=` (trimmed) for pid, or ""
-// on any failure. The opaque string is BSD ps's fixed-format start
-// time ("Mon May 19 15:32:25 2026") - locale-stable on the same
-// machine, sufficient for opaque equality compare. We don't parse it.
-// Exported so cmd/commandem can populate AgentRun.ProcStarted at the
-// sites that set PID (runner.go, agentq.go).
-func ProcLstart(pid int) string {
-	if pid <= 0 {
-		return ""
-	}
-	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func writeHolders(path string, hs []holder) error {
 	data, err := json.Marshal(lockFile{Holders: hs})
 	if err != nil {
 		return fmt.Errorf("marshal lock: %w", err)
 	}
 	return store.WriteAtomic(path, data, 0o644)
-}
-
-// pidAlive reports whether a process with pid is currently running.
-// signal 0 performs error-checking without delivering a signal: nil
-// means alive, ESRCH means gone, EPERM means alive-but-not-ours.
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
 }

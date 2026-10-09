@@ -9,15 +9,14 @@ package actions
 
 import (
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -385,7 +384,7 @@ func RunProviderSignInAt(provider, profileHome string) int {
 		case "antigravity":
 			env = antigravitybin.Env(bin)
 		}
-		err = syscall.Exec(bin, append([]string{bin}, args...), env)
+		err = execProviderSignIn(bin, args, env)
 	}
 	fmt.Fprintf(os.Stderr, "Could not start %s sign-in: %v\n", provider, err)
 	return 1

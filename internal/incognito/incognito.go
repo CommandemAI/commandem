@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
@@ -181,9 +180,4 @@ func validateRoot(root string) error {
 		return fmt.Errorf("refusing unsafe incognito purge target %q", root)
 	}
 	return nil
-}
-
-func processAlive(pid int) bool {
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
 }
