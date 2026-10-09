@@ -18,6 +18,15 @@ final class InteractionEventJournalTests: XCTestCase {
         super.tearDown()
     }
 
+    // A test that forgets pathOverride must never reach the owner's real
+    // journal under the support dir (fixture rows were landing there).
+    func testDefaultPathUnderXCTestIsPrivateNotTheRealJournal() {
+        InteractionEventJournal.pathOverride = nil
+        let url = InteractionEventJournal.url
+        XCTAssertFalse(url.path.hasPrefix(ThemeStore.supportDir.path), url.path)
+        XCTAssertTrue(url.lastPathComponent.contains("\(getpid())"), url.path)
+    }
+
     func testContentFreeSchemaAndIdempotence() throws {
         try Data(0..<32).write(to: dir.appendingPathComponent("interaction_event_salt"))
         let event = InteractionEventRecord(eventID: "turn-1", stage: "submitted",
