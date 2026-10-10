@@ -95,7 +95,7 @@ func cmdMissionPoll(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	store := collabsync.NewOperationsStore(support.InspectionPath("collaboration-operations.json"), nil)
-	preview, err := previewSavedMissionPoll(cmd.Context(), store, request, githubadapter.ExecCLICommandExecutor{})
+	preview, err := previewSavedMissionPoll(cmd.Context(), store, request, githubadapter.ExecCLIReadCommandExecutor{})
 	if err != nil {
 		if errors.Is(err, githubadapter.ErrMissionIssueReadUnavailable) {
 			fmt.Fprintln(os.Stderr, "commandem: Mission polling refused: read_unavailable; deletion_or_access_unknown")
