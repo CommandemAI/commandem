@@ -23,6 +23,12 @@ defaults a label; every row needs an explicit keypress.
 Usage:
     python3 scripts/matrix-label.py            # cross-provider first, then general
     python3 scripts/matrix-label.py --general  # skip the cross-provider pass
+    python3 scripts/matrix-label.py --offline-pack /private/pack/review-pack.json --output-root /private/review
+
+Offline mode consumes only a prepared frozen sample (at most3 cached pairs).
+It writes private study artifacts, not product feedback. Prepare it with
+scripts/studies/matrix_review_pack.py. It never calls commandem or a provider;
+historical cache construction and human authorship remain unverified.
 
 Keys while a pair is shown:
     r  related        u  unrelated        s  skip (ask again later)
@@ -31,6 +37,8 @@ Keys while a pair is shown:
 from __future__ import annotations
 
 import json
+import argparse
+from pathlib import Path
 import subprocess
 import sys
 import termios
@@ -104,7 +112,23 @@ def render(candidate: dict, index: int, total: int, corpus: dict) -> None:
 
 
 def main() -> None:
-    general_only = "--general" in sys.argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--general", action="store_true")
+    parser.add_argument("--offline-pack")
+    parser.add_argument("--output-root")
+    args = parser.parse_args()
+    if args.offline_pack or args.output_root:
+        if not args.offline_pack or not args.output_root or args.general:
+            parser.error("offline mode requires --offline-pack and --output-root, without --general")
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "studies"))
+        from matrix_review_pack import review
+        try:
+            review(args.offline_pack, args.output_root,
+                   lambda: read_key() if sys.stdin.isatty() else sys.stdin.read(1))
+        except (ValueError, OSError, TypeError, KeyError, UnicodeError):
+            raise SystemExit("Offline review refused; inspect private artifacts before retrying. No import or training.") from None
+        return
+    general_only = args.general
     print("Matrix labelling. One key per pair; nothing is inferred for you.")
     print("Live CLI operations may refresh transcripts/embeddings; not an offline or Cardem-unseen run.")
     print("Ctrl-C or q flushes pending judgments; only acknowledged saves count. Interrupted saves remain unknown.\n")

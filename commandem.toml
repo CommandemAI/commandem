@@ -9545,7 +9545,7 @@ unit_kind = "task"
   design = "docs/design-592-matrix-training-before-cardem.md"
   title = "Train and validate Matrix retrieval before the Cardem transfer test"
   status = "now"
-  note = "2026-10-09 bounded saved-data validation: NO-GO for full corpus/training. Ten unique valid stored judgments span9 projects/3 providers, but only3 cross-provider pairs,70/30 class balance and largest project30%; preregistered120/30/40%/25% requirements fail. Three unlabeled candidates only,0 inferred labels/provider calls; Cardem source history untouched. Seven complete Python tests/eight actual same-pipeline known-green/red controls and full uncached cmd/commandem+test/e2e gates PASS. Dataset SHA068d8ffd; per-criterion report docs/mission-592-corpus-sample.md. Original Task3 remains OPEN; this advances validation only, not collection/scorer activation. Prior causal contract: The owner challenged Cardem testing before meaningful Matrix training; sparse unstratified feedback and project leakage cannot establish transfer generalization. Keep Cardem unseen, collect120 representative human judgments, then grouped evaluation/promotion gates and a data-based GNN decision before any external transfer. Human-label helper continuation: original four synthetic failures retained,11 corrected controls PASS on Python3.9.6/3.14.4 plus full CLI/e2e. Pending judgments flush once, only strict acknowledged saves count, interrupted writes remain unknown/no-retry, skipped pairs do not hot-loop, full corpus.ready controls stopping. Live CLI refresh/Cardem-unseen limitation explicitly disclosed; no real labels/history/provider calls in validation. Original Task3OPEN. Evidence: docs/mission-592-label-helper-validation.md."
+  note = "Bounded offline human-review preparation verified: explicit helper offline mode never invokes commandem/refresh; three new saved non-Cardem pairs with private cached-title context, exact input/feature bindings and separate durable judgment exports. Thirty discriminating Python controls and full uncached CLI/e2e pass. Actual quit saved0 labels; input hashes unchanged. Corpus remains10/120,9projects,3providers,3cross-provider,70/30 balance and30% max project share: NO-GO. Human authorship/historical cache exposure unknown. No live feedback import, provider calls, training or activation. Original tasks3/5/6/7 stay open; new preparation task only complete. See docs/design-592-offline-review-preparation.md."
   campaign = "Prove the cross-project moat"
   issue = 0
   estimate = "L"
@@ -9596,6 +9596,11 @@ unit_kind = "task"
     title = "Validate and preserve explicit label-helper judgments across interruptions, refusals and skipped queues"
     done = true
 
+  [[mission.task]]
+    id = "t-42cc5cec"
+    title = "Prepare and validate a private cache-only three-pair human-review workflow without refresh, feedback import or training"
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -9639,6 +9644,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: owner keep-going after saved corpus NO-GO. Original helper source promises Ctrl-C preservation but original8 synthetic controls show pending row lost, all-Skip queue reload, count-only premature stop and fake refused save counted. One shared flush, in-flight no-retry state, strict zero-exit/recordedtrue/exact integer acknowledgement, seen-pair suppression and corpus.ready stop correct those delivered mechanisms.11 controls PASS on Python3.9.6 and3.14.4 with actual fake key/argv/ack/output traces; old negatives and initial3.14 traceback-formatting failure retained. Complete unfiltered cmd/commandem44.464s+test/e2e65.505s PASS. Claude reviewed/handed back the overlapping helper fix in retained board1791568730583497000-1; no duplicate peer land. Explicitly removed false cached/no-Cardem-scan claim: queue/save currently refresh graph before filtering. No actual CLI/provider/history/feedback writes, labels inferred or full collection approved; originalTask3 and training OPEN."
     at = "2026-10-09T18:07:58Z"
+
+  [[mission.comment]]
+    text = "Owner Acceptance + Matrix prep: t-42cc5cec ready/validated. Retain initial actual HOLD (already-judged first3), boundary/sampling/privacy RED→GREEN and per-criterion NO-GO in the causal ledger. Private artifact /tmp/commandem-592-offline-qualified-or_jnqre; at most3 pairs prepared,1 shown then quit,0 actual judgments/providers/product writes. Full CLI33.854/e2e57.482 PASS; normal hooks/commit/immediate DRYRUN land follow. No scaling or model activation authorization."
+    at = "2026-10-10T13:51:58Z"
 
 [[mission]]
   id = "m-cc030d2b"

@@ -178,7 +178,7 @@ def validate(rows, inventory, malformed=0):
                     "dataset_sha256": digest(labels)}
 
 
-def project_cache(index):
+def project_cache(index, excluded_pairs=()):
     if type(index) is not dict or index.get("schema") != 3:
         raise ValueError("unsupported saved Matrix index schema")
     projection = index.get("projection")
@@ -233,9 +233,11 @@ def project_cache(index):
                                         "same_model": bool(a["model"]) and a["model"] == b["model"],
                                         "cross_provider": a["source"] != b["source"], "time_proximity": 0}}
     # Cross-provider first, then content-free deterministic exploration seed.
-    ordered = sorted(candidates.values(), key=lambda r: (not r["features"]["cross_provider"],
+    excluded_pairs = set(excluded_pairs)
+    remaining = [r for key, r in candidates.items() if key not in excluded_pairs]
+    ordered = sorted(remaining, key=lambda r: (not r["features"]["cross_provider"],
                      hashlib.sha256(("592-sample-v1\0" + r["from"] + "\0" + r["to"]).encode()).hexdigest()))
-    return inventory, ordered[:3], len(candidates)
+    return inventory, ordered[:3], len(remaining)
 
 
 def write_exclusive(root, name, value):
