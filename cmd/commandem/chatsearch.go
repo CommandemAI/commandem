@@ -69,6 +69,7 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 	sinceStr, _ := cmd.Flags().GetString("since")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	project, _ := cmd.Flags().GetString("project")
 
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr,
@@ -94,8 +95,11 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 		cutoff = time.Now().Add(-d)
 	}
 
-	selAll := group == "" && tag == ""
-	projects, err := selectExecProjects(selAll, tag, group, "")
+	// --project restricts to one project by name (prefix/substring match,
+	// the same resolver every exec-shaped verb uses) -- the GUI chat find
+	// bar's "This project" scope, distinct from --group/--tag's set scoping.
+	selAll := group == "" && tag == "" && project == ""
+	projects, err := selectExecProjects(selAll, tag, group, project)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
 		return 1

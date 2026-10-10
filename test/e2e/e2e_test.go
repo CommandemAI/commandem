@@ -1943,6 +1943,32 @@ func TestChatsearch(t *testing.T) {
 		payload.Results[0].Sessions[0].SessionID != "sess-alpha" {
 		t.Errorf("chatsearch --json shape/content wrong: %+v", payload)
 	}
+
+	// --project scopes to one registered project by name (the chat find
+	// bar's "This project" scope, 2026-10-10) -- a second project shares no
+	// text with "alpha"'s seeded phrase, so --project beta must find nothing
+	// despite the fleet-wide query matching, and --project alpha must still
+	// find it. A query with the shared word "the" would pass by coincidence
+	// even with scoping broken, so beta's fixture reuses "please run" verbatim
+	// to make a scoping failure fail LOUD, not quietly.
+	betaRepo := c.gitRepo("beta")
+	c.seedClaudeSession(betaRepo, "sess-beta-decoy")
+
+	scopedOut, _, code := c.run("chatsearch", "--project", "beta", "please run")
+	if code != 0 {
+		t.Fatalf("chatsearch --project beta exit %d:\n%s", code, scopedOut)
+	}
+	if strings.Contains(scopedOut, "alpha") || strings.Contains(scopedOut, "sess-alpha") {
+		t.Errorf("chatsearch --project beta leaked alpha's session:\n%s", scopedOut)
+	}
+
+	alphaOnlyOut, _, code := c.run("chatsearch", "--project", "alpha", "please run")
+	if code != 0 {
+		t.Fatalf("chatsearch --project alpha exit %d:\n%s", code, alphaOnlyOut)
+	}
+	if !strings.Contains(alphaOnlyOut, "sess-alpha") || strings.Contains(alphaOnlyOut, "beta") {
+		t.Errorf("chatsearch --project alpha should find only alpha's session:\n%s", alphaOnlyOut)
+	}
 }
 
 // TestInbox drives the unified review inbox: the clear-state message, the

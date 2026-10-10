@@ -15,7 +15,8 @@ final class CodexRelaunchPaneTests: XCTestCase {
                          mode: $state.chatMode, chatModel: $state.chatModel,
                          chatEffort: $state.chatEffort, chatAgent: $state.chatAgent,
                          chatWorkbench: $state.chatWorkbench, pick: $state.chatPick,
-                         reloadNonce: $state.chatReloadNonce)
+                         reloadNonce: $state.chatReloadNonce,
+                         findRequest: $state.findRequest)
         }
     }
 

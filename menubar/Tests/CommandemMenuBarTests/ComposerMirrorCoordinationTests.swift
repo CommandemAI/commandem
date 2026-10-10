@@ -568,7 +568,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         for _ in 0..<2 {
             let host = NSHostingView(rootView: ChatTabHost(project: project, model: model,
                 paneChat: chat, chatState: chatState, chatRegistry: ChatRegistry.shared,
-                namespace: namespace, openRoadmapRef: nil))
+                namespace: namespace, openRoadmapRef: nil,
+                onOpenCrossSearchResult: nil))
             host.frame = NSRect(x: 0, y: 0, width: 800, height: 650)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless],
                                   backing: .buffered, defer: false)
