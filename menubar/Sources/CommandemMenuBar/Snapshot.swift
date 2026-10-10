@@ -1056,6 +1056,10 @@ enum Snapshot {
         shot("26e-settings-input-narrow", into: dir, size: CGSize(width: 460, height: 1050)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
         }
+        trace("26g-mouse-gestures")
+        shot("26g-mouse-gestures", into: dir, size: CGSize(width: 640, height: 650)) {
+            DesktopGestureSettings(profile: DesktopGestureProfile()).padding()
+        }
         trace("26f-settings-input-protected")
         shot("26f-settings-input-protected", into: dir, size: CGSize(width: 640, height: 850)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.protected)

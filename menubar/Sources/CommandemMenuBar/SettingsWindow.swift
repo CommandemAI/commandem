@@ -836,6 +836,7 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("keyboard") { Section("Mouse gestures") { DesktopGestureSettings() } }
             if showsTab("keyboard") { Section("Gesture binding files") {
                 GestureBindingSettings(model: gestureBindings)
             } }

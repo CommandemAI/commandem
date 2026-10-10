@@ -15,6 +15,26 @@ enum CloseTabShortcut {
         if !perform(in: window) { window.performClose(nil) }
     }
 
+    static func undoCurrent() {
+        guard let window = NSApp.keyWindow else { return }
+        _ = undo(in: window)
+    }
+    @discardableResult
+    static func undo(in window: NSWindow) -> Bool {
+        guard window.attachedSheet == nil, let content = window.contentView,
+              MainWindowRegistry.shared.liveWindows().contains(where: { $0 === window }),
+              let marker = FindShortcutController.shared.activePaneMarker(in: window),
+              let pane = FindShortcutController.Pane(markerID: marker.paneID),
+              case .project(let project, let secondary) = pane else { return false }
+        let paneKey = ChatRegistry.storageKey(for: project, secondary: secondary)
+        let frame = marker.convert(marker.bounds, to: nil)
+        let targets = CloseTabTargetNSView.all(in: content).filter {
+            $0.paneKey == paneKey && $0.convert($0.bounds, to: nil).intersects(frame)
+        }
+        guard targets.count == 1 else { return false }
+        targets[0].undoCloseTab?(); return true
+    }
+
     /// False means this is a different window or a modal sheet; the monitor
     /// leaves its event to the normal handler. Callers resolve the key window
     /// before dispatch; tests supply an admitted off-screen window directly.
@@ -52,7 +72,11 @@ enum CloseTabShortcut {
 struct CloseTabTarget: NSViewRepresentable {
     let paneKey: String
     let closeSelectedTab: () -> Void
+    var undoCloseTab: () -> Void = {}
 
+    init(paneKey: String, closeSelectedTab: @escaping () -> Void, undoCloseTab: @escaping () -> Void = {}) {
+        self.paneKey = paneKey; self.closeSelectedTab = closeSelectedTab; self.undoCloseTab = undoCloseTab
+    }
     func makeNSView(context: Context) -> CloseTabTargetNSView {
         let view = CloseTabTargetNSView()
         updateNSView(view, context: context)
@@ -62,12 +86,14 @@ struct CloseTabTarget: NSViewRepresentable {
     func updateNSView(_ view: CloseTabTargetNSView, context: Context) {
         view.paneKey = paneKey
         view.closeSelectedTab = closeSelectedTab
+        view.undoCloseTab = undoCloseTab
     }
 }
 
 final class CloseTabTargetNSView: NSView {
     var paneKey = ""
     var closeSelectedTab: (() -> Void)?
+    var undoCloseTab: (() -> Void)?
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     static func all(in root: NSView) -> [CloseTabTargetNSView] {
