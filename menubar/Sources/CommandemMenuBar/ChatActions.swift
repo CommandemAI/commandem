@@ -101,11 +101,14 @@ extension ChatPaneView {
     }
 
     func continueWithMatrixBridge() {
-        guard var pending = matrixBridgePreview, case .ready = pending.phase else { return }
+        guard let pending = matrixBridgePreview, case .ready = pending.phase else { return }
         let matrix = matrixSuggestionEvidence
         let transition = transitionSuggestionEvidence
-        pending.phase = .sealing
-        matrixBridgePreview = pending
+        // Display progress without changing the ready snapshot admitted by
+        // the review transport. A sealing snapshot fails its ready-only guard.
+        var sealing = pending
+        sealing.phase = .sealing
+        matrixBridgePreview = sealing
         Task { @MainActor in
             let result = await MatrixBridgePreview.seal(
                 commandemPath: model.commandemPath, pending: pending)
@@ -154,7 +157,15 @@ extension ChatPaneView {
     func insertMatrixSuggestion(payload: String) {
         guard let seed = matrixSuggestionEvidence?.insert(
             text: payload, linked: transitionSuggestionEvidence) else { return }
-        chat.bindSuggestionSeed(seed)
+        // ChatTabHost changes chat objects when the provider changes. Bind
+        // the reviewed destination's exact namespace before selecting it;
+        // the departing source cannot resolve the destination's later Send.
+        let destination = ChatRegistry.shared.chat(
+            project: project, key: chatNamespace, agent: seed.provider)
+        destination.bindSuggestionSeed(seed)
+        #if DEBUG
+        observeMatrixSeedOwnerForTesting(destination)
+        #endif
     }
 
     private func applyMatrixTransition(_ request: MatrixBridgePreview.Request,
