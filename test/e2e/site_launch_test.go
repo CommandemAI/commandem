@@ -157,7 +157,7 @@ window.addEventListener('load', () => setTimeout(() => {
     const clear = document.getElementById('reference-clear');
     const rows = Array.from(document.querySelectorAll('[data-reference-row]'));
     const visible = () => rows.filter(row => !row.hidden);
-    if (query.disabled || rows.length !== 514) fail('search not initialized or coverage changed without browser review');
+    if (query.disabled || rows.length !== 525) fail('search not initialized or coverage changed without browser review');
     query.value = 'account'; query.dispatchEvent(new Event('input'));
     if (!visible().length || visible().length === rows.length || visible().some(row => !row.textContent.toLowerCase().includes('account'))) fail('account search does not filter');
     kind.value = 'cli'; kind.dispatchEvent(new Event('change'));
