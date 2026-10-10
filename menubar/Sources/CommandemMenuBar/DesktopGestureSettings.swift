@@ -1,5 +1,6 @@
 import SwiftUI
 import GestureContract
+import GestureRecording
 
 /// Six bounded controls, not an unbounded scrolled collection of composed rows.
 struct DesktopGestureSettings: View {
@@ -37,8 +38,7 @@ struct DesktopGestureSettings: View {
             }
             Text("1–4 directions; L=left, R=right, U=up, D=down. Apply refuses conflicts; Swap explicitly exchanges the two actions' strokes.")
                 .font(.caption).foregroundStyle(.secondary)
-            DesktopGesturePad(profile:profile,paneKey:"practice",project:"",secondary:false,identity:"practice",practice:true,
-                recorded:{ directions in recorded = directions; strokeText = DesktopGestureProfile.letters(try! GestureStroke(directions:directions)) })
+            DesktopGesturePractice(profile: profile, recorded:{ directions in recorded = directions; strokeText = DesktopGestureProfile.letters(try! GestureStroke(directions:directions)) })
                 .frame(height:80).border(.secondary.opacity(0.4))
             Text(recorded.isEmpty ? "Practice above. Recording fills the stroke field; Apply activates it." : "Recorded: \(strokeText). No action ran. Apply to activate.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -51,4 +51,28 @@ struct DesktopGestureSettings: View {
             if let binding = profile.bindings.first(where: { $0.action == action }) { strokeText = DesktopGestureProfile.letters(binding.stroke) }
         }
     }
+}
+
+/// The shared canvas records only. Host action titles and eligibility remain local.
+private struct DesktopGesturePractice: NSViewRepresentable {
+    @ObservedObject var profile: DesktopGestureProfile
+    var recorded: ([GestureDirection]) -> Void
+    func makeNSView(context: Context) -> StrokeRecordingView { StrokeRecordingView() }
+    func updateNSView(_ view: StrokeRecordingView, context: Context) {
+        view.allowedButtons = [1]
+        view.accentColor = .systemBlue
+        view.onStroke = recorded
+        view.idleText = "Draw to practice / record · no actions run · Escape cancels"
+        view.preview = { directions in
+            switch profile.resolution(directions, available: { _ in true }) {
+            case .candidate(let action): return (DesktopGestureAction(rawValue: action.id)?.title ?? "Record") + " · practice only"
+            case .unbound: return directions.isEmpty ? "Draw · Escape cancels" : "No matching action · release to record"
+            case .unavailable: return "Action disabled · practice only"
+            }
+        }
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: StrokeRecordingView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 220, height: proposal.height ?? 80)
+    }
+    static func dismantleNSView(_ view: StrokeRecordingView, coordinator: ()) { view.cancelRecording() }
 }

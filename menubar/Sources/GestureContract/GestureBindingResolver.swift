@@ -1,4 +1,5 @@
 import Foundation
+import GestureSupport
 
 public enum GestureBindingLayer: Equatable, Sendable {
     case defaults, overrides
@@ -18,12 +19,13 @@ public enum GestureBindingResolution: Equatable, Sendable {
 /// An immutable snapshot of both layers. Overrides replace only exact input
 /// keys; disabled or ineligible overrides never resurrect their defaults.
 public struct GestureBindingResolver: Sendable {
-    private let defaults: [GestureInput: GestureBinding]
-    private let overrides: [GestureInput: GestureBinding]
+    private let table: BindingTable<GestureInput, ActionRef>
 
     public init(defaults: [GestureBinding], overrides: [GestureBinding]) throws {
-        self.defaults = try Self.index(defaults, layer: .defaults)
-        self.overrides = try Self.index(overrides, layer: .overrides)
+        let defaults = try Self.index(defaults, layer: .defaults)
+        let overrides = try Self.index(overrides, layer: .overrides)
+        table = BindingTable(defaults: defaults.mapValues { GestureBindingValue($0.action, disabled: $0.disabled) },
+                             overrides: overrides.mapValues { GestureBindingValue($0.action, disabled: $0.disabled) })
     }
 
     /// The caller must supply its explicit action eligibility decision. Lookup
@@ -32,16 +34,12 @@ public struct GestureBindingResolver: Sendable {
         _ input: GestureInput,
         eligibility: (GestureInput, ActionRef) -> GestureUnavailableReason?
     ) -> GestureBindingResolution {
-        guard let binding = overrides[input] ?? defaults[input] else {
-            return .unbound
+        switch table.resolve(input, eligibility: { eligibility(input, $0) }) {
+        case .candidate(let action): return .candidate(action)
+        case .unbound: return .unbound
+        case .disabled: return .unavailable(.disabledBinding)
+        case .unavailable(let reason): return .unavailable(reason)
         }
-        guard !binding.disabled else {
-            return .unavailable(.disabledBinding)
-        }
-        if let reason = eligibility(input, binding.action) {
-            return .unavailable(reason)
-        }
-        return .candidate(binding.action)
     }
 
     private static func index(

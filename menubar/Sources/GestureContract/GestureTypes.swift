@@ -1,11 +1,8 @@
 import Foundation
 
-public enum GestureContractError: Error, Equatable, Sendable {
-    case invalidStroke
-    case invalidSegmentThreshold
-    case invalidCaptureDuration
-}
+import GestureSupport
 
+public typealias GestureContractError = GestureSupportError
 public enum GesturePlatform: String, Codable, CaseIterable, Sendable {
     case macOS, iOS, iPadOS
 }
@@ -15,9 +12,7 @@ public enum GestureSurface: String, Codable, CaseIterable, Sendable {
     case paneChrome, transcriptPadding, shortcutPad
 }
 
-public enum GestureDirection: String, Codable, CaseIterable, Sendable {
-    case left, right, up, down
-}
+public typealias GestureDirection = StrokeDirection
 
 /// Only canonical, nonempty strokes can become binding keys. Decode validates
 /// the same bounds as construction, so an import cannot bypass them.
@@ -171,9 +166,7 @@ public enum GestureCancellationReason: String, Codable, CaseIterable, Sendable {
     case projectChanged, sessionChanged, contextChanged, bindingsChanged
 }
 
-public enum GestureRejectionReason: String, Codable, CaseIterable, Sendable {
-    case invalidCoordinates, invalidTimestamp, outOfOrderTimestamp, segmentLimit
-}
+public typealias GestureRejectionReason = StrokeRejection
 
 public enum GestureUnavailableReason: String, Codable, CaseIterable, Sendable {
     case disabledBinding, unsupportedPlatform, unsupportedSurface
