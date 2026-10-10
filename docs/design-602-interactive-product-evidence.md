@@ -252,6 +252,10 @@ The corrected seven-control run passed, including Strict and Incognito. Six
 compiled-CLI controls passed on the actual Swift journal, and the full normal
 unfiltered Swift hook passed. Criteria, the retained negative result and the
 graded limits are in [the response evidence packet](notification-response-602/VERDICT.md).
+The normal gate on the integrated tree and immediate land passed as `e2c3ece3`;
+root464's manual-clear callback and the upstream voice/app paths are preserved.
+The first commit's intermittent tab-render failure remains recorded with an
+unknown cause, alongside its passing isolation and full normal retry.
 Physical OS notification clicks, banner visibility, and installed-app behavior
 are outside this control. The wider Task 4 remains open for the other owners.
 

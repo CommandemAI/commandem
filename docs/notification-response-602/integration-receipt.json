@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "tested_base": "32fba59a5f635f0ee3dc54b202c663911b56df7c",
+  "source_commit": "e2c3ece39769185253e13a3c4ec08203ae3722e2",
+  "landed_commit": "e2c3ece39769185253e13a3c4ec08203ae3722e2",
+  "normal_commit_actual_exit": 0,
+  "land_actual_exit": 0,
+  "normal_commit_log_sha256": "4745bea10f1cb9127bc3c32b2e693c80048c22b1b9cfde2c0c5026f2ad0f17e6",
+  "land_log_sha256": "2e1863fbfef915fe168c8c6072ab1f6b80206c3072c6ed64855b3eb9c06768cf",
+  "normal_hook_results": {
+    "secret_scan": "PASS",
+    "roadmap_guard": "PASS",
+    "workbench_gate": "PASS",
+    "swift_test_menubar": "PASS",
+    "go_hooks": "SKIPPED: no Go files changed"
+  },
+  "configured_swift_entry": "cd menubar && ./swiftpm.sh test",
+  "filter": null,
+  "suite_totals": null,
+  "suite_skips": null,
+  "output_limit": "Successful normal hook suppresses Swift suite stdout; counts are not inferred.",
+  "preflight": {
+    "utc": "2026-10-10T01:44:38.626757+00:00",
+    "base": "32fba59a5f635f0ee3dc54b202c663911b56df7c",
+    "source_sha256": {
+      "menubar/Sources/CommandemMenuBar/NotificationManager.swift": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+      "menubar/Tests/CommandemMenuBarTests/NotificationResponseTests.swift": "e1980afe2509235c1fefa31e55704f91a55a1e9a24556755048d28447ce6ce00",
+      "commandem.toml": "9c720ac88d20d9e9dbde12ce55aa6dfaeb0e19c63a188f9802b2fc90131b0500",
+      "docs/notification-response-602/COMMIT-RETRY-CRITERIA.md": "0cb22e5647283f3ff664fb6f7e0159eeccfa85c9eb97e3138af4a2cd781ce302"
+    },
+    "matching_native_processes": [],
+    "whole_machine_quiet_certified": false,
+    "gate": "normal mandatory commit hook; no filter/bypass/skip flags",
+    "hook_dryrun": true,
+    "serialization": "Observed prior peer processes exited; two empty bounded inventories at least45seconds apart; coordinator and peer heads-up; immediate launch census empty."
+  },
+  "treatment": {
+    "observations": [
+      {
+        "utc": "2026-10-10T01:44:59.081264+00:00",
+        "processes": [
+          {
+            "pid": 87570,
+            "ppid": 87567,
+            "tool": "swift-test",
+            "cwd": "owned workbench/menubar",
+            "owned_gate": true,
+            "has_filter": false
+          }
+        ]
+      },
+      {
+        "utc": "2026-10-10T01:46:26.506402+00:00",
+        "processes": [
+          {
+            "pid": 87570,
+            "ppid": 87567,
+            "tool": "swift-test",
+            "cwd": "owned workbench/menubar",
+            "owned_gate": true,
+            "has_filter": false
+          },
+          {
+            "pid": 93473,
+            "ppid": 87570,
+            "tool": "xctest",
+            "cwd": "owned workbench/menubar",
+            "owned_gate": true
+          }
+        ]
+      },
+      {
+        "utc": "2026-10-10T01:47:33.785306+00:00",
+        "processes": [
+          {
+            "pid": 3425,
+            "ppid": 99867,
+            "tool": "xctest",
+            "owned_gate": false,
+            "cwd": "other or unavailable"
+          },
+          {
+            "pid": 87570,
+            "ppid": 87567,
+            "tool": "swift-test",
+            "owned_gate": true,
+            "cwd": "owned workbench/menubar"
+          },
+          {
+            "pid": 93473,
+            "ppid": 87570,
+            "tool": "xctest",
+            "owned_gate": true,
+            "cwd": "owned workbench/menubar"
+          },
+          {
+            "pid": 99867,
+            "ppid": 99851,
+            "tool": "swift-test",
+            "owned_gate": false,
+            "cwd": "other or unavailable"
+          }
+        ]
+      },
+      {
+        "utc": "2026-10-10T01:49:06.332094+00:00",
+        "processes": [
+          {
+            "pid": 4663,
+            "ppid": 93473,
+            "tool": "CommandemMenuBar",
+            "owned_gate": true,
+            "cwd": "owned workbench/menubar"
+          },
+          {
+            "pid": 87570,
+            "ppid": 87567,
+            "tool": "swift-test",
+            "owned_gate": true,
+            "cwd": "owned workbench/menubar"
+          },
+          {
+            "pid": 93473,
+            "ppid": 87570,
+            "tool": "xctest",
+            "owned_gate": true,
+            "cwd": "owned workbench/menubar"
+          }
+        ]
+      }
+    ]
+  },
+  "observed_peer_overlap": true,
+  "overlap_limit": "A peer matrix test started after the clean launch. Its overlap is observed, not a proven cause of any earlier failure; no whole-machine quiet claim.",
+  "closure": {
+    "utc": "2026-10-10T01:52:05.485407+00:00",
+    "owned_processes_closed": {
+      "93473": true,
+      "87570": true,
+      "4663": true
+    }
+  },
+  "protected_upstream_paths": {
+    "menubar/Sources/CommandemMenuBar/ComposerField.swift": {
+      "sha256": "a625d998704717467d0f9952f93ed15e8e4c25ea6b72fc7118be27934b932ca9",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Sources/CommandemMenuBar/ChatComposerViews.swift": {
+      "sha256": "52cd7c40380d447c0faedae2e72393578fb42a98a5e80097c3c3b4a98a77e766",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Sources/CommandemMenuBar/CommandemChat.swift": {
+      "sha256": "406df1095461aae7874587ed1c4a5aa238fe69e0af4bf4b642bbd40de7eaabe0",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Sources/CommandemMenuBar/VoiceInteractionEvidence.swift": {
+      "sha256": "e8bca6899a07b4efd49f5776042004571efd8e77ced2e668332d8d20254ed46b",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Sources/CommandemMenuBar/AppResponsivenessEvidence.swift": {
+      "sha256": "f5b5fef70aedd4ec278d260496103f269ce948ef1ee100e0e16ecfff3755b4a6",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Tests/CommandemMenuBarTests/VoiceAppProducerAdmissionTests.swift": {
+      "sha256": "3183965ad1477526f977f87515e2ba2bad6c8ad95e10475d7ce90519ea9274e3",
+      "matches_tested_base_and_primary": true
+    },
+    "menubar/Tests/CommandemMenuBarTests/VoiceAppProducerLifecycleTests.swift": {
+      "sha256": "5785804d81efc48bfee24ddf1a33c794b6cb63c124e1a6e89e00e8ceacdda0cb",
+      "matches_tested_base_and_primary": true
+    }
+  },
+  "root464_callback_preserved": true,
+  "root464_commit_is_ancestor": true,
+  "primary_and_bench_clean_equal_after_source_land": true,
+  "hook_dryrun": true,
+  "installed_app_changed_by_this_unit": false,
+  "provider_calls_by_this_unit": 0,
+  "push": false,
+  "limits": "Injected callback/journal/report and normal regression gates only; no physical OS notification, delivery, banner, expiry, installed-app or demo claim."
+}
