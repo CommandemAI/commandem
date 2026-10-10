@@ -206,6 +206,9 @@ struct TranscriptEmptyOverlay: View {
     var chat: CommandemChat
     let isResume: Bool
     let project: String
+    /// Set only on a tab that started fresh; shows "Resume latest <agent>
+    /// session" under the empty-state text. nil hides it.
+    var onResumeLatest: (() -> Void)? = nil
     // The gates READ hot properties (streaming/thinking), so they are computed
     // HERE, in the leaf's body -- not in the transcript body, which must not
     // observe token-rate state under @Observable.
@@ -252,8 +255,15 @@ struct TranscriptEmptyOverlay: View {
                      ? "This session had no replayable messages. Send a message to continue it."
                      : "Type below. Use / for commands, or drag an image to attach.")
                     .font(.caption).foregroundStyle(.tertiary)
+                if !isResume, let onResumeLatest {
+                    Button("Resume latest \(ChatAgentPrefs.label(chat.registryAgent)) session",
+                           action: onResumeLatest)
+                        .controlSize(.small)
+                        .padding(.top, Space.xs)
+                        .help("Continue this project's most recent \(ChatAgentPrefs.label(chat.registryAgent)) conversation in this tab")
+                }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with \(AgentIdentityPrefs.name) about \(project)")
         }
     }

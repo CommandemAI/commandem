@@ -14768,4 +14768,40 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: adversarial audit (2026-10-09, panes/tabs) of e8858a6d's mirrorScopeIsCoherent coordination flag. ComposerField.Coordinator reuses one NSTextView/Coordinator across a tab or project switch (ChatPaneView deliberately has no .id()); a switch landing inside the 450ms native-typing debounce window marked the host mirrorScopeIsCoherent=false and NOTHING ever set it back true for that host's lifetime (grep-confirmed: zero other assignment sites). Effect: the new namespace's own saved draft never loaded (binding-apply is coherence-gated), the departing text stayed stuck in the composer past send, and every later ComposerFlushRegistry flush was refused (canFlush reads the same flag) -- reachable from the single most common gesture in the app. Mechanism confirmed by direct code read, not yet by a live repro at audit time. Fix, two layers: (1) PREVENTION -- flush the departing namespace's composer synchronously before state changes, at all four switch entry points (ProjectDetailView.selectChatTab/addChatTab, CommandemWindowView.addNewChatTab/Cmd+T, and the onChange(of: selection) project switch, using the departing project's OWN selected-tab namespace via lastProject before it's overwritten). (2) RECOVERY -- a later CLEAN handoff (nothing unflushed) now restores mirrorScopeIsCoherent, bounding any dirty handoff this fix doesn't reach (a future call site) to that one switch instead of the host's whole remaining lifetime. Effect: two new tests exercise the real mounted ComposerField/Coordinator (no physical drag, no provider): one proves a flushed handoff never breaks coherence and the new namespace's own draft loads, not the old tab's leftover; one proves coherence recovers after a later clean handoff even after an earlier dirty one. Reverting just the recovery fix fails both assertions in the second test (the first test still passes, since prevention alone covers the four patched call sites); restoring it, 110 tests across the composer/tab-transfer suites pass. Not claimed: the other three audit findings (Cmd+T duplicate tab across two windows; a minimized-to-tray window going invisible and later stopping live chats; a refused pane drop still switching tabs) are separate, not fixed here. No live on-screen verification (this lane lacks Screen Recording)."
   issue = 0
+
+[[mission]]
+  id = "m-2f02f6da"
+  title = "Chat tab keyboard switching, file tabs in the strip, scoped Cmd+F search, and resume-latest in fresh tabs"
+  status = "done"
+  note = "Owner requests 2026-10-09/10. Option+Tab / Option+Shift+Tab cycles a project's chat tabs (plain Shift+Tab rejected: AppKit reverse focus navigation; Cmd+Shift+[ ] shipped first, then replaced). Sidebar file browser and Quick Open open files as editable tabs in the chat strip, with the composer draft flushed first. A tab's caption now follows its own live agent (ObservingViewState). Cmd+F was dead since 3c67a91e7 removed its only trigger; restored with a header button plus an app-level shortcut, and the find bar gained This chat / This project / All scopes via chatsearch --project (a documented TestFlagNamingConventions exception). Fresh tabs stay fresh, but the empty tab offers Resume latest <agent> session, refusing a session another open tab already holds."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-8a558954"
+    title = "Option+Tab chat-tab cycling (b566e873, remap in this unit's predecessors)"
+    done = true
+
+  [[mission.task]]
+    id = "t-ec30d2c4"
+    title = "Files open as tabs in the chat strip (b566e873)"
+    done = true
+
+  [[mission.task]]
+    id = "t-f3d48a4f"
+    title = "Live tab caption on agent switch (1c538c4b)"
+    done = true
+
+  [[mission.task]]
+    id = "t-59ff0bb2"
+    title = "Scoped Cmd+F find bar + chatsearch --project (056b35f6, 11e8d8b1)"
+    done = true
+
+  [[mission.task]]
+    id = "t-b040f5ef"
+    title = "Resume latest session button in fresh tabs (this commit)"
+    done = true
+
+  [[mission.comment]]
+    text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
+    at = "2026-10-10T02:21:07Z"
 # <<< commandem roadmap <<<

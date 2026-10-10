@@ -72,6 +72,11 @@ struct ChatRowActions {
     var openImage: ((URL) -> Void)? = nil
     /// Inspect the bounded context manifest captured for this user turn.
     var openContext: ((Int) -> Void)? = nil
+    /// Resume this provider's most recent session in a tab that started
+    /// fresh (owner request, 2026-10-10: new tabs stay fresh, but offer the
+    /// way back). nil on the pane's own tab 0, which already resumes the
+    /// latest session by default, and in fixtures.
+    var resumeLatest: (() -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -1824,7 +1829,8 @@ struct ChatTranscriptView: View, Equatable {
                 // for the entire load window (a measured render storm on opening a
                 // conversation). Isolated, the spinner's animation stays contained.
                 TranscriptEmptyOverlay(chat: chat, isResume: isResume,
-                                       project: project)
+                                       project: project,
+                                       onResumeLatest: actions.resumeLatest)
             }
             .overlay(alignment: .bottom) {
                 // Floating jump-to-latest. Shown when scrolled up (!atBottom)
@@ -1935,7 +1941,8 @@ extension ChatPaneView {
                 model.pendingContextOwner = chat.contextOwnerID
                 model.pendingContextTurn = turn
                 model.pendingWindowCommand = "context"
-            })
+            },
+            resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() })
     }
 
     // lastUserText is the most recent user turn's text, for Retry.

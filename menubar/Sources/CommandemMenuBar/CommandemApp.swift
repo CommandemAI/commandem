@@ -252,8 +252,9 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
             MainActor.assumeIsolated {
                 MainWindowRegistry.shared.add(w)
                 w.tabbingMode = .disallowed
-                // Also drop AppKit's own Show Previous/Next Tab menu items:
-                // they claim Cmd+Shift+[ / ], now the chat-tab cycle.
+                // Also drop AppKit's own Show Tab Bar / Show Previous/Next
+                // Tab Window-menu items; with tabbingMode disallowed above
+                // they have nothing to act on anyway.
                 NSWindow.allowsAutomaticWindowTabbing = false
             }
         }
@@ -1906,15 +1907,22 @@ struct CommandemCommands: Commands {
             Button("New Chat Tab") { run("newChatTab") }
                 .keyboardShortcut("t", modifiers: .command)
                 .disabled(focusedProject == nil)
-            // Cmd+Shift+[ / ]: previous/next chat tab (owner request,
-            // 2026-10-09), the Safari/Terminal tab chord. Free since native
-            // window tabbing was turned off (83bce6a4); same primary-pane
-            // targeting as New Chat Tab.
+            // Option+Tab / Option+Shift+Tab: previous/next chat tab (owner
+            // request, 2026-10-10, superseding the initial Cmd+Shift+[ / ]
+            // chord). Plain Shift+Tab was rejected -- it's AppKit's reverse
+            // key-view (focus) navigation, used throughout this app's own
+            // forms/sheets and left unclaimed in the composer's NSTextView,
+            // so claiming it app-wide risked breaking ordinary Tab-order
+            // navigation everywhere else. Option+Tab has no such claim and
+            // pairs with the existing Ctrl+Tab recent-PROJECT switcher:
+            // Ctrl+Tab moves between projects, Option+Tab between a
+            // project's own chat tabs. Same primary-pane targeting as New
+            // Chat Tab.
             Button("Previous Chat Tab") { run("chatTab:prev") }
-                .keyboardShortcut("[", modifiers: [.command, .shift])
+                .keyboardShortcut(.tab, modifiers: [.option, .shift])
                 .disabled(focusedProject == nil)
             Button("Next Chat Tab") { run("chatTab:next") }
-                .keyboardShortcut("]", modifiers: [.command, .shift])
+                .keyboardShortcut(.tab, modifiers: [.option])
                 .disabled(focusedProject == nil)
         }
         // A real menu bar: the ~25 dialogs + tab switching + project dispatch

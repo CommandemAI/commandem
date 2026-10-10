@@ -1156,12 +1156,13 @@ struct CommandemWindowView: View {
         ChatTabStore.addTab(to: pane)
     }
 
-    /// Cmd+Shift+[ / Cmd+Shift+] (owner request, 2026-10-09): the previous /
-    /// next chat tab in the selected project's PRIMARY pane, wrapping -- the
-    /// same primary-pane targeting and disclosed limit as Cmd+T above. The
-    /// departing composer is flushed first (the e7006372 tab-switch
-    /// data-loss fix), and the detail view is brought to Chat so the switch
-    /// is visible rather than happening behind another tab.
+    /// Option+Tab / Option+Shift+Tab (owner request, 2026-10-10, superseding
+    /// the initial Cmd+Shift+[ / ] chord -- see CommandemCommands for why):
+    /// the previous / next chat tab in the selected project's PRIMARY pane,
+    /// wrapping -- the same primary-pane targeting and disclosed limit as
+    /// Cmd+T above. The departing composer is flushed first (the e7006372
+    /// tab-switch data-loss fix), and the detail view is brought to Chat so
+    /// the switch is visible rather than happening behind another tab.
     private func cycleChatTab(_ delta: Int) {
         guard let sel = selection else { return }
         let pane = ChatRegistry.storageKey(for: sel, secondary: false)
