@@ -14810,6 +14810,11 @@ unit_kind = "task"
     title = "Resume latest session button in fresh tabs (this commit)"
     done = true
 
+  [[mission.task]]
+    id = "t-bed27b12"
+    title = "Roadmap tab mission search with primary-pane Cmd+F (b576dae7)"
+    done = true
+
   [[mission.comment]]
     text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
     at = "2026-10-10T02:21:07Z"
