@@ -272,7 +272,8 @@ struct KeyBindingsView: View {
     static let builtins: [(String, String)] = [
         ("New window (opens as a tab)", "⌘N"),
         ("New project", "⌘⇧N"),
-        ("Previous / next window tab", "⌘⇧[ · ⌘⇧]"),
+        ("New chat tab", "⌘T"),
+        ("Previous / next chat tab", "⌥⇧⇥ · ⌥⇥"),
         ("Find in conversation", "⌘F"),
         ("Recall last message (empty composer)", "↑"),
         ("Move selection", "↑ · ↓"),
