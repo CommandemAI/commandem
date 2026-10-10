@@ -1118,6 +1118,14 @@ struct RoadmapView: View {
     // exercise the selected-mission live-row / document splice -- the repro for
     // the note-overlap bug the owner screenshotted.
     var previewSelect: Int? = nil
+    // Cmd+F focuses the mission search (owner request, 2026-10-10: "make
+    // sure the roadmap is searchable too"). Only the PRIMARY pane's Roadmap
+    // tab registers it: the roadmap companion usually sits beside a chat,
+    // whose own Cmd+F would otherwise collide. Defaults false, so the
+    // companion and fixtures never register the chord.
+    var ownsFindShortcut = false
+    @State private var missionQuery = ""
+    @FocusState private var missionQueryFocused: Bool
 
     @State private var showAllMissions = false
     @State private var showingPlanningSync = false
@@ -2229,6 +2237,31 @@ struct RoadmapView: View {
     /// checklists, move/remove) keeps SwiftUI rows. Affordances on done
     /// missions (rename, reopen, move, remove, note expand) live behind the
     /// "Edit done missions" toggle, which restores the full row path.
+    /// Case-insensitive match over what a person would search a Mission
+    /// by: title, note, Campaign, stable id, and task titles. Pure, so the
+    /// filter is testable without mounting the pane.
+    static func missionMatches(_ m: RoadmapMission, query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return true }
+        if m.title.localizedCaseInsensitiveContains(q) { return true }
+        if m.note?.localizedCaseInsensitiveContains(q) == true { return true }
+        if m.campaign?.localizedCaseInsensitiveContains(q) == true { return true }
+        if m.stableID?.localizedCaseInsensitiveContains(q) == true { return true }
+        return m.tasks?.contains { $0.title.localizedCaseInsensitiveContains(q) } == true
+    }
+
+    /// Filters both halves of the split by index, so every renderer
+    /// (rows, openDocText, doneDocText) keeps indexing the full `missions`
+    /// array unchanged. An empty query returns the split untouched (no
+    /// per-eval scan when nobody is searching).
+    static func searchFiltered(_ split: (interactive: [Int], done: [Int]),
+                               missions: [RoadmapMission], query: String)
+        -> (interactive: [Int], done: [Int]) {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return split }
+        let keep = { (i: Int) in i < missions.count && missionMatches(missions[i], query: query) }
+        return (split.interactive.filter(keep), split.done.filter(keep))
+    }
+
     static func workflowSplit(_ missions: [RoadmapMission]) -> (interactive: [Int], done: [Int]) {
         let order = ["now", "next", "later", "done"]
         let idx = missions.indices.sorted {
@@ -2257,6 +2290,36 @@ struct RoadmapView: View {
     /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
     /// per mission; the stored 1-based number stays visible so the CLI address
     /// ("roadmap --set N") survives the compression.
+    @ViewBuilder private var missionSearchField: some View {
+        let matches = missionQuery.trimmingCharacters(in: .whitespaces).isEmpty ? nil
+            : missions.filter { Self.missionMatches($0, query: missionQuery) }.count
+        HStack(spacing: Space.sm) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find mission", text: $missionQuery)
+                .textFieldStyle(.plain)
+                .focused($missionQueryFocused)
+                .onExitCommand { missionQuery = "" }
+            if let matches {
+                Text(matches == 0 ? "no matches" : "\(matches) match\(matches == 1 ? "" : "es")")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Button { missionQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Clear search")
+            }
+        }
+        .font(.callout)
+        .padding(.vertical, Space.xs)
+        .background {
+            if ownsFindShortcut {
+                Button("") { missionQueryFocused = true }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .opacity(0).frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
     static func doneDocText(_ missions: [RoadmapMission], order: [Int],
                             cap: Int = doneDocCap) -> (text: AttributedString, hidden: Int) {
         var out = AttributedString()
@@ -2587,7 +2650,11 @@ struct RoadmapView: View {
             // the interactive handful, ONE document for the done tail. The
             // row cap still bounds the row path (relevant mostly under the
             // "Edit done missions" toggle, which restores rows for everything).
-            let split = Self.memoSplit(missions)
+            if !editDone && !missions.isEmpty {
+                missionSearchField
+            }
+            let split = Self.searchFiltered(Self.memoSplit(missions),
+                                            missions: missions, query: missionQuery)
             if editDone {
                 if displayOrder.count > Self.missionRowCap && !showAllMissions {
                     Button {
