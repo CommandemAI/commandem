@@ -1200,6 +1200,7 @@ func subcommands() []*cobra.Command {
 				fs.String("since", "", "Only sessions active within this window (Go duration, e.g. 168h).")
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.String("tag", "", "Restrict to projects with this tag.")
+				fs.String("project", "", "Restrict to one project (name match).")
 			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",

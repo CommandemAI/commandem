@@ -1350,6 +1350,14 @@ final class ProjectViewState: ObservableObject {
     // happens".
     @Published var chatReloadNonce: Int = 0
 
+    /// Bumped by the app-level Cmd+F hidden button (owner request,
+    /// 2026-10-10) to open this tab's find bar from the keyboard. Not a
+    /// Bool: a Bool toggled true while find is ALREADY open would be a
+    /// no-op change (SwiftUI publishes on actual value change), so a second
+    /// Cmd+F while the bar is open would silently fail to refocus it. A
+    /// monotonic counter always publishes.
+    @Published var findRequest: Int = 0
+
     /// Used by both last-tab move and sole-tab close. Read the current choice
     /// only when that action happens, not on preference writes or pane mount.
     func showLastChatTabFallback(in defaults: UserDefaults = .standard) {

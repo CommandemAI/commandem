@@ -25,11 +25,15 @@ enum CommandemChatsearch {
     }
 
     // fetch runs a bounded, case-insensitive search (one snippet per session,
-    // the palette only shows the lead match). Returns nil on decode failure.
-    static func fetch(commandemPath: String?, query: String) async -> Report? {
-        let r = await CommandemExec.capture(
-            commandemPath: commandemPath,
-            ["chatsearch", "--json", "-i", "--max", "1", query])
+    // the palette only shows the lead match). `project` restricts to one
+    // registered project (the chat find bar's "This project" scope, vs. the
+    // unrestricted "All projects" scope with project == nil); the palette's
+    // fleet-wide search never passes it. Returns nil on decode failure.
+    static func fetch(commandemPath: String?, query: String, project: String? = nil) async -> Report? {
+        var args = ["chatsearch", "--json", "-i", "--max", "1"]
+        if let project, !project.isEmpty { args += ["--project", project] }
+        args.append(query)
+        let r = await CommandemExec.capture(commandemPath: commandemPath, args)
         guard let data = r.output.data(using: .utf8) else { return nil }
         return decodeJSON(Report.self, from: data, context: "chatsearch")
     }

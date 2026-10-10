@@ -360,6 +360,7 @@ struct ChatTabHost: View {
     let chatRegistry: ChatRegistry?
     let namespace: String
     let openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+    let onOpenCrossSearchResult: ((String, String, String) -> Void)?
     @State private var providerChat: CommandemChat?
 
     /// The chat for this namespace and its current agent. The lookup is the
@@ -445,7 +446,9 @@ struct ChatTabHost: View {
                              chatWorkbench: $chatState.chatWorkbench,
                              pick: $chatState.chatPick,
                              reloadNonce: $chatState.chatReloadNonce,
-                             openRoadmapRef: openRoadmapRef)
+                             findRequest: $chatState.findRequest,
+                             openRoadmapRef: openRoadmapRef,
+                             onOpenCrossSearchResult: onOpenCrossSearchResult)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

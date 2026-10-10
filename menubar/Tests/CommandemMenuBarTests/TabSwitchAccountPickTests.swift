@@ -34,7 +34,8 @@ final class TabSwitchAccountPickTests: XCTestCase {
             ChatTabHost(project: project, model: model, paneChat: nil,
                         chatState: ChatRegistry.shared.viewState(project: project, key: selection.namespace),
                         chatRegistry: ChatRegistry.shared,
-                        namespace: selection.namespace, openRoadmapRef: nil)
+                        namespace: selection.namespace, openRoadmapRef: nil,
+                        onOpenCrossSearchResult: nil)
         }
     }
 

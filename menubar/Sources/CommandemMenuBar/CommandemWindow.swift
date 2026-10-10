@@ -1830,7 +1830,7 @@ struct CommandemWindowView: View {
                                   openRoadmapRef: { ref in
                     openRoadmapReference(ref, project: live.name,
                                          sourceIsSecondary: false)
-                })
+                }, onOpenCrossSearchResult: openCrossSearchResult)
             }
         } else {
             // No project selected: a blank landing with a picker, NOT the full
@@ -2109,7 +2109,7 @@ struct CommandemWindowView: View {
                                       openRoadmapRef: { ref in
                         openRoadmapReference(ref, project: live.name,
                                              sourceIsSecondary: true)
-                    },
+                    }, onOpenCrossSearchResult: openCrossSearchResult,
                                       trailing: secondaryPaneAccessory(sName))
                 }
             }
@@ -2134,6 +2134,14 @@ struct CommandemWindowView: View {
     /// The focus mailbox remains primary/shared by design: every same-project
     /// RoadmapView consumes it, including an explicit secondary pane and the
     /// automatic companion. Only the chosen destination's tab may change.
+    /// A chat find bar's "All projects" result: the same action as the
+    /// command palette's conversation-search onOpenSession, so a cross-
+    /// project hit from EITHER entry point opens identically.
+    private func openCrossSearchResult(project: String, source: String, sessionID: String) {
+        selection = project
+        chatRegistry.viewState(for: project).selectSession(sessionID, agent: source)
+    }
+
     private func openRoadmapReference(_ ref: TranscriptDoc.RoadmapRef,
                                       project: String,
                                       sourceIsSecondary: Bool) {
@@ -4760,6 +4768,12 @@ struct ProjectDetailView: View {
     var chatRegistry: ChatRegistry? = nil
     var secondaryChat = false
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
+    // Opens a cross-project chat find result (project, source/agent,
+    // session id) -- the same action as the command palette's
+    // onOpenSession, threaded down here so the "All projects" find scope
+    // can jump there directly. nil in snapshot/preview call sites, where
+    // there is no window selection to switch.
+    var onOpenCrossSearchResult: ((String, String, String) -> Void)? = nil
     // Mission 662: chat tabs live in ChatTabStore (observable, persisted per
     // pane key), so reading them in body tracks changes. Provider switching
     // moved into ChatTabHost, which owns it per chat namespace.
@@ -5281,7 +5295,8 @@ struct ProjectDetailView: View {
                                     paneChat: tabs.selected == 0 ? chat : nil,
                                     chatState: selectedChatState,
                                     chatRegistry: chatRegistry, namespace: ns,
-                                    openRoadmapRef: openRoadmapRef)
+                                    openRoadmapRef: openRoadmapRef,
+                                    onOpenCrossSearchResult: onOpenCrossSearchResult)
                     }
                 }
             case .files:

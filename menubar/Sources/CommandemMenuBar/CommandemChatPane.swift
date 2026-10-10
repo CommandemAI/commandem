@@ -61,10 +61,17 @@ struct ChatPaneView: View {
     // graph). Part of chatKey so re-selecting the session a project is ALREADY
     // pinned to still counts as a change and actually reloads.
     @Binding var reloadNonce: Int
+    /// Bumped by the app-level Cmd+F hidden button; opens the find bar (see
+    /// ProjectViewState.findRequest's doc comment for why it's a counter).
+    @Binding var findRequest: Int
     /// Window-owned navigation keeps pane composition intact when another pane
     /// already shows the same project's Roadmap. Snapshot and isolated call
     /// sites may omit it and use the legacy primary-state fallback.
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
+    /// Opens an "All projects" find result (project, source/agent, session
+    /// id); nil in snapshot/test call sites, which have no window
+    /// selection to switch.
+    var onOpenCrossSearchResult: ((String, String, String) -> Void)? = nil
 
     // Global chat-appearance prefs (Settings). @AppStorage so the
     // bubbles re-render the instant a pref changes.
@@ -164,9 +171,25 @@ struct ChatPaneView: View {
     @State var historyStash: String = ""
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
-    // ScrollViewReader so navigation re-centers the match).
+    // ScrollViewReader so navigation re-centers the match). The magnifier
+    // button that opened this was dropped as collateral damage of the
+    // 2026-08-19 header-telemetry extraction (3c67a91e7); restored
+    // 2026-10-10 alongside the cross-conversation scopes below.
     @State var showFind = false
     @State var findQuery = ""
+    // Focuses the query field the instant find opens -- by button or by
+    // Cmd+F -- so a keyboard open is immediately typeable, not an extra
+    // click away.
+    @FocusState var findFieldFocused: Bool
+    // "This conversation" (the original, local, in-memory match/scroll
+    // behavior) vs. "This project" / "All projects", which shell out to
+    // `chatsearch` -- the CLI's existing cross-project full-text search,
+    // now reachable from inside a conversation instead of only the command
+    // palette's `?` scope.
+    @State var findScope: ChatFindScope = .conversation
+    @State var crossSearchResults: [CommandemChatsearch.ProjectResult] = []
+    @State var crossSearching = false
+    @State var crossSearchTask: Task<Void, Never>?
     // "Files touched this session" popover (the differentiator vs VS Code's
     // weak file navigation from chat).
     @State var showFiles = false
@@ -622,7 +645,17 @@ struct ChatPaneView: View {
     /// lives where it belongs: the session menu (copyable) and the connection
     /// dot's tooltip (click to copy) -- owner, 2026-10-08.
     private var trailingChatStatus: some View {
-        ChatHeaderTelemetry(chat: chat)
+        HStack(spacing: Space.sm) {
+            Button {
+                showFind.toggle()
+                if showFind { findFieldFocused = true } else { findQuery = "" }
+            } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .buttonStyle(.borderless)
+            .help("Find in conversation (⌘F)")
+            ChatHeaderTelemetry(chat: chat)
+        }
     }
 
     var chatContextHeader: some View {
@@ -1582,6 +1615,15 @@ struct ChatPaneView: View {
             // draft immediately so the stale combined text cannot be sent as
             // an accidental duplicate.
             if hold == nil { cancelHeldBurstPreview(keepSeparate: false) }
+        }
+        // The app-level Cmd+F hidden button bumps this (it targets the
+        // PRIMARY pane's selected tab, like Cmd+T/the tab cycle -- see
+        // ProjectViewState.findRequest); a local click on the header's
+        // magnifier button never touches it, so both paths converge on the
+        // same showFind/focus behavior without double-toggling each other.
+        .onChange(of: findRequest) { _ in
+            showFind = true
+            findFieldFocused = true
         }
         // The auto-continue menu's "Edit continue text..." flips this flag; present
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable

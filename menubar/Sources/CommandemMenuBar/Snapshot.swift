@@ -1869,7 +1869,7 @@ enum Snapshot {
                 chatModel: .constant("gpt-5.6-sol"),
                 chatEffort: .constant("high"), chatAgent: .constant("codex"),
                 chatWorkbench: .constant(false), pick: .constant(.auto),
-                reloadNonce: .constant(0))
+                reloadNonce: .constant(0), findRequest: .constant(0))
                 .chatContextHeader
         }
 
@@ -1908,7 +1908,7 @@ enum Snapshot {
                 mode: .constant("default"), chatModel: .constant("qwen3:8b"),
                 chatEffort: .constant("default"), chatAgent: .constant("local"),
                 chatWorkbench: .constant(false), pick: .constant(.auto),
-                reloadNonce: .constant(0))
+                reloadNonce: .constant(0), findRequest: .constant(0))
             return VStack(alignment: .leading, spacing: 8) {
                 Text(ChatPaneView.quickAnswerHelp(supported: false, provider: "Local"))
                     .font(.caption).foregroundStyle(.secondary)
