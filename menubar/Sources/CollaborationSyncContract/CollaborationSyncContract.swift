@@ -171,6 +171,11 @@ public struct CollaborationSyncHealth: Codable, Equatable, Identifiable, Sendabl
     public let watcherState: String?
     public let watcherLastReconciliationAt: String?
     public let watcherFailureCode: String?
+    /// Optional for older CLI contracts. These qualify saved records, not a
+    /// live provider probe; presentation must not promote unknown vocabulary.
+    public let evidenceScope: String?
+    public let providerHealth: String?
+    public let explanation: String?
 
     enum CodingKeys: String, CodingKey {
         case state, queued, retrying, failed
@@ -182,6 +187,9 @@ public struct CollaborationSyncHealth: Codable, Equatable, Identifiable, Sendabl
         case watcherState = "watcher_state"
         case watcherLastReconciliationAt = "watcher_last_reconciliation_at"
         case watcherFailureCode = "watcher_failure_code"
+        case evidenceScope = "evidence_scope"
+        case providerHealth = "provider_health"
+        case explanation
     }
 }
 
