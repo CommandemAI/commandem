@@ -66,10 +66,12 @@ extension ChatPaneView {
                                   onDismiss: dismissPromptQualityReview,
                                   onDisableProject: disablePromptQualityForProject,
                                   onDisableProfile: disablePromptQualityForProfile)
+                .suggestionImpression(qualityEvidence)
         } else if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
                                onDismiss: dismissNudge)
+                .suggestionImpression(nudgeEvidence)
         } else if let prompt = chat.matrixBridgeFeedbackPrompt,
                   !chat.busy,
                   draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -122,7 +124,7 @@ extension ChatPaneView {
         .disabled(chat.generatingReplies)
         .padding(.horizontal, Space.md)
         .padding(.bottom, 3)
-        .help("Generate quick tap-to-send replies to the agent's last message (on-device model, ~1-2s).")
+        .help("Generate quick, editable replies to the agent's last message using the suggestion model.")
     }
 
     // scheduleNudge debounces draft edits into ONE `commandem complexity`
@@ -166,22 +168,24 @@ extension ChatPaneView {
         nudgeTask = Task {
             try? await Task.sleep(nanoseconds: 700_000_000)
             if Task.isCancelled { return }
+            let evidence = SuggestionProducerEvidence.modelEffortEvidence(suggestionProducerContext)
             let r = await CommandemExec.capture(commandemPath: path,
                                               ["complexity", "--json", "--", trimmed])
-            if Task.isCancelled { return }
+            if Task.isCancelled { evidence.complete(candidateIDs: [], failure: "cancelled"); return }
             guard r.ok, let data = r.output.data(using: .utf8),
                   let est = try? JSONDecoder().decode(ComplexityEstimate.self, from: data)
-            else { return }
+            else { evidence.complete(candidateIDs: [], failure: "classification"); return }
             // The draft may have moved on (or been dismissed) while we awaited
             // the subprocess; only publish against the still-live draft, and
             // decide against the CURRENT model/effort (the user may have just
             // changed it), so we never nudge stale.
             let live = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard live == trimmed, live != nudgeDismissedDraft else { return }
+            guard live == trimmed, live != nudgeDismissedDraft else {
+                evidence.complete(candidateIDs: [], failure: "superseded"); return
+            }
             chat.cacheComplexity(est, draft: trimmed)
-            modelNudge = ChatModelNudge.decide(estimate: est,
-                                               currentModel: chatModel,
-                                               currentEffort: chatEffort)
+            modelNudge = evidence.completeModel(est, model: chatModel, effort: chatEffort)
+            nudgeEvidence = evidence
         }
     }
 
@@ -192,6 +196,9 @@ extension ChatPaneView {
     // restart, no replay (a mid-session change would go through the lazy
     // queueModelSwitch path instead).
     func applyNudge(_ nudge: ChatModelNudge.Suggestion) {
+        if let seed = nudgeEvidence?.insert(text: draft.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            chat.bindSuggestionSeed(seed)
+        }
         if let m = nudge.model { chatModel = m }
         if let e = nudge.effort { chatEffort = e }
         nudgeTask?.cancel()
@@ -202,6 +209,7 @@ extension ChatPaneView {
     // dismissNudge hides the nudge for the CURRENT draft; it re-appears only if
     // the draft changes materially (its trimmed text differs).
     func dismissNudge() {
+        nudgeEvidence?.dismissed()
         nudgeDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         nudgeTask?.cancel()
         modelNudge = nil
@@ -230,19 +238,24 @@ extension ChatPaneView {
         promptQualityTask = Task {
             try? await Task.sleep(nanoseconds: 700_000_000)
             if Task.isCancelled { return }
+            let evidence = SuggestionProducerEvidence.promptQualityEvidence(suggestionProducerContext)
             let result = await CommandemExec.capture(commandemPath: path,
                                                       ["complexity", "--json", "--", trimmed])
-            if Task.isCancelled { return }
+            if Task.isCancelled { evidence.complete(candidateIDs: [], failure: "cancelled"); return }
             guard result.ok, let data = result.output.data(using: .utf8),
                   let estimate = try? JSONDecoder().decode(SpecificityEstimate.self, from: data)
-            else { return }
+            else { evidence.complete(candidateIDs: [], failure: "classification"); return }
             let live = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard live == trimmed, live != promptQualityDismissedDraft else { return }
-            promptQualityWarning = ChatPromptQuality.warning(for: estimate)
+            guard live == trimmed, live != promptQualityDismissedDraft else {
+                evidence.complete(candidateIDs: [], failure: "superseded"); return
+            }
+            promptQualityWarning = evidence.completeQuality(estimate)
+            qualityEvidence = evidence
         }
     }
 
     func dismissPromptQualityReview() {
+        qualityEvidence?.dismissed()
         promptQualityDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         promptQualityTask?.cancel()
         promptQualityWarning = nil
@@ -262,6 +275,9 @@ extension ChatPaneView {
 
     func applyPromptQualityImprovement(_ warning: ChatPromptQuality.Warning) {
         let improved = ChatPromptQuality.improvedDraft(draft, warning: warning)
+        if let seed = qualityEvidence?.insert(text: improved.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            chat.bindSuggestionSeed(seed)
+        }
         promptQualityTask?.cancel()
         promptQualityWarning = nil
         // Treat the scaffold as reviewed until the user edits it. That avoids
@@ -288,6 +304,7 @@ extension ChatPaneView {
     // sending, the safe default for steering real work) and clears the row.
     private var replyBar: some View {
         ChatReplyBar(replies: chat.smartReplies, project: project,
+                     evidence: chat.smartReplyEvidence,
                      provider: chatAgent, account: agentAccount,
                      model: chatModel, privacyMode: privacyMode,
                      onPick: { picked, seed in
@@ -325,11 +342,13 @@ extension ChatPaneView {
             if let bridge = matrixBridgePreview {
                 MatrixBridgeReviewCard(
                     pending: bridge,
+                    matrixEvidence: matrixSuggestionEvidence,
+                    transitionEvidence: transitionSuggestionEvidence,
                     onToggleSelection: toggleMatrixBridgeSelection,
                     onToggleExpanded: toggleMatrixBridgeExpanded,
                     onContinue: continueWithMatrixBridge,
                     onStartClean: startMatrixTransitionClean,
-                    onCancel: { matrixBridgePreview = nil })
+                    onCancel: cancelMatrixSuggestion)
             }
             rewindBar
             if let preview = heldBurstPreview {

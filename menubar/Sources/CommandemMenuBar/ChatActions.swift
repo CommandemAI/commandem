@@ -20,6 +20,10 @@ enum ChatEditPolicy {
 // flagged-turn retry) and image attachment plumbing (drop / paste / picker).
 // Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
+    var suggestionProducerContext: SuggestionProducerContext {
+        .init(project: project, provider: chatAgent, account: agentAccount,
+              model: chatModel, privacy: privacyMode)
+    }
     var canEditWithRewind: Bool {
         ChatEditPolicy.canRewind(privacy: privacyMode,
                                 supportsFork: chat.supportsAction("fork", agent: chatAgent))
@@ -52,16 +56,39 @@ extension ChatPaneView {
                 request, message: "This chat has no indexed session yet. Start clean is still available.")
             return
         }
+        cancelMatrixSuggestion()
+        let context = SuggestionProducerContext(
+            project: request.project, provider: request.targetProvider,
+            account: request.targetAccount, model: request.targetModel, privacy: request.privacy)
+        let matrix = SuggestionProducerEvidence(
+            family: "matrix_context", context: context, path: "matrix",
+            source: "bridge_review", scorer: "matrix_preview")
+        let transition = SuggestionProducerEvidence(
+            family: "transition", context: context, path: "transition_plan",
+            source: "agent_change", scorer: "transition_plan")
+        matrixSuggestionEvidence = matrix
+        transitionSuggestionEvidence = transition
         matrixBridgePreview = .loading(request)
         Task { @MainActor in
             let result = await MatrixBridgePreview.load(
                 commandemPath: model.commandemPath, request: request)
-            guard matrixBridgePreview?.request == request else { return }
+            guard matrixBridgePreview?.request == request,
+                  matrixSuggestionEvidence === matrix,
+                  transitionSuggestionEvidence === transition else {
+                matrix.complete(candidateIDs: [], failure: "superseded")
+                transition.complete(candidateIDs: [], failure: "superseded")
+                return
+            }
             switch result {
             case .success(let pending): matrixBridgePreview = pending
             case .failure(let failure):
                 matrixBridgePreview = .blocked(request, message: failure.message)
             }
+            let ready = matrixBridgePreview?.phase == .ready
+            matrix.complete(candidateIDs: ready ? [UUID().uuidString.lowercased()] : [],
+                            failure: ready ? nil : "preview")
+            transition.complete(candidateIDs: ready ? [UUID().uuidString.lowercased()] : [],
+                                failure: ready ? nil : "preview")
         }
     }
 
@@ -75,14 +102,19 @@ extension ChatPaneView {
 
     func continueWithMatrixBridge() {
         guard var pending = matrixBridgePreview, case .ready = pending.phase else { return }
+        let matrix = matrixSuggestionEvidence
+        let transition = transitionSuggestionEvidence
         pending.phase = .sealing
         matrixBridgePreview = pending
         Task { @MainActor in
             let result = await MatrixBridgePreview.seal(
                 commandemPath: model.commandemPath, pending: pending)
-            guard matrixBridgePreview?.request == pending.request else { return }
+            guard matrixBridgePreview?.request == pending.request,
+                  matrixSuggestionEvidence === matrix,
+                  transitionSuggestionEvidence === transition else { return }
             switch result {
             case .success(let sealed):
+                insertMatrixSuggestion(payload: sealed.payload)
                 applyMatrixTransition(
                     pending.request, capsule: sealed.payload,
                     delivery: MatrixBridgeDelivery.Pending(
@@ -106,7 +138,23 @@ extension ChatPaneView {
     /// Matrix is missing or stale, so the safe escape is always one click.
     func startMatrixTransitionClean() {
         guard let pending = matrixBridgePreview else { return }
+        matrixSuggestionEvidence?.dismissed()
+        transitionSuggestionEvidence?.dismissed()
         applyMatrixTransition(pending.request, capsule: "", delivery: nil)
+    }
+
+    func cancelMatrixSuggestion() {
+        matrixSuggestionEvidence?.complete(candidateIDs: [], failure: "cancelled")
+        transitionSuggestionEvidence?.complete(candidateIDs: [], failure: "cancelled")
+        matrixSuggestionEvidence?.dismissed()
+        transitionSuggestionEvidence?.dismissed()
+        matrixBridgePreview = nil
+    }
+
+    func insertMatrixSuggestion(payload: String) {
+        guard let seed = matrixSuggestionEvidence?.insert(
+            text: payload, linked: transitionSuggestionEvidence) else { return }
+        chat.bindSuggestionSeed(seed)
     }
 
     private func applyMatrixTransition(_ request: MatrixBridgePreview.Request,
