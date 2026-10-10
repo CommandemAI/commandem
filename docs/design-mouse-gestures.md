@@ -8,9 +8,16 @@ records the superseding desktop mappings, controls, failures and acceptance.
 Mobile, extra-button/trackpad and physical calibration work remains open.
 
 Commandem should offer optional gesture shortcuts on desktop and mobile.
-The shared part is recognition, bindings, and action identity; each platform
-keeps control of its own input and navigation. Pathem supplies useful design
-concepts, not a dependency or source-code transplant.
+The shared part is recognition and bindings; each app/platform keeps its own
+input ownership, action identity and navigation. The owner's 2026-10-10 modular
+request supersedes the original concepts-only boundary: the standalone
+[GestureSupport package](../menubar/GestureSupport/README.md) now supplies a common
+bounded engine, binding table and recording canvas. Commandem uses reject-on-
+overflow; Pathem's pinned local copy retains first-four-prefix compatibility.
+See [the causal migration record](design-661-shared-gestures.md) for source and
+native controls, package pins and separately graded Pathem integration.
+Historical Pathem audit findings below apply at the cited b9ef2e3e revision;
+the new bounded tracker and shared recorder supersede those two old limitations.
 
 ## Trigger and evidence
 

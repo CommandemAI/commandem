@@ -13621,6 +13621,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-0b34f752"
     title = "Extract shared GestureSupport package and migrate Commandem/Pathem recognition, binding and practice adapters with compatibility controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-bfcc3ea5"
+    title = "Bind handbook freshness to the accepted shared gesture package and adapters; retain independently graded Pathem integration"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
@@ -13713,6 +13719,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Shared GestureSupport consolidation source prepared: generic capture/binding table and recording canvas now wired to Commandem and pinned Pathem adapters. Explicit reject/prefix policy preserves both apps. Affected204/native final3/mounted preview+Apply+Escape+layout PASS; final-byte mutation pin RED. CLI38.725 PASS; e2e first refused missing causal front matter, corrected then61.418 PASS. Full normal Swift commit gate and independent Pathem full gate/integration still required; new selected task remains pending. No install/restart/provider/push; foreign Pathem primary edits preserved."
     at = "2026-10-10T21:26:33Z"
+
+  [[mission.comment]]
+    text = "Shared GestureSupport source landed normally in Commandem 54867e97 and Pathem 94f53d0/4af77c0. Full normal Swift gates in both apps and explicit Pathem build passed. Shared package pin 9fe9ab93 is byte-identical; real altered-package and stale-engine controls refused. Handbook now pins accepted shared engine/recording/adapters and visible notices, with matching reference evidence. Final complete site checks passed, unfiltered CLI 35.694s and corrected complete e2e 67.442s passed. Initial inherited registry configuration refusal, reference metadata mismatch and missed visible source notice are retained in the causal record. All unrelated Pathem pending bytes and 53 roadmap records preserved outside commits. Selected shared extraction and handbook tasks complete; original mobile/physical/installed acceptance remains open. No install, restart, push or provider run."
+    at = "2026-10-10T21:54:23Z"
 
 [[mission]]
   id = "m-fe2d8395"

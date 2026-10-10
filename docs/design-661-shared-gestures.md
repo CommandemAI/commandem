@@ -68,8 +68,12 @@ Pathem's roadmap CLI normalized all legacy phase/campaign records when adding
 this unit. The bench restores the exact unrelated legacy bytes and appends only
 its selected new phase/task with the generated stable IDs. Read-only roadmap
 inspection resolves that unit correctly; no unrelated migration is bundled.
-Pathem primary already has four foreign dirty files, including a separate
-53-Mission roadmap; none are imported, reset or overwritten by this work.
+Pathem primary initially had four unrelated pending files, including a separate
+53-Mission roadmap. Normal integration privately archived those exact bytes,
+landed only the two owned commits, then restored the three guidance files exactly
+and the entire pending roadmap with only the owned gesture Mission appended.
+All 53 prior Mission records, IDs, comments and other fields are preserved; those
+pending changes remain uncommitted.
 
 ## Runtime acceptance packet
 
@@ -91,3 +95,69 @@ full e2e PASS (61.418s package). Mandatory full Swift/normal hook outcomes are
 bound by the normal commit receipt and scoped board closeout, not inferred from
 the focused suite. Pathem integration is separately tracked; a foreign dirty
 primary checkout is an integration blocker, not a failed gesture test.
+
+## Accepted Commandem source and handbook continuation
+
+Commandem runtime source54867e97897b1fe30532ac3f7bab005d0cac93ac passed the
+mandatory complete normal Swift hook, secret/roadmap/workbench/package-pin gates
+and immediately landed normally; post-commit used DRYRUN (no installation).
+The handbook checker now covers the accepted shared engine, binding table,
+recording canvas, package wiring and manifest, so changing implementation behind
+an unchanged adapter cannot evade review. The new coverage refused the old review
+manifest, and a changed shared-engine byte produced the expected stale-contract
+RED. Restored final bytes pass, with10 freshness and8 package controls green.
+A new-workbench site-package check initially refused its missing build output;
+its actual artifact verification is required after normal package generation.
+Current review source pins bind accepted54867, not an uncommitted tree.
+
+Pathem S2/S6 PASS: its complete normal Swift test, format, package-pin and
+localization hooks accepted source94f53d0; explicit full build passed (3.66s).
+The four adapter compatibility tests and six shared package checks run in the
+normal suite. The hook originally inherited Git routing variables, then the
+unconstrained SwiftTerm dependency resolved an incompatible newer API. Exact
+controls convicted those causes; the hook clears Git routing variables and
+SwiftTerm is pinned to compatible1.13.0. A subsequent stale-trait planner failure
+was resolved by resetting only this workbench's SwiftPM build state. All failed
+attempts remain in the private receipts; no global cache or app was changed.
+
+Pathem's source and acceptance record landed normally at
+4af77c069913f4925c1dfd43d8fa4dfb30a7a89e. A private reversible archive preserved
+all unrelated primary guidance bytes and all53 pending roadmap records; only
+owned Mission m-e1443252/task t-138b2e24 was added to that restored roadmap.
+No pending foreign edits were included in either commit. Both packages retain
+manifest9fe9ab93; no physical Pathem input calibration or installed-app claim is
+inferred from these scripted gates.
+
+
+## Handbook artifact verification
+
+The initial site build refused an inherited external registry endpoint. The
+local publication fixture explicitly selects the documented /api/registry
+endpoint without changing global configuration or making network requests.
+The next complete site gate caught a newly introduced metadata mismatch: the
+reference coverage review still named the old source while the handbook named
+the accepted shared-gesture source. Actual reference inventory remained equal;
+updating only its source field and tracked checksum restored the gate.
+
+The complete site gate passed: page/control/reference checks, ten freshness
+fixtures, eight package fixtures, all 39 pages and exact tracked-input package
+comparison. After preserving the existing JSON formatting, the generated
+artifact and freshness checks passed again against final review bytes. The
+review metadata names accepted runtime54867e97; it does not certify unrelated
+physical input, provider experiments or deployment.
+
+
+The first complete handbook e2e gate failed only its primary visible-source
+notice contract: the hidden metadata was updated but the displayed revision
+still named a49f0cf7. All reviewed pages now show accepted54867e97 in both
+metadata and the visible notice, with matching review hashes; page body content
+and exact reference evidence/targets are otherwise unchanged. This regression
+is retained and the complete e2e gate must pass against the corrected bytes.
+
+
+Final handbook S6 PASS: unfiltered CLI35.694s and corrected complete e2e67.442s
+passed. The final complete site gate also passed against the corrected visible
+source notices. Selected tasks t-0b34f752 and t-bfcc3ea5 are complete by stable ID;
+the broader Mission's mobile, physical-input and installed-app acceptance remains
+open. Normal hooks and actual documentation landing are recorded on the scoped
+board, independently of the already accepted runtime source.
