@@ -219,9 +219,71 @@ struct DeferredMenu: NSViewRepresentable {
         }
 
         @objc func pop(_ sender: NSButton) {
+            let menu = makePrimaryMenu()
+            guard let window = sender.window else {
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+                return
+            }
+            let buttonFrame = window.convertToScreen(sender.convert(sender.bounds, to: nil))
+            // A spanning window's screen need not be the screen of its button.
+            let center = NSPoint(x: buttonFrame.midX, y: buttonFrame.midY)
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? window.screen else {
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+                return
+            }
+            menu.popUp(positioning: nil,
+                       at: Self.popupLocation(for: sender, menu: menu, visibleFrame: screen.visibleFrame),
+                       in: sender)
+        }
+
+        /// Internal so native sizing, item state and lazy construction can be
+        /// checked without entering modal menu tracking or moving user windows.
+        func makePrimaryMenu() -> NSMenu {
             handlers.removeAll()
-            let menu = build(items())
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+            return build(items())
+        }
+
+        static func popupLocation(buttonFrame: NSRect, menuSize: NSSize,
+                                  visibleFrame: NSRect, rightToLeft: Bool) -> NSPoint {
+            // `positioning: nil` pins the TOP of the native menu. Pinning it at
+            // the composer near the screen bottom forces a tiny scroll viewport.
+            // Measure only on click, and fit the full menu above/below instead.
+            let gap: CGFloat = 4
+            // Leave edge breathing room only when it won't hide a row/column.
+            let usable = visibleFrame.insetBy(dx: menuSize.width + 16 <= visibleFrame.width ? 8 : 0,
+                                              dy: menuSize.height + 16 <= visibleFrame.height ? 8 : 0)
+            let width = min(menuSize.width, usable.width)
+            let height = min(menuSize.height, usable.height)
+            let x: CGFloat
+            if rightToLeft {
+                x = min(max(buttonFrame.maxX, usable.minX + width), usable.maxX)
+            } else {
+                x = min(max(buttonFrame.minX, usable.minX), usable.maxX - width)
+            }
+            let below = buttonFrame.minY - gap
+            let above = buttonFrame.maxY + gap + menuSize.height
+            let y: CGFloat
+            if below - menuSize.height >= usable.minY {
+                y = min(below, usable.maxY)
+            } else if above <= usable.maxY {
+                y = max(above, usable.minY + height)
+            } else {
+                // Neither side fits: allow overlap with the button and use the
+                // whole screen. Only a truly screen-taller menu must scroll.
+                y = min(max(below, usable.minY + height), usable.maxY)
+            }
+            return NSPoint(x: x, y: y)
+        }
+
+        static func popupLocation(for sender: NSButton, menu: NSMenu,
+                                  visibleFrame: NSRect) -> NSPoint {
+            guard let window = sender.window else {
+                return NSPoint(x: 0, y: sender.bounds.height + 4)
+            }
+            let frame = window.convertToScreen(sender.convert(sender.bounds, to: nil))
+            let top = popupLocation(buttonFrame: frame, menuSize: menu.size, visibleFrame: visibleFrame,
+                                    rightToLeft: sender.userInterfaceLayoutDirection == .rightToLeft)
+            return sender.convert(window.convertFromScreen(NSRect(origin: top, size: .zero)).origin, from: nil)
         }
 
         func popContext(_ sender: NSButton, event: NSEvent) {
