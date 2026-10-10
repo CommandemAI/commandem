@@ -9838,6 +9838,11 @@ unit_kind = "task"
     title = "Instrument model/effort, prompt quality, Matrix/transition recommendations and measured smart-reply producer evidence"
     done = true
 
+  [[mission.task]]
+    id = "t-9e0bfbbc"
+    title = "Verify and preserve Matrix suggestion attribution across the real provider-keyed host handoff"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
@@ -9965,6 +9970,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 bounded producer slice t-88e0007c: criteria P1-P7 first, five compiled native family controls RED14 assertions plus metadata/denominator RED, corrected actual pinned fake-process/metrics treatment GREEN, final focused native33PASS, complete uncached Go8892PASS20SKIP0FAIL CLI82.058/e2e176.938, buildPASS. Real producer boundaries now share content-free seed/journal; Matrix bundle and transition share one draft, rating stays primary; smart actual branch/latency retained, paid usage unknown. Initial unpinned fake treatment INVALID and possible installed CLI attempt/spend uncertainty retained, no zero-spend certificate. AppKit teardown/privacy fixture failures corrected in harness only. Final normal unfiltered Swift/mandatory commit hook acceptance required before land; DRYRUN no install/restart/push. OriginalTask8 remains OPEN; source/doc evidence in design600."
     at = "2026-10-10T00:36:18Z"
+
+  [[mission.comment]]
+    text = "Bounded task t-9e0bfbbc: independent review exposed source-chat seed binding across a provider-keyed host replacement. Mounted pinned fake transports additionally reproduced Continue passing sealing state to a ready-only review guard (H0 two intended RED assertions). Corrected public-human-send source-owner control H2 was RED at fourteen intended assertions, zero unexpected; exact destination namespace binding and ready-snapshot preservation restore 57 affected native tests. Initial internal tierRouted-send owner tests were INVALID and retained. Complete Go on whole accepted main46536083:8918PASS/20SKIP/0FAIL/135 packages; CLI36.757/e2e55.649, buildPASS. Earlier baseline9dd fullGo failed only the independently corrected chatsearch flag convention; no foreign source changed. Normal full Swift/hook and DRYRUN acceptance remain required before closing this bounded task and normal land; original Task8 stays open. No provider, installed app, restart or push action by this slice."
+    at = "2026-10-10T02:05:11Z"
+
+  [[mission.comment]]
+    text = "Bounded t-9e0bfbbc DONE after actual verification: corrected public-human-send Matrix host control was RED14 intended/0unexpected, then affected57 native GREEN. Real preview/review/draft/destination-write and exact owner IDs discriminate source vs destination correlation; ready snapshot separately fixes actual seal admission (RED2 intended). Full current-main465 Go8918PASS/20SKIP/0FAIL/135 packages, CLI36.757/e2e55.649, buildPASS; normal source commit aedf190d FULL unfiltered Swift plus secret/roadmap/workbench hooksPASS/exit0 and postcommitDRYRUN0go/1swift. Four source/test hashes remain exact; completion-record-only amendment and immediate normal land close this coherent unit. Invalid internal-routed-send fixtures, initial compile/display harness failures and prior baseline flag failure are retained and graded honestly in design600. Original Task8 remains OPEN. No installed app, provider/quota experiment, restart or push action."
+    at = "2026-10-10T02:20:58Z"
 
 [[mission]]
   id = "m-87a3f2a2"

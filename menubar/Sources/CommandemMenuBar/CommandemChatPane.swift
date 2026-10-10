@@ -21,6 +21,14 @@ struct PaneAgentIdentity: Equatable {
 struct ChatPaneView: View {
     let project: String
 
+    #if DEBUG
+    @Environment(\.matrixSuggestionHostFixture) private var matrixHostFixture
+
+    func observeMatrixSeedOwnerForTesting(_ owner: CommandemChat) {
+        matrixHostFixture?.observeBinding(owner, pane: self)
+    }
+    #endif
+
     /// The rate-limit banner's icon/label/colour.
     ///
     /// EXTRACTED, not restyled: this was an inline tuple-returning closure
@@ -1494,6 +1502,9 @@ struct ChatPaneView: View {
         // UserDefaults on the chat actor; flush immediately on a
         // project swap (and on disappear) so a switch can't lose it.
         .onAppear {
+            #if DEBUG
+            matrixHostFixture?.observe(self)
+            #endif
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
             if loadedDraftKey != key {

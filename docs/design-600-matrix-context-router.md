@@ -768,6 +768,138 @@ certified by this producer slice.
 
 ### Producer validation verdicts (Task 8 bounded slice)
 
+#### Cross-provider attribution follow-up: criteria before reproduction
+
+Trigger: independent review found that the successful seal callback binds the
+suggestion seed to the source chat before changing provider. Evidence: at
+`9dd553be`, ChatTabHost chooses a distinct provider-keyed ChatRegistry object
+for the destination. The prior held-chat linked-seed test proves correlation
+on one object only; it does not establish P2/P4 across the real host lifetime.
+That broader attribution claim is unverified pending the following controls.
+
+- **H0 (added after the mounted admission observation, before its fix):**
+  Continue must send the original ready snapshot to the actual review command
+  while the UI displays sealing. At the current boundary it passes its mutated
+  sealing snapshot into a ready-only guard, so five successful-review fixtures
+  stop before the fake review is invoked. Observe a named command-admission RED
+  control, then correct only that phase handoff before grading H2. The first
+  seven-test run (five failed success paths, two passing rejection/discard
+  controls) is evidence of admission failure, not destination attribution.
+
+- **H1:** a mounted production ChatTabHost, parked at (-10000,-10000), invokes
+  the real preview/Continue/seal callback through an explicitly pinned temporary
+  fake commandem. Logs must prove exact preview/review arguments and review stdin;
+  no installed provider executable or account state is used.
+- **H2:** source and destination are distinct provider-keyed registry objects in
+  the same namespace. Destination Send must resolve each linked Matrix/transition
+  identity exactly once; a later unrelated source Send must resolve neither.
+  The pre-fix destination-send assertion must be observed RED after successful
+  sealing and a real destination request write, not from a fixture failure.
+  The fixture must call the public human-send entry (default routing flags).
+  The first owner-control and direct-binding attempts were INVALID for H2:
+  they called internal `tierRouted: true`, which intentionally skips suggestion
+  resolution. Their six missing outcomes cannot discriminate source ownership.
+  Binding-object evidence showed the direct target object was correct and no
+  abandonment occurred before Send. Correct the entry point, restore the
+  original source binding for the new RED control, then reapply target binding.
+- **H3:** failed sealing, Start clean and cancellation cannot create insertion
+  or sent attribution. A different namespace must not inherit the seed. Edited
+  destination text must produce the existing categorical edited/sent outcomes.
+- **H4:** Strict/Incognito retain no suggestion rows; preview/payload/draft
+  canaries are absent from the journal. Duplicate sends do not duplicate outcomes.
+- **H5:** if H2 convicts the source binding, change only the action's seed owner
+  to the exact target provider in the current namespace. Preserve existing
+  provider selection, session/delivery authority, shared seed, manual-clear and
+  rating behavior. Run full unfiltered Go/CLI/e2e, build and normal full Swift
+  hooks on final bytes, install DRYRUN, then normal commit/land and scoped record.
+
+The DEBUG-only native fixture is admitted only under XCTest with both its
+executable and journal explicitly bound to one temporary directory. It exposes
+the mounted production pane action to the test; it does not substitute a seed
+helper for the real callback. Deterministic host/request evidence does not
+certify physical user exposure, provider acceptance, usefulness or app restart
+causality. No quota experiment, installation, restart or push is authorized.
+
+#### Cross-provider attribution follow-up: observed verdicts
+
+Mechanism/change: Continue previously passed its UI-mutated `sealing` snapshot
+into the review transport's `ready` guard. It now keeps the admitted ready
+snapshot and displays a separate sealing copy. Once review succeeds, the
+linked seed is bound to the target provider's registry chat in the current
+tab namespace before the existing provider selection. The source chat's
+correlation store cannot resolve a later Send on that distinct destination.
+No review, delivery, session, routing, registry, shared seed, rating or
+manual-clear policy is changed.
+
+- **H0 PASS:** the named mounted command-admission control was RED with two
+  intended assertions and zero unexpected failures: no review invocation and
+  the exact ready-only refusal. The ready-copy fix reaches the pinned review
+  command; the restored admission control passes.
+- **H1 PASS within the native fixture:** actual production ChatTabHost and
+  mounted pane actions load the preview, run Continue and seal its exact
+  preview stdin through the temporary executable. Review argv is exact;
+  preview argv is checked against the captured request. The production pane
+  starts the distinct destination and installs the sealed draft. The ordinary
+  human send writes the expected destination request. No vendor or installed
+  commandem executable is part of this transport.
+- **H2 PASS after correcting the experiment:** restoring the original source
+  binding with the real human `send()` entry yielded fourteen intended RED
+  assertions, zero unexpected failures across eight mounted tests: wrong
+  bound object, no destination sent/edited correlation, then an unrelated
+  source Send consuming both target-attributed identities. Target binding
+  restores matching object identity and one sent outcome per linked family;
+  edited input records categorical edited/sent once. Source and later
+  handwritten sends do not duplicate or inherit it. The affected native run
+  passed all 57 tests, including prior linked-seed, manual-clear, rating,
+  provider separation, preview, delivery and source-wiring contracts.
+- **H3 PASS for the observed boundaries:** a real failed review does not
+  insert or switch provider. Cancel and Start clean after a ready preview
+  neither invoke review nor insert/send attribution. A different tab under
+  the same secondary pane cannot consume the seed. These controls do not
+  certify cancellation after provider delivery or every physical UI gesture.
+- **H4 PASS:** Strict/Incognito fake accepted starts retain no suggestion
+  rows. Preview and payload canaries are absent from journal output. The
+  private fixtures test native journaling exclusion; they do not assert that
+  real Go transition policy admits private cross-provider context.
+- **H5 PASS:** the complete current-base Go/CLI/e2e suite and build passed.
+  The normal source commit `aedf190d` then passed the FULL unfiltered Swift
+  hook, secret scan, roadmap guard and workbench gate, actual exit 0.
+  Post-commit was explicitly DRYRUN (`go_changed=0`, `swift_changed=1`).
+  All four source/test SHA256 hashes match the frozen pre-hook bytes. The
+  final completion-record amendment changes only this ledger and the selected
+  Mission 600 task/comment; its normal documentation gates and subsequent
+  normal land receipt bind final acceptance on the scoped Commandem board.
+
+Complete current-base Go acceptance is observed at whole main `46536083`:
+8,918 passing tests, 20 skips, zero failures across 135 passing packages;
+complete CLI 36.757s and e2e 55.649s, exit 0. `go build ./...` passed.
+Normal full Swift and mandatory commit-hook acceptance were observed before
+closing the bounded record. Original Task 8 remains open; this is a bounded
+attribution correction, not certification of all Matrix producer behavior.
+
+The earlier complete run at `9dd553be` is retained as FAILED: 8,894 passing
+tests, 20 skips, one `TestFlagNamingConventions` failure for `chatsearch --project`;
+CLI 41.719s failed, complete e2e 54.777s passed. The accepted main already
+contained the separately owned sanctioned surface exception `11e8d8b1`.
+The whole current main was taken as a dependency with byte-verified backups
+of all six owned paths. All five source/doc files stayed exact; the manifest
+preserves every outside-600 Mission and all pre-existing selected tasks and
+comments, adding only bounded Task `t-9e0bfbbc` and its causal comments in
+Mission 600. No foreign path or partial commit was imported.
+
+Retained failures distinguish mechanism evidence from invalid experiments.
+Relocated module caches and a missing MainActor annotation on nested fixture
+classes initially prevented compilation. A displayed-slot assertion assumed
+window-owned registry bookkeeping that an isolated host does not establish;
+the corrected instrument observes the production pane starting its distinct
+destination. The initial six-assertion owner RED and failed direct-binding
+treatment were INVALID because `tierRouted: true` skips human attribution.
+Object/categorical stage evidence refuted replacement or abandonment as their
+cause. Those logs are retained alongside the corrected fourteen-assertion RED
+and restored GREEN, not counted as qualifying discrimination. Existing
+computed-view state warnings and optional fake privacy/usage decode warnings
+are not resolved or interpreted as installed-app behavior by this slice.
+
 Mechanism/change: the uninstrumented native request/action boundaries now mint
 content-free producer identities, carry actual terminal generation evidence,
 and bind insertion to the existing human-send seed. Matrix context is one
