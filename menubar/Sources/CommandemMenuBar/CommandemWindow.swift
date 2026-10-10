@@ -5342,7 +5342,8 @@ struct ProjectDetailView: View {
                                 agent: project.agent, model: model)
                     .id(project.name)
             case .roadmap:
-                RoadmapView(project: project.name, model: model)
+                RoadmapView(project: project.name, model: model,
+                             ownsFindShortcut: !secondaryChat)
                     .id(project.name)
             case .board:
                 BoardPaneView(project: project.name, model: model)
