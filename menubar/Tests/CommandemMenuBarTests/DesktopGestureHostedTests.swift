@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 import GestureContract
+import GestureRecording
 @testable import CommandemMenuBar
 
 @MainActor
@@ -53,21 +54,39 @@ final class DesktopGestureHostedTests:XCTestCase {
         let reset=try XCTUnwrap(control("desktop-gesture-reset",in:host))
         press(reset);RunLoop.main.run(until:Date().addingTimeInterval(0.02))
         XCTAssertEqual(profile.bindings.first { $0.action == .closeTab }?.stroke.directions,[.down,.right])
-        let pad=try XCTUnwrap(descendants(host).compactMap { $0 as? DesktopGesturePadNSView }.first)
-        XCTAssertTrue(pad.practice);XCTAssertTrue(pad.profile === profile)
+        let pad=try XCTUnwrap(descendants(host).compactMap { $0 as? StrokeRecordingView }.first)
+        XCTAssertEqual(pad.allowedButtons, [1], "Commandem keeps right-button-only recording")
+        XCTAssertEqual(pad.frame.height, 80, accuracy: 1, "Shared canvas honors the existing SwiftUI surface height")
+        pad.layoutSubtreeIfNeeded()
+        XCTAssertEqual(pad.frame.height, 80, accuracy: 1, "Native layout cannot change the SwiftUI surface height")
+        XCTAssertGreaterThan(pad.hintBounds.height, 0, "Practice hint must have visible bounds")
+        XCTAssertLessThanOrEqual(pad.hintBounds.maxY, pad.bounds.maxY, "Practice hint must fit the mounted canvas")
         let frame=pad.convert(pad.bounds,to:nil)
         var point=NSPoint(x:frame.midX,y:frame.midY)
         func event(_ type:NSEvent.EventType) -> NSEvent {
             NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
                 windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
         }
-        pad.rightMouseDown(with:event(.rightMouseDown));point.x += 40;pad.rightMouseDragged(with:event(.rightMouseDragged))
+        let downEvent = event(.rightMouseDown)
+        pad.rightMouseDown(with:downEvent)
+        XCTAssertTrue(pad.isRecording, "mounted down: button=\(downEvent.buttonNumber) type=\(downEvent.type.rawValue) sameWindow=\(pad.window === window) sheet=\(window.attachedSheet != nil)")
+        point.x += 40;pad.rightMouseDragged(with:event(.rightMouseDragged))
+        XCTAssertTrue(pad.isRecording, "mounted move: hint=\(pad.hint)")
+        XCTAssertTrue(pad.hint.contains("Next tab"), "Mounted shared canvas previews the host action before release")
+        XCTAssertTrue(pad.hint.contains("practice only"))
         point.y += 40;pad.rightMouseDragged(with:event(.rightMouseDragged));pad.rightMouseUp(with:event(.rightMouseUp))
         RunLoop.main.run(until:Date().addingTimeInterval(0.02))
         XCTAssertEqual(profile.bindings.first { $0.action == .nextTab }?.stroke.directions,[.right],"recording stays inert")
         press(try XCTUnwrap(control("desktop-gesture-apply",in:host)))
         RunLoop.main.run(until:Date().addingTimeInterval(0.02))
         XCTAssertEqual(profile.bindings.first { $0.action == .nextTab }?.stroke.directions,[.right,.up],"real Apply must activate recorded stroke")
+        // Cancellation must not overwrite the recorded field or install a binding.
+        pad.rightMouseDown(with:event(.rightMouseDown));point.x -= 40;pad.rightMouseDragged(with:event(.rightMouseDragged))
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+            windowNumber:window.windowNumber,context:nil,characters:"\u{1b}",charactersIgnoringModifiers:"\u{1b}",isARepeat:false,keyCode:53))
+        XCTAssertTrue(pad.handleCancellationKey(escape))
+        pad.rightMouseUp(with:event(.rightMouseUp))
+        XCTAssertEqual(profile.bindings.first { $0.action == .nextTab }?.stroke.directions,[.right,.up])
         if let directory=ProcessInfo.processInfo.environment["COMMANDEM_GESTURE_FIXTURE_DIR"] {
             host.layoutSubtreeIfNeeded()
             let bitmap=try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in:host.bounds))

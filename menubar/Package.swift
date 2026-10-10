@@ -31,6 +31,7 @@ let package = Package(
         // Independent system-framework-only helper; no private remote or
         // private-source redistribution is required for contributor builds.
         .package(path: "RelaunchSupport"),
+        .package(path: "GestureSupport"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
         // Pinned repository-owned copy of CodeEditSourceEditor 0.15.2. Its
         // manifest uses the local CodeEditSymbols compatibility target and
@@ -51,6 +52,7 @@ let package = Package(
         // capture ownership and route through their existing action handlers.
         .target(
             name: "GestureContract",
+            dependencies: [.product(name: "GestureSupport", package: "GestureSupport")],
             path: "Sources/GestureContract"
         ),
         .executableTarget(
@@ -59,6 +61,7 @@ let package = Package(
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
                 "GestureContract",
+                .product(name: "GestureRecording", package: "GestureSupport"),
                 .product(name: "CommandemRelaunch", package: "RelaunchSupport"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
@@ -102,13 +105,18 @@ let package = Package(
             path: "RelaunchSupport/Tests/CommandemRelaunchTests"
         ),
         .testTarget(
+            name: "GestureSupportTests",
+            dependencies: [.product(name: "GestureSupport", package: "GestureSupport"), .product(name: "GestureRecording", package: "GestureSupport")],
+            path: "GestureSupport/Tests/GestureSupportTests"
+        ),
+        .testTarget(
             name: "GestureContractTests",
             dependencies: ["GestureContract"],
             path: "Tests/GestureContractTests"
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: ["CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract"],
+            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]

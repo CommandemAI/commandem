@@ -1,4 +1,5 @@
 import Foundation
+import GestureSupport
 
 public struct GestureRecognitionConfiguration: Equatable, Sendable {
     public static let captureDurationCeiling: Double = 10
@@ -43,130 +44,56 @@ public struct GestureRelease: Equatable, Sendable {
     public let result: GestureReleaseResult
 }
 
-/// One instance owns one pointer/touch sequence. No actions or native menus
-/// execute here. A terminal result persists until release, and release yields
-/// exactly one decision even when a platform repeats its callback.
-///
-/// Recognition compares each sample to the last accepted anchor. The dead
-/// zone is an axis-aligned square: neither axis reaching the threshold adds a
-/// segment. The dominant axis wins; an exact diagonal tie chooses horizontal.
-/// Accepted samples advance the anchor even when repeats collapse. These
-/// deterministic choices are hypotheses to calibrate in the practice adapter.
-/// Semantic storage is O(1): one anchor and at most four collapsed directions.
+/// Adapter keeps Commandem origin/platform contracts; shared capture owns
+/// geometry, bounded storage, time validation and exactly-once release.
 public struct DirectionalGestureRecognizer: Sendable {
-    public static let maximumVisualPoints = GestureVisualRing.capacity
+    public static let maximumVisualPoints = StrokeCapture<GestureCancellationReason>.maximumVisualPoints
     public let configuration: GestureRecognitionConfiguration
     public let context: InvocationContext
     public let platform: GesturePlatform
     public let surface: GestureSurface
-    public private(set) var state: GestureRecognitionState = .capturing
-    public private(set) var directions: [GestureDirection] = []
-
-    private let startedAt: Double
-    private var lastTimestamp: Double
-    private var anchor: GesturePoint
-    private var visualRing = GestureVisualRing()
+    private var capture: StrokeCapture<GestureCancellationReason>
 
     public init(configuration: GestureRecognitionConfiguration, context: InvocationContext,
                 platform: GesturePlatform, surface: GestureSurface, origin: GestureSample) {
-        self.configuration = configuration
-        self.context = context
-        self.platform = platform
-        self.surface = surface
-        startedAt = origin.timestamp
-        lastTimestamp = origin.timestamp
-        anchor = origin.point
-        directions.reserveCapacity(GestureStroke.maximumSegments)
-        if !origin.point.isFinite {
-            state = .rejected(.invalidCoordinates)
-        } else if !origin.timestamp.isFinite || origin.timestamp < 0 {
-            state = .rejected(.invalidTimestamp)
-        } else {
-            visualRing.append(origin.point)
-        }
+        self.configuration = configuration; self.context = context
+        self.platform = platform; self.surface = surface
+        // Configuration construction already validates these exact values.
+        capture = try! StrokeCapture(origin: origin, threshold: configuration.segmentThreshold,
+            maximumDuration: configuration.maximumDuration, overflow: .reject, timeoutReason: .timeout)
     }
 
-    public var visualPoints: [GesturePoint] { visualRing.points }
-    public var visualPointCount: Int { visualRing.count }
+    public var state: GestureRecognitionState {
+        switch capture.state {
+        case .capturing: return .capturing
+        case .rejected(let reason): return .rejected(reason)
+        case .cancelled(let reason): return .cancelled(reason)
+        case .released: return .released
+        }
+    }
+    public var directions: [GestureDirection] { capture.directions }
+    public var visualPoints: [GesturePoint] { capture.visualPoints }
+    public var visualPointCount: Int { capture.visualPointCount }
 
     @discardableResult
     public mutating func append(_ sample: GestureSample) -> GestureRecognitionState {
-        guard state == .capturing else { return state }
-        guard sample.point.isFinite else { return reject(.invalidCoordinates) }
-        guard sample.timestamp.isFinite, sample.timestamp >= 0 else { return reject(.invalidTimestamp) }
-        guard sample.timestamp >= lastTimestamp else { return reject(.outOfOrderTimestamp) }
-        let elapsed = sample.timestamp - startedAt
-        guard elapsed.isFinite else { return reject(.invalidTimestamp) }
-        guard elapsed < configuration.maximumDuration else {
-            cancel(.timeout)
-            return state
-        }
-        let dx = sample.point.x - anchor.x
-        let dy = sample.point.y - anchor.y
-        guard dx.isFinite, dy.isFinite else { return reject(.invalidCoordinates) }
-        lastTimestamp = sample.timestamp
-        visualRing.append(sample.point)
-        let xDistance = abs(dx)
-        let yDistance = abs(dy)
-        guard max(xDistance, yDistance) >= configuration.segmentThreshold else { return state }
-        let direction: GestureDirection = xDistance >= yDistance
-            ? (dx >= 0 ? .right : .left)
-            : (dy >= 0 ? .up : .down)
-        anchor = sample.point
-        if directions.last != direction {
-            guard directions.count < GestureStroke.maximumSegments else { return reject(.segmentLimit) }
-            directions.append(direction)
-        }
-        return state
+        capture.move(sample); return state
     }
+    public mutating func cancel(_ reason: GestureCancellationReason) { capture.cancel(reason) }
 
-    /// Adapters call on lost release, lifecycle loss, or native arbitration.
-    /// The first terminal cause wins and late samples cannot resurrect capture.
-    public mutating func cancel(_ reason: GestureCancellationReason) {
-        guard state == .capturing else { return }
-        state = .cancelled(reason)
-        directions.removeAll(keepingCapacity: true)
-        visualRing.clear()
-    }
-
-    /// Revalidate the frozen origin before emitting even an empty result. A
-    /// missing origin fails closed; adapters separately revalidate the binding
-    /// and action against the returned input before performing anything.
     public mutating func release(_ sample: GestureSample, currentContext: InvocationContext?) -> GestureRelease? {
-        guard state != .released else { return nil }
-        if state == .capturing {
-            if let reason = context.cancellationReason(comparedTo: currentContext) {
-                cancel(reason)
-            } else {
-                append(sample)
+        guard let result = capture.release(sample, cancellation: context.cancellationReason(comparedTo: currentContext)) else { return nil }
+        let translated: GestureReleaseResult
+        switch result {
+        case .recognized(let directions):
+            guard let stroke = try? GestureStroke(directions: directions) else {
+                return GestureRelease(context: context, result: .rejected(.segmentLimit))
             }
+            translated = .recognized(GestureInput(platform: platform, surface: surface, pattern: .stroke(stroke)))
+        case .empty: translated = .empty
+        case .rejected(let reason): translated = .rejected(reason)
+        case .cancelled(let reason): translated = .cancelled(reason)
         }
-        let result: GestureReleaseResult
-        switch state {
-        case .capturing:
-            if directions.isEmpty {
-                result = .empty
-            } else if let stroke = try? GestureStroke(directions: directions) {
-                result = .recognized(GestureInput(platform: platform, surface: surface, pattern: .stroke(stroke)))
-            } else {
-                // Defensive invariant guard: malformed semantic state never
-                // becomes a valid prefix or a native fallback.
-                result = .rejected(.segmentLimit)
-            }
-        case .rejected(let reason): result = .rejected(reason)
-        case .cancelled(let reason): result = .cancelled(reason)
-        case .released: return nil
-        }
-        state = .released
-        directions.removeAll(keepingCapacity: true)
-        visualRing.clear()
-        return GestureRelease(context: context, result: result)
-    }
-
-    private mutating func reject(_ reason: GestureRejectionReason) -> GestureRecognitionState {
-        state = .rejected(reason)
-        directions.removeAll(keepingCapacity: true)
-        visualRing.clear()
-        return state
+        return GestureRelease(context: context, result: translated)
     }
 }

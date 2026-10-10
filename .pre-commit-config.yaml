@@ -72,6 +72,12 @@ repos:
       # entry runs at the COMMIT stage, where no script of ours sits between
       # git's hook env and the suite -- SwiftPM's git ops and SnapshotTests'
       # full-app launch inherit whatever this entry passes down.
+      - id: gesture-support-pin
+        name: shared gesture package pin
+        entry: python3 menubar/GestureSupport/verify.py
+        language: system
+        pass_filenames: false
+        files: ^menubar/GestureSupport/
       - id: swift-test-menubar
         name: swift test (menubar)
         entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; if /usr/bin/xcrun --find swift >/dev/null 2>&1; then cd menubar && ./swiftpm.sh test; else echo "(Xcode Swift not available; skipping menubar test)"; fi'

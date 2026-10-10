@@ -13618,6 +13618,10 @@ unit_kind = "task"
     title = "Publish accepted-source desktop gesture usage, exact local limits and source/control freshness evidence"
     done = true
 
+  [[mission.task]]
+    id = "t-0b34f752"
+    title = "Extract shared GestureSupport package and migrate Commandem/Pathem recognition, binding and practice adapters with compatibility controls"
+
   [[mission.comment]]
     text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
     at = "2026-10-05T06:23:35Z"
@@ -13705,6 +13709,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Accepted desktop source a49f0cf7 + actual native69/full normal Swift384.703PASS closes original Task4 t-87ee8b4b and runtime t-9fc3c622. Guide t-5fc6e36b documents opt-in/six gestures/strip/preview/cancellation/undo limits; seven real undocumented controls rejected before mapping,20 new-contract mutation/removal RED controls restored,160-file accepted-source gate PASS. Complete site39pages/57+10+8 controls/package PASS; CLI34.491PASS. First doc e2e rejected missing stable Mission YAML header (owned defect); corrected complete e2e53.269PASS. Runtime/test17 hashes unchanged. Normal doc gates/DRYRUN land receipt follows on scoped board; broad appearance/mobile/performance Tasks5/6/7/8/9 remain open, no installed/provider/public-release certification."
     at = "2026-10-10T20:13:15Z"
+
+  [[mission.comment]]
+    text = "Shared GestureSupport consolidation source prepared: generic capture/binding table and recording canvas now wired to Commandem and pinned Pathem adapters. Explicit reject/prefix policy preserves both apps. Affected204/native final3/mounted preview+Apply+Escape+layout PASS; final-byte mutation pin RED. CLI38.725 PASS; e2e first refused missing causal front matter, corrected then61.418 PASS. Full normal Swift commit gate and independent Pathem full gate/integration still required; new selected task remains pending. No install/restart/provider/push; foreign Pathem primary edits preserved."
+    at = "2026-10-10T21:26:33Z"
 
 [[mission]]
   id = "m-fe2d8395"
