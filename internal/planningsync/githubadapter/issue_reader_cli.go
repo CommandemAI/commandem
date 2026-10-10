@@ -108,12 +108,12 @@ func (r *CLIIssueReader) get(ctx context.Context, path, query string) ([]byte, e
 	// Empty Connection.Endpoint denotes github.com. An inherited GH_HOST
 	// must not retarget this exact saved identity to an enterprise server.
 	result, err := r.executor.Run(ctx, CLICommand{Args: []string{"api", "--hostname", "github.com", "--method", "GET", path, "--jq", query}})
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrCLIReadCaptureIncomplete) {
 		return nil, errors.New("Mission polling read interrupted")
 	}
 	// Size/identity uncertainty must not become resource unavailability, even
 	// when the same process also failed. Reject oversized captured streams.
-	if len(result.Stdout) > 1<<20 || len(result.Stderr) > 1<<20 {
+	if errors.Is(err, ErrCLIReadOutputTooLarge) || len(result.Stdout) > 1<<20 || len(result.Stderr) > 1<<20 {
 		return nil, errors.New("Mission polling GitHub GET output is oversized")
 	}
 	if err != nil || result.ExitCode != 0 {

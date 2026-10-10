@@ -11747,6 +11747,11 @@ unit_kind = "task"
     title = "Distinguish exact final Issue GET process read-unavailable failures with deletion/access still unknown, fixed exit1/no-preview diagnostics and trustworthy typed target evidence; preserve all closure/identity/no-write controls."
     done = true
 
+  [[mission.task]]
+    id = "t-3b354148"
+    title = "Bound read-only Mission poll gh output and subprocess duration with actual local child cap, deadline and independent pipe-drain controls; preserve unknown-resource refusal and the shared write executor."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -11886,6 +11891,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 Independent root and second full source/test/doc reviews CLEAR within U1-U7 supplement semantics; reviewed production hashes reader416942e9/reconciliation9334b73b/CLI2a7bbbd5 unchanged from verified a94ddc49. Compiling discrimination/full CLI/e2e/Planning/build and normal commit acceptance already terminal PASS; static review supplements rather than replaces it. Precisely retain pre-existing saved-helper limitation: core PreviewMissionPoll returns zero on error, but previewSavedMissionPoll overwrites HasMore after core and may retain true when request exceeds selected prefix. It retains no partial entries; CLI checks error before encoding and never publishes error object. Do not generalize exact untruncated saved-helper test zero assertions. Documentation/selected617 record only clarification, no source/test fix or control/gate replay requested. a94 preserved at codex-617-unavailable-verified-backup before own unlanded amendment; ce7 original/bd1 backup/61554f/foreign primary610record untouched. Normal applicable hooks/DRYRUN/immediate normal land report actual final SHA and unchanged integration blocker; no main acceptance inferred."
     at = "2026-10-09T22:17:30Z"
+
+  [[mission.comment]]
+    text = "Bounded read-only poll capture verified (t-3b354148). Trigger: the existing 1 MiB reader check ran only after gh finished, while its shared executor buffered without bounds. Real pinned local children reproduced cap+1 capture and incorrect unavailable classification; a second red control proved nonzero exit can conceal incomplete inherited-pipe draining, and a compiled reader-priority omission also failed. Separate read-only executor now caps each stream during capture, applies 30s child/2s drain policies, independently verifies owned pipe completion and returns no partial preview on uncertainty; shared mutation executor and sync-stamp owner unchanged. Restored full adapter race, unfiltered CLI/e2e, uncached Go 8915 PASS/20 SKIP/0 FAIL, vet/build PASS. Initial full-run three permission failures were an invocation umask077 defect; unchanged 022 controls and corrected full run passed, original failures retained. Normal hooks/immediate land required with install DRYRUN. No live GitHub, arbitrary descendant release, total batch duration or provider-memory claim. Original Tasks5/6 and Mission617 remain open; causal evidence in docs/design-617-read-output-bounds.md."
+    at = "2026-10-10T01:34:08Z"
 
 [[mission]]
   id = "m-afb52f79"
