@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 
 /// Rejects roadmap reads that no longer belong to the selected project.
 ///
@@ -1119,12 +1118,12 @@ struct RoadmapView: View {
     // exercise the selected-mission live-row / document splice -- the repro for
     // the note-overlap bug the owner screenshotted.
     var previewSelect: Int? = nil
-    // Cmd+F focuses the mission search (owner request, 2026-10-10: "make
-    // sure the roadmap is searchable too"). Only the PRIMARY pane's Roadmap
-    // tab registers it: the roadmap companion usually sits beside a chat,
-    // whose own Cmd+F would otherwise collide. Defaults false, so the
-    // companion and fixtures never register the chord.
-    var ownsFindShortcut = false
+    // The pane storage key this Roadmap answers Cmd+F for (owner request,
+    // 2026-10-10: "make sure the roadmap is searchable too"). Cmd+F follows
+    // the pane you last clicked (FindShortcutController), so a primary
+    // Roadmap tab, a second-pane Roadmap tab and the companion each get
+    // their own key. nil (fixtures) never responds.
+    var findPaneKey: String? = nil
     @State private var missionQuery = ""
     @FocusState private var missionQueryFocused: Bool
     // Hidden until asked for (owner, 2026-10-10: the always-visible field
@@ -2304,18 +2303,6 @@ struct RoadmapView: View {
         return order.filter { $0 != focused }
     }
 
-    /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
-    /// per mission; the stored 1-based number stays visible so the CLI address
-    /// ("roadmap --set N") survives the compression.
-    /// The primary pane's Cmd+F requests. A NON-creating lookup: a body must
-    /// never allocate registry state. The primary state already exists
-    /// whenever its Roadmap tab is on screen; otherwise nothing to receive.
-    private var roadmapFindRequests: AnyPublisher<Int, Never> {
-        ChatRegistry.shared.existingViewState(key: ChatRegistry.storageKey(for: project))?
-            .$roadmapFindRequest.dropFirst().eraseToAnyPublisher()
-            ?? Empty().eraseToAnyPublisher()
-    }
-
     @ViewBuilder private var missionSearchField: some View {
         let matches = missionQuery.trimmingCharacters(in: .whitespaces).isEmpty ? nil
             : missions.filter { Self.missionMatches($0, query: missionQuery) }.count
@@ -2360,6 +2347,9 @@ struct RoadmapView: View {
         missionQueryFocused = false
     }
 
+    /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
+    /// per mission; the stored 1-based number stays visible so the CLI address
+    /// ("roadmap --set N") survives the compression.
     static func doneDocText(_ missions: [RoadmapMission], order: [Int],
                             cap: Int = doneDocCap) -> (text: AttributedString, hidden: Int) {
         var out = AttributedString()
@@ -2694,13 +2684,17 @@ struct RoadmapView: View {
             if !editDone && !missions.isEmpty && showMissionSearch {
                 missionSearchField
             }
-            // Cmd+F arrives through FindShortcutController (a local key
-            // monitor). Attached to an always-mounted zero-size view because
-            // the field itself is conditional now. Only the primary pane's
-            // Roadmap acts; the companion ignores it.
+            // Cmd+F arrives through FindShortcutController as a notification
+            // naming the target pane. A plain notification, not registry
+            // state: the companion may mount before any view state exists
+            // for its key, and a body must never create registry state.
+            // Attached to an always-mounted zero-size view because the field
+            // itself is conditional.
             Color.clear.frame(width: 0, height: 0)
-                .onReceive(roadmapFindRequests) { _ in
-                    if ownsFindShortcut { openMissionSearch() }
+                .onReceive(NotificationCenter.default.publisher(for: .commandemRoadmapFind)) { note in
+                    guard let key = findPaneKey,
+                          note.userInfo?["pane"] as? String == key else { return }
+                    openMissionSearch()
                 }
             let split = Self.searchFiltered(Self.memoSplit(missions),
                                             missions: missions, query: missionQuery)

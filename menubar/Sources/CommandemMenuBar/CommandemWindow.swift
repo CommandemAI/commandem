@@ -1359,6 +1359,7 @@ struct CommandemWindowView: View {
             IsolatedHost(key: primaryPaneKey, label: "primary",
                          names: Self.primaryKeyNames) {
                 primaryPane.tint(hostAccent).themedForeground()
+                    .background(PaneMarker(id: primaryPaneMarkerID))
             }
         } else {
             fullDetailPanes
@@ -1416,11 +1417,13 @@ struct CommandemWindowView: View {
             IsolatedHost(key: primaryPaneKey, label: "primary",
                          names: Self.primaryKeyNames) {
                 primaryPane.tint(hostAccent).themedForeground()
+                    .background(PaneMarker(id: primaryPaneMarkerID))
             }
         } second: {
             IsolatedHost(key: secondPaneKey(companion), label: "second",
                          names: Self.secondKeyNames) {
                 secondPaneContent(companion).tint(hostAccent).themedForeground()
+                    .background(PaneMarker(id: secondPaneMarkerID(companion)))
             }
         }
         // WINDOW-graph layout-pass beacon (field wedge 38): this background
@@ -1571,6 +1574,22 @@ struct CommandemWindowView: View {
     // resolved project snapshot for a pinned .project/.file pane, the project
     // name list (the accessory picker + the Files pane read it by value), and
     // the accent inputs.
+    /// What each pane shows, for FindShortcutController's Cmd+F routing
+    /// ("" when a pane shows nothing Cmd+F can target).
+    private var primaryPaneMarkerID: String {
+        selection.map { FindShortcutController.Pane.project($0, secondary: false).markerID } ?? ""
+    }
+
+    private func secondPaneMarkerID(_ companion: String?) -> String {
+        if case .project(let name)? = secondaryContent {
+            return FindShortcutController.Pane.project(name, secondary: true).markerID
+        }
+        if secondaryContent == nil, let companion {
+            return FindShortcutController.Pane.companion(companion).markerID
+        }
+        return ""
+    }
+
     private func secondPaneKey(_ companion: String?) -> [AnyHashable] {
         // Pane IDENTITY is the DECLARED target, NOT whether it currently
         // resolves in model.projects. Deriving `fields` (and gating chatID) on
@@ -1718,7 +1737,8 @@ struct CommandemWindowView: View {
             Group {
                 if Self.companionUsesFullPane {
                     let _ = CompanionRenderer.note(full: true)
-                    RoadmapView(project: name, model: model)
+                    RoadmapView(project: name, model: model,
+                                findPaneKey: ChatRegistry.storageKey(for: name, secondary: true))
                 } else {
                     let _ = CompanionRenderer.note(full: false)
                     RoadmapGlanceView(project: name, model: model,
@@ -5349,7 +5369,8 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .roadmap:
                 RoadmapView(project: project.name, model: model,
-                             ownsFindShortcut: !secondaryChat)
+                             findPaneKey: ChatRegistry.storageKey(for: project.name,
+                                                                  secondary: secondaryChat))
                     .id(project.name)
             case .board:
                 BoardPaneView(project: project.name, model: model)

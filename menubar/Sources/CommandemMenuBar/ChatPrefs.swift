@@ -1357,9 +1357,6 @@ final class ProjectViewState: ObservableObject {
     /// Cmd+F while the bar is open would silently fail to refocus it. A
     /// monotonic counter always publishes.
     @Published var findRequest: Int = 0
-    /// Same contract as findRequest, for the primary Roadmap tab's mission
-    /// search (FindShortcutController bumps it on Cmd+F).
-    @Published var roadmapFindRequest: Int = 0
 
     /// Used by both last-tab move and sole-tab close. Read the current choice
     /// only when that action happens, not on preference writes or pane mount.

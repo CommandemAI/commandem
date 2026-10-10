@@ -14834,6 +14834,11 @@ unit_kind = "task"
     title = "Roadmap search hidden until Cmd+F/magnifier; stale filtered-doc memo keys fixed (9aa3bf3f)"
     done = true
 
+  [[mission.task]]
+    id = "t-834b0ec6"
+    title = "Cmd+F follows the pane you last clicked (second-pane/companion Roadmap)"
+    done = true
+
   [[mission.comment]]
     text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
     at = "2026-10-10T02:21:07Z"
