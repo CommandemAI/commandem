@@ -44,6 +44,101 @@ enum AppResponsivenessEvidence {
         }
     }
 
+#if DEBUG
+    struct TestingContext {
+        var directory: URL
+        var defaults: UserDefaults
+        var release: Release
+        var clock: () -> TimeInterval
+        var primary: Bool
+    }
+    private static var testingContext: TestingContext?
+
+    /// Explicit fixture admission only: neither XCTest nor a path override by
+    /// itself enables the production lifecycle or its real launch marker.
+    static func configureForTesting(directory: URL, defaults: UserDefaults,
+                                    release: Release, clock: @escaping () -> TimeInterval,
+                                    primary: Bool = true) -> Bool {
+        guard NSClassFromString("XCTestCase") != nil, !InstanceGuard.isPrimary,
+              fixtureDirectoryMatchesJournal(directory) else { return false }
+        resetForTesting()
+        testingContext = TestingContext(directory: directory, defaults: defaults,
+                                        release: release, clock: clock, primary: primary)
+        return true
+    }
+
+    static func resetForTesting() {
+        guard NSClassFromString("XCTestCase") != nil else { return }
+        lock.lock()
+        started = false
+        launchID = ""
+        launchStarted = 0
+        firstUsableRecorded = false
+        projectSwitches.removeAll()
+        paneLoads.removeAll()
+        memoryEpisode = nil
+        thermalEpisode = nil
+        testingContext = nil
+        lock.unlock()
+    }
+
+    static func observeMemoryPressureForTesting(_ event: DispatchSource.MemoryPressureEvent) {
+        guard activeTestingContext != nil else { return }
+        handleMemoryPressure(event)
+    }
+
+    static func observeThermalPressureForTesting(_ state: ProcessInfo.ThermalState) {
+        guard activeTestingContext != nil else { return }
+        handleThermalPressure(state)
+    }
+
+    private static var activeTestingContext: TestingContext? {
+        guard NSClassFromString("XCTestCase") != nil, let context = testingContext,
+              fixtureDirectoryMatchesJournal(context.directory) else { return nil }
+        return context
+    }
+
+    private static func fixtureDirectoryMatchesJournal(_ directory: URL) -> Bool {
+        guard let journal = InteractionEventJournal.pathOverride else { return false }
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL
+        return root.path.hasPrefix(temporary.path + "/")
+            && journal.resolvingSymlinksInPath().standardizedFileURL
+                == root.appendingPathComponent("interaction_events.jsonl")
+    }
+#endif
+
+    private static var currentRelease: Release {
+#if DEBUG
+        if let context = activeTestingContext { return context.release }
+#endif
+        return Release.current
+    }
+
+    private static var uptime: TimeInterval {
+#if DEBUG
+        if let context = activeTestingContext { return context.clock() }
+#endif
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    private static var isOwner: Bool {
+#if DEBUG
+        if let context = activeTestingContext { return context.primary }
+#endif
+        return InstanceGuard.isPrimary
+    }
+
+    private static func effectivePrivacy(project: String? = nil, paneKey: String? = nil) -> PrivacyMode {
+#if DEBUG
+        if let context = activeTestingContext {
+            return PrivacyModePrefs.effective(project: project, paneKey: paneKey,
+                                              defaults: context.defaults)
+        }
+#endif
+        return PrivacyModePrefs.effective(project: project, paneKey: paneKey)
+    }
+
     private struct Pending {
         var id: String
         var started: TimeInterval
@@ -66,19 +161,27 @@ enum AppResponsivenessEvidence {
     private static var privacyObserver: NSObjectProtocol?
 
     static var markerURL: URL {
-        ThemeStore.supportDir.appendingPathComponent("app_lifecycle_state.json")
+#if DEBUG
+        if let context = activeTestingContext {
+            return context.directory.appendingPathComponent("app_lifecycle_state.json")
+        }
+#endif
+        return ThemeStore.supportDir.appendingPathComponent("app_lifecycle_state.json")
     }
 
     static func start() {
-        guard InstanceGuard.isPrimary, shouldOperate else { return }
-        let privacy = PrivacyModePrefs.effective()
+        guard isOwner, shouldOperate else { return }
+        let privacy = effectivePrivacy()
         guard !privacy.usesEphemeralRetention else { return }
 
         let previous = loadMarker()
-        let release = Release.current
+        let release = currentRelease
         let id = "app-" + UUID().uuidString.lowercased()
-        let uptime = ProcessInfo.processInfo.systemUptime
+        let uptime = self.uptime
         lock.lock()
+        // Re-entry in the same process cannot turn our own open marker into
+        // an abnormal previous launch or mint another launch denominator.
+        guard !started else { lock.unlock(); return }
         launchID = id
         launchStarted = uptime
         started = true
@@ -105,49 +208,51 @@ enum AppResponsivenessEvidence {
 
     static func didFinishLaunching() {
         guard let launch = launchSnapshot() else { return }
-        let privacy = PrivacyModePrefs.effective()
+        let privacy = effectivePrivacy()
         append(row(id: launch.id, stage: "launch_ready", source: "process", surface: "app",
                    outcome: "ready", elapsedMS: elapsedMS(since: launch.started),
-                   release: .current, privacy: privacy))
+                   release: currentRelease, privacy: privacy))
     }
 
     /// Starts at the existing project-selection seam. The project name is an
     /// in-memory correlation key only and never enters the journal.
     static func beginProjectSwitch(project: String, paneKey: String) {
         guard isStarted else { return }
-        let privacy = PrivacyModePrefs.effective(project: project)
+        // Admission and completion resolve the same pane retention scope.
+        let privacy = effectivePrivacy(project: project, paneKey: paneKey)
         guard !privacy.usesEphemeralRetention else { return }
         let pending = Pending(id: newID("switch"),
-                              started: ProcessInfo.processInfo.systemUptime,
+                              started: uptime,
                               surface: "app")
         lock.lock()
         projectSwitches[paneKey] = pending
         lock.unlock()
         append(row(id: pending.id, stage: "project_switch_started",
                    source: "project_switch", surface: "app", outcome: "started",
-                   release: .current, privacy: privacy))
+                   release: currentRelease, privacy: privacy))
     }
 
     /// Starts when ProjectViewState mints or changes the pane's canonical tab.
     static func beginPaneLoad(project: String, paneKey: String, pane: String) {
         guard isStarted else { return }
-        let privacy = PrivacyModePrefs.effective(project: project, paneKey: paneKey)
+        let privacy = effectivePrivacy(project: project, paneKey: paneKey)
         guard !privacy.usesEphemeralRetention else { return }
         let pending = Pending(id: newID("pane"),
-                              started: ProcessInfo.processInfo.systemUptime,
+                              started: uptime,
                               surface: paneSurface(pane))
         lock.lock()
         paneLoads[paneKey] = pending
         lock.unlock()
         append(row(id: pending.id, stage: "pane_load_started", source: "pane_load",
                    surface: pending.surface, outcome: "started",
-                   release: .current, privacy: privacy))
+                   release: currentRelease, privacy: privacy))
     }
 
     /// Called from the existing detail-root body marker. Completion is deferred
     /// one main-queue turn so layout/draw work in this transaction is included.
     static func markPaneBody(project: String, paneKey: String, pane: String) {
-        let observedPrivacy = PrivacyModePrefs.effective(project: project, paneKey: paneKey)
+        guard shouldOperate else { return }
+        let observedPrivacy = effectivePrivacy(project: project, paneKey: paneKey)
         guard !observedPrivacy.usesEphemeralRetention else {
             lock.lock()
             projectSwitches.removeValue(forKey: paneKey)
@@ -167,9 +272,9 @@ enum AppResponsivenessEvidence {
         guard projectSwitch != nil || paneLoad != nil || shouldMarkFirst else { return }
 
         DispatchQueue.main.async {
-            let privacy = PrivacyModePrefs.effective(project: project, paneKey: paneKey)
+            let privacy = effectivePrivacy(project: project, paneKey: paneKey)
             guard !privacy.usesEphemeralRetention else { return }
-            let release = Release.current
+            let release = currentRelease
             if let projectSwitch {
                 append(row(id: projectSwitch.id, stage: "pane_ready",
                            source: "project_switch", surface: surface, outcome: "ready",
@@ -193,17 +298,17 @@ enum AppResponsivenessEvidence {
 
     static func terminationRequested() {
         guard let launch = launchSnapshot() else { return }
-        let privacy = PrivacyModePrefs.effective()
+        let privacy = effectivePrivacy()
         append(row(id: launch.id, stage: "termination_requested", source: "process",
                    surface: "app", outcome: "started",
                    elapsedMS: elapsedMS(since: launch.started),
-                   release: .current, privacy: privacy))
+                   release: currentRelease, privacy: privacy))
     }
 
     static func willTerminate() {
         guard let launch = launchSnapshot() else { return }
-        let privacy = PrivacyModePrefs.effective()
-        let release = Release.current
+        let privacy = effectivePrivacy()
+        let release = currentRelease
         if !privacy.usesEphemeralRetention {
             saveMarker(LaunchMarker(
                 launchID: launch.id, appVersion: release.version, appBuild: release.build,
@@ -229,6 +334,9 @@ enum AppResponsivenessEvidence {
     }
 
     private static var shouldOperate: Bool {
+#if DEBUG
+        if activeTestingContext != nil { return true }
+#endif
         if NSClassFromString("XCTestCase") != nil { return false }
         let env = ProcessInfo.processInfo
         return env.commandemEnv("SNAPSHOT") == nil
@@ -237,17 +345,22 @@ enum AppResponsivenessEvidence {
     }
 
     private static var isStarted: Bool {
+        guard shouldOperate else { return false }
         lock.lock(); defer { lock.unlock() }
         return started
     }
 
     private static func launchSnapshot() -> (id: String, started: TimeInterval)? {
+        guard shouldOperate else { return nil }
         lock.lock(); defer { lock.unlock() }
         guard started, !launchID.isEmpty else { return nil }
         return (launchID, launchStarted)
     }
 
     private static func startResourceMonitoring() {
+#if DEBUG
+        if activeTestingContext != nil { return }
+#endif
         guard memorySource == nil else { return }
         let source = DispatchSource.makeMemoryPressureSource(
             eventMask: [.normal, .warning, .critical], queue: resourceQueue)
@@ -262,7 +375,7 @@ enum AppResponsivenessEvidence {
         handleThermalPressure(ProcessInfo.processInfo.thermalState)
         privacyObserver = NotificationCenter.default.addObserver(
             forName: .commandemPrivacyModeChanged, object: nil, queue: nil) { _ in
-                guard PrivacyModePrefs.effective().usesEphemeralRetention else { return }
+                guard effectivePrivacy().usesEphemeralRetention else { return }
                 lock.lock()
                 started = false
                 projectSwitches.removeAll()
@@ -299,10 +412,10 @@ enum AppResponsivenessEvidence {
 
     private static func beginPressure(kind: String, outcome: String) {
         guard isStarted else { return }
-        let privacy = PrivacyModePrefs.effective()
+        let privacy = effectivePrivacy()
         guard !privacy.usesEphemeralRetention else { return }
         let pending = Pending(id: newID("pressure"),
-                              started: ProcessInfo.processInfo.systemUptime,
+                              started: uptime,
                               surface: "app")
         lock.lock()
         if kind == "memory_pressure" {
@@ -314,7 +427,7 @@ enum AppResponsivenessEvidence {
         }
         lock.unlock()
         append(row(id: pending.id, stage: "pressure_started", source: kind,
-                   surface: "app", outcome: outcome, release: .current, privacy: privacy))
+                   surface: "app", outcome: outcome, release: currentRelease, privacy: privacy))
     }
 
     private static func recoverPressure(kind: String, outcome: String) {
@@ -329,14 +442,15 @@ enum AppResponsivenessEvidence {
         }
         lock.unlock()
         guard let pending else { return }
-        let privacy = PrivacyModePrefs.effective()
+        let privacy = effectivePrivacy()
         append(row(id: pending.id, stage: "pressure_recovered", source: kind,
                    surface: "app", outcome: outcome,
                    elapsedMS: elapsedMS(since: pending.started),
-                   release: .current, privacy: privacy))
+                   release: currentRelease, privacy: privacy))
     }
 
     private static func append(_ event: InteractionEventRecord) {
+        guard shouldOperate else { return }
         let privacy = PrivacyMode(rawValue: event.privacy_mode ?? "") ?? .standard
         InteractionEventJournal.append(event, incognito: privacy.usesEphemeralRetention)
     }
@@ -368,7 +482,7 @@ enum AppResponsivenessEvidence {
     }
 
     private static func elapsedMS(since start: TimeInterval) -> Int64 {
-        max(0, Int64(((ProcessInfo.processInfo.systemUptime - start) * 1_000).rounded()))
+        max(0, Int64(((uptime - start) * 1_000).rounded()))
     }
 
     private static func stamp(_ date: Date) -> String {

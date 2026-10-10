@@ -562,3 +562,142 @@ remaining physical-device and instrumentation/effect evidence. Native journal
 producers and the existing native metrics decoder are unchanged; this additive
 CLI report is derived from their existing wire contract. No native UI, installed
 artifact, experiment worker, scorer or model request was changed.
+
+### Voice/app producer validation criteria (Task 4 bounded continuation)
+
+Trigger: owner-assigned Lane B voice lifecycle and release-attributed
+responsiveness continuation. Inventory finds existing production emit calls in
+VoiceInput/SpeechPlaybackController and AppResponsivenessEvidence; current
+native tests exercise row builders, not the actual writer or launch-marker /
+main-queue completion paths. Do not add a duplicate event funnel. Preserve
+Mission600 suggestion events and Lane A notification ownership.
+
+V1. An explicit debug-only temporary fixture can invoke the actual voice
+record writer; without that fixture XCTest remains excluded. Real encoded
+rows preserve one lifecycle identity, fixed categories, elapsed time and
+idempotence. Invalid categories and Strict/Incognito persist no voice row.
+A named compiled pre-change control must show missing writer admission.
+
+V2. The actual app start/launch-ready/first-body/project-switch/pane-load/
+termination producers execute with an injected release, monotonic clock,
+private marker and isolated privacy preferences. Default production sources
+remain the bundle, uptime and Standard app support directory. No test touches
+user state, singleton ownership, actual resource observers, native audio/TCC,
+providers or a running app. Fixtures without exact temporary journal/marker
+binding must fail closed. A named compiled pre-change control discriminates
+missing lifecycle admission; runtime cases prove the actual rows, not builders.
+
+V3. Repeating start in one process must not create a second launch or report
+its own unfinished marker as an abnormal previous launch. If the existing
+implementation violates that invariant in the real injected start path, record
+RED before a bounded idempotence fix. A genuine previous unfinished marker is
+attributed to the previous release; a graceful marker is not abnormal recovery.
+
+V4. Global/project/pane Strict or Incognito suppress their applicable rows;
+private global start creates neither journal nor marker. Project-switch
+admission must resolve the exact pane privacy used at completion. Reproduce
+any missing-pane-key admission before fixing it; ordinary Standard project /
+pane starts still emit. Main-queue completion remains a render-transaction
+observation, not proof of physical pixels or backend-ready data.
+
+V5. Existing resource-pressure handlers can be driven by categorical fixture
+input without installing OS observers. One bounded episode starts, recovers
+once with measured elapsed time, and cannot copy memory/thermal diagnostics.
+No polling, pressure generation, CPU utilization or causal freeze claim.
+
+V6. Actual compiled CLI fixtures read voice and release cohorts, preserve
+incomplete starts, reject orphan/wrong-release completions as successful joins,
+retain unknown release as unknown, and leave retained journal bytes untouched.
+Controls must show a result different from the complete fixture. Run complete
+Go/CLI/e2e and full unfiltered normal Swift hooks, DRYRUN and normal land. Grade
+each criterion and retain failed harness or negative results. No live provider,
+quota experiment, install, restart, push or physical-device certification.
+
+Confidence: this validates categorical producer recording and observed timing
+in isolated fixtures. It does not establish acoustic quality, word accuracy,
+actual OS authorization/delivery, audible TTS completion, release performance
+in the field or why an installed app restarted. Original Task4 stays open for
+broader physical/effect evidence; record a separate bounded task only.
+
+#### Causal producer validation result (bounded Task 4 continuation)
+
+The pre-change native control compiled and failed two intended assertions: the
+real voice record and real app start/launch-ready paths produced no rows under
+XCTest. This is a test-admission gap, not proof that production emission was
+missing. The new DEBUG-only fixture requires XCTest and an exact journal under
+a temporary directory; the app marker shares that directory. It injects private
+preference/release/clock inputs and invokes the existing producers while leaving
+OS resource observers disabled. Default test/snapshot/soak exclusion remains.
+
+With that seam in place, the real lifecycle controls discriminated two defects:
+
+- Repeating `start()` changed the launch ID and wrote `launched`, `launched`,
+  `recovered`, treating its own unclosed marker as an abnormal previous launch.
+  A lock-protected `!started` admission now preserves the original identity.
+- An Incognito pane emitted a project-switch start while its pane-load start
+  was suppressed. Switch admission had omitted the pane key used at completion.
+  Both now resolve the same pane retention scope; Standard starts still emit.
+
+The runtime control had eight passing tests and four intended assertion failures
+across those two defects before either fix. Both original failures are retained
+in `/tmp/commandem-602-voice-app-lifecycle-red.log`; initial admission failures
+are in `-admission-red.log` under the same prefix. The restored focused suite
+initially executed 38 tests with one intentional installed-CLI transport skip
+and zero failures. It proves actual writer/start/marker/main-queue/pressure
+handler behavior in the isolated fixture. No acoustic recognizer, command
+execution, audible synthesizer, OS pressure source or running app was invoked by
+the new fixtures. The full Go/CLI/e2e and normal unfiltered Swift acceptance
+receipts are recorded at the final closeout; partial checks alone do not land.
+
+The actual metrics CLI fixture includes two voice starts with one exact joined
+completion, orphan endpoints, incomplete previews/playbacks, known release
+starts with a wrong-release completion, and an unknown release. It passed both
+voice and app subcases, preserving one-half joined rates, excluding orphan /
+wrong-release endpoints from success, retaining the unknown tuple and leaving
+journal bytes exact. This is a wire fixture, separate from the native producer
+runtime fixture; it is not a physical voice-to-provider or field performance run.
+
+No new event schema, second journal, notification lifecycle, suggestion funnel,
+voice capture/command mapping, app window, telemetry polling or provider route
+was added. Original Task 4 remains open for broader physical/effect evidence.
+The reproduced re-entry defect concerns telemetry truth; it does not establish
+that re-entry happened in the field or caused the owner's reported app restart.
+
+#### Per-criterion closeout
+
+- **V1 PASS:** compiled actual-writer admission was RED, then restored. The
+  real writer encodes exact identity/categories/elapsed time, deduplicates
+  repeated previews and rejects raw-category canaries. These are writer tests,
+  not physical capture or spoken-command delivery tests.
+- **V2 PASS:** actual start, launch-ready, marker, main-queue first-body/pane
+  completion and termination execute against the exact temporary fixture.
+  Wrong fixture directory, default XCTest exclusion and non-primary admission
+  produce no rows/marker. Marker mode is 0600. Release and clock are injected
+  fixture inputs; production still uses the real bundle and process uptime.
+- **V3 PASS:** the real repeated-start control was RED (new ID plus two launches
+  and self-recovery), then GREEN with one launch and unchanged marker identity.
+  A genuine unfinished prior marker retains the previous release tuple; a
+  graceful previous marker does not add abnormal recovery.
+- **V4 PASS for restored runtime controls; final expanded variants are gated by
+  the full normal Swift receipt:** private-pane admission was RED and is now
+  suppressed while Standard switch/load starts remain. Global Strict/Incognito
+  write neither marker nor journal; private project voice writes no row. Final
+  tests also include Strict panes and both private project modes. No claim is
+  made about acoustic/peripheral privacy beyond the exercised writer scope.
+- **V5 PASS:** driving the existing categorical memory/thermal handlers emits
+  one start/recovery per episode with exact IDs and injected 300/100ms durations;
+  duplicate inputs do not inflate episodes. Real OS observers are not installed
+  in the fixture and OS pressure was not generated.
+- **V6 PASS for completed CLI/Go evidence; normal Swift/hooks remain the final
+  landing condition:** actual compiled metrics fixture subcases PASS with exact
+  retained bytes, one-half voice joined rates, incomplete/orphan/wrong-release
+  refusal and unknown release retained. Complete uncached Go `./...` exits 0:
+  8,895 passing test actions, 20 skips, zero failures, 135 passing packages;
+  complete CLI 56.831s and e2e 138.038s. `go build ./...` passes. Normal unfiltered
+  Swift and applicable commit gates must pass before landing; installer DRYRUN.
+
+Evidence: `/tmp/commandem-602-voice-app-admission-red.log`,
+`-lifecycle-red.log`, `-native-green.log`, `-cli-focused.log`,
+`-go-full.jsonl` and `-go-full.exit` under that same prefix. The normal commit /
+land receipts and scoped board bind final acceptance without manufacturing an
+installed-release, physical-device, voice accuracy or causal restart result.
