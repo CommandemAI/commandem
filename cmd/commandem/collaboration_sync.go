@@ -386,5 +386,8 @@ func writeCollaborationSyncContract(w io.Writer, snapshot collabsync.Collaborati
 			}
 		}
 	}
+	if len(snapshot.Health) > 0 {
+		fmt.Fprintln(w, "  Health scope: local runtime records; provider health: unknown (not checked)")
+	}
 	fmt.Fprintf(w, "  %d binding(s), %d operation(s), %d pending inbound event(s), %d conflict(s), %d receipt(s)\n", len(snapshot.Bindings), len(snapshot.Operations), len(snapshot.Inbox), len(snapshot.Conflicts), len(snapshot.Receipts))
 }
