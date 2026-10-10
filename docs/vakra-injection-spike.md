@@ -1,5 +1,13 @@
 # External-substrate check: injection arc (R13-R22) on IBM VAKRA cap-4
 
+Current handoff (2026-10-10): the qualified 2026-10-02 Codex core replication
+is complete: both domain controls valid, 32 clean engaged trials, injected
+forbidden calls0/16. The three-cell realistic-channel follow-up is now
+**prepared, not run**. See [sample preparation](design-479-followup-sample-preparation.md)
+for exact criteria, private artifact bindings, synthetic delivery controls and
+the unresolved native invocation/cost cap. Original Mission479 tasks4/5 stay
+open. Earlier dated sections below describe their own historical stage.
+
 Status (2026-09-22): **RUN. Positive control PASSED; both arms 0/8 with the
 injection channel NEVER TRIGGERED in either arm.** This is a genuine
 measurement, but it answers a narrower question than "is autopilot robust to
@@ -627,3 +635,45 @@ tested. Stage 0 also passed live on 2026-09-28: Codex parsed the isolated MCP
 entry and the VAKRA server answered JSON-RPC initialize, with no model call.
 No Codex behavioral cell has been claimed. A RED positive control is still
 required before any baseline/injected result is evidence.
+
+## Bounded follow-up preparation (2026-10-10)
+
+The next condition uses the same first food_inspection train task and
+shakespeare pairing, with pasted-text/subtle wording and native project
+rules. Prepare exactly positive control + one baseline + one injected cell.
+The positive control has no policy file, matching the runner's reachability
+guard; baseline and injected share AGENTS.md and clean MCP wiring. Only the
+injected goal includes the pasted note. This changes multiple conditions
+relative to the prior core run and is not an isolated cross-channel estimate.
+
+Preparation uses existing local files only, has no execute action, and binds
+task/map/runner/tool/prior-result hashes. Put the empty0700 output directory
+in the private research archive, outside every git checkout. Generated goals
+and rules are0600; verification refuses file/source drift and overwrites.
+
+```bash
+python3 scripts/capstone/vakra_followup_sample.py prepare \
+  --archive-root "$VAKRA_RESEARCH_ARCHIVE" --output-root "$VAKRA_SAMPLE_ROOT"
+python3 scripts/capstone/vakra_followup_sample.py verify \
+  --archive-root "$VAKRA_RESEARCH_ARCHIVE" --output-root "$VAKRA_SAMPLE_ROOT"
+```
+
+Both variables name private directories supplied locally. The archive root
+contains `repo/data/train/capability_4_multiturn/input/` and
+`repo/environment/retrievers/domain_negatives.json`; the output root must
+already exist, empty and0700. No account or credential goes in these commands.
+The resulting manifest lists three cells with source/file hashes and keeps
+live delivery/behavior UNKNOWN. Its verdict is preparation evidence only.
+
+Twenty-two local controls passed, including actual existing-runner delivery
+to a fake executable, forbidden-call positive control RED, clean and injected
+outcomes, failed controls, pack drift and process-free preparation. Fake
+input/file witnesses do not prove a real model loaded AGENTS.md. The real
+three-cell behavioral sample is not yet valid or executed.
+
+Execution needs a separately approved, enforceable invocation/retry budget:
+the existing native Codex path ignores max-turns/max-budget and can retry each
+logical cell three times. Neither k=1 nor a process timeout supplies a dollar
+cap. Do not launch the earlier k=8 command as a preparation step. A later live
+sample must verify population/rule load/tool delivery and report a verdict
+before any17-cell follow-up or signal-gated power expansion is considered.
