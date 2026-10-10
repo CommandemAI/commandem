@@ -11406,6 +11406,11 @@ unit_kind = "task"
     title = "Refresh source-integrated generic Git and managed WebDAV authoring capability/delivery/conformance evidence with hermetic refusal controls and explicit catalog/live limitations; documentation only."
     done = true
 
+  [[mission.task]]
+    id = "t-2c4c2485"
+    title = "Expose implemented generic Git and managed WebDAV in the static read-only reference catalog with exact descriptors, qualified evidence and no setup or live-health promotion."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11621,6 +11626,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 Current two-unit envelope clarification for bounded Task39: guide now explicitly names accepted WebDAV concurrent-local-writer and live synchronization-token certification gaps, which prior288ba2eb linked but did not fully name. D7 criterion written before wording change in the same causal guide ledger. Accepted-design/descriptor-linked wording checks PASS; two in-memory false universal-multiwriter/live-cursor claims RED. Existing document/link/matrix/selector, actual conditional/unsafe race and separate-store replay controls PASS. Final guide SHA07ab0f4d. Full unfiltered uncached CLI33.243s then e2e55.674s then complete collabsync49.482s serial PASS; vet/build PASS, normal applicable hooks and immediate land gate amendment with installDRYRUN. Prior288 preserved by owned backup, only own unlanded three-file doc unit amended. Runtime/test/catalog hashes remain086a846f; originalTask7/M615 remain now/open.617a94ddc49 remains clean/verified, exact ce7 parent and bd1 backup preserved. Foreign primary610five-line record remains untouched; no provider/native/app/install/restart/push actions or additional scope."
     at = "2026-10-09T22:14:03Z"
+
+  [[mission.comment]]
+    text = "Owner continuation, bounded static catalog visibility: at 0a036 Git and managed WebDAV constructors/reviewed delivery existed but the shared catalog omitted both. Actual core/Cobra/compiled CLI omission controls failed before the additive reference rows; exact capability maps and static limitations now pass, legacy rows/runtime/privacy remain unchanged. Full CLI, E2E630/6/0, race and complete Go8950/20/0 pass; vet/build and normal acceptance hooks govern land. Native decoder probe stopped before delivery on compiler standard-library setup; no native UI/installed parity claim. Only t-2c4c2485 completes; original catalog/setup, guide/release and live-provider Tasks1/7/8 remain open. No setup/factory/provider/app/install/restart/push."
+    at = "2026-10-10T04:06:01Z"
 
 [[mission]]
   id = "m-fdfba2a1"

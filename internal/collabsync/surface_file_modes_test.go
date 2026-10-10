@@ -15,8 +15,8 @@ func TestCollaborationSurfaceFileModesPreserveTransportAndEvidence(t *testing.T)
 	if err := ValidateCollaborationSurface(snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Adapters) != 2 {
-		t.Fatalf("file namespaces must not invent providers: %+v", snapshot.Adapters)
+	if len(snapshot.Adapters) != 4 {
+		t.Fatalf("catalog must contain four implemented reference/test transports: %+v", snapshot.Adapters)
 	}
 	local := surfaceFileModeAdapter(t, &snapshot, LocalMarkdownProvider)
 	if local.Status != AdapterReference || local.TestOnly || local.Network || local.Credential != "none" {
