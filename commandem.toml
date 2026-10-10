@@ -12435,7 +12435,7 @@ unit_kind = "task"
   design = "docs/design-637-website-documentation-guides.md"
   title = "Website documentation and guides: a searchable, version-aware product handbook"
   status = "now"
-  note = "Local Documents, Simple and Blank workspace starters are findable in the landing handbook through its real search. Scoped copy/provenance correction and scripted CLI/browser/pixel checks verified; 4/5 tasks done. Task 5 human task finding and keyboard/screen-reader acceptance remains open. Full handbook freshness retains 22 inherited failures; no installation or publication claim."
+  note = "Five original implementation/scripted tasks complete; added explicit task6 for human task-finding and live screen-reader announcement acceptance, which remains open. Current handbook/source acceptance at dce1e0e5 is verified with complete local build, CLI/e2e and opted-in browser gates, 11 task-finding cases, 8 keyboard rings/semantics pages, plus 62 Reference observations. Source-freshness backlog resolved by review and split-platform coverage; no human/live-AT, native screenshot, installation or publication claim."
   issue = 0
   estimate = "M"
 
@@ -12463,6 +12463,10 @@ unit_kind = "task"
     id = "t-60fe6d2c"
     title = "Verify site links/build, responsive pixels, accessibility and task finding; prepare offline preview without auto-publication"
     done = true
+
+  [[mission.task]]
+    id = "t-e2db6610"
+    title = "Complete human task-finding and live screen-reader announcement acceptance; scripted browser checks cover only behavior and semantics"
 
   [[mission.comment]]
     text = "Owner requested release-oriented website documentation. Draft specifies task-oriented guides, shipped-capability/version evidence, static search, local-preview and accessibility gates, and separate publication approval. Blog remains deferred."
@@ -12511,6 +12515,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Website readiness batch complete: m-65267018 Antigravity documentation, m-af090cf6 isolated read-only package verification, and m-433fa748 differential handbook review are done and locally verified. Reviewed source0e54c1d1; make site-verify, reference controls and Docs/reference browser acceptance pass. Ledger docs/website-handbook-review-2026-10-09.md records31 verdicts, negative controls and remaining limits. Native screenshot refresh and human task-finding/live-screen-reader acceptance remain open; no deployment or native app restart."
     at = "2026-10-09T13:52:46Z"
+
+  [[mission.comment]]
+    text = "Reconciled completed scripted acceptance with its still-open human/live-screen-reader requirement. Current source review and local acceptance now pass; source pin dce1e0e5,150 files/101 contracts. Native screenshots and installed/provider/public acceptance remain outside this local evidence."
+    at = "2026-10-10T13:43:44Z"
 
 [[mission]]
   id = "m-3a351b78"
@@ -14419,8 +14427,17 @@ unit_kind = "task"
   id = "m-914cd4b5"
   title = "Website pre-launch audit follow-up: docs-freshness backlog, screenshot refresh, Antigravity coverage"
   status = "now"
-  note = "Trigger: 2026-10-08 Explore-agent website audit (gallery/ source + dist/ build output) ahead of v1.0 public release. Three findings left open, not mechanical: (1) scripts/verify_docs_freshness.py reports 24 files changed-but-unreviewed since gallery/docs-review.json's last pin (commit 11249a60, reviewed 2026-10-05) -- content pages (guide-collaboration.html, reference-collaboration.html), reference-cli.json, build/verify scripts, several CLI Go sources, and a cluster of chat-tabs/saved-views/settings/collaboration Swift files. make site-verify fails on this right now; closing it needs someone to actually re-read each page against its current source and either confirm it's still accurate or update it, then re-pin docs-review.json -- not a mechanical fix. (2) The hero/showcase screenshots (gallery/shots/01-command-center-current.png and 5 siblings) are from commit bc25d2a18, 2026-09-28; ~106 commits have touched menubar/Sources since, including direct title-bar/chrome changes (0a3ac111, 2ccadcfc, c57d86a4, 6d7860c0, cbe8e18e) and Monitor-pane edits one day after that screenshot was taken. Not proven wrong without re-rendering, but due for a fresh capture via scripts/site_screenshots.py before launch. (3) Antigravity is a shipped provider (CLAUDE.md's current HETEROGENEOUS moat claim) but nearly invisible publicly: README.md never mentions it, gallery/capabilities.html's support matrix scopes to Claude/Codex/Gemini/local only, the sole public mention is one caveat line in docs.html. Either add it to the capabilities matrix with its real limits or make the scoping explicit -- currently just silent. Structural note also from the audit: nothing currently enforces dist/ is rebuilt clean immediately before deploy (the registry-URL leak this session hand-fixed could recur); worth a pre-deploy CI check hashing dist/ against a clean rebuild rather than relying on manual discipline."
+  note = "Current source acceptance verified at dce1e0e5: 150-file/101-contract freshness restored after explicit delta review, both private-note platforms and shared menu helper pinned, 525-row browser inventory and 313-surface/162-command prose corrected. Full local build/package/CLI/e2e/browser/keyboard/reference gates passed; five representative captures inspected. Retained old negatives and invalid raw capture. Native release-facing screenshot refresh remains open (task2); source/local evidence is not installed/live/provider or public-release certification. Antigravity and packaging fixes were already accepted; no duplicate runtime work."
   issue = 0
+
+  [[mission.task]]
+    id = "t-0e0e249a"
+    title = "Review current handbook source deltas, restore platform-specific freshness coverage and verify local Docs/reference acceptance"
+    done = true
+
+  [[mission.task]]
+    id = "t-95228c10"
+    title = "Validate release-facing native screenshots against the current app chrome after a scoped artifact update"
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
@@ -14433,6 +14450,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Website readiness batch complete: m-65267018 Antigravity documentation, m-af090cf6 isolated read-only package verification, and m-433fa748 differential handbook review are done and locally verified. Reviewed source0e54c1d1; make site-verify, reference controls and Docs/reference browser acceptance pass. Ledger docs/website-handbook-review-2026-10-09.md records31 verdicts, negative controls and remaining limits. Native screenshot refresh and human task-finding/live-screen-reader acceptance remain open; no deployment or native app restart."
     at = "2026-10-09T13:52:46Z"
+
+  [[mission.comment]]
+    text = "Acceptance + Matrix prep: source697 unit verified locally; causal criteria/deltas/RED→GREEN/refuted hypotheses and final receipts in docs/design-697-handbook-acceptance-refresh.md. Native screenshot task t-95228c10 remains pending; original637 human/live-AT acceptance is explicit t-e2db6610. Normal hooks and immediate normal DRYRUN land follow; no provider/app/publication action."
+    at = "2026-10-10T13:43:44Z"
 
 [[mission]]
   id = "m-20f68cc5"
