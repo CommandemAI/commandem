@@ -131,7 +131,7 @@ esac
 	}
 	baseline := collaborationFileModesTree(t, c.home)
 	t.Setenv("PATH", provider+":"+os.Getenv("PATH"))
-	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found", "repository-duplicate", "repository-alias", "issue-duplicate", "issue-alias", "issue-extra", "later-duplicate"} {
+	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found", "repository-duplicate", "repository-alias", "issue-duplicate", "issue-alias", "issue-extra", "later-duplicate", "unicode-high", "unicode-low", "unicode-high-nonlow", "later-unicode-high", "unicode-paired", "unicode-replacement", "unicode-escaped-backslash"} {
 		t.Run(mode, func(t *testing.T) {
 			write("condition", []byte(mode))
 			if err := os.WriteFile(filepath.Join(provider, "calls"), nil, 0600); err != nil {
@@ -150,7 +150,7 @@ esac
 				case "missing-url":
 					delete(value, "url")
 				}
-				if mode == "later-not-found" || mode == "later-duplicate" {
+				if mode == "later-not-found" || mode == "later-duplicate" || mode == "later-unicode-high" {
 					value["state"] = "closed"
 				}
 				raw, err := json.Marshal(value)
@@ -165,10 +165,32 @@ esac
 				} else if mode == "issue-extra" {
 					raw = append(bytes.TrimSuffix(raw, []byte("}")), []byte(`,"private-projection-canary":"never disclose"}`)...)
 				}
+				var encodedTitle string
+				switch mode {
+				case "unicode-high":
+					encodedTitle = "PRIVATE_UNICODE_CANARY\\ud800"
+				case "unicode-low":
+					encodedTitle = "PRIVATE_UNICODE_CANARY\\udfff"
+				case "unicode-high-nonlow":
+					encodedTitle = "PRIVATE_UNICODE_CANARY\\ud800\\u0061"
+				case "later-unicode-high":
+					if mission.Issue == 43 {
+						encodedTitle = "PRIVATE_UNICODE_CANARY\\ud800"
+					}
+				case "unicode-paired":
+					encodedTitle = "\\uD83D\\uDE80"
+				case "unicode-replacement":
+					encodedTitle = "�"
+				case "unicode-escaped-backslash":
+					encodedTitle = "\\\\ud800"
+				}
+				if encodedTitle != "" {
+					raw = bytes.Replace(raw, []byte(mission.Title), []byte(encodedTitle), 1)
+				}
 				write(fmt.Sprintf("issue%d.json", mission.Issue), raw)
 			}
 			ids := `"lifecycle-42"`
-			if mode == "later-not-found" || mode == "later-duplicate" {
+			if mode == "later-not-found" || mode == "later-duplicate" || mode == "later-unicode-high" {
 				ids += `,"lifecycle-43"`
 			}
 			request := `{"schema_version":1,"local_project":"LifecycleDemo","binding_ids":[` + ids + `],"expected_github_login":"fixture-login"}`
@@ -178,7 +200,8 @@ esac
 				t.Fatal(err)
 			}
 			t.Logf("delivered condition=%s actual_GETs=%d exit=%d calls_sha256=%x", mode, strings.Count(string(calls), mode+"|api --hostname github.com --method GET"), code, sha256.Sum256(calls))
-			positive := mode == "unchanged" || mode == "closed" || mode == "archived"
+			positive := mode == "unchanged" || mode == "closed" || mode == "archived" ||
+				mode == "unicode-paired" || mode == "unicode-replacement" || mode == "unicode-escaped-backslash"
 			if positive {
 				var response struct {
 					Preview githubadapter.MissionPollPreview `json:"preview"`
@@ -192,6 +215,10 @@ esac
 				}
 				if response.Preview.Entries[0].Fields[1].Disposition != want {
 					t.Fatalf("closed classification: %+v", response)
+				}
+				if strings.HasPrefix(mode, "unicode-") &&
+					response.Preview.Entries[0].Fields[0].Disposition != githubadapter.FieldRemoteChanged {
+					t.Fatal("valid Unicode title did not reach field reconciliation")
 				}
 				wantLifecycle := githubadapter.MissionLifecycleDisposition("")
 				if mode == "closed" {
@@ -214,13 +241,18 @@ esac
 			} else if strings.Contains(stderr, "read_unavailable") || strings.Contains(stderr, "deletion_or_access_unknown") {
 				t.Fatalf("invalid/early read mislabeled unavailable: %q", stderr)
 			}
-			if strings.Contains(out+stderr, "canary") || strings.Contains(out+stderr, "HTTP 404") || strings.Contains(out+stderr, "HTTP 410") {
+			if mode == "unicode-high" || mode == "unicode-low" || mode == "unicode-high-nonlow" || mode == "later-unicode-high" {
+				if stderr != "commandem: Mission polling refused; check the exact project, binding, baseline and GitHub account/repository evidence\n" {
+					t.Fatalf("invalid Unicode did not retain exact generic refusal: %q", stderr)
+				}
+			}
+			if strings.Contains(strings.ToLower(out+stderr), "canary") || strings.Contains(out+stderr, "HTTP 404") || strings.Contains(out+stderr, "HTTP 410") {
 				t.Fatal("private provider detail or field value emitted")
 			}
 			wantCalls := 3
 			if mode == "repository-not-found" || mode == "repository-duplicate" || mode == "repository-alias" {
 				wantCalls = 2
-			} else if mode == "later-not-found" || mode == "later-duplicate" {
+			} else if mode == "later-not-found" || mode == "later-duplicate" || mode == "later-unicode-high" {
 				wantCalls = 6
 			}
 			if strings.Count(string(calls), mode+"|api --hostname github.com --method GET") != wantCalls || strings.Contains(string(calls), "PATCH") {
