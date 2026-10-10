@@ -40,3 +40,24 @@ final class RoadmapSearchTests: XCTestCase {
         XCTAssertEqual(out.done, [0])
     }
 }
+
+/// Memo-key discrimination for the filtered documents (codex@89402be6's
+/// read-only review, 2026-10-10): a search changes WHICH missions a cached
+/// document shows without changing generation, selection or cap.
+final class RoadmapSearchMemoKeyTests: XCTestCase {
+    func testEditorKeyDiffersForEqualSizeResultSets() {
+        let a = RoadmapView.editorKey(generation: 7, selected: nil, slot: .head, count: 2,
+                                      identity: [1, 4].hashValue)
+        let b = RoadmapView.editorKey(generation: 7, selected: nil, slot: .head, count: 2,
+                                      identity: [2, 9].hashValue)
+        XCTAssertNotEqual(a, b, "two different 2-mission results must not share a cached document")
+    }
+
+    func testDoneKeyDiffersWhenOnlyTheOrderChanges() {
+        let a = RoadmapView.doneDocKey(generation: 7, cap: 10, focusedDone: nil, order: [5, 3, 1])
+        let b = RoadmapView.doneDocKey(generation: 7, cap: 10, focusedDone: nil, order: [5, 1])
+        let c = RoadmapView.doneDocKey(generation: 7, cap: 10, focusedDone: nil, order: [5, 3, 1])
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a, c, "an unchanged order still hits the memo")
+    }
+}

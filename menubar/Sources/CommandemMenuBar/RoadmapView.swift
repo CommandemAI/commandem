@@ -1127,6 +1127,10 @@ struct RoadmapView: View {
     var ownsFindShortcut = false
     @State private var missionQuery = ""
     @FocusState private var missionQueryFocused: Bool
+    // Hidden until asked for (owner, 2026-10-10: the always-visible field
+    // read as clutter). Opened by Cmd+F or the header magnifier; closing
+    // clears the query so a hidden filter can never silently hide missions.
+    @State private var showMissionSearch = false
 
     @State private var showAllMissions = false
     @State private var showingPlanningSync = false
@@ -1815,7 +1819,7 @@ struct RoadmapView: View {
     }
 
     static func editorKey(generation: Int, selected: Int?, slot: EditorSlot,
-                          count: Int) -> Int {
+                          count: Int, identity: Int = 0) -> Int {
         // The slot rides in the variant as well as the site, so a future
         // refactor that unifies the sites cannot silently re-introduce the
         // collision. `count` is the segment's mission count: "Show N more open
@@ -1823,8 +1827,20 @@ struct RoadmapView: View {
         // and without the count in the key the memo returned the shorter
         // cached document -- the click did nothing (owner report 2026-09-13;
         // the done path's cap-in-key comment states the rule this missed).
+        // `identity` is the segment's index order. Mission search (2026-10-10)
+        // filters the order without touching generation, selection or --
+        // for two equal-size result sets -- count, so without it the memo
+        // returned the PREVIOUS search's document (found by codex@89402be6's
+        // read-only review).
         genKey(generation, 2 + slot.rawValue,
-               ((selected ?? -1) &* 2 &+ slot.rawValue) &* 1023 &+ count)
+               (((selected ?? -1) &* 2 &+ slot.rawValue) &* 1023 &+ count) &* 31 &+ identity)
+    }
+
+    /// The done document's memo key. The order rides in the key for the same
+    /// reason as editorKey's identity: a search changes which missions the
+    /// document shows without changing generation, cap or focus.
+    static func doneDocKey(generation: Int, cap: Int, focusedDone: Int?, order: [Int]) -> Int {
+        genKey(generation, 3, genKey(cap, 4, genKey(focusedDone ?? -1, 5, order.hashValue)))
     }
 
     /// Memoized workflowSplit.
@@ -2308,24 +2324,40 @@ struct RoadmapView: View {
             TextField("Find mission", text: $missionQuery)
                 .textFieldStyle(.plain)
                 .focused($missionQueryFocused)
-                .onExitCommand { missionQuery = "" }
+                .onExitCommand { closeMissionSearch() }
             if let matches {
                 Text(matches == 0 ? "no matches" : "\(matches) match\(matches == 1 ? "" : "es")")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Button { missionQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Clear search")
             }
+            Button { closeMissionSearch() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Close search")
         }
         .font(.callout)
         .padding(.vertical, Space.xs)
         // Cmd+F arrives through FindShortcutController (a local key
         // monitor), not a view shortcut: a hidden Button here never fired.
         // Only the primary pane's Roadmap acts; the companion ignores it.
-        .onReceive(roadmapFindRequests) { _ in
-            if ownsFindShortcut { missionQueryFocused = true }
-        }
+    }
+
+    /// Show the field, then focus it on the NEXT runloop turn: the TextField
+    /// does not exist until this state change renders, and focusing a field
+    /// that is not mounted yet is silently dropped.
+    private func openMissionSearch() {
+        // Board lanes index the FULL missions array and take no filter, so a
+        // search always shows the filtered List rather than an unfiltered
+        // board under an active query.
+        // Guarded: an @AppStorage write invalidates every defaults reader.
+        if missionView != .list { missionView = .list }
+        showMissionSearch = true
+        DispatchQueue.main.async { missionQueryFocused = true }
+    }
+
+    private func closeMissionSearch() {
+        missionQuery = ""
+        showMissionSearch = false
+        missionQueryFocused = false
     }
 
     static func doneDocText(_ missions: [RoadmapMission], order: [Int],
@@ -2626,7 +2658,8 @@ struct RoadmapView: View {
                 // changes, not on a token/data tick.
                 Self.maybeEquatable(
                     RoadmapMissionHeader(missionView: missionView,
-                                       onSelect: { missionView = $0 }))
+                                       onSelect: { missionView = $0 },
+                                       onSearch: { openMissionSearch() }))
                 if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
                     HStack(spacing: Space.sm) {
                         Button {
@@ -2658,9 +2691,17 @@ struct RoadmapView: View {
             // the interactive handful, ONE document for the done tail. The
             // row cap still bounds the row path (relevant mostly under the
             // "Edit done missions" toggle, which restores rows for everything).
-            if !editDone && !missions.isEmpty {
+            if !editDone && !missions.isEmpty && showMissionSearch {
                 missionSearchField
             }
+            // Cmd+F arrives through FindShortcutController (a local key
+            // monitor). Attached to an always-mounted zero-size view because
+            // the field itself is conditional now. Only the primary pane's
+            // Roadmap acts; the companion ignores it.
+            Color.clear.frame(width: 0, height: 0)
+                .onReceive(roadmapFindRequests) { _ in
+                    if ownsFindShortcut { openMissionSearch() }
+                }
             let split = Self.searchFiltered(Self.memoSplit(missions),
                                             missions: missions, query: missionQuery)
             if editDone {
@@ -2783,9 +2824,8 @@ struct RoadmapView: View {
                     // Memoized; the cap is part of the key so expanding rebuilds.
                     let docPair = DocMemo.pair(
                         Self.memoSite(project: project, document: "done"),
-                        key: Self.genKey(
-                            dataGen, 3,
-                            Self.genKey(cap, 4, focusedDone ?? -1))) {
+                        key: Self.doneDocKey(generation: dataGen, cap: cap,
+                                             focusedDone: focusedDone, order: documentOrder)) {
                         Self.doneDocText(missions, order: documentOrder, cap: cap)
                     }
                     HStack(spacing: Space.sm) {
@@ -2863,7 +2903,7 @@ struct RoadmapView: View {
                 Self.memoSite(project: project, document: Self.editorSite(slot: slot)),
                 key: Self.editorKey(generation: dataGen,
                                     selected: selectedOpen, slot: slot,
-                                    count: order.count)) {
+                                    count: order.count, identity: order.hashValue)) {
                 Self.editorDoc(missions: missions, order: order, selected: selectedOpen,
                                localCommentCounts: localCommentCounts.counts)
             },
@@ -4331,6 +4371,8 @@ private struct MissionTitleField: View {
 struct RoadmapMissionHeader: View, Equatable {
     let missionView: RoadmapView.MissionView
     var onSelect: (RoadmapView.MissionView) -> Void
+    /// Opens the mission search (excluded from ==, like onSelect).
+    var onSearch: (() -> Void)? = nil
 
     static func == (a: Self, b: Self) -> Bool { a.missionView == b.missionView }
 
@@ -4338,6 +4380,15 @@ struct RoadmapMissionHeader: View, Equatable {
         HStack(spacing: Space.sm) {
             Text("Missions").font(.headline)
             Spacer(minLength: Space.sm)
+            if let onSearch {
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass").frame(width: 22, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Find mission")
+                .help("Find mission (⌘F)")
+            }
             HStack(spacing: 2) {
                 ForEach([RoadmapView.MissionView.list, .board], id: \.self) { v in
                     Button { onSelect(v) } label: {

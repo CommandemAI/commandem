@@ -656,7 +656,7 @@ struct ChatPaneView: View {
         HStack(spacing: Space.sm) {
             Button {
                 showFind.toggle()
-                if showFind { findFieldFocused = true } else { findQuery = "" }
+                if showFind { DispatchQueue.main.async { findFieldFocused = true } } else { findQuery = "" }
             } label: {
                 Image(systemName: "magnifyingglass")
             }
@@ -1638,7 +1638,9 @@ struct ChatPaneView: View {
         // same showFind/focus behavior without double-toggling each other.
         .onChange(of: findRequest) { _ in
             showFind = true
-            findFieldFocused = true
+            // Next runloop turn: the find bar is not mounted until this
+            // change renders, and focus on an unmounted field is dropped.
+            DispatchQueue.main.async { findFieldFocused = true }
         }
         // The auto-continue menu's "Edit continue text..." flips this flag; present
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
