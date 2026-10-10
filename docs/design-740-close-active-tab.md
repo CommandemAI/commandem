@@ -101,3 +101,64 @@ fixture decode warnings, not provider execution.
 The fixture calls the same resolved action used by the menu, rather than
 activating the owner's application or physically clicking a menu. There is
 no installed-build, physical-keyboard, live provider or release certification.
+
+## Accepted runtime and handbook delta
+
+Normal commit307b70275e0a204a66a7327e707d40088d2d1bc7 passed the full
+unfiltered Swift hook, secret scan, roadmap guard and workbench gate; commit
+outer364.360 seconds. Its post-commit installer was DRYRUN
+(`go_changed=0 swift_changed=1`). Immediate normal land returned0 in0.101
+seconds; primary and own workbench were clean at that exact revision. No
+filter, hook bypass or installed-app action was used. The read-only process
+sample while waiting observed an existing TabSwitchAccountPickTests fixture,
+not a failing close-shortcut test; no foreign process was changed.
+
+The real handbook freshness gate then returned1 and named exactly
+FindShortcut.swift and CommandemWindow.swift. That is a truthful refusal of
+stale code evidence. Review of the accepted source delta found the shared
+focus extraction preserves Cmd+F's existing click/responder/pointer order,
+while the mounted close endpoint and root fallback implement the verified
+Command+W route. Existing guide statements do not promise the removed
+pane-first behavior. All115 untouched bindings matched their prior digests.
+
+Bind only those two reviewed runtime digests,32 primary source notices and
+the reference-coverage source field to accepted307b7027; rehash only those
+authored metadata deltas. The150-file manifest schema, date, coverage and
+all historical evidence paragraphs remain intact. The real source/freshness
+gate now passes, including ancestor membership and committed contract bytes.
+Full site/package controls and final CLI/e2e on this documentation delta are
+pending below; native runtime acceptance is already closed.
+
+The initial site build returned2 before site generation because the process
+inherited an external recipe-registry override. The existing build guard
+correctly requires the website's `/api/registry` path; no external request was
+made. Retain that failed receipt and pin both registry aliases to the canonical
+local path for the restored documentation build. This is test-environment
+admission, not a runtime regression or a weakened endpoint guard.
+
+## Final bounded acceptance
+
+Restored `make site-verify` passed in13.288 seconds with the canonical registry
+path:57 site controls,10 freshness controls,8 package controls,39-page local
+reference verification, declared-reference search/coverage and exact tracked
+input packaging. The actual handbook freshness gate binds all150 files to
+accepted307b7027. The subsequent complete uncached CLI suite passed in35.920
+seconds outer/35.490 package; complete e2e passed in58.498 outer/58.239 package.
+Both failed initial samples (inactive key-window admission and inherited
+registry setting) remain retained and explicitly excluded from production
+regression evidence.
+
+C1-C5 remain PASS within the resolved off-screen native dispatch/mounted-view
+scope above. C6 is now PASS: full normal unfiltered Swift acceptance plus
+current exact-source handbook and final CLI/e2e acceptance. C7 has actual
+runtime normal commit/DRYRUN land receipts; the documentation packet records
+the finished bounded roadmap and proceeds through normal hooks/immediate
+DRYRUN land. Its actual terminal receipt is posted to the scoped board rather
+than amending accepted source merely to copy a receipt.
+
+No further Swift source was changed after its full acceptance. This metadata
+delta changes only eight-character source notices and exact evidence bindings,
+so the inherited browser task/keyboard/assistive-semantics study is not replayed
+or promoted to physical keyboard/menu/installed-app certification. The running
+application and provider/session data remain untouched; the owner receives
+the shortcut change with a subsequent app build.

@@ -14970,11 +14970,25 @@ unit_kind = "task"
   id = "m-7eabc698"
   design = "docs/design-740-close-active-tab.md"
   title = "Command+W closes the active chat or file tab before the window"
-  status = "now"
+  status = "done"
   note = "Owner reports Command+W closes the right pane instead of the current tab. Source evidence: global Close Pane or Window broadcasts to every CommandemWindow and unconditionally hides the second pane. Route exact active-window/last-focused pane to its mounted existing tab-close action, preserving busy confirmation, protected root/last-tab fallback and sibling panes; verify off-screen native event and routing controls before acceptance."
   issue = 0
 
   [[mission.task]]
     id = "t-30052d11"
     title = "Route Command+W to the mounted current tab, verify off-screen native discrimination and normal full gates"
+    done = true
+
+  [[mission.task]]
+    id = "t-041ec433"
+    title = "Rebind affected handbook contracts to accepted Command+W source and record actual normal-gate/land closeout"
+    done = true
+
+  [[mission.comment]]
+    text = "740 runtime landed307b7027 after admitted native RED3/0unexpected, affected57/0FAIL, full unfiltered CLI/e2e PASS and mandatory unfiltered Swift normal-hook PASS (364.360s normal commit). Global second-pane broadcast removed; selected focused-pane tab uses existing busy confirmation/root fallback. Actual DRYRUN land0, primary/bench clean equal. Existing handbook gate now correctly refuses exactly FindShortcut and CommandemWindow stale hashes; bounded source rebind is pending. No installed/physical-focus/provider claim."
+    at = "2026-10-10T15:25:18Z"
+
+  [[mission.comment]]
+    text = "740 bounded fix accepted: runtime307b7027 normally landed with full unfiltered Swift hook/CLI/e2e PASS; native before RED3 intended/0unexpected then57 affected GREEN including actual file close, busy confirmation and root fallback. Handbook gate refused exactly two stale native pins, then accepted reviewed307b source and32 minimal source notices;75 site/freshness/package controls and39-page verification PASS. Final complete CLI35.920/e2e58.498 PASS. Initial inactive-key-window and inherited-registry failures retained with explicit instrument limits. Actual docs normal hooks/DRYRUN immediate land receipt follows on scoped board; no installed/physical-menu/provider or broad release claim."
+    at = "2026-10-10T15:30:49Z"
 # <<< commandem roadmap <<<
