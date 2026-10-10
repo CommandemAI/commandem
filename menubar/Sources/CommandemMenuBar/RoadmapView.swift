@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Rejects roadmap reads that no longer belong to the selected project.
 ///
@@ -2290,6 +2291,15 @@ struct RoadmapView: View {
     /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
     /// per mission; the stored 1-based number stays visible so the CLI address
     /// ("roadmap --set N") survives the compression.
+    /// The primary pane's Cmd+F requests. A NON-creating lookup: a body must
+    /// never allocate registry state. The primary state already exists
+    /// whenever its Roadmap tab is on screen; otherwise nothing to receive.
+    private var roadmapFindRequests: AnyPublisher<Int, Never> {
+        ChatRegistry.shared.existingViewState(key: ChatRegistry.storageKey(for: project))?
+            .$roadmapFindRequest.dropFirst().eraseToAnyPublisher()
+            ?? Empty().eraseToAnyPublisher()
+    }
+
     @ViewBuilder private var missionSearchField: some View {
         let matches = missionQuery.trimmingCharacters(in: .whitespaces).isEmpty ? nil
             : missions.filter { Self.missionMatches($0, query: missionQuery) }.count
@@ -2310,13 +2320,11 @@ struct RoadmapView: View {
         }
         .font(.callout)
         .padding(.vertical, Space.xs)
-        .background {
-            if ownsFindShortcut {
-                Button("") { missionQueryFocused = true }
-                    .keyboardShortcut("f", modifiers: .command)
-                    .opacity(0).frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
-            }
+        // Cmd+F arrives through FindShortcutController (a local key
+        // monitor), not a view shortcut: a hidden Button here never fired.
+        // Only the primary pane's Roadmap acts; the companion ignores it.
+        .onReceive(roadmapFindRequests) { _ in
+            if ownsFindShortcut { missionQueryFocused = true }
         }
     }
 

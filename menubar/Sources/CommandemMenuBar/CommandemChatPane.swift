@@ -692,32 +692,10 @@ struct ChatPaneView: View {
                 .padding(.bottom, 4)
             }
         }
-        // Outside ViewThatFits on purpose: it measures BOTH layouts, and a
-        // shortcut inside it could register twice.
-        .background(findShortcutCatcher)
-    }
-
-    /// Cmd+F opens this conversation's find bar. Registered only on the
-    /// PRIMARY pane's mounted chat (the same primary-pane targeting as Cmd+T
-    /// and the tab cycle): a second pane showing another chat would make the
-    /// chord ambiguous. Only mounted while Chat is the visible detail tab,
-    /// so it never steals Cmd+F from the Files editor's own find. Bumps
-    /// findRequest so every trigger shares one open-and-focus path.
-    @ViewBuilder private var findShortcutCatcher: some View {
-        if Self.ownsFindShortcut(namespace: chatNamespace, project: project) {
-            Button("") { findRequest &+= 1 }
-                .keyboardShortcut("f", modifiers: .command)
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// Pure, so the primary-pane rule is testable: a namespace belongs to
-    /// the primary pane when its base pane key is the project's primary
-    /// storage key (tab 0 or any extra tab of that pane).
-    static func ownsFindShortcut(namespace: String, project: String) -> Bool {
-        ChatRegistry.basePaneKey(namespace) == ChatRegistry.storageKey(for: project, secondary: false)
+        // Cmd+F reaches this chat through FindShortcutController (a local
+        // key monitor routing to findRequest). A hidden Button here never
+        // fired in the running app, so it was removed rather than kept as
+        // dead code.
     }
 
     var body: some View {

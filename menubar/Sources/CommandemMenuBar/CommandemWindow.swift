@@ -3174,6 +3174,7 @@ struct CommandemWindowView: View {
             // Install the recent-project switcher key monitor (phase 165).
             // Idempotent + skipped under the snapshot harness.
             ProjectSwitcherController.shared.start(model: model)
+            FindShortcutController.shared.start()
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
             if !LiveSnapshot.savedViewsOnly {
                 LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit

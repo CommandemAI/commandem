@@ -37,19 +37,4 @@ final class ChatResumeLatestTests: XCTestCase {
     func testNoEarlierSessionIsReportedAsSuch() {
         XCTAssertEqual(ChatPaneView.resumeLatestDecision(sessions: [], heldSessionIDs: []), .noSession)
     }
-
-    // MARK: Cmd+F ownership (the shortcut was never wired before this unit)
-
-    func testOnlyThePrimaryPanesChatsOwnCmdF() {
-        let project = "findowner-" + UUID().uuidString
-        let primary = ChatRegistry.storageKey(for: project, secondary: false)
-        let secondary = ChatRegistry.storageKey(for: project, secondary: true)
-        XCTAssertTrue(ChatPaneView.ownsFindShortcut(namespace: primary, project: project), "primary tab 0")
-        XCTAssertTrue(ChatPaneView.ownsFindShortcut(
-            namespace: ChatRegistry.chatTabKey(paneKey: primary, tab: 3), project: project), "an extra primary tab")
-        XCTAssertFalse(ChatPaneView.ownsFindShortcut(namespace: secondary, project: project),
-                       "a second pane registering Cmd+F too would make the chord ambiguous")
-        XCTAssertFalse(ChatPaneView.ownsFindShortcut(
-            namespace: ChatRegistry.chatTabKey(paneKey: secondary, tab: 2), project: project))
-    }
 }
