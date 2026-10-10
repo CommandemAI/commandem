@@ -145,11 +145,14 @@ struct CollaborationCatalogPresentation: Equatable {
 
     let adapters: [Adapter]
     let watchers: [Watcher]
+    let healthDocument: NSAttributedString?
     let privacy: String
     let gaps: [CollaborationSyncGap]
     let excludedFixtureCount: Int
 
     init(snapshot: CollaborationSyncSnapshot) {
+        healthDocument = snapshot.health.isEmpty ? nil
+            : CollaborationHealthEvidence.document(snapshot.health)
         privacy = "Content-free catalog · Local only by default · Incognito does not persist or sync · Outbound review required"
         adapters = snapshot.productAdapters.map { adapter in
             let resources: String
@@ -206,6 +209,7 @@ struct CollaborationCatalogPresentation: Equatable {
         rows += watchers.map {
             "Watcher: \($0.id) | \($0.state) | \($0.detail) | \($0.lastReconciliation)"
         }
+        if let healthDocument { rows.append(healthDocument.string) }
         rows += gaps.map { "Open: \($0.name) | \($0.reason)" }
         rows.append("Excluded fixtures: \(excludedFixtureCount)")
         return rows.joined(separator: "\n")
@@ -297,6 +301,9 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
+                    if let document = presentation.healthDocument {
+                        CollaborationHealthEvidenceView(document: document)
+                    }
                     CollaborationSavedDestinationsView(bindings: snapshot.bindings,
                         commandemPath: model.commandemPath,
                         onRemoved: { Task { await model.reloadAfterRecovery() } })
