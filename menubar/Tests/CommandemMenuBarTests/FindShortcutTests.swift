@@ -1,32 +1,60 @@
 import XCTest
 @testable import CommandemMenuBar
 
-/// Cmd+F routing (owner report, 2026-10-10: the shortcut did nothing). The
-/// monitor swallows Cmd+F only when it has a target; these pin that choice.
+/// Cmd+F routing (owner reports, 2026-10-10). The second report -- "Chat
+/// Cmd+F works, Roadmap doesn't" -- was a layout the first version could not
+/// express: Chat on the left, the Roadmap as the second pane. These pin the
+/// pane-aware decision; the monitor itself needs a live window.
 @MainActor
 final class FindShortcutTests: XCTestCase {
     private let project = "findroute-" + UUID().uuidString
+    private typealias F = FindShortcutController
 
-    func testChatTabZeroRoutesToThePanesOwnNamespace() {
-        let route = FindShortcutController.route(primaryTab: .chat, project: project, tabs: ChatTabState())
-        XCTAssertEqual(route, .chat(namespace: ChatRegistry.storageKey(for: project, secondary: false)))
+    // MARK: marker ids
+
+    func testMarkerIDsRoundTripForEveryPaneKind() {
+        for pane: F.Pane in [.project(project, secondary: false), .project(project, secondary: true),
+                             .companion(project)] {
+            XCTAssertEqual(F.Pane(markerID: pane.markerID), pane)
+        }
+        XCTAssertNil(F.Pane(markerID: ""), "an empty marker (pane shows nothing targetable) parses to nil")
+        XCTAssertNil(F.Pane(markerID: "primary|"))
     }
 
-    func testAnExtraChatTabRoutesToThatTabsNamespace() {
+    // MARK: routing
+
+    func testTheOwnersLayoutSendsCmdFOverTheSecondPaneRoadmapToThatRoadmap() {
+        let route = F.route(pane: .project(project, secondary: true), tab: .roadmap, tabs: ChatTabState())
+        XCTAssertEqual(route, .roadmap(paneKey: ChatRegistry.storageKey(for: project, secondary: true)),
+                       "the reported failure: a second-pane Roadmap must get Cmd+F, not the primary chat")
+    }
+
+    func testTheCompanionRoadmapAnswersOnTheSecondPaneKey() {
+        XCTAssertEqual(F.route(pane: .companion(project), tab: .chat, tabs: ChatTabState()),
+                       .roadmap(paneKey: ChatRegistry.storageKey(for: project, secondary: true)))
+    }
+
+    func testAPrimaryChatTabRoutesToThatTabsNamespace() {
         let tabs = ChatTabState().adding().state // selected 1
         let pane = ChatRegistry.storageKey(for: project, secondary: false)
-        XCTAssertEqual(FindShortcutController.route(primaryTab: .chat, project: project, tabs: tabs),
-                       .chat(namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: 1)))
+        XCTAssertEqual(F.route(pane: .project(project, secondary: false), tab: .chat, tabs: tabs),
+                       .chat(project: project, namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: 1)))
     }
 
-    func testASelectedFileTabKeepsItsOwnEditorFind() {
-        let tabs = ChatTabState().openingFile(project: project, path: "a.swift").state
-        XCTAssertEqual(FindShortcutController.route(primaryTab: .chat, project: project, tabs: tabs), .passThrough)
+    func testFileTabsAndOtherTabsPassThrough() {
+        let fileTabs = ChatTabState().openingFile(project: project, path: "a.swift").state
+        XCTAssertEqual(F.route(pane: .project(project, secondary: false), tab: .chat, tabs: fileTabs), .passThrough)
+        XCTAssertEqual(F.route(pane: .project(project, secondary: true), tab: .files, tabs: ChatTabState()),
+                       .passThrough, "the Files editor keeps its own Cmd+F")
     }
 
-    func testRoadmapRoutesToMissionSearchAndOtherTabsPassThrough() {
-        XCTAssertEqual(FindShortcutController.route(primaryTab: .roadmap, project: project, tabs: ChatTabState()), .roadmap)
-        XCTAssertEqual(FindShortcutController.route(primaryTab: .files, project: project, tabs: ChatTabState()), .passThrough,
-                       "the Files editor keeps its own Cmd+F")
+    // MARK: which pane a point falls in
+
+    func testMarkerHitPicksThePaneContainingThePoint() {
+        let markers = [(id: "primary|A", frame: NSRect(x: 0, y: 0, width: 600, height: 800)),
+                       (id: "second|A", frame: NSRect(x: 600, y: 0, width: 400, height: 800))]
+        XCTAssertEqual(F.marker(at: NSPoint(x: 700, y: 300), in: markers), "second|A")
+        XCTAssertEqual(F.marker(at: NSPoint(x: 100, y: 300), in: markers), "primary|A")
+        XCTAssertNil(F.marker(at: NSPoint(x: 2000, y: 300), in: markers), "outside every pane: not ours")
     }
 }
