@@ -217,3 +217,15 @@ PASS. Go source is unchanged from the accepted full uncached suite/vet/build
 above. The retried normal unfiltered Swift commit hook is still the required
 full-order acceptance boundary, with a 15-minute owned-run timeout to avoid
 leaving a stalled gate running indefinitely. A timeout is failure, not a skip.
+
+### Actual normal runtime acceptance
+
+The corrected normal unfiltered Swift commit hook passed in384.703 seconds
+with no timeout. Secret, roadmap and workbench gates passed; post-commit
+DRYRUN prevented installation/restart. Runtime commita49f0cf7f24cb0667b0bc88032d549a4f880e2ef
+landed normally onto clean main with identical runtime/test bytes. G7 is now
+PASS for scripted/local runtime acceptance. The actual full-app Mouse gestures
+Settings snapshot was visually inspected as well as the held native preview.
+The earlier failed/hung normal attempt remains a negative result; the retry
+does not establish an isolated cause for that prior resource starvation.
+Installed-device, physical calibration and mobile acceptance remain open.

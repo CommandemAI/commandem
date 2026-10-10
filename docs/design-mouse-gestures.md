@@ -1,8 +1,11 @@
 # Design: gestures and custom taps
 
-Mission 661 (`m-57de6f67`). Revised 2026-10-05. Design only: no gesture
-runtime, settings pane, or mobile adapter has shipped with this document.
-The implementation remains subject to the normal design-approval gate.
+Mission 661 (`m-57de6f67`). Historical base design revised 2026-10-05.
+Live opt-in desktop right-drag capture, native feedback, Input settings and
+same-tab undo landed at `a49f0cf7` on 2026-10-10 after normal full gates.
+[Owner-required completion](design-661-desktop-completion-requirements.md)
+records the superseding desktop mappings, controls, failures and acceptance.
+Mobile, extra-button/trackpad and physical calibration work remains open.
 
 Commandem should offer optional gesture shortcuts on desktop and mobile.
 The shared part is recognition, bindings, and action identity; each platform
@@ -87,7 +90,15 @@ and a multiline composer. Local settings live in
 [StatusView.swift](../ios/Sources/StatusView.swift). Gestures must not create
 a second dispatch or business-policy system.
 
-## Experience and defaults
+## Original experience and defaults proposals
+
+The desktop mappings below are historical proposals, superseded by the owner's
+2026-10-10 requirements: left/right switch chat/file tabs, up/down switch
+projects, down-right requests Close tab, and up-left invokes Undo close tab.
+The current capture surface is the visible pane-chrome strip, with explicit
+opt-in under Settings > Input > Mouse gestures. Mobile rows remain proposals.
+See the completion record for the accepted runtime rather than applying the
+original detail-tab/palette proposal as a current desktop preset.
 
 All custom gesture families start off. Enabling a family offers the Standard
 bindings below, a practice area, and per-binding editing. Ordinary scrolling,

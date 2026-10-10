@@ -13503,6 +13503,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-87ee8b4b"
     title = "Integrate desktop right-drag ownership and pane-aware action dispatch; prove native fallback and rejection/cancellation behavior."
+    done = true
 
   [[mission.task]]
     id = "t-cad935e9"
@@ -13567,6 +13568,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9fc3c622"
     title = "Complete live desktop right-drag tab/project/close/undo gestures, preview/cancellation and Input settings; native controls and normal gates"
+    done = true
+
+  [[mission.task]]
+    id = "t-5fc6e36b"
+    title = "Publish accepted-source desktop gesture usage, exact local limits and source/control freshness evidence"
     done = true
 
   [[mission.comment]]
@@ -13652,6 +13658,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final desktop correction before acceptance: opt-in starts off; all six live actions use exact general keyboardCommand IDs in KeyBindings. Prior full Swift gate FAIL/owned INT retained (Matrix2 failures, async catalog stall, NSAnimation80-worker sample); only own offscreen window animations/progress indicators cleaned. Normal-environment combined69 native/Settings/store/unchanged Matrix/catalog controls PASS28.108. Final complete CLI34.985/e2e59.220 PASS. Normal full hook retry must pass before normal land; no bypass or installed/provider acceptance."
     at = "2026-10-10T19:58:27Z"
+
+  [[mission.comment]]
+    text = "Accepted desktop source a49f0cf7 + actual native69/full normal Swift384.703PASS closes original Task4 t-87ee8b4b and runtime t-9fc3c622. Guide t-5fc6e36b documents opt-in/six gestures/strip/preview/cancellation/undo limits; seven real undocumented controls rejected before mapping,20 new-contract mutation/removal RED controls restored,160-file accepted-source gate PASS. Complete site39pages/57+10+8 controls/package PASS; CLI34.491PASS. First doc e2e rejected missing stable Mission YAML header (owned defect); corrected complete e2e53.269PASS. Runtime/test17 hashes unchanged. Normal doc gates/DRYRUN land receipt follows on scoped board; broad appearance/mobile/performance Tasks5/6/7/8/9 remain open, no installed/provider/public-release certification."
+    at = "2026-10-10T20:13:15Z"
 
 [[mission]]
   id = "m-fe2d8395"

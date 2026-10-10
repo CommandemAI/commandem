@@ -21,7 +21,7 @@ CONTROL_FILES = tuple(UI + name + ".swift" for name in (
     "SpeechPlaybackSettings", "BackupExportSettings", "PairingSettings",
     "NotificationPreferences", "ProviderProfileSettings", "RolesSettings",
     "CapBrokerSettings", "PolicySettingsPane", "DirectivesSettingsPane",
-    "DependenciesSettingsPane",
+    "DependenciesSettingsPane", "DesktopGestureSettings",
 ))
 SOURCES = tuple(dict.fromkeys([v[0] for v in REGISTRIES.values()] + list(CONTROL_FILES) + [UI + "HomeWidget.swift"]))
 
