@@ -11416,6 +11416,10 @@ unit_kind = "task"
     title = "Disclose the local-record scope of saved destination health without inferring provider availability, credentials or ACL verification."
     done = true
 
+  [[mission.task]]
+    id = "t-849db815"
+    title = "Preserve and display saved local health evidence in a bounded read-only desktop document, with legacy unknowns and off-screen snapshot controls; no provider-health inference."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11639,6 +11643,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded t-91a56051 health-evidence disclosure: saved healthy state was derived only from local runtime records, with no availability/credential/ACL checks. Additive JSON scope/provider-unknown/fixed explanation and populated text disclosure preserve legacy states/counts/watcher precedence. Compiled core/Cobra/real-CLI baseline RED; treatment/race GREEN. Full first-run summary-suffix regression retained and corrected above unchanged count line; existing test unchanged. Corrected complete Go 8964 PASS/20 existing SKIP/0 FAIL, full CLI/e2e, vet/build/applicable normal hooks PASS. Only this bounded task closes; original setup/live certification and Mission615 remain open. See docs/design-615-health-evidence-scope.md; no Swift/live provider/install/restart/push."
     at = "2026-10-10T06:22:37Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 bounded desktop saved-health evidence verified locally: compiled old source delivered12 intended assertions/empty opposite PASS, treatment16PASS, actual current/legacy/narrow native documents and text pairs plus full normal unfiltered Swift hook PASS. Optional fields retain local-record scope/provider unknown, cap40rows/24KiB/control escaping, legacy/future vocabulary unknown. Immediate normal land refused foreign primary694/scriptability roadmap edit; t-849db815 stays pending until integration, originals remain open. No install/restart/provider probe; owned heavy gate closed."
+    at = "2026-10-10T07:35:58Z"
 
 [[mission]]
   id = "m-fdfba2a1"

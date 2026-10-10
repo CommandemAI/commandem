@@ -513,6 +513,29 @@ enum Snapshot {
                     .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
             }
         }
+        for (name, legacy, width, height) in [
+            ("00aa-health-current", false, 760.0, 960.0),
+            ("00aa-health-legacy", true, 620.0, 520.0),
+            ("00aa-health-narrow", false, 360.0, 560.0),
+        ] {
+            if let catalog = collaborationHealthFixture(legacy: legacy) {
+                let document = CollaborationHealthEvidence.document(catalog.health)
+                shot(name, into: dir, size: CGSize(width: width, height: height)) {
+                    if name == "00aa-health-current" {
+                        CollaborationAdaptersPanel(snapshot: catalog)
+                    } else {
+                        ScrollView {
+                            CollaborationHealthEvidenceView(document: document).padding(16)
+                        }
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                    }
+                }
+                // Paired text comes from the same bounded document used by
+                // the live panel, not a separately composed expected string.
+                try? document.string.write(toFile: "\(dir)/\(name).txt",
+                                           atomically: true, encoding: .utf8)
+            }
+        }
         for (name, mode, query, width, height) in [
             ("00y-file-mode-browser", "declared", "", 740.0, 900.0),
             ("00y-file-mode-search", "declared", "Obsidian", 620.0, 820.0),
@@ -4064,6 +4087,26 @@ enum Snapshot {
         guard let envelope = try? CollaborationSyncEnvelope.decode(data)
         else { return nil }
         return envelope.collaborationSync
+    }
+
+    private static func collaborationHealthFixture(legacy: Bool) -> CollaborationSyncSnapshot? {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("testdata/collaboration-sync-surface-v1.json")),
+              var envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var snapshot = envelope["collaboration_sync"] as? [String: Any] else { return nil }
+        var row: [String: Any] = ["binding_id": "local-health-fixture", "state": "healthy",
+            "queued": 2, "retrying": 0, "failed": 0, "pending_inbox": 0, "pending_conflicts": 0,
+            "updated_at": "2026-10-10T00:00:00Z"]
+        if !legacy {
+            row["evidence_scope"] = "local_runtime_records"
+            row["provider_health"] = "unknown"
+            row["explanation"] = "State summarizes stored delivery, conflict, rate-limit and watcher records; provider availability, credentials and ACLs were not checked."
+        }
+        snapshot["health"] = [row]
+        envelope["collaboration_sync"] = snapshot
+        guard let encoded = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
+        return try? CollaborationSyncEnvelope.decode(encoded).collaborationSync
     }
 
     private static func collaborationDestinationsFixture(mode: String) -> CollaborationSyncSnapshot? {

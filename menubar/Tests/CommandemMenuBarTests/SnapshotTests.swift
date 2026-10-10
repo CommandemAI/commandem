@@ -1,4 +1,5 @@
 import XCTest
+@testable import CommandemMenuBar
 
 // SnapshotTests is the UI-regression baseline: spawn the built
 // app with POLARIS_SNAPSHOT=<dir> (the supported snapshot mode
@@ -60,6 +61,9 @@ final class SnapshotTests: XCTestCase {
             "00n-planning-preview-blocked.png",
             "00d-thinking-updates.png",
             "00g-collaboration-adapters.png",
+            "00aa-health-current.png",
+            "00aa-health-legacy.png",
+            "00aa-health-narrow.png",
             "00r-adapter-browser.png",
             "00s-adapter-browser-no-match.png",
             "00y-file-mode-browser.png",
@@ -186,6 +190,22 @@ final class SnapshotTests: XCTestCase {
             // blank render without false-positiving on small panes.
             XCTAssertGreaterThan(size, 5000,
                                  "\(name) is suspiciously small (\(size) bytes) -- likely a blank render")
+        }
+        for name in ["00aa-health-current", "00aa-health-legacy", "00aa-health-narrow"] {
+            let text = try String(contentsOfFile: "\(dir)/\(name).txt", encoding: .utf8)
+            XCTAssertTrue(text.contains("Saved local status"))
+            XCTAssertTrue(text.contains("Binding: local-health-fixture"))
+            XCTAssertTrue(text.contains("Queued: 2 · Retrying: 0 · Failed: 0"))
+            XCTAssertLessThanOrEqual(text.utf8.count, CollaborationHealthEvidence.maxBytes)
+            if name == "00aa-health-legacy" {
+                XCTAssertTrue(text.contains("Recorded state: Healthy"))
+                XCTAssertTrue(text.contains("Provider health: Unknown (evidence unavailable)"))
+            } else {
+                XCTAssertTrue(text.contains("Local record state: Healthy"))
+                XCTAssertTrue(text.contains("Provider health: Unknown (not checked)"))
+                XCTAssertTrue(text.contains("provider availability, credentials and ACLs were not checked"))
+            }
+            XCTAssertFalse(text.contains("Provider health: Verified"))
         }
     }
 
