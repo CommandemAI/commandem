@@ -193,7 +193,7 @@ type CollaborationSurfaceSnapshot struct {
 }
 
 func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
-	return CollaborationSurfaceSnapshot{
+	snapshot := CollaborationSurfaceSnapshot{
 		SchemaVersion: CollaborationSurfaceSchemaVersion,
 		Capability:    CollaborationCapability,
 		Availability: []SurfaceAvailability{
@@ -259,6 +259,8 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 			{Name: "live_provider_round_trip", Reason: "real providers require opt-in private-resource, credential-revocation, and API evidence"},
 		},
 	}
+	snapshot.Adapters = append(snapshot.Adapters, collaborationNetworkReferenceAdapters()...)
+	return snapshot
 }
 
 // CollaborationSurfaceFromState projects already validated operations state

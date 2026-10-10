@@ -21,6 +21,9 @@ func TestCollaborationFileModesTextPreservesLegacySnapshotExactly(t *testing.T) 
 	for _, emptySlice := range []bool{false, true} {
 		t.Run("empty_slice_"+strconv.FormatBool(emptySlice), func(t *testing.T) {
 			snapshot := collabsync.CollaborationContractSnapshot()
+			// Freeze the old two-record consumer fixture, not today's additive
+			// static inventory. New reference rows have their own CLI controls.
+			snapshot.Adapters = snapshot.Adapters[:2]
 			for index := range snapshot.Adapters {
 				if emptySlice {
 					snapshot.Adapters[index].FileModes = []collabsync.AdapterFileModeRecord{}
