@@ -13564,6 +13564,11 @@ unit_kind = "task"
     title = "Add explicit desktop local binding-file review and editing without capture activation"
     done = true
 
+  [[mission.task]]
+    id = "t-9fc3c622"
+    title = "Complete live desktop right-drag tab/project/close/undo gestures, preview/cancellation and Input settings; native controls and normal gates"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
     at = "2026-10-05T06:23:35Z"
@@ -13639,6 +13644,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-10 owner-required desktop completion recorded in docs/design-661-desktop-completion-requirements.md. Sourcece6d inspection: Settings/Input/Gesture binding files manages files only; no native capture/dispatch/preview or closed-tab restoration path. Required next/previous chat-tab/project, Close/Undo close, visible action before release, Escape terminal cancellation and no-match no-action cancellation (ordinary right-click remains native). New G1-G7 criteria written before future implementation; all runtime criteria NOT RUN. Original desktop tasks4/5/8 remain pending; shared contract/settings slices do not certify activation. No runtime/installed actions or provider use."
     at = "2026-10-10T15:37:53Z"
+
+  [[mission.comment]]
+    text = "Bounded desktop runtime t-9fc3c622: owner requested live gestures after configuration-only scaffolding. Missing adapter native control RED2 intended; implemented visible pane-strip capture, native action preview, release-only exact origin dispatch, Escape/unmatched cancellation, six live Input controls and bounded identity/draft undo. Frozen45 focused controls PASS, real ProjectDetail and hosted Settings actions, offscreen PNG review; uncached full Go incl CLI38.970/e2e61.548 plus vet/build PASS. Normal full Swift hook is mandatory for commit acceptance; receipt follows on scoped board. Original broad desktop/mobile objectives remain open; no installed/provider/physical calibration claims."
+    at = "2026-10-10T18:32:23Z"
+
+  [[mission.comment]]
+    text = "Final desktop correction before acceptance: opt-in starts off; all six live actions use exact general keyboardCommand IDs in KeyBindings. Prior full Swift gate FAIL/owned INT retained (Matrix2 failures, async catalog stall, NSAnimation80-worker sample); only own offscreen window animations/progress indicators cleaned. Normal-environment combined69 native/Settings/store/unchanged Matrix/catalog controls PASS28.108. Final complete CLI34.985/e2e59.220 PASS. Normal full hook retry must pass before normal land; no bypass or installed/provider acceptance."
+    at = "2026-10-10T19:58:27Z"
 
 [[mission]]
   id = "m-fe2d8395"

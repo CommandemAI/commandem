@@ -367,6 +367,7 @@ enum ChatTabStore {
         let home = current.home(of: id, pane: paneKey)
         let next = current.closing(id)
         guard next != current else { return current }
+        guard retainClosure(id, state: current, pane: paneKey) else { return current }
         map[paneKey] = next
         save(map)
         if current.fileTab(id) == nil {
@@ -512,6 +513,81 @@ enum ChatTabStore {
         return state(for: pane).ids.contains(id)
     }
 
+    // Memory-only undo: ten entries per pane, 32 globally, 30 minutes. No
+    // transcript/provider payload is retained. Namespace preferences are capped
+    // at 512 KiB; refusing capture leaves the open tab untouched.
+    private struct ClosedTab {
+        let pane: String
+        let id: Int
+        let index: Int
+        let home: TabRef
+        let file: ChatFileTab?
+        let preferences: [String: Any]
+        let closedAt: Date
+    }
+    private static var closedTabs: [ClosedTab] = []
+    private static func pruneClosures(now: Date = Date()) {
+        closedTabs.removeAll { now.timeIntervalSince($0.closedAt) >= 1800 }
+    }
+    private static func namespacePreferences(_ namespace: String) -> [String: Any] {
+        UserDefaults.standard.dictionaryRepresentation().filter { key($0.key, belongsTo: namespace) }
+    }
+    private static func retainClosure(_ id: Int, state: ChatTabState, pane: String) -> Bool {
+        let home = state.home(of: id, pane: pane)
+        let namespace = ChatRegistry.chatTabKey(paneKey: home.pane, tab: home.id)
+        let preferences = state.fileTab(id) == nil ? namespacePreferences(namespace) : [:]
+        guard let bytes = try? PropertyListSerialization.data(fromPropertyList: preferences, format: .binary, options: 0),
+              bytes.count <= 524288, let index = state.ids.firstIndex(of: id) else { return false }
+        pruneClosures()
+        if closedTabs.filter({ $0.pane == pane }).count >= 10,
+           let first = closedTabs.firstIndex(where: { $0.pane == pane }) { closedTabs.remove(at: first) }
+        if closedTabs.count >= 32 { closedTabs.removeFirst() }
+        closedTabs.append(ClosedTab(pane: pane, id: id, index: index, home: home,
+            file: state.fileTab(id), preferences: preferences, closedAt: Date()))
+        return true
+    }
+    private static func restorable(_ entry: ClosedTab) -> Bool {
+        let current = state(for: entry.pane)
+        guard !current.ids.contains(entry.id) else { return false }
+        if let file = entry.file {
+            return !(current.fileTabs ?? []).contains { $0.project == file.project && $0.path == file.path }
+        }
+        let namespace = ChatRegistry.chatTabKey(paneKey: entry.home.pane, tab: entry.home.id)
+        let openElsewhere = all().contains { pane, tabs in
+            tabs.ids.contains { tabs.home(of: $0, pane: pane) == entry.home }
+        }
+        let currentPreferences = namespacePreferences(namespace)
+        let unchanged = currentPreferences.allSatisfy { key, value in
+            guard let saved = entry.preferences[key] as? NSObject, let current = value as? NSObject else { return false }
+            return saved.isEqual(current)
+        }
+        return !openElsewhere && unchanged
+    }
+    static func canUndoClose(in pane: String, now: Date = Date()) -> Bool {
+        pruneClosures(now: now)
+        guard let entry = closedTabs.last(where: { $0.pane == pane }) else { return false }
+        return restorable(entry)
+    }
+    @discardableResult
+    static func undoClose(in pane: String) -> ChatTabState? {
+        pruneClosures()
+        guard let index = closedTabs.lastIndex(where: { $0.pane == pane }), restorable(closedTabs[index]) else { return nil }
+        let entry = closedTabs[index]
+        var current = state(for: pane)
+        current.ids.insert(entry.id, at: min(entry.index, current.ids.count))
+        current.next = max(current.next, entry.id + 1)
+        current.selected = entry.id
+        if let file = entry.file { current.fileTabs = (current.fileTabs ?? []) + [file] }
+        if entry.home != TabRef(pane: pane, id: entry.id) {
+            var refs = current.externalRefs ?? [:]; refs[entry.id] = entry.home; current.externalRefs = refs
+        }
+        // Admission above refuses namespace writes made since close. Restore
+        // before mounting so account/model/session/draft loads see exact values.
+        entry.preferences.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
+        var map = all(); map[pane] = current; save(map)
+        closedTabs.remove(at: index)
+        return current
+    }
     static func purgePreferences(namespace: String) {
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys
@@ -533,6 +609,7 @@ enum ChatTabStore {
 
 #if DEBUG
     static func resetForTesting() {
+        closedTabs = []
         UserDefaults.standard.removeObject(forKey: defaultsKey)
         ChatTabModel.shared.states = [:]
         ChatTabModel.shared.currentOwner = [:]

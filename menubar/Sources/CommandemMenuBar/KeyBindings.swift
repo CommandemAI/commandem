@@ -203,6 +203,15 @@ struct KBCommandAction: Identifiable, Equatable {
     ]
 
     static let navigation: [KBCommandAction] = [
+        // General local UI actions shared by menus, optional key overrides and
+        // the pane-aware desktop gesture adapter. Existing default menu chords
+        // stay with their current native handlers.
+        .init("previousChatTab", "Previous tab", "chatTab:prev"),
+        .init("nextChatTab", "Next tab", "chatTab:next"),
+        .init("previousVisibleProject", "Previous project", "project:prev"),
+        .init("nextVisibleProject", "Next project", "project:next"),
+        .init("closeCurrentTab", "Close tab", "chatTab:close"),
+        .init("undoClosedTab", "Undo close tab", "chatTab:undoClose"),
         .init("toggleSidebar", "Toggle current / condensed sidebar", "sidebar:toggle",
               KeyBinding(key: "b", cmd: true)),
         .init("toggleSecondPane", "Toggle second pane", "toggleSecondPane",

@@ -685,7 +685,7 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.main), owned)
         XCTAssertEqual(try Data(contentsOf: imported), bytes)
         XCTAssertEqual(GestureBindingSettingsModel.captureLimitation,
-                       "Saved bindings do not yet enable gesture capture or run actions.")
+                       "These imported/exported files are inspection-only. Configure active desktop mouse gestures in the Mouse gestures section above.")
     }
 
     func testInputUsesStableKeyboardDestinationAndRetainsOldSearchAliases() {

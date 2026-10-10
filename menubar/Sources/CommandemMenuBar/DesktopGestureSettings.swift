@@ -1,0 +1,54 @@
+import SwiftUI
+import GestureContract
+
+/// Six bounded controls, not an unbounded scrolled collection of composed rows.
+struct DesktopGestureSettings: View {
+    @ObservedObject var profile: DesktopGestureProfile = .shared
+    @State private var action = DesktopGestureAction.nextTab
+    @State private var strokeText = "R"
+    @State private var recorded: [GestureDirection] = []
+    private var parsed: [GestureDirection]? {
+        let map: [Character:GestureDirection] = ["L":.left,"R":.right,"U":.up,"D":.down]
+        let tokens = strokeText.uppercased().filter { !$0.isWhitespace }
+        let directions = tokens.compactMap { map[$0] }
+        return directions.count == tokens.count ? directions : nil
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Toggle("Enable mouse gestures", isOn: Binding(get:{ profile.enabled },set:{ profile.setEnabled($0) })).accessibilityIdentifier("desktop-gesture-enable")
+            Text("Hold the right mouse button on a pane's gesture strip, draw, then release. The preview names the action. Escape cancels; unmatched strokes do nothing.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(profile.bindings.map { "\(DesktopGestureProfile.arrows($0.stroke))  \($0.action.title)\($0.enabled ? "" : " (disabled)")" }.joined(separator:"\n"))
+                .font(.system(.body,design:.monospaced)).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
+            Picker("Action",selection:$action) {
+                ForEach(DesktopGestureAction.allCases) { Text($0.title).tag($0) }
+            }.onChange(of:action) { selected in
+                if let binding = profile.bindings.first(where:{ $0.action == selected }) {
+                    strokeText = DesktopGestureProfile.letters(binding.stroke)
+                }
+            }
+            Toggle("Enable selected action", isOn: Binding(
+                get:{ profile.bindings.first(where:{ $0.action == action })?.enabled ?? false },
+                set:{ profile.setActionEnabled(action,$0) }))
+            HStack {
+                TextField("Stroke: L R U D",text:$strokeText).textFieldStyle(.roundedBorder)
+                Button("Apply") { _ = profile.assign(parsed ?? [],to:action) }.accessibilityIdentifier("desktop-gesture-apply")
+                Button("Swap") { _ = profile.assign(parsed ?? [],to:action,swap:true) }
+            }
+            Text("1–4 directions; L=left, R=right, U=up, D=down. Apply refuses conflicts; Swap explicitly exchanges the two actions' strokes.")
+                .font(.caption).foregroundStyle(.secondary)
+            DesktopGesturePad(profile:profile,paneKey:"practice",project:"",secondary:false,identity:"practice",practice:true,
+                recorded:{ directions in recorded = directions; strokeText = DesktopGestureProfile.letters(try! GestureStroke(directions:directions)) })
+                .frame(height:80).border(.secondary.opacity(0.4))
+            Text(recorded.isEmpty ? "Practice above. Recording fills the stroke field; Apply activates it." : "Recorded: \(strokeText). No action ran. Apply to activate.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !profile.notice.isEmpty { Text(profile.notice).font(.caption).accessibilityLabel(profile.notice) }
+            Button("Reset default strokes") {
+                profile.reset()
+                if let binding = profile.bindings.first(where: { $0.action == action }) { strokeText = DesktopGestureProfile.letters(binding.stroke) }
+            }.accessibilityIdentifier("desktop-gesture-reset")
+        }.onAppear {
+            if let binding = profile.bindings.first(where: { $0.action == action }) { strokeText = DesktopGestureProfile.letters(binding.stroke) }
+        }
+    }
+}

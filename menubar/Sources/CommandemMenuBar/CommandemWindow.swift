@@ -346,6 +346,21 @@ struct CommandemWindowView: View {
         guard next >= 0, next < order.count else { return }
         selection = order[next]
     }
+    private func gestureProjectAvailable(_ project: String, secondary: Bool, delta: Int) -> Bool {
+        let current: String?
+        if secondary { if case .project(let name)? = secondaryContent { current = name } else { current = nil } }
+        else { current = selection }
+        guard current == project, let index = sidebarOrder.firstIndex(of: project) else { return false }
+        return sidebarOrder.indices.contains(index + delta)
+    }
+    private func gestureStepProject(_ project: String, secondary: Bool, delta: Int) {
+        guard gestureProjectAvailable(project, secondary: secondary, delta: delta),
+              let index = sidebarOrder.firstIndex(of: project) else { return }
+        let pane = ChatRegistry.storageKey(for: project, secondary: secondary)
+        guard ComposerFlushRegistry.flushSelectedChatTab(inPane: pane) else { return }
+        if secondary { secondaryContent = .project(sidebarOrder[index + delta]); secondPaneFollowsSelection = false }
+        else { stepSelection(delta) }
+    }
     // SceneStorage only restores when macOS scene-restoration fires, and it
     // reliably DOESN'T for a menubar app relaunched programmatically (the
     // update/relaunch flow) -- selection came back nil and launch landed on
@@ -3026,6 +3041,10 @@ struct CommandemWindowView: View {
                 .frame(width: 440)
             }
             .background(shortcutButtons)
+            .background(DesktopGestureProjectTarget(
+                identity: (selection ?? "") + "|" + (secondaryContent?.encoded ?? "") + "|" + sidebarOrder.joined(separator: "\u{1f}"),
+                available: { project, secondary, delta in gestureProjectAvailable(project, secondary: secondary, delta: delta) },
+                step: { project, secondary, delta in gestureStepProject(project, secondary: secondary, delta: delta) }))
             .alert("Remove \(removeTarget ?? "") from commandem?",
                    isPresented: Binding(get: { removeTarget != nil },
                                         set: { if !$0 { removeTarget = nil } })) {
@@ -3446,6 +3465,8 @@ struct CommandemWindowView: View {
             case "project:next": stepSelection(1)
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
+            case "chatTab:close": CloseTabShortcut.performCurrent()
+            case "chatTab:undoClose": CloseTabShortcut.undoCurrent()
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
             case "project:prev": stepSelection(-1)
@@ -4904,9 +4925,43 @@ struct ProjectDetailView: View {
 
     private func closeChatTab(_ tab: Int) {
         let ns = chatNamespace(tab)
+        if let file = chatTabs.fileTab(tab) {
+            guard !OpenBuffers.shared.isDirty(OpenBuffers.Buffer(project: file.project, path: file.path)) else {
+                model.flash("Save or revert the file before closing its tab."); return
+            }
+        } else if !ComposerFlushRegistry.flushIfMounted(ns) {
+            model.flash("Preserve conflicting editor drafts before closing this tab."); return
+        }
+        let before = chatTabs
         let next = ChatTabStore.closeTab(tab, in: state.prefKey)
+        guard next != before else { model.flash("Tab could not be retained safely for undo."); return }
         prepareChatTab(next.selected)
         chatRegistry?.closeChatTab(namespace: ns)
+    }
+
+    private func undoCloseChatTab() {
+        guard ComposerFlushRegistry.flushSelectedChatTab(inPane: state.prefKey),
+              let restored = ChatTabStore.undoClose(in: state.prefKey) else { return }
+        state.tab = .chat
+        prepareChatTab(restored.selected)
+    }
+    private func gestureAvailable(_ action: DesktopGestureAction) -> Bool {
+        switch action {
+        case .previousTab, .nextTab: return state.tab == .chat && chatTabs.ids.count > 1
+        case .closeTab: return state.tab == .chat
+        case .undoCloseTab: return ChatTabStore.canUndoClose(in: state.prefKey)
+        case .previousProject, .nextProject: return false // window-owned endpoint
+        }
+    }
+    private func performGesture(_ action: DesktopGestureAction) {
+        switch action {
+        case .previousTab, .nextTab:
+            guard ComposerFlushRegistry.flushSelectedChatTab(inPane: state.prefKey) else { return }
+            selectChatTab(chatTabs.cycling(by: action == .nextTab ? 1 : -1).selected)
+        case .closeTab: requestCloseChatTab(chatTabs.selected)
+        case .undoCloseTab: undoCloseChatTab()
+        case .previousProject, .nextProject: break
+        }
     }
 
     /// Mission 667: a tab (chat or file) was dropped into this pane's strip,
@@ -5376,6 +5431,18 @@ struct ProjectDetailView: View {
                     .id(project.name)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if chatRegistry != nil {
+                DesktopGesturePad(paneKey: state.prefKey, project: project.name, secondary: secondaryChat,
+                    identity: state.prefKey, available: gestureAvailable, perform: performGesture,
+                    originIdentity: {
+                        let tabs = ChatTabStore.state(for: state.prefKey)
+                        return state.tab.rawValue + "|" + tabs.ids.map(String.init).joined(separator: ",") + "|" + String(tabs.selected)
+                            + "|" + selectedChatState.chatAgent + "|" + String(describing: selectedChatState.chatPick)
+                            + "|" + (tabBarChat.sessionID ?? "")
+                    }).frame(height: 26)
+            }
+        }
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
@@ -5400,9 +5467,9 @@ struct ProjectDetailView: View {
         }
         .background {
             if state.tab == .chat, chatRegistry != nil {
-                CloseTabTarget(paneKey: state.prefKey) {
+                CloseTabTarget(paneKey: state.prefKey, closeSelectedTab: {
                     requestCloseChatTab(chatTabs.selected)
-                }
+                }, undoCloseTab: { undoCloseChatTab() })
             }
         }
         // Text handed to the pane's chat (roadmap "work on it in chat", a

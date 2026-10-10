@@ -7,7 +7,7 @@ import Darwin
 @MainActor
 final class GestureBindingSettingsModel: ObservableObject {
     static let shared = GestureBindingSettingsModel()
-    static let captureLimitation = "Saved bindings do not yet enable gesture capture or run actions."
+    static let captureLimitation = "These imported/exported files are inspection-only. Configure active desktop mouse gestures in the Mouse gestures section above."
 
     enum PathFailure: Error, Equatable {
         case invalidURL, symlink, notDirectory, unavailable, alreadyExists
