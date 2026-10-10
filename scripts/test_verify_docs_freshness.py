@@ -63,7 +63,8 @@ class FreshnessTests(unittest.TestCase):
             "docs/antigravity-adapter-assessment.md",
             "menubar/Sources/CommandemMenuBar/GestureBindingSettings.swift",
             "menubar/Sources/CommandemMenuBar/GestureBindingSettingsModel.swift",
-            "cmd/commandem/notes_private.go",
+            "cmd/commandem/notes_private_unix.go",
+            "cmd/commandem/notes_private_windows.go",
             "cmd/commandem/planning_sync_task.go",
             "cmd/commandem/planning_sync.go",
             "cmd/commandem/planning_sync_mission.go",
@@ -80,6 +81,19 @@ class FreshnessTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(checker.CONTRACTS.count(path), 1)
                 self.assertIn(path, checker.REVIEW_FILES)
+
+    def test_both_private_notes_platform_contracts_are_reviewed(self):
+        for path in ("cmd/commandem/notes_private_unix.go",
+                     "cmd/commandem/notes_private_windows.go"):
+            with self.subTest(path=path):
+                self.assertEqual(checker.CONTRACTS.count(path), 1,
+                                 "private-notes platform implementation must be pinned")
+                self.assertIn(path, checker.REVIEW_FILES)
+
+    def test_required_source_paths_exist_in_the_repository(self):
+        root = Path(__file__).resolve().parent.parent
+        missing = [path for path in checker.CONTRACTS if not (root / path).is_file()]
+        self.assertEqual(missing, [], "renamed source contracts need explicit coverage review")
 
     def test_missing_and_extra_coverage_refused(self):
         self.manifest["sha256"].pop(checker.CONTRACTS[0])
