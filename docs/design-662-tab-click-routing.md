@@ -1,3 +1,6 @@
+---
+mission_id: m-fe2d8395
+---
 # Chat tab click routing investigation
 
 Trigger: the owner reports that clicking the first Claude tab in mids-capstone
