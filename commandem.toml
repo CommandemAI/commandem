@@ -11817,6 +11817,11 @@ unit_kind = "task"
     title = "Refuse ambiguous duplicate, case-aliased and malformed projected repository/Issue evidence before read-only Mission reconciliation, with actual GET and no-write CLI controls."
     done = true
 
+  [[mission.task]]
+    id = "t-f34483f2"
+    title = "Reject lossy surrogate escapes in projected Issue evidence while preserving valid Unicode and no-write refusal semantics"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -11964,6 +11969,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded projected read-evidence admission (t-ebc67f88). Trigger: owner mission continuation; actual CLIIssueReader controls proved duplicate/case-aliased fields override earlier policy/identity evidence, and invalid UTF-8 is silently replaced. Twelve intended admission negatives plus corezero failed before treatment; six real-CLI samples also incorrectly succeeded. Narrow fixed-projection token validation now requires one UTF-8 object, every exact decoded member once, typed non-null scalars and no trailing document, before existing semantic guards. Restored reader/whole-home CLI controls, adapter race, full unfiltered CLI/E2E, uncached Go8945PASS/20namedSKIP/0FAIL, vet/build PASS. Earlier negatives retained. Normal applicable hooks and immediate workbench land gate source acceptance with install DRYRUN. No write runner/stamp owner/shared store/Swift change or live provider/API schema/atomic account-switch claim. Original Tasks5/6 and Mission remain OPEN; criteria/verdicts docs/design-617-read-evidence-admission.md."
     at = "2026-10-10T02:35:05Z"
+
+  [[mission.comment]]
+    text = "Criteria-first bounded Unicode read unit: accepted cf38 admission explicitly leaves escaped scalars uncertified; candidate Go JSON replacement of unpaired UTF-16 must be reproduced through actual reader and pinned CLI before fix. Own decoder/new tests/existing lifecycle modes/design617 Unicode ledger only; no semantic/core/stamp/writer/Swift/provider actions. Original Tasks5/6 remain open."
+    at = "2026-10-10T05:55:48Z"
+
+  [[mission.comment]]
+    text = "Bounded t-f34483f2: actual reader silently admitted nine malformed surrogate spellings and core preview; four compiledCLI modes wrongly succeeded including later target. Raw string-escape admission now rejects before typed decode, preserving nine valid reader cases and all29 CLI lifecycle modes, exact generic refusal/home/stamp/no-partial boundaries. Source carried onto WHOLE d43c3520 with owned backup and semantic preservation. Race13.440PASS, uncachedGo8991PASS/20unchangedSKIP/0FAIL/135 packages, fullCLI48.973/e2e75.710, vet/build0. Own interrupted incomplete firstGo and observed resource overlap retained honestly; final normal commit hooks and immediate DRYRUN land remain mandatory before final acceptance. OriginalTasks5/6 OPEN; no liveprovider/native/install/restart/push."
+    at = "2026-10-10T06:34:26Z"
 
 [[mission]]
   id = "m-afb52f79"
