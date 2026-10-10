@@ -57,8 +57,8 @@ native scrolling.
 
 Final affected controls: **25 tests, zero failures**, including all ten new
 placement/laziness checks plus existing settings and composer menu checks.
-Criteria 1–4 PASS; criterion 5's full normal unfiltered Swift commit gate is
-still pending before source acceptance. Verification measures real NSMenu
+Criteria 1–4 PASS; criterion 5 passed at the later normal source gate recorded
+below. Verification measures real NSMenu
 sizing and real NSButton/NSWindow coordinate conversions (including flipped
 views) in an off-screen fixture. It does not claim an installed-app mouse/pixel observation. Raw
 baseline/treatment/margin-control logs are retained in the private evidence
@@ -108,7 +108,7 @@ zero failures**. The counted supplier was called zero times in snapshot mode
 and once outside it, so S1/S2 PASS. Unchanged SnapshotTests completed naturally
 and checked every required PNG; the unchanged elapsed-clock paint test also
 passed. S3's affected render/clock checks PASS; its full-gate requirement and
-menu criterion 5 remain pending until the normal commit gate passes.
+menu criterion 5 also passed in the later normal source acceptance.
 
 I personally viewed the generated Audio settings PNG: the Voice row still
 shows System default, with the remaining playback controls rendered. This is
@@ -117,3 +117,25 @@ Affected treatment log SHA256:
 `217dc400abda81418a8bc497c9ced1306d0ff3f552b8a46f48c75c6481b99693`;
 retained `snapshot-audio-treatment.png` SHA256:
 `375d70dac02ded1887847f1071a738398d70009ff632af6bc41c010be760cb54`.
+
+## Source acceptance
+
+Source `dce1e0e5ecad82c61f88ce592c5d642fc5d49037` passed the **normal full,
+unfiltered Swift pre-commit gate**, secret scan, roadmap guard and workbench
+gate, and immediately landed with exit 0. Go formatting/vet/module hooks were
+inapplicable skips because this unit changes no Go source. The four reviewed
+production/test SHA256 values remained exact on main after landing.
+
+Menu criteria 1–5 and snapshot prerequisite S1–S3 PASS. No assertion was
+weakened, no test was skipped to obtain acceptance, and the unchanged clock
+test passed in the affected treatment. The earlier stopped snapshot negatives
+and clock paint failure remain qualified historical results; the clock failure
+mechanism is not established by a passing retry.
+
+Actual normal commit exit 0 log SHA256:
+`5769430d67bc26db6742173433b5f6cfbb55f836cb248f87473014e300a9da7a`;
+actual land exit 0 log SHA256:
+`944986a023a249fd99b2a3e0ab6b1ab74d2fa9f1af8e7f8b1968b96d56e418f2`.
+This is source/scripted-native acceptance. Normal installation is a separate
+post-acceptance step; no installed-app mouse or opened-popup pixel claim is
+part of this receipt.

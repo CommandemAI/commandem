@@ -14910,11 +14910,16 @@ unit_kind = "task"
   id = "m-660b986a"
   design = "docs/design-739-deferred-menu-placement.md"
   title = "Keep composer pop-up menus fully visible near screen edges"
-  status = "now"
+  status = "done"
   note = "Owner screenshot shows Effort popup clipped to three rows near the screen bottom. DeferredMenu pins the menu content top at the low button; validate native menu sizing and place the complete menu in available screen space while preserving lazy construction and actions."
   issue = 0
 
   [[mission.task]]
     id = "t-4439c0c2"
     title = "Reproduce bottom-edge clipping and fix shared lazy native-menu placement with regression controls"
+    done = true
+
+  [[mission.comment]]
+    text = "Owner bottom-edge Effort screenshot convicted top-content anchoring: native seven-row149x178 popup clipped to three visible rows. dce1e0e5 now places the complete lazy menu in its display; authentic old/margin controls RED, affected32/native sizing+actions+coordinates and unchanged snapshot/clock PASS, full normal unfiltered Swift/all applicable hooks PASS and immediate land0. Snapshot-only speech catalog guard makes fixtures hermetic; ordinary speech unchanged. Earlier stopped snapshots/clock paint negative retained; no live-popup pixel or restart claim."
+    at = "2026-10-10T13:23:18Z"
 # <<< commandem roadmap <<<
