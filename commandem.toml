@@ -5957,6 +5957,23 @@ unit_kind = "task"
     title = "Validate bounded offline VAKRA receipt admission without claiming live sample evidence"
     done = true
 
+  [[mission.task]]
+    id = "t-41fb4b4e"
+    title = "Reconcile VAKRA saved provider coverage and durable offline follow-up assignments; live sample remains gated"
+    done = true
+
+  [[mission.task]]
+    id = "t-f9bf5361"
+    title = "Audit saved VAKRA Arm E scoring against exact programmatic judge semantics without new model runs"
+
+  [[mission.task]]
+    id = "t-d92b0684"
+    title = "Inventory historical VAKRA dataset-derived committed fields for quarantine remediation; no removal or history rewrite"
+
+  [[mission.task]]
+    id = "t-b3d86eee"
+    title = "Design missing native model, rule-load, full-input and attempt witnesses for the three-cell sample without provider calls"
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -6032,6 +6049,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-10 bounded offline receipt admission VERIFIED only: new checker7cb3f603 on whole accepted budget981628d1 consumes exact3-cell runner JSONL/caller-hash-bound preparedpack. Authentic before actualCLI admitted contradictory counter999-of3; fixed matching receipt now refuses2/A3FAIL, consistentcap3 remains offlinePASS/A6UNKNOWN/HOLD. Real existing runner through fake executable compatibility/input witnesses; saved cappedfake clean/exhausted packets reused without provider rerun; malformed pretty-JSONL extraction and Python3.14 negative reporter crash preserved with limits. Final13 focused/complete45 VAKRA PASS; uncached complete CLI40.658/e2e72.376 PASS. Privacy/exclusive writes/no-process sentinels and control/partial/drift/malformed negatives discriminate. A1-A7 causal verdict docs/design-479-sample-acceptance-contract.md. This completes only task t-eab3e9e3; Tasks4/5 remainOPEN, real sample NOT_RUN, actual attempts/native model/rule/input/live tool evidence UNKNOWN, fullrunNO_GO. Normalhooks/DRYRUN/immediate land terminal on scoped board; no provider/Docker/profile/native/install/restart/push."
     at = "2026-10-10T20:31:34Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 owner-requested VAKRA multi-agent batch: independent saved provider/evidence audit plus accepted budget981628d1 and offline receipt checker764a793d. Final45 VAKRA checks and each fullCLI/e2e PASS; broader research304 discovery has5 inherited failures/errors reproduced on26784024, untouched. Criteria Q1-Q6/source pins/qualified counts/queue receipts in docs/design-479-evidence-queue.md. Old private8f4 packet preserved and refuses changedrunner; successor837ee7c3 same3inputs prepare/verify0, no experiment calls. Three Codex research plan jobs queued for native witnesses/scoring/quarantine (26abf4fa6b21,477812242cca,a90154609062), tasks t-b3d86eee/t-f9bf5361/t-d92b0684 pending. Exact owned manifest union after archivedFF selector correction; original Tasks4/5OPEN. No real sample, all-provider/officialscore claim, provider quota experiment, native/install/restart/push."
+    at = "2026-10-10T20:38:41Z"
 
 [[mission]]
   id = "m-6ef5d095"
