@@ -14350,6 +14350,10 @@ unit_kind = "task"
     text = "Owner and Claude approved metadata-only inspection on 2026-10-09. Installed build3421 passes deep/strict disk signature verification, uses Apple Development and team M4384YKFY3, and has a designated requirement without a literal cdhash. Valid identity inventory: two total, one Apple Development, zero Developer ID Application and zero Developer ID Installer; installed leaf certificate OU matches the bundle team. App presence does not establish loaded signing identity. Current Accessibility/event-posting/capture grants remain UNKNOWN; prior Mission718 refusals are historical only. No keychain/TCC/signing/enrollment/build/install/relaunch change. The earlier note overstates inference: a failed grant-survival rebuild would NOT by itself confirm Developer ID causation. A fresh matched grant-survival control and subsequent Developer ID treatment are needed. Metadata task complete; whole Mission stays next because Developer ID availability and measured grant survival remain unresolved."
     at = "2026-10-09T03:10:44Z"
 
+  [[mission.comment]]
+    text = "2026-10-09/10 evidence: post-commit hooks reinstalled /Applications/Commandem.app five times in one evening (3452, 3466, 3473, 3478, 3480). Each install left the running instance stale, and System Events AX reads against it failed until a relaunch. Durable signing (this mission) plus not hot-replacing the running bundle would remove a whole class of scripted-automation failures. The demo recorder (mids-capstone deliverables/demos/_lib/isolate.sh) works around it by running a ditto-frozen copy."
+    at = "2026-10-10T06:38:54Z"
+
 [[mission]]
   id = "m-e998ff38"
   title = "Accessibility identifiers on the Command Center views a scripted demo needs to navigate"
@@ -14864,4 +14868,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
     at = "2026-10-10T02:21:07Z"
+
+[[mission]]
+  id = "m-db56f3a9"
+  title = "Make Commandem reliably scriptable via accessibility (System Events refusal, Link identifiers)"
+  status = "next"
+  note = "Found 2026-10-10 while scripting the P2 demo recording (mids-capstone 84b2713). Three Commandem-side issues, each directly observed:\n1. From a Terminal-launched osascript, System Events refuses attribute reads (window name, position, size) on Commandem processes with -25211/-1719 \"not allowed assistive access\". `count of windows` succeeds, and the same reads on Finder and Calculator succeed. Direct AX (AXUIElementCopyAttributeValue from a Terminal-launched Swift binary) works on the same pid. Cause unknown. Any user automating Commandem with AppleScript/Shortcuts hits this.\n2. The Run Reports \"Replay\" control is a SwiftUI Link (ReceiptsView.swift:365) that exposes its label only through AXDescription and has no accessibilityIdentifier, so scripts must match on visible text. Add an identifier, in the style of mission 695.\n3. Some AX structural AXGroup elements return -25200 for AXValue; strict readers that treat that as fatal fail.\nAlso observed: an isolated instance (COMMANDEM_SUPPORT_DIR) restores the live window's frame from the shared bundle-keyed UserDefaults (the EnvCompat.swift gap), so it opens exactly over the live window."
+  issue = 0
 # <<< commandem roadmap <<<
