@@ -2,7 +2,6 @@ package githubadapter
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -65,7 +64,7 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 		Fork      *bool  `json:"fork"`
 		HasIssues *bool  `json:"has_issues"`
 	}
-	if json.Unmarshal(raw, &repository) != nil || !strings.EqualFold(repository.FullName, request.Repository) ||
+	if decodeMissionReadProjection(raw, &repository, "full_name", "private", "fork", "has_issues") != nil || !strings.EqualFold(repository.FullName, request.Repository) ||
 		repository.Private == nil || !*repository.Private || repository.Fork == nil || *repository.Fork ||
 		repository.HasIssues == nil || !*repository.HasIssues {
 		return zero, errors.New("Mission polling requires the exact private non-fork Issues repository")
@@ -89,7 +88,7 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 	// The requested endpoint can redirect. A stable node/number is insufficient
 	// evidence of the repository that actually returned this resource.
 	expectedURL := "https://api.github.com/repos/" + request.Repository + "/issues/" + strconv.Itoa(number)
-	if json.Unmarshal(raw, &issue) != nil || issue.Number != number || issue.IsPullRequest == nil || *issue.IsPullRequest ||
+	if decodeMissionReadProjection(raw, &issue, "number", "node_id", "url", "title", "state", "updated_at", "is_pull_request") != nil || issue.Number != number || issue.IsPullRequest == nil || *issue.IsPullRequest ||
 		!strings.EqualFold(issue.URL, expectedURL) {
 		return zero, errors.New("Mission polling response is not the exact existing Issue")
 	}
