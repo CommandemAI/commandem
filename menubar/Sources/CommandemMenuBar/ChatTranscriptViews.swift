@@ -2014,33 +2014,154 @@ extension ChatPaneView {
         findScrollTarget = target
     }
 
-    // findBar is the in-conversation search strip (toggled by the header
-    // magnifier). Match navigation re-centers the current hit.
+    // ChatFindScope: where the find bar searches. .conversation stays the
+    // original local, in-memory behavior; .project / .allProjects route to
+    // `chatsearch` (owner request, 2026-10-10 -- reach cross-conversation
+    // search from inside a chat, not only the command palette's `?` scope).
+    enum ChatFindScope: String, CaseIterable, Identifiable {
+        case conversation, project, allProjects
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .conversation: return "Chat"
+            case .project: return "Project"
+            case .allProjects: return "All"
+            }
+        }
+        var placeholder: String {
+            switch self {
+            case .conversation: return "Find in conversation"
+            case .project: return "Search this project's conversations"
+            case .allProjects: return "Search all conversations"
+            }
+        }
+    }
+
+    // scheduleCrossSearch debounces a chatsearch call for the "This project" /
+    // "All projects" scopes (the palette's conversationScope pattern, reused
+    // so the two entry points share one debounce feel). A no-op while scope
+    // is .conversation -- that path stays the original local, in-memory
+    // match/scroll logic below, unchanged.
+    func scheduleCrossSearch() {
+        crossSearchTask?.cancel()
+        guard findScope != .conversation else {
+            crossSearchResults = []
+            crossSearching = false
+            return
+        }
+        let q = findQuery.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else {
+            crossSearchResults = []
+            crossSearching = false
+            return
+        }
+        let scopeProject = findScope == .project ? project : nil
+        crossSearching = true
+        crossSearchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            let report = await CommandemChatsearch.fetch(
+                commandemPath: model.commandemPath, query: q, project: scopeProject)
+            if Task.isCancelled { return }
+            crossSearchResults = report?.results ?? []
+            crossSearching = false
+        }
+    }
+
+    struct CrossSearchRow: Equatable, Identifiable {
+        let project: String
+        let source: String
+        let sessionID: String
+        let label: String
+        var id: String { sessionID }
+    }
+
+    // One flattened, bounded row per matched session, newest-ranked-first
+    // (the Go side's own ordering) -- a short list, not a document (see the
+    // render-perf doctrine's "short and shallow" exception). A static pure
+    // function, like rateLimitBanner above: extracted so the flattening,
+    // per-project cap, and label wording are testable without mounting a
+    // view (ChatPaneViewTests).
+    static func crossSearchRows(from results: [CommandemChatsearch.ProjectResult],
+                                perProjectCap: Int = 3, totalCap: Int = 20) -> [CrossSearchRow] {
+        var rows: [CrossSearchRow] = []
+        for pr in results {
+            for s in pr.sessions.prefix(perProjectCap) {
+                let src = s.source ?? "claude"
+                let snippet = s.matches?.first?.text ?? (s.title ?? "")
+                rows.append(CrossSearchRow(project: pr.project, source: src, sessionID: s.session_id,
+                                           label: "[\(src)] \(pr.project): \(snippet)"))
+            }
+        }
+        return Array(rows.prefix(totalCap))
+    }
+
+    private var crossSearchRows: [CrossSearchRow] {
+        Self.crossSearchRows(from: crossSearchResults)
+    }
+
+    // findBar is the search strip (toggled by the header magnifier or Cmd+F).
+    // "This conversation" is the original local, in-memory match/scroll
+    // behavior; "This project" / "All projects" shell out to `chatsearch`
+    // (the command palette's `?` scope, now reachable mid-conversation) and
+    // list matched sessions to jump into.
     var findBar: some View {
         let matches = findMatches
-        return HStack(spacing: Space.sm) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Find in conversation", text: $findQuery)
-                .textFieldStyle(.plain)
-                .onChange(of: findQuery) { _ in
-                    findIndex = 0
-                    findScrollTarget = matches.first
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Picker("", selection: $findScope) {
+                    ForEach(ChatFindScope.allCases) { scope in
+                        Text(scope.label).tag(scope)
+                    }
                 }
-                .onSubmit { findStep(1) }
-            if !findQuery.isEmpty {
-                Text(matches.isEmpty ? "no matches" : "\(findIndex + 1)/\(matches.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .pickerStyle(.segmented).labelsHidden()
+                .onChange(of: findScope) { _ in scheduleCrossSearch() }
+                Spacer(minLength: 0)
+                Button { showFind = false; findQuery = "" } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Close find")
             }
-            Button { findStep(-1) } label: { Image(systemName: "chevron.up") }
-                .disabled(matches.isEmpty)
-                .help("Previous match")
-            Button { findStep(1) } label: { Image(systemName: "chevron.down") }
-                .disabled(matches.isEmpty)
-                .help("Next match")
-            Button { showFind = false; findQuery = "" } label: { Image(systemName: "xmark") }
-                .help("Close find")
+            HStack(spacing: Space.sm) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(findScope.placeholder, text: $findQuery)
+                    .textFieldStyle(.plain)
+                    .focused($findFieldFocused)
+                    .onChange(of: findQuery) { _ in
+                        findIndex = 0
+                        findScrollTarget = matches.first
+                        scheduleCrossSearch()
+                    }
+                    .onSubmit { if findScope == .conversation { findStep(1) } }
+                if findScope == .conversation {
+                    if !findQuery.isEmpty {
+                        Text(matches.isEmpty ? "no matches" : "\(findIndex + 1)/\(matches.count)")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Button { findStep(-1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(matches.isEmpty)
+                        .help("Previous match")
+                    Button { findStep(1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(matches.isEmpty)
+                        .help("Next match")
+                } else if crossSearching {
+                    ProgressView().controlSize(.small)
+                } else if !findQuery.isEmpty {
+                    Text(crossSearchRows.isEmpty ? "no matches" : "\(crossSearchRows.count) match(es)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.borderless)
+            if findScope != .conversation, !findQuery.isEmpty, !crossSearching {
+                ForEach(crossSearchRows) { row in
+                    Button {
+                        onOpenCrossSearchResult?(row.project, row.source, row.sessionID)
+                    } label: {
+                        Text(row.label).font(.caption).lineLimit(1).truncationMode(.tail)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
         }
-        .buttonStyle(.borderless)
         .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
         .themedSurface(.surface, fallback: .bar)
     }
