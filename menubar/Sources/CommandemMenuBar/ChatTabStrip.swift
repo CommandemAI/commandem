@@ -184,7 +184,7 @@ struct ChatTabStrip: View {
     /// cleanly, and the two paths differ only in which modifiers apply.
     @ViewBuilder
     private func pillView(_ item: Item) -> some View {
-        let base = ChatTabPill(item: item, selected: item.id == selected,
+        let base = ChatTabPill(item: item, selected: item.id == selected, paneKey: paneKey,
                                onSelect: onSelect, onClose: closable(item) ? onClose : nil,
                                onMoveLeft: moveAction(item.id, offset: -1),
                                onMoveRight: moveAction(item.id, offset: 1),
@@ -281,6 +281,9 @@ struct ChatTabStrip: View {
 private struct ChatTabPill: View, Equatable {
     let item: ChatTabStrip.Item
     let selected: Bool
+    /// A visually identical pill in another pane has different callbacks.
+    /// Keep that scope in equality so a project/pane switch refreshes them.
+    let paneKey: String
     let onSelect: (Int) -> Void
     let onClose: ((Int) -> Void)?
     /// Mission 667: move-left/move-right/move-to-other-pane, each nil when
@@ -291,7 +294,8 @@ private struct ChatTabPill: View, Equatable {
     var onMoveToOtherPane: (() -> Void)? = nil
 
     static func == (a: ChatTabPill, b: ChatTabPill) -> Bool {
-        a.item == b.item && a.selected == b.selected && (a.onClose == nil) == (b.onClose == nil)
+        a.item == b.item && a.selected == b.selected && a.paneKey == b.paneKey
+            && (a.onClose == nil) == (b.onClose == nil)
             && (a.onMoveLeft == nil) == (b.onMoveLeft == nil)
             && (a.onMoveRight == nil) == (b.onMoveRight == nil)
             && (a.onMoveToOtherPane == nil) == (b.onMoveToOtherPane == nil)
