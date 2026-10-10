@@ -130,6 +130,10 @@ final class FindShortcutController {
             lastClick = (event.windowNumber, event.locationInWindow)
             return event
         }
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift],
+           event.charactersIgnoringModifiers?.lowercased() == "t", event.windowNumber == key.windowNumber {
+            return CloseTabShortcut.undo(in: key) ? nil : event
+        }
         if CloseTabShortcut.isCommandW(event) {
             guard event.windowNumber == key.windowNumber else { return event }
             return CloseTabShortcut.perform(in: key) ? nil : event

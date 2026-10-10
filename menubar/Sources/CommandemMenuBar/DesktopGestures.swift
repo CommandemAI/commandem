@@ -1,0 +1,349 @@
+import AppKit
+import Combine
+import SwiftUI
+import GestureContract
+
+/// Six local UI actions only. No command strings, provider dispatch or approvals.
+enum DesktopGestureAction: String, CaseIterable, Codable, Identifiable {
+    case previousTab = "previousChatTab", nextTab = "nextChatTab"
+    case previousProject = "previousVisibleProject", nextProject = "nextVisibleProject"
+    case closeTab = "closeCurrentTab", undoCloseTab = "undoClosedTab"
+    var id: String { rawValue }
+    var title: String { KBCommandAction.all.first(where: { $0.id == rawValue })?.title ?? "Unavailable" }
+    var defaultDirections: [GestureDirection] {
+        switch self {
+        case .previousTab: return [.left]
+        case .nextTab: return [.right]
+        case .previousProject: return [.up]
+        case .nextProject: return [.down]
+        case .closeTab: return [.down, .right]
+        case .undoCloseTab: return [.up, .left]
+        }
+    }
+}
+
+/// The live desktop profile is explicit and separate from inert file inspection.
+/// Only canonical strokes and these six actions can be activated.
+@MainActor
+final class DesktopGestureProfile: ObservableObject {
+    static let shared = DesktopGestureProfile(defaults: .standard)
+    static let changed = Notification.Name("commandem.desktopGestures.changed")
+    struct Binding: Codable, Equatable {
+        var action: DesktopGestureAction
+        var stroke: GestureStroke
+        var enabled: Bool
+    }
+    private static let key = "commandem.desktopGestures.v1"
+    private struct Saved: Codable { var enabled: Bool; var bindings: [Binding] }
+    private let defaults: UserDefaults?
+    @Published private(set) var enabled = false
+    @Published private(set) var bindings: [Binding]
+    @Published private(set) var notice = ""
+    private(set) var revision: UInt64 = 0
+
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        bindings = Self.standard
+        if let data = defaults?.data(forKey: Self.key), data.count <= 16384,
+           let saved = try? JSONDecoder().decode(Saved.self, from: data),
+           saved.bindings.count == DesktopGestureAction.allCases.count,
+           Set(saved.bindings.map(\.action)).count == DesktopGestureAction.allCases.count,
+           Set(saved.bindings.map(\.stroke)).count == saved.bindings.count {
+            enabled = saved.enabled
+            bindings = saved.bindings
+        }
+    }
+    private static var standard: [Binding] {
+        DesktopGestureAction.allCases.map {
+            Binding(action: $0, stroke: try! GestureStroke(directions: $0.defaultDirections), enabled: true)
+        }
+    }
+    static func arrows(_ stroke: GestureStroke) -> String {
+        stroke.directions.map { switch $0 {
+        case .left: return "←"; case .right: return "→"; case .up: return "↑"; case .down: return "↓"
+        } }.joined(separator: " ")
+    }
+    static func letters(_ stroke: GestureStroke) -> String {
+        stroke.directions.map { String($0.rawValue.prefix(1)).uppercased() }.joined()
+    }
+    func setEnabled(_ value: Bool) { guard enabled != value else { return }; enabled = value; save() }
+    func setActionEnabled(_ action: DesktopGestureAction, _ value: Bool) {
+        guard let index = bindings.firstIndex(where: { $0.action == action }) else { return }
+        bindings[index].enabled = value; save()
+    }
+    func reset() { bindings = Self.standard; notice = "Default strokes restored."; save() }
+    @discardableResult
+    func assign(_ directions: [GestureDirection], to action: DesktopGestureAction, swap: Bool = false) -> Bool {
+        guard let stroke = try? GestureStroke(directions: directions),
+              let index = bindings.firstIndex(where: { $0.action == action }) else {
+            notice = "Use 1–4 directions (L, R, U, D), without consecutive repeats."; return false
+        }
+        if let conflict = bindings.firstIndex(where: { $0.stroke == stroke && $0.action != action }) {
+            guard swap else { notice = "Already bound to \(bindings[conflict].action.title). Use Swap to exchange strokes."; return false }
+            bindings[conflict].stroke = bindings[index].stroke
+        }
+        bindings[index].stroke = stroke
+        notice = "Active: \(action.title) · \(Self.arrows(stroke))"
+        save(); return true
+    }
+    func resolution(_ directions: [GestureDirection], available: (DesktopGestureAction) -> Bool) -> GestureBindingResolution {
+        guard let stroke = try? GestureStroke(directions: directions) else { return .unbound }
+        let entries = bindings.map { binding in
+            GestureBinding(input: GestureInput(platform: .macOS, surface: .paneChrome, pattern: .stroke(binding.stroke)),
+                           action: ActionRef(family: .keyboardCommand, id: binding.action.rawValue), disabled: !binding.enabled)
+        }
+        guard let resolver = try? GestureBindingResolver(defaults: entries, overrides: []) else { return .unbound }
+        return resolver.resolve(GestureInput(platform: .macOS, surface: .paneChrome, pattern: .stroke(stroke))) { _, ref in
+            guard ref.family == .keyboardCommand, let action = DesktopGestureAction(rawValue: ref.id),
+                  KBCommandAction.all.contains(where: { $0.id == ref.id }) else { return .unknownAction }
+            return available(action) ? nil : .actionUnavailable
+        }
+    }
+    private func save() {
+        revision &+= 1
+        if let data = try? JSONEncoder().encode(Saved(enabled: enabled, bindings: bindings)) { defaults?.set(data, forKey: Self.key) }
+        NotificationCenter.default.post(name: Self.changed, object: self)
+    }
+}
+
+/// The window owns project order and selection, including the pinned second pane.
+/// An origin-specific callback avoids broadcasting actions to other windows.
+struct DesktopGestureProjectTarget: NSViewRepresentable {
+    let identity: String
+    let available: (String, Bool, Int) -> Bool
+    let step: (String, Bool, Int) -> Void
+    func makeNSView(context: Context) -> DesktopGestureProjectTargetNSView { DesktopGestureProjectTargetNSView() }
+    func updateNSView(_ view: DesktopGestureProjectTargetNSView, context: Context) {
+        view.identity = identity; view.available = available; view.step = step
+    }
+}
+final class DesktopGestureProjectTargetNSView: NSView {
+    var identity = ""
+    var available: (String, Bool, Int) -> Bool = { _, _, _ in false }
+    var step: (String, Bool, Int) -> Void = { _, _, _ in }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    static func unique(in window: NSWindow?) -> DesktopGestureProjectTargetNSView? {
+        guard let root = window?.contentView else { return nil }
+        var stack = [root], targets: [DesktopGestureProjectTargetNSView] = []
+        while let view = stack.popLast() {
+            if let target = view as? DesktopGestureProjectTargetNSView, !target.isHiddenOrHasHiddenAncestor { targets.append(target) }
+            stack.append(contentsOf: view.subviews)
+        }
+        return targets.count == 1 ? targets[0] : nil
+    }
+}
+
+struct DesktopGesturePad: NSViewRepresentable {
+    @ObservedObject var profile: DesktopGestureProfile = .shared
+    let paneKey: String
+    let project: String
+    let secondary: Bool
+    let identity: String
+    var practice = false
+    var available: (DesktopGestureAction) -> Bool = { _ in true }
+    var perform: (DesktopGestureAction) -> Void = { _ in }
+    var recorded: ([GestureDirection]) -> Void = { _ in }
+    var originIdentity: () -> String = { "" }
+    func makeNSView(context: Context) -> DesktopGesturePadNSView { DesktopGesturePadNSView() }
+    func updateNSView(_ view: DesktopGesturePadNSView, context: Context) {
+        view.profile = profile; view.paneKey = paneKey; view.project = project; view.secondary = secondary
+        view.identity = identity; view.practice = practice; view.available = available
+        view.perform = perform; view.recorded = recorded; view.originIdentity = originIdentity
+        view.validateOrigin(); view.needsDisplay = true
+    }
+    static func dismantleNSView(_ view: DesktopGesturePadNSView, coordinator: ()) { view.cancel(.viewRemoved) }
+}
+
+/// Only this visible pane-chrome strip owns secondary-button capture. Ordinary
+/// controls/editors/transcripts never participate in this view's hit region.
+@MainActor
+final class DesktopGesturePadNSView: NSView {
+    var profile = DesktopGestureProfile.shared
+    var paneKey = "", project = "", identity = ""
+    var secondary = false, practice = false
+    var available: (DesktopGestureAction) -> Bool = { _ in true }
+    var perform: (DesktopGestureAction) -> Void = { _ in }
+    var recorded: ([GestureDirection]) -> Void = { _ in }
+    var originIdentity: () -> String = { "" }
+    // Native menu callback is a fixture seam; production forwards the untouched click.
+    var nativeClick: ((NSEvent) -> Void)?
+    private(set) var previewText = ""
+    private let viewID = UUID().uuidString
+    private var recognizer: GestureDragSequenceRecognizer?
+    private var down: NSEvent?
+    private weak var projectTarget: DesktopGestureProjectTargetNSView?
+    private var overlay: DesktopGestureOverlay?
+    private var keyMonitor: Any?
+    private var observers: [NSObjectProtocol] = []
+    private var timer: Timer?
+    private var terminal = false
+    private var didDraw = false
+    private var lastDirections: [GestureDirection] = []
+    private var previewAction: DesktopGestureAction?
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlBackgroundColor.withAlphaComponent(0.5).setFill(); bounds.fill()
+        let hint = practice ? "Right-drag to practice / record · no actions run" :
+            (profile.enabled ? "Right-drag here · tabs ← → · projects ↑ ↓ · close ↓→ · undo ↑← · Esc cancels" : "Mouse gestures disabled · Settings > Input")
+        (hint as NSString).draw(in: bounds.insetBy(dx: 10, dy: 4), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(hint)
+    }
+    private func context() -> InvocationContext? {
+        guard let window, window.attachedSheet == nil, window.sheetParent == nil,
+              !isHiddenOrHasHiddenAncestor,
+              projectTarget == nil || projectTarget?.window === window else { return nil }
+        return InvocationContext(windowID: String(window.windowNumber), viewID: viewID,
+            paneID: paneKey, projectID: project,
+            sessionID: identity + "|" + originIdentity() + "|" + (projectTarget?.identity ?? ""),
+            contextRevision: 0, bindingRevision: profile.revision)
+    }
+    private func sample(_ event: NSEvent) -> GestureSample {
+        GestureSample(x: Double(event.locationInWindow.x), y: Double(event.locationInWindow.y), timestamp: event.timestamp)
+    }
+    override func rightMouseDown(with event: NSEvent) {
+        guard profile.enabled || practice else { super.rightMouseDown(with: event); return }
+        // A fresh native down proves a new button cycle after a lost release.
+        // Retire the prior owned sequence; it can never dispatch or open a menu.
+        if down != nil { cancel(.lostRelease); finish() }
+        projectTarget = DesktopGestureProjectTargetNSView.unique(in: window)
+        guard let origin = context(), let content = window?.contentView, event.windowNumber == window?.windowNumber else { return }
+        down = event; terminal = false; didDraw = false; lastDirections = []; previewAction = nil
+        recognizer = GestureDragSequenceRecognizer(configuration: .desktopHypothesis, context: origin,
+            platform: .macOS, surface: .paneChrome, origin: sample(event))
+        let overlay = DesktopGestureOverlay(frame: content.bounds)
+        overlay.autoresizingMask = [.width, .height]
+        content.addSubview(overlay); self.overlay = overlay
+        previewText = "Draw a gesture · release to act · Esc cancels"; overlay.label = previewText
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated { guard let self else { return event }; return self.handleKey(event) }
+        }
+        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification, DesktopGestureProfile.changed] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if name == DesktopGestureProfile.changed {
+                        if let model = notification.object as? DesktopGestureProfile, model === self.profile { self.cancel(.bindingsChanged) }
+                    } else if name == NSApplication.didResignActiveNotification || (notification.object as? NSWindow) === self.window {
+                        self.cancel(.windowDeactivated)
+                    }
+                }
+            })
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.terminal, var recognizer = self.recognizer else { return }
+                let result = recognizer.advanceClock(to: ProcessInfo.processInfo.systemUptime, currentContext: self.context())
+                self.recognizer = recognizer
+                if result != nil { self.cancel(.timeout) }
+            }
+        }
+    }
+    override func rightMouseDragged(with event: NSEvent) {
+        guard down != nil, !terminal, var recognizer else { return }
+        guard event.windowNumber == window?.windowNumber else { cancel(.windowChanged); return }
+        let result = recognizer.move(sample(event), currentContext: context())
+        self.recognizer = recognizer
+        if result != nil { cancel(.platformCancelled); return }
+        lastDirections = recognizer.directions
+        didDraw = didDraw || !lastDirections.isEmpty
+        updatePreview()
+    }
+    func handleKey(_ event: NSEvent) -> NSEvent? {
+        guard down != nil, !terminal, event.type == .keyDown, event.keyCode == 53,
+              event.windowNumber == window?.windowNumber else { return event }
+        cancel(.escape); return nil
+    }
+    private func canPerform(_ action: DesktopGestureAction) -> Bool {
+        if practice { return true }
+        switch action {
+        case .previousProject, .nextProject:
+            return projectTarget?.available(project, secondary, action == .nextProject ? 1 : -1) ?? false
+        default: return available(action)
+        }
+    }
+    private func updatePreview() {
+        guard let recognizer, !terminal else { return }
+        previewAction = nil
+        switch profile.resolution(recognizer.directions, available: canPerform) {
+        case .candidate(let ref):
+            previewAction = DesktopGestureAction(rawValue: ref.id)
+            previewText = (DesktopGestureAction(rawValue: ref.id)?.title ?? "Unavailable")
+                + (practice ? " · practice only" : (secondary ? " · right pane" : " · left pane"))
+        case .unbound: previewText = recognizer.directions.isEmpty ? "Draw a gesture · Esc cancels" : "No matching gesture · release cancels"
+        case .unavailable(let reason): previewText = reason == .disabledBinding ? "Gesture disabled · release cancels" : "Action unavailable · release cancels"
+        }
+        overlay?.label = previewText
+        overlay?.points = recognizer.visualPoints
+        overlay?.needsDisplay = true
+    }
+    override func rightMouseUp(with event: NSEvent) {
+        guard let down else { return }
+        defer { finish() }
+        guard !terminal, var recognizer, event.windowNumber == window?.windowNumber else { return }
+        let result = recognizer.release(sample(event), currentContext: context())
+        guard let result else { return }
+        switch result.result {
+        case .empty:
+            if !didDraw {
+                if let nativeClick { nativeClick(down) } else { super.rightMouseDown(with: down) }
+            }
+        case .recognized(let input):
+            guard case .stroke(let stroke) = input.pattern else { return }
+            if practice { recorded(stroke.directions); return }
+            guard profile.enabled, didDraw, stroke.directions == lastDirections,
+                  case .candidate(let ref) = profile.resolution(stroke.directions, available: canPerform),
+                  let action = DesktopGestureAction(rawValue: ref.id), action == previewAction else { return }
+            switch action {
+            case .previousProject, .nextProject:
+                projectTarget?.step(project, secondary, action == .nextProject ? 1 : -1)
+            default: perform(action)
+            }
+        case .cancelled, .rejected: break
+        }
+    }
+    func validateOrigin() {
+        guard let recognizer, down != nil, !terminal else { return }
+        if let reason = recognizer.context.cancellationReason(comparedTo: context()) { cancel(reason) }
+    }
+    func cancel(_ reason: GestureCancellationReason) {
+        guard down != nil else { return }
+        terminal = true; _ = recognizer?.cancel(reason)
+        previewText = ""; previewAction = nil; overlay?.removeFromSuperview(); overlay = nil
+        timer?.invalidate(); timer = nil
+        // Keep the original-button latch until its release. Late drags cannot
+        // resurrect the action or reinterpret this owned sequence as a click.
+    }
+    private func finish() {
+        timer?.invalidate(); timer = nil
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }; keyMonitor = nil
+        observers.forEach { NotificationCenter.default.removeObserver($0) }; observers = []
+        overlay?.removeFromSuperview(); overlay = nil
+        projectTarget = nil; down = nil; recognizer = nil; previewText = ""; terminal = false; lastDirections = []
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { cancel(.viewRemoved); finish() }
+    }
+}
+
+/// Native feedback does not invalidate the transcript or pane SwiftUI graph.
+private final class DesktopGestureOverlay: NSView {
+    var label = ""
+    var points: [GesturePoint] = []
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(); path.lineWidth = 3
+        for (index, point) in points.enumerated() {
+            let p = convert(NSPoint(x: point.x, y: point.y), from: nil)
+            if index == 0 { path.move(to:p) } else { path.line(to:p) }
+        }
+        NSColor.controlAccentColor.setStroke(); path.stroke()
+        let box = NSRect(x: max(8, (bounds.width - 330)/2), y: max(8, bounds.height - 60), width: min(330,bounds.width-16), height: 44)
+        NSColor.windowBackgroundColor.withAlphaComponent(0.96).setFill()
+        NSBezierPath(roundedRect:box,xRadius:8,yRadius:8).fill()
+        (label as NSString).draw(in: box.insetBy(dx:10,dy:10), withAttributes:[
+            .font:NSFont.systemFont(ofSize:13,weight:.semibold), .foregroundColor:NSColor.labelColor])
+        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(label)
+    }
+}

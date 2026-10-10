@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import GestureContract
 @testable import CommandemMenuBar
 
 @MainActor
@@ -52,6 +53,13 @@ final class CloseTabShortcutTests: XCTestCase {
 
     override func tearDown() {
         for window in windows {
+            var stack = window.contentView.map { [$0] } ?? []
+            var stopped = 0
+            while let view = stack.popLast() {
+                if let indicator = view as? NSProgressIndicator { indicator.stopAnimation(nil); stopped += 1 }
+                stack.append(contentsOf: view.subviews)
+            }
+            if stopped > 0 { print("gesture fixture cleanup: stopped \(stopped) owned indicators") }
             if let sheet = window.attachedSheet { window.endSheet(sheet); sheet.orderOut(nil) }
             window.orderOut(nil)
             window.contentView = nil
@@ -76,6 +84,7 @@ final class CloseTabShortcutTests: XCTestCase {
         let window = Window(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 400),
                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: 800, height: 400)
         window.contentView = host
@@ -286,5 +295,69 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertEqual(driver.calls[false], 0)
         XCTAssertEqual(current.nativeCloses, 0)
         XCTAssertEqual(other.nativeCloses, 0)
+    }
+
+    private func gesturePad(in window: NSWindow) throws -> DesktopGesturePadNSView {
+        var stack = [try XCTUnwrap(window.contentView)]
+        while let view = stack.popLast() {
+            if let pad = view as? DesktopGesturePadNSView { pad.profile = DesktopGestureProfile(); pad.profile.setEnabled(true); return pad }
+            stack.append(contentsOf: view.subviews)
+        }
+        throw NSError(domain: "fixture.missing-native-gesture-pad", code: 1)
+    }
+    private func stroke(_ directions: [GestureDirection], in window: NSWindow) throws {
+        let pad = try gesturePad(in: window)
+        let frame = pad.convert(pad.bounds, to: nil)
+        var point = NSPoint(x: frame.midX, y: frame.midY)
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        }
+        pad.rightMouseDown(with: event(.rightMouseDown))
+        for direction in directions {
+            switch direction { case .left: point.x -= 40; case .right: point.x += 40; case .up: point.y += 40; case .down: point.y -= 40 }
+            pad.rightMouseDragged(with: event(.rightMouseDragged))
+        }
+        pad.rightMouseUp(with: event(.rightMouseUp)); settle(window)
+    }
+    func testMountedNativeGesturesCycleCloseAndUndoExactDraft() throws {
+        let name = "gesture-pane-fixture-" + UUID().uuidString
+        let first = ChatTabStore.addTab(to: name).selected
+        let second = ChatTabStore.addTab(to: name).selected
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: first, inPane: name)
+        ChatDraftPrefs.setDraft("Native fixture unsent text", for: ns)
+        let (window, _) = try mountProject(name: name)
+        try stroke([.left], in: window)
+        XCTAssertEqual(ChatTabStore.state(for: name).selected, first)
+        try stroke([.right], in: window)
+        XCTAssertEqual(ChatTabStore.state(for: name).selected, second)
+        try stroke([.left], in: window)
+        try stroke([.down, .right], in: window)
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, [0, second])
+        try stroke([.up, .left], in: window)
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, [0, first, second])
+        XCTAssertEqual(ChatTabStore.state(for: name).selected, first)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: ns), "Native fixture unsent text")
+        XCTAssertEqual(window.nativeCloses, 0)
+    }
+    func testMountedGestureBusyCloseStillAsksAndProtectedRootStillFallsBack() throws {
+        let name = "gesture-busy-fixture-" + UUID().uuidString
+        let before = ChatTabStore.addTab(to: name)
+        let (window, state) = try mountProject(name: name)
+        let busy = ChatRegistry.shared.chat(project: name, key: ChatTabStore.resolvedNamespace(forLocalID: before.selected, inPane: name), agent: state.chatAgent)
+        busy.busy = true
+        defer { busy.busy = false }
+        try stroke([.down, .right], in: window)
+        XCTAssertNotNil(window.attachedSheet)
+        XCTAssertEqual(ChatTabStore.state(for: name), before)
+        if let sheet = window.attachedSheet { window.endSheet(sheet); sheet.orderOut(nil) }
+        ChatTabStore.select(0, in: name); settle(window)
+        let fallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
+        UserDefaults.standard.set(ChatTabFallbackPrefs.Mode.roadmap.rawValue, forKey: ChatTabFallbackPrefs.key)
+        defer { if let fallback { UserDefaults.standard.set(fallback, forKey: ChatTabFallbackPrefs.key) } else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) } }
+        try stroke([.down, .right], in: window)
+        XCTAssertEqual(state.tab, .roadmap)
+        XCTAssertEqual(ChatTabStore.state(for: name).ids, before.ids)
+        XCTAssertEqual(window.nativeCloses, 0)
     }
 }
