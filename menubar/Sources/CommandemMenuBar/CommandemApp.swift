@@ -1879,12 +1879,10 @@ struct CommandemCommands: Commands {
     var body: some Commands {
         // Cmd-W closed the WHOLE app (no window-close command existed, so
         // the default fell through to terminate) -- reported 2026-07-28.
-        // Close the second pane if one is open, else the window; the app
-        // keeps running in the tray, which is the menubar-app contract.
+        // Close the current chat/file tab in its focused pane, else the
+        // window. The local key monitor uses the same current-window action.
         CommandGroup(replacing: .saveItem) {
-            Button("Close Pane or Window") {
-                NotificationCenter.default.post(name: .commandemCloseTab, object: nil)
-            }
+            Button("Close Tab", action: CloseTabShortcut.performCurrent)
             .keyboardShortcut("w", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {

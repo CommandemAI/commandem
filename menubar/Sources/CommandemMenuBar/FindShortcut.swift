@@ -27,6 +27,8 @@ extension Notification.Name {
 ///
 /// It swallows Cmd+F only when it has a target; everything else (the Files
 /// editor, a selected file tab, sheets, other windows) passes through.
+/// Command+W uses the same pane focus to reach the mounted tab-close action;
+/// non-chat destinations retain ordinary window close (Mission 740).
 @MainActor
 final class FindShortcutController {
     static let shared = FindShortcutController()
@@ -110,28 +112,34 @@ final class FindShortcutController {
         }
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
+    func handle(_ event: NSEvent) -> NSEvent? {
         if event.type == .leftMouseDown {
-            // Record only; resolving markers per click would walk the view
-            // tree on every click. Resolution happens on Cmd+F.
             lastClick = (event.windowNumber, event.locationInWindow)
             return event
         }
+        guard let window = NSApp.keyWindow else { return event }
+        return handle(event, in: window)
+    }
+
+    /// The monitor supplies the actual key window; XCTest supplies its own
+    /// off-screen window without activating a second application.
+    func handle(_ event: NSEvent, in key: NSWindow) -> NSEvent? {
+        if event.type == .leftMouseDown {
+            // Record only; resolving markers per click would walk the view
+            // tree on every click. Resolution happens on a routed shortcut.
+            lastClick = (event.windowNumber, event.locationInWindow)
+            return event
+        }
+        if CloseTabShortcut.isCommandW(event) {
+            guard event.windowNumber == key.windowNumber else { return event }
+            return CloseTabShortcut.perform(in: key) ? nil : event
+        }
         guard Self.isCommandF(event),
-              let key = NSApp.keyWindow,
               MainWindowRegistry.shared.liveWindows().contains(where: { $0 === key }),
               key.attachedSheet == nil,
-              let content = key.contentView else { return event }
+              key.contentView != nil else { return event }
 
-        let markers = PaneMarkerNSView.all(in: content).map { ($0.paneID, $0.convert($0.bounds, to: nil)) }
-        var point: NSPoint?
-        if let click = lastClick, click.window == key.windowNumber { point = click.point }
-        if point == nil, let responder = key.firstResponder as? NSView, responder.window === key {
-            let r = responder.convert(responder.bounds, to: nil)
-            point = NSPoint(x: r.midX, y: r.midY)
-        }
-        let target = point ?? key.mouseLocationOutsideOfEventStream
-        guard let id = Self.marker(at: target, in: markers), let pane = Pane(markerID: id) else {
+        guard let marker = activePaneMarker(in: key), let pane = Pane(markerID: marker.paneID) else {
             return event
         }
 
@@ -157,6 +165,21 @@ final class FindShortcutController {
         case .passThrough:
             return event
         }
+    }
+
+    /// Shared with close routing so both shortcuts use the same pane focus.
+    func activePaneMarker(in key: NSWindow) -> PaneMarkerNSView? {
+        guard let content = key.contentView else { return nil }
+        let markers = PaneMarkerNSView.all(in: content).map { ($0, $0.convert($0.bounds, to: nil)) }
+        var point: NSPoint?
+        if let click = lastClick, click.window == key.windowNumber { point = click.point }
+        if point == nil, let responder = key.firstResponder as? NSView, responder.window === key {
+            let r = responder.convert(responder.bounds, to: nil)
+            point = NSPoint(x: r.midX, y: r.midY)
+        }
+        let target = point ?? key.mouseLocationOutsideOfEventStream
+        return markers.filter { $0.1.contains(target) }
+            .min { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
     }
 }
 
