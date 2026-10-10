@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-10",
-  "source": "307b7027",
+  "source": "a49f0cf7",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -2814,6 +2814,69 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#last-chat-tab-fallback-preference"
+    },
+    "control:DesktopGestureSettings:Button:Apply": {
+      "evidence": {
+        "kind": "control",
+        "key": "Apply",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:Button:Reset default strokes": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reset default strokes",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:Button:Swap": {
+      "evidence": {
+        "kind": "control",
+        "key": "Swap",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:Picker:Action": {
+      "evidence": {
+        "kind": "control",
+        "key": "Action",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:TextField:Stroke: L R U D": {
+      "evidence": {
+        "kind": "control",
+        "key": "Stroke: L R U D",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:Toggle:Enable mouse gestures": {
+      "evidence": {
+        "kind": "control",
+        "key": "Enable mouse gestures",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:DesktopGestureSettings:Toggle:Enable selected action": {
+      "evidence": {
+        "kind": "control",
+        "key": "Enable selected action",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
+      },
+      "target": "reference-settings.html#mouse-gestures"
     }
   }
 }
