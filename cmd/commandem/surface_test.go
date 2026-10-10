@@ -90,6 +90,22 @@ func TestFlagNamingConventions(t *testing.T) {
 				if c.Name() == "policy" {
 					break
 				}
+				// Second sanctioned exception: `chatsearch --project` (added
+				// 2026-10-10 for the chat find bar's "This project" scope).
+				// The rule assumes a free positional slot for the pattern
+				// (resolveProject's exact/prefix/substring precedence), but
+				// chatsearch's sole positional is already the free-text,
+				// UNQUOTED, multi-word <query> (`strings.Join(args, " ")`) --
+				// there is no slot left to disambiguate "project name" from
+				// "first word of the query". It reuses the EXISTING
+				// exec-family substring selector (selectExecProjects), the
+				// same resolver --group/--tag already use on this verb, not
+				// a new single-project dispatch path -- so it is not the
+				// resolveProject reinvention this rule actually guards
+				// against.
+				if c.Name() == "chatsearch" {
+					break
+				}
 				violations = append(violations, c.CommandPath()+" uses --project (scope by positional <pattern>)")
 			}
 		})
