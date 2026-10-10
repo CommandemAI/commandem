@@ -93,7 +93,7 @@ and all five existing contract tests passed, with no skips or failures.
 | D2 | PASS: original five compiled controls delivered twelve intended failures and the empty opposite passed; the same requirements now pass. |
 | D3 | PASS: local/unknown, legacy, unsupported verification prose, watcher state/counters/rate limit and exact empty catalog semantic controls pass. |
 | D4 | PASS: the real model's injected runner recorded exactly one `sync collaboration --json` and returned the same health document; 100-record/control/combining-scalar/ligature/emoji inputs pass caps, escaping, no-link and original-record-preservation checks. The panel uses that native document directly. |
-| D5 | HOLD (integration): the normal unfiltered Swift hook and all applicable hooks passed, including all three new PNG/text-pair assertions. The immediate normal land was refused because the foreign primary roadmap edit would be overwritten. The bounded task stays pending until source integration. |
+| D5 | PASS: the normal unfiltered Swift hook and all applicable hooks passed, including all three new PNG/text-pair assertions. Source subsequently landed normally as `fb58c9dfbd58e124b16e8c188a665a6ca8afc910` after the foreign roadmap owner completed its record. Earlier land refusals remain retained below; no installed/live acceptance is inferred. |
 
 All raw runs are retained in the private evidence directory above. Synthetic
 inputs do not verify a live destination, private credentials or ACLs; no
@@ -134,5 +134,27 @@ the original negatives. No installed or live-provider acceptance is inferred.
 
 Only causal acceptance metadata and the malformed literal-newline commit
 message are corrected after this gate; all six Swift source/test file hashes
-remain unchanged. The foreign primary record is not committed, reset,
+remain unchanged. The foreign primary record was not committed, reset,
 stashed or absorbed by this lane.
+
+## Source integration and bounded completion
+
+The foreign record owner committed its exact roadmap edit as `e0914d73`.
+Normal land then integrated the whole incoming main and this source as
+`fb58c9dfbd58e124b16e8c188a665a6ca8afc910`, with primary and workbench clean
+and equal. All six tested Swift file hashes remain exact. A full parsed
+comparison, excluding only this unit's task/comment, preserves every incoming
+Mission, task, comment, Campaign and setting; raw bytes outside Mission 615
+also remain exact, including the incoming Mission 694/scriptability record.
+
+The first retry encountered a transient workbench `index.lock` and exited 1
+before rebase. A read-only check found the lock already absent; no lock was
+deleted and no foreign process was stopped. The next normal land exited 0.
+Both receipts (`land-after-record.log` and `land-after-record-2.log`) are
+retained with the earlier foreign-edit refusals. No control or native gate
+was repeated, and no source changed after verification.
+
+Only bounded task `t-849db815` completes. Mission 615 and its original
+setup/provider-wave/live/device tasks remain open. This is saved-record
+disclosure, not provider availability, credential, ACL or installed-app
+certification. No install, restart, provider probe or push ran.

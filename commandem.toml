@@ -11419,6 +11419,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-849db815"
     title = "Preserve and display saved local health evidence in a bounded read-only desktop document, with legacy unknowns and off-screen snapshot controls; no provider-health inference."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11647,6 +11648,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-10 bounded desktop saved-health evidence verified locally: compiled old source delivered12 intended assertions/empty opposite PASS, treatment16PASS, actual current/legacy/narrow native documents and text pairs plus full normal unfiltered Swift hook PASS. Optional fields retain local-record scope/provider unknown, cap40rows/24KiB/control escaping, legacy/future vocabulary unknown. Immediate normal land refused foreign primary694/scriptability roadmap edit; t-849db815 stays pending until integration, originals remain open. No install/restart/provider probe; owned heavy gate closed."
     at = "2026-10-10T07:35:58Z"
+
+  [[mission.comment]]
+    text = "Bounded desktop task t-849db815 accepted: source fb58c9df landed normally on whole e0914d73 after the foreign roadmap owner completed its record. All six tested Swift hashes exact; all incoming roadmap semantics and raw outside615 preserved. Compiled baseline12 intended assertions/empty opposite PASS, treatment16PASS, normal full unfiltered Swift/hooks and three actual current/legacy/narrow PNG/text pairs PASS. Earlier foreign-edit and transient-index-lock land refusals retained. Only this bounded task closes; original setup/live certification and Mission615 remain open. Saved-record display never certifies provider availability, credentials or ACLs. No install/restart/provider probe/push. See docs/design-615-desktop-health-evidence.md."
+    at = "2026-10-10T07:43:28Z"
 
 [[mission]]
   id = "m-fdfba2a1"
