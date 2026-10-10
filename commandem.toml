@@ -11794,6 +11794,11 @@ unit_kind = "task"
     title = "Bound read-only Mission poll gh output and subprocess duration with actual local child cap, deadline and independent pipe-drain controls; preserve unknown-resource refusal and the shared write executor."
     done = true
 
+  [[mission.task]]
+    id = "t-ebc67f88"
+    title = "Refuse ambiguous duplicate, case-aliased and malformed projected repository/Issue evidence before read-only Mission reconciliation, with actual GET and no-write CLI controls."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -11937,6 +11942,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded read-only poll capture verified (t-3b354148). Trigger: the existing 1 MiB reader check ran only after gh finished, while its shared executor buffered without bounds. Real pinned local children reproduced cap+1 capture and incorrect unavailable classification; a second red control proved nonzero exit can conceal incomplete inherited-pipe draining, and a compiled reader-priority omission also failed. Separate read-only executor now caps each stream during capture, applies 30s child/2s drain policies, independently verifies owned pipe completion and returns no partial preview on uncertainty; shared mutation executor and sync-stamp owner unchanged. Restored full adapter race, unfiltered CLI/e2e, uncached Go 8915 PASS/20 SKIP/0 FAIL, vet/build PASS. Initial full-run three permission failures were an invocation umask077 defect; unchanged 022 controls and corrected full run passed, original failures retained. Normal hooks/immediate land required with install DRYRUN. No live GitHub, arbitrary descendant release, total batch duration or provider-memory claim. Original Tasks5/6 and Mission617 remain open; causal evidence in docs/design-617-read-output-bounds.md."
     at = "2026-10-10T01:34:08Z"
+
+  [[mission.comment]]
+    text = "Bounded projected read-evidence admission (t-ebc67f88). Trigger: owner mission continuation; actual CLIIssueReader controls proved duplicate/case-aliased fields override earlier policy/identity evidence, and invalid UTF-8 is silently replaced. Twelve intended admission negatives plus corezero failed before treatment; six real-CLI samples also incorrectly succeeded. Narrow fixed-projection token validation now requires one UTF-8 object, every exact decoded member once, typed non-null scalars and no trailing document, before existing semantic guards. Restored reader/whole-home CLI controls, adapter race, full unfiltered CLI/E2E, uncached Go8945PASS/20namedSKIP/0FAIL, vet/build PASS. Earlier negatives retained. Normal applicable hooks and immediate workbench land gate source acceptance with install DRYRUN. No write runner/stamp owner/shared store/Swift change or live provider/API schema/atomic account-switch claim. Original Tasks5/6 and Mission remain OPEN; criteria/verdicts docs/design-617-read-evidence-admission.md."
+    at = "2026-10-10T02:35:05Z"
 
 [[mission]]
   id = "m-afb52f79"

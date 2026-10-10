@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -91,6 +92,8 @@ case "$6" in
   user) printf 'fixture-login\n' ;;
   repos/fixture/private)
     if [ "$condition" = repository-not-found ]; then printf 'HTTP 404 private-provider-canary' >&2; exit 1; fi
+    if [ "$condition" = repository-duplicate ]; then printf '{"full_name":"fixture/private","private":false,"private":true,"fork":false,"has_issues":true}'; exit 0; fi
+    if [ "$condition" = repository-alias ]; then printf '{"full_name":"fixture/private","private":false,"Private":true,"fork":false,"has_issues":true}'; exit 0; fi
     if [ "$condition" = archived ]; then printf 'repository-archived:true\n' >> "$fixture/calls"; else printf 'repository-archived:false\n' >> "$fixture/calls"; fi
     printf '{"full_name":"fixture/private","private":true,"fork":false,"has_issues":true}' ;;
   repos/fixture/private/issues/42|repos/fixture/private/issues/43)
@@ -128,7 +131,7 @@ esac
 	}
 	baseline := collaborationFileModesTree(t, c.home)
 	t.Setenv("PATH", provider+":"+os.Getenv("PATH"))
-	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found"} {
+	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found", "repository-duplicate", "repository-alias", "issue-duplicate", "issue-alias", "issue-extra", "later-duplicate"} {
 		t.Run(mode, func(t *testing.T) {
 			write("condition", []byte(mode))
 			if err := os.WriteFile(filepath.Join(provider, "calls"), nil, 0600); err != nil {
@@ -147,21 +150,34 @@ esac
 				case "missing-url":
 					delete(value, "url")
 				}
-				if mode == "later-not-found" {
+				if mode == "later-not-found" || mode == "later-duplicate" {
 					value["state"] = "closed"
 				}
 				raw, err := json.Marshal(value)
 				if err != nil {
 					t.Fatal(err)
 				}
+				if mode == "issue-duplicate" || mode == "later-duplicate" && mission.Issue == 43 {
+					raw = append(bytes.TrimSuffix(raw, []byte("}")), []byte(`,"number":`+fmt.Sprint(mission.Issue)+`}`)...)
+				} else if mode == "issue-alias" {
+					raw = bytes.Replace(raw, []byte(`"is_pull_request":false`), []byte(`"is_pull_request":true`), 1)
+					raw = append(bytes.TrimSuffix(raw, []byte("}")), []byte(`,"Is_Pull_Request":false}`)...)
+				} else if mode == "issue-extra" {
+					raw = append(bytes.TrimSuffix(raw, []byte("}")), []byte(`,"private-projection-canary":"never disclose"}`)...)
+				}
 				write(fmt.Sprintf("issue%d.json", mission.Issue), raw)
 			}
 			ids := `"lifecycle-42"`
-			if mode == "later-not-found" {
+			if mode == "later-not-found" || mode == "later-duplicate" {
 				ids += `,"lifecycle-43"`
 			}
 			request := `{"schema_version":1,"local_project":"LifecycleDemo","binding_ids":[` + ids + `],"expected_github_login":"fixture-login"}`
 			out, stderr, code := c.runStdin(request, "sync", "planning", "--preview-mission-poll", "-", "--dry-run", "--json")
+			calls, err := os.ReadFile(filepath.Join(provider, "calls"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("delivered condition=%s actual_GETs=%d exit=%d calls_sha256=%x", mode, strings.Count(string(calls), mode+"|api --hostname github.com --method GET"), code, sha256.Sum256(calls))
 			positive := mode == "unchanged" || mode == "closed" || mode == "archived"
 			if positive {
 				var response struct {
@@ -201,14 +217,10 @@ esac
 			if strings.Contains(out+stderr, "canary") || strings.Contains(out+stderr, "HTTP 404") || strings.Contains(out+stderr, "HTTP 410") {
 				t.Fatal("private provider detail or field value emitted")
 			}
-			calls, err := os.ReadFile(filepath.Join(provider, "calls"))
-			if err != nil {
-				t.Fatal(err)
-			}
 			wantCalls := 3
-			if mode == "repository-not-found" {
+			if mode == "repository-not-found" || mode == "repository-duplicate" || mode == "repository-alias" {
 				wantCalls = 2
-			} else if mode == "later-not-found" {
+			} else if mode == "later-not-found" || mode == "later-duplicate" {
 				wantCalls = 6
 			}
 			if strings.Count(string(calls), mode+"|api --hostname github.com --method GET") != wantCalls || strings.Contains(string(calls), "PATCH") {
