@@ -90,20 +90,26 @@ descriptors remain authoritative; a declared operation is not live acceptance.
   operations/features are controlled fixture inputs; they never justify enabling
   an external integration.
 
-`CollaborationContractSnapshot` currently exposes only Local Markdown
-(`status=reference`, `test_only=false`) and the fake (`status=test_only`,
-`test_only=true`), not the whole planned catalog. Its `Availability` entries
+`CollaborationContractSnapshot` exposes Local Markdown, generic Git and managed
+WebDAV (`status=reference`, `test_only=false`) plus the fake (`status=test_only`,
+`test_only=true`), not the whole planned catalog. Network-capable Git/WebDAV
+records use the existing descriptor functions and disclose their local-fixture
+evidence and setup/live/private-access limitations. Inspecting the catalog does
+not resolve credentials, probe a provider or create configuration. Its
+`Availability` entries
 say that the shared adapters/bindings/preview/apply/pull/health/conflicts/receipts/
 conformance surfaces exist. They do not certify every operation for every
 provider or guarantee an installed client has the same source version.
 `ValidateCollaborationSurface` checks descriptor honesty and required actions;
 [surface tests](../internal/collabsync/surface_test.go) pin missing-action,
 content-free and test-only behavior. Consumers must preserve `Open` reasons and
-must not promote a reference or test-only record to a Supported product badge. Git and
-managed WebDAV have source constructors and explicit reviewed delivery APIs/CLI
-paths; they are absent from this static catalog. Their presence in the source
-matrix above does not add a configured browser choice, health certification,
-Supported/Beta badge or installed-client parity.
+must not promote a reference or test-only record to a Supported product badge.
+Git and managed WebDAV have explicit reviewed delivery APIs/CLI paths; their
+static rows do not add a setup action, configured destination, health
+certification, Supported/Beta badge or installed-client parity. The bounded
+[catalog acceptance](design-615-network-reference-catalog.md) preserves the
+existing schema, Local Markdown/fake rows and runtime projection. Original
+catalog/setup and live-release tasks remain open.
 
 ### File modes in the catalog
 

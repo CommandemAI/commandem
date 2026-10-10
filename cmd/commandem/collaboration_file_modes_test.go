@@ -29,8 +29,8 @@ func TestCollaborationFileModesCobraCatalogIsAdditiveAndReadOnly(t *testing.T) {
 	if err := collabsync.ValidateCollaborationSurface(snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Adapters) != 2 {
-		t.Fatalf("file modes invented an additional provider: %+v", snapshot.Adapters)
+	if len(snapshot.Adapters) != 4 {
+		t.Fatalf("implemented static catalog count=%d; expected four", len(snapshot.Adapters))
 	}
 	var local *collabsync.AdapterRecord
 	for i := range snapshot.Adapters {
@@ -42,6 +42,18 @@ func TestCollaborationFileModesCobraCatalogIsAdditiveAndReadOnly(t *testing.T) {
 			if len(adapter.FileModes) != 0 || adapter.Status != collabsync.AdapterTestOnly || !adapter.TestOnly {
 				t.Fatalf("file modes changed the test-only adapter: %+v", adapter)
 			}
+		case collabsync.GenericGitProvider, collabsync.WebDAVManagedFilesProvider:
+			if len(adapter.FileModes) != 0 || adapter.Status != collabsync.AdapterReference || adapter.TestOnly || !adapter.Network {
+				t.Fatalf("network reference invented file modes or support posture: %+v", adapter)
+			}
+			expected := collabsync.GitAdapterCapabilities()
+			if adapter.ID == collabsync.WebDAVManagedFilesProvider {
+				expected = collabsync.WebDAVManagedFilesCapabilities()
+			}
+			if !reflect.DeepEqual(adapter.Capabilities, expected) || len(adapter.Limitations) == 0 {
+				t.Fatal("actual catalog lost reference capabilities or limitations")
+			}
+			t.Logf("actual Cobra reference provider=%s status=%s evidence=%s", adapter.ID, adapter.Status, adapter.Capabilities.EvidenceRevision)
 		default:
 			t.Fatalf("unimplemented provider advertised: %s", adapter.ID)
 		}
@@ -79,7 +91,7 @@ func TestCollaborationFileModesCobraCatalogIsAdditiveAndReadOnly(t *testing.T) {
 			} `json:"adapters"`
 		} `json:"collaboration_sync"`
 	}
-	if err := json.Unmarshal([]byte(out), &legacy); err != nil || legacy.SchemaVersion != collabsync.CollaborationSurfaceSchemaVersion || len(legacy.Collaboration.Adapters) != 2 {
+	if err := json.Unmarshal([]byte(out), &legacy); err != nil || legacy.SchemaVersion != collabsync.CollaborationSurfaceSchemaVersion || len(legacy.Collaboration.Adapters) != 4 {
 		t.Fatalf("legacy catalog decoder failed: %+v error=%v", legacy, err)
 	}
 	for _, adapter := range legacy.Collaboration.Adapters {

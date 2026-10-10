@@ -167,7 +167,7 @@ func collaborationFileModesCatalog(t *testing.T, c *cli, env []string) string {
 	if err := json.Unmarshal([]byte(out), &response); err != nil {
 		t.Fatalf("decode real CLI catalog: %v", err)
 	}
-	if response.SchemaVersion != collabsync.CollaborationSurfaceSchemaVersion || response.Action != collabsync.SurfaceContract || len(response.Snapshot.Adapters) != 2 {
+	if response.SchemaVersion != collabsync.CollaborationSurfaceSchemaVersion || response.Action != collabsync.SurfaceContract || len(response.Snapshot.Adapters) != 4 {
 		t.Fatalf("file modes changed the existing catalog envelope: %+v", response)
 	}
 	if err := collabsync.ValidateCollaborationSurface(response.Snapshot); err != nil {
@@ -178,8 +178,30 @@ func collaborationFileModesCatalog(t *testing.T, c *cli, env []string) string {
 		adapter := &response.Snapshot.Adapters[i]
 		if adapter.ID == collabsync.LocalMarkdownProvider {
 			local = adapter
-		} else if adapter.ID != "adversarial_fake" || len(adapter.FileModes) != 0 {
-			t.Fatalf("file modes advertised an additional provider or fake file mode: %+v", adapter)
+		} else {
+			if len(adapter.FileModes) != 0 {
+				t.Fatalf("non-file-mode transport advertised file modes: %+v", adapter)
+			}
+			switch adapter.ID {
+			case "adversarial_fake":
+				if !adapter.TestOnly || adapter.Status != collabsync.AdapterTestOnly {
+					t.Fatal("fake lost its test-only posture")
+				}
+			case collabsync.GenericGitProvider, collabsync.WebDAVManagedFilesProvider:
+				if adapter.TestOnly || adapter.Status != collabsync.AdapterReference || !adapter.Network {
+					t.Fatal("network reference has a dishonest posture")
+				}
+				expected := collabsync.GitAdapterCapabilities()
+				if adapter.ID == collabsync.WebDAVManagedFilesProvider {
+					expected = collabsync.WebDAVManagedFilesCapabilities()
+				}
+				if !reflect.DeepEqual(adapter.Capabilities, expected) || len(adapter.Limitations) == 0 {
+					t.Fatal("compiled catalog lost reference evidence")
+				}
+				t.Logf("compiled CLI reference provider=%s evidence=%s status=%s", adapter.ID, adapter.Capabilities.EvidenceRevision, adapter.Status)
+			default:
+				t.Fatalf("catalog invented an unimplemented transport: %s", adapter.ID)
+			}
 		}
 	}
 	if local == nil || local.Status != collabsync.AdapterReference || local.Network || local.TestOnly || local.Credential != "none" || !reflect.DeepEqual(local.Capabilities, collabsync.LocalMarkdownCapabilities()) {
