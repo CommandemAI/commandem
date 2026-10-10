@@ -352,11 +352,41 @@ func buildSuggestionMetrics(events []Event) *SuggestionMetrics {
 	}
 	total := newSuggestionAccumulator()
 	groups := map[string]*suggestionAccumulator{}
+	// The native request truthfully starts with an unknown upstream branch.
+	// Resolve only its aggregate group after one exact, unambiguous generation;
+	// retained events remain unchanged, and incomplete requests stay unknown.
+	type requestKey struct {
+		impression, family, project, provider, account, model, surface, source string
+		attempt                                                                int
+	}
+	request := func(e Event) requestKey {
+		return requestKey{e.ImpressionID, e.SuggestionKind, e.ProjectID, e.Provider,
+			e.AccountID, e.Model, e.Surface, e.Source, e.Attempt}
+	}
+	resolved := map[requestKey]string{}
+	ambiguous := map[requestKey]bool{}
+	for _, event := range events {
+		if event.SuggestionKind != "smart_reply" || event.Stage != "generated" ||
+			event.GenerationPath == "unknown" || !suggestionPathSet[event.GenerationPath] {
+			continue
+		}
+		key := request(event)
+		if previous, ok := resolved[key]; ok && previous != event.GenerationPath {
+			ambiguous[key] = true
+		}
+		resolved[key] = event.GenerationPath
+	}
 	for _, event := range events {
 		if event.SuggestionKind == "" || event.GenerationPath == "" {
 			continue
 		}
 		total.add(event)
+		if event.SuggestionKind == "smart_reply" && event.Stage == "eligible" && event.GenerationPath == "unknown" {
+			key := request(event)
+			if path := resolved[key]; path != "" && !ambiguous[key] {
+				event.GenerationPath = path
+			}
+		}
 		key := event.SuggestionKind + "\x00" + event.GenerationPath
 		group := groups[key]
 		if group == nil {

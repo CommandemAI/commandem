@@ -9833,6 +9833,11 @@ unit_kind = "task"
     title = "Record immediate manual native-editor clear abandonment without attributing later sends; preserve categorical ratings, deferred sends and private retention."
     done = true
 
+  [[mission.task]]
+    id = "t-88e0007c"
+    title = "Instrument model/effort, prompt quality, Matrix/transition recommendations and measured smart-reply producer evidence"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
@@ -9952,6 +9957,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 bounded Lane A: inventory found Useful/Distracting/Stale rating UI and content-free post-send rating state already shipped, so no duplicate control. Native manual clear left its pending seed alive: actual offscreen editor became empty, yet old pipeline produced no abandonment and attributed an unrelated send as edited/sent (1 case/2 intended failures). Added only a coherent native-empty callback and pending-seed consumption, excluding already queued pendingResend; programmatic clear/flush is not manual editing. Compiled callback omission repeats the same semantic failures; exact field restoration then 42 focused outcomes/mounted mirror/rating-height controls PASS, including all3 categorical ratings, Strict/Incognito, deferred send, exact IDs and teardown dedupe. Criteria/verdicts first in docs/design-600-manual-clear-abandonment.md. Normal full unfiltered Swift hook gates commit/land acceptance; final terminal on scoped board, not inferred here. New bounded task t-4cfd0f46 only; original Task8/Mission600 remain open for Lane B and broader coverage. No provider, capture, TCC, install/restart or push."
     at = "2026-10-09T22:54:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-09: owner assigned Lane B producer slice, separate from rating/manual-clear/notification lane. Criteria P1-P7 frozen in design600 before controls. At main9376b34c five named compiled Swift source-wiring controls fail14 intended missing-admission assertions; Go reply-envelope omission and resolved-generation eligibility denominator controls fail. New producers reuse the existing bounded content-free journal and seed; Matrix recommendation is one bounded bundle plus transition attribution, not per-source provider acceptance. Initial e2e model treatment was invalid because fake PATH did not pin claudebin absolute selection (no fake log/candidates; installed CLI may have launched with empty isolated HOME/minimal env, no zero-spend certificate inferred); fixed explicit executable pin and actual argv/input evidence now pass. Initial metrics wrapper assertion also corrected. Full runtime/privacy/400ms/seed and unfiltered suite verification pending; not complete or installed."
+    at = "2026-10-09T22:55:23Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 bounded producer slice t-88e0007c: criteria P1-P7 first, five compiled native family controls RED14 assertions plus metadata/denominator RED, corrected actual pinned fake-process/metrics treatment GREEN, final focused native33PASS, complete uncached Go8892PASS20SKIP0FAIL CLI82.058/e2e176.938, buildPASS. Real producer boundaries now share content-free seed/journal; Matrix bundle and transition share one draft, rating stays primary; smart actual branch/latency retained, paid usage unknown. Initial unpinned fake treatment INVALID and possible installed CLI attempt/spend uncertainty retained, no zero-spend certificate. AppKit teardown/privacy fixture failures corrected in harness only. Final normal unfiltered Swift/mandatory commit hook acceptance required before land; DRYRUN no install/restart/push. OriginalTask8 remains OPEN; source/doc evidence in design600."
+    at = "2026-10-10T00:36:18Z"
 
 [[mission]]
   id = "m-87a3f2a2"

@@ -405,6 +405,8 @@ enum MatrixBridgeDelivery {
 
 struct MatrixBridgeReviewCard: View {
   let pending: MatrixBridgePreview.Pending
+  var matrixEvidence: SuggestionProducerEvidence? = nil
+  var transitionEvidence: SuggestionProducerEvidence? = nil
   let onToggleSelection: (String) -> Void
   let onToggleExpanded: (String) -> Void
   let onContinue: () -> Void
@@ -448,6 +450,7 @@ struct MatrixBridgeReviewCard: View {
           .fixedSize(horizontal: false, vertical: true)
       case .ready:
         items
+          .suggestionImpression(matrixEvidence, linked: transitionEvidence)
       }
 
       HStack {

@@ -127,6 +127,10 @@ struct ChatPaneView: View {
     // either seals selected sources into an editable draft or chooses Start
     // clean. It is never persisted with the normal composer draft.
     @State var matrixBridgePreview: MatrixBridgePreview.Pending?
+    @State var matrixSuggestionEvidence: SuggestionProducerEvidence?
+    @State var transitionSuggestionEvidence: SuggestionProducerEvidence?
+    @State var nudgeEvidence: SuggestionProducerEvidence?
+    @State var qualityEvidence: SuggestionProducerEvidence?
     // Bumped whenever something LOADS the composer (an option chip, a
     // "copy to composer"). ComposerField focuses on any focusKey CHANGE,
     // so folding this into the key makes a tap leave the caret in the
@@ -2006,7 +2010,8 @@ extension ChatPaneView {
                             fontSizeName: String, controlDensityName: String,
                             bubbleColorName: String, fontDesignName: String,
                             chatAutonomy: String, appearanceMode: String,
-                            accentName: String, themeGeneration: Int) -> [AnyHashable] {
+                            accentName: String, themeGeneration: Int,
+                            suggestionEvidenceIDs: [String] = []) -> [AnyHashable] {
         [AnyHashable(project), AnyHashable(draft), AnyHashable(mode),
          AnyHashable(chatModel), AnyHashable(chatEffort), AnyHashable(chatAgent),
          AnyHashable(sessionLabel), AnyHashable(sessionIDs),
@@ -2019,7 +2024,8 @@ extension ChatPaneView {
          AnyHashable(fontSizeName), AnyHashable(controlDensityName),
          AnyHashable(bubbleColorName), AnyHashable(fontDesignName),
          AnyHashable(chatAutonomy), AnyHashable(appearanceMode),
-         AnyHashable(accentName), AnyHashable(themeGeneration)]
+         AnyHashable(accentName), AnyHashable(themeGeneration),
+         AnyHashable(suggestionEvidenceIDs)]
     }
 
     var composerIsolationKey: [AnyHashable] {
@@ -2038,6 +2044,23 @@ extension ChatPaneView {
                          chatAutonomy: chatAutonomy,
                          appearanceMode: composerAppearanceMode,
                          accentName: composerAccentName,
-                         themeGeneration: composerThemeGeneration)
+                         themeGeneration: composerThemeGeneration,
+                         suggestionEvidenceIDs: [nudgeEvidence?.id ?? "",
+                            qualityEvidence?.id ?? "", matrixSuggestionEvidence?.id ?? "",
+                            transitionSuggestionEvidence?.id ?? ""] + matrixSuggestionPresentationKey)
+    }
+
+    private var matrixSuggestionPresentationKey: [String] {
+        guard let pending = matrixBridgePreview else { return [] }
+        let phase: String
+        switch pending.phase {
+        case .loading: phase = "loading"
+        case .ready: phase = "ready"
+        case .sealing: phase = "sealing"
+        case .blocked(let message): phase = "blocked:" + message
+        }
+        return [phase, pending.preview?.previewRevision ?? "",
+                pending.selectedIDs.sorted().joined(separator: "\u{0}"),
+                pending.expandedIDs.sorted().joined(separator: "\u{0}")]
     }
 }

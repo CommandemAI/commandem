@@ -560,6 +560,7 @@ final class CommandemChat {
     // draft is non-empty. Cleared on the next send()/stop(). Logic stays
     // Go-side; this holds the rendered strings only.
     var smartReplies: [ChatReply] = []
+    var smartReplyEvidence: SuggestionProducerEvidence?
     // True while an on-demand "Suggest replies" fetch is in flight -- drives the
     // button spinner. Reset only by the latest request's completion.
     var generatingReplies = false
@@ -3177,11 +3178,11 @@ final class CommandemChat {
 
     // scheduleSmartReplies fetches SHORT tap-to-send replies to the agent's last
     // message once a turn completes. Pure transport: the Go core (`commandem
-    // suggest --reply`) owns generation + routing (FREE-ONLY, so no per-turn
-    // cloud spend) + parsing. Silent on any failure -- an ambient nicety, never
+    // suggest --reply`) owns generation + cheap-first routing and parsing.
+    // The selected route may use provider quota. Silent on failure; never
     // an error surface.
-    // AUTO path (turn completion). OFF BY DEFAULT: this shells the on-device
-    // model (`suggest --reply`), ~1.2-2.5s PER TURN -- heavy neural-engine work
+    // AUTO path (turn completion). OFF BY DEFAULT: generation once cost
+    // ~1.2-2.5s PER TURN on the on-device route, with heavy neural-engine work
     // that saturated the machine right as you read the reply and typed the next
     // message. A per-turn model call for tap-reply chips is a bad default; it's
     // now opt-in (Settings > Chat > "Smart replies"). Unset => false. The
@@ -3196,7 +3197,7 @@ final class CommandemChat {
     }
 
     // ON-DEMAND path: the composer's "Suggest replies" button. An explicit tap
-    // is a FAIR place to pay the ~1-2s on-device cost (the user asked for it),
+    // is an explicit generation request (the user asked for it),
     // so it bypasses the default-off gate and flips generatingReplies for a
     // spinner. Distinct from the auto path only in the gate.
     func requestSmartReplies() {
@@ -3222,23 +3223,36 @@ final class CommandemChat {
         }
         let project = startedProject
         guard !project.isEmpty else { return }
+        let args = lastStartArgs
+        let evidence = SuggestionProducerEvidence(
+            family: "smart_reply", context: .init(
+                project: project, provider: args?.agent ?? "",
+                account: args?.account ?? "", model: args?.model ?? "",
+                privacy: args?.privacyMode ?? .standard),
+            path: "unknown", source: "assistant_turn", scorer: "smart_reply")
         generatingReplies = true
         Task { [weak self] in
             let r = await CommandemExec.capture(
                 commandemPath: path,
                 ["suggest", project, "--reply", "--json", "-n", "3"],
                 stdin: assistant)
-            guard let self else { return }
+            guard let self else {
+                evidence.complete(candidateIDs: [], failure: "superseded"); return
+            }
             // A newer request started while we awaited -> this result is stale;
             // leave the spinner to the newer one.
-            guard seq == self.replySeq else { return }
+            guard seq == self.replySeq else {
+                evidence.complete(candidateIDs: [], failure: "superseded"); return
+            }
             defer { self.generatingReplies = false }
             guard r.ok, let data = r.output.data(using: .utf8),
                   let env = try? JSONDecoder().decode(ReplyEnvelope.self, from: data)
-            else { return }
+            else { evidence.complete(candidateIDs: [], failure: "generation"); return }
             let reps = env.suggestions
                 .map { ChatReply(text: $0.text, insert: $0.insert) }
                 .filter { !$0.text.isEmpty }
+            evidence.complete(candidateIDs: reps.map(\.metricID), generation: env.generation)
+            self.smartReplyEvidence = evidence
             if reps != self.smartReplies { self.smartReplies = reps }
         }
     }
@@ -3249,6 +3263,7 @@ final class CommandemChat {
             let insert: String?
         }
         let suggestions: [Item]
+        let generation: ReplyGenerationEvidence?
     }
 
     func stop() {
@@ -4582,6 +4597,14 @@ final class CommandemChat {
     // ids -> no re-diff, no flicker), else we replace with the fresh replay.
     // Either way the result is cached for the next open.
 #if DEBUG
+    func setSmartReplyInputsForTesting(path: String, project: String,
+                                      assistant: String, privacy: PrivacyMode = .standard) {
+        commandemBinaryPath = path
+        startedProject = project
+        messages = [ChatMessage(role: "assistant", text: assistant)]
+        setLastStartArgsForTesting(commandemPath: path, project: project, privacyMode: privacy)
+    }
+
     func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }

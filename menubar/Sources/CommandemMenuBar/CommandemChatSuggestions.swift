@@ -45,6 +45,7 @@ struct SuggestionSeed: Equatable {
     var rank: Int
     var text: String
     var insertedAt: Date = Date()
+    var linkedAttributions: [SuggestionAttribution] = []
 }
 
 enum ChatSuggestionEvidence {
@@ -79,6 +80,17 @@ enum ChatSuggestionEvidence {
     // is a coarse category computed by the caller from LOCAL text only.
     static func recordOutcome(seed: SuggestionSeed, stage: String,
                               editBucket: String? = nil, rating: String? = nil) {
+        for attribution in (stage == "rated" ? [] : seed.linkedAttributions).prefix(7) {
+            var linked = seed
+            linked.impressionID = attribution.impressionID
+            linked.suggestionID = attribution.suggestionID
+            linked.family = attribution.family
+            linked.generationPath = attribution.generationPath
+            linked.source = attribution.source
+            linked.rank = attribution.rank
+            linked.linkedAttributions = []
+            recordOutcome(seed: linked, stage: stage, editBucket: editBucket, rating: rating)
+        }
         guard !seed.project.isEmpty else { return }
         let row = InteractionEventRecord(
             eventID: seed.impressionID, family: "suggestion", stage: stage,
@@ -124,7 +136,7 @@ enum ChatSuggestionEvidence {
         }
     }
 
-    private static func projectToken(_ project: String) -> String? {
+    static func projectToken(_ project: String) -> String? {
         guard !project.isEmpty else { return nil }
         if project.utf8.count <= 256,
            project.rangeOfCharacter(from: .whitespacesAndNewlines) == nil {
@@ -535,12 +547,12 @@ struct ChipScrollRow<Content: View>: View {
 struct ChatReplyBar: View {
     let replies: [ChatReply]
     var project: String = ""
+    var evidence: SuggestionProducerEvidence? = nil
     var provider: String = ""
     var account: String = ""
     var model: String = ""
     var privacyMode: PrivacyMode = .standard
     let onPick: (String, SuggestionSeed) -> Void
-    @State private var impressionID = UUID().uuidString.lowercased()
 
     var body: some View {
         if replies.isEmpty {
@@ -553,45 +565,23 @@ struct ChatReplyBar: View {
                 ChipScrollRow {
                         ForEach(Array(replies.enumerated()), id: \.element.id) { index, r in
                             Button {
-                                record(stage: "inserted", reply: r, rank: index + 1)
-                                onPick(r.loadText, seed(for: r, rank: index + 1))
+                                if let seed = evidence?.insert(text: r.loadText, rank: index + 1) {
+                                    onPick(r.loadText, seed)
+                                }
                             } label: { chip(r.text) }
                                 .buttonStyle(.plain)
                                 .help(r.isDraft ? "Draft: \(r.text)" : "Reply: \(r.text)")
-                                .task(id: impressionID + "\u{0}" + r.metricID) {
+                                .task(id: (evidence?.id ?? "") + "\u{0}" + r.metricID) {
                                     try? await Task.sleep(nanoseconds: 400_000_000)
                                     guard !Task.isCancelled else { return }
-                                    record(stage: "impressed", reply: r, rank: index + 1)
+                                    evidence?.impressed(rank: index + 1)
                                 }
                         }
                 }
             }
             .padding(.horizontal, Space.md)
             .padding(.bottom, 3)
-            .onChange(of: replies.map(\.metricID)) { _, _ in
-                impressionID = UUID().uuidString.lowercased()
-            }
         }
-    }
-
-    private func record(stage: String, reply: ChatReply, rank: Int) {
-        let batch = SuggestionEvidenceBatch(
-            impressionID: impressionID, family: "smart_reply",
-            generationPath: "unknown", source: "assistant_turn",
-            scorer: "smart_reply", scorerVersion: "v1", cacheState: "unknown",
-            candidateCount: replies.count, elapsedMS: 0, costKnown: false)
-        ChatSuggestionEvidence.record(
-            batch: batch, stage: stage, project: project,
-            provider: provider, account: account, model: model,
-            privacyMode: privacyMode, suggestionID: reply.metricID, rank: rank)
-    }
-
-    private func seed(for reply: ChatReply, rank: Int) -> SuggestionSeed {
-        SuggestionSeed(impressionID: impressionID, suggestionID: reply.metricID,
-                       family: "smart_reply", generationPath: "unknown",
-                       source: "assistant_turn", project: project,
-                       provider: provider, account: account, model: model,
-                       privacyMode: privacyMode, rank: rank, text: reply.loadText)
     }
 
     private func chip(_ text: String) -> some View {

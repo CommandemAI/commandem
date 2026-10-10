@@ -656,7 +656,13 @@ records insertion when selected. Each row binds the active project, provider,
 Profile, model, and privacy mode without storing the displayed suggestion text.
 Strict and Incognito retention modes produce no persistent event. Smart replies
 truthfully leave their upstream generation path, latency, token use, and cost
-unknown because that producer does not yet expose those values.
+unknown in the initial foundation because that producer did not expose them.
+The Task 8 producer slice now decodes the actual deterministic/model branch,
+measured latency and explicitly-known usage/cost from the CLI. Paid token use
+and billing remain unknown under the text-only Provider interface; deterministic
+extraction without a model attempt establishes zero. Fallback after a model
+attempt retains upstream usage/cost uncertainty. The route remains cheap-first,
+and is not necessarily on-device or free.
 
 The send path now binds an inserted suggestion and derives its outcome
 without a new chat restart or transcript lifecycle. A chip tap leaves a
@@ -673,8 +679,12 @@ records abandonment immediately, before the 450ms draft debounce. Programmatic
 send/restore/flush clears are not manual editing events; a pending deferred send
 keeps its seed for the ready/send drain. The bounded native-editor controls and
 limits are recorded in `design-600-manual-clear-abandonment.md`.
-Model/effort, prompt-quality, Matrix-context, and transition suggestions also
-remain uninstrumented. The legacy raw-text starter acceptance log remains only
+The Task 8 producer slice instruments model/effort and prompt-quality classifier
+requests, plus the bounded Matrix context bundle and its transition recommendation.
+The latter two share the existing seed using separate content-free identities;
+one send/abandon resolves both, while a rating of the bundle does not manufacture
+a second transition rating. Cancel/Start clean do not count as context insertion.
+The legacy raw-text starter acceptance log remains only
 as input to the current deterministic ranker; it is not counted as a successful
 outcome by the new funnel.
 
@@ -691,6 +701,142 @@ existing 1.2–2.5s smart-reply cost is the first decision case: measure request
 latency, impression, and send-through before considering any default change.
 
 ## Performance architecture
+
+### Producer instrumentation criteria (Task 8, 2026-10-09; written first)
+
+Trigger: the owner assigned the remaining suggestion producers to the shared
+content-free funnel. Inventory at main `9376b34c` finds no model/effort or
+prompt-quality producer rows, no Matrix/transition recommendation rows, and
+smart-reply rendering that replaces upstream generation evidence with unknowns.
+The existing metrics schema already admits all seven stable family names.
+
+P1. `model_effort` and `prompt_quality` record eligibility when the debounced
+classifier actually starts, generation latency and candidate count at its
+terminal result, and an impression only after the actual chip remains rendered
+for 400ms. Cancelled/stale/failed/empty results cannot imply a visible candidate.
+Applying the nudge binds the current draft; applying a quality scaffold binds
+the inserted scaffold. Dismissal is a categorical candidate outcome.
+
+P2. The existing Matrix review produces `matrix_context` (one bounded review
+bundle, not one sent event per source) and `transition` (the reviewed destination
+recommendation). Only a ready, rendered recommendation can be impressed. A
+successful reviewed application records insertion and binds both content-free
+identities to the existing seed; sealing failure cannot insert or send. Start
+clean/cancel cannot count as accepting the context recommendation. Excluded
+sources stay excluded, and no telemetry changes the review or delivery authority.
+
+P3. Smart-reply eligibility/generation belongs to the actual request, not the
+rendering view. The Go reply envelope identifies the branch that really
+returned candidates: deterministic extraction versus model generation. Report
+measured producer/request latency. Model usage and billed cost stay unknown
+when the existing Provider/Querier interface does not expose them; deterministic
+extraction can prove zero only when no model attempt preceded it. A model failure
+followed by deterministic fallback cannot erase possible upstream spend. Old
+envelopes remain decodable with unknown upstream metadata.
+
+P4. Every inserted family resolves through the existing human-send seed into
+sent/edited/abandoned, preserving exact identity across callbacks and provider
+transition. Linked attribution carries identity only, no second draft or raw
+context. Auto-continue is excluded. Insertion is not provider acceptance.
+
+P5. Strict/Incognito persist no rows; source/draft/context/response/error canaries
+never enter the journal or metrics. Superseded requests and duplicate callbacks
+cannot inflate stages. UI instrumentation must not journal in `body`, write
+preferences, add provider calls, or alter layout.
+
+P6. Named tests per new family must discriminate missing instrumentation, with
+an actual compiled RED control before producer edits. Actual fake CLI/process
+fixtures prove treatment delivery and decoding, and real journal rows are read
+by `metrics --family suggestion`. Record per-criterion verdicts. Run full,
+unfiltered Swift and Go suites plus CLI/e2e and normal hooks before landing;
+hooks use install DRYRUN. No quota, provider spend, install, restart or push.
+
+P7. A smart-reply request starts with unknown upstream path; later generation
+can establish the returned branch. The per-path aggregate must attribute that
+eligibility to the exact matching generation, without rewriting the journal,
+duplicating the denominator, or inferring a path for incomplete, contradictory
+or differently scoped requests. An unknown eligibility plus a known matching
+generation must yield one eligible request in that resolved group; an incomplete
+or mismatched request must remain in the unknown group. Test this before changing
+the existing aggregate, which currently groups those two stages separately.
+
+Confidence boundary: deterministic tests prove event wiring, privacy, identity
+and timing gates. They do not measure field usefulness, model accuracy, paid
+billing, physical user exposure, or provider delivery. Lane A owns rating,
+manual-clear abandonment and notification lifecycle; those behaviors are not
+certified by this producer slice.
+
+### Producer validation verdicts (Task 8 bounded slice)
+
+Mechanism/change: the uninstrumented native request/action boundaries now mint
+content-free producer identities, carry actual terminal generation evidence,
+and bind insertion to the existing human-send seed. Matrix context is one
+review bundle with one linked destination recommendation; a context rating
+stays with that bundle and does not manufacture a transition rating. Smart
+reply metadata comes from the real CLI branch, and the read-only aggregate
+joins initially unknown eligibility only to exact, unambiguous generation.
+
+- **P1 PASS:** named model/effort and prompt-quality wiring controls compiled
+  against the prior implementation and failed at missing producer admission.
+  The restored runtime tests execute the real nudge/warning decisions and
+  journal eligible/generated/impressed/inserted/edited/sent with stable IDs.
+- **P2 PASS within the observed boundary:** Matrix and transition named wiring
+  controls were RED before implementation; the restored bundle/linked-seed
+  tests prove both funnel identities and one existing draft seed. The actual
+  seal-success callback is source-guarded; no physical or provider-delivery
+  acceptance is inferred from insertion, and unsuccessful reviews do not insert.
+- **P3 PASS:** the prior actual reply encoder failed the missing metadata
+  control. Corrected real CLI tests prove deterministic extraction makes no
+  fake-provider call, model generation reaches the pinned fake executable,
+  and failed model attempts followed by fallback retain unknown usage/cost.
+  Native decoding preserves supplied branch/latency and legacy unknowns.
+- **P4 PASS:** existing seed outcome tests plus new linked attribution runtime
+  tests prove exact sent/edited/abandoned identities and no second draft.
+  Transition attribution is not independently rated from a context rating.
+- **P5 PASS:** runtime Strict/Incognito controls leave no producer journal;
+  source/draft/error/context canaries are absent from retained rows. The
+  off-screen production impression modifier produces no impression at 200ms,
+  none after removal/cancellation, and one after a later 550ms mount. The host
+  is parked at (-10000,-10000); its laid-out bitmap contains pixels. Failed,
+  empty, superseded and duplicate terminal callbacks cannot mint candidates.
+- **P6 PASS for completed deterministic checks; final acceptance is the normal
+  commit-hook receipt:** five named compiled wiring controls were RED (14
+  intended assertions), then GREEN. The final focused native run passed 33
+  tests, including existing outcome, isolation and layout contracts. The
+  complete uncached Go suite passed 8,892 tests, 20 skips, zero failures across
+  135 passing packages; complete CLI 82.058s, e2e 176.938s. `go build ./...`
+  passed. The normal unfiltered Swift hook and mandatory commit gates must
+  pass before this bounded task is landed; install is DRYRUN.
+- **P7 PASS:** the pre-change resolved-path denominator control was RED.
+  Exact matching generation now supplies one eligible request in its group;
+  incomplete, foreign-model and contradictory cases remain unknown. The real
+  metrics CLI reads all five family fixtures and leaves journal bytes intact.
+
+Retained negative results are part of the evidence. The first native runtime
+attempt crashed in AppKit fixture teardown; initializing NSApplication and
+retaining the off-screen window corrected the harness. Two later privacy
+fixture failures came from unrelated chat rows: test start arguments said
+Incognito while the actual chat flag did not. Aligning that fixture with the
+real mode corrected the test without changing producer privacy behavior.
+The initial metrics fixture also decoded the wrong top-level report wrapper.
+
+The **first fake-provider e2e attempt was INVALID**: a fake PATH did not pin
+`claudebin`'s absolute executable selection, and no fake treatment log appeared.
+An installed CLI may have launched with isolated empty HOME/minimal environment;
+no billing result was observed, so zero provider attempts/spend cannot be
+certified for that invalid attempt. Subsequent treatment uses the explicit
+`COMMANDEM_CLAUDE_BIN` executable pin and requires actual argv/input logs. Only
+that corrected hermetic run is admitted as treatment evidence. No full provider
+experiment, installation, restart or push was performed by this unit.
+
+Local evidence files are `/tmp/commandem-600-producers-swift-before.log`,
+`-go-before.log`, `-path-before.log`, `-swift-green.log`,
+`-e2e-restored.log`, and `-go-full.jsonl` under the same prefix. Failed harness
+and invalid-treatment logs remain under that prefix. These prove deterministic
+wiring, observable timing, identity, privacy and read-only aggregation. They do
+not certify usefulness, model accuracy, paid token accounting, physical user
+exposure, acoustic behavior or remote delivery. Original Task 8 remains open;
+only the separately identified producer instrumentation task is completed.
 
 ### P0 — measure the slow stages
 

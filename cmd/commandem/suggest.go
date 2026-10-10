@@ -189,12 +189,19 @@ func resolveSuggestProvider(model string) (llm.Provider, string, error) {
 // because this fires on every completed turn -- it must never silently spend
 // cloud quota; an explicit --model opts into a paid provider.
 func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bool) int {
+	started := time.Now()
+	generation := deterministicReplyGeneration()
+	finish := func(reps []suggest.Suggestion) int {
+		elapsed := time.Since(started).Milliseconds()
+		generation.ElapsedMS = &elapsed
+		return emitReplies(cfg, reps, jsonOut, generation)
+	}
 	if n <= 0 {
 		n = 3
 	}
 	msg := readReplyTarget(cfg.WorkingDir)
 	if strings.TrimSpace(msg) == "" {
-		return emitReplies(cfg, nil, jsonOut) // nothing to reply to
+		return finish(nil) // nothing to reply to
 	}
 
 	// HIGHEST priority: the agent's DIRECTED, machine-readable ```options block
@@ -202,14 +209,14 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 	// free, instant -- no parsing guesswork, no model. This is the reliable answer
 	// to "make LLMs provide options in a format we can select/edit".
 	if chips := suggest.OptionBlockChips(msg, n); len(chips) > 0 {
-		return emitReplies(cfg, chips, jsonOut)
+		return finish(chips)
 	}
 
 	// A deterministic option MENU (prose bulleted list) wins next: contextual,
 	// free, instant, matches the exact choices offered. Only a NON-menu message
 	// routes to the model below.
 	if chips := suggest.MenuChips(msg, n); len(chips) > 0 {
-		return emitReplies(cfg, chips, jsonOut)
+		return finish(chips)
 	}
 
 	// An inline "A or B?" choice is the same idea without a bulleted list: the
@@ -217,13 +224,13 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 	// Deterministic + exact, so it beats a small model that would paraphrase the
 	// options or answer the choice with a canned "Yes".
 	if chips := suggest.OrChoiceChips(msg, n); len(chips) > 0 {
-		return emitReplies(cfg, chips, jsonOut)
+		return finish(chips)
 	}
 
 	// An inline ENUMERATED choice ("... (a) ... (b) ... or (c) ...") whose
 	// options are long clauses: answer with the letters + "All of the above".
 	if chips := suggest.LetterChoiceChips(msg, n); len(chips) > 0 {
-		return emitReplies(cfg, chips, jsonOut)
+		return finish(chips)
 	}
 
 	// A yes/no PROPOSAL ("Want me to run the probe?") gets deterministic,
@@ -235,7 +242,7 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 	// skips this so a capable model can also give a specific NEGATIVE.
 	if model == "" || strings.EqualFold(model, "auto") {
 		if chips := suggest.YesNoChips(msg, n); len(chips) > 0 {
-			return emitReplies(cfg, chips, jsonOut)
+			return finish(chips)
 		}
 	}
 
@@ -275,22 +282,32 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 	}
 
 	if prov != nil {
+		generation = replyGenerationEvidence{Path: "generated_model", Scorer: prov.Name()}
+		// Only the local/on-device paths establish no provider billing. A
+		// nominal model price is not measured usage or a billing receipt.
+		if prov.Name() == "apple" || prov.Name() == "local" {
+			zero := int64(0)
+			generation.CostKnown, generation.CostMicros = true, &zero
+		}
 		reps, err := suggest.SmartReplies(context.Background(), prov, msg, cfg.Name, n)
 		if err != nil {
 			// A per-turn nicety failing shouldn't be loud: log to stderr and fall
 			// through to the deterministic yes/no fallback below.
 			fmt.Fprintf(os.Stderr, "commandem: reply suggestions via %s: %v\n", prov.Name(), err)
 		} else if len(reps) > 0 {
-			return emitReplies(cfg, reps, jsonOut)
+			return finish(reps)
 		}
 	}
 
 	// No free model (or the LLM declined/failed): the deterministic yes/no
 	// fallback, so a "Should I ...?" proposal still gets chips with zero spend.
 	if chips := suggest.YesNoChips(msg, n); len(chips) > 0 {
-		return emitReplies(cfg, chips, jsonOut)
+		// Candidate extraction is deterministic, but a prior model attempt
+		// may have consumed tokens. Preserve that uncertainty and latency.
+		generation.Path, generation.Scorer = "deterministic", "answer_extract"
+		return finish(chips)
 	}
-	return emitReplies(cfg, nil, jsonOut)
+	return finish(nil)
 }
 
 // readReplyTarget returns the assistant message to reply to: piped stdin wins
@@ -329,15 +346,20 @@ func readReplyTarget(workingDir string) string {
 
 // emitReplies prints reply suggestions as JSON (the same {suggestions:[...]}
 // envelope the chips decode) or a terse human list.
-func emitReplies(cfg *registry.ProjectConfig, reps []suggest.Suggestion, jsonOut bool) int {
+func emitReplies(cfg *registry.ProjectConfig, reps []suggest.Suggestion, jsonOut bool, evidence ...replyGenerationEvidence) int {
 	if reps == nil {
 		reps = []suggest.Suggestion{}
 	}
 	if jsonOut {
+		generation := unknownReplyGeneration()
+		if len(evidence) > 0 {
+			generation = evidence[0]
+		}
 		return emitJSON(map[string]any{
 			"project":     cfg.Name,
 			"reply":       true,
 			"suggestions": reps,
+			"generation":  generation,
 		})
 	}
 	if len(reps) == 0 {
