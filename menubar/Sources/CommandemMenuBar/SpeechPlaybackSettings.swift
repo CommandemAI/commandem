@@ -356,7 +356,15 @@ struct SpeechPlaybackSettingsSection: View {
     @State private var previewText = "Commandem is ready."
 
     private var voices: [AVSpeechSynthesisVoice] {
-        AVSpeechSynthesisVoice.speechVoices().sorted {
+        Self.settingsVoices()
+    }
+
+    static func settingsVoices(snapshotting: Bool = isSnapshotting,
+                               load: () -> [AVSpeechSynthesisVoice] = { AVSpeechSynthesisVoice.speechVoices() }) -> [AVSpeechSynthesisVoice] {
+        // Off-screen snapshots must not depend on the real speech service.
+        // Its synchronous enumeration can strand the entire render on AX/TTS.
+        guard !snapshotting else { return [] }
+        return load().sorted {
             if $0.language == $1.language {
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }

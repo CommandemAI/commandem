@@ -14905,4 +14905,16 @@ unit_kind = "task"
   status = "next"
   note = "Found 2026-10-10 while scripting the P2 demo recording (mids-capstone 84b2713). Three Commandem-side issues, each directly observed:\n1. From a Terminal-launched osascript, System Events refuses attribute reads (window name, position, size) on Commandem processes with -25211/-1719 \"not allowed assistive access\". `count of windows` succeeds, and the same reads on Finder and Calculator succeed. Direct AX (AXUIElementCopyAttributeValue from a Terminal-launched Swift binary) works on the same pid. Cause unknown. Any user automating Commandem with AppleScript/Shortcuts hits this.\n2. The Run Reports \"Replay\" control is a SwiftUI Link (ReceiptsView.swift:365) that exposes its label only through AXDescription and has no accessibilityIdentifier, so scripts must match on visible text. Add an identifier, in the style of mission 695.\n3. Some AX structural AXGroup elements return -25200 for AXValue; strict readers that treat that as fatal fail.\nAlso observed: an isolated instance (COMMANDEM_SUPPORT_DIR) restores the live window's frame from the shared bundle-keyed UserDefaults (the EnvCompat.swift gap), so it opens exactly over the live window."
   issue = 0
+
+[[mission]]
+  id = "m-660b986a"
+  design = "docs/design-739-deferred-menu-placement.md"
+  title = "Keep composer pop-up menus fully visible near screen edges"
+  status = "now"
+  note = "Owner screenshot shows Effort popup clipped to three rows near the screen bottom. DeferredMenu pins the menu content top at the low button; validate native menu sizing and place the complete menu in available screen space while preserving lazy construction and actions."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-4439c0c2"
+    title = "Reproduce bottom-edge clipping and fix shared lazy native-menu placement with regression controls"
 # <<< commandem roadmap <<<
