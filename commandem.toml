@@ -14965,4 +14965,16 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner bottom-edge Effort screenshot convicted top-content anchoring: native seven-row149x178 popup clipped to three visible rows. dce1e0e5 now places the complete lazy menu in its display; authentic old/margin controls RED, affected32/native sizing+actions+coordinates and unchanged snapshot/clock PASS, full normal unfiltered Swift/all applicable hooks PASS and immediate land0. Snapshot-only speech catalog guard makes fixtures hermetic; ordinary speech unchanged. Earlier stopped snapshots/clock paint negative retained; no live-popup pixel or restart claim."
     at = "2026-10-10T13:23:18Z"
+
+[[mission]]
+  id = "m-7eabc698"
+  design = "docs/design-740-close-active-tab.md"
+  title = "Command+W closes the active chat or file tab before the window"
+  status = "now"
+  note = "Owner reports Command+W closes the right pane instead of the current tab. Source evidence: global Close Pane or Window broadcasts to every CommandemWindow and unconditionally hides the second pane. Route exact active-window/last-focused pane to its mounted existing tab-close action, preserving busy confirmation, protected root/last-tab fallback and sibling panes; verify off-screen native event and routing controls before acceptance."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-30052d11"
+    title = "Route Command+W to the mounted current tab, verify off-screen native discrimination and normal full gates"
 # <<< commandem roadmap <<<

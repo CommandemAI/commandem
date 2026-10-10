@@ -3411,15 +3411,6 @@ struct CommandemWindowView: View {
                 companionExpectedRaw = roadmapCompanionProject ?? ""
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandemCloseTab)) { _ in
-            // Cmd-W: close the second pane first (the "tab" a user means),
-            // else hide the window -- the app lives in the tray either way.
-            if secondPaneShowing {
-                hideSecondPane()
-            } else {
-                NSApp.keyWindow?.performClose(nil)
-            }
-        }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
             // Consume ONLY when satisfiable. A just-registered project (dock
@@ -4899,8 +4890,10 @@ struct ProjectDetailView: View {
     /// tab, by design). It follows the last-tab fallback preference instead
     /// (Roadmap by default, or stay on Chat). The tab/chat itself is untouched:
     /// switching back to Chat shows it exactly as it was.
+    /// Mission 740 lets Command+W reach the protected root even with siblings;
+    /// that root uses the same fallback rather than silently refusing close.
     private func requestCloseChatTab(_ tab: Int) {
-        if chatTabs.ids.count == 1 {
+        if tab == 0 || chatTabs.ids.count == 1 {
             state.showLastChatTabFallback()
             return
         }
@@ -5403,6 +5396,13 @@ struct ProjectDetailView: View {
         .sheet(item: $localCommentTarget) { target in
             LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
                 if count != localCommentCount { localCommentCount = count }
+            }
+        }
+        .background {
+            if state.tab == .chat, chatRegistry != nil {
+                CloseTabTarget(paneKey: state.prefKey) {
+                    requestCloseChatTab(chatTabs.selected)
+                }
             }
         }
         // Text handed to the pane's chat (roadmap "work on it in chat", a
