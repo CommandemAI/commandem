@@ -120,9 +120,15 @@ type SurfaceInboxRecord struct {
 	ReceivedAt     string           `json:"received_at"`
 }
 
+// SurfaceHealthRecord summarizes saved local records, not a remote health
+// probe. Evidence fields make that distinction explicit without renaming the
+// legacy state labels.
 type SurfaceHealthRecord struct {
 	BindingID                   string `json:"binding_id"`
 	State                       string `json:"state"`
+	EvidenceScope               string `json:"evidence_scope"`
+	ProviderHealth              string `json:"provider_health"`
+	Explanation                 string `json:"explanation"`
 	Queued                      int    `json:"queued"`
 	Retrying                    int    `json:"retrying"`
 	Failed                      int    `json:"failed"`
@@ -433,7 +439,11 @@ func sourceRef(source Source) SurfaceSourceRef {
 func collaborationSurfaceHealth(state OperationsState, bindings map[string]CapabilityBinding, now time.Time) []SurfaceHealthRecord {
 	result := make([]SurfaceHealthRecord, 0, len(bindings))
 	for id, binding := range bindings {
-		health := SurfaceHealthRecord{BindingID: id, State: "healthy", UpdatedAt: surfaceTime(binding.UpdatedAt)}
+		health := SurfaceHealthRecord{
+			BindingID: id, State: "healthy", UpdatedAt: surfaceTime(binding.UpdatedAt),
+			EvidenceScope: "local_runtime_records", ProviderHealth: "unknown",
+			Explanation: "State summarizes stored delivery, conflict, rate-limit and watcher records; provider availability, credentials and ACLs were not checked.",
+		}
 		updated := binding.UpdatedAt
 		for _, operation := range state.CapabilityOutbox {
 			if operation.Capability != CollaborationCapability || operation.BindingID != id {
