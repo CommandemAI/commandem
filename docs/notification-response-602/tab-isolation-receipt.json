@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "actual_exit": 0,
+  "tests": 2,
+  "failures": 0,
+  "command": "nice -n 15 ./swiftpm.sh test --jobs 2 --filter TabSwitchAccountPickTests",
+  "test_source_sha256": "44fe24f71f6be143fd589b389e60a1d16e51dfc53c1958db64c6aa7e0da962e3",
+  "notification_source_sha256": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+  "preflight": {
+    "observed_at_utc": "2026-10-10T01:19:57.212272+00:00",
+    "other_native_test_processes": [],
+    "whole_machine_quiet_certified": false
+  },
+  "log_sha256": "dd4ae2bfcab3cf7abf0e8c4b82c7b22b31b1013110e301e6242aaf778558bdf6",
+  "classification": "Prior full-gate failure is intermittent; mechanism unknown. Focused PASS does not substitute for the normal full commit gate.",
+  "source_changed_for_control": false,
+  "provider_calls": 0
+}

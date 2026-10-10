@@ -10021,6 +10021,10 @@ unit_kind = "task"
     title = "Validate actual voice and release-attributed app producers in isolated fixtures; fix only reproduced lifecycle/privacy defects"
     done = true
 
+  [[mission.task]]
+    id = "t-e49d1b01"
+    title = "Keep native notification dismissal distinct from opening: injected callback, private journal and notification metrics controls"
+
   [[mission.comment]]
     text = "2026-09-27 Slice 1 implemented in the Codex workbench. Trigger: the audit found no durable schema or honest coverage view for interactive paths. Change: added a fixed-field InteractionEvent contract with no free-form content map, categorical token validation, Incognito no-write behavior, 0600 capped producer-local journals, projection-time idempotence, corruption/duplicate accounting, and commandem metrics [--family] [--json]. The report names all expected families and renders missing producers as no_data; source keys are filenames rather than local paths. Evidence: package privacy/cap/dedup/corruption/coverage tests pass; the real CLI reports all eight families honestly; go test ./..., go vet ./..., and go build ./... pass. Coordination: Claude was messaged through Commandem A2A for Mission 571-safe chat hook points; no chat lifecycle file was touched in this slice. Confidence: high for the schema/writer/report contract; zero product lifecycle writers are claimed yet, so all live families correctly remain no_data."
     at = "2026-09-27T18:34:08Z"
@@ -10152,6 +10156,26 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09 boundedt-01032a53: criteriaV1-V6 first, compiled real writer/start admission2RED restored via explicit DEBUG-only temporary fixture. Actual app controls then RED4intendedasserts convicted duplicate-start fake self-recovery and missing private-pane switch admission. Minimal lockguard!started+exactpaneKey fix; focused38executed/1installedCLIintentionalSKIP/0FAIL, actualmetrics2subcasesPASS with incomplete/orphan/wrong-release/unknown controls and sourcebytesunchanged. CompleteuncachedGo8895PASS20SKIP0FAIL/exit0/135packages CLI56.831/e2e138.038, buildPASS. FinalnormalunfilteredSwift/hooks gate landing; expandedStrictpane/project variants included. Existing voice/App emission retained, no duplicate schema/journal/notification/suggestion/runtime audio/provider changes. Tempmarker0600, release/clock/OSpressure injected; no fieldperformance/acoustic/restartcause/installedrelease certificate. No install/restart/push; originalTask4 remainsOPEN."
     at = "2026-10-10T01:10:26Z"
+
+  [[mission.comment]]
+    text = "2026-10-09 bounded Task4 notification unit claimed in codex-602-notification-lifecycle. Trigger: native custom-dismiss callback records acted/dismiss but falls through into approval routing and app activation. Existing notification journal/metrics foundation inventoried; no schema or new lifecycle store needed. Criteria written first in docs/notification-response-602/PREREGISTRATION.md; shared delegate handler instrument preserves fall-through for the red baseline. Swift gate serialized after root600 landed464412da normal-hook PASS; immediate metadata had no Swift compiler/test. Pending proof and full normal gate; no OS notification/grant/app/install/restart/provider/recorder actions. Broad Task4 remains open for separate suggestion/voice/responsiveness work."
+    at = "2026-10-09T23:23:05Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 notification response sample RED as required: original shared-handler baseline exit1, six injected controls, three expected dismissal assertions (approval route1 instead of0, app activation1 instead of0, click sequence instead of dismissal completion); other five controls PASS. Baseline source/test/criteria hashes and normalized receipt saved docs/notification-response-602/baseline-receipt.json; private raw log retained. Minimal defer-completion plus dismissal-return correction authored and independently reviewed PASS, but GREEN/full Swift/compiled metrics not yet qualified. After owner app relaunch, current coordinator6b created a byte-matched notification-recovery workbench; original lane3cd holds further gates/land and handed over verified RED packet, exact correction patch and existing bounded task ID t-e49d1b01 to avoid duplicate unit. Original bench preserved; bounded task and broad Task4 remain pending. No OS notification/app/grant/install/restart/provider/recorder actions."
+    at = "2026-10-10T00:39:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 ownership correction1791593239: original notification lane3cd resumes implementation/gate/land of existing bounded task t-e49d1b01; redundant recovery stopped by its owner at exit130 before any completed cases, with no gate or landing ongoing. Qualified six-control RED retained without repetition. Added Incognito beside Strict persistence controls and an isolated compiled-CLI checker distinguishing dismiss-only, open-only and exact duplicates from actual synthetic Swift-written rows; runtime verdict still pending. Original bench safely updated to landed producer5af6f86d; root464 manual-clear callbacks and producer paths byte-match main. Independent source review PASS. Further Swift verification queued behind active voice lane; no install/restart/push, native notification, provider or recorder actions."
+    at = "2026-10-10T00:54:31Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 bounded notification task t-e49d1b01 locally qualified: original six-control RED retained without replay; minimum defer-completion plus dismissal-return fix yields seven focused controls PASS/exit0, including default/non-approval/legacy behavior, content-free mode0600 Standard journal and Strict+Incognito zero-write controls. Actual Swift-written synthetic rows fed the current privately compiled metrics CLI: six dismiss/open/duplicate cases PASS, no invalid/expired rows or inferred submission/presentation. Full normal unfiltered swift-test-menubar hook PASS/exit0; successful hook suppresses totals/skips, so none invented. Own Swift/XCTest/synthetic snapshot fixture exited. Source hashes/graded receipts and VERDICT saved docs/notification-response-602; root464 callback and landed producer5af preserved. Normal commit/land still pending, both DRYRUN; no install/restart/push/provider/OS-notification/recording. Broad Task4 remains pending for other owners."
+    at = "2026-10-10T01:11:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-10 normal commit gate negative retained: exit1,2725tests/32skipped/1failure at TabSwitchAccountPickTests.swift:171 (returning native transcript visibility). All seven notification controls passed; earlier full normal hook same source passed. No commit/land, no chat-source change. Bounded task t-e49d1b01 reset pending for final shipping qualification; broad Task4 remains open. Foreign full suites overlapped, but causation is unknown. Criteria before any retry in COMMIT-RETRY-CRITERIA.md: one isolated existing fake-transport tab-switch class only after no native test metadata, then one normal unfiltered commit retry if both controls pass. Do not hide negative, change unrelated renderer code, skip hooks, install/restart/push or call providers."
+    at = "2026-10-10T01:19:31Z"
 
 [[mission]]
   id = "m-3049b987"

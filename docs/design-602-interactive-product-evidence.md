@@ -234,6 +234,27 @@ project, reference, URL, and policy pattern are excluded. Project privacy mode i
 resolved before append, and Strict or Incognito writes no row. Background-banner
 visibility and OS expiration remain unclaimed because no callback proves them.
 
+#### Native response dismissal control (2026-10-10)
+
+The registered custom-dismiss callback recorded `acted/dismiss`, then fell
+through into approval routing and app activation. The criteria-first baseline
+ran the actual shared handler with injected effects: dismissal routed once and
+activated once, failing three assertions; the other five controls passed.
+The correction completes the callback once and returns after the dismissal
+row. A default click retains its existing approval route and activation.
+
+The controls use the same row builder as the native delegate and the existing
+private journal. Standard rows exclude notification content and route metadata;
+Strict and Incognito must write no row. The compiled notification metrics check
+uses only synthetic Swift-written rows in an isolated temporary home, separating
+dismissals, opens, and repeated identical rows without inferring delivery.
+The corrected seven-control run passed, including Strict and Incognito. Six
+compiled-CLI controls passed on the actual Swift journal, and the full normal
+unfiltered Swift hook passed. Criteria, the retained negative result and the
+graded limits are in [the response evidence packet](notification-response-602/VERDICT.md).
+Physical OS notification clicks, banner visibility, and installed-app behavior
+are outside this control. The wider Task 4 remains open for the other owners.
+
 #### Voice lifecycle foundation
 
 The macOS voice path now emits one content-free lifecycle across microphone and

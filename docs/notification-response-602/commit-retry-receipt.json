@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "commit": "71ac2dbe",
+  "command": "COMMANDEM_HOOK_DRYRUN=1 git commit -F private/commit-message.txt",
+  "actual_exit": 0,
+  "hook_result": "swift test (menubar): Passed",
+  "configured_entry": "cd menubar && ./swiftpm.sh test",
+  "filter": null,
+  "suite_totals": null,
+  "suite_skips": null,
+  "output_limit": "Successful normal hook suppresses suite stdout; totals/skips are not inferred.",
+  "log_sha256": "3a020f95e58dce194f18340da84ad26897171bd675258bfff58d7be2baf66b18",
+  "preflight": {
+    "observed_at_utc": "2026-10-10T01:22:19.334611+00:00",
+    "other_native_test_processes": [],
+    "whole_machine_quiet_certified": false
+  },
+  "observed_treatment": {
+    "observed_at_utc": "2026-10-10T01:25:40.002494+00:00",
+    "swift_pid": 14985,
+    "xctest_pid": 17557,
+    "snapshot_fixture_pids": [
+      38999
+    ],
+    "cwd": "owned workbench/menubar",
+    "filter": null,
+    "normal_commit_hook": true,
+    "owned_process_closure_checked_at_utc": "2026-10-10T01:32:40.316242+00:00",
+    "owned_processes_closed": {
+      "14985": true,
+      "17557": true,
+      "38999": true
+    }
+  },
+  "source_sha256": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+  "controls_sha256": "e1980afe2509235c1fefa31e55704f91a55a1e9a24556755048d28447ce6ce00",
+  "retained_negative": "commit-negative-receipt.json",
+  "confidence": "The required full retry passed; the first tab-render failure remains intermittent with mechanism unknown. Integration onto newer main is not yet qualified.",
+  "installed_app_changed_by_this_unit": false,
+  "hook_dryrun": true
+}

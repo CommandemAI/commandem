@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "command": "pre-commit run swift-test-menubar --files menubar/Sources/CommandemMenuBar/NotificationManager.swift menubar/Tests/CommandemMenuBarTests/NotificationResponseTests.swift",
+  "configured_entry": "cd menubar && ./swiftpm.sh test",
+  "actual_exit": 0,
+  "hook_result": "swift test (menubar): Passed",
+  "filter": null,
+  "suite_totals": null,
+  "suite_skips": null,
+  "output_limit": "The normal hook suppresses successful suite stdout; totals and skip counts are not exposed.",
+  "observed_treatment": {
+    "observed_at_utc": "2026-10-10T01:05:17.826913+00:00",
+    "processes": [
+      {
+        "pid": 61351,
+        "ppid": 61348,
+        "tool": "swift-test",
+        "cwd": "owned workbench/menubar",
+        "has_filter": false,
+        "normal_gate_observed": true
+      }
+    ]
+  },
+  "normal_gate_log_sha256": "d69b0f42aa1ac8a0e47cc9c03667e1a7085600ea7f3ba3efa79bb7ce47bc62eb",
+  "precommit_config_sha256": "6a6cb5cde0c0404430e3d2a402a345e90a3dc8e7735c56268466027908520df4",
+  "source_sha256": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+  "controls_sha256": "e1980afe2509235c1fefa31e55704f91a55a1e9a24556755048d28447ce6ce00",
+  "owned_gate_processes_closed": {
+    "61351": true,
+    "64035": true,
+    "79842": true
+  },
+  "snapshot_fixture": "The normal suite launches its workbench-built POLARIS_SNAPSHOT fixture; its process exited.",
+  "hook_dryrun": true,
+  "installed_app_changed": false
+}

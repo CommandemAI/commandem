@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "cli_sha256": "9b1a7a0cc2438fcdc7c6a7ea00b91e45d403bb9a54c7c5bd5751222d7455ef54",
+  "swift_journal_sha256": "1cb79970aef8dd9474075468629b69b9361d2927b5136735f888d9b8ba89556c",
+  "controls": {
+    "dismiss_only": {
+      "verdict": "PASS",
+      "unique_events": 1,
+      "opened": 0,
+      "acted": 1,
+      "dismiss": 1,
+      "submitted": 0,
+      "presented": 0
+    },
+    "open_only": {
+      "verdict": "PASS",
+      "unique_events": 1,
+      "opened": 1,
+      "acted": 0,
+      "dismiss": 0,
+      "submitted": 0,
+      "presented": 0
+    },
+    "both": {
+      "verdict": "PASS",
+      "unique_events": 2,
+      "opened": 1,
+      "acted": 1,
+      "dismiss": 1,
+      "submitted": 0,
+      "presented": 0
+    },
+    "duplicate_dismiss": {
+      "verdict": "PASS",
+      "unique_events": 1,
+      "opened": 0,
+      "acted": 1,
+      "dismiss": 1,
+      "submitted": 0,
+      "presented": 0
+    },
+    "duplicate_open": {
+      "verdict": "PASS",
+      "unique_events": 1,
+      "opened": 1,
+      "acted": 0,
+      "dismiss": 0,
+      "submitted": 0,
+      "presented": 0
+    },
+    "duplicate_both": {
+      "verdict": "PASS",
+      "unique_events": 2,
+      "opened": 1,
+      "acted": 1,
+      "dismiss": 1,
+      "submitted": 0,
+      "presented": 0
+    }
+  },
+  "os_notification_actions": 0,
+  "provider_calls": 0,
+  "limit": "Synthetic response rows; no native delivery or banner visibility claim."
+}

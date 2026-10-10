@@ -1,0 +1,16 @@
+{
+  "baseline_exit": 1,
+  "tests": 6,
+  "expected_failing_test": "testDismissRecordsOutcomeWithoutRoutingOrActivating",
+  "expected_assertion_failures": 3,
+  "observed_dismiss_routes": 1,
+  "observed_dismiss_activations": 1,
+  "other_controls_passed": 5,
+  "sha256": {
+    "docs/notification-response-602/PREREGISTRATION.md": "c916b8bbdf920821db9ec422bd474e00387265b256516e361f2605aecb8efc86",
+    "menubar/Sources/CommandemMenuBar/NotificationManager.swift": "7fdafaf6574ad7649c8010fc59717604db0953d4e602ef6a130ae76973bd5a69",
+    "menubar/Tests/CommandemMenuBarTests/NotificationResponseTests.swift": "401074e20ff3d82228fe1cd76d12c11c2edcd867f61d055999c6cfbabea94e01"
+  },
+  "os_notification_actions": 0,
+  "real_app_activations": 0
+}

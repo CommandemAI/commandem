@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verdict": "FAIL",
+  "actual_exit": 1,
+  "tests": 2725,
+  "skips": 32,
+  "failures": 1,
+  "failed_control": "TabSwitchAccountPickTests.testSwitchingBetweenCodexAndClaudeTabsKeepsBothPinnedConversations",
+  "failure": "menubar/Tests/CommandemMenuBarTests/TabSwitchAccountPickTests.swift:171: error: -[CommandemMenuBarTests.TabSwitchAccountPickTests testSwitchingBetweenCodexAndClaudeTabsKeepsBothPinnedConversations] : XCTAssertTrue failed - the returning tab's native transcript must remain visible",
+  "notification_controls": {
+    "tests": 7,
+    "failures": 0
+  },
+  "normal_commit_log_sha256": "a52c58542be4eb0205a376a88cb7c14a12bc1defaa098f74ebdc9e794e841e24",
+  "source_changed_since_prior_passing_full_hook": false,
+  "source_sha256": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+  "foreign_full_suite_overlap_observed": true,
+  "overlap_is_proven_cause": false,
+  "commit_created": false,
+  "landed": false
+}

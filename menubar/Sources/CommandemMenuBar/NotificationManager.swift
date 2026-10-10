@@ -27,19 +27,32 @@ enum NotificationEvidence {
                        surface: String, action: String? = nil,
                        outcome: String? = nil, failureClass: String? = nil,
                        project: String? = nil, attempt: Int = 1) {
+        append(row(identifier: identifier, kind: kind, stage: stage,
+                   surface: surface, action: action, outcome: outcome,
+                   failureClass: failureClass, project: project, attempt: attempt))
+    }
+
+    static func row(identifier: String, kind: NotifKind, stage: String,
+                    surface: String, action: String? = nil,
+                    outcome: String? = nil, failureClass: String? = nil,
+                    project: String? = nil, attempt: Int = 1,
+                    privacyMode: PrivacyMode? = nil) -> InteractionEventRecord {
+        let privacyMode = privacyMode ?? PrivacyModePrefs.effective(project: project)
+        let token = token(identifier)
+        return InteractionEventRecord(
+            eventID: token, family: "notification", stage: stage, attempt: attempt,
+            outcome: outcome, failureClass: failureClass,
+            notificationID: token, surface: surface, source: kind.rawValue,
+            actionClass: action, privacyMode: privacyMode.rawValue)
+    }
+
+    static func append(_ row: InteractionEventRecord) {
         if NSClassFromString("XCTestCase") != nil { return }
         let env = ProcessInfo.processInfo.environment
         if env["POLARIS_SNAPSHOT"] != nil || env["COMMANDEM_SNAPSHOT"] != nil { return }
-        let privacyMode = PrivacyModePrefs.effective(project: project)
-        let token = token(identifier)
         InteractionEventJournal.append(
-            InteractionEventRecord(
-                eventID: token, family: "notification", stage: stage,
-                attempt: attempt,
-                outcome: outcome, failureClass: failureClass,
-                notificationID: token, surface: surface, source: kind.rawValue,
-                actionClass: action, privacyMode: privacyMode.rawValue),
-            incognito: privacyMode.usesEphemeralRetention)
+            row, incognito: PrivacyMode(rawValue: row.privacy_mode ?? "")?
+                .usesEphemeralRetention ?? true)
     }
 
     static func record(item: NotifItem, stage: String, action: String? = nil,
@@ -216,32 +229,52 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         handler(options)
     }
 
-    // A click activates Commandem and opens the main window.
+    struct ResponseEffects {
+        var privacyMode: (String?) -> PrivacyMode = { PrivacyModePrefs.effective(project: $0) }
+        var record: (InteractionEventRecord) -> Void = { NotificationEvidence.append($0) }
+        var openApproval: (String, String) -> Void = { reference, project in
+            NotificationCenter.default.post(
+                name: .commandemOpenApproval, object: nil,
+                userInfo: ["reference": reference, "project": project])
+        }
+        var activate: () -> Void = { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    // The value-input handler is shared with injected controls; tests never
+    // need a live notification center or app activation.
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler handler: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo
+        Self.handleResponse(identifier: response.notification.request.identifier,
+                            actionIdentifier: response.actionIdentifier,
+                            info: response.notification.request.content.userInfo,
+                            completion: handler)
+    }
+
+    static func handleResponse(identifier: String, actionIdentifier: String,
+                               info: [AnyHashable: Any],
+                               effects: ResponseEffects = ResponseEffects(),
+                               completion: () -> Void) {
+        defer { completion() }
         let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
         let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
-        if response.actionIdentifier == UNNotificationDismissActionIdentifier {
-            NotificationEvidence.record(identifier: response.notification.request.identifier,
-                                        kind: kind, stage: "acted", surface: "native",
-                                        action: "dismiss", project: info["project"] as? String,
-                                        attempt: attempt)
+        let project = info["project"] as? String
+        let privacyMode = effects.privacyMode(project)
+        if actionIdentifier == UNNotificationDismissActionIdentifier {
+            effects.record(NotificationEvidence.row(
+                identifier: identifier, kind: kind, stage: "acted", surface: "native",
+                action: "dismiss", project: project, attempt: attempt, privacyMode: privacyMode))
+            return
         } else {
-            NotificationEvidence.record(identifier: response.notification.request.identifier,
-                                        kind: kind, stage: "opened", surface: "native",
-                                        action: "default", project: info["project"] as? String,
-                                        attempt: attempt)
+            effects.record(NotificationEvidence.row(
+                identifier: identifier, kind: kind, stage: "opened", surface: "native",
+                action: "default", project: project, attempt: attempt, privacyMode: privacyMode))
         }
         if info["destination"] as? String == "approval" {
-            NotificationCenter.default.post(
-                name: .commandemOpenApproval, object: nil,
-                userInfo: ["reference": info["reference"] as? String ?? "",
-                           "project": info["project"] as? String ?? ""])
+            effects.openApproval(info["reference"] as? String ?? "",
+                                 info["project"] as? String ?? "")
         }
-        NSApp.activate(ignoringOtherApps: true)
-        handler()
+        effects.activate()
     }
 
     static func content(title: String, body: String, destination: String? = nil,

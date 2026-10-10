@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "base_revision": "5af6f86d7533a51a2c20c69b35feb26c1e90fc16",
+  "criteria_sha256": "e926effcf85327ff057b3998cd3dbd1a3be31cc1457f767beecf5214693e67eb",
+  "source_sha256": "40ce1dd54d843db40de90fb2db8772b6645b0846094284f4dd08fc9e3b9dd953",
+  "controls_sha256": "e1980afe2509235c1fefa31e55704f91a55a1e9a24556755048d28447ce6ce00",
+  "command": "nice -n 15 ./swiftpm.sh test --jobs 2 --filter NotificationResponseTests",
+  "actual_exit": 0,
+  "tests": 7,
+  "failures": 0,
+  "controls": [
+    {
+      "test": "testDefaultApprovalClickPreservesExactRouteAndActivation",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testDismissRecordsOutcomeWithoutRoutingOrActivating",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testIncognitoResponseWritesNoJournalRow",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testLegacyMetadataStillCompletesWithoutApprovalRoute",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testNonApprovalClickActivatesWithoutApprovalRoute",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testResponseRowsUsePrivateJournalAndKeepDismissDistinctFromOpen",
+      "verdict": "PASS"
+    },
+    {
+      "test": "testStrictResponseWritesNoJournalRow",
+      "verdict": "PASS"
+    }
+  ],
+  "synthetic_swift_journal_sha256": "1cb79970aef8dd9474075468629b69b9361d2927b5136735f888d9b8ba89556c",
+  "original_red_repeated": false,
+  "external_effects": "Injected record, route, activation, completion and privacy lookup",
+  "os_notification_actions": 0,
+  "real_app_activations": 0,
+  "provider_calls": 0
+}
