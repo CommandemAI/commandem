@@ -12,11 +12,16 @@ struct BoardPaneView: View {
     let model: CommandemModel
     var previewMessages: [CommandemBoard.Message]? = nil
     var previewHistory: MessagingHistory.Report? = nil
+    var findPaneKey: String? = nil
+    @State private var showsFind = false
+    @State private var findQuery = ""
+    @State private var findRequest = 0
     @State private var showsHistory = false
 
     init(project: String, model: CommandemModel, previewMessages: [CommandemBoard.Message]? = nil,
-         previewHistory: MessagingHistory.Report? = nil) {
-        self.project = project; self.model = model; self.previewMessages = previewMessages
+         previewHistory: MessagingHistory.Report? = nil, findPaneKey: String? = nil) {
+        self.project = project; self.model = model; self.findPaneKey = findPaneKey
+        self.previewMessages = previewMessages
         self.previewHistory = previewHistory; _showsHistory = State(initialValue: previewHistory != nil)
     }
 
@@ -43,6 +48,11 @@ struct BoardPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if showsFind {
+                PaneFilterBar(placeholder: "Filter loaded board records…", query: $findQuery,
+                              request: findRequest) { showsFind = false }
+                Divider()
+            }
             HStack {
                 Picker("Board view", selection: $showsHistory) {
                     Text("Messages").tag(false); Text("History").tag(true)
@@ -54,13 +64,15 @@ struct BoardPaneView: View {
             }.padding(8)
             Divider()
             if showsHistory {
-                MessagingHistoryPane(project: project, commandemPath: model.commandemPath, refresh: reload, preview: previewHistory)
+                MessagingHistoryPane(project: project, commandemPath: model.commandemPath, refresh: reload,
+                                     preview: previewHistory, findQuery: findQuery)
             } else {
                 threadRegion
                 Divider()
                 composer
             }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .board) { showsFind = true; findRequest &+= 1 }
         .task(id: "\(project)|\(reload)|\(showsHistory)") {
             guard !showsHistory else { return }
             if let previewMessages {
@@ -101,20 +113,29 @@ struct BoardPaneView: View {
                     : "Board Messages other projects send \(project) show here. Post one below.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let doc = Self.boardDocText(messages, me: project)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if doc.hidden > 0 {
-                        Text("\(doc.hidden) earlier message\(doc.hidden == 1 ? "" : "s") not shown")
-                            .font(.caption2).foregroundStyle(.tertiary)
-                            .padding(.bottom, 4)
+            let doc = Self.boardDocText(messages, me: project, query: findQuery)
+            if doc.text.characters.isEmpty {
+                ContentUnavailableCompat(title: "No loaded Board Messages match", systemImage: "magnifyingglass",
+                    description: "Try another filter or clear Find to show the loaded thread.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if doc.hidden > 0 {
+                            Text("\(doc.hidden) earlier \(findQuery.isEmpty ? "" : "matching ")message\(doc.hidden == 1 ? "" : "s") not shown")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                                .padding(.bottom, 4)
+                        }
+                        Text(doc.text)
+                            .id([AnyHashable(Array(String(doc.text.characters).utf16)), AnyHashable(doc.text),
+                                 AnyHashable(doc.text.runs.map { Array(($0.link?.absoluteString ?? "").utf16) })])
+                            .accessibilityIdentifier("board.find.messages.document")
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(doc.text)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
                 }
-                .padding(10)
             }
         }
     }
@@ -174,15 +195,22 @@ struct BoardPaneView: View {
     // byte-budgeted (DisplaySlice.cap), each message a colored header
     // (sender -> recipient, kind, time; unread in accent) + its body. Pure, so
     // the caps are testable without mounting the view. Mirrors historyDocText.
-    static func boardDocText(_ messages: [CommandemBoard.Message], me: String)
+    static func boardDocText(_ messages: [CommandemBoard.Message], me: String, query: String = "")
         -> (text: AttributedString, hidden: Int) {
+        // The same single-message document is the visible search projection:
+        // owner label, short stamp, non-note kind and folded body only.
+        // Filter before the total budget so older loaded matches stay reachable.
+        let matching = query.isEmpty ? messages : messages.filter {
+            String(boardDocText([$0], me: me).text.characters)
+                .range(of: query, options: .caseInsensitive) != nil
+        }
         var kept: [AttributedString] = []
         var budget = DisplaySlice.cap
         var shown = 0
         // messages arrive newest-first. Walk them in that order so the BUDGET
         // keeps the NEWEST, then reverse `kept` at the end so the document reads
         // chronologically (oldest at top, newest at the bottom).
-        for m in messages {
+        for m in matching {
             var block = AttributedString()
             var head = AttributedString("\(m.sender) \u{2192} \(m.to)")
             head.font = .caption2
@@ -218,7 +246,7 @@ struct BoardPaneView: View {
             if i > 0 { out += AttributedString("\n\n") }
             out += block
         }
-        return (out, max(0, messages.count - shown))
+        return (out, max(0, matching.count - shown))
     }
 
     private static func shortStamp(_ rfc: String) -> String {

@@ -73,37 +73,54 @@ enum MessagingHistory {
         guard allowed.contains(e.store) else { return nil }
         return root.appendingPathComponent(e.store)
     }
-    static func doc(_ report: Report, showBodies: Bool = false) -> AttributedString {
-        var out = AttributedString(); var remaining = DisplaySlice.cap
-        let bodyAllowed = showBodies && report.bodies_included == true && report.privacy_mode == "standard"
-        for e in report.entries.prefix(500) {
-            var row = AttributedString(title(stage: e.stage) + " · " + e.source.capitalized + "\n")
-            row.font = .callout.bold()
-            row.foregroundColor = e.stage == "acknowledged" ? StatusPalette.good : .primary
-            row.link = recordURL(e.id)
-            var detail = AttributedString("\(e.from.isEmpty ? "Owner / unknown" : e.from) → \(e.to.isEmpty ? "Unspecified lanes" : e.to)\n\(e.at) · \(e.summary)\n")
-            detail.font = .caption; detail.foregroundColor = .secondary; row += detail
-            var identity = AttributedString("\(e.id) · \(e.link_status.replacingOccurrences(of: "_", with: " "))\n")
-            identity.font = .system(.caption2, design: .monospaced)
-            identity.foregroundColor = .secondary; identity.link = recordURL(e.id); row += identity
-            if let parent = e.reply_to {
-                var reference = AttributedString("Reply reference: " + parent + "\n")
-                reference.font = .caption2; reference.foregroundColor = .secondary
-                if report.entries.contains(where: { $0.id == parent }) { reference.link = recordURL(parent) }
-                row += reference
-            }
-            if bodyAllowed, let body = e.body, !body.isEmpty {
-                var text = AttributedString(String(DisplaySlice.head(body, cap: DisplaySlice.rowCap).shown)
-                    + (e.body_truncated == true ? "… (excerpt)" : "") + "\n")
-                text.font = .callout; row += text
-            }
-            row += AttributedString("\n")
-            if row.characters.count > remaining {
-                out += AttributedString("Earlier records omitted by display budget.\n"); break
-            }
-            remaining -= row.characters.count; out += row
+    // Search only the exact displayed row. In particular, a hidden body
+    // cannot make metadata-only or strict/incognito records match.
+    static func matchingEntries(_ report: Report, showBodies: Bool = false, query: String = "") -> [Entry] {
+        guard !query.isEmpty else { return report.entries }
+        return report.entries.filter {
+            String(row($0, in: report, showBodies: showBodies).characters)
+                .range(of: query, options: .caseInsensitive) != nil
+        }
+    }
+    static func doc(_ report: Report, showBodies: Bool = false, query: String = "") -> AttributedString {
+        var out = AttributedString(); var remaining = DisplaySlice.cap; var shown = 0
+        let matching = matchingEntries(report, showBodies: showBodies, query: query)
+        for e in matching.prefix(500) {
+            let block = row(e, in: report, showBodies: showBodies)
+            guard block.characters.count <= remaining else { break }
+            remaining -= block.characters.count; out += block; shown += 1
+        }
+        let omitted = matching.count - shown
+        if omitted > 0 {
+            out += AttributedString(query.isEmpty ? "Earlier records omitted by display budget.\n"
+                : "\(omitted) matching records omitted by display budget.\n")
         }
         return out
+    }
+    private static func row(_ e: Entry, in report: Report, showBodies: Bool) -> AttributedString {
+        let bodyAllowed = showBodies && report.bodies_included == true && report.privacy_mode == "standard"
+        var row = AttributedString(title(stage: e.stage) + " · " + e.source.capitalized + "\n")
+        row.font = .callout.bold()
+        row.foregroundColor = e.stage == "acknowledged" ? StatusPalette.good : .primary
+        row.link = recordURL(e.id)
+        var detail = AttributedString("\(e.from.isEmpty ? "Owner / unknown" : e.from) → \(e.to.isEmpty ? "Unspecified lanes" : e.to)\n\(e.at) · \(e.summary)\n")
+        detail.font = .caption; detail.foregroundColor = .secondary; row += detail
+        var identity = AttributedString("\(e.id) · \(e.link_status.replacingOccurrences(of: "_", with: " "))\n")
+        identity.font = .system(.caption2, design: .monospaced)
+        identity.foregroundColor = .secondary; identity.link = recordURL(e.id); row += identity
+        if let parent = e.reply_to {
+            var reference = AttributedString("Reply reference: " + parent + "\n")
+            reference.font = .caption2; reference.foregroundColor = .secondary
+            if report.entries.contains(where: { $0.id == parent }) { reference.link = recordURL(parent) }
+            row += reference
+        }
+        if bodyAllowed, let body = e.body, !body.isEmpty {
+            var text = AttributedString(String(DisplaySlice.head(body, cap: DisplaySlice.rowCap).shown)
+                + (e.body_truncated == true ? "… (excerpt)" : "") + "\n")
+            text.font = .callout; row += text
+        }
+        row += AttributedString("\n")
+        return row
     }
     static func coverageText(_ report: Report) -> String {
         let gaps = report.coverage.map { c in
@@ -137,6 +154,7 @@ struct MessagingHistoryPane: View {
     let project: String; let commandemPath: String?
     var refresh: Int = 0
     var preview: MessagingHistory.Report? = nil
+    var findQuery: String = ""
     @State private var report: MessagingHistory.Report?
     @State private var source = ""; @State private var outcome = ""
     @State private var lane = ""; @State private var submittedLane = ""
@@ -162,9 +180,18 @@ struct MessagingHistoryPane: View {
                     ContentUnavailableCompat(title: "No matching messaging records", systemImage: "tray",
                         description: privacy == .incognito ? "Incognito suppresses this history read." : "Try another filter, or refresh after a note is recorded.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if MessagingHistory.matchingEntries(shown, showBodies: showBodies && privacy == .standard,
+                                                          query: findQuery).isEmpty {
+                    ContentUnavailableCompat(title: "No loaded messaging records match", systemImage: "magnifyingglass",
+                        description: "Try another local filter or clear Find. Source coverage is unchanged.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    let document = MessagingHistory.doc(shown, showBodies: showBodies && privacy == .standard, query: findQuery)
                     ScrollView {
-                        Text(MessagingHistory.doc(shown, showBodies: showBodies && privacy == .standard))
+                        Text(document)
+                            .id([AnyHashable(Array(String(document.characters).utf16)), AnyHashable(document),
+                                 AnyHashable(document.runs.map { Array(($0.link?.absoluteString ?? "").utf16) })])
+                            .accessibilityIdentifier("board.find.history.document")
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                     }

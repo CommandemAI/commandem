@@ -381,3 +381,39 @@ Private bitmap inspected: visible filtered event matches, native system chrome
 is partially blank under off-screen rendering; no physical/installed claim.
 Source frozen for mandatory full normal Swift hook, then immediate normal
 DRYRUN land. Broad Mission742 remains open for Board/Links/Diff and handbook.
+
+
+## Activity accepted terminal and Board next unit
+
+Activity's final six-path unit landed normally as
+`145ce2300409aa1abed92f430b93924feab1255d`. Its restored affected
+33 tests passed, followed by the complete normal unfiltered Swift hook,
+DRYRUN post-commit receipt (Go 0 / Swift 1), and immediate normal land
+exit 0. Primary and owned workbench were clean and equal. The earlier
+qualified baseline, heading-budget and native identity omission negatives
+remain in their private receipts; no repeated control is required.
+
+Board is the next separate unit. Its criteria and privacy/affordance ledger
+are in `docs/design-742-board-find.md`, copied before any production
+treatment. The first phase adds only ignored query/default initializer
+seams for compiling the unchanged-algorithm rejection controls. The mounted
+Messages transport and metadata-only History sample require actual initial
+UI publication before a Find or projection refusal can qualify as RED.
+Messages and History document identity are separately tested and adopted
+only after each one's own reproduced failure. Current preparation is
+source-only while the distinct mobile recovery owner holds the serialized
+compiler/native gate; no Board acceptance is inferred yet.
+
+### Board bounded acceptance packet
+
+Board means the project Messages/History thread. The final default-query/API
+baseline completed eight tests with 30 intended failures; two prior AX fixture
+setup failures are excluded. Initial display-only filtering passed six pure
+controls but each native selectable document retained the excluded Beta record.
+Independent Messages and History identity omissions then reproduced one intended
+native failure each. Exact restored source passes all 40 affected controls.
+The local query searches loaded, displayed projections before existing budgets;
+hidden history bodies and folded suffixes remain excluded, original evidence/
+record links and Messages composer/read/mark-read paths stay intact. The normal
+full Swift hook and immediate DRYRUN land govern this coherent unit. Links, Diff
+and final handbook rebinding remain open.

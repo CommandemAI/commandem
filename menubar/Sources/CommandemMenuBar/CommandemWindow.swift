@@ -5428,7 +5428,8 @@ struct ProjectDetailView: View {
                                                                   secondary: secondaryChat))
                     .id(project.name)
             case .board:
-                BoardPaneView(project: project.name, model: model)
+                BoardPaneView(project: project.name, model: model,
+                              findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             case .notes:
                 NotesPaneView(project: project.name, model: model,

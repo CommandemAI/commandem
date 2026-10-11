@@ -15211,6 +15211,11 @@ unit_kind = "task"
     title = "Filter loaded Activity visible fields locally with one document and no-refetch controls."
     done = true
 
+  [[mission.task]]
+    id = "t-6760f726"
+    title = "Filter loaded Board Messages and admitted messaging-history display projections from scoped Cmd+F."
+    done = true
+
   [[mission.comment]]
     text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
     at = "2026-10-11T03:18:36Z"
@@ -15226,6 +15231,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Log bounded integration: compatibility-seam RED6, treatment26 GREEN and strengthened native refocus GREEN; actual fixture proves exactly one Log read across query/repeat/Escape. Loaded-tail filter before display cap, matching omission counts, whole-tail Copy unchanged. Full normal hook follows; remaining five panes open."
     at = "2026-10-11T08:48:31Z"
+
+  [[mission.comment]]
+    text = "Board local display-projection Find: final API baseline8tests/30intendedFAIL, initial filter6purePASS/native2RED, separate document-identity omission RED1 each, restored affected40PASS. Hidden bodies/folds, coverage/original links, populated composer and exact one initial read+markread remain controlled. Invalid AX compile/bridge setups retained. Normal full Swift hook and immediate DRYRUN land qualify unit; Links/Diff/final handbook remain open."
+    at = "2026-10-11T13:28:30Z"
 
 [[mission]]
   id = "m-0ca62c69"
