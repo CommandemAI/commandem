@@ -15290,15 +15290,23 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-f888ab2a"
-  title = "Middle-click gestures over the full pane and sidebar; retire the dead gesture-hint text for real per-pane status content"
   design = "docs/design-744-middle-click-gestures.md"
-  status = "next"
+  title = "Middle-click gestures over the full pane and sidebar; retire the dead gesture-hint text for real per-pane status content"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Criteria-first744 source-only partition in own durable bench; independent middle latch/shortcut-excluded sidebar markers and window gate. Compiled absent-capture positives precede treatment, peer742 heavy phase honored. Initial roadmap command named primary by error: exact owned diff privately retained and removed, primary clean; corrected command names this workbench explicitly. No app/phone/install/restart/provider/push."
+    at = "2026-10-11T13:27:29Z"
+
+  [[mission.comment]]
+    text = "744 bounded implementation: full pane/sidebar middle-button source uses unchanged engine, right-strip capture retained, neutral strip and Settings disclosure. Qualified inert20/107 intended RED then matching20 PASS and affected46 PASS; debug build0 and actual Settings/strip pixels reviewed. Current whole8875 parent plus all peer742 work preserved; eight owned paths only. Normal unfiltered Swift commit gate and immediate normal land required before acceptance; failures retained, post-commit DRYRUN/no install/restart/push. Physical installed-mouse behavior unclaimed; 745 right-click replay remains separate."
+    at = "2026-10-11T14:14:51Z"
 
 [[mission]]
   id = "m-5acdfaac"
-  title = "Spike: prove or refute that a swallowed right-click can be replayed into a real SwiftUI contextMenu / List selection before trusting it anywhere"
   design = "docs/design-745-rightclick-replay-spike.md"
+  title = "Spike: prove or refute that a swallowed right-click can be replayed into a real SwiftUI contextMenu / List selection before trusting it anywhere"
   status = "next"
   issue = 0
 # <<< commandem roadmap <<<

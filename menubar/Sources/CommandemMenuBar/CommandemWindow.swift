@@ -197,6 +197,10 @@ enum RoadmapLinkRouting {
 
 struct CommandemWindowView: View {
     let model: CommandemModel
+    init(model: CommandemModel, preferences: WindowPreferences? = nil) {
+        self.model = model
+        _windowPreferences = State(initialValue: preferences ?? WindowPreferences())
+    }
     // App-lifetime singleton so a live chat survives project switches
     // AND so app-termination (AppDelegate) can stop every chat. Not
     // observed (it isn't @Published; views observe their CommandemChat).
@@ -1761,6 +1765,9 @@ struct CommandemWindowView: View {
                                       onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
                 }
             }
+                .background(DesktopMiddleGestureRegion(
+                    paneKey: "companion|" + name, project: name, secondary: true,
+                    identity: "companion|" + name))
                 // COMPANION ATTRIBUTION (2026-08-19): the 04:11Z wedge finally
                 // put OUR code in the recursion -- RoadmapView value copies,
                 // SelectionOverlay updates, TextField adaptors -- and this
@@ -1874,6 +1881,8 @@ struct CommandemWindowView: View {
             // home super-pane (the "separate command screen"), so it is never
             // collapsed into a single pane.
             noProjectPlaceholder
+                .background(DesktopMiddleGestureRegion(
+                    paneKey: "empty-primary", project: "", identity: "empty-primary"))
         }
     }
 
@@ -2153,6 +2162,9 @@ struct CommandemWindowView: View {
             ImagePaneView(url: url, commandemPath: model.commandemPath) {
                 closeSecondaryPreview()
             }
+            .background(DesktopMiddleGestureRegion(
+                paneKey: "image|" + url.absoluteString, project: "", secondary: true,
+                identity: url.absoluteString))
         case .file(let proj, let path):
             if let fp = model.projects.first(where: { $0.name == proj }) {
                 FilePaneView(project: proj, workingDir: fp.workingDir,
@@ -2162,6 +2174,9 @@ struct CommandemWindowView: View {
                     closeSecondaryPreview()
                 }
                 .id("\(proj)/\(path)")
+                .background(DesktopMiddleGestureRegion(
+                    paneKey: "file|" + proj + "|" + path, project: proj, secondary: true,
+                    identity: proj + "|" + path))
             }
         }
     }
@@ -2600,6 +2615,7 @@ struct CommandemWindowView: View {
             }
         }
         .themedSurface(.sidebar, fallback: .bar)
+        .background(middleGestureSidebarRegion())
         // NavigationSplitView no longer supplies the old sidebar/title-bar
         // corner once the title bar is custom-hosted. Draw that boundary
         // explicitly so both the 58pt rail and the named sidebar meet the
@@ -2611,6 +2627,22 @@ struct CommandemWindowView: View {
             topTrailingRadius: Radius.lg,
             style: .continuous))
     }
+
+    private func middleGestureSidebarRegion(profile: DesktopGestureProfile = .shared,
+                                            project: String? = nil) -> some View {
+        DesktopMiddleGestureRegion(profile: profile, paneKey: "sidebar",
+            project: project ?? selection ?? "", identity: project ?? selection ?? "",
+            routesPrimaryActions: true)
+    }
+
+    #if DEBUG
+    /// The real List only, without the whole shell's startup/tasks/dispatch.
+    /// Tests supply private preferences and an inert model; this does not
+    /// introduce a second sidebar implementation.
+    func middleGestureSidebarFixture(profile: DesktopGestureProfile, project: String) -> some View {
+        projectSidebarPanel.background(middleGestureSidebarRegion(profile: profile, project: project))
+    }
+    #endif
 
     private var activityRail: some View {
         SidebarActivityRail(
@@ -3045,6 +3077,8 @@ struct CommandemWindowView: View {
                 identity: (selection ?? "") + "|" + (secondaryContent?.encoded ?? "") + "|" + sidebarOrder.joined(separator: "\u{1f}"),
                 available: { project, secondary, delta in gestureProjectAvailable(project, secondary: secondary, delta: delta) },
                 step: { project, secondary, delta in gestureStepProject(project, secondary: secondary, delta: delta) }))
+            .background(DesktopMiddleGestureWindowGate(
+                blocked: homeActive || settingsActive || notifCenterActive || weekActive))
             .alert("Remove \(removeTarget ?? "") from commandem?",
                    isPresented: Binding(get: { removeTarget != nil },
                                         set: { if !$0 { removeTarget = nil } })) {
@@ -3214,6 +3248,9 @@ struct CommandemWindowView: View {
             // Idempotent + skipped under the snapshot harness.
             ProjectSwitcherController.shared.start(model: model)
             FindShortcutController.shared.start()
+            if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil {
+                DesktopMiddleGestureController.shared.start()
+            }
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
             if !LiveSnapshot.savedViewsOnly {
                 LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit
@@ -5451,6 +5488,19 @@ struct ProjectDetailView: View {
                             + "|" + selectedChatState.chatAgent + "|" + String(describing: selectedChatState.chatPick)
                             + "|" + (tabBarChat.sessionID ?? "")
                     }).frame(height: 26)
+            }
+        }
+        .background {
+            if chatRegistry != nil {
+                DesktopMiddleGestureRegion(paneKey: state.prefKey, project: project.name,
+                    secondary: secondaryChat, identity: state.prefKey,
+                    available: gestureAvailable, perform: performGesture,
+                    originIdentity: {
+                        let tabs = ChatTabStore.state(for: state.prefKey)
+                        return state.tab.rawValue + "|" + tabs.ids.map(String.init).joined(separator: ",") + "|" + String(tabs.selected)
+                            + "|" + selectedChatState.chatAgent + "|" + String(describing: selectedChatState.chatPick)
+                            + "|" + (tabBarChat.sessionID ?? "")
+                    })
             }
         }
         .task(id: project.name) {

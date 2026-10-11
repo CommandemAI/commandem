@@ -183,8 +183,13 @@ final class DesktopGesturePadNSView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.controlBackgroundColor.withAlphaComponent(0.5).setFill(); bounds.fill()
-        let hint = practice ? "Right-drag to practice / record · no actions run" :
-            (profile.enabled ? "Right-drag here · tabs ← → · projects ↑ ↓ · close ↓→ · undo ↑← · Esc cancels" : "Mouse gestures disabled · Settings > Input")
+        guard practice else {
+            // Keep the trackpad/right-button capture surface, without burning
+            // stale gesture instructions into every pane's status chrome.
+            setAccessibilityElement(false); setAccessibilityLabel(nil)
+            return
+        }
+        let hint = "Right-drag to practice / record · no actions run"
         (hint as NSString).draw(in: bounds.insetBy(dx: 10, dy: 4), withAttributes: [
             .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(hint)
