@@ -732,6 +732,7 @@ struct HistoryPaneView: View {
     let project: String
     var workbench = false
     let model: CommandemModel
+    var findPaneKey: String? = nil
     let onResume: (CommandemSessions.SessionInfo) -> Void
 
     @State private var sessions: [CommandemSessions.SessionInfo] = []
@@ -742,6 +743,7 @@ struct HistoryPaneView: View {
     @State private var turnsLoading = false
     @State private var reload = 0
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
     @State private var providerFilter = "all"
 
     private static let cache = CommandemCache<CommandemSessions.HistoryInventory>()
@@ -765,6 +767,9 @@ struct HistoryPaneView: View {
                         .foregroundStyle(.secondary)
                     TextField("Search sessions", text: $search)
                         .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .accessibilityIdentifier("history.find.query")
+                        .onExitCommand { search = ""; searchFocused = false }
                     if !search.isEmpty {
                         Button {
                             search = ""
@@ -900,6 +905,7 @@ struct HistoryPaneView: View {
                 }
             }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .history) { searchFocused = true }
         .task(id: cacheKey + "|\(reload)") {
             if let hit = Self.cache.cached(cacheKey) {
                 sessions = hit.value.sessions
