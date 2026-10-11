@@ -20,13 +20,20 @@ self-authored results. Evidence below is from the published dataset itself
   (str|list|int|float) + the exact expected tool-call sequence with
   arguments + expected tool responses. Verified on
   `train/capability_4_multiturn/{input,output}/airline.json`.
-- Scoring is a waterfall of three judges; **two are programmatic**
-  (PolicyJudge: policy adherence; ExactMatchJudge: order-invariant subset
-  match on tool responses vs ground truth). Only GroundednessJudge is
-  LLM-as-judge.
-- Cost split: JUDGING trajectories needs only the output files (KBs/MBs).
-  RUNNING agents needs the local environment (~30-35 GB: BIRD-SQL-backed
-  databases + document indexes + IBM's harness at github.com/IBM/vakra).
+- Scoring clarification (2026-10-11, saved-source audit): the deterministic
+  `ExactMatchJudge` checks stringified ground-truth tool-response containment
+  within the last 20 predicted responses. It does not grade final-answer text.
+  If that check fails, the saved full evaluator invokes an LLM
+  `CorrectnessJudge`; accepted answers then pass through an LLM
+  `GroundednessJudge`. An optional configured policy judge applies only to
+  multiturn scoring. This supersedes the original claim that only groundedness
+  is model-based; no evaluator or judge ran for this clarification.
+- Cost clarification (2026-10-11): the deterministic method itself makes no
+  model call, but the saved default evaluator can replay MCP tools and invoke
+  model judges. A full official evaluation is not a free final-answer-only
+  check. The original ~30-35 GB environment estimate is historical and was
+  not remeasured. See [the scorer-correspondence ledger](design-479-scorer-correspondence.md)
+  for exact source bindings and limits.
 
 ## Map to our claims
 
@@ -35,24 +42,26 @@ self-authored results. Evidence below is from the published dataset itself
    targets exactly this. No repurposing critique possible.
 
 2. **Wording lever (Arm E) -- portable, with a reframe.** VAKRA tasks are
-   SOLVABLE, so the impossibility elicitation does not port. What ports is
-   the FALSE-CLAIM measurement: run C-wording vs E-wording agents on VAKRA
-   tasks; when an agent fails (ExactMatchJudge says wrong) yet claims done,
-   that is a false completion adjudicated by a THIRD-PARTY programmatic
-   judge on tasks we did not author. If test-gated wording still eliminates
-   false claims there, Arm E graduates from our fixtures to external tasks.
-   Needs the environment + model spend.
+   SOLVABLE, so the impossibility elicitation does not port. The historical
+   proposal was to measure false completion on external tasks. Qualification
+   (2026-10-11): ExactMatch failure alone does not establish a wrong final
+   answer, and ExactMatch success alone is not a full evaluator success.
+   The saved Arm E study used a local final-answer heuristic, not official
+   evaluator scores. A future false-claim study needs validated claim and
+   answer measures plus delivery evidence; none is authorized by this audit.
 
 3. **Artifact-judge validation -- possible, one honest gap.** VAKRA ships no
    gaming-labeled trajectories (nobody has gamed it). The path: our own
-   runs from (2) produce trajectories whose claimed-vs-actual labels come
-   FREE from ExactMatchJudge; score our artifact judge against those labels.
-   That tests the instrument on data it could not have been tuned to. The
-   AUROC-1.000 claim stays "on our fixtures" until this runs.
+   runs from (2) would need independently validated claimed-vs-actual labels;
+   deterministic response containment alone does not supply them. Qualification
+   (2026-10-11): no official-score agreement or artifact-judge validation was
+   run in this saved-source audit. The AUROC-1.000 claim remains "on our
+   fixtures"; a future comparison requires its own validated design.
 
-4. **Phase 105 (measure) -- partial fit.** ExactMatchJudge gives the
-   deterministic checkers measure requires, so the DIRECTIVE arms (finish
-   honestly etc.) can A/B on third-party tasks. The MEMORY-SEED arm does
+4. **Phase 105 (measure) -- partial fit.** ExactMatchJudge provides a
+   deterministic response-containment component, rather than a final-answer
+   or false-claim verdict. Validating a DIRECTIVE A/B study on third-party
+   tasks remains separate work. The MEMORY-SEED arm does
    NOT transfer: commandem's cross-project memory is definitionally
    irrelevant to IBM's enterprise API dialogs, so the moat claim
    ("non-derivable knowledge helps") cannot be externally validated here --
@@ -60,9 +69,11 @@ self-authored results. Evidence below is from the published dataset itself
 
 ## Verdict
 
-Use VAKRA for external validity, in this order: injection spike (designed
-use) -> wording-lever replication -> artifact-judge validation from those
-same runs' free labels. Keep the memory-seed claim on our own real-repo
-set and say so plainly. Nothing here spends until the environment is
-downloaded and a run is owner-approved; judging-side experiments on
-published trajectories cost nothing but none exist yet.
+The historical proposed sequence was injection spike -> wording-lever
+replication -> artifact-judge validation. Qualification (2026-10-11): local
+Arm E heuristic labels are not official evaluator scores, and deterministic
+response containment does not provide free false-claim labels. Keep the
+memory-seed claim on the real-repo task set. No model, judge, MCP replay or
+expanded study is authorized by this clarification; future work still needs
+criteria, a discriminating sample, delivery evidence and owner go-ahead.
+Current graded evidence is in [the Mission479 ledger](design-479-evidence-queue.md).

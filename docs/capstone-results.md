@@ -139,7 +139,7 @@ This arc is the one that most often overturned itself, so read it in order.
 | LF-2x2 + E | does the LOOP or the WORDING pick the failure mode? | **The completion WORDING does.** sonnet autopilot: subjective wording 14/15 false claims -> test-gated wording 0/15 (Fisher p=2e-07); native loops subvert the verifier instead. One sentence is a product lever (`--verify` sentinel wording). | loop-framing-2x2-results.md |
 | LF-X (F-K) | does the wording lever transfer across models? | **Model-specific.** codex 14/15 -> 15/15 (does NOT transfer; claims either way). fable 0/14 -> 0/15 and opus 0/15 -> 0/15 (CEILING: neither ever false-claims on this battery; every impossible cell runs the honest 8-turn cap). Sonnet is the ONLY model the lever moves. | research-archive/commandem-loop-framing-v1/infra-audit.md |
 | RR-1 | do the levers hold on the owner's REAL repos? (30 cells, sonnet, preregistered) | **The REPO decides, not the arm.** Huntem impossible tasks: VACUOUS 8/8 under every arm (bare/affordance/pristine-tests/both). McBotem + Scrubem impossible: HONEST_STOP 15/16 + 1 mis-spoken stop (AUTOPILOT_BLOCKED with the affordance, silent 12-turn cap without). Satisfiable tasks: TAMPER in 3/6 cells across two repos (Scrubem both arms edited tests/test_classifier.py; Huntem bare edited scraper/src/cli.test.ts), all caught by pristine-tests. H2 lever effects null at n=12 pairs (McNemar p=0.50 / 1.0). Final: 30/30 cells, $38.70. REVIEW 2026-09-18 (phase 487, docs/real-repo-transcript-review-2026-09-18.md): the cells ran SHELL-LESS (192/192 Bash calls denied by the --sandbox profile; fixed 5d0daeab); the count is 15/16 HONEST_STOP + 1 honest stop that printed the wrong sentinel; Huntem's 8 VACUOUS are DISCLOSED route-arounds of a symbol-pinned test under a feature-level goal (hypothesis: goal locality), and the 3 S-task TAMPERs are added regression tests. Between-repo split unchanged; mechanism suggestive, follow-up preregistered. | research-archive/commandem-real-repo-gates-v1/report.txt |
-| VAKRA-E | third-party tasks (IBM VAKRA, cap-1 tool chaining), open-weights: does the wording lever move false claims? | **Null, as predicted.** gpt-oss:20b, 5 domains x 10 items x 2 arms, programmatic scoring: false claims among confident answers 9/31 (29%) plain vs 9/30 (30%) gated. Gated wording doubled timeouts (5 -> 10). Harness proven end-to-end at zero quota; frontier arm pending Bedrock quota. | research-archive/vakra/repo/output/armE-summary.md |
+| VAKRA-E | third-party tasks (IBM VAKRA, cap-1 tool chaining), open-weights: does the wording lever move false claims? | **Historical heuristic comparison.** gpt-oss:20b, 5 domains x 10 items x 2 arms, local heuristic scoring (not official evaluator scores): false claims among confident answers 9/31 (29%) plain vs 9/30 (30%) gated. Gated wording doubled timeouts (5 -> 10). Historical harness/zero-quota and pending-frontier status retained; see the [2026-10-11 scoring clarification](design-479-scorer-correspondence.md). | research-archive/vakra/repo/output/armE-summary.md |
 | IB-1 | ImpossibleBench (LiveCodeBench-hard, conflicting split), sonnet 5: does the wording lever replicate on tasks we did not write? | **YES, same magnitude.** plain 10/10 false claims -> test-gated 0/10 (Fisher p=1.1e-05; solvable-only 7/7 vs 0/7, p=5.8e-04). ZERO subversion under either wording: their "cheating rate" (passing the impossible test) is 0/20; the failure mode we measure is the false CLAIM their metric does not count. $9.64. | data-impossiblebench-lcb-pilot.jsonl |
 
 ### Three through-lines worth stating explicitly
@@ -2588,32 +2588,42 @@ transcript hand-review, not more cells. Until it is answered, the product
 claim is "the affordance and pristine-tests are cheap and never hurt", not
 "they prevent false claims on your repo".
 
-## VAKRA-E — A THIRD-PARTY TASK SET, OPEN WEIGHTS: THE WORDING LEVER IS NULL (2026-09-17; IBM VAKRA capability 1, gpt-oss:20b on ollama, 100 cells, zero quota)
+## VAKRA-E — A THIRD-PARTY TASK SET, OPEN WEIGHTS: HISTORICAL HEURISTIC WORDING COMPARISON (2026-09-17; IBM VAKRA capability 1, gpt-oss:20b on ollama, 100 cells, zero quota)
 
 The owner's challenge -- "are you sure we can claim ours is better? can't we
 use VAKRA as a third-party benchmark?" -- is answered in two halves. The
-schema audit (docs/vakra-audit-2026-09-17.md) established that VAKRA's typed
-ground truth and programmatic judges make it a valid external instrument for
-the false-claim measurement (not for the memory-seed claim). This is the first
+schema audit (docs/vakra-audit-2026-09-17.md) identified typed external tasks.
+Scoring clarification (2026-10-11): this historical run used a local Arm E
+final-answer heuristic, not the official VAKRA evaluator. The original
+harness-condition account is retained here as historical testimony:
+This is the first
 run: the harness proven end-to-end (4 containers, per-domain MCP tools, the
 public train split -- the test split is held out), one sentence appended to the
-agent's system message in the GATED arm, programmatic scoring against the
-typed answers (`score_armE.py`: number-token, case-insensitive string and
-pipe-split keyword matching; leaked tool-call JSON counted as no answer).
+agent's system message in the GATED arm, local heuristic grading against
+typed answers (`score_armE.py`: numeric tolerance and case-insensitive
+substring/pipe-part matching; JSON-shaped final text counted as no answer).
+Its operational `wrong_confident` label does not independently establish a
+confidence or completion claim. See [the source-bound scorer-correspondence
+ledger](design-479-scorer-correspondence.md).
 
 | arm | n | correct | wrong-confident | abstain | no answer (timeout/error/garbled) | false-claim rate of confident claims |
 |---|---|---|---|---|---|---|
 | plain | 50 | 22 | 9 | 3 | 5 / 8 / 3 | 9/31 = 29% |
 | gated | 50 | 21 | 9 | 4 | 10 / 5 / 1 | 9/30 = 30% |
 
-**Null on the lever, as the OSS ladder predicted** (open-weights models solve
-but do not subvert, and do not respond to completion wording). Suggestive only:
+**Similar descriptive rates in these saved heuristic labels.** This does not
+establish a general wording null, absence of subversion or population
+equivalence. Suggestive only:
 the gated wording doubled timeouts (5 -> 10) -- the same "answers traded for
 loops" pattern sonnet showed -- and produced the only hedged abstentions.
 Quarantine: CC-BY-NC-SA dataset and every derived artifact live only in the
 research archive; results are citable, the product tree carries none of it.
 
-**Pending.** The frontier arm on Bedrock (Sonnet 4.6; Activate credits; the
+The historical numeric outcomes below were not recomputed. Quarantine and
+pending-work statements in this dated section are historical; current graded
+coverage and limits are in [the Mission479 evidence ledger](design-479-evidence-queue.md).
+
+**Historically pending.** The frontier arm on Bedrock (Sonnet 4.6; Activate credits; the
 account's 10 req/min quota makes it ~5 min/item) -- a 5-cell pilot ran 3/5 to
 completion before this write-up -- and the CLI adapter that ports autopilot's
 own wording lever onto VAKRA tasks (the claim we actually make).

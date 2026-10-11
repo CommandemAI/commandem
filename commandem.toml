@@ -5978,6 +5978,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-f9bf5361"
     title = "Audit saved VAKRA Arm E scoring against exact programmatic judge semantics without new model runs"
+    done = true
 
   [[mission.task]]
     id = "t-d92b0684"
@@ -6066,6 +6067,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-10 owner-requested VAKRA multi-agent batch: independent saved provider/evidence audit plus accepted budget981628d1 and offline receipt checker764a793d. Final45 VAKRA checks and each fullCLI/e2e PASS; broader research304 discovery has5 inherited failures/errors reproduced on26784024, untouched. Criteria Q1-Q6/source pins/qualified counts/queue receipts in docs/design-479-evidence-queue.md. Old private8f4 packet preserved and refuses changedrunner; successor837ee7c3 same3inputs prepare/verify0, no experiment calls. Three Codex research plan jobs queued for native witnesses/scoring/quarantine (26abf4fa6b21,477812242cca,a90154609062), tasks t-b3d86eee/t-f9bf5361/t-d92b0684 pending. Exact owned manifest union after archivedFF selector correction; original Tasks4/5OPEN. No real sample, all-provider/officialscore claim, provider quota experiment, native/install/restart/push."
     at = "2026-10-10T20:38:41Z"
+
+  [[mission.comment]]
+    text = "[2026-10-11] bounded saved-source scoring audit/documentation qualification, task t-f9bf5361 only. Trigger: dated claims conflated Arm E final-answer heuristic labels with official response-containment/full-evaluator scoring. Static saved-source and applied-doc review323ce62f support ten exact editorial corrections; historical table/condition a25f6fd6/abed2b91 stay byte-exact, with no rescoring. Thirteen doc-metadata controls PASS (2 PREPARED_FOR_REVIEW positives, 11 fixed refusals); these are not semantic scorer/sample validation or an official disagreement rate. Final whole parent[4fb75f520d2b2f2327fcff9b3970ffdd60d3c42b]; complete CLI[PASS / exit0, 44.685s, 44825fba13aef006313363d3ec3ade211e7f89c1eae4668b1161bc4361a5af84] and e2e[PASS / exit0, 71.431s, 53570f25fdc61af2f005e600ad349dfece663677ddef262b14992a08c5b9edbf], aggregate receipt[527c60f460a390073164be8aad54c8891b2d55667f494cc8fc92b6357a5d951e]. Normal hooks/immediate DRYRUN land remain conditional; actual scoped-board terminal/main identity is final acceptance evidence. D1/D5 PASS, D2 INVALID_FOR_SEMANTIC_CERTIFICATION, D3/D4/D6 PASS_BOUNDED unchanged. Mission479 stays now; original Tasks4/5 and native-witness/quarantine tasks remain open. Existing queue1791664438-477812242cca unchanged/unactivated by this unit; actor state unqueried. No new scorer/judge/model/provider/MCP/sample/full-run/queue execution or install/restart/push."
+    at = "2026-10-11T20:01:07Z"
 
 [[mission]]
   id = "m-6ef5d095"
