@@ -619,7 +619,6 @@ struct HideSidebarToggle: ViewModifier {
     }
 }
 
-@main
 struct CommandemApp: App {
     init() {
 #if DEBUG

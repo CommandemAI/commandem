@@ -15398,4 +15398,31 @@ unit_kind = "task"
     id = "t-7d358afd"
     title = "Verify final private admission, real creation/queue/stream and full Go normal gates; commit and land source"
     done = true
+[[mission]]
+  id = "m-7cc91b54"
+  title = "Qualify private creation-and-plan demo startup before recording"
+  status = "now"
+  note = "Owner asks address demo blockers. Sample15: starter AXPress returned0 without Next transition; sample16 stopped on an unknown startup descendant. Source shows normal App initializers/shared prefs and startup collectors run despite private support. Add early supported private creation-and-plan boundary and explicit CLI admission, preserve ordinary mode, then require failing isolation controls before native recording; no installs/restarts/provider calls."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-cc7aed98"
+    title = "Accept explicit private CLI creation and plan boundary with real queue controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-2164997b"
+    title = "Accept early private app entry and in-memory preferences with normal Swift gates"
+
+  [[mission.task]]
+    id = "t-dfdd946b"
+    title = "Qualify native private creation, starter selection and actual queued-state motion"
+
+  [[mission.task]]
+    id = "t-ecca5591"
+    title = "Qualify owned descendant cleanup and one whole-frame native sample before more footage"
+
+  [[mission.comment]]
+    text = "Private CLI source2c28c981 + truthful recordbbf2fd63 LANDED normal0; fullGo/e2e/race/vet/build/normalhooks PASS. Reviewed clean artifact/source/gate receipt is actual and binary hash matches; one real fictional new/enqueue/status wire confirms canonical zero dates. Complete CLI-only task; app startup/context source still awaits Swift differing controls/full normal hooks, native starter/descendants/motion remain OPEN. No native/install/provider/push."
+    at = "2026-10-11T18:52:34Z"
 # <<< commandem roadmap <<<

@@ -8,6 +8,7 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.
         ("AgentPersonaSettings.swift", "No personas yet in this project's .claude/agents/."), // Literal on-disk directory the personas feature reads/writes, not a selected-agent label.
         ("AgentPersonaSettings.swift", "'s .claude/agents file. This cannot be undone."), // Same literal directory; the delete confirmation names the actual file being removed.
         ("AgentPersonaSettings.swift", "These are written to .claude/agents/ in this project."), // Starter picker discloses the literal directory it writes before Add.

@@ -158,9 +158,15 @@ enum StatusPalette {
     // install's colorBlindSafe=true maps to .colorBlind so nobody's setting is
     // silently reset.
     static var style: StatusPaletteStyle {
-        if let raw = UserDefaults.standard.string(forKey: styleKey),
+        resolveStyle(privateRequested: PrivateDemoLaunch.requestedInProcess,
+                     readString: { UserDefaults.standard.string(forKey: styleKey) },
+                     readBool: { UserDefaults.standard.bool(forKey: cbSafeKey) })
+    }
+    static func resolveStyle(privateRequested: Bool, readString: () -> String?, readBool: () -> Bool) -> StatusPaletteStyle {
+        if privateRequested { return .colorBlind }
+        if let raw = readString(),
            let s = StatusPaletteStyle(rawValue: raw) { return s }
-        return UserDefaults.standard.bool(forKey: cbSafeKey) ? .colorBlind : .standard
+        return readBool() ? .colorBlind : .standard
     }
     // cbSafe stays available for callers that gate CVD-specific behavior
     // (terminal ANSI, the sidebar's yellow) -- now derived from style.
@@ -317,7 +323,12 @@ enum ControlDensityPrefs {
     }
 
     static var current: String {
-        effective(UserDefaults.standard.string(forKey: key) ?? defaultName)
+        resolveCurrent(privateRequested: PrivateDemoLaunch.requestedInProcess,
+                       readStored: { UserDefaults.standard.string(forKey: key) })
+    }
+    static func resolveCurrent(privateRequested: Bool, readStored: () -> String?) -> String {
+        if privateRequested { return defaultName }
+        return effective(readStored() ?? defaultName)
     }
 
     static func factor(_ n: String) -> CGFloat {

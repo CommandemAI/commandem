@@ -12,6 +12,8 @@ final class CommandemModel {
     // model rather than the Notifications pane so unread counts exist before
     // that pane is opened and remain available when every window is closed.
     let notificationCenter: NotificationCenterStore
+    private let synchronizeManifestPreferences: Bool
+    private let manifestMirrorSync: ([(name: String, agentCli: String?)]) -> Void
     /// One explicit projection drives the window bell, menu-bar count, and
     /// Dock badge. Keeping it on the root model avoids relying on nested
     /// Observation propagation across SwiftUI's separate scene graphs.
@@ -22,6 +24,8 @@ final class CommandemModel {
     private(set) var approvingAgentRuns: Set<String> = []
 
     init() {
+        synchronizeManifestPreferences = true
+        manifestMirrorSync = ChatAgentPrefs.syncManifestMirrors
         let center = NotificationCenterStore()
         notificationCenter = center
         center.onPresentationChange = { [weak self] in
@@ -29,7 +33,11 @@ final class CommandemModel {
         }
     }
 
-    init(notificationCenter center: NotificationCenterStore) {
+    init(notificationCenter center: NotificationCenterStore,
+         synchronizeManifestPreferences: Bool = true,
+         manifestMirrorSync: @escaping ([(name: String, agentCli: String?)]) -> Void = ChatAgentPrefs.syncManifestMirrors) {
+        self.synchronizeManifestPreferences = synchronizeManifestPreferences
+        self.manifestMirrorSync = manifestMirrorSync
         notificationCenter = center
         center.onPresentationChange = { [weak self] in
             self?.refreshNotificationCount()
@@ -248,7 +256,9 @@ final class CommandemModel {
             // per key inside: a manifest agent ~never changes, so the steady
             // state is N cheap reads and ZERO defaults writes per reassign
             // (the render doctrine's no-hot-writes rule).
-            ChatAgentPrefs.syncManifestMirrors(projects.map { ($0.name, $0.agentCli) })
+            if synchronizeManifestPreferences {
+                manifestMirrorSync(projects.map { ($0.name, $0.agentCli) })
+            }
             refreshNotificationCount()
         }
     }
