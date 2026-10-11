@@ -13909,6 +13909,10 @@ unit_kind = "task"
     text = "Owner requested mobile Claude/Codex steering. The busy composer and first-result HTTP closure blocked corrections; a credential-bound identified control channel now feeds the existing mobile-owned proxy, retains queued/batched lifetime and distinguishes submission from exact provider receipts. Absent-route RED and pinned local accept/reject/wrong-ack/write-failure controls pass; full Go 9059 PASS/20 SKIP/0 FAIL, full CLI/e2e, race/vet/build pass; final iOS logic/API 147 PASS and simulator UI 3 PASS with viewed retained-text/Stop pixels. Initial hosted-unit linker/duplicate-package and UI-reader negatives retained in docs/design-mobile-steering-663.md; no full combined simulator GREEN claim. Codex reuses turn/steer, Claude actual input write may run next. Only mobile-started chat ownership; real uptake/comparative task remains open. No provider calls, physical-phone install, server/app restart or permission changes; normal gated land required."
     at = "2026-10-11T02:42:45Z"
 
+  [[mission.comment]]
+    text = "Owner requested installation. make install deployed the source-bound universal CLI v1.1.0-3515-gbac3822c2; installed-binary loopback smoke returned health 204, unauthenticated steering 401 and authenticated invalid steering 400, then the temporary server exited 0 with no provider launch. Physical iPhone is wireless-ready, but the no-provisioning-change device build stopped at Xcode signing exit65 before install: no matching profile for the available development identity. Prior local device-build profile is expired and its signing identity unavailable; phone app 0.2.0 remains installed, untouched. Persistent phone server remains off, existing token/pairing preserved, desktop app not restarted. Signing/provisioning renewal and network enablement need the owner decision; no physical-device or real-model uptake acceptance."
+    at = "2026-10-11T03:14:34Z"
+
 [[mission]]
   id = "m-3cb1a8bb"
   title = "Drag-to-grant onboarding for macOS permission panels"
