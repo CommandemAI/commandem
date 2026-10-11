@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -165,7 +166,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				if msg.Method == "" && string(msg.ID) == string(encodedID) {
 					if msg.Error != nil {
-						return nil, fmt.Errorf("Codex %s: %s", method, msg.Error.Message)
+						return nil, &codexRPCRejection{message: fmt.Sprintf("Codex %s: %s", method, msg.Error.Message)}
 					}
 					return msg.Result, nil
 				}
@@ -352,6 +353,37 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			select {
 			case <-ctx.Done():
 				return sid, ctx.Err()
+			case request := <-opts.codexSteers:
+				if err := privacyPreflight(opts, "codex", request.message.Text, true); err != nil {
+					captureDeniedContext(opts, "codex", opts.approvalConversation, sid, request.message.Text, request.sequence)
+					request.reply <- codexSteerResult{disposition: codexSteerHeld,
+						message: "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
+					continue
+				}
+				result, steerErr := rpc("turn/steer", map[string]any{
+					"threadId": sid, "expectedTurnId": turnID, "clientUserMessageId": request.message.ID,
+					"input": []any{map[string]any{"type": "text", "text": request.message.Text, "text_elements": []any{}}},
+				})
+				if steerErr != nil {
+					var rejected *codexRPCRejection
+					if errors.As(steerErr, &rejected) {
+						request.reply <- codexSteerResult{disposition: codexSteerQueued}
+						continue
+					}
+					request.reply <- codexSteerResult{disposition: codexSteerHeld,
+						message: "Codex steering delivery could not be confirmed. The correction remains in your transcript, without automatic retry. Check the reply before resending."}
+					return sid, steerErr
+				}
+				var accepted struct {
+					TurnID string `json:"turnId"`
+				}
+				if json.Unmarshal(result, &accepted) != nil || accepted.TurnID != turnID {
+					request.reply <- codexSteerResult{disposition: codexSteerHeld,
+						message: "Codex returned an unexpected steering acknowledgement. The correction remains in your transcript, without automatic retry. Check the reply before resending."}
+					return sid, fmt.Errorf("Codex steering acknowledgement did not match the active turn")
+				}
+				captureInteractiveContext(opts, "codex", request.message.Text, sid, request.sequence)
+				request.reply <- codexSteerResult{disposition: codexSteerAccepted, turnID: turnID, sessionID: sid}
 			case d := <-opts.approvalDecisions:
 				if len(pending) == 0 || pending[0].card.ConfirmID != d.ConfirmID {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval reply did not match the pending request; ignored."})
