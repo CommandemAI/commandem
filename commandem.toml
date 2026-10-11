@@ -15201,6 +15201,11 @@ unit_kind = "task"
     title = "Add occurrence navigation across all loaded Notes with bounded read-only rendering."
     done = true
 
+  [[mission.task]]
+    id = "t-3353d3ec"
+    title = "Filter loaded Activity visible fields locally with one document and no-refetch controls."
+    done = true
+
   [[mission.comment]]
     text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
     at = "2026-10-11T03:18:36Z"

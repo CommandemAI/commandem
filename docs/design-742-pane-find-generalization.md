@@ -315,3 +315,69 @@ test environment and unique actual action IDs. None qualifies as product RED.
 Limits: scalar-safe windows can split combining graphemes; queries longer than
 the window are partially selected. The render cap does not bound full loaded
 document construction or match-array memory. No installed or physical claim.
+
+### Activity criteria, written before treatment
+
+A1: the mounted Activity host must consume scoped Cmd+F, focus a local filter,
+retain it on repeat, and clear/close on Escape. The old endpoint must be RED.
+A2: filter the visible projection of loaded events (day label, short time,
+formatted event, project only in All projects), case-insensitively. Hidden
+exit codes/raw underscore fields must not fabricate a visible match; empty
+query restores original order and no match has an explicit state.
+A3: one attributed document preserves day groups, status tone, event/time and
+optional project identity. No per-entry actions exist. Apply the display budget
+after filtering and disclose omitted matching events. Keep All projects,
+Refresh/Retry and source limit 200 unchanged; no whole-archive claim.
+A4: an actual pinned fake-history CLI journal must show one initial read across
+Find/query/repeat/Escape. Query is absent from the task/request identity.
+Complete normal Swift hooks and immediate normal land qualify this unit.
+
+Affordance change: the feed's SF status icons become colored document glyphs,
+with the same good/bad/neutral classification; day/event/time/project content
+remains selectable in one document. This is structural rendering evidence,
+not a measured performance improvement or installed-app acceptance.
+
+Prior Notes final receipt: complete normal Swift hook PASS, commit/normal land
+7cf5acd1. First normal land refused an old zero-byte primary index.lock;
+26-minute age, no open holder and no Git process verified, artifact privately
+preserved before normal successful land. No index/source record imported.
+Activity scripted treatment will also inspect the actual displayed document
+rather than only a focused query field; query filtering must remove the known
+opposite event and restore it on Escape.
+
+Activity fixture review: the pinned fake CLI now admits only the exact four
+arguments `history --json --limit 200` before journaling success. Unexpected
+arguments fail; this distinguishes unchanged source admission from merely
+calling a command named history. A document-budget boundary control includes
+the day heading, so a heading outside the budget must be rejected too.
+Both controls are prepared; no compiled verdict is inferred.
+
+Activity native-render control: the initial proposed selectable Text visibly
+filtered the known opposite event (private off-screen bitmap inspected), but
+its reusable AppKitTextInteractionView accessibility label retained the
+previous unfiltered document. The final same-projection native control failed
+once at the opposite event after query; prior identifier lookup failures were
+fixture failures, not qualifying product failures. Before identity treatment,
+require the actual native static-text label to match the visible projection
+after query and restore. Refresh only this document's identity on exact UTF16
+displayed-text change; retain the ScrollView, query, source and read identity.
+This establishes synthetic native consistency, not physical VoiceOver or
+performance certification.
+
+Activity verdicts before mandatory normal commit gate:
+A1 PASS: qualifying old-interface/old-host control compiled, two tests failed
+in five intended assertions; final scoped focus/query/refocus/Escape passes.
+A2 PASS: opposite visible/hidden field controls pass; exact four-argument fake
+transport admits one read, and actual native filtered/restored document agrees.
+A3 PASS: heading-outside-budget control RED2 was corrected; bold project and
+primary event runs remain, with only status glyphs colored. Selection may reset
+when displayed content changes. Shared character cap is not a UTF8/memory bound.
+A4 PASS within fixture: final affected33 tests GREEN, exact one history read
+and no additional/mutation request. Original fixture compilation and identifier
+lookup failures retained as INVALID, not product evidence. The corrected
+optional publication wait removes setup races. Actual identity omission still
+RED1 after bounded projection wait; exact final source restored, all33 GREEN.
+Private bitmap inspected: visible filtered event matches, native system chrome
+is partially blank under off-screen rendering; no physical/installed claim.
+Source frozen for mandatory full normal Swift hook, then immediate normal
+DRYRUN land. Broad Mission742 remains open for Board/Links/Diff and handbook.
