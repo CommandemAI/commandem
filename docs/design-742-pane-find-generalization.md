@@ -417,3 +417,21 @@ hidden history bodies and folded suffixes remain excluded, original evidence/
 record links and Messages composer/read/mark-read paths stay intact. The normal
 full Swift hook and immediate DRYRUN land govern this coherent unit. Links, Diff
 and final handbook rebinding remain open.
+
+Board's complete normal Swift hook and immediate DRYRUN land passed at accepted
+`d36770315b2218b0de985ebaf08251167624499a`; all seven frozen owned paths remained
+exact and the bench/main were clean. Broad742 remained open.
+
+### Links bounded acceptance packet
+
+Original mounted endpoint controls completed five tests with ten intended failures;
+original canonical-equality removal seam RED2 with its ordinary-removal control
+GREEN. Five mounted treatment controls now exercise focus/refocus/Escape, actual
+TextKit Remove/native Enter write payload and all displayed pages. A shared AX
+navigation-order bridge trap is retained as fixture-invalid and corrected only
+in the owned test helper. Label-fold and page-bound omissions are independently
+RED10 and RED11; exact helper restored and affected33 tests PASS, including the
+existing Notes control. Full URLs match before bounded 32-item pages, and action
+identity uses exact original loaded URL bytes. No browser/provider or real manifest
+storage certification. Normal full Swift hook/immediate DRYRUN land govern this
+unit; Diff and final handbook rebind remain open.

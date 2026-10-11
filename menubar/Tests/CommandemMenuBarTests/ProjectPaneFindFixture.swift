@@ -45,7 +45,6 @@ class ProjectPaneFindFixture: XCTestCase {
                    [ax.accessibilityTitle(), ax.accessibilityLabel(), ax.accessibilityValue() as? String].contains(label)) { matches.append(object) }
                 queue += ax.accessibilityChildren() ?? []
                 queue += ax.accessibilityContents() ?? []
-                queue += ax.accessibilityChildrenInNavigationOrder() ?? []
             } else {
                 let ax: AnyObject = object
                 if ax.accessibilityIdentifier?() == label || (ax.accessibilityRole?() == .button &&

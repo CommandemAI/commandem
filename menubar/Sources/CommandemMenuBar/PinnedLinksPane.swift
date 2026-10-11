@@ -9,14 +9,28 @@ import SwiftUI
 struct PinnedLinksPaneView: View {
     let project: String
     let model: CommandemModel
+    var findPaneKey: String? = nil
 
     @State private var links: [String] = []
     @State private var draft = ""
     @State private var busy = false
     @State private var loaded = false
+    @State private var showsFind = false
+    @State private var findQuery = ""
+    @State private var findRequest = 0
+    @State private var findPage = 0
+    @State private var findMemo = PinnedLinksFind.Memo()
 
     var body: some View {
+        let matching = findMemo.matches(in: links, query: findQuery)
+        let page = PinnedLinksFind.page(matching, number: findPage, busy: busy)
         VStack(spacing: 0) {
+            if showsFind {
+                PaneFilterBar(placeholder: "Filter pinned URLs…", query: $findQuery, request: findRequest) {
+                    showsFind = false; findPage = 0
+                }
+                Divider()
+            }
             if links.isEmpty && loaded {
                 VStack(spacing: 8) {
                     Image(systemName: "link").font(.largeTitle).foregroundStyle(.secondary)
@@ -27,13 +41,25 @@ struct PinnedLinksPaneView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(links, id: \.self) { url in
-                            LinkRow(url: url, busy: busy) { remove(url) }
-                        }
+                if loaded && matching.isEmpty {
+                    Text("No pinned URLs match this filter.")
+                        .foregroundStyle(.secondary).padding()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    PaneTextDocument(text: page.text, identifier: "links.find.document", onLink: activate)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if page.count > 1 {
+                    HStack(spacing: 10) {
+                        Text("Showing \(page.first + 1)-\(page.first + page.entries.count) of \(page.matchingCount) matching URLs")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Previous page") { findPage = page.number - 1 }
+                            .disabled(page.number == 0).accessibilityIdentifier("links.find.previous")
+                        Button("Next page") { findPage = page.number + 1 }
+                            .disabled(page.number + 1 >= page.count).accessibilityIdentifier("links.find.next")
                     }
-                    .padding(12)
+                    .padding(8)
                 }
             }
             Divider()
@@ -48,26 +74,18 @@ struct PinnedLinksPaneView: View {
             .themedSurface(.surface, fallback: .bar)
         }
         .task(id: project) { await reload() }
+        .onPaneFind(paneKey: findPaneKey, tab: .links) { showsFind = true; findRequest &+= 1 }
+        .onChange(of: findQuery) { findPage = 0 }
     }
 
-    // LinkRow is an equatable child (render doctrine): value data only, the
-    // closure excluded from ==, so a poll tick never re-renders every row.
-    private struct LinkRow: View, Equatable {
-        let url: String
-        let busy: Bool
-        let onRemove: () -> Void
-        static func == (a: LinkRow, b: LinkRow) -> Bool { a.url == b.url && a.busy == b.busy }
-        var body: some View {
-            HStack(spacing: 6) {
-                Image(systemName: "link").font(.caption).foregroundStyle(.secondary)
-                Button(url) { if let u = URL(string: url) { NSWorkspace.shared.open(u) } }
-                    .buttonStyle(.link)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button(role: .destructive) { onRemove() } label: {
-                    Image(systemName: "xmark.circle.fill").font(.caption)
-                }.buttonStyle(.borderless).disabled(busy)
-            }
+    private func activate(_ action: URL) {
+        switch PinnedLinksFind.resolve(action, in: links) {
+        case .open(let original):
+            if let url = URL(string: original) { NSWorkspace.shared.open(url) }
+        case .remove(let original):
+            if !busy { remove(original) }
+        case nil:
+            break
         }
     }
 
@@ -84,7 +102,10 @@ struct PinnedLinksPaneView: View {
         write(links + [url])
     }
 
-    private func remove(_ url: String) { write(links.filter { $0 != url }) }
+    static func removing(_ original: String, from links: [String]) -> [String] {
+        PinnedLinksFind.removing(original, from: links)
+    }
+    private func remove(_ url: String) { write(Self.removing(url, from: links)) }
 
     // write persists the new list through `manifest --write` (JSON patch on stdin).
     private func write(_ newLinks: [String]) {

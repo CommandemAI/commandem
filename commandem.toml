@@ -15216,6 +15216,11 @@ unit_kind = "task"
     title = "Filter loaded Board Messages and admitted messaging-history display projections from scoped Cmd+F."
     done = true
 
+  [[mission.task]]
+    id = "t-7833ae01"
+    title = "Find all loaded pinned Links through bounded document pages with exact original URL actions."
+    done = true
+
   [[mission.comment]]
     text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
     at = "2026-10-11T03:18:36Z"
@@ -15235,6 +15240,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Board local display-projection Find: final API baseline8tests/30intendedFAIL, initial filter6purePASS/native2RED, separate document-identity omission RED1 each, restored affected40PASS. Hidden bodies/folds, coverage/original links, populated composer and exact one initial read+markread remain controlled. Invalid AX compile/bridge setups retained. Normal full Swift hook and immediate DRYRUN land qualify unit; Links/Diff/final handbook remain open."
     at = "2026-10-11T13:28:30Z"
+
+  [[mission.comment]]
+    text = "Links Find final affected33PASS: mounted old target RED10; exact-byte removal RED2 with ordinaryGREEN; label omission RED10 and page omission RED11, exact restored helper. Five synthetic native samples cover primary/secondary focus/refocus/Escape/no-refetch, TextKit Remove and draft Enter JSON writes, all displayed pages. Unsupported AX navigation-order fixture trap retained/corrected without assertion weakening. Full normal Swift hook/immediate DRYRUN land qualify unit; no browser/provider/installed/real-storage certification. Diff/final handbook remain open."
+    at = "2026-10-11T13:49:04Z"
 
 [[mission]]
   id = "m-0ca62c69"
