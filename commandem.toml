@@ -15397,6 +15397,10 @@ unit_kind = "task"
   status = "now"
   issue = 0
 
+  [[mission.task]]
+    id = "t-5b756990"
+    title = "Qualify passive content-free locator diagnostic controls without a native menu retry"
+
   [[mission.comment]]
     text = "745 criteria-first SPIKE preparation only, new own bench from whole3a664. Correct original false oracles: eager contextMenu builder and old-strip callback do not prove real menu opening. First sample real production ChatTabPill menu tracks begin/end exactobject/signature; direct native positive must qualify before replay, dead-target refusal and recognized-drag exclusions. Files/sidebar claims remain UNKNOWN until sample discrimination. No production right-click changes; compiler/native queued behind peer742 current next-slot; no installed app/permission/signing/provider action."
     at = "2026-10-11T14:26:20Z"
@@ -15408,6 +15412,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "745 bounded test/report unit LANDED ec5c109f on main. NORMAL full unfiltered Swift plus all applicable hooks PASS; initial f0 gate source tree exactly preserved through mission-footer-only normal amend, then immediate normal land0. Actual sample remains INCONCLUSIVE: one SKIP before event/oracle, no native-menu PASS, replay/removal/drag NOTRUN and broad MissionOPEN. Testb325/report5ced pins exact; original nativea818/log/receipt retained. Source-only audit corrects prior click-test analogy without changing targeting or retrying. Own full Swift/XCTest holder closed, no installed action (DRYRUN), permission/provider/restart/push. Next work requires separately discriminating the missing locator; no production right-click expansion accepted."
     at = "2026-10-11T15:55:49Z"
+
+  [[mission.comment]]
+    text = "Distinct745 instrument preparation at accepted256f7f45 after native sample zero candidates: criteria in docs/design-745-locator-diagnostic.md written first, only test-only traversal/classification/snapshot seam plus selected record. Original predicate/event/menu policies preserved; synthetic controls and separately unarmed snapshot distinguish missing evidence without target widening. No compiler/control/native snapshot yet, no 615/743 replay; broad745 and replay remain OPEN. Only three owned paths, no production/App/TCC/provider/install/restart/push."
+    at = "2026-10-11T20:20:48Z"
+
+  [[mission.comment]]
+    text = "745 instrument source full normal unfiltered Swift and all applicable hooks PASS; original a33e483a commit/source4d368ba2 exact, eleven restored synthetic PASS after two intended omission failures. Immediate normal land refused ONLY peer-owned primary roadmap edit; no source/main acceptance or task completion claimed. Known owned gate processes absent, heavy slot released; original745 native INCONCLUSIVE, snapshot/menu/replay NOTRUN and broad Mission OPEN. Truthful private logs/limits in design-745-locator-diagnostic.md; no foreign record, owner-app, install/restart/push action."
+    at = "2026-10-11T21:01:09Z"
 
 [[mission]]
   id = "m-7349efdf"
