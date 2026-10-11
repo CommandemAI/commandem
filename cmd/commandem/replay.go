@@ -102,6 +102,12 @@ type replaySnapshot struct {
 func projectProviderTrace(runID string, trace providertrace.Trace, add func(replayEvent), limits *[]replayLimit) {
 	parent := "run:" + runID + ":started"
 	ref := &replayRef{Kind: "transcript", ID: trace.SessionID}
+	paired := map[int]bool{}
+	for _, event := range trace.Events {
+		if event.Kind == providertrace.EventToolResult && event.ResultOf > 0 {
+			paired[event.ResultOf] = true
+		}
+	}
 	for i, source := range trace.Events {
 		sequence := source.Sequence
 		if sequence < 1 {
@@ -116,7 +122,10 @@ func projectProviderTrace(runID string, trace providertrace.Trace, add func(repl
 			add(replayEvent{ID: id, TS: source.Timestamp, Source: "transcript", Kind: "assistant", Actor: "agent",
 				Parent: parent, Grade: "observed", Relation: "structural", Summary: source.Text, Ref: ref})
 		case providertrace.EventTool:
-			detail := map[string]any{"tool_detail": source.ToolDetail, "result_observed": source.IsError != nil}
+			detail := map[string]any{"tool_detail": source.ToolDetail, "result_observed": source.IsError != nil || paired[sequence]}
+			if source.CallID != "" {
+				detail["call_id"] = source.CallID
+			}
 			if source.IsError != nil {
 				detail["error"] = *source.IsError
 			}
@@ -140,6 +149,15 @@ func projectProviderTrace(runID string, trace providertrace.Trace, add func(repl
 					Parent: id, Grade: "observed", Relation: "evidence-for", Summary: summary, Ref: ref,
 					Detail: map[string]any{"error": *source.IsError, "body_available": false}})
 			}
+		case providertrace.EventToolResult:
+			resultParent, relation := parent, "structural"
+			if source.ResultOf > 0 {
+				resultParent = fmt.Sprintf("run:%s:transcript:%d", runID, source.ResultOf)
+				relation = "evidence-for"
+			}
+			add(replayEvent{ID: id, TS: source.Timestamp, Source: "transcript", Kind: "tool_result", Actor: "agent",
+				Parent: resultParent, Grade: "observed", Relation: relation, Summary: "tool output (status unknown): " + firstNonEmpty(source.Text, "empty body"), Ref: ref,
+				Detail: map[string]any{"body_available": true, "status": "unknown", "body": source.Text, "call_id": source.CallID, "call_paired": source.ResultOf > 0}})
 		}
 	}
 	for _, gap := range trace.Gaps {

@@ -15128,4 +15128,29 @@ unit_kind = "task"
   design = "docs/design-742-pane-find-generalization.md"
   status = "next"
   issue = 0
+
+[[mission]]
+  id = "m-0ca62c69"
+  design = "docs/design-capability-archive-trace.md"
+  title = "Close owned-archive Trace and Replay evidence gaps"
+  status = "now"
+  note = "Capabilities page exposes discarded Codex tool/result evidence. Recover only validated saved observations with explicit missing, ambiguous and bounded-read limits; no provider quota or privacy promises."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-e2e51805"
+    title = "Preserve Codex archived tool calls and result bodies in owned Trace and Replay with discriminating controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-1b5ce618"
+    title = "Rebind capability handbook to accepted bounded Codex Trace and Replay source"
+
+  [[mission.task]]
+    id = "t-9dc4d2dc"
+    title = "Investigate Gemini archived tool and result evidence with schema-backed controls before implementation"
+
+  [[mission.comment]]
+    text = "Codex saved-archive Trace/Replay gap closed within bounded admitted observations. Original message-only CLI/core controls RED; missing/duplicate/orphan/empty/null/changed-owner controls discriminate; late unsupported-ID and malformed joins RED before refusal fix. Actual Replay CLI preserves body and exact call parent with unknown status. Final uncached fullGo9043PASS/20SKIP/0FAIL, completeCLI47.112/e2e77.341, admissionrace/vet/build PASS. Whole verified fixture dependencies51185f7/d36ffde1 bound; earlier failures retained. C7 handbook source rebind pending; Gemini and broader privacy/continuity gaps remain open. No provider/quota or app restart."
+    at = "2026-10-11T01:19:30Z"
 # <<< commandem roadmap <<<

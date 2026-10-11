@@ -19,9 +19,10 @@ const SchemaVersion = 1
 type EventKind string
 
 const (
-	EventPrompt    EventKind = "prompt"
-	EventAssistant EventKind = "assistant"
-	EventTool      EventKind = "tool"
+	EventPrompt     EventKind = "prompt"
+	EventAssistant  EventKind = "assistant"
+	EventTool       EventKind = "tool"
+	EventToolResult EventKind = "tool_result"
 )
 
 type Fidelity string
@@ -41,6 +42,8 @@ type Event struct {
 	ToolDetail string    `json:"tool_detail,omitempty"`
 	IsError    *bool     `json:"is_error,omitempty"`
 	DurationMS *int64    `json:"duration_ms,omitempty"`
+	CallID     string    `json:"call_id,omitempty"`
+	ResultOf   int       `json:"result_of,omitempty"`
 }
 
 type FidelityReport struct {
