@@ -12065,6 +12065,10 @@ unit_kind = "task"
     text = "Fixture-only cancellation witness correction: full capability gate and isolated20 reproduced empty marker despite successful read; os.WriteFile creates file before contents, while Stat-based watcher cancelled writer. Extracted watcher RED on empty staged file; exact wait-newline content predicate GREEN, complete adapter race11.184s and50 parent-cancel controls0.549s PASS. No production executor/provider/timeout changes; normal hooks/land receipt scoped on board."
     at = "2026-10-11T01:06:37Z"
 
+  [[mission.comment]]
+    text = "Integration correction: subsequent full capability gate caught my new witness ledger missing stable Mission ID. Bound front matter to actual m-8feb9153; named real-CLI/e2e design-ID guard now PASS. Original witness red/adapter race/50 cancellation evidence retained; production unchanged. This is an owned documentation-format regression, not executor behavior."
+    at = "2026-10-11T01:13:01Z"
+
 [[mission]]
   id = "m-afb52f79"
   design = "docs/design-616-planning-sync-connections.md"

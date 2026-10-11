@@ -1,6 +1,7 @@
 ---
 title: Complete fake-child cancellation witness
 description: Wait for delivery content rather than existence of a file being written.
+mission_id: m-8feb9153
 ---
 
 # Complete fake-child cancellation witness
@@ -26,3 +27,8 @@ cases passed (0.549s). Only test instrumentation changed. Normal hooks and
 landing are recorded on the scoped board. The two authentic empty-witness failures remain in private
 capability receipts. This is an instrument correction, not a production timeout
 or cancellation defect claim.
+
+Integration correction: the next full capability gate caught this ledger's
+missing stable Mission ID in `TestNumberedDesignDocsCarryStableMissionID`.
+Add the actual Mission 617 ID, retaining the failure. This is a documentation
+format regression in the fixture unit, not a runtime failure.
