@@ -162,16 +162,7 @@ func TestCLIReadExecutorTimeoutAndParentCancellation(t *testing.T) {
 			}
 			if mode == "parent-cancel" {
 				timeout = 5 * time.Second
-				go func() {
-					// Cancellation follows actual child startup, not a guessed sleep.
-					for ctx.Err() == nil {
-						if _, err := os.Stat(witness); err == nil {
-							cancel()
-							return
-						}
-						time.Sleep(5 * time.Millisecond)
-					}
-				}()
+				go cancelCLIReadAfterWitness(ctx, cancel, witness)
 			}
 			got, err := runCLIReadCommand(ctx, cliReadHelperCommand("wait"), timeout, 100*time.Millisecond)
 			requireCLIReadTreatment(t, witness, "wait")
@@ -183,6 +174,53 @@ func TestCLIReadExecutorTimeoutAndParentCancellation(t *testing.T) {
 				t.Fatalf("missing time/cancel refusal: err=%v result=%+v", err, got)
 			}
 		})
+	}
+}
+
+func cancelCLIReadAfterWitness(ctx context.Context, cancel context.CancelFunc, witness string) {
+	for ctx.Err() == nil {
+		// os.WriteFile creates its destination before writing contents. A
+		// complete marker proves delivery; existence can cancel the writer.
+		if body, err := os.ReadFile(witness); err == nil && string(body) == "wait\n" {
+			cancel()
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestCLIReadCancellationRequiresCompleteWitness(t *testing.T) {
+	witness := filepath.Join(t.TempDir(), "treatment")
+	if err := os.WriteFile(witness, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { cancelCLIReadAfterWitness(ctx, cancel, witness); close(done) }()
+	select {
+	case <-ctx.Done():
+		t.Fatalf("cancelled before child delivery contents: %v", ctx.Err())
+	case <-time.After(30 * time.Millisecond):
+	}
+	if err := os.WriteFile(witness, []byte("other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+		t.Fatalf("cancelled on a foreign delivery marker: %v", ctx.Err())
+	case <-time.After(30 * time.Millisecond):
+	}
+	if err := os.WriteFile(witness, []byte("wait\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		if ctx.Err() != context.Canceled {
+			t.Fatalf("delivery did not trigger cancellation: %v", ctx.Err())
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("complete witness never caused cancellation")
 	}
 }
 
