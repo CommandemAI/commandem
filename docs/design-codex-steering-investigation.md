@@ -124,6 +124,25 @@ acceptance, not installed runtime uptake. An already-running old app/proxy
 does not gain the feature in place. Plan/full-auto/unattended exec transports
 retain queued behavior; permission settings are not silently changed.
 
+### Installed checkpoint
+
+The normal source-bound installer completed for source `945da091` as desktop
+build **3505**; the installed universal Go CLI reports
+`v1.1.0-3505-g945da0913`. The bundle's `CommandemGitCommit` and the worker's
+last-installed stamp both match the full source commit. Strict deep signature
+verification passed, the app is ARM64, and the CLI has ARM64/x86_64 slices.
+The installed app's existing PID and birth were identical before/after the
+no-kill replacement. No restart or provider call was used for acceptance.
+
+Concurrent shared-gesture packaging was explicitly reconciled: its older
+prepared Commandem artifacts were not substituted for this source; that lane
+confirmed preservation of the newer CLI and adoption of this app delivery.
+The release build log is retained as `installed-build.log` in the same private
+evidence root, alongside the before/after process observations. No own compiler
+or test process remains. Relaunching and starting a fresh Codex chat process
+activates the update; a running old app/proxy remains unchanged. Actual model
+uptake and comparative measurement still remain unmeasured/open.
+
 ## Historical research record (pre-implementation)
 
 The source anchors and absence claims below describe the dated research

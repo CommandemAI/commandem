@@ -13874,6 +13874,10 @@ unit_kind = "task"
     text = "Source 945da091 landed: queue-only compiled RED versus pinned active-turn GREEN; exact identity, completion/rejection/duplicate races, privacy, actual 20-second timeout and Stop controls passed. Full Go 9016 PASS/20 named SKIP/0 FAIL, complete CLI/e2e, race, vet/build and full unfiltered normal Swift/all applicable hooks PASS. Five desktop controls passed on identical compiled source; all owned code/test bytes exact through normal land. Task t-05fd9efb is bounded implementation acceptance; real uptake/timing t-ccb193e2 and Mission remain open. Source-bound no-kill installation is separate, no real provider calls or running-owner-chat restart used for verification."
     at = "2026-10-11T00:26:19Z"
 
+  [[mission.comment]]
+    text = "Normal source-bound install completed for steering 945da091: desktop build3505 plus universal CLI v1.1.0-3505-g945da0913. Exact bundle/source/worker stamp match, strict deep signature and architectures verified; existing owner app PID/birth unchanged across no-kill replacement. Concurrent older gesture packaging explicitly preserved the new delivery. All source/test pins remain exact and own gates are closed. Relaunch/fresh Codex chat process activates it; no restart, real provider request or live-model uptake/comparative-speed claim. Task t-ccb193e2 and Mission remain open."
+    at = "2026-10-11T00:42:12Z"
+
 [[mission]]
   id = "m-3cb1a8bb"
   title = "Drag-to-grant onboarding for macOS permission panels"
