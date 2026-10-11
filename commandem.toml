@@ -5208,6 +5208,10 @@ unit_kind = "task"
   note = "CURRENT CLOSURE SCOPE 2026-09-18. Shipped: opt-in server restoration after Mac relaunch; request-context chat cancellation; shared reachability and visible transcript errors; durable approval inbox with stale-decision rejection and conversation/project/all-project grants; Fleet as a root tab with run-diff review; fresh project detail and Roadmap; provider-qualified sessions plus agent/model/effort controls; system appearance and paired-Mac theme palettes; iPhone first-run now directs people to Home > Connect your phone instead of a CLI-only command. New approval notification slice: the Mac stream emits one native notification per newly observed tool-approval ID, carrying only its project/request route (never the tool preview); clicking raises Commandem, re-queries commandem approvals --json, opens the approval inbox only when that exact project/request is still pending, and otherwise explains that it expired. Mechanism: prior notifications only covered broad attention episodes and a click merely activated the app, so a background tool gate had neither a dedicated alert nor stale-card protection. Verification: three focused tests pin new-ID deduplication, route metadata, exact live-list revalidation, stale/malformed rejection, and preview non-disclosure; the Swift package compiles the assembled app. Remaining before the pair-once remote-control claim is dependable: Phase 349 physical-iPhone LAN/Tailscale round trip covering a live streamed turn, cancellation, approval, and run diff. Deliberately extracted: rich transcripts are Phase 465, multiple Mac profiles Phase 466, and XCUITest/accessibility coverage Phase 467. Full originating audit: docs/mobile-product-audit-2026-09-14.md."
   issue = 0
 
+  [[mission.task]]
+    id = "t-10ac83c5"
+    title = "Correct development-Team discovery with a differing certificate Common Name/OU control; offline fixtures only, no signing or device action"
+
   [[mission.comment]]
     text = "Audit artifact completed at docs/mobile-product-audit-2026-09-14.md. Verification repeated on the current tree: all 15 iOS logic tests pass in the XcodeDefault SwiftPM runner and on iPhone 16 / iOS 18.2 simulator. The audit is code-and-artifact evidence, not a physical-device usability claim. Phase remains NEXT for the ranked hardening work; Phase 349 remains the real-phone acceptance gate."
     at = "2026-09-14T23:35:49Z"
@@ -5299,6 +5303,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-02 added the iOS app's real app icon (eaac5d3e) -- Assets.xcassets had never been created at all, so Xcode showed the default placeholder. Reused the macOS menubar app's existing mascot art (menubar/Resources/AppIcon.icns -> extracted 1024x1024 via iconutil), wired ASSETCATALOG_COMPILER_APPICON_NAME into project.yml. Verified via a clean build (AppIcon60x60@2x.png + AppIcon76x76@2x~ipad.png in the built bundle, Info.plist CFBundleIconName=AppIcon for both idioms); not yet checked visually on a real springboard."
     at = "2026-10-02T23:07:27Z"
+
+  [[mission.comment]]
+    text = "Owner-requested coordinated batch: bounded offline signing-discovery task t-10ac83c5 queued plan-only as 1791695557-0034d7a866b5. Actual deployment found differing certificate CN suffix versus valid OU Team; criteria/control-first correction is separate from manual phone trust and live signing. See docs/mission-batch-2026-10-11.md. No runner or signing/device action started."
+    at = "2026-10-11T05:13:10Z"
 
 [[mission]]
   id = "m-c1187f84"
@@ -11486,6 +11494,10 @@ unit_kind = "task"
     title = "Preserve and display saved local health evidence in a bounded read-only desktop document, with legacy unknowns and off-screen snapshot controls; no provider-health inference."
     done = true
 
+  [[mission.task]]
+    id = "t-e910ae57"
+    title = "Provide a bounded read-only native-mobile recovery inbox using the existing saved-evidence contract; authenticated inspection and Retry load only"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11717,6 +11729,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded desktop task t-849db815 accepted: source fb58c9df landed normally on whole e0914d73 after the foreign roadmap owner completed its record. All six tested Swift hashes exact; all incoming roadmap semantics and raw outside615 preserved. Compiled baseline12 intended assertions/empty opposite PASS, treatment16PASS, normal full unfiltered Swift/hooks and three actual current/legacy/narrow PNG/text pairs PASS. Earlier foreign-edit and transient-index-lock land refusals retained. Only this bounded task closes; original setup/live certification and Mission615 remain open. Saved-record display never certifies provider availability, credentials or ACLs. No install/restart/provider probe/push. See docs/design-615-desktop-health-evidence.md."
     at = "2026-10-10T07:43:28Z"
+
+  [[mission.comment]]
+    text = "Owner-requested coordinated batch: bounded read-only native-mobile recovery task t-e910ae57 queued plan-only as 1791695557-1ccba3e9f78a. Reuse existing saved-evidence/auth contracts; Retry load is not sync retry. Exact Go/iOS partition and discriminating no-write controls required before implementation. Broad parity remains open; desktop Mission742 ownership preserved. See docs/mission-batch-2026-10-11.md; no runner started."
+    at = "2026-10-11T05:13:11Z"
 
 [[mission]]
   id = "m-fdfba2a1"
@@ -15193,4 +15209,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "C7 source handbook accepted against runtime1da2ba4e: Codex matrix now bounded inputs/output bodies with status unknown, still Limited; built HTML canary preserves every other provider grade. Three missing trace-contract controls RED, actual changed-reader checker subprocess RED/restoredGREEN; codepins exact. Complete site57/freshness11/package8 (76) +39-page/fresh tracked package checks PASS under installedPython3.13. Inherited registry-env safety refusal, Python3.14 error formatting and stale reference-source assertion retained/corrected; reference declarations unchanged, canonical dry-run flag fixed. Runtime unchanged; no live website publication or provider certification. Gemini task remains open."
     at = "2026-10-11T01:33:41Z"
+
+  [[mission.comment]]
+    text = "Owner-requested coordinated batch: existing Gemini task t-9dc4d2dc queued saved-only plan as 1791695557-3acd24814e54, after offline signing-helper planning. Schema/control qualification precedes any reader or capability change; no provider calls. Other Codex lane retains Mission742 pane integrations. See docs/mission-batch-2026-10-11.md; no runner started."
+    at = "2026-10-11T05:13:10Z"
 # <<< commandem roadmap <<<
