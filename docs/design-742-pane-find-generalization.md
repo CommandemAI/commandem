@@ -186,3 +186,32 @@ key refusal and generic endpoint/routing controls. Test CLI is pinned to
 /usr/bin/false; file tree reads only the owned temporary fixture directory.
 Files filtering, preview and editing algorithms are unchanged. The normal
 full Swift hook and immediate land qualify final acceptance separately.
+
+Files final acceptance: full normal Swift/secret/roadmap/workbench hooks
+PASS, DRYRUN; immediate normal land accepted dda3b72b.
+
+### History criteria, written before wiring
+
+Source inspection: History is saved provider sessions, already filtered by
+CommandemSessions.filterHistory and its always-visible Search sessions field.
+This unit adds focus delivery only; it does not reread providers or change
+saved-session admission, account/provider filtering, resume or export.
+
+| ID | Required behavior | Rejecting control |
+| --- | --- | --- |
+| H1 | Mounted primary and secondary History receive Cmd+F in the existing field. | Accepted generic plumbing without History endpoint leaves the event unconsumed and no field editor. |
+| H2 | Repeated Find preserves the in-memory query; Escape clears and blurs it. | Focus resets the query, or Escape leaves filtering active. |
+| H3 | Wrong pane/window cannot take focus; host supplies a plain findPaneKey. Existing saved-session filter tests remain GREEN. | Targeting or provider/account state changes during Find. |
+| H4 | Native fixture uses temporary project roots and pinned false CLI, no provider calls; normal complete Swift hook and immediate land qualify acceptance. | Focus-only helper success is substituted for mounted host or full-gate evidence. |
+
+Affordance ledger: provider picker, session list/detail, refresh, resume,
+copy and export retain their existing paths. Only keyboard focus and
+Escape-to-clear are added to the current query field.
+
+History verdict H1-H4: compiled old mounted host RED8 (two tests, zero
+unexpected failures). Treatment 39 affected tests PASS, including actual
+primary/secondary field focus, repeated query preservation, Escape clear/
+blur, foreign-key refusal, existing session inventory/provider/profile
+filters and history document caps. Production matching, saved-session
+selection/resume and CLI read/cache paths are unchanged. Full normal hook
+and immediate land supply final acceptance; no installed-app claim.

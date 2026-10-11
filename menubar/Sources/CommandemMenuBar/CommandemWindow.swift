@@ -5394,7 +5394,9 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .history:
                 HistoryPaneView(project: project.name,
-                                workbench: state.chatWorkbench, model: model) { session in
+                                workbench: state.chatWorkbench, model: model,
+                                findPaneKey: ChatRegistry.storageKey(for: project.name,
+                                                                     secondary: secondaryChat)) { session in
                     openSessionInChat(session.id, agent: session.effectiveProvider,
                                       account: session.effectiveAccount)
                 }

@@ -15186,6 +15186,11 @@ unit_kind = "task"
     title = "Focus existing Files filter from scoped Cmd+F in either mounted pane"
     done = true
 
+  [[mission.task]]
+    id = "t-252d69ae"
+    title = "Focus existing saved-session History filter from scoped Cmd+F"
+    done = true
+
   [[mission.comment]]
     text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
     at = "2026-10-11T03:18:36Z"
@@ -15193,6 +15198,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Files bounded integration: mounted old host RED8, treatment14 GREEN, exact primary/secondary field focus, repeat query preserved, Escape clear/blur and foreign-key refusal. Normal full Swift gate follows; seven remaining panes open."
     at = "2026-10-11T05:10:15Z"
+
+  [[mission.comment]]
+    text = "History focus: mounted old host RED8 then affected39 GREEN; exact primary/secondary field focus, repeat preserves query, Escape clear/blur, foreign-key refusal. Session/provider/profile filtering and document caps preserved; full normal hook follows, six other panes pending."
+    at = "2026-10-11T05:21:33Z"
 
 [[mission]]
   id = "m-0ca62c69"
