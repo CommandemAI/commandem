@@ -5431,7 +5431,8 @@ struct ProjectDetailView: View {
                               findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             case .links:
-                PinnedLinksPaneView(project: project.name, model: model)
+                PinnedLinksPaneView(project: project.name, model: model,
+                                    findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             }
         }
