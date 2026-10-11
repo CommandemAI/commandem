@@ -1,0 +1,79 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+class ProjectPaneFindFixture: XCTestCase {
+    final class Window: NSWindow { override var canBecomeKey: Bool { true } }
+    private var windows: [Window] = []
+    private var roots: [URL] = []
+    private var projects: [String] = []
+    private var chats: [CommandemChat] = []
+    override func tearDown() {
+        for w in windows { w.orderOut(nil); w.contentView = nil; w.close() }
+        chats.forEach { $0.stop() }; chats = []
+        for root in roots { try? FileManager.default.removeItem(at: root) }
+        for project in projects {
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        windows = []; roots = []; projects = []
+        super.tearDown()
+    }
+    func settle(_ w: NSWindow) {
+        w.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        w.contentView?.layoutSubtreeIfNeeded()
+    }
+    func fields(in root: NSView) -> [NSTextField] {
+        var result: [NSTextField] = [], pending = [root]
+        while let v = pending.popLast() {
+            if let f = v as? NSTextField, f.isEditable { result.append(f) }
+            pending.append(contentsOf: v.subviews)
+        }
+        return result
+    }
+    func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false) throws -> (Window, String) {
+        _ = NSApplication.shared
+        let name = "pane-find-fixture-" + UUID().uuidString
+        projects.append(name)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        roots.append(root)
+        try Data("fixture".utf8).write(to: root.appendingPathComponent("alpha.txt"))
+        let model = CommandemModel(); model.commandemPath = "/usr/bin/false"
+        let project = CommandemProject(name: name, workingDir: root.path, isPeriodic: true,
+            checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+            lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+            vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet", suggest: nil, links: nil)
+        let key = ChatRegistry.storageKey(for: name, secondary: secondary)
+        let state = ChatRegistry.shared.viewState(for: name, secondary: secondary)
+        state.tab = tab
+        let chat = ChatRegistry.shared.chat(project: name, key: key, agent: state.chatAgent)
+        chats.append(chat)
+        let view = ProjectDetailView(project: project, model: model, chat: chat,
+            state: state, chatRegistry: ChatRegistry.shared, secondaryChat: secondary,
+            previewLocalCommentCount: 0)
+            .background(PaneMarker(id: FindShortcutController.Pane.project(name, secondary: secondary).markerID))
+        let w = Window(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.animationBehavior = .none
+        w.contentView = NSHostingView(rootView: view)
+        windows.append(w); MainWindowRegistry.shared.add(w); w.makeKeyAndOrderFront(nil)
+        settle(w)
+        return (w, key)
+    }
+    func commandF(_ w: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+            context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3))
+    }
+    func click(_ w: NSWindow) throws {
+        let e = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 150, y: 300),
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        _ = FindShortcutController.shared.handle(e, in: w)
+    }
+}
