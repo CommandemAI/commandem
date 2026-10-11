@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if handled, code := tryPrivateDemo(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr); handled {
+		os.Exit(code)
+	}
 	if recoveryRetryPreviewRequested(os.Args[1:]) {
 		os.Exit(executeRecoveryRetryPreview(os.Args[1:]))
 	}

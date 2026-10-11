@@ -15370,4 +15370,17 @@ unit_kind = "task"
   status = "done"
   note = "Landed 2026-10-11. Dock (c53b8314): MascotDock.apply didn't cancel a stale pending icon when mood flapped back within the 3s coalescing window, so a queued trailing write could overwrite the correct icon later -- mirrors DockTile's existing fix for the identical badge-side bug. Second pane (0d6c88b0): the pin-vs-follow logic was already correct and tested (SecondPanePinTests/SecondaryPaneRestoreDecisionTests), but a pin was invisible on screen -- only a hover tooltip -- so it looked permanently stuck on whatever project it was pinned to. Added a visible pin glyph + state-first tooltip; follow/pin decision logic untouched. Both from owner reports during the mids-capstone demo-recorder session, neither live-reproduced; see each commit message for full evidence and confidence grading."
   issue = 0
+
+[[mission]]
+  id = "m-3a1095a4"
+  design = "docs/design-p2-private-demo-cli.md"
+  title = "Private demo CLI: real registry and stopped plan queue"
+  status = "now"
+  note = "Trigger: owner requests fixes for P2 Guided/Home demo isolation. Convicted source mechanism: ordinary startup/stream reaches owner preference/history/provider collectors; enqueue resolves roles and reconciles runs. Change: first-dispatch private admission, explicit Config.Home registry, real Documents/simple/blank creation and --all stopped plan queue; criteria first. Affected real3creation/all-selector and blackbox lifecycle/refusals PASS; focused race PASS. First full Go failed inherited742 design headers; foreign owner repaired and normal d80 adoption preserved source. Full Go replay/full e2e/vet/build PASS with complete failed and green logs retained. Normal hooks/land and final artifact-wire receipt pending; task remains pending until actual closure. App/native Mission m-7cc91b54 remains OPEN, no provider/runner/install/capture authorization."
+  campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-7d358afd"
+    title = "Verify final private admission, real creation/queue/stream and full Go normal gates; commit and land source"
 # <<< commandem roadmap <<<
