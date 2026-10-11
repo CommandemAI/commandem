@@ -65,6 +65,9 @@ final class FindShortcutController {
         case chat(project: String, namespace: String)
         /// Open the mission search of the RoadmapView bound to this pane key.
         case roadmap(paneKey: String)
+        case files(paneKey: String), diff(paneKey: String), log(paneKey: String)
+        case activity(paneKey: String), history(paneKey: String), board(paneKey: String)
+        case notes(paneKey: String), links(paneKey: String)
         /// Not ours: let the key continue to its normal handler.
         case passThrough
     }
@@ -84,6 +87,14 @@ final class FindShortcutController {
                     forLocalID: tabs.selected, inPane: paneKey))
             case .roadmap:
                 return .roadmap(paneKey: paneKey)
+            case .files: return .files(paneKey: paneKey)
+            case .diff: return .diff(paneKey: paneKey)
+            case .log: return .log(paneKey: paneKey)
+            case .activity: return .activity(paneKey: paneKey)
+            case .history: return .history(paneKey: paneKey)
+            case .board: return .board(paneKey: paneKey)
+            case .notes: return .notes(paneKey: paneKey)
+            case .links: return .links(paneKey: paneKey)
             default:
                 return .passThrough
             }
@@ -166,6 +177,10 @@ final class FindShortcutController {
             NotificationCenter.default.post(name: .commandemRoadmapFind, object: nil,
                                             userInfo: ["pane": paneKey])
             return nil
+        case .files(let paneKey), .diff(let paneKey), .log(let paneKey),
+             .activity(let paneKey), .history(let paneKey), .board(let paneKey),
+             .notes(let paneKey), .links(let paneKey):
+            return PaneFindRequest.post(in: key, paneKey: paneKey, tab: tab) ? nil : event
         case .passThrough:
             return event
         }
