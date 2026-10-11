@@ -120,9 +120,10 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var provider: String? = nil
     var details: [MobileChatDetail]? = nil
     var usage: MobileChatUsage? = nil
+    var localID: String? = nil
     // Stable identity: role+text+ts is unique enough for a transcript; a UUID
     // is minted for streamed messages that have no server id.
-    var id: String { "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }
+    var id: String { localID ?? "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }
 }
 
 struct SessionMessagesResponse: Codable {
@@ -246,9 +247,14 @@ struct ChatEvent: Codable {
     var outputTokens: Int? = nil
     var contextWindow: Int? = nil
     var costUSD: Double? = nil
+    var capabilities: [String]? = nil
+    var userMessageID: String? = nil
+    var turnID: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case event, text, message, tool, pattern, provider, role
+        case event, text, message, tool, pattern, provider, role, capabilities
+        case userMessageID = "user_message_id"
+        case turnID = "turn_id"
         case sessionId = "session_id"
         case toolInput = "tool_input"
         case confirmId = "confirm_id"

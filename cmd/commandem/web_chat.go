@@ -828,6 +828,9 @@ type webChatRequest struct {
 	// requires idempotency_key (the decision channel key) and default mode.
 	// Off (the legacy default) is the exact prior read+converse behavior.
 	Approve bool `json:"approve,omitempty"`
+	// Steering keeps this request open through explicitly submitted corrections.
+	// Legacy clients retain the original single-turn lifecycle.
+	Steering bool `json:"steering,omitempty"`
 	// PrivacyAck is an explicit human acknowledgement for a reviewable Data
 	// Use Gate result. The server never infers it from tool approval.
 	PrivacyAck bool `json:"privacy_ack,omitempty"`
@@ -904,6 +907,10 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	agentName := normalizedWebChatProvider(req.Agent)
+	if req.Steering && (!req.Approve || !validWebCorrectionID(req.IdempotencyKey) || (agentName != "claude" && agentName != "codex") || (req.Mode != "" && req.Mode != "default")) {
+		http.Error(w, `{"error":"steering requires an approved default-mode Claude or Codex chat"}`, http.StatusBadRequest)
+		return
+	}
 	if agentName != "claude" {
 		if _, ok := agents.LookupTurnAgent(agentName); !ok {
 			http.Error(w, `{"error":"unsupported chat provider"}`, http.StatusBadRequest)
@@ -938,11 +945,9 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Stream the ChatEvent NDJSON straight to the response as claude produces
-	// it. One HTTP request = one turn: we feed exactly the message then EOF, so
-	// the proxy runs the turn, streams events (including the new session id for
-	// the client to resume next time), and returns. The turn is bounded by the
-	// request context (the client can cancel by disconnecting).
+	// Stream ChatEvent NDJSON directly. Legacy requests own one turn; explicit
+	// steering requests additionally own submitted corrections until their
+	// dispositions/results settle. Both are bounded by request cancellation.
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("X-Accel-Buffering", "no") // defeat proxy buffering (nginx)
 	fw := &flushWriter{w: w}
@@ -976,10 +981,27 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		pr, pw := io.Pipe()
 		in = pr
 		out = &resultCloser{w: fw, pw: pw}
+		if req.Steering {
+			controlCtx, cancelControl := context.WithCancel(ctx)
+			defer cancelControl()
+			c := newWebChatControl(controlCtx, s, bearerToken(r), agentName, pw, []byte(turnInput))
+			mobileChatControls.Lock()
+			mobileChatControls.entries[req.IdempotencyKey] = c
+			mobileChatControls.Unlock()
+			defer func() {
+				c.close()
+				mobileChatControls.Lock()
+				delete(mobileChatControls.entries, req.IdempotencyKey)
+				mobileChatControls.Unlock()
+			}()
+			out = &webChatControlWriter{w: fw, c: c}
+		}
 		chatDecisions.register(req.IdempotencyKey, pw)
 		defer chatDecisions.unregister(req.IdempotencyKey)
 		defer pw.Close()
-		go func() { _, _ = io.WriteString(pw, turnInput) }()
+		if !req.Steering {
+			go func() { _, _ = io.WriteString(pw, turnInput) }()
+		}
 	}
 	var err error
 	if agentName == "claude" {
