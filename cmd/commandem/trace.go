@@ -235,11 +235,7 @@ func traceConversation(cfg registry.ProjectConfig, identity providerparity.Ident
 	conversation := sessiongraph.ConvSession{ID: target.id, Source: identity.Provider, Title: target.title}
 	switch identity.Provider {
 	case "codex":
-		var ok bool
-		conversation, ok = codex.ReadConversation(target.path)
-		if !ok || conversation.ID != target.id {
-			return providertrace.Trace{}, errors.New("selected Codex transcript no longer matches its indexed session identity")
-		}
+		return providertrace.ReadCodex(identity, target.path, target.id, cfg.WorkingDir)
 	case "gemini":
 		var ok bool
 		conversation, ok = gemini.ReadConversation(target.path)
@@ -336,6 +332,8 @@ func printProviderTrace(project string, trace providertrace.Trace, all bool, n i
 				latency = "  " + humanDur(time.Duration(*event.DurationMS)*time.Millisecond)
 			}
 			fmt.Printf("  %s %-12s %s%s\n", mark, event.Tool, event.ToolDetail, latency)
+		case providertrace.EventToolResult:
+			fmt.Printf("  result %s (status unknown): %s\n", event.Tool, event.Text)
 		}
 	}
 }

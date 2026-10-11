@@ -43,10 +43,16 @@ func Baseline() Contract {
 
 	for _, provider := range Providers {
 		detail := "Provider/Profile-owned message trace is observed; tool and result detail are unavailable."
-		if provider == "claude" {
+		if provider == "codex" {
+			detail = "Bounded owned-archive messages, function/custom calls and output bodies are observed; missing or ambiguous evidence is explicit and execution status remains unknown."
+		} else if provider == "claude" {
 			detail = "Profile-owned messages and tools are observed; result detail is degraded and missing results are explicit."
 		}
-		d, n := same(Degraded, detail, "cmd/commandem/trace_provider_test.go")
+		evidence := "cmd/commandem/trace_provider_test.go"
+		if provider == "codex" {
+			evidence = "cmd/commandem/trace_codex_tools_test.go"
+		}
+		d, n := same(Degraded, detail, evidence)
 		if provider == "local" {
 			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
 		}
