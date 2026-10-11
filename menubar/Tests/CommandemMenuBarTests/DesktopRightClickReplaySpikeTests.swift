@@ -4,6 +4,71 @@ import XCTest
 import GestureContract
 @testable import CommandemMenuBar
 
+/// Test-only evidence core. Synthetic controls and the disabled native snapshot
+/// share this code. Exhaustion names these local traversal channels, not OS AX.
+private enum RightClickLocatorDiagnostic {
+    struct WalkStats {
+        var unique = 0, pops = 0, duplicates = 0, invalid = 0, frontier = 0
+        var exhausted: Bool { frontier == 0 }
+        var limited: Bool { !exhausted }
+    }
+
+    static func walk<Node>(roots: [Node], limit: Int = 1000,
+                           identity: (Node) -> AnyHashable?,
+                           children: (Node) -> [Node]) -> (nodes: [Node], stats: WalkStats) {
+        precondition(limit > 0 && limit <= 1000)
+        var queue = roots, seen = Set<AnyHashable>(), result: [Node] = []
+        var stats = WalkStats()
+        // Preserve the original FIFO order and unique-node stop. This does NOT
+        // hard-bound duplicate pops, returned child arrays, or AX query time.
+        while !queue.isEmpty, seen.count < limit {
+            let node = queue.removeFirst()
+            stats.pops += 1
+            guard let key = identity(node) else { stats.invalid += 1; continue }
+            guard seen.insert(key).inserted else { stats.duplicates += 1; continue }
+            result.append(node)
+            queue += children(node)
+        }
+        stats.unique = seen.count; stats.frontier = queue.count
+        return (result, stats)
+    }
+
+    struct Observation {
+        var button = false, label = false, title = false, value = false
+        var positiveFrame = false, newChatButton = false
+        var text: Bool { label || title }
+        var candidate: Bool { button && text && positiveFrame }
+    }
+
+    struct Summary {
+        let observations: [Observation]
+        let stats: WalkStats
+        var candidates: Int { observations.filter(\.candidate).count }
+        var record: [String: Any] {
+            ["schema": 1,
+             "unique_visits": stats.unique, "dequeues": stats.pops,
+             "duplicate_pops": stats.duplicates, "invalid_pops": stats.invalid,
+             "remaining_frontier": stats.frontier,
+             "local_channels_exhausted": stats.exhausted, "cap_stop": stats.limited,
+             "text_matches": observations.filter(\.text).count,
+             "button_text_matches": observations.filter { $0.button && $0.text }.count,
+             "observed_original_candidates": candidates,
+             "unique_among_visited": candidates == 1,
+             "ambiguous_among_visited": candidates > 1,
+             "value_only_matches": observations.filter { $0.value && !$0.text }.count,
+             "button_value_only_positive_frame": observations.filter {
+                 $0.button && $0.value && !$0.text && $0.positiveFrame
+             }.count,
+             "new_chat_button_present": observations.contains(where: \.newChatButton),
+             "os_tree_completeness": "unknown", "native_cause": "unknown"]
+        }
+
+        func encoded() throws -> Data {
+            try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+        }
+    }
+}
+
 /// Mission 745's preregistered first sample only. The first direct sample was
 /// INCONCLUSIVE before event delivery; see the design document's actual results.
 /// Preregister and run each filtered case in a separately bounded test child.
@@ -63,6 +128,7 @@ final class DesktopRightClickReplaySpikeTests: XCTestCase {
         case windowOwnership, eventIdentity, expectedDownUnavailable, replayUnavailable
     }
     private var nextEventNumber = 745000
+    private var lastTraversal = RightClickLocatorDiagnostic.WalkStats()
 
     /// NSMenu notifications are process-local. During an attempt this isolated
     /// fixture is the sole source of menu input; all newly tracking menu objects
@@ -249,28 +315,27 @@ final class DesktopRightClickReplaySpikeTests: XCTestCase {
     }
 
     private func objects(in root: NSView) -> [NSObject] {
-        var queue: [Any] = [root], seen = Set<ObjectIdentifier>(), result: [NSObject] = []
-        while !queue.isEmpty, seen.count < 1000 {
-            guard let object = queue.removeFirst() as? NSObject,
-                  seen.insert(ObjectIdentifier(object)).inserted else { continue }
-            result.append(object)
+        let walk = RightClickLocatorDiagnostic.walk(roots: [root as Any], identity: { node in
+            (node as? NSObject).map { AnyHashable(ObjectIdentifier($0)) }
+        }, children: { node in
+            guard let object = node as? NSObject else { return [] }
+            var children: [Any] = []
             if let ax = object as? any NSAccessibilityProtocol {
-                queue += ax.accessibilityChildren() ?? []
-                queue += ax.accessibilityContents() ?? []
-                queue += ax.accessibilityChildrenInNavigationOrder() ?? []
+                children += ax.accessibilityChildren() ?? []
+                children += ax.accessibilityContents() ?? []
+                children += ax.accessibilityChildrenInNavigationOrder() ?? []
             } else if (object as AnyObject).accessibilityRole != nil {
-                queue += (object as AnyObject).accessibilityChildren?() ?? []
+                children += (object as AnyObject).accessibilityChildren?() ?? []
             }
-            queue += object.accessibilityAttributeValue(.children) as? [Any] ?? []
-            if let view = object as? NSView { queue += view.subviews }
-        }
-        return result
+            children += object.accessibilityAttributeValue(.children) as? [Any] ?? []
+            if let view = object as? NSView { children += view.subviews }
+            return children
+        })
+        lastTraversal = walk.stats
+        return walk.nodes.compactMap { $0 as? NSObject }
     }
 
-    private func fixture() throws -> Fixture {
-        guard ProcessInfo.processInfo.environment["COMMANDEM_RIGHTCLICK_SPIKE"] == "1" else {
-            throw XCTSkip("INCONCLUSIVE: native spike is not armed. Use COMMANDEM_RIGHTCLICK_SPIKE=1 in an isolated filtered test child with an outer deadline.")
-        }
+    private func mountedStrip() -> (window: NSWindow, host: NSView, calls: Calls) {
         _ = NSApplication.shared
         let calls = Calls()
         // This is the actual production strip/pill contextMenu, not a recreated
@@ -286,6 +351,14 @@ final class DesktopRightClickReplaySpikeTests: XCTestCase {
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.animationBehavior = .none
         window.contentView = host; window.orderFront(nil)
+        return (window, host, calls)
+    }
+
+    private func fixture() throws -> Fixture {
+        guard ProcessInfo.processInfo.environment["COMMANDEM_RIGHTCLICK_SPIKE"] == "1" else {
+            throw XCTSkip("INCONCLUSIVE: native spike is not armed. Use COMMANDEM_RIGHTCLICK_SPIKE=1 in an isolated filtered test child with an outer deadline.")
+        }
+        let (window, host, calls) = mountedStrip()
         do {
             let deadline = Date().addingTimeInterval(2)
             var candidates: [(NSObject, NSRect)] = []
@@ -327,6 +400,49 @@ final class DesktopRightClickReplaySpikeTests: XCTestCase {
 
     private func dispose(_ window: NSWindow) {
         window.orderOut(nil); window.contentView = nil; window.close()
+    }
+
+    private func observation(_ object: NSObject) -> RightClickLocatorDiagnostic.Observation {
+        let role: NSAccessibility.Role?, label: String?, title: String?, value: String?, frame: NSRect?
+        if let ax = object as? any NSAccessibilityProtocol {
+            role = ax.accessibilityRole(); label = ax.accessibilityLabel()
+            title = ax.accessibilityTitle(); value = ax.accessibilityValue() as? String
+            frame = ax.accessibilityFrame()
+        } else {
+            let ax: AnyObject = object
+            role = ax.accessibilityRole?(); label = ax.accessibilityLabel?()
+            title = ax.accessibilityTitle?()
+            value = object.accessibilityAttributeValue(.value) as? String
+            frame = ax.accessibilityFrame?()
+        }
+        return .init(button: role == .button, label: label == "Codex", title: title == "Codex",
+                     value: value == "Codex",
+                     positiveFrame: frame.map { $0.width > 0 && $0.height > 0 } ?? false,
+                     newChatButton: role == .button && [label, title, value].contains("New chat tab"))
+    }
+
+    func testPassiveProductionPillLocatorSnapshotOnly() throws {
+        guard ProcessInfo.processInfo.environment["COMMANDEM_RIGHTCLICK_LOCATOR_SNAPSHOT"] == "1" else {
+            throw XCTSkip("NOT RUN: passive locator snapshot is separately unarmed.")
+        }
+        let (window, host, calls) = mountedStrip(); defer { dispose(window) }
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        } while Date() < deadline
+        let rows = objects(in: host).map(observation)
+        let summary = RightClickLocatorDiagnostic.Summary(observations: rows, stats: lastTraversal)
+        let bytes = try summary.encoded()
+        XCTAssertLessThanOrEqual(bytes.count, 2048, "fixed content-free output is bounded")
+        XCTAssertEqual(calls.total, 0, "passive observation must never invoke an action")
+        guard bytes.count <= 2048 else { return }
+        print("rightclick_locator_snapshot \(String(decoding: bytes, as: UTF8.self))")
+        // No event construction/dispatch, menu oracle, monitor, or dependent case.
+        // This records an observation, never a menu-calibration/replay verdict.
     }
 
     private func event(_ type: NSEvent.EventType, point: NSPoint, window: NSWindow) throws -> NSEvent {
@@ -476,5 +592,140 @@ final class DesktopRightClickReplaySpikeTests: XCTestCase {
         XCTAssertEqual(oracle.allBegins, 0, "recognized drag must exclude the production row's menu")
         XCTAssertEqual(fixture.calls.total, 0)
         print("rightclick_spike drag_evidence recognized_right=true replay_requests=\(capture.replayRequests) menu_begin=\(oracle.allBegins)")
+    }
+}
+
+/// No window or native AX API is used by these synthetic dataflow controls.
+final class DesktopRightClickLocatorDiagnosticTests: XCTestCase {
+    private typealias Core = RightClickLocatorDiagnostic
+
+    private func summary(_ rows: [Core.Observation], frontier: Int = 0) -> Core.Summary {
+        let walk = Core.walk(roots: Array(rows.indices), identity: { AnyHashable($0) },
+                             children: { _ in [] })
+        var stats = walk.stats
+        stats.frontier += frontier // Explicit synthetic frontier for reporter controls.
+        return Core.Summary(observations: walk.nodes.map { rows[$0] }, stats: stats)
+    }
+
+    func testUniqueLabelAndTitlePositives() throws {
+        for row in [Core.Observation(button: true, label: true, positiveFrame: true),
+                    Core.Observation(button: true, title: true, positiveFrame: true)] {
+            let result = summary([row])
+            XCTAssertEqual(result.candidates, 1)
+            XCTAssertEqual(result.record["unique_among_visited"] as? Bool, true)
+            let bytes = try result.encoded()
+            XCTAssertLessThanOrEqual(bytes.count, 2048)
+            print("rightclick_locator_control healthy \(String(decoding: bytes, as: UTF8.self))")
+        }
+    }
+
+    func testDisjointTextAndButtonCannotComposeCandidate() {
+        let result = summary([.init(label: true, positiveFrame: true),
+                              .init(button: true, positiveFrame: true)])
+        XCTAssertEqual(result.candidates, 0)
+        XCTAssertEqual(result.record["button_text_matches"] as? Int, 0)
+    }
+
+    func testValueOnlyRemainsRejected() {
+        let result = summary([.init(button: true, value: true, positiveFrame: true)])
+        XCTAssertEqual(result.candidates, 0)
+        XCTAssertEqual(result.record["button_value_only_positive_frame"] as? Int, 1)
+    }
+
+    func testWrongRoleWrongTextAndNonpositiveFrame() {
+        for row in [Core.Observation(label: true, positiveFrame: true),
+                    Core.Observation(button: true, positiveFrame: true),
+                    Core.Observation(button: true, title: true)] {
+            XCTAssertEqual(summary([row]).candidates, 0)
+        }
+    }
+
+    func testDuplicateCandidatesStayAmbiguous() {
+        let row = Core.Observation(button: true, label: true, positiveFrame: true)
+        let result = summary([row, row])
+        XCTAssertEqual(result.candidates, 2)
+        XCTAssertEqual(result.record["unique_among_visited"] as? Bool, false)
+        XCTAssertEqual(result.record["ambiguous_among_visited"] as? Bool, true)
+    }
+
+    func testSentinelAndEmptyDoNotCertifyOSTreeCompleteness() {
+        for rows in [[], [Core.Observation(button: true, newChatButton: true)]] {
+            let result = summary(rows)
+            XCTAssertEqual(result.candidates, 0)
+            XCTAssertEqual(result.record["os_tree_completeness"] as? String, "unknown")
+            XCTAssertEqual(result.record["native_cause"] as? String, "unknown")
+            XCTAssertEqual(result.record["new_chat_button_present"] as? Bool, !rows.isEmpty)
+        }
+    }
+
+    func testSharedTraversalPreservesFIFOAndCycles() {
+        let edges = [0: [1, 1], 1: [0, 2], 2: [1]]
+        let result = Core.walk(roots: [0], identity: { AnyHashable($0) }, children: { edges[$0] ?? [] })
+        XCTAssertEqual(result.nodes, [0, 1, 2])
+        XCTAssertEqual(result.stats.unique, 3)
+        XCTAssertEqual(result.stats.duplicates, 3)
+        XCTAssertEqual(result.stats.pops, 6)
+        XCTAssertTrue(result.stats.exhausted)
+    }
+
+    func testCapHidesLaterCandidateWithoutCertifyingAbsence() {
+        let result = Core.walk(roots: [0], limit: 1, identity: { AnyHashable($0) },
+                               children: { $0 == 0 ? [1] : [] })
+        let rows = result.nodes.map { id in
+            Core.Observation(button: true, label: id == 1, positiveFrame: true)
+        }
+        let report = Core.Summary(observations: rows, stats: result.stats)
+        XCTAssertEqual(report.candidates, 0)
+        XCTAssertEqual(result.stats.frontier, 1)
+        XCTAssertTrue(result.stats.limited)
+        XCTAssertEqual(report.record["local_channels_exhausted"] as? Bool, false)
+        XCTAssertEqual(report.record["os_tree_completeness"] as? String, "unknown")
+    }
+
+    func testInvalidRootsDoNotConsumeUniqueBudget() {
+        let result = Core.walk(roots: [-1, 0], limit: 1,
+                               identity: { $0 < 0 ? nil : AnyHashable($0) }, children: { _ in [] })
+        XCTAssertEqual(result.nodes, [0])
+        XCTAssertEqual(result.stats.invalid, 1)
+        XCTAssertEqual(result.stats.pops, 2)
+        XCTAssertTrue(result.stats.exhausted)
+    }
+
+    func testCappedUniquenessIsOnlyAmongVisitedNodes() {
+        let walk = Core.walk(roots: [0], limit: 1, identity: { AnyHashable($0) },
+                             children: { $0 == 0 ? [1] : [] })
+        let rows = walk.nodes.map { _ in
+            Core.Observation(button: true, label: true, positiveFrame: true)
+        }
+        let report = Core.Summary(observations: rows, stats: walk.stats)
+        XCTAssertEqual(report.candidates, 1)
+        XCTAssertEqual(report.record["unique_among_visited"] as? Bool, true)
+        XCTAssertEqual(report.record["cap_stop"] as? Bool, true)
+        XCTAssertEqual(report.record["local_channels_exhausted"] as? Bool, false)
+        let complete = Core.walk(roots: [0], identity: { AnyHashable($0) },
+                                 children: { $0 == 0 ? [1] : [] })
+        XCTAssertEqual(complete.nodes.count, 2, "unvisited nodes can contain a second candidate")
+    }
+
+    func testReportUsesOnlyFixedKeysAndCategoricalValues() throws {
+        let result = summary([.init(button: true, value: true, positiveFrame: true)], frontier: 1)
+        let bytes = try result.encoded()
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertEqual(object.count, 18)
+        let allowed: Set<String> = ["schema", "unique_visits", "dequeues", "duplicate_pops",
+            "invalid_pops", "remaining_frontier", "local_channels_exhausted", "cap_stop",
+            "text_matches", "button_text_matches", "observed_original_candidates",
+            "unique_among_visited", "ambiguous_among_visited", "value_only_matches",
+            "button_value_only_positive_frame", "new_chat_button_present",
+            "os_tree_completeness", "native_cause"]
+        XCTAssertEqual(Set(object.keys), allowed, "independent output allowlist")
+        XCTAssertLessThanOrEqual(bytes.count, 2048)
+        for (key, value) in object {
+            if key == "os_tree_completeness" || key == "native_cause" {
+                XCTAssertEqual(value as? String, "unknown")
+            } else {
+                XCTAssertTrue(value is NSNumber)
+            }
+        }
     }
 }
