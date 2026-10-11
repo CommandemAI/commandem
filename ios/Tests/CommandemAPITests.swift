@@ -85,6 +85,35 @@ private final class CancellationProbe: @unchecked Sendable {
 
 @MainActor
 final class CommandemAPITests: XCTestCase {
+    func testSteeringSubmissionUsesExactAuthenticatedChannelAndID() async throws {
+        StubURLProtocol.reset(status: 202, body: #"{"status":"submitted","id":"correction"}"#)
+        try await freshAPI().chatSteer(key: "running-turn", id: "correction", text: "use tests first")
+        let captured = try XCTUnwrap(StubURLProtocol.captured.last)
+        XCTAssertEqual(captured.request.url?.path, "/api/chat/steer")
+        XCTAssertEqual(captured.request.httpMethod, "POST")
+        XCTAssertNotNil(captured.request.value(forHTTPHeaderField: "Authorization"))
+        let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
+        XCTAssertEqual(body, ["key": "running-turn", "id": "correction", "text": "use tests first"])
+    }
+
+    func testSteeringWrongReceiptAndRefusalNeverRetry() async {
+        for (status, body) in [(202, #"{"status":"submitted","id":"foreign"}"#),
+                               (409, #"{"error":"closed"}"#)] {
+            StubURLProtocol.reset(status: status, body: body)
+            do { try await freshAPI().chatSteer(key: "running", id: "correction", text: "plain")
+                XCTFail("must refuse mismatching receipt or closed channel")
+            } catch {}
+            XCTAssertEqual(StubURLProtocol.captured.count, 1)
+        }
+    }
+
+    func testMobileSteeringIsExplicitOptIn() {
+        let body = CommandemAPI.chatRequestBody(project: "P", resume: "s", message: "x", mode: "",
+                                              agent: "codex", model: "default", effort: "default",
+                                              idempotencyKey: "k", approve: true, steering: true)
+        XCTAssertEqual(body["steering"] as? Bool, true)
+        XCTAssertEqual(body["approve"] as? Bool, true)
+    }
 
     func testSessionSnapshotUsesETagAndHandlesNotModified() async throws {
         let api = freshAPI()

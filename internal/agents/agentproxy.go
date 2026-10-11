@@ -395,6 +395,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				Message: result.message})
 		default:
 			steerDeferred = true
+			emit(ChatEvent{Event: "steer_queued", Ts: nowRFC(), UserMessageID: request.message.ID})
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not accept this correction into the active turn. It is queued once for the next turn."})
 		}
 	}
@@ -421,6 +422,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if strings.Fields(text)[0] == "/compact" || strings.Fields(text)[0] == "/fork" {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
 				continue
+			}
+			if msg.ID != "" {
+				emit(ChatEvent{Event: "input_started", Ts: nowRFC(), UserMessageID: msg.ID})
 			}
 			turnCtx, cancel := context.WithCancel(ctx)
 			cancelTurn = cancel
