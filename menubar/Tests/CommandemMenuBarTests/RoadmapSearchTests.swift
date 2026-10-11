@@ -39,6 +39,91 @@ final class RoadmapSearchTests: XCTestCase {
         XCTAssertEqual(out.interactive, [1])
         XCTAssertEqual(out.done, [0])
     }
+
+    func testCommentTextMatchesButTimestampDoesNot() {
+        var m = mission("ordinary title")
+        m.comments = [RoadmapComment(text: "Preserve the RETROSPECTIVE evidence", at: "timestamp-only")]
+        XCTAssertTrue(RoadmapView.missionMatches(m, query: "retrospective"))
+        XCTAssertFalse(RoadmapView.missionMatches(m, query: "timestamp-only"))
+    }
+
+    func testOnlyLinkedCampaignRationaleMatches() {
+        let campaigns = [
+            RoadmapCampaign(title: "Linked", why: "Native RELIABILITY", status: "now", due: nil,
+                            missions_done: nil, missions_total: nil),
+            RoadmapCampaign(title: "Unrelated", why: "Foreign rationale", status: "now", due: nil,
+                            missions_done: nil, missions_total: nil)
+        ]
+        let m = mission("ordinary title", campaign: "Linked")
+        XCTAssertTrue(RoadmapView.missionMatches(m, query: "reliability", campaigns: campaigns))
+        XCTAssertFalse(RoadmapView.missionMatches(m, query: "foreign", campaigns: campaigns))
+        XCTAssertFalse(RoadmapView.missionMatches(mission("unlinked"), query: "reliability", campaigns: campaigns))
+        XCTAssertTrue(RoadmapView.missionMatches(m, query: "linked", campaigns: campaigns))
+        let out = RoadmapView.searchFiltered((interactive: [0], done: []), missions: [m],
+                                              query: "reliability", campaigns: campaigns)
+        XCTAssertEqual(out.interactive, [0])
+    }
+
+    func testSearchHitsBeyondOpenBrowseCapRemainVisible() {
+        let missions = (0..<40).map { mission("matching open \($0)") }
+        let split = RoadmapView.searchFiltered(RoadmapView.workflowSplit(missions),
+                                               missions: missions, query: "matching")
+        let page = RoadmapView.searchResultPage(split, query: "matching", page: 0)
+        let shown = RoadmapView.searchInteractiveSlice(page.interactive, query: "matching", showAll: false)
+        XCTAssertTrue(shown.shown.contains(39))
+        XCTAssertEqual(shown.hidden, 0)
+        let cleared = RoadmapView.searchInteractiveSlice(split.interactive, query: " \n", showAll: false)
+        XCTAssertFalse(cleared.shown.contains(39))
+        XCTAssertEqual(cleared.hidden, 10)
+    }
+
+    func testOlderDoneSearchHitsRemainInRenderedDocument() {
+        var missions = (0..<15).map { mission("matching done \($0)") }
+        for i in missions.indices { missions[i].status = "done" }
+        let split = RoadmapView.searchFiltered(RoadmapView.workflowSplit(missions),
+                                               missions: missions, query: "matching")
+        let page = RoadmapView.searchResultPage(split, query: "matching", page: 0)
+        let cap = RoadmapView.doneDisplayCap(query: "matching", expanded: false)
+        let doc = RoadmapView.doneDocText(missions, order: Array(page.done.reversed()), cap: cap)
+        XCTAssertTrue(String(doc.text.characters).contains("#1  matching done 0"))
+        XCTAssertEqual(doc.hidden, 0)
+        let cleared = RoadmapView.doneDocText(missions, order: Array(split.done.reversed()),
+            cap: RoadmapView.doneDisplayCap(query: "", expanded: false))
+        XCTAssertFalse(String(cleared.text.characters).contains("#1  matching done 0"))
+        XCTAssertEqual(cleared.hidden, 5)
+    }
+
+    func testEveryMatchIsReachableAcrossBoundedPagesExactlyOnce() {
+        let split = (interactive: Array(0..<330), done: Array(330..<650))
+        var all: [Int] = []
+        for n in 0..<3 {
+            let page = RoadmapView.searchResultPage(split, query: "needle", page: n)
+            XCTAssertEqual(page.page, n)
+            XCTAssertEqual(page.pages, 3)
+            XCTAssertEqual(page.total, 650)
+            XCTAssertLessThanOrEqual(page.interactive.count + page.done.count, RoadmapView.doneDocCap)
+            all += page.interactive + Array(page.done.reversed())
+        }
+        XCTAssertEqual(all, split.interactive + Array(split.done.reversed()))
+        XCTAssertEqual(Set(all).count, 650)
+        XCTAssertEqual(RoadmapView.searchResultPage(split, query: "needle", page: -1).page, 0)
+        XCTAssertEqual(RoadmapView.searchResultPage(split, query: "needle", page: 99).page, 2)
+    }
+
+    func testEmptySearchKeepsSplitAndOrdinaryBrowseLimits() {
+        let split = (interactive: [3, 8], done: [1, 9])
+        let page = RoadmapView.searchResultPage(split, query: " \n", page: 99)
+        XCTAssertFalse(page.searching)
+        XCTAssertEqual(page.interactive, split.interactive)
+        XCTAssertEqual(page.done, split.done)
+        XCTAssertEqual(page.page, 0)
+        XCTAssertEqual(page.pages, 1)
+        XCTAssertEqual(RoadmapView.doneDisplayCap(query: "", expanded: false), 10)
+        XCTAssertEqual(RoadmapView.doneDisplayCap(query: "", expanded: true), RoadmapView.doneDocCap)
+        let empty = RoadmapView.searchResultPage((interactive: [], done: []), query: "missing", page: 3)
+        XCTAssertEqual(empty.total, 0)
+        XCTAssertEqual(empty.page, 0)
+    }
 }
 
 /// Memo-key discrimination for the filtered documents (codex@89402be6's

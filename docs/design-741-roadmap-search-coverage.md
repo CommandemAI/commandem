@@ -65,5 +65,52 @@ which fields `missionMatches` checks for `title`/`note`/`stableID`/`tasks`
 
 ## Results
 
-(Fill in on completion: which RED controls were observed, final test
-counts, commit SHA.)
+### Search bound clarification, before implementation
+
+C3 means every matching mission remains reachable, rather than silently
+discarded by a browsing cap. C4 bounds each search page to 300 combined open
+and completed results. Explicit Previous/Next controls expose later pages;
+changing or clearing the query resets the page. Active search uses the
+document renderer for its open results. An empty query keeps the existing
+30-open / 10-recent browsing limits and expansion controls unchanged.
+
+Before-change controls exercise comment matching and the actual existing
+filter-to-display helpers. Campaign-context admission needs an additive
+parameter; its first compiled control will use a behavior-preserving
+interface seam before the matching treatment. Controls distinguish linked
+from unrelated Campaigns, comment text from timestamps, older hits, page
+boundaries, and clearing the query. No live provider or installed keypress
+claim follows from these software controls.
+
+### Observed discrimination and treatment
+
+The original source compiled and ran seven search tests: five intended
+assertions failed, zero unexpected failures. Comment text, the 40th open
+hit, and the older completed hit were missing. After adding only the
+Campaign context parameter and passing it through (matching behavior still
+unchanged), the linked-rationale control failed two intended assertions;
+unrelated/unlinked Campaign and existing title controls remained correct.
+
+The treatment searches the exact linked title's rationale and comment text,
+then feeds both renderers the same bounded page. Forty affected search,
+document, routing, Chat find and resume-latest tests passed. Omitting only
+page selection subsequently failed five intended assertions, proving that
+later pages and complete, nonduplicated coverage are discriminated. The
+source was restored byte-for-byte afterward.
+
+The first pagination-control preparation used a wrong working-directory
+path, so its unchanged-source green run is INVALID as a control. The first
+explicit build invocation likewise ran outside the package and failed;
+neither is counted as product evidence. Both receipts are retained.
+Qualified build, normal unfiltered hook and normal land terminals bind C6
+and C7 below and on the scoped Commandem board. There were no provider
+requests, owner-window actions or permission changes.
+
+### C6 terminal
+
+PASS: qualified explicit Swift build exit0; 40 affected controls GREEN.
+Source commit `1bba9ca1` passed the normal unfiltered Swift, secret, roadmap
+and workbench hooks, with post-commit DRYRUN. The omission bytes were
+restored exactly before that build and gate. This receipt-only update
+changes no Swift bytes. C7 normal land terminal is recorded on the scoped
+board; installed physical keypress acceptance is not claimed.

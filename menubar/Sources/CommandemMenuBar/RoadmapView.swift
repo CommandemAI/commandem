@@ -1125,6 +1125,7 @@ struct RoadmapView: View {
     // their own key. nil (fixtures) never responds.
     var findPaneKey: String? = nil
     @State private var missionQuery = ""
+    @State private var missionSearchPage = 0
     @FocusState private var missionQueryFocused: Bool
     // Hidden until asked for (owner, 2026-10-10: the always-visible field
     // read as clutter). Opened by Cmd+F or the header magnifier; closing
@@ -2254,15 +2255,20 @@ struct RoadmapView: View {
     /// missions (rename, reopen, move, remove, note expand) live behind the
     /// "Edit done missions" toggle, which restores the full row path.
     /// Case-insensitive match over what a person would search a Mission
-    /// by: title, note, Campaign, stable id, and task titles. Pure, so the
+    /// by: title, note, linked Campaign rationale, comments, stable id and tasks.
     /// filter is testable without mounting the pane.
-    static func missionMatches(_ m: RoadmapMission, query: String) -> Bool {
+    static func missionMatches(_ m: RoadmapMission, query: String,
+                               campaigns: [RoadmapCampaign] = []) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return true }
         if m.title.localizedCaseInsensitiveContains(q) { return true }
         if m.note?.localizedCaseInsensitiveContains(q) == true { return true }
         if m.campaign?.localizedCaseInsensitiveContains(q) == true { return true }
         if m.stableID?.localizedCaseInsensitiveContains(q) == true { return true }
+        if let title = m.campaign,
+           campaigns.contains(where: { $0.title == title
+               && $0.why?.localizedCaseInsensitiveContains(q) == true }) { return true }
+        if m.comments?.contains(where: { $0.text.localizedCaseInsensitiveContains(q) }) == true { return true }
         return m.tasks?.contains { $0.title.localizedCaseInsensitiveContains(q) } == true
     }
 
@@ -2271,11 +2277,55 @@ struct RoadmapView: View {
     /// array unchanged. An empty query returns the split untouched (no
     /// per-eval scan when nobody is searching).
     static func searchFiltered(_ split: (interactive: [Int], done: [Int]),
-                               missions: [RoadmapMission], query: String)
+                               missions: [RoadmapMission], query: String,
+                               campaigns: [RoadmapCampaign] = [])
         -> (interactive: [Int], done: [Int]) {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return split }
-        let keep = { (i: Int) in i < missions.count && missionMatches(missions[i], query: query) }
+        let keep = { (i: Int) in missions.indices.contains(i)
+            && missionMatches(missions[i], query: query, campaigns: campaigns) }
         return (split.interactive.filter(keep), split.done.filter(keep))
+    }
+
+    struct SearchResultPage {
+        let interactive: [Int]
+        let done: [Int]
+        let page: Int
+        let pages: Int
+        let total: Int
+        let searching: Bool
+    }
+
+    /// At most 300 combined matches per document page. All indices survive
+    /// across explicit pages; ordinary browsing keeps its existing limits.
+    static func searchResultPage(_ split: (interactive: [Int], done: [Int]),
+                                 query: String, page: Int) -> SearchResultPage {
+        let total = split.interactive.count + split.done.count
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return SearchResultPage(interactive: split.interactive, done: split.done,
+                                    page: 0, pages: 1, total: total, searching: false)
+        }
+        let pages = max(1, (total + doneDocCap - 1) / doneDocCap)
+        let clamped = min(max(0, page), pages - 1)
+        let start = clamped * doneDocCap
+        let end = min(total, start + doneDocCap)
+        let openCount = max(0, min(end, split.interactive.count) - start)
+        let doneStart = max(0, start - split.interactive.count)
+        let doneCount = max(0, end - max(start, split.interactive.count))
+        return SearchResultPage(
+            interactive: Array(split.interactive.dropFirst(start).prefix(openCount)),
+            done: Array(split.done.reversed().dropFirst(doneStart).prefix(doneCount).reversed()),
+            page: clamped, pages: pages, total: total, searching: true)
+    }
+
+    static func searchInteractiveSlice(_ order: [Int], query: String, showAll: Bool)
+        -> (shown: [Int], hidden: Int) {
+        interactiveSlice(order, showAll: showAll
+            || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    static func doneDisplayCap(query: String, expanded: Bool) -> Int {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || expanded
+            ? doneDocCap : doneRecentCap
     }
 
     static func workflowSplit(_ missions: [RoadmapMission]) -> (interactive: [Int], done: [Int]) {
@@ -2305,12 +2355,14 @@ struct RoadmapView: View {
 
     @ViewBuilder private var missionSearchField: some View {
         let matches = missionQuery.trimmingCharacters(in: .whitespaces).isEmpty ? nil
-            : missions.filter { Self.missionMatches($0, query: missionQuery) }.count
+            : missions.filter { Self.missionMatches($0, query: missionQuery, campaigns: campaigns) }.count
         HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Find mission", text: $missionQuery)
                 .textFieldStyle(.plain)
                 .focused($missionQueryFocused)
+                .accessibilityIdentifier("roadmap.find.query")
+                .onChange(of: missionQuery) { missionSearchPage = 0 }
                 .onExitCommand { closeMissionSearch() }
             if let matches {
                 Text(matches == 0 ? "no matches" : "\(matches) match\(matches == 1 ? "" : "es")")
@@ -2343,6 +2395,7 @@ struct RoadmapView: View {
 
     private func closeMissionSearch() {
         missionQuery = ""
+        missionSearchPage = 0
         showMissionSearch = false
         missionQueryFocused = false
     }
@@ -2624,6 +2677,13 @@ struct RoadmapView: View {
     }
 
     private var cappedOrder: [Int] {
+        if !missionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let matches = Self.searchFiltered(Self.memoSplit(missions), missions: missions,
+                                               query: missionQuery, campaigns: campaigns)
+            let page = Self.searchResultPage(matches, query: missionQuery, page: missionSearchPage)
+            return page.interactive + Array(page.done.reversed())
+        }
+        return
         showAllMissions || displayOrder.count <= Self.missionRowCap
             ? displayOrder : Array(displayOrder.prefix(Self.missionRowCap))
     }
@@ -2681,7 +2741,7 @@ struct RoadmapView: View {
             // the interactive handful, ONE document for the done tail. The
             // row cap still bounds the row path (relevant mostly under the
             // "Edit done missions" toggle, which restores rows for everything).
-            if !editDone && !missions.isEmpty && showMissionSearch {
+            if !missions.isEmpty && showMissionSearch {
                 missionSearchField
             }
             // Cmd+F arrives through FindShortcutController as a notification
@@ -2696,10 +2756,23 @@ struct RoadmapView: View {
                           note.userInfo?["pane"] as? String == key else { return }
                     openMissionSearch()
                 }
-            let split = Self.searchFiltered(Self.memoSplit(missions),
-                                            missions: missions, query: missionQuery)
+            let matches = Self.searchFiltered(Self.memoSplit(missions),
+                missions: missions, query: missionQuery, campaigns: campaigns)
+            let page = Self.searchResultPage(matches, query: missionQuery, page: missionSearchPage)
+            let split = (interactive: page.interactive, done: page.done)
+            if page.searching && page.pages > 1 {
+                HStack {
+                    Button("Previous results") { missionSearchPage = page.page - 1 }
+                        .disabled(page.page == 0)
+                    Text("Results \(page.page * Self.doneDocCap + 1)-\(min(page.total, (page.page + 1) * Self.doneDocCap)) of \(page.total)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("Next results") { missionSearchPage = page.page + 1 }
+                        .disabled(page.page + 1 == page.pages)
+                }
+                .buttonStyle(.borderless)
+            }
             if editDone {
-                if displayOrder.count > Self.missionRowCap && !showAllMissions {
+                if !page.searching && displayOrder.count > Self.missionRowCap && !showAllMissions {
                     Button {
                         showAllMissions = true
                     } label: {
@@ -2718,7 +2791,8 @@ struct RoadmapView: View {
                     missionRow(item.index)
                 }
             } else {
-                let slice = Self.interactiveSlice(split.interactive, showAll: showAllMissions)
+                let slice = Self.searchInteractiveSlice(split.interactive, query: missionQuery,
+                                                         showAll: showAllMissions)
                 if let del = pendingDeleteMission, del < missions.count {
                     HStack(spacing: Space.sm) {
                         Text("Delete Mission #\(del + 1)?").font(.caption)
@@ -2751,7 +2825,7 @@ struct RoadmapView: View {
                     .background(RoundedRectangle(cornerRadius: Radius.sm)
                         .fill(StatusPalette.info.opacity(0.12)))
                 }
-                if Self.docModeEnabled {
+                if Self.docModeEnabled || page.searching {
                     // DECORATED DOCUMENT PATH. The open missions render as ONE
                     // NSTextView with status pills and a per-item action
                     // vocabulary; only the SELECTED mission keeps a live SwiftUI
@@ -2812,9 +2886,10 @@ struct RoadmapView: View {
                     // "always expanded" pref is on.
                     let doneOrder = Array(split.done.reversed())
                     let focusedDone = Self.focusedDoneIndex(missions, selected: selectedOpen)
+                        .flatMap { split.done.contains($0) ? $0 : nil }
                     let documentOrder = Self.doneDocumentOrder(doneOrder, focused: focusedDone)
                     let fullyExpanded = alwaysExpandDone || showAllDone
-                    let cap = fullyExpanded ? Self.doneDocCap : Self.doneRecentCap
+                    let cap = Self.doneDisplayCap(query: missionQuery, expanded: fullyExpanded)
                     // Memoized; the cap is part of the key so expanding rebuilds.
                     let docPair = DocMemo.pair(
                         Self.memoSite(project: project, document: "done"),
@@ -2837,7 +2912,7 @@ struct RoadmapView: View {
                         .help("Done-section options")
                         // Show all / show recent -- only when there is more than
                         // the recent cap and the always-expanded pref is off.
-                        if !alwaysExpandDone, split.done.count > Self.doneRecentCap {
+                        if !page.searching, !alwaysExpandDone, split.done.count > Self.doneRecentCap {
                             Button(showAllDone ? "Show recent" : "Show all (\(split.done.count))") {
                                 showAllDone.toggle()
                             }

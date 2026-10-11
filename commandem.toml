@@ -15119,8 +15119,17 @@ unit_kind = "task"
   id = "m-85dae99c"
   design = "docs/design-741-roadmap-search-coverage.md"
   title = "Roadmap search: match Campaign rationale, mission comments, and the full open/done lists, not just the recency-capped slice"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.task]]
+    id = "t-e68df687"
+    title = "Search linked Campaign rationale and Mission comment text, and expose every match through bounded result pages with regression controls"
+    done = true
+
+  [[mission.comment]]
+    text = "Owner-authorized implementation: original compiled search controls RED5 intended/0unexpected, Campaign context-only seam RED2, treatment40 affected GREEN; pagination omission RED5 and exact restored source. Linked rationale/comment text searched; every match reachable across bounded300-result pages, ordinary browsing caps preserved. Causal design741 retains invalid first control preparation/build invocation. Mandatory normal full Swift hook and normal workbench land govern final acceptance; no provider/app action or complete installed-UI claim."
+    at = "2026-10-11T02:26:25Z"
 
 [[mission]]
   id = "m-0084a5c7"
