@@ -217,13 +217,16 @@ struct PaneMarker: NSViewRepresentable {
 
 final class PaneMarkerNSView: NSView {
     var paneID = ""
+    // Middle-button regions share geometry, never shortcut routing/focus.
+    var routesShortcuts = true
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    static func all(in root: NSView) -> [PaneMarkerNSView] {
+    static func all(in root: NSView, includingGestureOnly: Bool = false) -> [PaneMarkerNSView] {
         var out: [PaneMarkerNSView] = []
         var stack: [NSView] = [root]
         while let v = stack.popLast() {
-            if let m = v as? PaneMarkerNSView, !m.paneID.isEmpty, m.window != nil { out.append(m) }
+            if let m = v as? PaneMarkerNSView, !m.paneID.isEmpty, m.window != nil,
+               m.routesShortcuts || includingGestureOnly { out.append(m) }
             stack.append(contentsOf: v.subviews)
         }
         return out
