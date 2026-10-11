@@ -2263,14 +2263,28 @@ struct CommandemWindowView: View {
             } label: {
                 // Icon + chevron reads as a dropdown, not decoration -- so the
                 // right pane advertises "click to show a different project."
+                // A filled pin appears ONLY when the pane is NOT following the
+                // sidebar. Before this, a pin (restored from a prior session,
+                // or set by picking a different project here) was invisible --
+                // the pane looked permanently, inexplicably stuck on one
+                // project (owner report, 2026-10: "it keeps getting stuck...
+                // for whatever reason"). "Follow selection" already existed as
+                // the escape; nothing on screen told the user it applied.
                 HStack(spacing: 2) {
+                    if !secondPaneFollowsSelection {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.orange)
+                    }
                     Image(systemName: "rectangle.righthalf.inset.filled")
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                 }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Right pane: \(sName). Click to show a DIFFERENT project here, or \"Follow selection\" to track the sidebar. Right-click to hide.")
+            .help(secondPaneFollowsSelection
+                  ? "Right pane: \(sName), following the sidebar selection. Click to pin a different project here."
+                  : "Right pane: PINNED to \(sName), not following the sidebar. Click \"Follow selection\" to unpin, or choose a different project. Right-click to hide.")
             .contextMenu {
                 Button("Hide this pane") { hideSecondPane() }
             }
