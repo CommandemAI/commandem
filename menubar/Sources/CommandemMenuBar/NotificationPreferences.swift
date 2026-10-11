@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+/// Ordinary callers retain UserDefaults. A deliberately isolated process can
+/// supply memory without creating a shared or persistent preferences domain.
+protocol NotificationPreferenceStore: AnyObject {
+    func object(forKey key: String) -> Any?
+    func string(forKey key: String) -> String?
+    func bool(forKey key: String) -> Bool
+    func set(_ value: Any?, forKey key: String)
+}
+
+extension UserDefaults: NotificationPreferenceStore {}
+
 /// User-facing delivery policy shared by the unified feed, count badges, and
 /// native macOS notifications. "Critical" is Commandem's highest priority and
 /// uses an ordinary authorized macOS banner with sound; it does not request
@@ -62,7 +73,7 @@ enum NotificationPreferences {
     }
 
     static func delivery(for kind: NotifKind,
-                         defaults: UserDefaults = .standard) -> NotificationDelivery {
+                         defaults: any NotificationPreferenceStore = UserDefaults.standard) -> NotificationDelivery {
         guard let raw = defaults.string(forKey: deliveryKey(kind)),
               let value = NotificationDelivery(rawValue: raw) else {
             return defaultDelivery(for: kind)
@@ -71,38 +82,38 @@ enum NotificationPreferences {
     }
 
     static func setDelivery(_ delivery: NotificationDelivery, for kind: NotifKind,
-                            defaults: UserDefaults = .standard) {
+                            defaults: any NotificationPreferenceStore = UserDefaults.standard) {
         defaults.set(delivery.rawValue, forKey: deliveryKey(kind))
     }
 
     static func bool(_ key: String, default fallback: Bool,
-                     defaults: UserDefaults = .standard) -> Bool {
+                     defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         defaults.object(forKey: key) == nil ? fallback : defaults.bool(forKey: key)
     }
 
-    static func feedEnabled(_ defaults: UserDefaults = .standard) -> Bool {
+    static func feedEnabled(_ defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         bool(feedKey, default: true, defaults: defaults)
     }
 
-    static func badgesEnabled(_ defaults: UserDefaults = .standard) -> Bool {
+    static func badgesEnabled(_ defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         bool(badgeKey, default: true, defaults: defaults)
     }
 
-    static func bannersEnabled(_ defaults: UserDefaults = .standard) -> Bool {
+    static func bannersEnabled(_ defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         bool(bannerKey, default: true, defaults: defaults)
     }
 
-    static func soundsEnabled(_ defaults: UserDefaults = .standard) -> Bool {
+    static func soundsEnabled(_ defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         bool(soundKey, default: true, defaults: defaults)
     }
 
     static func includes(_ kind: NotifKind,
-                         defaults: UserDefaults = .standard) -> Bool {
+                         defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
         delivery(for: kind, defaults: defaults) != .off
     }
 
     static func nativePresentation(for kind: NotifKind,
-                                   defaults: UserDefaults = .standard)
+                                   defaults: any NotificationPreferenceStore = UserDefaults.standard)
         -> NativeNotificationPresentation? {
         let delivery = delivery(for: kind, defaults: defaults)
         guard bannersEnabled(defaults), delivery.requestsBanner else { return nil }
@@ -110,7 +121,7 @@ enum NotificationPreferences {
             playsSound: soundsEnabled(defaults) && delivery.requestsSound)
     }
 
-    static func sort(_ items: [NotifItem], defaults: UserDefaults = .standard) -> [NotifItem] {
+    static func sort(_ items: [NotifItem], defaults: any NotificationPreferenceStore = UserDefaults.standard) -> [NotifItem] {
         items.sorted { left, right in
             let leftRank = delivery(for: left.kind, defaults: defaults).rank
             let rightRank = delivery(for: right.kind, defaults: defaults).rank
@@ -121,7 +132,7 @@ enum NotificationPreferences {
         }
     }
 
-    static func signature(_ defaults: UserDefaults = .standard) -> String {
+    static func signature(_ defaults: any NotificationPreferenceStore = UserDefaults.standard) -> String {
         let masters = [feedKey, badgeKey, bannerKey, soundKey].map {
             bool($0, default: true, defaults: defaults) ? "1" : "0"
         }

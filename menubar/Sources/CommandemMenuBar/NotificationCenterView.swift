@@ -110,7 +110,7 @@ final class NotificationCenterStore {
 
     @ObservationIgnored private var lastFetch = Date.distantPast
     @ObservationIgnored private var pollTask: Task<Void, Never>?
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: any NotificationPreferenceStore
     @ObservationIgnored private var seenOrder: [String]
     // Audit F7: count/items used to merge and SHA-256 every observation on
     // every body read. Track the inputs once per generation; cache hits only
@@ -138,7 +138,7 @@ final class NotificationCenterStore {
     nonisolated static let backgroundIncludesPRs = false
     private static let coalesceWindow: TimeInterval = 2
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: any NotificationPreferenceStore = UserDefaults.standard) {
         self.defaults = defaults
         let decoded = Self.decodeSeen(defaults.string(forKey: Self.seenDefaultsKey) ?? "")
         self.seenOrder = decoded
