@@ -322,6 +322,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handlePlanningSync(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/collaboration":
 		s.handleCollaborationCatalog(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/collaboration/recovery-inbox":
+		s.handleCollaborationRecoveryInbox(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
 		s.handleGroups(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/themes":

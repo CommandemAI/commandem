@@ -474,6 +474,16 @@ final class CommandemAPI: ObservableObject {
     }
 
     private func getAbsolute<T: Decodable>(_ address: String) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await getDataAbsolute(address))
+    }
+
+    // Some shared contracts validate more than Decodable. Preserve the same
+    // authenticated transport, but let those callers run their static decoder.
+    internal func getData(_ path: String) async throws -> Data {
+        try await getDataAbsolute(normalizedBase + path)
+    }
+
+    private func getDataAbsolute(_ address: String) async throws -> Data {
         guard let url = URL(string: address) else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
@@ -481,6 +491,6 @@ final class CommandemAPI: ObservableObject {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
         guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
     }
 }
