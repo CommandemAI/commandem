@@ -11900,6 +11900,11 @@ unit_kind = "task"
     title = "Reject lossy surrogate escapes in projected Issue evidence while preserving valid Unicode and no-write refusal semantics"
     done = true
 
+  [[mission.task]]
+    id = "t-a0cac6cf"
+    title = "Correct fake-child cancellation witness publication race, preserving executor behavior"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -12055,6 +12060,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded t-f34483f2: actual reader silently admitted nine malformed surrogate spellings and core preview; four compiledCLI modes wrongly succeeded including later target. Raw string-escape admission now rejects before typed decode, preserving nine valid reader cases and all29 CLI lifecycle modes, exact generic refusal/home/stamp/no-partial boundaries. Source carried onto WHOLE d43c3520 with owned backup and semantic preservation. Race13.440PASS, uncachedGo8991PASS/20unchangedSKIP/0FAIL/135 packages, fullCLI48.973/e2e75.710, vet/build0. Own interrupted incomplete firstGo and observed resource overlap retained honestly; final normal commit hooks and immediate DRYRUN land remain mandatory before final acceptance. OriginalTasks5/6 OPEN; no liveprovider/native/install/restart/push."
     at = "2026-10-10T06:34:26Z"
+
+  [[mission.comment]]
+    text = "Fixture-only cancellation witness correction: full capability gate and isolated20 reproduced empty marker despite successful read; os.WriteFile creates file before contents, while Stat-based watcher cancelled writer. Extracted watcher RED on empty staged file; exact wait-newline content predicate GREEN, complete adapter race11.184s and50 parent-cancel controls0.549s PASS. No production executor/provider/timeout changes; normal hooks/land receipt scoped on board."
+    at = "2026-10-11T01:06:37Z"
 
 [[mission]]
   id = "m-afb52f79"
