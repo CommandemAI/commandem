@@ -97,6 +97,33 @@ fallback from unknown delivery. Actual model uptake, comparative latency,
 already-running owner chats, and installed acceptance are NOT claimed here.
 Existing permission modes and positional Claude behavior are not broadened.
 
+### Source acceptance checkpoint
+
+The full, unfiltered normal Swift pre-commit hook PASSED, as did every
+applicable normal Go/format/privacy/roadmap/workbench hook. Source commit
+`945da09131c25b3de820256b1d2cc89d0a516661` was landed normally onto the whole
+current main; primary and workbench were clean/equal. Every owned code/test
+file and this design's pre-acceptance body remained byte-exact through land.
+The incoming handbook/doc unit was preserved, not cherry-picked around.
+
+A post-gate check on the same compiled source executed all five
+`CodexSteeringTests`: five PASS/zero FAIL, natural exit zero. That closes the
+desktop portions of criteria 2 and 6: exact/foreign/duplicate acknowledgement,
+advertised plain manual busy-send eligibility, old/other-provider exclusion,
+and unknown delivery staying outside the automatic retry queue. Existing
+legacy desktop behavior was also covered by the full mandatory Swift suite.
+Criteria 1-7 now PASS at the bounded source/integration level. The normal hook
+success log, actual commit/land exits, exact source pins and focused desktop
+log are retained in the same private evidence directory.
+
+Bounded implementation task `t-05fd9efb` is complete; comparative real-account
+measurement `t-ccb193e2` and the whole Mission remain open. Normal source-bound
+installation is started separately, with the kill opt-in explicitly removed
+and the running owner's app left alone. This checkpoint certifies source
+acceptance, not installed runtime uptake. An already-running old app/proxy
+does not gain the feature in place. Plan/full-auto/unattended exec transports
+retain queued behavior; permission settings are not silently changed.
+
 ## Historical research record (pre-implementation)
 
 The source anchors and absence claims below describe the dated research

@@ -13822,7 +13822,7 @@ unit_kind = "task"
   design = "docs/design-codex-steering-investigation.md"
   title = "Investigate Codex mid-turn steering gap vs Claude"
   status = "now"
-  note = "Research only: trace the actual exec/app-server routing and local queued acceptance versus provider receipt and active-turn steering; verify installed CLI and official docs, preserve unmeasured latency as open, then record a causal decision before any fix."
+  note = "Owner-requested active Codex steering implemented on the existing watched app-server transport. Matching message/turn acknowledgements distinguish active delivery from queued rejection and uncertain held delivery; pinned controls, full Go/Swift gates and normal land passed. Exec/Plan/full-auto/unattended behavior unchanged. Real account/model uptake and comparative timing remain open."
   issue = 0
   estimate = "S"
 
@@ -13848,6 +13848,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-05fd9efb"
     title = "Implement message-identified active Codex steering with discriminating fake-provider controls and race-safe queued/held fallback"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
@@ -13868,6 +13869,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Added the missing instrumentation prerequisite: internal/agents/codexapproval.go's watched app-server turn now carries the same COMMANDEM_CHAT_TIMING-gated phase log chat.go already has for Claude (entered runCodexApprovalTurn / app-server spawned / initialize ack / thread-start-or-resume ack / turn-start ack / first content event / turn-completed), written to stderr as commandem-codex-timing lines. Verified end to end against the fake app-server fixture (TestCodexApprovalAllowDenyFileAndStaleReply under COMMANDEM_CHAT_TIMING=1): all phases fire in order. This closes the asymmetry the design doc flagged (Codex's watched path had zero timing visibility vs Claude's) but is NOT t-ccb193e2 itself -- that task needs the owner physically present for a real, bounded-quota attended session on both agents; instrumentation alone cannot fabricate that measurement. Go build + full test suite green (134 packages, test/e2e included)."
     at = "2026-10-08T00:29:50Z"
+
+  [[mission.comment]]
+    text = "Source 945da091 landed: queue-only compiled RED versus pinned active-turn GREEN; exact identity, completion/rejection/duplicate races, privacy, actual 20-second timeout and Stop controls passed. Full Go 9016 PASS/20 named SKIP/0 FAIL, complete CLI/e2e, race, vet/build and full unfiltered normal Swift/all applicable hooks PASS. Five desktop controls passed on identical compiled source; all owned code/test bytes exact through normal land. Task t-05fd9efb is bounded implementation acceptance; real uptake/timing t-ccb193e2 and Mission remain open. Source-bound no-kill installation is separate, no real provider calls or running-owner-chat restart used for verification."
+    at = "2026-10-11T00:26:19Z"
 
 [[mission]]
   id = "m-3cb1a8bb"
