@@ -15303,6 +15303,10 @@ unit_kind = "task"
     text = "744 bounded implementation: full pane/sidebar middle-button source uses unchanged engine, right-strip capture retained, neutral strip and Settings disclosure. Qualified inert20/107 intended RED then matching20 PASS and affected46 PASS; debug build0 and actual Settings/strip pixels reviewed. Current whole8875 parent plus all peer742 work preserved; eight owned paths only. Normal unfiltered Swift commit gate and immediate normal land required before acceptance; failures retained, post-commit DRYRUN/no install/restart/push. Physical installed-mouse behavior unclaimed; 745 right-click replay remains separate."
     at = "2026-10-11T14:14:51Z"
 
+  [[mission.comment]]
+    text = "744 ACCEPTED source b0552f05: matching20/affected46/build0, actual neutral-strip and Settings pixels plus two independent source/controls readers CLEAR; NORMAL full unfiltered Swift and all applicable hooks PASS, immediate NORMAL land0. Primary/bench clean equal, six tested source/test pins unchanged by final doc acceptance; own Swift/XCTest/snapshot PIDs closed. Earlier setup/instrument/own-interruption130 negatives retained. Middle-button path only; right-strip engine/Find unchanged. DRYRUN/no installed mouse, install/restart/push/provider claim. Peer742 gets next compiler slot; 745 remains a separate native replay spike."
+    at = "2026-10-11T14:23:12Z"
+
 [[mission]]
   id = "m-5acdfaac"
   design = "docs/design-745-rightclick-replay-spike.md"

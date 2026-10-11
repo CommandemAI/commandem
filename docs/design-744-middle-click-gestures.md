@@ -238,14 +238,23 @@ regressions below verify this warning-only wrapper correction too.
 | C5 | PASS: actual disabled/enabled strip PNGs personally inspected; both neutral, no stale gesture instructions. Accessibility labels are cleared for non-practice strips. No status fields invented. |
 | C6 | PASS: actual Settings PNG personally inspected. It names full-pane/sidebar middle-button drawing, retained right-button strip, Escape, unmatched/empty no-op and default-off behavior; existing settings and practice canvas remain visible. |
 | C7 | PASS: qualifying inert baseline 20 tests/107 intended failed assertions/zero unexpected, followed by matching 20/zero failures. Earlier setup, queue-instrument and orchestration negatives remain separately graded. |
-| C8 | PASS for debug build (external exit 0) and all 46 affected gesture/Find/ChatFind tests (external exit 0, zero failures). Full unfiltered normal Swift pre-commit is a mandatory remaining acceptance gate, not replaced by these targeted results. |
-| C9 | Own durable workbench, exact eight-path partition and selected 744 roadmap only; whole accepted peer parent retained. Normal commit and immediate normal land are required. Post-commit is explicitly DRYRUN: no installed-app, restart or push claim. |
+| C8 | PASS: debug build (external exit 0), all 46 affected gesture/Find/ChatFind tests (external exit 0, zero failures), and the full unfiltered normal Swift pre-commit hook. No skip flags or bypass. |
+| C9 | PASS: normal commit and immediate normal workbench land of `b0552f05` (both external exit 0), exact eight-path partition and selected 744 done; whole accepted peer parent retained. Post-commit explicitly DRYRUN: no installed-app, restart or push claim. |
 
 Raw evidence and actual fixture pixels are retained under
 `/private/tmp/commandem-744-middle.q3t6il/`: `baseline-4.log`,
 `treatment-1.log` (invalid/interrupted), `treatment-2.log`, `affected-1.log`,
 `build-1.log`, `middle-neutral-strip-{disabled,enabled}.png` and
 `mouse-gesture-settings.png`. The normal commit/land receipt is retained there
-as the final acceptance gate; any failed gate remains a negative and prevents
-acceptance rather than being skipped. Native fixture evidence proves local
-event delivery and action routing, not a physical mouse on the installed app.
+as the final acceptance gate: `commit-1.log` records normal secret/roadmap/
+workbench/full-unfiltered-Swift PASS and DRYRUN go=0/swift=1; `land-1.log`
+records normal land exit 0. Primary and bench were clean/equal immediately
+after land. All six tested source/test files remain exact in this doc-only
+acceptance follow-up. Go and shared-package-pin hooks naturally skipped because
+no corresponding files changed. The successful hook's compact output does
+not expose a full-suite test count, so none is invented. The one-second
+sample of the owned snapshot subprocess showed progress between rendering
+calls; that diagnostic was read-only, and the subprocess then exited naturally.
+Known own Swift/XCTest/snapshot PIDs were absent after the gate. Native fixture
+evidence proves local event delivery and action routing, not a physical mouse
+on the installed app. All earlier failed/invalid attempts remain preserved.
