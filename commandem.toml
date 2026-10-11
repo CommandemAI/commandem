@@ -15195,7 +15195,7 @@ unit_kind = "task"
   id = "m-0084a5c7"
   design = "docs/design-742-pane-find-generalization.md"
   title = "Generalize Cmd+F pane-local filtering beyond Chat and Roadmap (Files, Diff, Log, Activity, History, Board, Notes, Links)"
-  status = "now"
+  status = "done"
   issue = 0
 
   [[mission.task]]
@@ -15243,6 +15243,11 @@ unit_kind = "task"
     title = "Filter Diff paths with verified original patch actions and bounded read-only documents."
     done = true
 
+  [[mission.task]]
+    id = "t-82a97edf"
+    title = "Rebind shared handbook to all eight accepted pane Find units and bounded saved Gemini evidence."
+    done = true
+
   [[mission.comment]]
     text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
     at = "2026-10-11T03:18:36Z"
@@ -15283,6 +15288,10 @@ unit_kind = "task"
     text = "Metadata repair: full Go peer gate and own unchanged numbered-design control rejected missing stable YAML identity in Diff/Links742 designs (one test/two intended errors). Added only mission_id:m-0084a5c7 headers; complete existing bodies and runtime/test bytes preserved; same guard now PASS outer0. Narrow causal design records criteria and retained failures. Normal document hooks/immediate DRYRUNland govern this repair; peer full Go rerun and final shared handbook gates remain required, broad742now. No runtime control replay or provider/install/restart/push."
     at = "2026-10-11T16:53:44Z"
 
+  [[mission.comment]]
+    text = "Owner requested Missions741/742. All8 runtime panes accepted through Diff0a9cbf1e; original Files/History land identities verified. Shared final handbook binds accepted combined bbf2fd63, retains every120 inherited contract in136 total, explicitly reviews22 changed/new source paths and preserves historical receipts, CLI declarations and provider grades. Actual freshness16/count3, site57+16+8/39pages, fullCLI46.664s and fullE2E92.652s PASS; first local site override refusal retained and rerun with same-origin local environment only. Criteria-first intended missing-contract/count/false-acceptance controls retained, no replay. Normal hooks/DRYRUN land pending at this record. No publication, live/physical/provider parity or completearchive certification. See docs/design-742-handbook-final.md."
+    at = "2026-10-11T19:06:09Z"
+
 [[mission]]
   id = "m-0ca62c69"
   design = "docs/design-capability-archive-trace.md"
@@ -15309,6 +15318,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ab798706"
     title = "Rebind capability handbook to accepted bounded Gemini saved Trace/Replay readers after coordinated source review"
+    done = true
 
   [[mission.comment]]
     text = "Codex saved-archive Trace/Replay gap closed within bounded admitted observations. Original message-only CLI/core controls RED; missing/duplicate/orphan/empty/null/changed-owner controls discriminate; late unsupported-ID and malformed joins RED before refusal fix. Actual Replay CLI preserves body and exact call parent with unknown status. Final uncached fullGo9043PASS/20SKIP/0FAIL, completeCLI47.112/e2e77.341, admissionrace/vet/build PASS. Whole verified fixture dependencies51185f7/d36ffde1 bound; earlier failures retained. C7 handbook source rebind pending; Gemini and broader privacy/continuity gaps remain open. No provider/quota or app restart."
@@ -15325,6 +15335,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Saved-only Gemini archive investigation: original real CLI append-record refusal and competing-response/snapshot/schema-alias controls were RED; exact reader and projector treatment now passes 47 focused methods, both package race runs, full Go 9198 PASS / 20 unchanged named SKIP / 0 FAIL, complete CLI/e2e, vet and build. The first 077-child permission gate negative and source-convicted damaged-record owner corrections are retained in docs/design-743-gemini-archive-evidence.md. No provider call/live Gemini/badge/complete archive claim. Normal hooks and immediate land govern source acceptance; handbook rebind stays separately pending."
     at = "2026-10-11T11:24:18Z"
+
+  [[mission.comment]]
+    text = "Bounded Gemini handbook task t-ab798706 complete in shared742/743 source-bound rebind at accepted bbf2fd63 after exact41073a52 CLI/projector/reader preservation. Copy names saved input and uniquely attributable response-body observations, keeps unknown status/duration and degraded/ambiguous/selected-read limits; provider grades unchanged. Actual complete freshness/count/site/CLI/e2e PASS, no provider call, scoring, live/archive-wide/native certification. Broader Mission743 stays now/open. Normal documentation hooks/DRYRUN land pending; causal verdict in docs/design-742-handbook-final.md."
+    at = "2026-10-11T19:06:10Z"
 
 [[mission]]
   id = "m-f888ab2a"

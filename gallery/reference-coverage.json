@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-10-10",
-  "source": "1da2ba4e",
+  "reviewed": "2026-10-11",
+  "source": "bbf2fd63aa3f16d29e144bc71a2715900d50c60a",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -12,28 +12,28 @@
       },
       "target": "reference-preferences.html#item-129"
     },
-    "control:BackupExportSettings:Button:Back up everything\u2026": {
+    "control:BackupExportSettings:Button:Back up everything…": {
       "evidence": {
         "kind": "control",
-        "key": "Back up everything\u2026",
+        "key": "Back up everything…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
       },
       "target": "reference-preferences.html#item-158"
     },
-    "control:BackupExportSettings:Button:Export\u2026": {
+    "control:BackupExportSettings:Button:Export…": {
       "evidence": {
         "kind": "control",
-        "key": "Export\u2026",
+        "key": "Export…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
       },
       "target": "reference-preferences.html#item-159"
     },
-    "control:BackupExportSettings:Button:Import\u2026": {
+    "control:BackupExportSettings:Button:Import…": {
       "evidence": {
         "kind": "control",
-        "key": "Import\u2026",
+        "key": "Import…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
       },
@@ -84,10 +84,10 @@
       },
       "target": "reference-preferences.html#item-205"
     },
-    "control:DirectivesSettingsPane:Button:Propagate to all projects\u2026": {
+    "control:DirectivesSettingsPane:Button:Propagate to all projects…": {
       "evidence": {
         "kind": "control",
-        "key": "Propagate to all projects\u2026",
+        "key": "Propagate to all projects…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
       },
@@ -111,10 +111,10 @@
       },
       "target": "reference-preferences.html#item-208"
     },
-    "control:DirectivesSettingsPane:TextField:optional \u2014 blank = use your real name": {
+    "control:DirectivesSettingsPane:TextField:optional — blank = use your real name": {
       "evidence": {
         "kind": "control",
-        "key": "optional \u2014 blank = use your real name",
+        "key": "optional — blank = use your real name",
         "type": "TextField",
         "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
       },
@@ -210,19 +210,19 @@
       },
       "target": "reference-preferences.html#item-146"
     },
-    "control:NotificationPreferences:Button:Open macOS Notification Settings\u2026": {
+    "control:NotificationPreferences:Button:Open macOS Notification Settings…": {
       "evidence": {
         "kind": "control",
-        "key": "Open macOS Notification Settings\u2026",
+        "key": "Open macOS Notification Settings…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/NotificationPreferences.swift"
       },
       "target": "reference-preferences.html#item-165"
     },
-    "control:PairingSettings:Button:Pair a device\u2026": {
+    "control:PairingSettings:Button:Pair a device…": {
       "evidence": {
         "kind": "control",
-        "key": "Pair a device\u2026",
+        "key": "Pair a device…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/PairingSettings.swift"
       },
@@ -579,19 +579,19 @@
       },
       "target": "reference-preferences.html#item-2"
     },
-    "control:SettingsWindow:Button:Configure shortcuts\u2026": {
+    "control:SettingsWindow:Button:Configure shortcuts…": {
       "evidence": {
         "kind": "control",
-        "key": "Configure shortcuts\u2026",
+        "key": "Configure shortcuts…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-3"
     },
-    "control:SettingsWindow:Button:Configure\u2026": {
+    "control:SettingsWindow:Button:Configure…": {
       "evidence": {
         "kind": "control",
-        "key": "Configure\u2026",
+        "key": "Configure…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
@@ -606,55 +606,55 @@
       },
       "target": "reference-preferences.html#item-5"
     },
-    "control:SettingsWindow:Button:Edit policy\u2026": {
+    "control:SettingsWindow:Button:Edit policy…": {
       "evidence": {
         "kind": "control",
-        "key": "Edit policy\u2026",
+        "key": "Edit policy…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-6"
     },
-    "control:SettingsWindow:Button:Loadout presets\u2026": {
+    "control:SettingsWindow:Button:Loadout presets…": {
       "evidence": {
         "kind": "control",
-        "key": "Loadout presets\u2026",
+        "key": "Loadout presets…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-7"
     },
-    "control:SettingsWindow:Button:Manage Loadouts\u2026": {
+    "control:SettingsWindow:Button:Manage Loadouts…": {
       "evidence": {
         "kind": "control",
-        "key": "Manage Loadouts\u2026",
+        "key": "Manage Loadouts…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-8"
     },
-    "control:SettingsWindow:Button:Manage Profiles\u2026": {
+    "control:SettingsWindow:Button:Manage Profiles…": {
       "evidence": {
         "kind": "control",
-        "key": "Manage Profiles\u2026",
+        "key": "Manage Profiles…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-9"
     },
-    "control:SettingsWindow:Button:Open Settings File\u2026": {
+    "control:SettingsWindow:Button:Open Settings File…": {
       "evidence": {
         "kind": "control",
-        "key": "Open Settings File\u2026",
+        "key": "Open Settings File…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-10"
     },
-    "control:SettingsWindow:Button:Profile evidence\u2026": {
+    "control:SettingsWindow:Button:Profile evidence…": {
       "evidence": {
         "kind": "control",
-        "key": "Profile evidence\u2026",
+        "key": "Profile evidence…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
@@ -1261,10 +1261,10 @@
       },
       "target": "reference-navigation.html#palette-activity-log"
     },
-    "palette:Add project\u2026": {
+    "palette:Add project…": {
       "evidence": {
         "kind": "palette",
-        "key": "Add project\u2026",
+        "key": "Add project…",
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-add-project"
@@ -1429,18 +1429,18 @@
       },
       "target": "reference-navigation.html#palette-runner-control"
     },
-    "palette:Save current view\u2026": {
+    "palette:Save current view…": {
       "evidence": {
         "kind": "palette",
-        "key": "Save current view\u2026",
+        "key": "Save current view…",
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-save-current-view"
     },
-    "palette:Saved Views\u2026": {
+    "palette:Saved Views…": {
       "evidence": {
         "kind": "palette",
-        "key": "Saved Views\u2026",
+        "key": "Saved Views…",
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-navigation.html#palette-saved-views"
