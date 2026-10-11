@@ -225,6 +225,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	if interactive {
 		capabilities = append(capabilities, "approvals")
 	}
+	steering := agent.Name() == "codex" && !opts.Unattended && CodexApprovalEnabled(opts)
+	if steering {
+		capabilities = append(capabilities, "steer")
+	}
 	if agent.Name() == "antigravity" {
 		text := "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."
 		if opts.Mode == "bypassPermissions" {
@@ -367,7 +371,33 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	var cancelTurn context.CancelFunc
 	var approvalBridge *providerApprovalBridge
 	var pending [][]byte
+	var steers chan codexSteerRequest
+	var inFlightSteer *codexSteerRequest
+	steerDeferred := false // a rejected/ineligible head must keep FIFO order
+	steerCount, steerBytes := 0, 0
 	pendingBytes := 0
+	popPending := func() {
+		pendingBytes -= len(pending[0])
+		pending[0] = nil
+		pending = pending[1:]
+	}
+	finishSteer := func(result codexSteerResult) {
+		request := inFlightSteer
+		inFlightSteer = nil
+		switch result.disposition {
+		case codexSteerAccepted:
+			popPending()
+			emit(ChatEvent{Event: "accepted_mid_turn", Ts: nowRFC(), UserMessageID: request.message.ID,
+				Session: result.sessionID, TurnID: result.turnID})
+		case codexSteerHeld:
+			popPending()
+			emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
+				Message: result.message})
+		default:
+			steerDeferred = true
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not accept this correction into the active turn. It is queued once for the next turn."})
+		}
+	}
 	turnSeq := contextmanifest.NextSequence(opts.approvalConversation) - 1
 	for lines != nil || cancelTurn != nil || len(pending) > 0 {
 		if cancelTurn == nil && len(pending) > 0 {
@@ -396,6 +426,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			cancelTurn = cancel
 			sid := resumeID
 			turnOpts := opts
+			steerDeferred = false
+			steerCount, steerBytes = 0, 0
+			if steering {
+				steers = make(chan codexSteerRequest, 1)
+				turnOpts.codexSteers = steers
+			}
 			if interactive {
 				decisions = make(chan decisionLine, 16)
 				turnOpts.approvalDecisions = decisions
@@ -452,7 +488,27 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
 			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
 		}
+		// The queue head stays owned here until its disposition is known. A
+		// non-steering head blocks later requests, preserving old-client FIFO.
+		if steers != nil && inFlightSteer == nil && !steerDeferred && len(pending) > 0 {
+			if message, eligible := codexSteerMessage(pending[0]); eligible && steerCount < 64 && steerBytes+len(pending[0]) <= 16*1024*1024 {
+				steerCount++
+				steerBytes += len(pending[0])
+				turnSeq++
+				request := codexSteerRequest{message: message, sequence: turnSeq, reply: make(chan codexSteerResult, 1)}
+				steers <- request // exactly one outstanding request; capacity one
+				inFlightSteer = &request
+			} else {
+				steerDeferred = true
+			}
+		}
+		var steerReply <-chan codexSteerResult
+		if inFlightSteer != nil {
+			steerReply = inFlightSteer.reply
+		}
 		select {
+		case result := <-steerReply:
+			finishSteer(result)
 		case <-ctx.Done():
 			if cancelTurn != nil {
 				cancelTurn()
@@ -460,8 +516,19 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 			return ctx.Err()
 		case result := <-done:
+			// The RPC goroutine publishes a consumed request's reply BEFORE
+			// completion. If absent, it never read/wrote that request: queue it.
+			if inFlightSteer != nil {
+				select {
+				case reply := <-inFlightSteer.reply:
+					finishSteer(reply)
+				default:
+					finishSteer(codexSteerResult{disposition: codexSteerQueued})
+				}
+			}
 			cancelTurn()
 			cancelTurn = nil
+			steers = nil
 			approvalBridge = nil
 			decisions = nil
 			if result.sid != "" {
@@ -513,7 +580,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				} else {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: agent.Name() + " approval is no longer pending; the reply was ignored."})
 				}
-			case controlOK && (ctl.ConfirmID != "" || ctl.Type != ""):
+			case controlOK && (ctl.ConfirmID != "" || (ctl.Type != "" && ctl.Type != "steer")):
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: agent.Name() + ": unsupported chat control; this adapter has no interactive approval bridge"})
 			default:
 				// Bound buffered prompts without blocking Stop behind a full

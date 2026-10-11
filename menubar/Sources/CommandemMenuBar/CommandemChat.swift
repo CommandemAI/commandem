@@ -64,6 +64,20 @@ final class CommandemChat {
         return agent.isEmpty || agent == "claude"
     }
 
+    // Missing/old capability metadata never enables a new wire control. Only
+    // plain human corrections target the running turn; task-shaped payloads
+    // keep their original queued semantics.
+    func codexSteeringControl(busy: Bool, auto: Bool, text: String,
+                              images: [String], wire: String?, roadmapRef: String?,
+                              messageID: UUID) -> [String: String]? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard busy, !auto, !trimmed.isEmpty, capabilityProvider == "codex",
+              adapterCapabilities?.contains("steer") == true,
+              images.isEmpty, wire == nil, (roadmapRef ?? "").isEmpty,
+              !trimmed.hasPrefix("/") else { return nil }
+        return ["type": "steer", "id": messageID.uuidString]
+    }
+
     private(set) var hasMessages = false
     private(set) var lastVisibleRole = "" // role of the newest non-historical, non-system message
     // Terminal live-response boundary for optional speech playback. This is
@@ -2878,9 +2892,9 @@ final class CommandemChat {
             label = trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
                 : "\(trimmed)  🖼 \(images.count)"
         }
-        // If a turn is already in flight, the proxy will HOLD this one
-        // (it serializes turns, releasing one per completion). Mark it
-        // queued so the bubble shows it as held, not active.
+        // Busy sends begin queued. An exact provider steering acknowledgement
+        // promotes the matching correction; unsupported/task-shaped sends
+        // retain the proxy's one-next-turn-per-completion treatment.
         let wasBusy = busy
         let bubble = ChatMessage(role: "user", text: label, queued: wasBusy)
         let providerRequestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
@@ -2893,6 +2907,12 @@ final class CommandemChat {
         clearSmartReplies() // a new turn supersedes the last turn's tap-replies
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": providerRequestText]
+        if providerRequestText == trimmed,
+           let control = codexSteeringControl(busy: wasBusy, auto: auto, text: trimmed,
+                                              images: images, wire: wire, roadmapRef: roadmapRef,
+                                              messageID: bubble.id) {
+            for (key, value) in control { payload[key] = value }
+        }
         if !images.isEmpty { payload["images"] = images }
         if let roadmapRef, !roadmapRef.isEmpty { payload["roadmap_ref"] = roadmapRef }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -3732,18 +3752,37 @@ final class CommandemChat {
         }
     }
 
-    // markDeliveredMidTurn (phase 29) converts the oldest still-held
-    // bubble from the "queued" treatment to the "delivered mid-turn"
-    // (steering) state, in response to an accepted_mid_turn event. It's
-    // positional -- mirroring the queued ack (no per-message id on the
-    // wire) and advanceQueue's oldest-first pick. Steering clears when the
-    // turn's result/error consumes it (clearSteering below).
-    private func markDeliveredMidTurn() {
+    // Codex identifies the exact accepted bubble. Legacy Claude events
+    // omit the ID and retain their oldest-held positional acknowledgement.
+    // Duplicate/foreign identified acknowledgements cannot mark another
+    // bubble. Steering clears at the turn-terminal boundary below.
+    private func markDeliveredMidTurn(messageID: String?) {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
-        if let i = messages.firstIndex(where: { $0.queued && !$0.steering }) {
+        let index: Int?
+        if let messageID {
+            guard let id = UUID(uuidString: messageID) else { return }
+            index = messages.firstIndex(where: { $0.id == id && $0.queued && !$0.steering })
+        } else {
+            index = messages.firstIndex(where: { $0.queued && !$0.steering })
+        }
+        if let i = index {
             messages[i].queued = false
             messages[i].steering = true
         }
+    }
+
+    private func holdUnconfirmedSteering(messageID: String?, explanation: String?) {
+        commitLive()
+        guard let messageID, let id = UUID(uuidString: messageID),
+              let index = messages.firstIndex(where: { $0.id == id && $0.queued }) else { return }
+        // It remains copyable in the transcript, but must not join heldSends:
+        // that queue auto-drains on ready/quota release and could send twice.
+        messages[index].queued = false
+        messages[index].steering = false
+        noteHeld(id)
+        let reason = explanation ?? "Steering delivery is unknown. Check the reply before resending this correction."
+        notice = reason
+        messages.append(ChatMessage(role: "system", text: reason))
     }
 
     // clearSteering drops the transient "delivered mid-turn" annotation
@@ -4401,17 +4440,13 @@ final class CommandemChat {
             // here too would double-count.
             break
         case "accepted_mid_turn":
-            // Phase 29 steering: a NEW proxy DELIVERS a send-while-busy
-            // message INTO the running turn (rather than holding it) and
-            // emits this. Convert the matching held bubble from the
-            // "queued" treatment to the "delivered mid-turn" (steering)
-            // state. Identification mirrors the queued ack exactly: there
-            // is no per-message id on the wire, so it's positional (the
-            // oldest still-held bubble), the same way advanceQueue picks
-            // one. An OLD proxy never emits this event, so the queued
-            // rendering simply remains -- the graceful fallback the
-            // contract requires.
-            markDeliveredMidTurn()
+            // Delivery into the running turn, not merely an stdin write.
+            // Codex names the matching bubble; legacy Claude events remain
+            // positional. An old proxy never emits Codex acceptance, so
+            // that bubble retains its queued treatment.
+            markDeliveredMidTurn(messageID: ev.userMessageID)
+        case "steer_failed":
+            holdUnconfirmedSteering(messageID: ev.userMessageID, explanation: ev.message)
         case "sidecar_start":
             // Phase 30: the proxy spun up the one-shot sidecar agent for
             // this id. Flip the bubble from "queued to ask" to an active
@@ -4890,6 +4925,8 @@ struct ChatEvent: Decodable {
     let slashCommands: [String]?  // session: claude's advertised slash commands
     let model: String?       // session: the model claude resolved for the session
     let pending: Int?        // queued/accepted_mid_turn: turns still ahead
+    let userMessageID: String? // exact Codex correction; nil is legacy positional Claude
+    let turnID: String?
     let sidecarID: String?   // sidecar_start/result/error: correlation id
     let incognito: Bool?     // hello: provider accepted ephemeral retention
     let continuityReason: String? // hello/message: confirmed cache-prefix reset cause
@@ -4907,6 +4944,8 @@ struct ChatEvent: Decodable {
         case contextWindow = "context_window"
         case costUSD = "cost_usd"
         case sessionID = "session_id"
+        case userMessageID = "user_message_id"
+        case turnID = "turn_id"
         case capabilities, provider, account
         case schemaVersion = "schema_version"
         case continuityReason = "continuity_reason"

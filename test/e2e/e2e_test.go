@@ -41,6 +41,11 @@ import (
 var binPath string
 
 func TestMain(m *testing.M) {
+	// The pinned local Codex fixture is this test executable, not another CLI
+	// test run. Do not recursively rebuild commandem in the fixture's empty HOME.
+	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") == "1" {
+		os.Exit(m.Run())
+	}
 	// Scrub GIT_* from the test process before anything runs. pre-commit
 	// exports GIT_INDEX_FILE while hooks run; inherited, it corrupts the git
 	// fixture repos AND makes the `go build` below (buildvcs stamping shells

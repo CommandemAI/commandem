@@ -13845,6 +13845,10 @@ unit_kind = "task"
     id = "t-ccb193e2"
     title = "Measure comparative real-session receipt, startup and active-turn uptake with owner-approved bounded quota"
 
+  [[mission.task]]
+    id = "t-05fd9efb"
+    title = "Implement message-identified active Codex steering with discriminating fake-provider controls and race-safe queued/held fallback"
+
   [[mission.comment]]
     text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
     at = "2026-10-05T06:20:59Z"

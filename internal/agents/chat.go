@@ -357,6 +357,10 @@ type ChatEvent struct {
 	// claude immediately and emits `accepted_mid_turn` instead, so the app
 	// renders "delivered mid-turn" rather than "queued". Same field.
 	Pending int `json:"pending,omitempty"`
+	// Codex steering acknowledges an exact client message, not the oldest
+	// queued bubble. Empty retains the established positional Claude contract.
+	UserMessageID string `json:"user_message_id,omitempty"`
+	TurnID        string `json:"turn_id,omitempty"`
 	// sidecar_start/result/error: SidecarID is the app-supplied opaque id
 	// correlating a side query to its result; Text carries the answer
 	// (sidecar_result), Message the failure (sidecar_error). Additive.
@@ -421,6 +425,7 @@ type ChatOpts struct {
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
 	approvalSession     func() string
+	codexSteers         <-chan codexSteerRequest
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
 	// dropped from --disallowedTools so they reach the interactive gate for a
@@ -591,6 +596,7 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
 type userTurn struct {
+	ID         string   `json:"id,omitempty"` // opaque client steering identity
 	Text       string   `json:"text"`
 	Images     []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
 	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only

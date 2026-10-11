@@ -1,5 +1,107 @@
 # Decision: Codex follow-up acceptance and active-turn steering
 
+## Implementation preregistration (2026-10-10)
+
+Trigger: the owner explicitly requests working Codex steering. Current source
+still buffers busy inputs until completion, despite the installed 0.160.0
+app-server and official protocol exposing `turn/steer`. The earlier research,
+failed measurements and implementation-sizing notes below remain historical
+evidence, not implementation acceptance.
+
+Scope: an additive `steer` capability on the existing watched Codex transport;
+the desktop sends an explicit, message-identified steering request for a manual
+plain-text busy send only when that capability is advertised. Ordinary queued
+input, images, slash commands, rewritten/automatic sends and roadmap-associated
+turns retain their existing semantics. No permission-mode changes, persistent
+server redesign, provider calls or comparative latency claim.
+
+Criteria written before controls and treatment:
+
+1. A pinned local app-server fixture must observe exact thread/active-turn/
+   message identity and correction text on `turn/steer` before completion.
+   Its first-turn answer must change from BASELINE to OVERRIDE without a second
+   `turn/start`; a queue-only baseline MUST fail this same oracle.
+2. Only a matching successful RPC acknowledgement may emit
+   `accepted_mid_turn`, identified to the exact bubble. Foreign, malformed,
+   duplicate and absent acknowledgements must never create false acceptance.
+3. An explicit provider rejection or a request not written before completion
+   must become one queued turn, never disappear, retry steering indefinitely,
+   or be delivered twice. Multiple corrections retain input order.
+4. Disconnect, timeout, mismatched acknowledgement or Stop after a write have
+   unknown delivery. They must hold the identified message for an explicit
+   human decision, NOT replay it automatically. An RPC error response is a
+   rejection; a lost response is not proof of rejection.
+5. Each payload passes the existing privacy gate immediately before RPC
+   delivery. Approvals, streamed output, Stop and queue limits remain usable;
+   denied data is not sent and its failure does not finish the active turn.
+6. Capabilities and client request construction discriminate watched Codex
+   from exec/plan/full-auto/unattended/other-provider/old-proxy paths. Existing
+   positional Claude acknowledgements remain compatible; identified Codex
+   acknowledgements do not mark unrelated queued bubbles.
+7. Real CLI wiring, race tests, complete CLI/e2e suites, normal Go/Swift hooks
+   and normal immediate land must pass. Fake-provider uptake proves the
+   integration, not actual model uptake or speed. Real account/model uptake
+   and comparative measurement task t-ccb193e2 remain open unless separately
+   measured. No running-owner-chat restart is part of verification.
+
+Mechanism: a per-turn request/reply channel connects the input-owning proxy to
+the sole RPC writer. The proxy retains the queue head until the request's
+disposition is known and reconciles that disposition BEFORE publishing the
+turn terminal. Message IDs are additive wire fields. Known rejection preserves
+queued fallback; uncertain delivery is deliberately held to prevent duplicate
+side effects. Official contract:
+https://learn.chatgpt.com/docs/app-server#steer-an-active-turn.
+
+### Implementation control results (2026-10-10)
+
+The queue-only control used unchanged production source in the isolated
+`codex-663-steering-baseline` workbench. Its compiled oracle failed with
+accepted=0, override=0, terminals=1 and no `turn/steer` request. The treatment
+passes the same oracle: one exact correction accepted, OVERRIDE in the first
+turn, one `turn/start` and one `turn/steer`. Both run a pinned local executable,
+not a vendor/model process. The trace is captured at the receiving fixture;
+the reply shape alone is not the treatment witness.
+
+| Criterion | Actual evidence and verdict |
+|---|---|
+| 1. Active-turn delivery discrimination | PASS: compiled queue-only RED, restored transport GREEN, exact thread/turn/message/text checked by receiving process; no second start. |
+| 2. Identified acceptance | PASS at the Go boundary: matching acknowledgement only; wrong/malformed/duplicate responses discriminate. Desktop exact-bubble and legacy compatibility checks await the mandatory Swift gate below. |
+| 3. Queue fallback/order | PASS: explicit rejection becomes exactly one second turn; completion-before-steer allows no write or one rejected write, then exactly one queued turn; two corrections accepted in one active turn; ordinary sends remain queued. |
+| 4. Uncertain delivery | PASS: disconnect, wrong/malformed acknowledgement, actual production 20-second RPC timeout, and Stop after the receiving trace proves the write each produce one identified held failure with no false acceptance or automatic replay. |
+| 5. Privacy/active controls | PASS: sensitive correction is blocked before RPC, absent from receiver trace, and does not finish the active turn; approval-clock messages and deny reply complete normally; Stop cancels the pending RPC. Existing queue bounds remain unchanged, plus per-turn steering is capped at 64 requests/16 MiB. |
+| 6. Compatibility | PASS at the Go boundary: watched capability positive; old client, Plan, full-auto, unattended and agent-marker negatives; text/ID/image/command/roadmap eligibility controls. Desktop payload and exact/foreign/duplicate acknowledgement controls await Swift. |
+| 7. Integration/transaction | Real CLI pinned-fixture case PASS with matching acknowledgement and natural CLI exit; race suite PASS including production timeout (22.942 seconds). Full uncached Go: 9,016 PASS/20 named SKIP/0 FAIL, 135 packages PASS; full CLI 46.114 seconds, agents 76.603 seconds, e2e 67.566 seconds. Vet/build PASS. Mandatory full Swift hook, normal commit/land and installed identity remain PENDING in this pre-transaction record. |
+
+Retained instrument negatives: the first baseline fixture omitted Codex's
+approval-clock RPCs and hung; its owned test process was stopped and that run
+is INVALID, not the qualifying RED. The first Stop fixture waited for a
+notification that the RPC reader backlogs while awaiting acknowledgement;
+it did not deliver Stop. The completed-turn fixture initially accepted an
+impossible late steer. Those controls were corrected before counting their
+verdicts. The first CLI fixture recursively entered TestMain's CLI build under
+an empty home and timed out; the explicit pinned-provider child now bypasses
+that build, while normal suite setup is unchanged. These were fixture defects,
+not evidence of product defects or successful real steering.
+
+Saved race/full-Go/vet/build logs are in the local private
+`commandem-663-steering.IXZsqG` evidence directory; the qualifying early RED and
+fixture corrections also remain in tool outputs and the baseline workbench.
+The full-Go JSONL contains every package terminal; its external tool session
+receipt was unavailable after the user status follow-up, so no separate outer
+exit receipt is claimed for that invocation. All package verdicts are PASS or
+the existing no-test skips, with no failed test/package event.
+
+Effect qualified so far: Commandem's integration can deliver and acknowledge
+an identified correction in the same active turn, and can distinguish queued
+fallback from unknown delivery. Actual model uptake, comparative latency,
+already-running owner chats, and installed acceptance are NOT claimed here.
+Existing permission modes and positional Claude behavior are not broadened.
+
+## Historical research record (pre-implementation)
+
+The source anchors and absence claims below describe the dated research
+baseline, not the implementation above. Preserve them as the causal history.
+
 Mission `m-1755da93` (663). Research updated 2026-10-05 against source
 `75db399b212ef77f9f9e1f6cd818f4d98a65a83c` and installed `codex-cli 0.160.0`.
 No provider request, quota query, running-chat restart, or installation was
