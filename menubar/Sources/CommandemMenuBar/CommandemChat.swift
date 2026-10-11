@@ -335,7 +335,20 @@ final class CommandemChat {
     var lastError: String? = nil
     // Non-fatal, expected transient state (e.g. binary path not
     // resolved yet at cold start) — shown muted, NOT alarming red.
-    var notice: String? = nil
+    private(set) var noticeOccurrence: ChatNoticeOccurrence? = nil
+    var notice: String? {
+        get { noticeOccurrence?.text }
+        set { noticeOccurrence = newValue.map { ChatNoticeOccurrence(text: $0) } }
+    }
+
+    /// Clear only the occurrence that a rendered action displayed. Repeated
+    /// text is a new occurrence, so a stale action cannot hide a replacement.
+    @discardableResult
+    func dismissNotice(_ occurrence: ChatNoticeOccurrence) -> Bool {
+        guard noticeOccurrence == occurrence else { return false }
+        noticeOccurrence = nil
+        return true
+    }
     var costUSD: Double = 0
     // Token accounting from the latest result: context sent, output, and
     // the model's window — drives the context/token meter in the header.
