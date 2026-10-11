@@ -5,6 +5,8 @@ struct PaneFilterBar: View {
     let placeholder: String
     @Binding var query: String
     let request: Int
+    var closeLabel: String = "Close filter and show all content"
+    var onSubmit: () -> Void = {}
     let onClose: () -> Void
     @FocusState private var focused: Bool
     var body: some View {
@@ -14,8 +16,9 @@ struct PaneFilterBar: View {
                 .textFieldStyle(.plain).focused($focused)
                 .accessibilityIdentifier("pane.find.query")
                 .onExitCommand(perform: close)
+                .onSubmit(onSubmit)
             Button(action: close) { Image(systemName: "xmark") }
-                .buttonStyle(.borderless).accessibilityLabel("Close filter and show all content")
+                .buttonStyle(.borderless).accessibilityLabel(closeLabel)
                 .help("Close filter (Escape)")
         }
         .padding(8)

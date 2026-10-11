@@ -35,6 +35,41 @@ class ProjectPaneFindFixture: XCTestCase {
         }
         return result
     }
+    func press(_ label: String, in w: NSWindow) throws {
+        var queue: [Any] = [try XCTUnwrap(w.contentView)], seen = Set<ObjectIdentifier>(), matches: [NSObject] = []
+        while !queue.isEmpty, seen.count < 1000 {
+            guard let object = queue.removeFirst() as? NSObject,
+                  seen.insert(ObjectIdentifier(object)).inserted else { continue }
+            if let ax = object as? any NSAccessibilityProtocol {
+                if ax.accessibilityIdentifier() == label || (ax.accessibilityRole() == .button &&
+                   [ax.accessibilityTitle(), ax.accessibilityLabel(), ax.accessibilityValue() as? String].contains(label)) { matches.append(object) }
+                queue += ax.accessibilityChildren() ?? []
+                queue += ax.accessibilityContents() ?? []
+                queue += ax.accessibilityChildrenInNavigationOrder() ?? []
+            } else {
+                let ax: AnyObject = object
+                if ax.accessibilityIdentifier?() == label || (ax.accessibilityRole?() == .button &&
+                   [ax.accessibilityTitle?(), ax.accessibilityLabel?()].contains(label)) { matches.append(object) }
+                queue += ax.accessibilityChildren?() ?? []
+            }
+            queue += object.accessibilityAttributeValue(.children) as? [Any] ?? []
+            if let view = object as? NSView { queue += view.subviews }
+        }
+        XCTAssertEqual(matches.count, 1, "mounted action must be unique")
+        let object = try XCTUnwrap(matches.first, label)
+        if let ax = object as? any NSAccessibilityProtocol {
+            XCTAssertTrue(ax.isAccessibilityEnabled()); _ = ax.accessibilityPerformPress()
+        } else { _ = (object as AnyObject).accessibilityPerformPress?() }
+        settle(w)
+    }
+    func capture(_ w: NSWindow, name: String) throws {
+        guard let path = ProcessInfo.processInfo.environment["COMMANDEM_FIND_CAPTURE_DIR"] else { return }
+        let view = try XCTUnwrap(w.contentView)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: path).appendingPathComponent(name + ".png"))
+    }
     func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false, commandemPath: String = "/usr/bin/false") throws -> (Window, String) {
         _ = NSApplication.shared
         let name = "pane-find-fixture-" + UUID().uuidString
@@ -60,7 +95,7 @@ class ProjectPaneFindFixture: XCTestCase {
         let w = Window(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 600),
             styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.animationBehavior = .none
-        w.contentView = NSHostingView(rootView: view)
+        w.contentView = NSHostingView(rootView: view.environment(\.accessibilityEnabled, true))
         windows.append(w); MainWindowRegistry.shared.add(w); w.makeKeyAndOrderFront(nil)
         settle(w)
         return (w, key)

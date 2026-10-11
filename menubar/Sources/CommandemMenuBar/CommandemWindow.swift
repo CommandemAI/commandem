@@ -5430,7 +5430,8 @@ struct ProjectDetailView: View {
                 BoardPaneView(project: project.name, model: model)
                     .id(project.name)
             case .notes:
-                NotesPaneView(project: project.name, model: model)
+                NotesPaneView(project: project.name, model: model,
+                              findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             case .links:
                 PinnedLinksPaneView(project: project.name, model: model)

@@ -261,3 +261,57 @@ an async XCTest step; a temporary display-awake assertion preceded its
 terminal result. This does not prove a product or pane defect. The unchanged
 source/assertions are retried with display awake from launch; that full
 result, rather than the partial or timing-failed run, must qualify landing.
+
+### Notes criteria, written before wiring
+
+Source inspection: private Notes is one chronological document of validated
+note entries plus a separate draft composer. Find must search within loaded
+text, not filter away entries or mutate the scratchpad.
+
+| ID | Required behavior | Rejecting control |
+| --- | --- | --- |
+| N1 | Actual mounted Notes host opens/focuses a local Find field and Escape closes it. | Old host has no accepting endpoint or field. |
+| N2 | Case-insensitive count and Previous/Next navigate occurrences in all loaded note text; UTF-16 ranges remain correct after emoji. No match/empty query cannot fabricate a hit. | Pure known-opposite ranges or actual selected document occurrence is wrong. |
+| N3 | Rendering uses one read-only TextKit document, with a bounded Unicode-safe window around the current match; earlier/deep matches remain reachable. | Removing the window budget is GREEN, or a surrogate pair is cut. |
+| N4 | Timestamp/body order, selection/copy and the draft/add/clear/refresh/error paths remain. A full-copy action preserves loaded-text access across display excerpts. | Find sends a note, clears data, refreshes or overwrites draft. |
+| N5 | Real pinned fixture CLI performs only one initial validated read across native Find/navigation/Escape. No shared Find pasteboard, persistence or telemetry receives query text. Normal complete Swift hooks and land qualify the unit. | Native fixture journal records mutation/refetch, or tests alone are called installed-app acceptance. |
+
+Affordance ledger: the existing document becomes read-only TextKit to permit
+occurrence selection and scroll. The composer and failure/retry controls
+keep their current bindings/actions. All loaded notes remain searchable;
+only the rendered window is capped (UTF-16 bound implies a worst-case UTF-8
+bound). Copy all loaded notes remains available explicitly when excerpted.
+No full retained archive or physical keyboard/installed-app claim is made.
+
+N2 supplemental rejection criterion (review before final gate): Swift String
+canonical equality cannot key a UTF-16 range cache. Composed-to-decomposed
+and reverse changes must invalidate stored offsets even when Strings compare
+equal; before-fix offset controls must fail. Accessibility actions in the
+synthetic mounted fixture require SwiftUI accessibilityEnabled=true, as in
+the existing native gesture fixture; this changes test exposure only.
+
+Notes pre-hook verdicts: N1 PASS: unchanged old mounted host, 1 test /
+2 intended failures / 0 unexpected (`notes-before-final.log`); treatment
+opens/focuses and Escape closes. N2 PASS: native next/wrap selections,
+case/emoji/opposites and canonical-offset control (`notes-memo-before.log`: 2
+intended RED) restored by exact UTF-16 cache keys. N3 PASS: deep/early and
+surrogate-safe windows; budget omission 2 tests / 15 intended failures
+(`notes-budget-omission.log`), exact final helper restored. N4 bounded PASS:
+existing draft/model/add/clear/retry bindings unchanged; all existing notes
+model tests included; explicit full-copy action exists. N5 PASS for exercised
+path: actual pinned read journal is exactly one read, no mutation/refetch
+through query/next/wrap/Escape. Final restored affected suite: 32 tests, zero
+failures. Native bitmap inspected; off-screen native chrome is incomplete
+in that bitmap, so scripted controls/selection qualify, not physical pixels.
+Full hook and land still pending at this source freeze.
+
+Retained invalid attempts: old Swiftly toolchain stopped in SDK/module
+compilation; one wrong-cwd restoration attempt did not execute edits; the
+subsequent compile found wrong host names and an onSubmit signature, corrected
+before the qualifying old-source control. NSButton-only/AX traversal without
+SwiftUI accessibility exposure could not locate Next; this was an instrument
+failure, corrected using the existing gesture fixture's accessibility-enabled
+test environment and unique actual action IDs. None qualifies as product RED.
+Limits: scalar-safe windows can split combining graphemes; queries longer than
+the window are partially selected. The render cap does not bound full loaded
+document construction or match-array memory. No installed or physical claim.
