@@ -215,7 +215,6 @@ struct GuidedNewView: View {
                               lineWidth: isSelected ? 2 : 1))
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(GuidedBlueprint.prettyTitle(for: b.name)), \(b.category.rawValue). \(b.displayDescription)")
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityHint("Select this starting point")
