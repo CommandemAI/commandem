@@ -13872,6 +13872,11 @@ unit_kind = "task"
     title = "Implement message-identified active Codex steering with discriminating fake-provider controls and race-safe queued/held fallback"
     done = true
 
+  [[mission.task]]
+    id = "t-189509b5"
+    title = "Add credential-bound mobile Claude/Codex correction delivery with exact status, queued lifetime and hermetic API/UI controls"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
     at = "2026-10-05T06:20:59Z"
@@ -13899,6 +13904,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Normal source-bound install completed for steering 945da091: desktop build3505 plus universal CLI v1.1.0-3505-g945da0913. Exact bundle/source/worker stamp match, strict deep signature and architectures verified; existing owner app PID/birth unchanged across no-kill replacement. Concurrent older gesture packaging explicitly preserved the new delivery. All source/test pins remain exact and own gates are closed. Relaunch/fresh Codex chat process activates it; no restart, real provider request or live-model uptake/comparative-speed claim. Task t-ccb193e2 and Mission remain open."
     at = "2026-10-11T00:42:12Z"
+
+  [[mission.comment]]
+    text = "Owner requested mobile Claude/Codex steering. The busy composer and first-result HTTP closure blocked corrections; a credential-bound identified control channel now feeds the existing mobile-owned proxy, retains queued/batched lifetime and distinguishes submission from exact provider receipts. Absent-route RED and pinned local accept/reject/wrong-ack/write-failure controls pass; full Go 9059 PASS/20 SKIP/0 FAIL, full CLI/e2e, race/vet/build pass; final iOS logic/API 147 PASS and simulator UI 3 PASS with viewed retained-text/Stop pixels. Initial hosted-unit linker/duplicate-package and UI-reader negatives retained in docs/design-mobile-steering-663.md; no full combined simulator GREEN claim. Codex reuses turn/steer, Claude actual input write may run next. Only mobile-started chat ownership; real uptake/comparative task remains open. No provider calls, physical-phone install, server/app restart or permission changes; normal gated land required."
+    at = "2026-10-11T02:42:45Z"
 
 [[mission]]
   id = "m-3cb1a8bb"

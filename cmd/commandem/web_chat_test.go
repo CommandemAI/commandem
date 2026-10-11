@@ -694,6 +694,12 @@ while :; do sleep 1; done
 // exec.CommandContext, and the provider process is reaped. No separate mutable
 // cancellation endpoint or unauthenticated run identifier is needed.
 func TestWebChatDisconnectCancelsAgent(t *testing.T) {
+	for _, steering := range []bool{false, true} {
+		t.Run(fmt.Sprintf("steering-%t", steering), func(t *testing.T) { testWebChatDisconnectCancelsAgent(t, steering) })
+	}
+}
+
+func testWebChatDisconnectCancelsAgent(t *testing.T, steering bool) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	repo := filepath.Join(home, "acme-cancel")
@@ -718,7 +724,7 @@ func TestWebChatDisconnectCancelsAgent(t *testing.T) {
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/chat",
-		strings.NewReader(`{"project":"acme-cancel","message":"wait","idempotency_key":"cancel-live-1"}`))
+		strings.NewReader(fmt.Sprintf(`{"project":"acme-cancel","message":"wait","idempotency_key":"cancel-live-1","approve":%t,"steering":%t}`, steering, steering)))
 	if err != nil {
 		t.Fatal(err)
 	}

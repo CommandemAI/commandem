@@ -110,3 +110,14 @@ schemes:
       targets:
         - CommandemTests
         - CommandemUITests
+
+  # Separate UI graph: logic tests run unchanged via make ios-test. This also
+  # permits UI-only verification when the combined hosted-unit graph has an
+  # independently tracked transitive-package link failure.
+  CommandemUI:
+    build:
+      targets:
+        Commandem: all
+    test:
+      targets:
+        - CommandemUITests

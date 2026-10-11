@@ -25,13 +25,14 @@ extension CommandemAPI {
     static func chatRequestBody(project: String, resume: String, message: String,
                                 mode: String, agent: String, model: String,
                                 effort: String, idempotencyKey: String,
-                                approve: Bool) -> [String: Any] {
+                                approve: Bool, steering: Bool = false) -> [String: Any] {
         var body: [String: Any] = [
             "project": project, "resume": resume, "message": message,
             "mode": mode, "agent": agent, "model": model,
             "effort": effort, "idempotency_key": idempotencyKey,
         ]
         if approve { body["approve"] = true }
+        if steering { body["steering"] = true }
         return body
     }
 
@@ -301,7 +302,7 @@ extension CommandemAPI {
     // turn. Returns an AsyncThrowingStream the view consumes.
     func chatStream(project: String, resume: String, message: String, mode: String = "",
                     agent: String = "claude", model: String = "default", effort: String = "default",
-                    idempotencyKey: String, approve: Bool = false,
+                    idempotencyKey: String, approve: Bool = false, steering: Bool = false,
                     session: URLSession = .shared,
                     cancellationObserver: (@Sendable () -> Void)? = nil)
         -> AsyncThrowingStream<ChatEvent, Error> {
@@ -332,7 +333,7 @@ extension CommandemAPI {
                 let body = Self.chatRequestBody(
                     project: project, resume: resume, message: message, mode: mode,
                     agent: agent, model: model, effort: effort,
-                    idempotencyKey: idempotencyKey, approve: approve)
+                    idempotencyKey: idempotencyKey, approve: approve, steering: steering)
                 // STEERING: arm interactive approval so a tool that needs
                 // permission emits a `confirm` the phone answers via
                 // /api/chat/decision, instead of the turn dead-ending.
@@ -430,6 +431,27 @@ extension CommandemAPI {
                                        reason: "decision_delivery_failed", scope: scope)
             throw error
         }
+    }
+
+    // Only a 202 with the exact ID is a submission receipt. Provider delivery
+    // arrives on the existing stream. Never retry a lost response here.
+    func chatSteer(key: String, id: String, text: String,
+                   session: URLSession = .shared) async throws {
+        guard MobileChatSteering.eligible(text) else { throw APIError.message("Use a bounded plain-text correction.") }
+        if demo { throw APIError.status(409) } // no channel submission in demo mode
+        guard let url = URL(string: base + "/api/chat/steer") else { throw APIError.badURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["key": key, "id": id, "text": text])
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.message("Correction receipt is missing; delivery is unknown.") }
+        guard http.statusCode == 202 else { throw APIError.status(http.statusCode) }
+        struct Receipt: Decodable { let status: String; let id: String }
+        let receipt = try JSONDecoder().decode(Receipt.self, from: data)
+        guard receipt.status == "submitted", receipt.id == id else { throw APIError.message("Correction receipt does not match; delivery is unknown.") }
     }
 
     // pair exchanges a one-time pairing code (from a scanned QR or manual entry)

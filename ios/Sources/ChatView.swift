@@ -34,7 +34,7 @@ struct ChatView: View {
         } else if directTranscriptFixture {
             NavigationStack {
                 ChatSessionView(project: "commandem", sessionID: "a1b2c3d4",
-                                title: "Mobile transcript", provider: "codex",
+                                title: "Mobile transcript", provider: directFixtureProvider,
                                 model: "default", effort: "high")
             }
         } else {
@@ -75,6 +75,13 @@ struct ChatView: View {
     private func retry() async {
         await reach.refresh(api)
         await load()
+    }
+
+    private var directFixtureProvider: String {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_STEERING_UI"] == "claude" { return "claude" }
+        #endif
+        return "codex"
     }
 
     private func load() async {
@@ -278,6 +285,9 @@ struct ChatSessionView: View {
     @State private var streamTask: Task<Void, Never>?
     @State private var streamID: UUID?
     @State private var transcriptRevision: String?
+    @State private var steering = MobileChatSteering(provider: "claude")
+    @State private var activeTurnKey: String?
+    @State private var correctionTask: Task<Void, Never>?
     // Mobile STEERING: a tool wants approval mid-turn. The turn is paused
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
@@ -298,7 +308,8 @@ struct ChatSessionView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(messages) { m in
-                            MessageBubble(message: m, fallbackProvider: provider)
+                            MessageBubble(message: m, fallbackProvider: provider,
+                                          deliveryLabel: steering.states[m.id]?.label)
                         }
                         if streaming {
                             MessageBubble(
@@ -354,6 +365,19 @@ struct ChatSessionView: View {
             if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
             normalizeSelections()
             await loadTranscript()
+            #if DEBUG
+            // UI-only fixture: no process/network/provider. The demo POST
+            // refuses, so this proves compose/status/Stop bindings, not uptake.
+            if api.demo, let fixture = ProcessInfo.processInfo.environment["COMMANDEM_IOS_STEERING_UI"],
+               ["codex", "claude", "legacy"].contains(fixture) {
+                streaming = true
+                streamID = UUID()
+                activeTurnKey = "ui-only-fixture"
+                steering.provider = provider
+                steering.consume(ChatEvent(event: "hello", text: nil, sessionId: nil, message: nil,
+                                           capabilities: fixture == "legacy" ? [] : ["mobile_steer"]))
+            }
+            #endif
         }
         .task(id: "\(scenePhase)-\(sessionID)") {
             guard scenePhase == .active, !sessionID.isEmpty else { return }
@@ -388,19 +412,30 @@ struct ChatSessionView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField("Message…", text: $draft, axis: .vertical)
+            TextField(streaming ? "Correction…" : "Message…", text: $draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
-                .disabled(streaming)
+                .disabled((streaming && !steering.available) || correctionTask != nil)
+                .accessibilityIdentifier("chat.composer")
             Button {
-                if streaming { stopStreaming(preservePartial: true) }
+                if streaming { startCorrection() }
                 else { startSend() }
             } label: {
-                Image(systemName: streaming ? "stop.circle.fill" : "arrow.up.circle.fill")
+                Image(systemName: "arrow.up.circle.fill")
                     .font(.title)
             }
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !streaming)
-            .accessibilityLabel(streaming ? "Stop response" : "Send message")
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                      || (streaming && (!steering.available || !MobileChatSteering.eligible(draft)))
+                      || correctionTask != nil)
+            .accessibilityLabel(streaming ? "Send correction" : "Send message")
+            .accessibilityIdentifier("chat.send")
+            if streaming {
+                Button { stopStreaming(preservePartial: true) } label: {
+                    Image(systemName: "stop.circle.fill").font(.title)
+                }
+                .accessibilityLabel("Stop response")
+                .accessibilityIdentifier("chat.stop")
+            }
         }
         .padding(10)
         .background(mobileTheme.map { Color(hex: $0.surfaces.elevated) } ?? Color(.secondarySystemBackground))
@@ -455,7 +490,8 @@ struct ChatSessionView: View {
         do {
             let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
                                                          provider: provider)
-            messages = snapshot.messages
+            let held = messages.filter { steering.states[$0.id] == .unknown || steering.states[$0.id] == .failed }
+            messages = snapshot.messages + held
             applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
             loadError = nil
@@ -470,7 +506,11 @@ struct ChatSessionView: View {
                                                          provider: provider,
                                                          revision: transcriptRevision)
             guard !snapshot.notModified else { return }
-            if messages != snapshot.messages { messages = snapshot.messages }
+            // Unknown/refused local corrections must not vanish on the first
+            // history poll. They were never added to an automatic resend queue.
+            let held = messages.filter { steering.states[$0.id] == .unknown || steering.states[$0.id] == .failed }
+            let refreshed = snapshot.messages + held
+            if messages != refreshed { messages = refreshed }
             applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
         } catch {
@@ -500,12 +540,56 @@ struct ChatSessionView: View {
         streamTask = Task { await send(id: id) }
     }
 
+    private func startCorrection() {
+        guard streaming, steering.available, correctionTask == nil,
+              let key = activeTurnKey, let stream = streamID,
+              MobileChatSteering.eligible(draft) else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = UUID().uuidString
+        sendError = nil
+        messages.append(ChatMessage(role: "user", text: text, ts: Date(), localID: id))
+        draft = ""
+        steering.begin(id)
+        correctionTask = Task {
+            defer { if streamID == stream { correctionTask = nil } }
+            do {
+                try await api.chatSteer(key: key, id: id, text: text)
+                guard streamID == stream else { return }
+                steering.submitted(id)
+            } catch {
+                guard streamID == stream else { return }
+                let status: Int?
+                if case let APIError.status(code) = error { status = code } else { status = nil }
+                // Only known refusal statuses certify no channel submission.
+                let refused = status.map { [400, 401, 403, 404, 409, 429].contains($0) } ?? false
+                steering.refused(id, uncertain: !refused)
+                // A matching stream receipt can outrun a lost POST response.
+                // Do not contradict that known delivery with an unknown banner.
+                sendError = steering.states[id]?.refusalNotice
+            }
+        }
+    }
+
+    private func finishAssistantTurn() {
+        if !streamText.isEmpty || !streamTurn.details.isEmpty {
+            messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
+                                        provider: streamTurn.provider,
+                                        details: streamTurn.details, usage: streamTurn.usage))
+        }
+        streamText = ""
+        streamTurn = MobileTurnAccumulator(provider: provider)
+    }
+
     private func stopStreaming(preservePartial: Bool) {
         guard streamTask != nil || streaming else { return }
         // Invalidate the id before cancelling. Any already-buffered event from
         // the old request then fails its identity guard and cannot mutate a
         // later turn that starts after cancellation settles.
         streamID = nil
+        correctionTask?.cancel()
+        correctionTask = nil
+        activeTurnKey = nil
+        steering.finish()
         streamTask?.cancel()
         streamTask = nil
         pendingApproval = nil
@@ -530,16 +614,22 @@ struct ChatSessionView: View {
         streamTurn = MobileTurnAccumulator(provider: provider)
         sendError = nil
         let key = UUID().uuidString // idempotency: a retry of THIS turn won't double-spend
+        activeTurnKey = key
+        steering.provider = provider
+        steering.availableReset()
         do {
             for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
                                                agent: provider, model: model, effort: effort,
-                                               idempotencyKey: key, approve: true) {
+                                               idempotencyKey: key, approve: true,
+                                               steering: provider == "claude" || provider == "codex") {
                 guard streamID == id, !Task.isCancelled else { return }
                 streamTurn.consume(ev)
                 streamText = streamTurn.text
+                steering.consume(ev)
                 switch ev.event {
                 case "session", "result":
                     if let sid = ev.sessionId, !sid.isEmpty { sessionID = sid }
+                    if ev.event == "result" { finishAssistantTurn() }
                 case "confirm":
                     // A tool wants permission; pause with an Allow/Deny sheet.
                     // The turn stays open server-side until we POST the decision.
@@ -556,11 +646,7 @@ struct ChatSessionView: View {
                 }
             }
             guard streamID == id, !Task.isCancelled else { return }
-            if !streamText.isEmpty || !streamTurn.details.isEmpty {
-                messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
-                                            provider: streamTurn.provider,
-                                            details: streamTurn.details, usage: streamTurn.usage))
-            }
+            finishAssistantTurn()
         } catch {
             guard streamID == id else { return }
             if !Task.isCancelled && (error as? URLError)?.code != .cancelled {
@@ -569,6 +655,10 @@ struct ChatSessionView: View {
         }
         guard streamID == id else { return }
         streaming = false
+        correctionTask?.cancel()
+        correctionTask = nil
+        activeTurnKey = nil
+        steering.finish()
         streamText = ""
         streamTurn = MobileTurnAccumulator(provider: provider)
         streamID = nil
@@ -591,6 +681,7 @@ struct ChatSessionView: View {
 struct MessageBubble: View {
     let message: ChatMessage
     let fallbackProvider: String
+    var deliveryLabel: String? = nil
     @Environment(\.mobileTheme) private var mobileTheme
     @AppStorage(MobileChatDisplay.showActivityKey) private var showActivity = true
     private var isUser: Bool { message.role == "user" }
@@ -616,6 +707,10 @@ struct MessageBubble: View {
                     }
                 }
                 MobileRichText(text: message.text)
+                if let deliveryLabel {
+                    Text(deliveryLabel).font(.caption2)
+                        .accessibilityIdentifier("chat.correction.status")
+                }
                 if let usage = message.usage, usage.hasValues {
                     MobileUsageRow(usage: usage)
                 }

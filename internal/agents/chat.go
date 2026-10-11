@@ -2312,7 +2312,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		if err := privacyPreflight(opts, "claude", t.Text, true); err != nil {
 			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
-			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: err.Error()})
+			kind := "error"
+			if t.ID != "" {
+				kind = "steer_failed"
+			}
+			emit(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID, Message: err.Error()})
 			continue
 		}
 		imageDir := ""
@@ -2351,6 +2355,14 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if err != nil {
 			continue
 		}
+		// Local queue metadata is stripped by sendTurns before the provider
+		// write. It identifies delivery without changing Claude's wire format.
+		if t.ID != "" {
+			msg, _ = json.Marshal(struct {
+				Input json.RawMessage `json:"commandem_input"`
+				ID    string          `json:"commandem_id"`
+			}{msg, t.ID})
+		}
 		// User is sending a turn: no longer waiting for input.
 		if agentStore != nil {
 			_ = agentStore.SetWaitingInput(opts.Project, false)
@@ -2367,9 +2379,10 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// tell the UI it was DELIVERED mid-turn, not held back.
 		if depth := pending.Add(1); depth > 1 {
 			emit(ChatEvent{
-				Event:   "accepted_mid_turn",
-				Ts:      time.Now().UTC().Format(time.RFC3339),
-				Pending: int(depth - 1),
+				Event:         "accepted_mid_turn",
+				Ts:            time.Now().UTC().Format(time.RFC3339),
+				Pending:       int(depth - 1),
+				UserMessageID: t.ID,
 			})
 		}
 		// Don't park forever if the sender already exited (claude died,
@@ -2484,20 +2497,42 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 				break drain
 			}
 		}
-		out := msg
+		var ids []string
+		for i, input := range batch {
+			var local struct {
+				Input json.RawMessage `json:"commandem_input"`
+				ID    string          `json:"commandem_id"`
+			}
+			if json.Unmarshal(input, &local) == nil && local.ID != "" && len(local.Input) > 0 {
+				batch[i] = local.Input
+				ids = append(ids, local.ID)
+			}
+		}
+		out := batch[0]
 		if len(batch) > 1 {
 			if combined, err := combineUserTurns(batch); err == nil {
 				out = combined
 				pending.Add(int32(-(len(batch) - 1)))
+				emit(ChatEvent{Event: "inputs_merged", Ts: nowRFC(), Pending: len(batch) - 1})
 			}
 		}
 		stdinMu.Lock()
-		_, werr := stdin.Write(append(out, '\n'))
+		wire := append(out, '\n')
+		n, werr := stdin.Write(wire)
+		if werr == nil && n != len(wire) {
+			werr = io.ErrShortWrite
+		}
 		stdinMu.Unlock()
 		if werr != nil {
+			for _, id := range ids {
+				emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: id, Message: "Claude input write failed; delivery is unknown. Do not retry automatically."})
+			}
 			return
 		}
 		sentUserTurn.Store(true)
+		for _, id := range ids {
+			emit(ChatEvent{Event: "input_delivered", Ts: nowRFC(), UserMessageID: id})
+		}
 	}
 }
 

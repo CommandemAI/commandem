@@ -354,6 +354,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleChat(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/decision":
 		s.handleChatDecision(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/steer":
+		s.handleChatSteer(w, r)
 	case r.Method == http.MethodDelete && r.URL.Path == "/api/pair/current":
 		s.handleUnpairCurrent(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/run/diff":
