@@ -772,11 +772,9 @@ struct ChatPaneView: View {
                     }
                     .padding(.horizontal, Space.sm)
                 }
-            } else if let n = chat.notice {
-                Text(n).font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Space.sm)
-                    .accessibilityLabel("Notice: \(n)")
+            } else if let n = chat.noticeOccurrence {
+                ChatNoticeBanner(notice: n, onDismiss: { chat.dismissNotice(n) })
+                    .equatable()
             }
 
             // Live headroom from claude's own rate_limit_event. Only

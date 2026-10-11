@@ -15492,4 +15492,16 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Actual private starter A/B PASS after source afb5e4d, normal unfiltered Swift gate and normal land0. Same helper5603: baseline AXUnknown/no AXPress/Nextfalse unchanged; one-factor remove-ignore AFTER AXButton+AXPress, readable Not selected→Selected and Nextfalse→true on one exact Documents press. New/Cancel/wrong-selector controlsPASS, exit0/CARD_SELECTED. One owned UI and helpers reaped, observed descendants absent, changed stage retained;31 owner artifacts unchanged. No Next/create/capture/provider/live-app actions. Source effect proven in this isolated input scope; full creation/three-project queue/normal Home/new footage remainOPEN. Scripts01/02+README/draftworkflow criteria66cb79f also normally landed, brief narration and actual private routes."
     at = "2026-10-11T20:49:30Z"
+
+[[mission]]
+  id = "m-6f436438"
+  design = "docs/design-749-chat-notice-dismissal.md"
+  title = "Dismiss informational chat notices without changing session state"
+  status = "now"
+  note = "Owner reported a persistent nondismissible bounded-history notice. Source-equivalent mounted baseline failed only missing Dismiss after render/button calibration; guarded occurrence dismissal and seven affected checks now pass. Full normal Swift hook and accepted source-binding closeout are pending. No history/provider/session or permanent-hide change."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-d3d2e89f"
+    title = "Verify occurrence-scoped notice dismissal with mounted controls, preserved chat state and full Swift gates"
 # <<< commandem roadmap <<<
