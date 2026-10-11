@@ -14658,6 +14658,11 @@ unit_kind = "task"
     id = "t-95228c10"
     title = "Validate release-facing native screenshots against the current app chrome after a scoped artifact update"
 
+  [[mission.task]]
+    id = "t-1fcb7fa6"
+    title = "Rebind handbook source notices to accepted P2 startup and notification preferences without changing public capability claims"
+    done = true
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -14673,6 +14678,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Acceptance + Matrix prep: source697 unit verified locally; causal criteria/deltas/RED→GREEN/refuted hypotheses and final receipts in docs/design-697-handbook-acceptance-refresh.md. Native screenshot task t-95228c10 remains pending; original637 human/live-AT acceptance is explicit t-e2db6610. Normal hooks and immediate normal DRYRUN land follow; no provider/app/publication action."
     at = "2026-10-10T13:43:44Z"
+
+  [[mission.comment]]
+    text = "Criteria-first bounded source-binding task: exactly four accepted P2 production hashes were stale at current256f7f45. Unchanged real freshness checker refused exactly those four paths; immutable4fb75f52 source/prose review preserves ordinary claims. Update32 primary notices and37 reviewed hashes only; six related dependencies explicitly pinned outside automatic136-contract coverage. Existing185 review paths, copy/counts/CLIJSON/provider grades retained. Full doc/CLI/e2e/hooks and normal DRYRUN land remain pending; peer745/compiler and capstone native phase honored. Broad screenshot/live/physical/provider acceptance remains open."
+    at = "2026-10-11T20:28:06Z"
+
+  [[mission.comment]]
+    text = "Trigger: accepted P2 startup/notification source changed four handbook contracts. Evidence: unchanged freshness checker refused exactly four stale hashes, then restored metadata passed site-verify (48.616s), complete CLI (44.554s) and complete e2e (70.822s). Mechanism/change: bind all 32 source notices and coverage to whole accepted 4fb75f52; preserve all public copy, 136 contracts/185 reviewed paths/320 coverage records, CLI JSON and foreign roadmap bytes. Task t-1fcb7fa6 locally verified; normal DRYRUN commit/land outcome remains pending in the scoped closeout. Original screenshot task and broader native/provider acceptance remain open; no publication/install/restart/provider action."
+    at = "2026-10-11T20:42:51Z"
+
+  [[mission.comment]]
+    text = "Accepted integration delta: afb5e4d3 removes only the synthetic Guided starter accessibility element. Independent source/prose review CLEAR; actual unchanged checker refused exactly the Guided hash before explicit rebinding, then passed. Bind the same 32 notices/coverage to whole accepted afb; 34 follow-up/37 cumulative reviewed hashes, 185 keys/136 contracts/320 records/CLI JSON preserved. Final site/CLI/e2e exit0 on frozen 34 artifacts; original fb917/backup/logs/refusal preserved. Original screenshot task stays open; native effectiveness is not graded by this source-only unit. Normal DRYRUN hook and land outcomes are pending in scoped closeout; foreign primary record untouched."
+    at = "2026-10-11T21:07:11Z"
 
 [[mission]]
   id = "m-20f68cc5"
