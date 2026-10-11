@@ -2085,7 +2085,7 @@ triggers `make install` (the menubar execs `~/go/bin/commandem`, which a
 bare commit does NOT refresh); a `menubar/` change triggers a
 background `./menubar/build.sh release install`. This closes the gap
 where a "fixed + committed" change silently kept running the old binary
-in the app. `POLARIS_HOOK_DRYRUN=1` prints what it would build; it
+in the app. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build; it
 skips mid-rebase/merge. The pre-commit framework manages only the
 pre-commit hook, so the two never collide.
 
