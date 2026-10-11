@@ -29,9 +29,9 @@ let package = Package(
                 "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift", "RoadmapView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift", "MobileThemeViews.swift",
-                "MobileDestinationsView.swift",
+                "MobileDestinationsView.swift", "MobileRecoveryInboxView.swift",
             ],
-            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileChatSteering.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift", "MobileDestinationsModel.swift", "CommandemAPI+Destinations.swift", "LocalCommentsRecovery.swift"]
+            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileChatSteering.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift", "MobileDestinationsModel.swift", "CommandemAPI+Destinations.swift", "LocalCommentsRecovery.swift", "CommandemAPI+RecoveryInbox.swift", "MobileRecoveryInboxModel.swift"]
         ),
         .testTarget(
             name: "CommandemTests",

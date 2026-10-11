@@ -11502,6 +11502,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e910ae57"
     title = "Provide a bounded read-only native-mobile recovery inbox using the existing saved-evidence contract; authenticated inspection and Retry load only"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11738,6 +11739,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-requested coordinated batch: bounded read-only native-mobile recovery task t-e910ae57 queued plan-only as 1791695557-1ccba3e9f78a. Reuse existing saved-evidence/auth contracts; Retry load is not sync retry. Exact Go/iOS partition and discriminating no-write controls required before implementation. Broad parity remains open; desktop Mission742 ownership preserved. See docs/mission-batch-2026-10-11.md; no runner started."
     at = "2026-10-11T05:13:11Z"
+
+  [[mission.comment]]
+    text = "Bounded native-mobile recovery inbox t-e910ae57 verified: authenticated existing-inspector GET, shared static envelope admission, context/cancellation-safe read-only document, explicit Retry load only. Intended route/size controls RED before treatment; retained UI query/oracle/header negatives led to measured single-page scroll. Actual server8 plus6shape cases, iOSlogic163, final normal/XXXL UI7 and backendrace14 PASS; full uncachedGo9212PASS/20unchangedSKIP/0FAIL including complete CLI/e2e, vet/build PASS. Faithful closed carrier/pixels show wrapped XXXL disclosures and final glyphs above navigation. No live paired Mac/phone install, provider, signing, or broad Mission acceptance. Causal evidence: docs/design-615-mobile-recovery-inbox.md; normal hooks and immediate workbench land govern shipment."
+    at = "2026-10-11T13:08:10Z"
 
 [[mission]]
   id = "m-fdfba2a1"

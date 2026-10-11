@@ -35,10 +35,27 @@ struct ApprovalsView: View {
         reviews.visibleInbox.filter { !resolvedDemo.contains($0.id) }
     }
 
+    // UI acceptance uses synthetic presentation only; release and connected
+    // profiles never consult this seam or alter the canonical review queue.
+    private var recoveryReviewFixture: String? {
+        #if DEBUG
+        guard api.demo else { return nil }
+        return ProcessInfo.processInfo.environment["COMMANDEM_IOS_RECOVERY_REVIEW_STATE"]
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
             Group {
-                if reviews.loading && reviews.approvals.isEmpty && reviews.inbox.isEmpty {
+                if recoveryReviewFixture == "loading" {
+                    ProgressView("Loading review queue…")
+                } else if recoveryReviewFixture == "failed" {
+                    ContentUnavailableView("Couldn't load review queue", systemImage: "tray.and.arrow.down.fill")
+                } else if recoveryReviewFixture == "empty" {
+                    ContentUnavailableView("Review queue clear", systemImage: "checkmark.shield")
+                } else if reviews.loading && reviews.approvals.isEmpty && reviews.inbox.isEmpty {
                     ProgressView("Loading review queue…")
                 } else if let error = reviews.errorMessage,
                           reviews.approvals.isEmpty && reviews.inbox.isEmpty {
@@ -80,6 +97,14 @@ struct ApprovalsView: View {
                 }
             }
             .navigationTitle("Review")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(destination: MobileRecoveryInboxView()) {
+                        Label("Recovery inbox", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .accessibilityIdentifier("review.recovery-inbox")
+                }
+            }
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 8) {
                     ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
