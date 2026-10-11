@@ -12,7 +12,7 @@ zero candidates. No click, menu oracle, capture, replay, removal or drag
 treatment was delivered. The cause remains unknown. The complete original
 negative and its limits stay in `design-745-rightclick-replay-spike.md`.
 
-Current base is `256f7f457ff8bf89cd46f9e63a36f32a88957430`. Gemini 743 and
+Preregistered base was `256f7f457ff8bf89cd46f9e63a36f32a88957430`. Gemini 743 and
 mobile recovery 615 are accepted, unrelated units; neither is reopened.
 This unit supplies an instrument for the missing locator evidence, not a
 production fix or an automatic retry of the menu experiment.
@@ -119,7 +119,7 @@ logs do not qualify its output transport or AppKit extraction.
 | D4 | PASS: actual compiled omission RED, two intended failures only; exact restored source eleven PASS, zero FAIL/SKIP. No native AX extraction coverage. |
 | D5 | PASS at the source/ordinary-gate boundary: independent opt-in and no event/oracle/capture paths, eleven data-only controls, then normal unfiltered gate PASS with both native opt-ins unset. The 745 native snapshot remains NOT RUN. |
 | D6 | NOT RUN by design: no 745 native child/window/query/snapshot or menu retry. Original native INCONCLUSIVE stands; ordinary repository regression fixtures are not a 745 native sample. |
-| D7 | PENDING INTEGRATION: final saved-only review and full normal unfiltered Swift/all applicable hooks PASS; immediate normal land refused a foreign primary roadmap edit. Bounded task pending; broad Mission OPEN. |
+| D7 | PASS for bounded instrument acceptance: restored controls and full normal unfiltered Swift/all applicable hooks passed; after the foreign record owner reconciled its edit, normal land returned 0 with exact tested source and foreign roadmap preservation. Bounded task complete; broad Mission OPEN. |
 
 Evidence under `/private/tmp/commandem-745-locator.84QbNG/`:
 
@@ -140,7 +140,8 @@ three raw-log hashes and reconstructed the mutant by the single expression
 inverse. It found no remaining source/synthetic blocker. The invocation
 environment unsets are established by the retained command calls, not by
 the XCTest output logs alone. The reader performed no edits or execution;
-this clearance does not replace the pending full normal hook or land.
+this clearance did not replace the full normal hook or normal land, whose
+subsequent actual outcomes are recorded below.
 
 Before the normal gate, the workbench fast-forwarded to whole current main
 `afb5e4d3a5191e447e9bf3cfc786e5c40d1e79b6`. Its incoming change removes one
@@ -166,14 +167,15 @@ reported DRYRUN (`go_changed=0`, `swift_changed=1`), not an installation.
 Immediate normal land returned 1 (`2b0b26`): Git refused to overwrite the
 peer-owned `commandem.toml` edit in primary. That record was left untouched;
 this is an integration refusal, not a Swift or diagnostic failure. The
-source is committed in the durable workbench, NOT accepted on main yet.
-Only this truthful ledger/selected-Mission update follows; no control or
+source was then committed in the durable workbench, NOT accepted on main.
+Only a truthful ledger/selected-Mission update followed; no control or
 Swift replay and no native sample is authorized by the gate's zero terminal.
 
 Known owned gate PIDs 8277, 8412, 11425, 31749 and 31793 were absent after
 the actual terminal. This closes the owned gate, not a whole-machine quiet
 certificate. The peer was notified to reconcile its record and the next
-serialized verification slot was yielded; task `t-5b756990` remains pending.
+serialized verification slot was yielded; task `t-5b756990` stayed pending
+at this refused-integration stage.
 
 Retained private receipts:
 
@@ -181,3 +183,31 @@ Retained private receipts:
   `5f9b9bbab16f489db5928f9cb48f49f31e03c68250cf44525822002f0172b0ab`.
 - `land-1.log`: SHA256
   `02ec13d6048968d613ce54015d263331f7985d469dd444d3de05893fd9368d42`.
+
+### Actual source acceptance after owner reconciliation
+
+The P2 owner reconciled its own primary record as `b1aaeebb`. The peer then
+normally landed its distinct handbook unit as
+`481eb6d6254a5bedd7bf91761352129eca63bc5b` and explicitly released the index
+lane. A fresh preflight verified clean primary and own workbench, no primary
+index lock, the exact frozen source hash and the reviewed own commit
+`52b639c660a5b61035421975b439ee5b66a94b23`. No unchanged retry occurred while
+the foreign record was dirty, and none of that record was taken over.
+
+One justified normal land then returned 0 (`2a70db`), accepting this unit as
+`963ced316ab9712428627a85b1e897b6f9b768d1` on the whole accepted handbook
+parent. Primary and workbench were clean and equal. The diagnostic source
+remained exactly the full-gated `4d368ba2` bytes; the three-file unit and all
+incoming foreign roadmap records were preserved. No control, full Swift
+gate, native snapshot or menu treatment was rerun. Post-commit installation
+remained explicitly DRYRUN.
+
+The acceptance closeout changes only this ledger and selected Mission 745:
+task `t-5b756990` completes the instrument's source/synthetic acceptance,
+not the original experiment. Mission 745 remains `now`; native target
+exposure, the direct menu positive, click replay, selection and drag remain
+OPEN/UNKNOWN. A later snapshot still requires its separately reviewed,
+bounded packet and current resource handoff.
+
+- `land-2.log`: actual normal land 0, SHA256
+  `524fc8db66292881012ef32fda22eaf995db4d2c61d89a0ebedd672f66c756d9`.
