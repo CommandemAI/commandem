@@ -5987,6 +5987,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b3d86eee"
     title = "Design missing native model, rule-load, full-input and attempt witnesses for the three-cell sample without provider calls"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -6071,6 +6072,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "[2026-10-11] bounded saved-source scoring audit/documentation qualification, task t-f9bf5361 only. Trigger: dated claims conflated Arm E final-answer heuristic labels with official response-containment/full-evaluator scoring. Static saved-source and applied-doc review323ce62f support ten exact editorial corrections; historical table/condition a25f6fd6/abed2b91 stay byte-exact, with no rescoring. Thirteen doc-metadata controls PASS (2 PREPARED_FOR_REVIEW positives, 11 fixed refusals); these are not semantic scorer/sample validation or an official disagreement rate. Final whole parent[4fb75f520d2b2f2327fcff9b3970ffdd60d3c42b]; complete CLI[PASS / exit0, 44.685s, 44825fba13aef006313363d3ec3ade211e7f89c1eae4668b1161bc4361a5af84] and e2e[PASS / exit0, 71.431s, 53570f25fdc61af2f005e600ad349dfece663677ddef262b14992a08c5b9edbf], aggregate receipt[527c60f460a390073164be8aad54c8891b2d55667f494cc8fc92b6357a5d951e]. Normal hooks/immediate DRYRUN land remain conditional; actual scoped-board terminal/main identity is final acceptance evidence. D1/D5 PASS, D2 INVALID_FOR_SEMANTIC_CERTIFICATION, D3/D4/D6 PASS_BOUNDED unchanged. Mission479 stays now; original Tasks4/5 and native-witness/quarantine tasks remain open. Existing queue1791664438-477812242cca unchanged/unactivated by this unit; actor state unqueried. No new scorer/judge/model/provider/MCP/sample/full-run/queue execution or install/restart/push."
     at = "2026-10-11T20:01:07Z"
+
+  [[mission.comment]]
+    text = "Criteria N1-N7 written first in docs/design-479-native-witness-readiness.md for existing task t-b3d86eee. Bounded saved-source witness design only: actual model/effort, rules loaded, full input and all attempts remain separately UNKNOWN unless trustworthy run-bound observations exist. Existing queued plan1791664438-26abf4fa6b21 remains unactivated; no runner/checker/preparation/native/provider/sample/full-run or privacy-boundary changes. Source authoring and independent read-only review pending; original Tasks4/5 remain open and no experiment acceptance is claimed."
+    at = "2026-10-11T21:29:03Z"
+
+  [[mission.comment]]
+    text = "Bounded native-witness READINESS DESIGN for task t-b3d86eee, criteria N1-N7 first: final doc de5731cfeaf313a76ac2d4568192e618aa14a08624260fedd4c5658ab7748e89, seven exact saved90e source pins and eleven local links verified; independent full source/design review CLEAR, locator-only correction verified. Requested/native/served identity, artifact placement/native rules, argv submission/native receipt and logical cells/attempts are separated. Opt-in private capture, durable reservations/terminals, strict joins and fixed three-launch fit refusal are specified, not implemented. N1-N7 PASS_DESIGN; READY_FOR_IMPLEMENTATION, LIVE_SAMPLE BLOCKED. All future controls NOT_RUN; original Tasks4/5 and quarantine objective stay open, existing plan1791664438-26abf4fa6b21 not activated by this unit. Initial local whole-draft reconstruction assertion was INVALID_FOR_VALIDATION, not an experimental RED; source/links/scope validation restored without claiming native proof. Normal documentation hooks and actual integration closeout remain pending. No source/checker/provider/native/sample/full-run/install/restart/push action."
+    at = "2026-10-11T21:36:52Z"
 
 [[mission]]
   id = "m-6ef5d095"
