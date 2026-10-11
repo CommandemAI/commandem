@@ -15152,8 +15152,17 @@ unit_kind = "task"
   id = "m-0084a5c7"
   design = "docs/design-742-pane-find-generalization.md"
   title = "Generalize Cmd+F pane-local filtering beyond Chat and Roadmap (Files, Diff, Log, Activity, History, Board, Notes, Links)"
-  status = "next"
+  status = "now"
   issue = 0
+
+  [[mission.task]]
+    id = "t-89c863f7"
+    title = "Add generic window/pane/tab-scoped Cmd+F delivery with exact-once and unmounted fallback controls"
+    done = true
+
+  [[mission.comment]]
+    text = "Shared find foundation: fresh compiled old routing RED16, affected33 and mounted callback5 GREEN; wrong-window identity omission RED, restored exact source. Generic exact window/pane/tab delivery with unmounted fallback. Eight individual pane integrations remain pending."
+    at = "2026-10-11T03:18:36Z"
 
 [[mission]]
   id = "m-0ca62c69"

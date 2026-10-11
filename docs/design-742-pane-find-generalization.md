@@ -95,5 +95,64 @@ actual pane file, the way 741's criteria were written against the actual
 
 ## Results
 
-(Fill in per landed row: pane, commit SHA, what "filter" ended up meaning
-for it, test counts.)
+### Shared delivery criteria, written before implementation
+
+The owner authorized development after the plan handoff. This session
+implements the shared foundation, then one specified pane per accepted unit.
+Each unit uses this durable workbench and lands separately with normal
+hooks. No provider calls, app restart or push.
+
+| ID | Required behavior | Rejecting control |
+| --- | --- | --- |
+| S1 | Every specified tab has an exact primary/secondary routing case; selected Chat file tabs and excluded tabs retain pass-through. | Existing eight new-tab decisions remain pass-through, or a wrong pane key is selected. |
+| S2 | One generic notification reaches a mounted native target for the exact window, pane key and tab. Its callback is refreshed by updateNSView. | Another window with the same project/pane key, a sibling pane or wrong tab receives the action. |
+| S3 | Only one matching mounted endpoint may consume the request; absent, detached or duplicate endpoints preserve native Cmd+F. | Plumbing swallows a key for a pane not yet integrated, or chooses an arbitrary duplicate. |
+| S4 | A request performs its action exactly once; plain value targeting introduces no registry lookups in pane bodies. | Re-delivery performs twice, or focusing creates chat state. |
+| S5 | Compiled old routing controls are RED before treatment; actual native endpoint and wrong-window omission controls discriminate. Normal full Swift hooks pass before land. | A compile failure or synthetic success is counted as a qualified control. |
+
+Source inspection also corrects the planned pane descriptions: History is
+saved provider-session history and already has a filter; Board is the
+project message thread (distinct from the Roadmap kanban); Notes is one
+document of private note entries; Links is pinned URLs. Their later criteria
+will follow those actual surfaces. Roadmap's existing kanban-to-List search
+policy remains intact in this Mission.
+
+### Shared foundation verdict
+
+Trigger: Cmd+F had no pane-owned route for eight specified tabs. The fresh
+unchanged routing test ran RED with sixteen intended assertions (eight tabs
+in each pane), zero unexpected failures. Two earlier attempts failed before
+tests because a copied compiler module cache retained another workbench path;
+those are setup failures, not qualifying controls. A normal package clean
+and fresh build produced the retained baseline.
+
+Mechanism: routing ended in pass-through, and a key-only notification could
+not prove an exact same-project window recipient. The new typed synchronous
+request requires exact native window, pane key and tab. It consumes only one
+mounted, visible endpoint; absent/ambiguous endpoints retain native fallback.
+The endpoint refreshes its callback in updateNSView, without registry access
+inside pane bodies.
+
+Treatment: the 33-test affected run passed routing, Close Tab, existing
+Roadmap search and four native endpoint controls. The additional mounted
+SwiftUI callback fixture passed (five endpoint tests total). Removing only
+the native window identity guard made the explicit foreign-first request
+control RED; final source restored byte-for-byte. These tests qualify local
+delivery and isolation, not physical keyboard interaction in the installed
+app. Queries and user documents are not logged or persisted by this helper.
+The full normal Swift commit gate and actual land receipt follow separately.
+
+The first mandatory full hook was interrupted by this lane after a slow
+native suite. Its initial sample was in an existing Close Tab sheet, but
+its final retained log showed progress through Snapshot and Split tests;
+there is no reproduced alert hang or product failure from that observation.
+The partial run does not qualify acceptance. No fixture/source change was
+made from the unconvicted hypothesis; the unchanged full gate is retried.
+
+The unchanged retry completed 2843 tests with 31 skipped and one failure:
+StalledFetchTimeoutTests measured 1228.45 seconds against its five-second
+wall-clock limit. Local power logs show repeated idle/maintenance sleep
+cycles over that run, including the timeout interval. The next unchanged
+normal hook uses a temporary caffeinate idle-sleep assertion bound to its
+process. This changes execution conditions, not the timeout assertion or
+product bytes; no installed app or persistent power setting is changed.

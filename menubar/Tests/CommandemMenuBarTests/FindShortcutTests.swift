@@ -41,11 +41,28 @@ final class FindShortcutTests: XCTestCase {
                        .chat(project: project, namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: 1)))
     }
 
-    func testFileTabsAndOtherTabsPassThrough() {
+    func testSelectedChatFileTabsPassThrough() {
         let fileTabs = ChatTabState().openingFile(project: project, path: "a.swift").state
         XCTAssertEqual(F.route(pane: .project(project, secondary: false), tab: .chat, tabs: fileTabs), .passThrough)
-        XCTAssertEqual(F.route(pane: .project(project, secondary: true), tab: .files, tabs: ChatTabState()),
-                       .passThrough, "the Files editor keeps its own Cmd+F")
+    }
+
+    func testSpecifiedPaneTabsHaveFindRoutesInBothPanes() {
+        let cases: [(ProjectDetailView.Tab, (String) -> F.Route)] = [
+            (.files, F.Route.files), (.diff, F.Route.diff), (.log, F.Route.log),
+            (.activity, F.Route.activity), (.history, F.Route.history), (.board, F.Route.board),
+            (.notes, F.Route.notes), (.links, F.Route.links)]
+        for (tab, expected) in cases {
+            for secondary in [false, true] {
+                let key = ChatRegistry.storageKey(for: project, secondary: secondary)
+                XCTAssertEqual(F.route(pane: .project(project, secondary: secondary),
+                                        tab: tab, tabs: ChatTabState()), expected(key),
+                               "\(tab) must reach its own pane")
+            }
+        }
+        for tab: ProjectDetailView.Tab in [.search, .shell, .graph, .stats, .config, .actions] {
+            XCTAssertEqual(F.route(pane: .project(project, secondary: true), tab: tab,
+                                    tabs: ChatTabState()), .passThrough)
+        }
     }
 
     // MARK: which pane a point falls in
