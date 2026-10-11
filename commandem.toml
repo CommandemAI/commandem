@@ -15313,4 +15313,11 @@ unit_kind = "task"
   title = "Spike: prove or refute that a swallowed right-click can be replayed into a real SwiftUI contextMenu / List selection before trusting it anywhere"
   status = "next"
   issue = 0
+
+[[mission]]
+  id = "m-7349efdf"
+  title = "Fix Dock icon not reflecting state, and make the second pane's pin state visible"
+  status = "done"
+  note = "Landed 2026-10-11. Dock (c53b8314): MascotDock.apply didn't cancel a stale pending icon when mood flapped back within the 3s coalescing window, so a queued trailing write could overwrite the correct icon later -- mirrors DockTile's existing fix for the identical badge-side bug. Second pane (0d6c88b0): the pin-vs-follow logic was already correct and tested (SecondPanePinTests/SecondaryPaneRestoreDecisionTests), but a pin was invisible on screen -- only a hover tooltip -- so it looked permanently stuck on whatever project it was pinned to. Added a visible pin glyph + state-first tooltip; follow/pin decision logic untouched. Both from owner reports during the mids-capstone demo-recorder session, neither live-reproduced; see each commit message for full evidence and confidence grading."
+  issue = 0
 # <<< commandem roadmap <<<
