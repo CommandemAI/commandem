@@ -146,7 +146,17 @@ enum MascotDock {
     /// expression winning when a burst settles.
     static func apply(_ mood: BearMood) {
         let expr = MascotExpr.from(mood)
-        guard expr != current else { return }
+        guard expr != current else {
+            // A mood that flapped away and back within minGap (attention
+            // ticking, a turn starting and ending) leaves `current` already
+            // correct, but a stale `pending` from the away-trip was never
+            // cancelled -- its trailing hop fires later and overwrites the
+            // correct icon with the old target. DockTile's badge already
+            // cancels pending here (the "same lesson" this enum's own header
+            // comment names); this mirrors that.
+            pending = nil
+            return
+        }
         let now = Date()
         guard now.timeIntervalSince(lastApplied) >= minGap else {
             // Too soon: remember the target and let the trailing hop apply
