@@ -70,10 +70,10 @@ path are untouched.
 - **Not the per-pane status bar's content.** This Mission only removes the
   dead "Mouse gestures disabled" hint text (middle-click needs no
   discoverability string burned into pane chrome; Settings > Input is where
-  it's documented) and the stale right-click hint, replacing both with
-  whatever Mission 743's status-bar content design lands (that doc does not
-  exist yet -- write it, scoped to real pane content, if/when this work is
-  picked up; do not invent per-pane status fields here).
+  it's documented) and the stale right-click hint, leaving the strip neutral.
+  Any later status content belongs to a future, not-yet-written status-bar
+  Mission, scoped to real pane content; do not invent per-pane status fields
+  here. Mission 743 concerns Trace/Replay evidence, not status-bar content.
 
 ## Criteria before treatment
 
@@ -83,7 +83,7 @@ path are untouched.
 | C2 | Coverage spans every detail pane's FULL content area (not a strip) AND the sidebar, resolved via `PaneMarker`/`PaneMarkerNSView` -- the sidebar gains its own marker (new; today only the primary/second pane hosts have one). | Coverage limited to the old strip; a pane or the sidebar silently excluded; a marker added that also changes Cmd+F routing behavior (FindShortcutController must stay behaviorally unchanged -- shared marker INFRASTRUCTURE, not shared routing decisions). |
 | C3 | Because nothing else claims the middle button, capture is UNCONDITIONAL -- no click vs. drag disambiguation, no native-event replay, needed or attempted. A plain middle-click with no drag is simply absorbed (does nothing), matching the existing pad's own "no-op on a non-drag" behavior for its button. | Any replay/passthrough logic for the middle button (unneeded complexity that invites the same unproven risk Mission 745 exists to isolate). |
 | C4 | The existing strip-confined, right-click-only `DesktopGesturePadNSView` path is verified UNCHANGED: same tests pass, same behavior, still works for trackpad users exactly as before this Mission lands. | Any regression to right-click-in-strip gestures, however incidental. |
-| C5 | "Mouse gestures disabled · Settings > Input" and the enabled-state hint text are removed from the strip's drawing. What replaces them (blank, or real status content) is Mission 743's call, not invented here -- if Mission 743 is not yet built, leave the strip visually blank/neutral rather than inventing placeholder status content. | Inventing per-pane status fields not specified by a real design doc; leaving a now-inaccurate gesture hint in place. |
+| C5 | "Mouse gestures disabled · Settings > Input" and the enabled-state hint text are removed from the strip's drawing unconditionally. Leave the strip visually blank/neutral, with no placeholder status content. Any later status content belongs to a future, not-yet-written status-bar Mission, not Mission 743. | Inventing per-pane status fields not specified by a real design doc; leaving a now-inaccurate gesture hint in place. |
 | C6 | Settings > Input discloses the middle-click path (even a one-line addition to the existing mouse-gestures section) so it is not a silent, undiscoverable feature. | Shipping a capability with zero in-app disclosure. |
 | C7 | New tests follow `DesktopGestureNativeTests`'s established synthetic-NSEvent idiom (`NSEvent.mouseEvent`, off-screen windows at `(-10000, -10000)`), covering: a middle-click-drag over a PANE triggers the mapped action; a middle-click-drag over the SIDEBAR triggers it too (proving the new marker + monitor combination actually works over a real `List`); and a middle-click with no drag does nothing. Each new assertion is seen RED against the unmodified code before the fix, then green. | Testing only the pane case and asserting the sidebar case by reasoning; no RED control. |
 | C8 | `swift build` clean; the full `DesktopGesture*Tests` / `FindShortcutTests` / `ChatFindTests` suites stay green; normal full Swift pre-commit hook passes. | A weakened or skipped existing test; `--no-verify`. |
@@ -117,9 +117,12 @@ clarifications before controls or treatment:
 - A window-local gate refuses capture under Home, Settings, Notifications,
   Week or the project-switcher overlay. A context/gate change during a held
   sequence cancels it rather than retargeting.
-- The Mission 743 status-content reference above is stale: current 743 is
-  saved Gemini evidence. This unit uses the expressly permitted neutral strip,
-  and invents no status content.
+- The original draft's Mission 743 status-content reference was stale:
+  at that review, 743 was recorded as saved Gemini evidence. This unit uses
+  the expressly permitted neutral strip, and invents no status content. After
+  the design author's correction, the non-goal and C5 explicitly name the
+  future, unwritten status-bar Mission; the accepted strip implementation is
+  unchanged.
 - C7's positive action/consumption assertions must go RED without middle
   capture. No-drag and side-button **zero-action** controls should already be
   green on that baseline; claiming those negatives must fail would be invalid.
