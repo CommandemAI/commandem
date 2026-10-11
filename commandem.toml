@@ -15264,4 +15264,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Saved-only Gemini archive investigation: original real CLI append-record refusal and competing-response/snapshot/schema-alias controls were RED; exact reader and projector treatment now passes 47 focused methods, both package race runs, full Go 9198 PASS / 20 unchanged named SKIP / 0 FAIL, complete CLI/e2e, vet and build. The first 077-child permission gate negative and source-convicted damaged-record owner corrections are retained in docs/design-743-gemini-archive-evidence.md. No provider call/live Gemini/badge/complete archive claim. Normal hooks and immediate land govern source acceptance; handbook rebind stays separately pending."
     at = "2026-10-11T11:24:18Z"
+
+[[mission]]
+  id = "m-f888ab2a"
+  title = "Middle-click gestures over the full pane and sidebar; retire the dead gesture-hint text for real per-pane status content"
+  design = "docs/design-744-middle-click-gestures.md"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-5acdfaac"
+  title = "Spike: prove or refute that a swallowed right-click can be replayed into a real SwiftUI contextMenu / List selection before trusting it anywhere"
+  design = "docs/design-745-rightclick-replay-spike.md"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
