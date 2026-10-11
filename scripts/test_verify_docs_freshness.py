@@ -104,6 +104,105 @@ class FreshnessTests(unittest.TestCase):
                                  "private-notes platform implementation must be pinned")
                 self.assertIn(path, checker.REVIEW_FILES)
 
+    def test_pane_find_and_roadmap_search_exact_production_contracts(self):
+        for path in (
+            'menubar/Sources/CommandemMenuBar/PaneFindTarget.swift',
+            'menubar/Sources/CommandemMenuBar/PaneFilterBar.swift',
+            'menubar/Sources/CommandemMenuBar/PaneTextDocument.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemFiles.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemPanes.swift',
+            'menubar/Sources/CommandemMenuBar/NotesPane.swift',
+            'menubar/Sources/CommandemMenuBar/BoardPaneView.swift',
+            'menubar/Sources/CommandemMenuBar/MessagingHistory.swift',
+            'menubar/Sources/CommandemMenuBar/PinnedLinksPane.swift',
+            'menubar/Sources/CommandemMenuBar/PinnedLinksFind.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemDiff.swift',
+            'menubar/Sources/CommandemMenuBar/DiffPaneFind.swift',
+            'menubar/Sources/CommandemMenuBar/DiffLens.swift',
+            'menubar/Sources/CommandemMenuBar/RoadmapView.swift',
+            'menubar/Sources/CommandemMenuBar/FindShortcut.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemWindow.swift',
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(checker.CONTRACTS.count(path), 1,
+                                 "documented pane Find/search behavior must retain its exact production contract")
+                self.assertIn(path, checker.REVIEW_FILES)
+
+    def test_pane_find_production_contract_removal_is_refused(self):
+        for path in (
+            'menubar/Sources/CommandemMenuBar/PaneFindTarget.swift',
+            'menubar/Sources/CommandemMenuBar/PaneFilterBar.swift',
+            'menubar/Sources/CommandemMenuBar/PaneTextDocument.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemFiles.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemPanes.swift',
+            'menubar/Sources/CommandemMenuBar/NotesPane.swift',
+            'menubar/Sources/CommandemMenuBar/BoardPaneView.swift',
+            'menubar/Sources/CommandemMenuBar/MessagingHistory.swift',
+            'menubar/Sources/CommandemMenuBar/PinnedLinksPane.swift',
+            'menubar/Sources/CommandemMenuBar/PinnedLinksFind.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemDiff.swift',
+            'menubar/Sources/CommandemMenuBar/DiffPaneFind.swift',
+            'menubar/Sources/CommandemMenuBar/DiffLens.swift',
+            'menubar/Sources/CommandemMenuBar/RoadmapView.swift',
+            'menubar/Sources/CommandemMenuBar/FindShortcut.swift',
+            'menubar/Sources/CommandemMenuBar/CommandemWindow.swift',
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, checker.REVIEW_FILES)
+                file = self.root / path
+                original = file.read_bytes()
+                file.unlink()
+                try:
+                    errors = self.errors()
+                    self.assertTrue(any(path in error for error in errors),
+                                    "missing production source must not retain a healthy review")
+                finally:
+                    file.write_bytes(original)
+
+    def test_gemini_saved_archive_exact_production_contracts(self):
+        for path in ("cmd/commandem/trace.go",
+                     "internal/providertrace/gemini.go",
+                     "internal/sources/gemini/archive.go"):
+            with self.subTest(path=path):
+                self.assertEqual(checker.CONTRACTS.count(path), 1,
+                                 "saved Gemini call/response claims must retain their exact reader and CLI source")
+                self.assertIn(path, checker.REVIEW_FILES)
+
+    def test_gemini_saved_archive_contract_removal_is_refused(self):
+        for path in ("cmd/commandem/trace.go",
+                     "internal/providertrace/gemini.go",
+                     "internal/sources/gemini/archive.go"):
+            with self.subTest(path=path):
+                self.assertIn(path, checker.REVIEW_FILES)
+                file = self.root / path
+                original = file.read_bytes()
+                file.unlink()
+                try:
+                    errors = self.errors()
+                    self.assertTrue(any(path in error for error in errors),
+                                    "missing Gemini production source must not retain a healthy review")
+                finally:
+                    file.write_bytes(original)
+                self.assertEqual(self.errors(), [])
+
+    def test_gemini_saved_archive_source_disagreement_is_not_auto_accepted(self):
+        paths = ("cmd/commandem/trace.go",
+                 "internal/providertrace/gemini.go",
+                 "internal/sources/gemini/archive.go")
+        for changed in paths:
+            with self.subTest(path=changed):
+                def saved_source(args, **kwargs):
+                    if args[1] == "merge-base":
+                        return checker.subprocess.CompletedProcess(args, 0, stdout=b"")
+                    path = args[-1].split(":", 1)[1]
+                    body = (self.root / path).read_bytes()
+                    if path == changed:
+                        body += b"unreviewed saved schema"
+                    return checker.subprocess.CompletedProcess(args, 0, stdout=body)
+                with patch.object(checker.subprocess, "run", side_effect=saved_source):
+                    self.assertEqual(checker.source_errors(self.root, self.manifest),
+                                     ["reviewed source does not contain pinned contract: " + changed])
+
     def test_required_source_paths_exist_in_the_repository(self):
         root = Path(__file__).resolve().parent.parent
         missing = [path for path in checker.CONTRACTS if not (root / path).is_file()]
