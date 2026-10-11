@@ -51,8 +51,8 @@ the existing String notice API. The child compares that value, excludes its
 callback from equality and captures it for guarded dismissal. Even identical
 replacement text receives a fresh identity. Dismissal only sets that occurrence
 to nil; existing notice producers and error/quota priority remain intact.
-The affected treatment is verified; the mandatory full unfiltered Swift commit
-hook remains pending until its actual terminal.
+The affected treatment and mandatory full unfiltered Swift commit hook are
+verified. Actual acceptance is recorded below.
 
 Instrument correction before a qualifying behavioral control: attempts 4, 5
 and 6b calibrated the separate button, but both modern and legacy getters on
@@ -97,7 +97,7 @@ installed-app or whole-pane interaction evidence.
 | D4 | PASS | Subsequent event gets a fresh occurrence; mounted later notice and its button reappear. No preference/history write is added. |
 | D5 | PASS | Existing event-keeps-turn regression passed; source review confirms unchanged quota/error priority. |
 | D6 | PASS with stated scope | Occurrence identity and callback-exclusion controls passed; synthesized text equality is source-reviewed, not independently tested with a same-ID/text mutation. |
-| D7 | PENDING | Focused checks and own-view pixels pass; only an actual full normal unfiltered hook terminal can complete this criterion. |
+| D7 | PASS | Affected seven checks, inspected own-view images, and the normal full unfiltered Swift commit hook all passed. |
 
 Independent runtime and test source review found no blocking defect. Final
 source SHA256 pins (the new child and model are ledger evidence, not automatic
@@ -119,7 +119,7 @@ change is part of this runtime unit.
 ## First full-hook terminal and environment correction
 
 The first normal commit hook refused (outer 1, 451.978 seconds): 2,972 tests,
-37 skips and one intended assertion failure in the existing
+37 skips and one assertion failure in the existing
 `testKillSentinelPathContract`. All seven notice checks passed. The private
 runner had injected a Swift support directory whose basename was `support`;
 the existing contract requires the path to end in
@@ -132,3 +132,24 @@ bytes remain unchanged. The next mandatory full hook uses the original project
 environment, retains only the private own-bitmap snapshot destination and
 DRYRUN installation setting, and must finish green before acceptance. The
 first full failure is retained and is not certified as a successful gate.
+
+## Actual source acceptance
+
+The corrected normal commit hook exited 0 in 473.077 seconds. The unfiltered
+`swift test (menubar)` hook, secret scan, roadmap guard and workbench gate
+passed. Go and gesture hooks skipped for no changed input files. Installation
+was explicitly DRYRUN (`go_changed=0`, `swift_changed=1`); no app was installed
+or restarted. Successful pre-commit output suppresses full-suite counts, so the
+first failed run's 2,972/37 counts are not represented as the retry's counts.
+
+Source `55690f42151dea6afb259fa609de0136977a8d47` then normally landed on
+`4dafcbe6b272b73a07486ed0c71286cf719ec7f5`. Both checkouts were clean and
+equal; all five runtime/test hashes above matched, and exact raw plus semantic
+comparison preserved the entire manifest outside the new749 block. D1-D7 are
+accepted within their stated fixture/source limits. The first full-hook failure
+and all nonqualifying instrument/acquisition attempts remain recorded.
+
+The functional Mission749 task is complete. The immediate separate697
+source-binding repair remains required before calling the website current.
+This acceptance record changes only this ledger and selected749 roadmap data;
+it does not amend or replay the accepted runtime unit.

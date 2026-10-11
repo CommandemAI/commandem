@@ -15497,11 +15497,12 @@ unit_kind = "task"
   id = "m-6f436438"
   design = "docs/design-749-chat-notice-dismissal.md"
   title = "Dismiss informational chat notices without changing session state"
-  status = "now"
-  note = "Owner reported a persistent nondismissible bounded-history notice. Source-equivalent mounted baseline failed only missing Dismiss after render/button calibration; guarded occurrence dismissal and seven affected checks now pass. Full normal Swift hook and accepted source-binding closeout are pending. No history/provider/session or permanent-hide change."
+  status = "done"
+  note = "Owner could not dismiss the informational bounded-history notice. Calibrated source-equivalent baseline RED2/0unexpected; occurrence-guarded action and seven focused checks PASS, then full normal unfiltered Swift hook PASS. Source55690f42 normally landed with exact raw/semantic manifest preservation. Errors/quota/session/queue stay intact; future notice reappears. Source-only, no install/restart; website pin refresh is the immediate separate697 unit."
   issue = 0
 
   [[mission.task]]
     id = "t-d3d2e89f"
     title = "Verify occurrence-scoped notice dismissal with mounted controls, preserved chat state and full Swift gates"
+    done = true
 # <<< commandem roadmap <<<
