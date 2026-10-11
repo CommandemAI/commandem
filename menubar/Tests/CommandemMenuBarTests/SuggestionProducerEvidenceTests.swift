@@ -133,26 +133,100 @@ final class SuggestionProducerEvidenceTests: XCTestCase {
     func testSmartReplyActualRequestReceivesMetadataAndRefusesStaleResult() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("reply-fixture-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
         let executable = dir.appendingPathComponent("commandem-fixture")
         let input = dir.appendingPathComponent("input")
         let arguments = dir.appendingPathComponent("arguments")
+        let firstInvocation = dir.appendingPathComponent("first-invocation")
+        let secondInput = dir.appendingPathComponent("second-input")
+        let secondArguments = dir.appendingPathComponent("second-arguments")
+        let secondDelivered = dir.appendingPathComponent("second-delivered")
+        let secondReleased = dir.appendingPathComponent("second-released")
+        let secondEmitted = dir.appendingPathComponent("second-emitted")
+        let release = dir.appendingPathComponent("release")
+        let fuseExpired = dir.appendingPathComponent("barrier-expired")
+
+        // Releasing and awaiting terminal telemetry precede tearDown's journal
+        // removal, including setup/timeout/assertion failure paths.
+        addTeardownBlock { @MainActor in
+            do { try Data().write(to: release) }
+            catch { XCTFail("could not release the owned reply fixture barrier: \(error)") }
+            let eligible = Set(self.rows().filter {
+                $0.suggestion_family == "smart_reply" && $0.stage == "eligible"
+            }.compactMap(\.impression_id))
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(5))
+            var generated = Set(self.rows().filter {
+                $0.suggestion_family == "smart_reply" && $0.stage == "generated"
+            }.compactMap(\.impression_id))
+            while !eligible.isSubset(of: generated), clock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(20))
+                generated = Set(self.rows().filter {
+                    $0.suggestion_family == "smart_reply" && $0.stage == "generated"
+                }.compactMap(\.impression_id))
+            }
+            XCTAssertTrue(eligible.isSubset(of: generated),
+                          "owned reply captures must resolve before the journal is removed")
+            try? FileManager.default.removeItem(at: dir)
+        }
+
         let script = """
         #!/bin/sh
+        set -eu
+        invocation=first
+        if ! /bin/mkdir '\(firstInvocation.path)' 2>/dev/null; then invocation=second; fi
         /usr/bin/printf '%s\\n' "$@" > '\(arguments.path)'
         /bin/cat > '\(input.path)'
         /bin/sleep 0.1
+        if [ "$invocation" = second ]; then
+            /bin/cp '\(arguments.path)' '\(secondArguments.path)'
+            /bin/cp '\(input.path)' '\(secondInput.path)'
+            /usr/bin/printf 'delivered\\n' > '\(secondDelivered.path)'
+            attempts=0
+            while [ ! -e '\(release.path)' ]; do
+                if [ ! -d '\(dir.path)' ]; then exit 90; fi
+                attempts=$((attempts + 1))
+                if [ "$attempts" -ge 1000 ]; then
+                    /usr/bin/printf 'expired\\n' > '\(fuseExpired.path)'
+                    exit 91
+                fi
+                /bin/sleep 0.01
+            done
+            /usr/bin/printf 'released\\n' > '\(secondReleased.path)'
+        fi
         /usr/bin/printf '%s\\n' '{"suggestions":[{"text":"Fixture reply"}],"generation":{"generation_path":"deterministic","elapsed_ms":41,"tokens_known":true,"cost_known":true,"input_tokens":0,"output_tokens":0,"cost_micros":0}}'
+        if [ "$invocation" = second ]; then
+            /usr/bin/printf 'emitted\\n' > '\(secondEmitted.path)'
+        fi
         """
         try script.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+
+        func waitFor(_ predicate: () -> Bool) async -> Bool {
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(5))
+            while clock.now < deadline {
+                if predicate() { return true }
+                do { try await Task.sleep(for: .milliseconds(20)) }
+                catch { return false }
+            }
+            return predicate()
+        }
+        func generatedRows(_ impressionID: String) -> [InteractionEventRecord] {
+            rows().filter {
+                $0.suggestion_family == "smart_reply" && $0.impression_id == impressionID
+                    && $0.stage == "generated"
+            }
+        }
+
         let chat = CommandemChat()
         chat.setSmartReplyInputsForTesting(path: executable.path, project: "producer-fixture", assistant: "PRIVATE_ASSISTANT_CANARY")
         chat.requestSmartReplies()
-        for _ in 0..<40 {
-            if !chat.generatingReplies { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        let firstID = try XCTUnwrap(rows().last(where: {
+            $0.suggestion_family == "smart_reply" && $0.stage == "eligible"
+        })?.impression_id)
+        let firstCompleted = await waitFor { !generatedRows(firstID).isEmpty }
+        XCTAssertTrue(firstCompleted, "first actual request must reach its exact terminal event")
+        guard firstCompleted else { return }
         XCTAssertEqual(chat.smartReplies.first?.text, "Fixture reply")
         XCTAssertEqual(try String(contentsOf: input, encoding: .utf8), "PRIVATE_ASSISTANT_CANARY")
         XCTAssertEqual(try String(contentsOf: arguments, encoding: .utf8), "suggest\nproducer-fixture\n--reply\n--json\n-n\n3\n")
@@ -161,12 +235,55 @@ final class SuggestionProducerEvidenceTests: XCTestCase {
         XCTAssertEqual(rows().last?.elapsed_ms, 41)
         XCTAssertEqual(rows().last?.cost_micros, 0)
         XCTAssertFalse(try String(contentsOf: journal, encoding: .utf8).contains("PRIVATE_ASSISTANT_CANARY"))
+
         chat.requestSmartReplies()
+        let secondID = try XCTUnwrap(rows().last(where: {
+            $0.suggestion_family == "smart_reply" && $0.stage == "eligible"
+        })?.impression_id)
+        XCTAssertNotEqual(firstID, secondID)
         chat.clearSmartReplies()
+        let secondWasDelivered = await waitFor {
+            FileManager.default.fileExists(atPath: secondDelivered.path)
+        }
+        print("[SmartReplySyncProbe] phase=delivered delivered=\(secondWasDelivered) exactTerminalCount=\(generatedRows(secondID).count)")
+        XCTAssertTrue(secondWasDelivered, "second actual child must receive argv and stdin")
+        guard secondWasDelivered else { return }
+        XCTAssertEqual(try String(contentsOf: secondInput, encoding: .utf8), "PRIVATE_ASSISTANT_CANARY")
+        XCTAssertEqual(try String(contentsOf: secondArguments, encoding: .utf8), "suggest\nproducer-fixture\n--reply\n--json\n-n\n3\n")
+
+        // The real child is delivered but cannot emit its result before release.
+        // This hold discriminates eligibility from future capture completion.
         try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: release.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondReleased.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secondEmitted.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fuseExpired.path))
+        print("[SmartReplySyncProbe] phase=held300ms delivered=\(secondWasDelivered) exactTerminalCount=\(generatedRows(secondID).count) releasePresent=\(FileManager.default.fileExists(atPath: release.path)) released=\(FileManager.default.fileExists(atPath: secondReleased.path)) emitted=\(FileManager.default.fileExists(atPath: secondEmitted.path)) repliesEmpty=\(chat.smartReplies.isEmpty)")
+        XCTAssertEqual(rows().filter { $0.impression_id == secondID }.map(\.stage), ["eligible"])
+        XCTAssertTrue(chat.smartReplies.isEmpty)
+
+        try Data().write(to: release)
+        let secondCompleted = await waitFor { !generatedRows(secondID).isEmpty }
+        let observedTerminal = generatedRows(secondID).first
+        let observedFailure = observedTerminal?.failure_class ?? "nil"
+        let observedCandidates = observedTerminal?.candidate_count.map(String.init) ?? "nil"
+        print("[SmartReplySyncProbe] phase=afterRelease completed=\(secondCompleted) exactTerminalCount=\(generatedRows(secondID).count) failureClass=\(observedFailure) candidateCount=\(observedCandidates) repliesEmpty=\(chat.smartReplies.isEmpty) released=\(FileManager.default.fileExists(atPath: secondReleased.path)) emitted=\(FileManager.default.fileExists(atPath: secondEmitted.path))")
+        XCTAssertTrue(secondCompleted, "stale actual request must reach its exact terminal event after release")
+        guard secondCompleted else { return }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secondReleased.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secondEmitted.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fuseExpired.path))
+        let terminal = try XCTUnwrap(generatedRows(secondID).first)
+        XCTAssertEqual(generatedRows(secondID).count, 1)
+        XCTAssertEqual(terminal.outcome, "failed")
+        XCTAssertEqual(terminal.failure_class, "superseded")
+        XCTAssertEqual(terminal.candidate_count, 0)
         XCTAssertTrue(chat.smartReplies.isEmpty)
         XCTAssertEqual(rows().last?.failure_class, "superseded")
         XCTAssertEqual(rows().last?.candidate_count, 0)
+        XCTAssertEqual(rows().filter { $0.impression_id == secondID }.map(\.stage), ["eligible", "generated"])
+        XCTAssertEqual(rows().map(\.stage), ["eligible", "generated", "eligible", "generated"])
+        XCTAssertFalse(try String(contentsOf: journal, encoding: .utf8).contains("PRIVATE_ASSISTANT_CANARY"))
     }
 
     func testStrictAndIncognitoProducerAndOutcomeWriteNothing() throws {

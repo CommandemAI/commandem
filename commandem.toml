@@ -9921,6 +9921,11 @@ unit_kind = "task"
     title = "Verify and preserve Matrix suggestion attribution across the real provider-keyed host handoff"
     done = true
 
+  [[mission.task]]
+    id = "t-cd80d3e9"
+    title = "Replace fixed-delay smart-reply stale-result assertions with exact fixture-delivery and terminal-event synchronization."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
@@ -10056,6 +10061,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded t-9e0bfbbc DONE after actual verification: corrected public-human-send Matrix host control was RED14 intended/0unexpected, then affected57 native GREEN. Real preview/review/draft/destination-write and exact owner IDs discriminate source vs destination correlation; ready snapshot separately fixes actual seal admission (RED2 intended). Full current-main465 Go8918PASS/20SKIP/0FAIL/135 packages, CLI36.757/e2e55.649, buildPASS; normal source commit aedf190d FULL unfiltered Swift plus secret/roadmap/workbench hooksPASS/exit0 and postcommitDRYRUN0go/1swift. Four source/test hashes remain exact; completion-record-only amendment and immediate normal land close this coherent unit. Invalid internal-routed-send fixtures, initial compile/display harness failures and prior baseline flag failure are retained and graded honestly in design600. Original Task8 remains OPEN. No installed app, provider/quota experiment, restart or push action."
     at = "2026-10-10T02:20:58Z"
+
+  [[mission.comment]]
+    text = "Trigger: the 742 Diff normal full hook ended1 with two nil stale-reply terminal assertions after300ms. Isolated fakeCLI delivery/barrier control must distinguish delayed completion before a test-only correction; production defect remains unproven. Criteria: docs/design-600-smart-reply-fixture-completion.md. No provider or installed actions."
+    at = "2026-10-11T14:57:26Z"
+
+  [[mission.comment]]
+    text = "Bounded t-cd80d3e9 control qualified: genuine before1test/2 intended early failures/0unexpected, delivered same fakeCLI held beyond300ms then exact late superseded terminal1/zero candidates/empty replies. Candidate existing producer9 suitePASS0 with same witnesses; all four production pins unchanged, other8 methods/original assertions retained. F1-F4PASS within controlled boundary; original fullhook causeUNKNOWN. F5 full normal hook/commit/DRYRUNland stillPENDING and task remainsPENDING; no provider/install/restart/push. Prior invalid130/zero-test orchestration attempt retained separately."
+    at = "2026-10-11T15:45:22Z"
+
+  [[mission.comment]]
+    text = "Bounded t-cd80d3e9 verified: criteria first; genuine delayed-before1test/2 intended failures/0unexpected with exact delivery/held/late-terminal witnesses, restored producer9PASS0. Full NORMAL unfiltered Swift plus secret/roadmap/workbench hooksPASS/outer0 at source9aa15599; production4pins and all other8 methods unchanged. Exact full count not emitted by successful hook wrapper, no invented count. Closing selected task with source-byte-exact normal documentation amendment and immediate DRYRUN land; broad600 objectives remainOPEN. Original fullgate causeUNKNOWN and invalid130/zero-test launch retained. No provider/install/restart/push."
+    at = "2026-10-11T16:08:22Z"
 
 [[mission]]
   id = "m-87a3f2a2"
