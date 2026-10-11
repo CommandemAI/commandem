@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -28,6 +29,9 @@ final class CommandemDiff: ObservableObject {
     // (a patch must match the real file bytes; the redacted `output` would fail
     // `git apply`). Never displayed.
     @Published var rawOutput: String = ""
+    // Read provenance for the exact displayed/raw observation. A picker
+    // transition cannot relabel old Worktree bytes as a Staged patch.
+    @Published private(set) var loadedMode: Mode?
     @Published var untracked: [String] = []
     @Published var loading: Bool = false
     @Published var lastError: String?
@@ -92,10 +96,12 @@ final class CommandemDiff: ObservableObject {
     }
 
     func refresh(workingDir: String, commandemPath: String? = nil) async {
+        let requestedMode = mode
         lastRefreshAt = Date()
         lastDir = workingDir
         if let commandemPath { lastCommandemPath = commandemPath }
         guard !workingDir.isEmpty else {
+            loadedMode = nil
             output = "(no working directory)"
             untracked = []
             return
@@ -104,7 +110,7 @@ final class CommandemDiff: ObservableObject {
         lastError = nil
 
         var combined = ""
-        switch mode {
+        switch requestedMode {
         case .worktree:
             combined = await runDiff(workingDir: workingDir, staged: false)
         case .staged:
@@ -131,23 +137,24 @@ final class CommandemDiff: ObservableObject {
             combined = SecretRedact.apply(combined)
         }
         output = combined
+        loadedMode = requestedMode
 
         // Untracked files would never show in a diff (git diff only
         // sees tracked content). Surface them so the user has the
         // full picture of "what's not in HEAD yet". On a non-git
-        // workingDir, ls-files fails (exit 128); the ok check keeps
-        // the listing empty in that case (and stderr is separated
-        // from output now, so error text can't leak in regardless).
+        // workingDir the status read fails; a fixed diagnostic prevents a
+        // failed/malformed observation from being presented as Clean. V2's
+        // record prefix also protects leading filename/status whitespace
+        // from the generic capture's trim. Stderr is never parsed as a path.
         let utr = await CommandemExec.captureRaw(
             binary: "/usr/bin/git",
-            args: ["ls-files", "--others", "--exclude-standard"],
+            args: ["status", "--porcelain=v2", "--untracked-files=all", "-z"],
             cwd: workingDir)
-        if utr.ok {
-            untracked = utr.output
-                .split(separator: "\n", omittingEmptySubsequences: true)
-                .map(String.init)
+        if utr.ok, let files = DiffPaneFind.statusFiles(utr.output) {
+            untracked = files.filter { $0.status == "?" }.map(\.path)
         } else {
             untracked = []
+            lastError = lastError ?? "Couldn't read changed file paths from Git status."
         }
 
         loading = false
@@ -165,25 +172,12 @@ final class CommandemDiff: ObservableObject {
     func loadFileList(workingDir: String) async {
         let r = await CommandemExec.captureRaw(
             binary: "/usr/bin/git",
-            args: ["status", "--porcelain", "--untracked-files=normal"],
+            args: ["status", "--porcelain=v2", "--untracked-files=normal", "-z"],
             cwd: workingDir)
-        guard r.ok else { changedFiles = []; return }
-        var files: [DiffFile] = []
-        for line in r.output.split(separator: "\n") {
-            let s = String(line)
-            guard s.count > 3 else { continue }
-            let index = s[s.startIndex]
-            let work = s[s.index(s.startIndex, offsetBy: 1)]
-            let path = String(s.dropFirst(3))
-            if index != " " && index != "?" {
-                files.append(DiffFile(id: "s:\(path)", path: path,
-                                      staged: true, status: String(index)))
-            }
-            if work != " " || index == "?" {
-                files.append(DiffFile(id: "u:\(path)", path: path,
-                                      staged: false,
-                                      status: index == "?" ? "?" : String(work)))
-            }
+        guard r.ok, let files = DiffPaneFind.statusFiles(r.output) else {
+            changedFiles = []
+            lastError = lastError ?? "Couldn't read changed file paths from Git status."
+            return
         }
         changedFiles = files
     }
@@ -251,13 +245,17 @@ final class CommandemDiff: ObservableObject {
             if line.hasPrefix("diff --git") {
                 flush()
                 fileHeader = [line]
-                filePath = line.components(separatedBy: " b/").last ?? line
+                filePath = GitDiffPath.headerPath(line) ?? ""
             } else if line.hasPrefix("@@") {
                 flush()
                 curHeader = line
             } else if curHeader.isEmpty {
                 // Still in the file header (---, +++, index, mode lines).
-                if !fileHeader.isEmpty { fileHeader.append(line) }
+                if !fileHeader.isEmpty {
+                    fileHeader.append(line)
+                    if line.hasPrefix("+++ "), let path = GitDiffPath.metadataPath(line) { filePath = path }
+                    else if line.hasPrefix("--- "), filePath.isEmpty, let path = GitDiffPath.metadataPath(line) { filePath = path }
+                }
             } else {
                 curBody.append(line)
             }
@@ -356,6 +354,11 @@ struct DiffPaneView: View {
     let project: String
     let workingDir: String
     let model: CommandemModel
+    var findPaneKey: String? = nil
+    @State private var showsFind = false
+    @State private var findQuery = ""
+    @State private var findRequest = 0
+    @State private var findMemo = DiffPaneFind.Memo()
     @StateObject private var diff = CommandemDiff()
     // Filesystem watcher: any change under the project's working_dir
     // (debounced 400ms to coalesce atomic-save flurries) triggers an
@@ -377,16 +380,28 @@ struct DiffPaneView: View {
 
     var body: some View {
         let _ = RenderWatch.tick("DiffPaneView")
-        if showRaw {
-            rawDiffBody
-        } else {
-            ChangeReviewCard(project: project, workingDir: workingDir, model: model,
-                             onShowDiff: { intent, files in
-                                 lensIntent = intent
-                                 lensFiles = files
-                                 showRaw = true
-                             })
+        Group {
+            if showRaw {
+                rawDiffBody
+            } else {
+                ChangeReviewCard(project: project, workingDir: workingDir, model: model,
+                                 onShowDiff: { intent, files in
+                                     lensIntent = intent
+                                     lensFiles = files
+                                     showRaw = true
+                                 })
+            }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .diff) {
+            showRaw = true
+            showsFind = true
+            findRequest &+= 1
+        }
+    }
+
+    private var filtered: DiffPaneFind.Projection {
+        findMemo.project(display: diff.output, untracked: diff.untracked,
+                             files: diff.changedFiles, query: findQuery, lens: lensFiles)
     }
 
     /// The diff actually rendered: sliced to the active intent group, or whole.
@@ -407,10 +422,20 @@ struct DiffPaneView: View {
     private var rawDiffBody: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             lensBanner
+            if showsFind {
+                PaneFilterBar(placeholder: "Filter changed file paths…", query: $findQuery,
+                              request: findRequest) { showsFind = false }
+                    .padding(.horizontal)
+            }
+            if filtered.filtering, filtered.unknownSections > 0 {
+                Text("Some loaded diff paths could not be verified and are excluded from this filter.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            }
             HStack {
                 Button {
                     showRaw = false
                     lensFiles = []; lensIntent = ""
+                    showsFind = false; findQuery = ""
                 } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.borderless)
                     .help("Back to the review card")
@@ -452,7 +477,7 @@ struct DiffPaneView: View {
             .padding(.top, Space.sm)
 
             if !diff.changedFiles.isEmpty {
-                DiffStagingBar(diff: diff, workingDir: workingDir)
+                DiffStagingBar(diff: diff, workingDir: workingDir, query: findQuery, lens: lensFiles)
                     .padding(.horizontal)
                 if diff.changedFiles.contains(where: { $0.staged }) {
                     CommitBar(diff: diff, project: project, workingDir: workingDir,
@@ -484,7 +509,12 @@ struct DiffPaneView: View {
                     .buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if diff.lastError == nil && !lensFiles.isEmpty && lensed.diff.isEmpty {
+            } else if diff.lastError == nil && !findQuery.isEmpty && !filtered.hasContent {
+                ContentUnavailableView("No changed paths match this filter",
+                    systemImage: "magnifyingglass",
+                    description: Text("Clear the filter to show the loaded change set."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if diff.lastError == nil && !lensFiles.isEmpty && !filtered.hasContent {
                 // A lens that matched nothing is NOT a clean tree -- the banner
                 // above already names the misses; this says so in the body
                 // rather than letting the "Clean / checkmark" state lie.
@@ -510,12 +540,13 @@ struct DiffPaneView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
             } else if diff.displayMode == .split {
-                SplitDiffView(raw: lensed.diff, untracked: lensFiles.isEmpty ? diff.untracked : [])
-            } else if diff.mode != .both && !diff.output.isEmpty && lensFiles.isEmpty {
+                SplitDiffView(raw: filtered.diff, untracked: filtered.untracked)
+            } else if diff.mode != .both && !diff.output.isEmpty {
                 // Single-mode unified view: render per hunk with an inline
                 // Stage/Unstage button (the Cursor accept-hunk affordance).
                 HunkStagingView(diff: diff, workingDir: workingDir,
-                                commandemPath: model.commandemPath)
+                                commandemPath: model.commandemPath,
+                                query: findQuery, lens: lensFiles)
             } else if AppKitPane.enabled {
                 // SPIKE: the same content (DiffText's colorized attributed
                 // string) hosted in an NSScrollView, so NO SwiftUI scroll /
@@ -523,18 +554,18 @@ struct DiffPaneView: View {
                 // the gate actually renders -- the census could not
                 // distinguish which diff branch mounts, so both are swapped
                 // rather than guessing (the knob must move the variable).
-                RawDiffScrollView(raw: lensed.diff)
+                RawDiffScrollView(raw: filtered.diff + "\n" + DiffPaneFind.untrackedDocument(filtered.untracked))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if !lensed.diff.isEmpty {
-                            DiffText(raw: lensed.diff)
+                        if !filtered.diff.isEmpty {
+                            DiffText(raw: filtered.diff)
                                 .padding(.horizontal)
                         }
-                        if !diff.untracked.isEmpty && lensFiles.isEmpty {
+                        if !filtered.untracked.isEmpty {
                             Divider().padding(.vertical, 6)
-                            UntrackedFilesView(files: diff.untracked)
+                            UntrackedFilesView(files: filtered.untracked)
                                 .padding(.horizontal)
                                 .padding(.bottom, Space.sm)
                         }
@@ -581,12 +612,15 @@ private struct UntrackedFilesView: View {
             Text("Untracked (\(files.count))")
                 .font(.caption).bold()
                 .foregroundStyle(.secondary)
-            ForEach(files, id: \.self) { f in
-                Text(f)
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(StatusPalette.good)
-                    .textSelection(.enabled)
+            let slice = DisplaySlice.head(files.joined(separator: "\n"))
+            if slice.hidden > 0 {
+                Text("Untracked path list truncated. Narrow the path filter to see more.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
+            Text(String(slice.shown))
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(StatusPalette.good)
+                .textSelection(.enabled)
         }
     }
 }
@@ -601,11 +635,22 @@ struct HunkStagingView: View {
     @ObservedObject var diff: CommandemDiff
     let workingDir: String
     let commandemPath: String?
-    @State private var confirmDiscard: Int?   // raw-hunk index pending discard
+    var query = ""
+    var lens: [String] = []
+    @State private var confirmDiscard: PendingDiscard? // immutable pending patch/mode
     // Parsed once per diff change, not per body eval: `diff` is @ObservedObject,
     // so body re-runs on every publish (mode toggle, staging in flight), and
     // re-parsing BOTH hunk lists each time was needless work on a large diff.
-    @State private var display: [CommandemDiff.Hunk] = []
+    @State private var presentation = Presentation()
+    private struct Presentation {
+        var identity: DiffPaneFind.PresentationIdentity?
+        var selection = DiffPaneFind.HunkSelection(display: [], raw: [], aligned: false)
+        var document = DiffPaneFind.HunkDocument(text: NSAttributedString(string: ""), truncated: false, shownHunks: 0)
+    }
+    private struct PendingDiscard {
+        let hunk: CommandemDiff.Hunk
+        let mode: CommandemDiff.Mode
+    }
     static let hunkDisplayCap = 60
     // GLOBAL line budget across ALL rendered hunk cards (caught by the
     // second `make soak` run, 2026-08-09): each card holds its own DiffText,
@@ -617,8 +662,10 @@ struct HunkStagingView: View {
     // view's single-pass budget; the banner + `git add -p` stay the
     // full-diff path.
     static let lineBudget = 600
-    @State private var shownHunks = 0
-    @State private var raw: [CommandemDiff.Hunk] = []
+    private var parseKey: DiffPaneFind.PresentationIdentity {
+        .init(mode: diff.mode, loadedMode: diff.loadedMode, loading: diff.loading,
+              display: diff.output, raw: diff.rawOutput, query: query, lens: lens, untracked: diff.untracked)
+    }
 
     // Pure, unit-pinned (DiffRenderCapTests): how many leading hunks fit the
     // global line budget. Always at least one (a pane that renders NOTHING
@@ -640,109 +687,32 @@ struct HunkStagingView: View {
 
     var body: some View {
         let _ = RenderWatch.tick("HunkStagingView")
-        let staged = diff.mode == .staged
-        // SPIKE (COMMANDEM_APPKIT_PANE=1, default OFF): swap the whole SwiftUI
-        // scroll/stack container for one NSScrollView hosting the same text
-        // view. See DiffAppKitPane.swift for why this is the last structural
-        // hypothesis and why the diff pane is the cleanest test of it.
-        if AppKitPane.enabled {
-            return AnyView(appKitBody(staged: staged))
-        }
-        return AnyView(swiftUIBody(staged: staged))
-    }
-
-    /// The spike container: AppKit owns scrolling and text geometry; SwiftUI
-    /// only supplies a frame. Chrome is deliberately minimal -- this exists to
-    /// be measured, not shipped.
-    private func appKitBody(staged: Bool) -> some View {
-        DiffDocScrollView(hunks: Array(display.prefix(shownHunks)),
-                          staged: staged,
-                          linkable: min(shownHunks, raw.count),
-                          onStage: { i in
-                              guard i < raw.count else { return }
-                              Task {
-                                  await diff.applyHunk(raw[i], reverse: staged,
-                                                       workingDir: workingDir,
-                                                       commandemPath: commandemPath)
-                              }
-                          },
-                          onDiscard: { i in confirmDiscard = i })
+        let captured = presentation
+        let ready = captured.identity?.reverse(current: parseKey) != nil
+        VStack(alignment: .leading, spacing: Space.xs) {
+            if presentation.document.truncated {
+                Text("Showing a bounded excerpt of matching hunks and paths. Narrow the path filter for more. Hunk actions apply to the full hunk.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            }
+            PaneTextDocument(text: ready ? captured.document.text : NSAttributedString(string:
+                "Hunk actions unavailable: waiting for a diff from the selected mode."), identifier: "diff.find.document") { url in
+                guard let hit = DiffDoc.parseLink(url) else { return }
+                if hit.action == "stage" { stage(hit.index, captured: captured) }
+                else if hit.action == "discard" { proposeDiscard(hit.index, captured: captured) }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task(id: [diff.output, diff.rawOutput]) { await reparse() }
-    }
-
-    /// Shared by both arms so the two paths cannot drift on what they parse.
-    private func reparse() async {
-        display = diff.parseHunks(from: diff.output)
-        raw = diff.parseHunks(from: diff.rawOutput)
-        let counts = display.map {
-            $0.body.split(separator: "\n", omittingEmptySubsequences: false).count + 1
         }
-        shownHunks = Self.budgetedHunkCount(lineCounts: counts)
-    }
-
-    private func swiftUIBody(staged: Bool) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                // Display cap (freeze #5, 2026-07-27T13:15, pane=detail:Diff
-                // WITH the per-DiffText cap live): hunk COUNT was the
-                // unbounded axis -- each row's nested DiffText materializes
-                // fully under the lazy row's unbounded height proposal, so a
-                // huge diff in staging mode wedged main for 31s. Same
-                // doctrine as every cap: bound what ONE pass lays out.
-                if display.count > shownHunks {
-                    Text("Showing first \(shownHunks) of \(display.count) hunks (\(Self.lineBudget)-line display budget). Stage from the CLI (`git add -p`) or narrow the diff for the rest.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                // ONE DOCUMENT, no rows (2026-08-13, the detail:Diff
-                // endgame). The field wedge (06:58Z) and its 3/5 soak
-                // reproduction fired on THIS view's mount over a
-                // many-small-hunks tree: up to 60 hunk cards of stacked
-                // chrome. Flattening the cards to shallow action-row +
-                // DiffText pairs still failed 2/5 -- sixty rows of anything
-                // is still a row architecture ("a row count is itself a
-                // cost... the fix is NO rows", the campaign's own doctrine,
-                // applied literally at last). The whole budgeted hunk list
-                // is now ONE TextKit document; Stage/Discard ride per-hunk
-                // link runs into the same applyHunk/discard flows. Budgets
-                // (hunkDisplayCap, lineBudget) unchanged; the discard
-                // confirmation dialog unchanged.
-                DiffDocView(hunks: Array(display.prefix(shownHunks)),
-                            staged: staged,
-                            linkable: min(shownHunks, raw.count),
-                            onStage: { i in
-                                guard i < raw.count else { return }
-                                Task {
-                                    await diff.applyHunk(raw[i], reverse: staged,
-                                                         workingDir: workingDir,
-                                                         commandemPath: commandemPath)
-                                }
-                            },
-                            onDiscard: { i in confirmDiscard = i })
-                if !diff.untracked.isEmpty {
-                    UntrackedFilesView(files: diff.untracked)
-                        .padding(.top, Space.xs)
-                }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 6)
-        }
-        .task(id: [diff.output, diff.rawOutput]) {
-            display = diff.parseHunks(from: diff.output)
-            raw = diff.parseHunks(from: diff.rawOutput)
-            // Line counting is O(diff) -- done ONCE here, never in body.
-            let counts = display.map {
-                $0.body.split(separator: "\n", omittingEmptySubsequences: false).count + 1
-            }
-            shownHunks = Self.budgetedHunkCount(lineCounts: counts)
-        }
+        .task(id: parseKey) { reparse() }
         .confirmationDialog("Discard this hunk?",
                             isPresented: Binding(get: { confirmDiscard != nil },
                                                  set: { if !$0 { confirmDiscard = nil } }),
                             titleVisibility: .visible) {
             Button("Discard hunk", role: .destructive) {
-                if let i = confirmDiscard, i < raw.count {
-                    Task { await diff.discardHunk(raw[i], workingDir: workingDir, commandemPath: commandemPath) }
+                if let pending = confirmDiscard, !diff.loading,
+                   diff.mode == pending.mode, diff.loadedMode == pending.mode {
+                    Task { await diff.discardHunk(pending.hunk, workingDir: workingDir, commandemPath: commandemPath) }
+                } else {
+                    diff.lastError = "Hunk action unavailable: the selected diff mode changed. Review the hunk again."
                 }
                 confirmDiscard = nil
             }
@@ -751,6 +721,34 @@ struct HunkStagingView: View {
             Text("This reverts the change in your working tree. It can't be undone from here.")
         }
     }
+
+    private func stage(_ index: Int, captured: Presentation) {
+        guard let reverse = captured.identity?.reverse(current: parseKey),
+              let hunk = captured.selection.patch(at: index) else { return }
+        Task {
+            await diff.applyHunk(hunk, reverse: reverse,
+                                workingDir: workingDir, commandemPath: commandemPath)
+        }
+    }
+
+    private func proposeDiscard(_ index: Int, captured: Presentation) {
+        guard let reverse = captured.identity?.reverse(current: parseKey), !reverse,
+              let hunk = captured.selection.patch(at: index), let identity = captured.identity else { return }
+        confirmDiscard = PendingDiscard(hunk: hunk, mode: identity.mode)
+    }
+
+    private func reparse() {
+        let identity = parseKey
+        let selection = DiffPaneFind.select(display: diff.parseHunks(from: diff.output),
+                                             raw: diff.parseHunks(from: diff.rawOutput),
+                                             query: query, lens: lens)
+        let untracked = diff.untracked.filter { DiffPaneFind.includes(path: $0, query: query, lens: lens) }
+        let metadata = DiffPaneFind.nonHunkMetadata(display: diff.output, query: query, lens: lens)
+        let document = DiffPaneFind.document(selection: selection, staged: identity.mode == .staged,
+                                             untracked: untracked, metadata: metadata)
+        presentation = Presentation(identity: identity, selection: selection, document: document)
+    }
+
 }
 
 // MARK: - Staging controls
@@ -804,13 +802,15 @@ private struct CommitBar: View {
 private struct DiffStagingBar: View {
     @ObservedObject var diff: CommandemDiff
     let workingDir: String
+    var query = ""
+    var lens: [String] = []
     @State private var expanded = false
 
     private var stagedFiles: [CommandemDiff.DiffFile] {
-        diff.changedFiles.filter(\.staged)
+        diff.changedFiles.filter { $0.staged && DiffPaneFind.includes(path: $0.path, query: query, lens: lens) }
     }
     private var unstagedFiles: [CommandemDiff.DiffFile] {
-        diff.changedFiles.filter { !$0.staged }
+        diff.changedFiles.filter { !$0.staged && DiffPaneFind.includes(path: $0.path, query: query, lens: lens) }
     }
 
     var body: some View {
@@ -825,7 +825,7 @@ private struct DiffStagingBar: View {
                         Image(systemName: expanded ? "chevron.down" : "chevron.right")
                             .font(.caption2)
                             .accessibilityHidden(true)
-                        Text("Files (\(diff.changedFiles.count))")
+                        Text("Files (\(stagedFiles.count + unstagedFiles.count) of \(diff.changedFiles.count))")
                             .font(.caption).bold()
                         if !stagedFiles.isEmpty {
                             Text("\(stagedFiles.count) staged")
@@ -842,12 +842,16 @@ private struct DiffStagingBar: View {
                     Task { await diff.stageAll(workingDir: workingDir) }
                 }
                 .font(.caption)
-                .disabled(unstagedFiles.isEmpty)
+                .disabled(!diff.changedFiles.contains(where: { !$0.staged }))
                 Button("Unstage all") {
                     Task { await diff.unstageAll(workingDir: workingDir) }
                 }
                 .font(.caption)
-                .disabled(stagedFiles.isEmpty)
+                .disabled(!diff.changedFiles.contains(where: \.staged))
+            }
+            if !query.isEmpty || !lens.isEmpty {
+                Text("Stage all and Unstage all affect the full change set.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
 
             if expanded {
