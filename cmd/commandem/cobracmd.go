@@ -1929,6 +1929,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryPrivateDemo(args, os.LookupEnv, os.Stdout, os.Stderr); handled {
+		return code
+	}
 	if recoveryRetryPreviewRequested(args) {
 		return executeRecoveryRetryPreview(args)
 	}
