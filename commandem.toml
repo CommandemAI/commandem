@@ -15238,6 +15238,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9dc4d2dc"
     title = "Investigate Gemini archived tool and result evidence with schema-backed controls before implementation"
+    done = true
+
+  [[mission.task]]
+    id = "t-ab798706"
+    title = "Rebind capability handbook to accepted bounded Gemini saved Trace/Replay readers after coordinated source review"
 
   [[mission.comment]]
     text = "Codex saved-archive Trace/Replay gap closed within bounded admitted observations. Original message-only CLI/core controls RED; missing/duplicate/orphan/empty/null/changed-owner controls discriminate; late unsupported-ID and malformed joins RED before refusal fix. Actual Replay CLI preserves body and exact call parent with unknown status. Final uncached fullGo9043PASS/20SKIP/0FAIL, completeCLI47.112/e2e77.341, admissionrace/vet/build PASS. Whole verified fixture dependencies51185f7/d36ffde1 bound; earlier failures retained. C7 handbook source rebind pending; Gemini and broader privacy/continuity gaps remain open. No provider/quota or app restart."
@@ -15250,4 +15255,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-requested coordinated batch: existing Gemini task t-9dc4d2dc queued saved-only plan as 1791695557-3acd24814e54, after offline signing-helper planning. Schema/control qualification precedes any reader or capability change; no provider calls. Other Codex lane retains Mission742 pane integrations. See docs/mission-batch-2026-10-11.md; no runner started."
     at = "2026-10-11T05:13:10Z"
+
+  [[mission.comment]]
+    text = "Saved-only Gemini archive investigation: original real CLI append-record refusal and competing-response/snapshot/schema-alias controls were RED; exact reader and projector treatment now passes 47 focused methods, both package race runs, full Go 9198 PASS / 20 unchanged named SKIP / 0 FAIL, complete CLI/e2e, vet and build. The first 077-child permission gate negative and source-convicted damaged-record owner corrections are retained in docs/design-743-gemini-archive-evidence.md. No provider call/live Gemini/badge/complete archive claim. Normal hooks and immediate land govern source acceptance; handbook rebind stays separately pending."
+    at = "2026-10-11T11:24:18Z"
 # <<< commandem roadmap <<<
