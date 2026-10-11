@@ -31,27 +31,7 @@ enum DiffLens {
     /// rarely emits it, but a caller may prepend context) is dropped rather
     /// than misattributed to the first file.
     static func sections(_ diff: String) -> [(path: String, text: String)] {
-        var out: [(String, String)] = []
-        var path = ""
-        var buf: [String] = []
-        func flush() {
-            if !buf.isEmpty && !path.isEmpty { out.append((path, buf.joined(separator: "\n"))) }
-            buf = []
-        }
-        for line in diff.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            if line.hasPrefix("diff --git ") {
-                flush()
-                // "diff --git a/x b/x" -- take the b-side. A path containing
-                // " b/" itself would fool a first-match split, so scan from the
-                // END, which is where the b-side always is.
-                path = line.components(separatedBy: " b/").last ?? ""
-                buf = [line]
-            } else if !buf.isEmpty {
-                buf.append(line)
-            }
-        }
-        flush()
-        return out
+        GitDiffPath.sections(diff)
     }
 
     /// Does a diff's b-side path satisfy a claimed path?
