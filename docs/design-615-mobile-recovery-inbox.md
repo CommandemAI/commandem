@@ -8,10 +8,10 @@ mission_id: m-bf5eb082
 
 ## Trigger, evidence and mechanism
 
-The owner requested continued coordinated batches after relaunch. Bounded task
-`t-e910ae57` remains pending: desktop and CLI inspect retained retry/conflict
-evidence, but the authenticated web server has no recovery-inbox route and the
-native phone has no reader. The existing Go `InspectRecoveryInbox` is explicitly
+The owner requested continued coordinated batches after relaunch. At selection,
+bounded task `t-e910ae57` was pending: desktop and CLI inspected retained
+retry/conflict evidence, but the authenticated web server had no recovery-inbox
+route and the native phone had no reader. The existing Go `InspectRecoveryInbox` is explicitly
 non-mutating; the shared Swift `CollaborationRecoveryInboxEnvelope.decode`
 enforces byte, schema and evidence checks. Ordinary `CommandemAPI.get<T>` uses
 plain JSONDecoder, so simply decoding this envelope through that helper would
@@ -190,7 +190,7 @@ is inferred.
 | M5 | PASS: renderer controls exercise the 40-entry/512-byte/8-evidence/32-name/64-KiB limits, explicit unknowns and escaped controls. One selectable native document is retained. |
 | M6 | PASS: seven actual synthetic UI cases retain explicit read-only labels, Retry load and navigation from empty/loading/failed Review; no mutating recovery action is exposed. |
 | M7 | PASS for the scoped local source: complete iOS logic 163PASS, final UI7PASS, complete uncached Go 9,212PASS / 20 named SKIP / 0FAIL, backend race14PASS, vet and build. Initial failed samples remain evidence, not erased results. |
-| M8 | Scope PASS: only bounded task `t-e910ae57` is eligible for completion. Normal hooks and immediate land remain mandatory shipping gates; their actual terminals are recorded on the scoped board. Broad originals, live pairing/provider and physical-phone acceptance remain open. |
+| M8 | PASS: source `8b9999affbf3aef0fa6ed6ae04f72daf9067cffd` landed normally with exit0 after all applicable hooks passed. Only bounded task `t-e910ae57` is complete; broad originals, live pairing/provider and physical-phone acceptance remain open. |
 
 The full Go run includes complete CLI (50.046 seconds) and e2e (81.813 seconds),
 135 passing packages plus seven explicit no-test-file packages; the twenty
@@ -206,3 +206,15 @@ and actual PNGs are under
 the size-omission RED and UI2 layout/oracle negatives stay graded separately.
 No installed-app/phone deployment, restart, signing, permission, provider call
 or whole-Mission acceptance follows from this bounded source verification.
+
+Normal commit `1679bb2b` rebased onto the whole incoming `d9d29392` parent and
+landed as `8b9999af`. All twelve source/document pins were preserved through
+that land; integration changed only the exact bounded task and causal comment
+relative to incoming roadmap semantics. Fmt, vet, mod-tidy, secrets, roadmap
+and workbench hooks passed. The desktop Swift hook correctly reported no-files
+SKIP: actual iOS logic/UI runs above provide native evidence instead.
+Post-commit was explicitly DRYRUN (`go_changed=1`, `swift_changed=0`), not an
+install. Own verification groups were absent and the sole fixture simulator
+was Shutdown at release. The superseded plan-only queued run was verified
+never started/no PID before exact cancellation; no runner or signal was used.
+This small ledger closeout changes no tested implementation byte.
