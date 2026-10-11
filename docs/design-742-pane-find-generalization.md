@@ -45,6 +45,10 @@ not merge rows into one mega-commit (same per-unit-lands-separately
 discipline every other Mission in this roadmap follows, e.g. 610/615's many
 `codex-NNN-*` branches off one Mission).
 
+The following table is the historical initial proposal. Its History, Board
+and Links inventory assumptions are superseded by the verified inventory and
+accepted pane results below; it is retained as design history.
+
 | Pane | What already exists | What Cmd+F should do |
 | --- | --- | --- |
 | **Files** | `CommandemFiles.swift` already has an ALWAYS-VISIBLE `TextField("Filter files…", text: $searchText)`. No toggle, no Cmd+F binding. | Cmd+F focuses the existing field (no new UI; this is the cheapest row and a good first unit to prove the generalized routing end to end). |
@@ -435,3 +439,70 @@ existing Notes control. Full URLs match before bounded 32-item pages, and action
 identity uses exact original loaded URL bytes. No browser/provider or real manifest
 storage certification. Normal full Swift hook/immediate DRYRUN land govern this
 unit; Diff and final handbook rebind remain open.
+
+Links final acceptance: complete normal unfiltered Swift hook and applicable
+secret/roadmap/workbench hooks PASS; no-Go hooks skipped truthfully. Post-commit
+DRYRUN reports Go 0 / Swift 1, immediate normal land exit 0 accepted
+`8875ef1d3df3284bcd460956099cb6a8eba11597`. Ten frozen owned paths and clean equal
+bench/main were verified. Native fake reload returns the initial fixture JSON;
+this certifies requested exact argv/payload, not real manifest persistence.
+
+Diff is the final runtime pane. Its original-model/API baseline completed
+22 tests with 107 assertion failures and zero unexpected failures; two
+NFC-only fixture assumptions were later classified invalid. The saved log
+terminal is retained, while its recovered outer status is unavailable. New
+criteria-first candidate controls cover exact v2 submodule flag positions and
+unfiltered unknown-path document preservation. Their candidate results are
+not inferred from this baseline. Root's next heavy phase is explicitly held
+for the separate744 whole-unit acceptance. Final handbook rebinding waits for
+all eight runtime panes; broad742 remains open.
+
+Diff bounded packet: corrected restored24 and all67 affected controls PASS.
+Original typed-field/unknown-content candidates separately RED; fixture-only
+NFC assumptions and incidental throw are excluded from product evidence.
+Six independent omissions RED5/2/11/5/11/4, exact final sources restored and
+all ten Git execution-method bytes unchanged. The one document retains unknown
+redacted content without hunk actions and admits captured-mode original patches
+only. Whole744 accepted source remains; only the Diff host key and stale Files
+shortcut comment are added. Mandatory normal full Swift/land govern acceptance.
+Final shared handbook rebinding remains the only remaining742 work after this
+unit is accepted; no physical UI/write/freshness/row-ID certification follows.
+
+
+Actual first complete normal hook: exit1, 2926 tests/32 skips/two
+assertion failures, zero unexpected. Both failures are the existing smart-reply
+stale-result test reporting nil terminal fields after a fixed300ms sleep.
+Diff controls pass in this complete run. Preserve the failed gate; it is not
+full acceptance. Source-level capture/sequence review exposes a fixture
+synchronization hypothesis, not a convicted production defect. Separate
+Mission600 exact-delivery/barrier controls must resolve it before this unit
+retries its normal full hook. Task t-da587774 is pending; runtime/test bytes
+remain exact to the preceding frozen packet. No control or gate replay is
+claimed from this read-only diagnosis.
+
+
+Whole accepted Mission600 dependency e3941af52c10e5a40ef429ed27622dec6dc9cf2a
+now replaces the unsafe300ms fixture assumption, after a genuine delayed-before
+RED2, restored producer9PASS and complete normal unfiltered Swift acceptance.
+The first failed Diff full hook remains retained; it is not reclassified as a
+pass. Normal whole-dependency adoption preserved the owned742 raw record and
+all accepted outside-mission semantics. Diff model/helper/lens/test and Find
+routing bytes remain exact; Window additionally preserves the accepted pin
+indicator/help change alongside the minimal Diff findPaneKey seam. Combined
+Window delta needs its own exact-hash review and final full normal acceptance.
+No already completed focused or omission control is replayed from adoption.
+
+
+Final Diff acceptance: source `860fa79042a86ac70670b504485e0c43f17d518c` completed the actual second normal
+unfiltered Swift commit hook with outer exit0 and applicable secret, roadmap
+and workbench gates PASS. Successful hook output suppresses the suite summary,
+so the exact full-run test count is NOT_EMITTED; the earlier failed complete
+run remains retained. Go and package-pin hooks skipped because this unit has
+no matching changed files. Combined Window08a77 is independently byte-reviewed
+against accepted e394: only the Diff key is added, while pin indicator/help
+and all other host behavior remain. All nine frozen source/test/doc/roadmap
+pins matched before closeout; all six runtime/test pins stay byte-exact.
+Task t-da587774 is done; broad742 remains now for the final shared handbook.
+The owned source backup is retained. This documentation-only closeout uses
+normal hooks with appropriate no-source skips, then immediate normal DRYRUN
+land. No focused controls, providers, installation, restart or push were run.

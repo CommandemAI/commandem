@@ -25,8 +25,9 @@ extension Notification.Name {
 /// most recent click in that window (VS Code's "last focused group"), else
 /// the pane holding the first responder, else the pane under the pointer.
 ///
-/// It swallows Cmd+F only when it has a target; everything else (the Files
-/// editor, a selected file tab, sheets, other windows) passes through.
+/// A Files pane focuses its filter. Selected file tabs inside Chat, sheets,
+/// excluded tabs and unrelated windows retain native fallback. Generic pane
+/// routes consume only one eligible mounted endpoint.
 /// Command+W uses the same pane focus to reach the mounted tab-close action;
 /// non-chat destinations retain ordinary window close (Mission 740).
 @MainActor

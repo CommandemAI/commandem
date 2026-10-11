@@ -5462,7 +5462,8 @@ struct ProjectDetailView: View {
                 .id(project.name)
             case .diff:
                 DiffPaneView(project: project.name,
-                             workingDir: project.workingDir, model: model)
+                             workingDir: project.workingDir, model: model,
+                             findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             case .shell:
                 ShellTab(project: project.name,
