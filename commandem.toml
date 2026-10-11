@@ -13628,6 +13628,11 @@ unit_kind = "task"
     title = "Bind handbook freshness to the accepted shared gesture package and adapters; retain independently graded Pathem integration"
     done = true
 
+  [[mission.task]]
+    id = "t-f424a4db"
+    title = "Install the verified shared-gesture apps and companion CLI without restarting; verify signatures, exact package copies, preserved processes and pending files"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
     at = "2026-10-05T06:23:35Z"
@@ -13723,6 +13728,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Shared GestureSupport source landed normally in Commandem 54867e97 and Pathem 94f53d0/4af77c0. Full normal Swift gates in both apps and explicit Pathem build passed. Shared package pin 9fe9ab93 is byte-identical; real altered-package and stale-engine controls refused. Handbook now pins accepted shared engine/recording/adapters and visible notices, with matching reference evidence. Final complete site checks passed, unfiltered CLI 35.694s and corrected complete e2e 67.442s passed. Initial inherited registry configuration refusal, reference metadata mismatch and missed visible source notice are retained in the causal record. All unrelated Pathem pending bytes and 53 roadmap records preserved outside commits. Selected shared extraction and handbook tasks complete; original mobile/physical/installed acceptance remains open. No install, restart, push or provider run."
     at = "2026-10-10T21:54:23Z"
+
+  [[mission.comment]]
+    text = "Owner authorized installing both apps without restart. Delivered Commandem source945da091 (whole accepted b1 runtime) through the normal peer no-kill installer; independently verified exact packaged/installed bytes, recursive signature, unchanged persistent requirement, ARM64/shared package pin and universal CLI945. Prepared older a5 artifacts were never installed. Pathem4af77c0 release packaged with bounded jobs and atomically installed only after byte/signature/architecture checks; prior bundle retained. Original app PIDs86405/864 and start times preserved. Seven of eight observed app/helper/CLI processes still matched; one earlier CLI PID34313 was not observed afterward, cause unknown, so no whole-process preservation claim. Pending primary files preserved. No app/helper stop or launch, provider call, or push; new UI code awaits owner relaunch. Original physical/mobile acceptance stays open."
+    at = "2026-10-11T00:47:07Z"
 
 [[mission]]
   id = "m-fe2d8395"

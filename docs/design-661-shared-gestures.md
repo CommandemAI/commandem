@@ -161,3 +161,67 @@ source notices. Selected tasks t-0b34f752 and t-bfcc3ea5 are complete by stable 
 the broader Mission's mobile, physical-input and installed-app acceptance remains
 open. Normal hooks and actual documentation landing are recorded on the scoped
 board, independently of the already accepted runtime source.
+
+
+## Owner-authorized installation criteria
+
+After the source closeout, the owner selected “Install both without restarting.”
+That supersedes the earlier batch's installation restriction for this deployment.
+It does not authorize stopping apps/helpers, opening apps, or running providers.
+The installed Commandem CLI still reports source11e8d8b1, while the reviewed app
+source is a5b850f5. Pathem's standard INSTALL path explicitly stops its app and
+helpers, so this deployment builds pure packages and verifies them before an
+atomic filesystem exchange. The source workbenches remain clean and frozen.
+
+I1: release packages and the companion CLI build successfully from accepted
+Commandem a5b850f5 and Pathem4af77c0, with no pending primary edits included.
+I2: packages pass recursive signature verification and contain native arm64;
+Commandem reuses the exact installed certificate/designated requirement, and
+Pathem retains its existing ad-hoc signing style. No key or grant is created.
+I3: staging is byte-identical to verified package inventories; unchanged prior
+artifacts are checked before atomic exchange, with rollback copies retained.
+I4: the observed app/helper/CLI process IDs and start times are preserved, with
+no quit, kill, launch, or restart action. A missing process would be reported
+explicitly rather than certified preserved. Updated code takes effect when the
+owner later relaunches each app. This is not physical gesture acceptance.
+I5: the delivered companion CLI matches the accepted version and includes both
+arm64/x86_64 slices. All unrelated pending primary files remain preserved.
+
+Verdicts follow the actual install receipt; the earlier source controls and
+complete test results remain valid without another unrelated suite replay.
+
+
+Installation input update before any app replacement: the concurrent steering
+unit normally landed source945da091/acceptanceb1be5093 and refreshed the CLI to
+945. Exact source comparison shows no runtime delta between945 and b1, and the
+shared gesture package remains unchanged. Its normal no-kill app worker was
+already compiling945. The prepared a5 app/CLI artifacts are retained but must
+not replace this newer unit. I1/I5 now bind Commandem to accepted945 (whole-main
+b1 runtime), with independent delivery/signature/architecture/process checks;
+Pathem still binds4af77c0. This is a recorded input change, not a claim that the
+stale preparation was installed. Both already-active compilations finish
+naturally; Pathem packaging follows their actual closure. No older compiler
+control or test suite is replayed.
+
+
+Installation verdicts: I1 PASS for the revised accepted input set. Commandem
+945/b1 and its universal CLI are delivered; private older a5 preparation was
+not installed. Pathem4af release package built successfully. I2 PASS: both
+installed packages pass strict recursive signature/native-architecture checks;
+Commandem's persistent requirement is unchanged and Pathem remains ad-hoc.
+I3 PASS: Commandem delivery is byte-identical to the peer's verified package;
+Pathem staging and delivered inventories equal its release package, with the
+previous bundle retained after atomic exchange. I4 PASS for both requested app
+processes (original IDs/start times unchanged). The broader observer matched
+7 of 8 processes; one earlier CLI process was absent, with no proven cause.
+That observation cannot certify preservation of every CLI/helper process. No
+stop, launch or restart action was issued by this installation path. I5 PASS:
+installed CLI945 is universal and all pending primary files remain preserved.
+
+The preliminary Commandem build and official packager produced two compilation
+passes; this extra preparation was retained but superseded by the newer accepted
+peer delivery. Pathem's private packager uses the canonical packaging recipe with
+only its source root and job count fixed, avoiding that repeated build. Source
+files are unchanged. Full source test gates were already accepted; these receipts
+verify delivery without replaying those suites. Both apps continue running their
+previous loaded code until the owner chooses to relaunch.
