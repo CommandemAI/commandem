@@ -38,8 +38,10 @@ struct GuidedNewView: View {
     // Where new projects are created. A small persisted pref (defaults to
     // ~/Code, the long-standing convention) surfaced as a compact
     // "Create in:" row on the describe step; NSOpenPanel picks a folder.
-    @AppStorage("commandem.newProjectParentDir")
-    private var parentDir: String = NSHomeDirectory() + "/Code"
+    @State private var parentDir: String
+    private let parentDefaults: UserDefaults?
+    private let privateCreation: GuidedPrivateCreationContext?
+    private static let parentDirectoryKey = "commandem.newProjectParentDir"
 
     // Step 3: sequential creation checklist.
     @State private var creating = false
@@ -55,8 +57,20 @@ struct GuidedNewView: View {
          fixtureStep: Step = .type, fixtureSelection: String? = nil,
          fixtureName: String = "", fixtureFinished: Bool = false,
          fixtureError: String = "", fixtureRegistrationReady: Bool = true,
-         fixtureProgress: [GuidedStepItem] = []) {
+         fixtureProgress: [GuidedStepItem] = [],
+         privateDemoParentDirectory: String? = nil) {
         self.model = model
+        if let directory = privateDemoParentDirectory {
+            privateCreation = GuidedPrivateCreationContext(directory: directory)
+            parentDefaults = nil
+            _parentDir = State(initialValue: directory)
+        } else {
+            privateCreation = nil
+            let defaults = UserDefaults.standard
+            parentDefaults = defaults
+            _parentDir = State(initialValue: defaults.string(forKey: Self.parentDirectoryKey)
+                               ?? NSHomeDirectory() + "/Code")
+        }
         isFixture = fixtureBlueprints != nil
         self.fixtureRegistrationReady = fixtureRegistrationReady
         if let f = fixtureBlueprints {
@@ -71,7 +85,19 @@ struct GuidedNewView: View {
         }
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let defaults = parentDefaults {
+            wizard.onReceive(NotificationCenter.default.publisher(
+                for: UserDefaults.didChangeNotification)) { _ in
+                let current = defaults.string(forKey: Self.parentDirectoryKey) ?? NSHomeDirectory() + "/Code"
+                if current != parentDir { parentDir = current }
+            }
+        } else {
+            wizard
+        }
+    }
+
+    @ViewBuilder private var wizard: some View {
         let _ = RenderWatch.tick("GuidedNewView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -118,7 +144,9 @@ struct GuidedNewView: View {
     private var typeStep: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("How would you like to start?").font(.headline)
-            Text("Choose a workspace for documents or everyday work, or a starter for a website or app.")
+            Text(privateCreation == nil
+                 ? "Choose a workspace for documents or everyday work, or a starter for a website or app."
+                 : "Choose a workspace for documents or everyday work.")
                 .font(.caption).foregroundStyle(.secondary)
             if loadingBlueprints {
                 HStack(spacing: Space.sm) {
@@ -211,6 +239,9 @@ struct GuidedNewView: View {
                 } else if !nameValid {
                     Text("Use lowercase letters, digits, and dashes only (e.g. my-project).")
                         .font(.caption).foregroundStyle(StatusPalette.bad)
+                } else if let privateCreation, !privateCreation.parentIsValid {
+                    Text("The private creation folder is unavailable. Recreate this isolated client before continuing.")
+                        .font(.caption).foregroundStyle(StatusPalette.bad)
                 } else if dirExists {
                     Text("\(displayProjectDir) already exists. Pick a different name.")
                         .font(.caption).foregroundStyle(StatusPalette.bad)
@@ -225,9 +256,11 @@ struct GuidedNewView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
-                    Button("Change…") { chooseParentDir() }
-                        .controlSize(.small)
-                        .help("Pick the folder new projects are created in (persisted)")
+                    if privateCreation == nil {
+                        Button("Change…") { chooseParentDir() }
+                            .controlSize(.small)
+                            .help("Pick the folder new projects are created in (persisted)")
+                    }
                 }
                 .padding(.top, 2)
             }
@@ -328,14 +361,16 @@ struct GuidedNewView: View {
                     HStack(spacing: Space.sm) {
                         Image(systemName: "checkmark.seal.fill")
                             .foregroundStyle(StatusPalette.good)
-                        Text(creationOnly ? "Created. Ready for Files and Chat."
-                                          : "Staged. Nothing runs until you approve.")
+                        Text(privateCreation != nil ? "Created and registered in the private project list. Nothing started."
+                             : creationOnly ? "Created. Ready for Files and Chat."
+                                            : "Staged. Nothing runs until you approve.")
                             .font(.callout.weight(.semibold))
                     }
-                    Text(creationOnly ? "Open your workspace to add files or start a conversation. No approval is needed."
-                                      : "Review and approve the build task from Command Center (or `commandem queue`).")
+                    Text(privateCreation != nil ? "Close this dialog to queue a plan from Command Center."
+                         : creationOnly ? "Open your workspace to add files or start a conversation. No approval is needed."
+                                        : "Review and approve the build task from Command Center (or `commandem queue`).")
                         .font(.caption).foregroundStyle(.secondary)
-                    if creationOnly && !createdProjectVisible {
+                    if privateCreation == nil && creationOnly && !createdProjectVisible {
                         Text("Refreshing the project list before opening your workspace. You can refresh again or finish and open it from the sidebar later.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -388,19 +423,23 @@ struct GuidedNewView: View {
     @ViewBuilder private var footer: some View {
         HStack(spacing: Space.md) {
             if finished {
-                if creationOnly && !createdProjectVisible {
+                if privateCreation == nil && creationOnly && !createdProjectVisible {
                     Button("Refresh") { model.refreshProjectsFromStatus() }
                 }
                 Spacer()
-                if creationOnly {
-                    Button("Open Files") { openCreatedWorkspace(.files) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!createdProjectVisible)
-                    Button("Open Chat") { openCreatedWorkspace(.chat) }
-                        .disabled(!createdProjectVisible)
-                } else {
-                    Button("Open \(ProductWorkspace.commandCenter.title)") { openMissionControl() }
-                        .buttonStyle(.borderedProminent)
+                // This private client owns creation only; completion must not
+                // enter shared chats, registry state or normal navigation.
+                if privateCreation == nil {
+                    if creationOnly {
+                        Button("Open Files") { openCreatedWorkspace(.files) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!createdProjectVisible)
+                        Button("Open Chat") { openCreatedWorkspace(.chat) }
+                            .disabled(!createdProjectVisible)
+                    } else {
+                        Button("Open \(ProductWorkspace.commandCenter.title)") { openMissionControl() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -441,6 +480,7 @@ struct GuidedNewView: View {
     // The effective parent dir: the pref, trailing slash trimmed; an emptied
     // pref falls back to the ~/Code default rather than creating at "/".
     private var effectiveParentDir: String {
+        if let privateCreation { return privateCreation.directory }
         if isFixture { return "/Users/dev/Workspaces" }
         var p = parentDir.trimmingCharacters(in: .whitespaces)
         while p.count > 1 && p.hasSuffix("/") { p = String(p.dropLast()) }
@@ -449,24 +489,30 @@ struct GuidedNewView: View {
     private var projectDir: String { effectiveParentDir + "/" + name }
     // ~-abbreviated forms for display.
     private var displayParentDir: String {
-        (effectiveParentDir as NSString).abbreviatingWithTildeInPath
+        if privateCreation != nil { return effectiveParentDir }
+        return (effectiveParentDir as NSString).abbreviatingWithTildeInPath
     }
     private var displayProjectDir: String {
-        (projectDir as NSString).abbreviatingWithTildeInPath
+        if privateCreation != nil { return projectDir }
+        return (projectDir as NSString).abbreviatingWithTildeInPath
     }
 
     // chooseParentDir runs the directory picker and persists the choice
-    // (AppStorage), so the wizard remembers it across runs.
+    // (the original normal defaults key), so the wizard remembers it across runs.
     private func chooseParentDir() {
+        guard let defaults = parentDefaults else { return }
         chooseDirectory(message: "New projects will be created inside this folder.") { path in
             parentDir = path
+            defaults.set(path, forKey: Self.parentDirectoryKey)
         }
     }
     private var dirExists: Bool {
-        nameValid && FileManager.default.fileExists(atPath: projectDir)
+        if let privateCreation, !privateCreation.parentIsValid { return true }
+        return nameValid && FileManager.default.fileExists(atPath: projectDir)
     }
     private var describeReady: Bool {
-        nameValid && !dirExists
+        if let privateCreation, !privateCreation.allows(blueprint: selected) { return false }
+        return nameValid && !dirExists
             && GuidedCreationPlan.isDescriptionReady(blueprint: selected, brief: brief)
     }
     private var creationOnly: Bool { GuidedBlueprint.isCreationOnly(selected ?? "") }
@@ -503,6 +549,9 @@ struct GuidedNewView: View {
         let supported = GuidedBlueprint.workspaceTemplates(in: templates.output,
                                                             succeeded: templates.ok)
         blueprints = GuidedBlueprint.offered(from: env.recipes, supportedTemplates: supported)
+        if let privateCreation {
+            blueprints = blueprints.filter { privateCreation.allows(blueprint: $0.name) }
+        }
         if supported.count < GuidedBlueprint.workspaceNames.count {
             blueprintsNotice = templates.ok
                 ? "Documents, simple, and blank starters require an updated Commandem CLI. Unsupported choices are hidden."
@@ -520,6 +569,11 @@ struct GuidedNewView: View {
         progress = []
         defer { creating = false }
         guard let type = selected else { return }
+        if let privateCreation, !privateCreation.allows(blueprint: type) || !describeReady {
+            progress.append(GuidedStepItem(label: "Create project", state: .fail(
+                "Private creation requires an admitted directory and a workspace starter.")))
+            return
+        }
         let plan = GuidedCreationPlan(blueprint: type, name: name, projectDir: projectDir,
                                       brief: brief, designRef: designRef)
         var renderedTask = ""
@@ -530,7 +584,12 @@ struct GuidedNewView: View {
                                     preserveFailure: plan.creationOnly) != nil else { return }
                 // `new` owns registration. Reflect it immediately, even if a
                 // later coding-only setup/staging step fails.
-                model.refreshProjectsFromStatus()
+                if privateCreation == nil {
+                    model.refreshProjectsFromStatus()
+                }
+                // The private client's status is a flat projects/runs payload,
+                // not the ordinary polaris envelope. Its owning store refreshes
+                // that registry when this creation-only dialog dismisses.
             case .quality(let args):
                 await runSoftStep("Set up quality tooling (hooks, roadmap, gitignore)", args,
                                   warnNote: "Some checks are still open. The build task's quality bar covers them.")
@@ -547,8 +606,9 @@ struct GuidedNewView: View {
         }
 
         finished = true
-        model.flash(plan.creationOnly ? "Created \(name). Ready for Files and Chat."
-                                     : "Staged the \(name) build. Approve it from Command Center.")
+        model.flash(privateCreation != nil ? "Created and registered in the private project list. Nothing started."
+                    : plan.creationOnly ? "Created \(name). Ready for Files and Chat."
+                                        : "Staged the \(name) build. Approve it from Command Center.")
     }
 
     // runStep shells one commandem verb, tracking it as a checklist row.
@@ -581,6 +641,7 @@ struct GuidedNewView: View {
     // pendingWindowCommand one-shot (the same indirection Mission Control's
     // own feed buttons use), delayed a beat so the sibling sheet can present.
     private func openMissionControl() {
+        guard privateCreation == nil else { return }
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -589,6 +650,7 @@ struct GuidedNewView: View {
     }
 
     private func openCreatedWorkspace(_ tab: ProjectDetailView.Tab) {
+        guard privateCreation == nil else { return }
         // Navigation must not fall back to a similarly named existing project
         // while the asynchronous registry refresh is still pending.
         guard createdProjectVisible else { return }
@@ -599,6 +661,26 @@ struct GuidedNewView: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+/// The private client keeps production workspace creation, but its capability
+/// is confined to one existing, physical parent and the creation-only starters.
+/// Invalid parents never fall back to a home directory or normal preference.
+struct GuidedPrivateCreationContext {
+    let directory: String
+
+    var parentIsValid: Bool {
+        guard directory.hasPrefix("/"), directory != "/", !directory.contains("\0"),
+              PrivateDemoConfiguration.canonicalPath(directory) == directory else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+    }
+
+    func allows(blueprint: String?) -> Bool {
+        guard parentIsValid, let blueprint else { return false }
+        return GuidedBlueprint.isCreationOnly(blueprint)
     }
 }
 

@@ -13,9 +13,15 @@ enum CommandemExec {
     /// Intents use the same lookup as the live stream, so Siri queries cannot
     /// silently point at a different installation than the desktop app.
     static func commandemBinaryPath(home: String = NSHomeDirectory(),
+                                    environment: [String: String] = ProcessInfo.processInfo.environment,
                                     isExecutable: (String) -> Bool = {
                                         FileManager.default.isExecutableFile(atPath: $0)
                                     }) -> String? {
+        if PrivateDemoLaunch.requested(environment) {
+            guard environment["COMMANDEM_PRIVATE_DEMO"] == "1",
+                  let exact = environment["COMMANDEM_PRIVATE_DEMO_CLI"], isExecutable(exact) else { return nil }
+            return exact
+        }
         var candidates: [String] = []
         for name in ["commandem", "polaris"] {
             candidates += [
@@ -128,10 +134,16 @@ enum CommandemExec {
     static let perfLogPath = (NSHomeDirectory() as NSString)
         .appendingPathComponent(".commandem-perf.log")
     static let perfEnabled: Bool = {
-        if ProcessInfo.processInfo.environment["POLARIS_PERF"] != nil { return true }
-        let marker = (NSHomeDirectory() as NSString).appendingPathComponent(".commandem-perf-on")
-        return FileManager.default.fileExists(atPath: marker)
+        traceEnabled(environment: ProcessInfo.processInfo.environment) {
+            let marker = (NSHomeDirectory() as NSString).appendingPathComponent(".commandem-perf-on")
+            return FileManager.default.fileExists(atPath: marker)
+        }
     }()
+    static func traceEnabled(environment: [String: String], markerExists: () -> Bool) -> Bool {
+        if PrivateDemoLaunch.requested(environment) { return false }
+        if environment["POLARIS_PERF"] != nil { return true }
+        return markerExists()
+    }
     private static let perfQueue = DispatchQueue(label: "commandem.perf")
     // perfWrite serializes appends off the caller's thread, so tracing never
     // adds cost to the main thread it's measuring.
