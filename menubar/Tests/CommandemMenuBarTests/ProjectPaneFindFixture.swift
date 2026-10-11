@@ -35,7 +35,7 @@ class ProjectPaneFindFixture: XCTestCase {
         }
         return result
     }
-    func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false) throws -> (Window, String) {
+    func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false, commandemPath: String = "/usr/bin/false") throws -> (Window, String) {
         _ = NSApplication.shared
         let name = "pane-find-fixture-" + UUID().uuidString
         projects.append(name)
@@ -43,7 +43,7 @@ class ProjectPaneFindFixture: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         roots.append(root)
         try Data("fixture".utf8).write(to: root.appendingPathComponent("alpha.txt"))
-        let model = CommandemModel(); model.commandemPath = "/usr/bin/false"
+        let model = CommandemModel(); model.commandemPath = commandemPath
         let project = CommandemProject(name: name, workingDir: root.path, isPeriodic: true,
             checkOK: true, checkResults: nil, error: nil, runningPID: nil,
             lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
