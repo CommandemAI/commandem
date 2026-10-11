@@ -13913,6 +13913,10 @@ unit_kind = "task"
     text = "Owner requested installation. make install deployed the source-bound universal CLI v1.1.0-3515-gbac3822c2; installed-binary loopback smoke returned health 204, unauthenticated steering 401 and authenticated invalid steering 400, then the temporary server exited 0 with no provider launch. Physical iPhone is wireless-ready, but the no-provisioning-change device build stopped at Xcode signing exit65 before install: no matching profile for the available development identity. Prior local device-build profile is expired and its signing identity unavailable; phone app 0.2.0 remains installed, untouched. Persistent phone server remains off, existing token/pairing preserved, desktop app not restarted. Signing/provisioning renewal and network enablement need the owner decision; no physical-device or real-model uptake acceptance."
     at = "2026-10-11T03:14:34Z"
 
+  [[mission.comment]]
+    text = "Owner approved signing renewal and phone access. Universal CLI bac3822c is installed; authenticated user-login web service now runs on port7375 with existing token/pairing, health204/unauthenticated401/invalid-steering400 verified, no provider call. Physical build and in-place iPhone install succeeded on the prior app team; signature/profile/device/application/team/debug entitlement checks pass, profile valid7days, no uninstall/reset or Mac app restart. Actual phone launch refused CoreDevice security/trust, so successful launch/phone network/live uptake remain unqualified pending on-device developer trust check. Corrected prior signing diagnosis: certificate Common Name suffix was not its team; actual signed leaf OU matches prior app/profile and is a valid local identity, contrary to earlier unavailable-identity inference. Helper auto-discovery remains unchanged. Standalone launchd web job is separate from the app-supervised toggle; broad Mission and real comparative task remain open."
+    at = "2026-10-11T05:07:01Z"
+
 [[mission]]
   id = "m-3cb1a8bb"
   title = "Drag-to-grant onboarding for macOS permission panels"

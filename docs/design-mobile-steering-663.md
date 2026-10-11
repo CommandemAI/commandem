@@ -156,3 +156,42 @@ Status: bounded implementation locally verified and recorded in task t-189509b5;
 normal-gated commit/land receipts are reported on the scoped project board.
 Whole Mission 663 and real
 uptake/comparative timing task t-ccb193e2 remain open.
+
+## Owner-authorized installation and remaining phone launch gate
+
+The owner requested installation and then explicitly approved signing renewal
+and phone access. The universal CLI containing `bac3822c` is installed as
+`v1.1.0-3515-gbac3822c2`. A real installed-binary smoke check returned health
+204, unauthenticated steering 401, and authenticated invalid steering 400,
+without starting a provider.
+
+The initial no-renewal build refused a missing provisioning profile. Enabling
+Xcode provisioning updates then exposed a team-selection error: the device
+helper interpreted the development certificate's Common Name suffix as a team
+identifier. The actual leaf certificate's organizational-unit team differs
+from that suffix. Selecting the prior app's team, already present in Xcode's
+account metadata, produced a successful physical build and in-place install.
+The signed leaf is a valid local identity, matches a certificate in the renewed
+profile, and its team matches the profile and prior signed app. This corrects
+the earlier inference that the original signing identity was unavailable;
+the original failure and roadmap note are retained. The helper's automatic
+team-discovery implementation is not changed by this deployment record.
+
+The installed development app is version 0.2.0, build 2. Strict/deep local
+signature verification passed; the renewed profile covers the paired phone,
+expires in seven days, and matches the signed application ID, team, and debug
+entitlements. Developer Mode is enabled. No uninstall or data reset was used.
+The actual phone launch nevertheless refused with CoreDevice's security error
+listing signature, entitlement, or explicit developer trust. Manual trust is
+the next prerequisite to check, not a proven sole cause. No successful phone
+launch, screenshot, network conversation, or live steering uptake is claimed.
+
+Phone access runs as a separate user login LaunchAgent,
+`com.scarcrux.commandem.web`, with authenticated dispatch on port 7375. It reuses
+the existing private token and paired-device registry; the same three installed
+HTTP checks pass. This is the documented standalone Go web server, not the Mac
+app's supervised child: the app's phone-server toggle does not own this job.
+It survives closing the app and can be stopped/disabled through launchctl.
+The original Mac app process was preserved, without restart. No new pairing,
+provider/model call, TCC change, publication, or push occurred. Deployment does
+not close the original real-uptake/comparative task.
