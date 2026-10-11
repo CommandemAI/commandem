@@ -29,8 +29,8 @@ verdict here, not written yet) does the real build.
 
 ## What "safe" means, precisely
 
-Three independent things must each survive a middle-click's... no, a
-RIGHT-click's full capture-then-release cycle landing on real content,
+Three independent things must each survive a RIGHT-click's full
+capture-then-release cycle landing on real content,
 checked with actual synthesized `NSEvent`s against REAL views (not
 assertions about what AppKit "should" do):
 
@@ -49,10 +49,10 @@ assertions about what AppKit "should" do):
 | --- | --- | --- |
 | V1 | Criteria (this table) are written BEFORE any fixture runs, into this document, including what a failing result looks like. | Writing criteria after seeing results. |
 | V2 | The test fixture mounts REAL production views -- an actual `.contextMenu`-bearing pane row (reuse an existing one, e.g. a Files row or a sidebar `projectRow`) in a real `NSWindow`/`NSHostingView`, off-screen at `(-10000, -10000)` per this repo's own test convention -- not a hand-rolled stand-in menu. | A synthetic/simplified menu fixture that could pass or fail independent of the real `.contextMenu` machinery. |
-| V3 | At least one DISCRIMINATING control per claim: a case where replay is EXPECTED to fail (e.g. replaying into a destroyed/unmounted view) must actually report failure, not a false pass: and a known-good case (today's existing right-click-in-strip replay, which already works) must still pass under the SAME harness, proving the harness itself can tell success from failure. | A harness that reports "pass" regardless of whether the underlying mechanism works -- a check never seen red is not known to work. |
-| V4 | The menu-open assertion reads real NSMenu/tracking state (e.g. the row's `.contextMenu` closure was actually invoked, or the resulting `NSMenu` is genuinely presented), not a proxy like "no crash occurred." | Treating "nothing crashed" as "the menu opened." |
+| V3 | A direct unmonitored native right-click on the same real row must open and close the expected menu under this harness. A destroyed/unmounted original target must refuse replay, and a recognized drag must produce zero replay/menu tracking. | A blind direct positive makes the instrument INCONCLUSIVE, not a replay FAIL. Existing strip callback counts do not prove that a real menu reopened. |
+| V4 | Menu-open evidence is the actual expected NSMenu beginning and ending tracking, retaining the exact same object and production item signature. `.contextMenu` builder calls, forwarding counts, geometry and screenshots alone are not accepted oracles. | Treating eager menu construction or "nothing crashed" as presentation. |
 | V5 | A verdict is recorded per claim (1/2/3 above): PASS, FAIL, or genuinely INCONCLUSIVE (and why), with the actual evidence (log excerpt, assertion diff) -- not "seems to work." | A verdict with no attached evidence; smoothing an inconclusive result into a claimed pass. |
-| V6 | Spend is near-zero: no cloud quota, no app install/restart, no live keypress claimed verified (the agent cannot drive the real window). Source-only, normal hooks, lands as a small commit with this document's Results section filled in -- a spike result is a durable artifact, not a throwaway finding lost in a chat transcript. | Claiming physical-keyboard/mouse verification that didn't happen. |
+| V6 | No cloud quota, installed-app action, install/restart or permission/signing changes. Native execution is limited to an isolated test process and owned fixture windows; normal hooks and workbench land record the verdict. | Calling an actual AppKit experiment "source-only," or claiming physical-keyboard/mouse verification. |
 
 ## What happens next, depending on the verdict
 
@@ -65,8 +65,168 @@ assertions about what AppKit "should" do):
   any -- starts from a diagnosed cause, not another guess. Middle-click
   (Mission 744) remains the sole full-pane/sidebar gesture path for
   trackpad users until this is resolved; that is an honest, named limit, not
-  a silently dropped promise.
+  a silently dropped promise. Middle-button support does not supply a button
+  a trackpad lacks; the existing right-button strip remains the trackpad path.
+
+## Preregistered first sample (before native execution, 2026-10-11)
+
+Inventory found two false-positive risks in the initial design. The existing
+`DesktopGestureNativeTests` nativeClick counter proves forwarding, not real
+menu tracking. `MenuLazinessProbeTests` demonstrates that a SwiftUI contextMenu
+builder can run while the menu is closed. V3/V4 above therefore use actual
+tracking of the production menu, not either proxy.
+
+The first sample is deliberately smaller than the three-claim final scope:
+mount the real `ChatTabStrip`/private `ChatTabPill` with one item and an inert
+`onMoveToOtherPane`. No chat objects, providers or installed owner window.
+Require its actual “Move to Other Pane” menu signature. A test-only monitor
+may capture/replay; no production right-click path changes. Only after this
+instrument discriminates may the same approach be assessed on actual Files
+and sidebar controls. Those claims stay UNKNOWN until sampled.
+
+| Sample criterion | Required actual result |
+| --- | --- |
+| S1 Native positive | Exact queued right-down/up reaches the real mounted pill; one expected NSMenu begins and ends tracking on the same object. A missing native positive is INCONCLUSIVE and stops dependent claims. |
+| S2 Replay treatment | Original down/up were consumed by the installed test monitor, a single replay pair was delivered through its one-use bypass, and the same production menu tracks once. Count each stage separately. |
+| S3 Dead-target negative | The captured original row is removed before release; the adapter records explicit refusal, zero replay and zero expected menu tracking. No substitute target/window. |
+| S4 Drag exclusion | Actual delivered down/drag/up yields a recognized gesture, zero click replay and zero expected menu tracking. A mere callback invocation or unmeasured classification is not a gesture verdict. |
+| S5 Isolation and bounds | Only offscreen, non-key/non-main fixture windows. Remove owned monitors/observers/timers and close owned windows. Each test child has a 15-second outer deadline; actual menu cancellation is owned and bounded. No owner-app action, TCC, signing, provider or study generation. |
+
+AppKit's installed `NSMenu.h` explicitly permits offscreen contextual menus to
+move onscreen. A brief test-owned popup is possible; invisibility is not
+promised. Its exact menu object is canceled by a timer in native event-tracking
+and default run-loop modes, and matching end tracking must be observed. An
+outer timeout is an instrument/resource failure, never a replay verdict.
+Synthetic events must bind exact type/button/window number/point and queue
+identity. `event.window == nil` with a valid number is recorded, not treated
+as native delivery proof. No native child or compiler has run for this sample
+at preregistration; peer 742 owns the next compiler/native phase after 744.
+The AX locator uses the production pill's button role plus exact label/title,
+uniqueness and measured frame, following `ChatTabClickRoutingTests`. Its
+contained Text child is not an alternative click target. This source-supported
+ambiguity was corrected during preparation, before any native sample.
+The private child controller `run_rightclick_sample.py` (SHA256
+`ce9aeb1e9d4029f779333b93fee05c0cc9c288b00d47ea8344d9f0436133ec59`)
+is retained under `/private/tmp/commandem-744-middle.q3t6il/`. It runs exactly
+one named XCTest case per fresh log/receipt, enforces the 15-second child
+deadline and records actual child terminal, signals and owned group closure.
+The native cases are opt-in (`COMMANDEM_RIGHTCLICK_SPIKE=1`); ordinary full
+hooks do not launch a popup probe. Explicit sample results, including any
+skip/INCONCLUSIVE or timeout, are required separately and cannot be certified
+by the ordinary hook's success.
+The dead-target case unmounts the entire captured hosting view (and therefore
+the pill). It does not certify removal/replacement of one row while its host
+stays mounted. Drag exclusion observes one second after release, not an
+unlimited future guarantee. Menu ownership is qualified by the sole-input
+isolated child plus expected production signature and exact tracking object;
+the logged fixture window number is not independently read from the menu.
 
 ## Results
 
-(Fill in: verdict per claim, evidence, and the recommended next step.)
+### First native sample: INCONCLUSIVE; dependent sampling stopped
+
+At 2026-10-11 15:20:33–15:20:35 UTC, the isolated child ran exactly one case:
+`testDirectUnmonitoredProductionPillBeginsAndEndsNativeMenuTracking`.
+The production pill's accessibility locator returned zero candidates. XCTest
+skipped the case after 2.182 seconds with this exact diagnostic:
+
+```text
+INCONCLUSIVE: production pill could not be located uniquely; candidates=0
+Executed 1 test, with 1 test skipped and 0 failures (0 unexpected)
+```
+
+The exception occurred in `fixture()` before `directPositive()`, event creation
+or dispatch. No expected menu begin/end tracking witness was recorded. Consequently, treatment
+was **not delivered**, the native positive and menu oracle did not calibrate,
+and no discriminating replay/removal/drag control was reached. XCTest's
+“passed” suite label and both successful process terminals certify termination,
+not a native-menu PASS. A separate saved-evidence reader confirmed this boundary.
+
+| Criterion | Actual verdict and evidence |
+| --- | --- |
+| S1 Native positive | INCONCLUSIVE: the real pill was not located; no event/menu tracking witness. The missing locator's underlying mechanism is UNKNOWN. |
+| S2 Replay | NOT RUN: the preregistered direct-positive stop prevents a replay verdict. |
+| S3 Dead target | NOT RUN: no removal/refusal discrimination was attempted. |
+| S4 Drag exclusion | NOT RUN: no gesture or menu-exclusion discrimination was attempted. |
+| S5 Bounds and closure | Child PID/PGID 23337 terminated naturally with code 0 in 2.497825541 seconds, below the 15-second deadline; no timeout or signals; owned group absent. A separate fresh PID/PPID/PGID scan also found no owned rows. No whole-machine quiet claim. |
+
+For the original three scope claims, pane replay and sidebar replay/selection
+are **UNTESTED**, and right-drag menu exclusion is **UNTESTED**. The smaller
+calibration sample itself is **INCONCLUSIVE**. V1/V2 are supported by the
+preregistered source/design and production `ChatTabStrip` construction, not by
+proof that a real pill was located. V3/V4 remain unsatisfied; V5 records the
+negative honestly. The run stayed inside V6's isolated-process scope.
+
+Source cleanup follows `fixture()`'s catch/disposal path, and the child/group
+closed. There is no independent window-count cleanup telemetry in this run;
+exact window-cleanup certification is therefore not claimed. Menu-oracle and
+capture-monitor creation were never reached. The replay, removed-target and
+drag output paths remained absent. The native/compiler slot was explicitly
+released in board receipt `1791732143395502000-1`.
+
+### Saved-source locator audit: no convicted cause
+
+The preparation paragraph above analogized the locator to
+`ChatTabClickRoutingTests`. A follow-up saved-source audit narrows that claim:
+the working test locates only **New chat tab** by accessibility and clicks pills
+using scroll-document coordinates. Its PASS therefore does not validate this
+spike's pill `.button`/exact-label/positive-frame conjunction. Its helper also
+accepts `accessibilityValue`; this spike accepts label/title. There is no saved
+runtime evidence of value-only exposure, so adding it is not an established fix.
+
+The actual fixture's title/agent/busy inputs do produce the expected production
+“Codex” label, and production declares the button trait. Neither source fact
+proves the runtime AX role or accessible-tree presence. No deterministic input
+or label mismatch was convicted, and the existing locator is unchanged.
+The smallest future diagnostic would retain that exact predicate while saving
+one bounded fixture-tree snapshot: traversal count/cap, roles, label/title/value
+matches, frame eligibility, and same-tree New-chat-button presence. That would
+discriminate missing tree, role/text mismatch and invalid geometry without
+silently widening the target. This is a proposal only; no tree query, instrument
+edit or native retry was performed by the follow-up audit.
+
+### Reconstructable evidence and preparation negatives
+
+The actual sample parent was whole accepted
+`0d6c88b058334c2475763d3276dff91ae59ccbf6`. Compiled fixture input SHA256 was
+`a81832916fc3329802baa314b21cd6eb2f908b803d94033a13d2883d3444d360`;
+the later header-only clarification does not change its runtime code. The
+private controller was the preregistered `ce9aeb1e…` body above, invoked once.
+Its actual terminal receipt records child 0; the outer tool also returned 0
+(`c37ca5`, session 46633), without timeout, exception or cleanup signals.
+
+Saved evidence under `/private/tmp/commandem-744-middle.q3t6il/`:
+
+- `745-direct-1.log`, SHA256
+  `f2fbe7fc5465915c49cb305477e4c93befad22be344b8af90f5042de31ed916a`.
+- `745-direct-1.json`, SHA256
+  `74a70cd96775d497ff0c304b063973aa5d6dafaa8beab01db7ec2cf92ffae0a2`.
+- `745-compile-1.log`: build-tests terminal 0, 253.27 seconds, on `bffb21bc`.
+- `745-compile-2.log`: build-tests terminal 0, 44.32 seconds, on the actual
+  sample parent above. Existing compiler warnings are retained; this is not
+  a warning-free-build claim.
+
+An earlier orchestration error is retained separately: the workbench
+fast-forward refused a transient own `index.lock`, but a semicolon diagnostic
+chain returned 0 and the first compiler announcement incorrectly claimed the
+latest parent. That was the controller's error, not product evidence. The lock
+disappeared naturally without deletion; after the first compiler terminated,
+a checked fast-forward succeeded and the incoming source was compiled again.
+No native sample launched before that correction. Board correction
+`1791731199682554000-1` retains the original false-parent claim and its limit.
+
+### Decision and next step
+
+**NO-GO for expanding production right-click capture.** This sample neither
+proves replay safe nor refutes replay: the missing production AX target stopped
+the instrument before that boundary. Do not infer a TCC, offscreen-host or
+SwiftUI cause, relax the locator, or automatically retry dependent cases.
+The next bounded investigation must discriminate why the production locator
+returns no candidates; any revised instrument needs new written criteria and
+successful native calibration before replay claims.
+
+Mission 745 remains open. Mission 744's middle-button path and the existing
+right-button strip are unchanged. No installed owner-app action, global input,
+permission/signing change, provider call, install, restart or push was performed.
+Normal full-suite acceptance of this test/report unit is separate from this
+inconclusive native result and must not reclassify it.

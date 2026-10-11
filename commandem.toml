@@ -15311,8 +15311,16 @@ unit_kind = "task"
   id = "m-5acdfaac"
   design = "docs/design-745-rightclick-replay-spike.md"
   title = "Spike: prove or refute that a swallowed right-click can be replayed into a real SwiftUI contextMenu / List selection before trusting it anywhere"
-  status = "next"
+  status = "now"
   issue = 0
+
+  [[mission.comment]]
+    text = "745 criteria-first SPIKE preparation only, new own bench from whole3a664. Correct original false oracles: eager contextMenu builder and old-strip callback do not prove real menu opening. First sample real production ChatTabPill menu tracks begin/end exactobject/signature; direct native positive must qualify before replay, dead-target refusal and recognized-drag exclusions. Files/sidebar claims remain UNKNOWN until sample discrimination. No production right-click changes; compiler/native queued behind peer742 current next-slot; no installed app/permission/signing/provider action."
+    at = "2026-10-11T14:26:20Z"
+
+  [[mission.comment]]
+    text = "745 first native sample INCONCLUSIVE: one direct production-pill case skipped at AX locator candidates=0 before event dispatch/menu-oracle construction. Child23337 natural0/outer0 within2.4978s and own group absent; zero exit is not menu PASS. Independent actual audit agrees S1 uncalibrated, S2/S3/S4 NOTRUN; original pane/sidebar/drag claims remain untested and Mission OPEN. Source/test instrument and causal report only, no production right-click changes or automatic retry. Exact raw/receipt hashes and orchestration parent correction retained in design; native slot released1791732143395502000-1. Normal full hook/land still required for the report unit, separately serialized."
+    at = "2026-10-11T15:27:18Z"
 
 [[mission]]
   id = "m-7349efdf"
