@@ -5371,7 +5371,9 @@ struct ProjectDetailView: View {
                 }
             case .files:
                 FilesPaneView(project: project.name,
-                              workingDir: project.workingDir, model: model)
+                              workingDir: project.workingDir, model: model,
+                              findPaneKey: ChatRegistry.storageKey(for: project.name,
+                                                                   secondary: secondaryChat))
                     .id(project.name)
             case .search:
                 SearchPaneView(project: project.name,

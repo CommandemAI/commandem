@@ -389,8 +389,10 @@ struct FilesPaneView: View {
     let project: String
     let workingDir: String
     let model: CommandemModel
+    var findPaneKey: String? = nil
     @StateObject private var files = CommandemFiles()
     @State private var searchText = ""
+    @FocusState private var searchFocused: Bool
     // Show gitignored + hidden dotfiles (.env and config the tracked/untracked
     // lists omit) by DEFAULT -- power devs need these visible. Controlled from
     // Settings > Layout, not a per-pane toggle. See CommandemFiles.gitFiles.
@@ -445,6 +447,7 @@ struct FilesPaneView: View {
                     .layoutPriority(1)
             }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .files) { searchFocused = true }
         .task {
             await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode)
             watcher = FSEventsWatcher(paths: [workingDir], debounce: 1.0) {
@@ -475,6 +478,9 @@ struct FilesPaneView: View {
                     .foregroundStyle(.secondary)
                 TextField("Filter files…", text: $searchText)
                     .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .accessibilityIdentifier("files.find.query")
+                    .onExitCommand { searchText = ""; searchFocused = false }
                 if !searchText.isEmpty {
                     Button { searchText = "" } label: {
                         Image(systemName: "xmark.circle.fill")

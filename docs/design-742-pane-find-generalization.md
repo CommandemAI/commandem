@@ -156,3 +156,33 @@ cycles over that run, including the timeout interval. The next unchanged
 normal hook uses a temporary caffeinate idle-sleep assertion bound to its
 process. This changes execution conditions, not the timeout assertion or
 product bytes; no installed app or persistent power setting is changed.
+
+Shared foundation final acceptance: unchanged awake normal full Swift
+hook PASS, secret/roadmap/workbench hooks PASS; commit and immediate normal
+DRYRUN land accepted 80e89295. No installation/restart/push.
+
+### Files criteria, written before wiring
+
+Trigger: the existing Files filter is reachable by mouse but Cmd+F has no
+mounted endpoint. No extra search field or filter algorithm is needed.
+
+| ID | Required behavior | Rejecting control |
+| --- | --- | --- |
+| F1 | Mounted ProjectDetailView routes Cmd+F to its existing Files filter in primary and secondary panes. | On accepted shared plumbing without Files wiring, the event remains unconsumed and the field has no editor. |
+| F2 | Repeated find focuses without clearing the current query; existing clear action and file operations remain intact. | Entered query is changed by repeat Cmd+F. |
+| F3 | Wrong pane key/window cannot focus the Files field. Plain findPaneKey is supplied by the host. | Foreign request focuses or source body reads registry state. |
+| F4 | Native controls use off-screen owned windows, temporary filesystem roots and pinned non-provider CLI. Full normal hooks and land qualify the unit. | Provider access, user folder mutation or an incomplete gate is reported as acceptance. |
+
+Affordance ledger: the always-visible Filter files field, clear button,
+file sort, refresh, preview and editing paths remain. Cmd+F changes only
+focus. Escape clears the filter and leaves the field. No data reload,
+provider selection, draft or file write is caused by Find.
+
+Files verdict F1-F4: compiled old mounted host ran RED (two tests, eight
+intended failures, zero unexpected); the field existed but no Files target
+accepted Find. Treatment affected fourteen tests GREEN: actual host in both
+pane positions, native editor query preservation, Escape clear/blur, wrong
+key refusal and generic endpoint/routing controls. Test CLI is pinned to
+/usr/bin/false; file tree reads only the owned temporary fixture directory.
+Files filtering, preview and editing algorithms are unchanged. The normal
+full Swift hook and immediate land qualify final acceptance separately.
