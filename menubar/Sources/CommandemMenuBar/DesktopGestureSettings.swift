@@ -17,7 +17,7 @@ struct DesktopGestureSettings: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             Toggle("Enable mouse gestures", isOn: Binding(get:{ profile.enabled },set:{ profile.setEnabled($0) })).accessibilityIdentifier("desktop-gesture-enable")
-            Text("Hold the right mouse button on a pane's gesture strip, draw, then release. The preview names the action. Escape cancels; unmatched strokes do nothing.")
+            Text("Hold the middle mouse button anywhere in a pane or the sidebar, draw, then release. Right-button drawing still works in the pane's bottom strip. The preview names the action; Escape cancels and unmatched strokes do nothing. A plain middle-click does nothing. Gestures are off until enabled above.")
                 .font(.caption).foregroundStyle(.secondary)
             Text(profile.bindings.map { "\(DesktopGestureProfile.arrows($0.stroke))  \($0.action.title)\($0.enabled ? "" : " (disabled)")" }.joined(separator:"\n"))
                 .font(.system(.body,design:.monospaced)).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
