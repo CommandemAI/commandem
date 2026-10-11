@@ -5211,6 +5211,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-10ac83c5"
     title = "Correct development-Team discovery with a differing certificate Common Name/OU control; offline fixtures only, no signing or device action"
+    done = true
 
   [[mission.comment]]
     text = "Audit artifact completed at docs/mobile-product-audit-2026-09-14.md. Verification repeated on the current tree: all 15 iOS logic tests pass in the XcodeDefault SwiftPM runner and on iPhone 16 / iOS 18.2 simulator. The audit is code-and-artifact evidence, not a physical-device usability claim. Phase remains NEXT for the ranked hardening work; Phase 349 remains the real-phone acceptance gate."
@@ -5307,6 +5308,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-requested coordinated batch: bounded offline signing-discovery task t-10ac83c5 queued plan-only as 1791695557-0034d7a866b5. Actual deployment found differing certificate CN suffix versus valid OU Team; criteria/control-first correction is separate from manual phone trust and live signing. See docs/mission-batch-2026-10-11.md. No runner or signing/device action started."
     at = "2026-10-11T05:13:10Z"
+
+  [[mission.comment]]
+    text = "Criteria-first bounded signing discovery t-10ac83c5: actual differing-CN/OU caller control RED1; corrected exact valid-identity DER hash plus certificate subject OU treatment and ambiguity/privacy controls pass offline. Explicit/project Team precedence preserved; no live keychain, signing/account, device/provider or installed-app action. Source/tests/causal ledger only; docs/design-435-signing-discovery.md retains setup/fixture INVALID attempts. Original mobile usefulness/phone trust remains unqualified."
+    at = "2026-10-11T05:20:45Z"
 
 [[mission]]
   id = "m-c1187f84"

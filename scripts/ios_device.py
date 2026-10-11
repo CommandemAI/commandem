@@ -9,10 +9,12 @@ that UDID at runtime so no personal device identifier enters the repository.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -24,7 +26,12 @@ IOS_DIR = ROOT / "ios"
 PROJECT = IOS_DIR / "Commandem.xcodeproj"
 DERIVED = IOS_DIR / "build-device"
 BUNDLE_ID = "com.scarcrux.commandem"
-TEAM_ID = re.compile(r"\(([A-Z0-9]{10})\)")
+DEVELOPMENT_IDENTITY = re.compile(
+    r'\s*\d+\)\s+([A-Fa-f0-9]{40})\s+"Apple Development: [^"\r\n]+"\s*'
+)
+PEM_CERTIFICATE = re.compile(
+    r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----"
+)
 PROJECT_TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*;")
 EMPTY_PROJECT_TEAM = re.compile(r"DEVELOPMENT_TEAM\s*=\s*\"\"\s*;")
 SIGNING_IDENTITY = re.compile(r"Apple Development:[^\n\"]+")
@@ -159,14 +166,78 @@ def run_xcodebuild(command: list[str], device: dict[str, Any], team: str, action
     raise DeviceError(f"xcodebuild {action} failed (exit {result.returncode}); redacted diagnostics above")
 
 
-def signing_teams(identity_output: str) -> list[str]:
-    """Return unique team IDs without retaining identity names."""
-    teams = {
-        match
-        for line in identity_output.splitlines()
-        if "Apple Development:" in line
-        for match in TEAM_ID.findall(line)
-    }
+def development_identity_hashes(identity_output: str) -> set[str]:
+    """Admit exact valid-identity locators, never Common Name suffixes."""
+    if len(identity_output) > 64 * 1024:
+        raise DeviceError("signing identity output exceeds discovery bounds; set IOS_DEVELOPMENT_TEAM")
+    identities = set()
+    for line in identity_output.splitlines():
+        if "Apple Development:" not in line:
+            continue
+        match = DEVELOPMENT_IDENTITY.fullmatch(line)
+        if not match:
+            raise DeviceError("unsupported development identity record; set IOS_DEVELOPMENT_TEAM")
+        identities.add(match[1].upper())
+    if len(identities) > 32:
+        raise DeviceError("too many development identities to inspect; set IOS_DEVELOPMENT_TEAM")
+    return identities
+
+
+def signing_metadata(command: list[str], *, pem: str | None = None) -> str:
+    """Read public metadata with a timeout and no raw failure diagnostics."""
+    try:
+        result = subprocess.run(
+            command, input=pem, check=False, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise DeviceError("signing metadata could not be read; set IOS_DEVELOPMENT_TEAM") from None
+    if result.returncode != 0:
+        raise DeviceError("signing metadata command failed; set IOS_DEVELOPMENT_TEAM")
+    return result.stdout
+
+
+def certificate_team(subject: str) -> str:
+    """Read the single subject OU from OpenSSL's multiline numeric-OID form."""
+    lines = subject.split("\n")
+    if len(subject) > 16 * 1024 or not lines or lines[0].strip() != "subject=":
+        raise DeviceError("unsupported certificate subject; set IOS_DEVELOPMENT_TEAM")
+    units = [line.lstrip(" ").partition("=")[2] for line in lines[1:]
+             if line.lstrip(" ").partition("=")[0] == "2.5.4.11"]
+    if len(units) != 1 or not re.fullmatch(r"[A-Z0-9]{10}", units[0]):
+        raise DeviceError("certificate has no unambiguous Team OU; set IOS_DEVELOPMENT_TEAM")
+    return units[0]
+
+
+def signing_teams(identity_output: str, certificate_output: str = "") -> list[str]:
+    """Match public DER hashes to valid development identities before reading OU."""
+    identities = development_identity_hashes(identity_output)
+    if not identities:
+        return []
+    if len(certificate_output) > 4 * 1024 * 1024:
+        raise DeviceError("certificate output exceeds discovery bounds; set IOS_DEVELOPMENT_TEAM")
+    certificates = PEM_CERTIFICATE.findall(certificate_output)
+    if len(certificates) > 256:
+        raise DeviceError("too many public certificates to inspect; set IOS_DEVELOPMENT_TEAM")
+    matched = set()
+    teams = set()
+    for pem in certificates:
+        try:
+            der = ssl.PEM_cert_to_DER_cert(pem)
+        except ValueError:
+            raise DeviceError("malformed public certificate; set IOS_DEVELOPMENT_TEAM") from None
+        # SHA-1 is security find-identity's certificate locator, not a trust check.
+        fingerprint = hashlib.sha1(der, usedforsecurity=False).hexdigest().upper()
+        if fingerprint not in identities or fingerprint in matched:
+            continue
+        subject = signing_metadata(
+            ["/usr/bin/openssl", "x509", "-noout", "-subject", "-nameopt",
+             "sep_multiline,oid,esc_ctrl,esc_msb,esc_2253"], pem=pem,
+        )
+        teams.add(certificate_team(subject))
+        matched.add(fingerprint)
+    if matched != identities:
+        raise DeviceError("development identity certificate is missing; set IOS_DEVELOPMENT_TEAM")
     return sorted(teams)
 
 
@@ -214,19 +285,17 @@ def signing_team() -> str:
         return selected[0]
     if len(selected) > 1:
         raise DeviceError("multiple Teams are selected in Xcode; set IOS_DEVELOPMENT_TEAM")
-    identity_output = subprocess.run(
-        ["security", "find-identity", "-v", "-p", "codesigning"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    teams = signing_teams(identity_output)
-    if len(teams) == 1:
-        return teams[0]
-    if not teams:
+    identity_output = signing_metadata(
+        ["/usr/bin/security", "find-identity", "-v", "-p", "codesigning"],
+    )
+    if not development_identity_hashes(identity_output):
         raise DeviceError(
             "no Apple Development signing identity found; sign in to Xcode or set IOS_DEVELOPMENT_TEAM"
         )
+    certificate_output = signing_metadata(["/usr/bin/security", "find-certificate", "-a", "-p"])
+    teams = signing_teams(identity_output, certificate_output)
+    if len(teams) == 1:
+        return teams[0]
     raise DeviceError("multiple Apple Development teams found; set IOS_DEVELOPMENT_TEAM")
 
 
