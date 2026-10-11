@@ -15375,12 +15375,13 @@ unit_kind = "task"
   id = "m-3a1095a4"
   design = "docs/design-p2-private-demo-cli.md"
   title = "Private demo CLI: real registry and stopped plan queue"
-  status = "now"
-  note = "Trigger: owner requests fixes for P2 Guided/Home demo isolation. Convicted source mechanism: ordinary startup/stream reaches owner preference/history/provider collectors; enqueue resolves roles and reconciles runs. Change: first-dispatch private admission, explicit Config.Home registry, real Documents/simple/blank creation and --all stopped plan queue; criteria first. Affected real3creation/all-selector and blackbox lifecycle/refusals PASS; focused race PASS. First full Go failed inherited742 design headers; foreign owner repaired and normal d80 adoption preserved source. Full Go replay/full e2e/vet/build PASS with complete failed and green logs retained. Normal hooks/land and final artifact-wire receipt pending; task remains pending until actual closure. App/native Mission m-7cc91b54 remains OPEN, no provider/runner/install/capture authorization."
+  status = "done"
+  note = "SOURCE UNIT LANDED 2c28c9817f7d98cf8af477b466779a1d2776d37c on 2026-10-11 with normal hooks and immediate normal workbench land exit0; DRYRUN/no install. Owner P2 private-demo failures convicted ordinary startup collectors and role/reconcile enqueue. Supported first-dispatch admission now binds canonical owned roots and runner brake; actual Documents/simple/blank creation registers at explicit Config.Home; --all queues exact real plan-only targets without a seeded group. Criteria-first real lifecycle/refusal controls, focused race, full Go after inherited742 doc-owner header repair, separate full e2e, vet/build and normal hooks PASS. Initial full-Go failure and premature scheduling deviation remain in causal design/evidence, not hidden. Source CLI unit complete; clean binary/wire handoff next. App/native Mission m-7cc91b54 remains OPEN: no app/window/pixel/capture qualification or provider/runner/install authorization follows."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
   [[mission.task]]
     id = "t-7d358afd"
     title = "Verify final private admission, real creation/queue/stream and full Go normal gates; commit and land source"
+    done = true
 # <<< commandem roadmap <<<
