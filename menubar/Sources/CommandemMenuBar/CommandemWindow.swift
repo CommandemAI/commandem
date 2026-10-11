@@ -5380,7 +5380,8 @@ struct ProjectDetailView: View {
                                                                  secondary: secondaryChat))
                     .id(project.name)
             case .activity:
-                ActivityPaneView(project: project.name, model: model)
+                ActivityPaneView(project: project.name, model: model,
+                    findPaneKey: ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
                     .id(project.name)
             case .config:
                 ConfigPaneView(project: project.name,

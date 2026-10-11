@@ -94,28 +94,24 @@ func formatShortTime(_ ts: String) -> String {
 struct ActivityPaneView: View {
     let project: String
     let model: CommandemModel
+    var findPaneKey: String? = nil
+    @State private var showsFind = false
+    @State private var findQuery = ""
+    @State private var findRequest = 0
 
     @State private var entries: [CommandemHistory.Entry] = []
     @State private var loading = true
     @State private var allProjects = false
     @State private var lastError: String?
 
-    private func tone(_ e: CommandemHistory.Entry) -> (Color, String) {
-        if let ok = e.detail?.ok { return ok ? (StatusPalette.good, "checkmark.circle.fill")
-                                              : (StatusPalette.bad, "xmark.octagon.fill") }
-        let ev = e.event.lowercased()
-        if ev.contains("fail") || ev.contains("error") {
-            return (StatusPalette.bad, "xmark.octagon.fill")
-        }
-        if ev.contains("recover") || ev.contains("finish")
-            || ev.contains("complete") {
-            return (StatusPalette.good, "checkmark.circle.fill")
-        }
-        return (.secondary, "circle.fill")
-    }
-
     var body: some View {
+        let matching = Self.filtered(entries, query: findQuery, allProjects: allProjects)
         VStack(spacing: 0) {
+            if showsFind {
+                PaneFilterBar(placeholder: "Filter loaded activity…", query: $findQuery,
+                              request: findRequest) { showsFind = false }
+                Divider()
+            }
             HStack {
                 Toggle("All projects", isOn: $allProjects)
                 Spacer()
@@ -141,52 +137,75 @@ struct ActivityPaneView: View {
                         ? "No recorded state transitions yet."
                         : "No recorded transitions for \(project) yet.")
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(groupedEntries, id: \.label) { group in
-                            Text(group.label)
-                                .font(.caption).bold()
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, Space.md)
-                                .padding(.top, 10).padding(.bottom, Space.xs)
-                            ForEach(group.entries) { e in
-                                let (col, icon) = tone(e)
-                                HStack(spacing: 10) {
-                                    Image(systemName: icon)
-                                        .foregroundStyle(col).font(.caption)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        HStack(spacing: 6) {
-                                            if allProjects {
-                                                Text(e.project).font(.callout).bold()
-                                            }
-                                            Text(e.event.replacingOccurrences(
-                                                of: "_", with: " "))
-                                                .font(.callout)
-                                        }
-                                        Text(shortTime(e.ts)).font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                }
-                                .padding(.horizontal, Space.md).padding(.vertical, 6)
-                                .accessibilityElement(children: .combine)
-                                Divider()
+                if matching.isEmpty {
+                    ContentUnavailableCompat(title: "No matching activity", systemImage: "magnifyingglass",
+                                             description: "No loaded event matches this filter.")
+                } else {
+                    let doc = Self.document(matching, allProjects: allProjects)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if doc.hidden > 0 {
+                                Text("\(doc.hidden) matching events omitted by display budget")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
-                        }
+                            Text(doc.text)
+                                .id(Array(String(doc.text.characters).utf16))
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("activity.find.document")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(Space.md)
                     }
                 }
             }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .activity) { showsFind = true; findRequest &+= 1 }
         .task(id: "\(project)|\(allProjects)") { await load() }
     }
 
-    private var groupedEntries: [DayGroup] {
-        groupEntriesByDay(entries)
+    static func filtered(_ entries: [CommandemHistory.Entry], query: String,
+                         allProjects: Bool) -> [CommandemHistory.Entry] {
+        guard !query.isEmpty else { return entries }
+        return groupEntriesByDay(entries).flatMap { group in
+            group.entries.filter { e in
+                let visible = group.label + "\n" + e.event.replacingOccurrences(of: "_", with: " ")
+                    + "\n" + formatShortTime(e.ts) + (allProjects ? "\n" + e.project : "")
+                return visible.localizedCaseInsensitiveContains(query)
+            }
+        }
     }
-
-    private func shortTime(_ ts: String) -> String {
-        formatShortTime(ts)
+    static func document(_ entries: [CommandemHistory.Entry], allProjects: Bool)
+        -> (text: AttributedString, hidden: Int) {
+        var text = AttributedString(), budget = DisplaySlice.cap, count = 0
+        for group in groupEntriesByDay(entries) {
+            var heading = AttributedString(group.label + "\n")
+            heading.font = .caption.bold(); heading.foregroundColor = .secondary
+            let headingCost = heading.characters.count
+            guard headingCost <= budget else { return (text, entries.count - count) }
+            text += heading; budget -= headingCost
+            for e in group.entries {
+                let event = e.event.lowercased()
+                let good: Bool, bad: Bool
+                if let ok = e.detail?.ok { good = ok; bad = !ok }
+                else {
+                    bad = event.contains("fail") || event.contains("error")
+                    good = !bad && (event.contains("recover") || event.contains("finish") || event.contains("complete"))
+                }
+                var row = AttributedString(bad ? "×  " : good ? "✓  " : "•  ")
+                row.font = .callout; row.foregroundColor = bad ? StatusPalette.bad : good ? StatusPalette.good : .secondary
+                if allProjects {
+                    var identity = AttributedString(e.project + "  ")
+                    identity.font = .callout.bold(); identity.foregroundColor = .primary
+                    row += identity
+                }
+                var title = AttributedString(e.event.replacingOccurrences(of: "_", with: " ") + "\n")
+                title.font = .callout; title.foregroundColor = .primary; row += title
+                var time = AttributedString("    " + formatShortTime(e.ts) + "\n\n")
+                time.font = .caption2; time.foregroundColor = .secondary; row += time
+                guard row.characters.count <= budget else { return (text, entries.count - count) }
+                text += row; budget -= row.characters.count; count += 1
+            }
+        }
+        return (text, entries.count - count)
     }
 
     private func load() async {

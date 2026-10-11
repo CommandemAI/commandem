@@ -70,9 +70,9 @@ class ProjectPaneFindFixture: XCTestCase {
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             .write(to: URL(fileURLWithPath: path).appendingPathComponent(name + ".png"))
     }
-    func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false, commandemPath: String = "/usr/bin/false") throws -> (Window, String) {
+    func mount(tab: ProjectDetailView.Tab = .files, secondary: Bool = false, commandemPath: String = "/usr/bin/false", projectName: String? = nil) throws -> (Window, String) {
         _ = NSApplication.shared
-        let name = "pane-find-fixture-" + UUID().uuidString
+        let name = projectName ?? "pane-find-fixture-" + UUID().uuidString
         projects.append(name)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
