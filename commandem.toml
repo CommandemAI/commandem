@@ -15429,6 +15429,11 @@ unit_kind = "task"
     id = "t-ecca5591"
     title = "Qualify owned descendant cleanup and one whole-frame native sample before more footage"
 
+  [[mission.task]]
+    id = "t-3c925a9a"
+    title = "Repair and qualify actual private starter input: New/Cancel/wrong-selector and Documents Selected/Next transition"
+    done = true
+
   [[mission.comment]]
     text = "Private CLI source2c28c981 + truthful recordbbf2fd63 LANDED normal0; fullGo/e2e/race/vet/build/normalhooks PASS. Reviewed clean artifact/source/gate receipt is actual and binary hash matches; one real fictional new/enqueue/status wire confirms canonical zero dates. Complete CLI-only task; app startup/context source still awaits Swift differing controls/full normal hooks, native starter/descendants/motion remain OPEN. No native/install/provider/push."
     at = "2026-10-11T18:52:34Z"
@@ -15436,4 +15441,12 @@ unit_kind = "task"
   [[mission.comment]]
     text = "App sourcea446047 LANDED normal hook+immediate land0/DRYRUN.24 differing controls and own-host visual QA PASS; first full Swift2954/36skips/2 sourceguard failures retained, narrow7 guard repair PASS, required second normal unfiltered Swift hook PASS. Early entry/memoryprefs/real private plan view and physical Guided context accepted. Native starter/descendant closure/recording remain OPEN; diagnostic helper not compiled or launched yet. No install/restart/provider/push."
     at = "2026-10-11T19:42:35Z"
+
+  [[mission.comment]]
+    text = "P2 actual repaired-input sample: source93a419d landed; New1, wrong-selector0, Cancel1 with actual sheet dismissal, reopenNew1 allPASS. Documents was AXUnknown with only AXScrollToVisible and missing AXValue; accepted AXPress1 produced unchanged Next=false/valueempty, so CARD_UNCHANGED/exit1. Own UI1/helpers reaped, observed descendants absent, stage retained; no Next/create/capture/provider. Candidate source cause is starter accessibility wrapper; narrow app criteria/repair in original durable guided bench, native task remains OPEN."
+    at = "2026-10-11T20:35:52Z"
+
+  [[mission.comment]]
+    text = "Actual private starter A/B PASS after source afb5e4d, normal unfiltered Swift gate and normal land0. Same helper5603: baseline AXUnknown/no AXPress/Nextfalse unchanged; one-factor remove-ignore AFTER AXButton+AXPress, readable Not selected→Selected and Nextfalse→true on one exact Documents press. New/Cancel/wrong-selector controlsPASS, exit0/CARD_SELECTED. One owned UI and helpers reaped, observed descendants absent, changed stage retained;31 owner artifacts unchanged. No Next/create/capture/provider/live-app actions. Source effect proven in this isolated input scope; full creation/three-project queue/normal Home/new footage remainOPEN. Scripts01/02+README/draftworkflow criteria66cb79f also normally landed, brief narration and actual private routes."
+    at = "2026-10-11T20:49:30Z"
 # <<< commandem roadmap <<<
