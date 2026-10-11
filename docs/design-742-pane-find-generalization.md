@@ -1,0 +1,99 @@
+---
+mission_id: m-0084a5c7
+---
+
+# Generalize Cmd+F pane-local filtering beyond Chat and Roadmap
+
+## Trigger, evidence and mechanism
+
+Owner follow-up, 2026-10-10, after confirming Chat's and Roadmap's Cmd+F
+both route correctly (c25758d5): "would also like this expanded to every
+pane," while explicitly choosing to keep the filter (not highlight-and-find)
+behavior Roadmap already has. This is a design-and-handoff unit: the owner
+asked for this to be designed, not built, in this session (stated quota
+reason).
+
+The mechanism to extend already exists and should not be reinvented:
+
+- `FindShortcutController` (menubar/Sources/CommandemMenuBar/FindShortcut.swift)
+  is a local `keyDown`/`leftMouseDown` monitor that resolves Cmd+F to
+  "the pane you last clicked" via invisible `PaneMarker` NSViews tagging
+  each pane host with what it shows, then calls `Self.route(pane:tab:tabs:)`.
+- `route` already reads the ACTUAL visible `ProjectDetailView.Tab` for the
+  resolved pane (`registry.viewState(for:secondary:).tab`) before deciding
+  what to do -- today only `.chat` and `.roadmap` are handled; every other
+  tab falls through to `.passThrough`.
+- Roadmap's own wiring (`findPaneKey` + `.onReceive(.commandemRoadmapFind)`)
+  is the precedent: a plain `NotificationCenter` post keyed by pane storage
+  key, not registry state, because a pane's view state may not exist yet
+  when the notification fires and a SwiftUI body must never create registry
+  state as a side effect of being asked about Cmd+F.
+
+The generalization is almost entirely MECHANICAL: add a case to `Route`,
+add a case to the `switch tab` in `route()`, add one more
+`Notification.Name` (or reuse one generic name carrying both a target pane
+key AND which tab it is for, so every pane subscribes to the SAME
+notification instead of each inventing its own), and give each target pane
+the same `showFind` / `findQuery` / "the matching text" pattern Roadmap's
+`missionSearchField` and `showMissionSearch` already demonstrate.
+
+## What "filter" means per pane
+
+Not every pane holds the same kind of data, so "filter" is specified per
+pane rather than assumed identical. Each row below is ONE bounded unit; do
+not merge rows into one mega-commit (same per-unit-lands-separately
+discipline every other Mission in this roadmap follows, e.g. 610/615's many
+`codex-NNN-*` branches off one Mission).
+
+| Pane | What already exists | What Cmd+F should do |
+| --- | --- | --- |
+| **Files** | `CommandemFiles.swift` already has an ALWAYS-VISIBLE `TextField("Filter files…", text: $searchText)`. No toggle, no Cmd+F binding. | Cmd+F focuses the existing field (no new UI; this is the cheapest row and a good first unit to prove the generalized routing end to end). |
+| **Diff** | No filter. Diff lists changed files/hunks. | Filter the file list by path substring; hide hunks of files that don't match. Follow the render-perf doctrine already documented in this file for Diff specifically ("a scrolled region renders as a document") -- a filter must not reintroduce N-row-view composition. |
+| **Log** | No filter. Tails a project's log file as text. | Filter VISIBLE lines by substring (client-side on the already-loaded tail, not a re-fetch with a different grep). Follow the same doc-rendering rule `logDocText` already uses. |
+| **Activity** | No filter. A feed of commits/runs/checks/deploys. | Filter feed rows by substring over the row's rendered text (commit message, run task, check name). |
+| **History** | No filter. Check-transition log. | Filter entries by substring. |
+| **Board** | Renders the SAME `missions` array Roadmap's List view does, via `RoadmapLanes`, but has no `missionQuery` of its own and takes no filter today. Mission 741 fixes `missionMatches`'s coverage; Board does not yet call it at all. | Reuse `RoadmapView.missionMatches`/`searchFiltered` exactly (do not fork the matching logic) so Board and List search identically; Board's own existing "search forces List view" rule from c25758d5/9aa3bf3f's Cmd+F fix may need revisiting here, since the request now wants Board to filter natively instead of jumping away from it. Decide and document which, once this unit starts -- it's a real open question, not a given. |
+| **Notes** | A free-text scratchpad. | This is closer to Chat's original "find in conversation" shape (search WITHIN one text blob) than a list filter. Reuse that pattern (match count, prev/next within the text) rather than the list-filter pattern the other rows use. |
+| **Links** | A list of broken links. | Filter rows by URL/source substring. |
+
+## Explicit non-goals (named so they are not silently assumed in scope)
+
+- **Chat, Roadmap**: already shipped (ad70b75a, c25758d5, 9aa3bf3f). This
+  Mission does not touch their logic except where Board's reuse of
+  `missionMatches` requires it.
+- **Search tab**: it already IS a search surface (git grep across the
+  project); Cmd+F there should do nothing new, or at most focus its
+  existing query field -- confirm current behavior before changing
+  anything.
+- **Shell tab**: a real terminal (SwiftTerm-backed). Terminal find
+  (matching iTerm/Terminal.app's own Cmd+F-in-a-terminal convention) is a
+  materially different, larger primitive (scrollback search, not a SwiftUI
+  list filter) and is deliberately deferred to its own future Mission, not
+  folded in here.
+- **Graph (Matrix), Stats, Config, Actions**: lower expected value (Graph
+  is a visual node layout, not a list; Stats is numeric; Config/Actions are
+  short, static-ish lists where the "short and shallow, don't convert"
+  exception likely applies). Not in scope for this Mission; revisit only if
+  a later owner report asks for one specifically.
+
+## Shared plumbing to land FIRST, before any per-pane row
+
+| ID | Required behavior | Failure that rejects the change |
+| --- | --- | --- |
+| C1 | One generic `Notification.Name` (replacing or sitting alongside `.commandemRoadmapFind`) carries the target pane storage key; `FindShortcutController.route` gains one `Route` case per newly-supported tab, each posting that notification rather than hand-rolling a new per-tab mechanism. | A bespoke monitor, menu item, or `.keyboardShortcut` per pane (reintroducing the exact bug class ad70b75a fixed: a hidden-button binding that silently never fires). |
+| C2 | Each newly-wired pane follows Roadmap's `findPaneKey` precedent: a plain value identifying which pane key it answers for, compared against the notification's payload, never a registry-state lookup inside the pane's own body. | Reading/creating `ChatRegistry`/view-state inside a body as a side effect of deciding whether to react to Cmd+F. |
+| C3 | `FindShortcutTests`-style pure routing tests cover every newly-supported tab case, matching the existing test's shape (`F.route(pane:tab:tabs:)` -> expected `Route`), seen RED against the unmodified `route()` before the fix. | Only testing the new pane's own filter logic without also pinning the routing decision that reaches it. |
+
+## Per-pane rows
+
+Land each pane row as its own commit/unit once the shared plumbing above is
+in. Each row gets its own criteria table written at the time that row
+starts (this document intentionally does not pre-specify per-pane test
+assertions it cannot yet see the real code for -- write those against the
+actual pane file, the way 741's criteria were written against the actual
+`RoadmapView.swift`, not assumed in advance).
+
+## Results
+
+(Fill in per landed row: pane, commit SHA, what "filter" ended up meaning
+for it, test counts.)

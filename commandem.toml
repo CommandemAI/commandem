@@ -15114,4 +15114,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "740 bounded fix accepted: runtime307b7027 normally landed with full unfiltered Swift hook/CLI/e2e PASS; native before RED3 intended/0unexpected then57 affected GREEN including actual file close, busy confirmation and root fallback. Handbook gate refused exactly two stale native pins, then accepted reviewed307b source and32 minimal source notices;75 site/freshness/package controls and39-page verification PASS. Final complete CLI35.920/e2e58.498 PASS. Initial inactive-key-window and inherited-registry failures retained with explicit instrument limits. Actual docs normal hooks/DRYRUN immediate land receipt follows on scoped board; no installed/physical-menu/provider or broad release claim."
     at = "2026-10-10T15:30:49Z"
+
+[[mission]]
+  id = "m-85dae99c"
+  title = "Roadmap search: match Campaign rationale, mission comments, and the full open/done lists, not just the recency-capped slice"
+  design = "docs/design-741-roadmap-search-coverage.md"
+  status = "next"
+  issue = 0
+
+[[mission]]
+  id = "m-0084a5c7"
+  title = "Generalize Cmd+F pane-local filtering beyond Chat and Roadmap (Files, Diff, Log, Activity, History, Board, Notes, Links)"
+  design = "docs/design-742-pane-find-generalization.md"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
