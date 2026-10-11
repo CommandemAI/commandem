@@ -15117,15 +15117,15 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-85dae99c"
-  title = "Roadmap search: match Campaign rationale, mission comments, and the full open/done lists, not just the recency-capped slice"
   design = "docs/design-741-roadmap-search-coverage.md"
+  title = "Roadmap search: match Campaign rationale, mission comments, and the full open/done lists, not just the recency-capped slice"
   status = "next"
   issue = 0
 
 [[mission]]
   id = "m-0084a5c7"
-  title = "Generalize Cmd+F pane-local filtering beyond Chat and Roadmap (Files, Diff, Log, Activity, History, Board, Notes, Links)"
   design = "docs/design-742-pane-find-generalization.md"
+  title = "Generalize Cmd+F pane-local filtering beyond Chat and Roadmap (Files, Diff, Log, Activity, History, Board, Notes, Links)"
   status = "next"
   issue = 0
 
@@ -15145,6 +15145,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-1b5ce618"
     title = "Rebind capability handbook to accepted bounded Codex Trace and Replay source"
+    done = true
 
   [[mission.task]]
     id = "t-9dc4d2dc"
@@ -15153,4 +15154,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Codex saved-archive Trace/Replay gap closed within bounded admitted observations. Original message-only CLI/core controls RED; missing/duplicate/orphan/empty/null/changed-owner controls discriminate; late unsupported-ID and malformed joins RED before refusal fix. Actual Replay CLI preserves body and exact call parent with unknown status. Final uncached fullGo9043PASS/20SKIP/0FAIL, completeCLI47.112/e2e77.341, admissionrace/vet/build PASS. Whole verified fixture dependencies51185f7/d36ffde1 bound; earlier failures retained. C7 handbook source rebind pending; Gemini and broader privacy/continuity gaps remain open. No provider/quota or app restart."
     at = "2026-10-11T01:19:30Z"
+
+  [[mission.comment]]
+    text = "C7 source handbook accepted against runtime1da2ba4e: Codex matrix now bounded inputs/output bodies with status unknown, still Limited; built HTML canary preserves every other provider grade. Three missing trace-contract controls RED, actual changed-reader checker subprocess RED/restoredGREEN; codepins exact. Complete site57/freshness11/package8 (76) +39-page/fresh tracked package checks PASS under installedPython3.13. Inherited registry-env safety refusal, Python3.14 error formatting and stale reference-source assertion retained/corrected; reference declarations unchanged, canonical dry-run flag fixed. Runtime unchanged; no live website publication or provider certification. Gemini task remains open."
+    at = "2026-10-11T01:33:41Z"
 # <<< commandem roadmap <<<

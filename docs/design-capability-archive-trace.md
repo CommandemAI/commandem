@@ -65,7 +65,50 @@ app restarted. Subsequent hooks use the actual flag.
 | C4 | PASS within retained read | Default/named Profiles with duplicate session IDs retain their own bodies despite inherited named CODEX_HOME; changed metadata, project and provider identities refuse partial reads. No hostile filesystem or unseen metadata certification. |
 | C5 | PASS | Byte/line/event/text controls degrade bounded reads; archive byte comparisons prove read-only CLI Trace/Replay. No provider call or quota. |
 | C6 | PASS | Final uncached full Go: 9043 PASS,20 named SKIP,0 FAIL across135 packages. Full CLI47.112s/e2e77.341s; final admission race14.696s/core1.144s; vet/build exit0. Normal hooks/land receipt on scoped board. Earlier failed packets remain retained and are not acceptance. |
-| C7 | PENDING source handbook unit | Exact accepted source pin and deterministic site/freshness/package checks follow the runtime land. No live publication or provider certification inferred. |
+| C7 | PASS for source handbook | Source1da2ba4e bound to actual runtime contracts, known-missing and actual changed-reader controls RED then restored GREEN. Complete site/freshness/package checks pass; no publication or live-provider certification. |
 
 Private receipts are under `/tmp/commandem-capability-trace-receipts`; committed
 verdicts contain only synthetic fixture evidence and content-free summaries.
+
+## Source handbook criteria, before controls
+
+D1: Pin trace.go, providertrace/trace.go and providertrace/codex.go as required handbook contracts. A named missing-contract control must be red on the old checker.
+D2: Codex matrix cell describes bounded saved calls/output bodies with unknown execution status. Preserve Limited and all other providers/Incognito/continuity grades.
+D3: Explain supported function/custom formats, exact saved Profile/session/project scope, missing/ambiguous output, first8MiB/1MiBline/2000event/8000rune bounds, archive status not proof and no provider/live certification.
+D4: Verify source pins to the accepted production commit; review all changed contracts only. All unchanged pins byte-exact; global source notices update consistently.
+D5: Complete static site, freshness, package checks + authentic changed-reader rejection. Source changes do not constitute live website publication.
+D6: Correct canonical guide dry-run flag to the actual installed hook COMMANDEM_HOOK_DRYRUN; no hook implementation change.
+
+Runtime1da2ba4e accepted after normal roadmap insertion rebase. Original
+verifiedfda source/test/ledger bytes are exact; stable Missionm-0ca62c69 is
+now ordinal743, preserving both foreign741/742 records. Integrated full
+CLI44.638/e2e77.015 and actual-diff normal hooks passed; no source replay.
+
+## Source handbook verdicts
+
+D1 PASS: three missing-contract controls RED with the unmodified checker,
+then GREEN after caller/model/reader coverage. Actual checker subprocess
+refused a changed reader; restore returned GREEN, with code bytes exact.
+D2 PASS: built HTML table comparison changes only the Codex Trace/Replay
+cell; Limited and all other provider cells remain exact.
+D3 PASS: supported saved function/custom observations, retained-evidence
+joins, unknown status and first8MiB/2000-event limits are explicit. Whole
+archive, run exclusivity and live-provider support remain uncertified.
+D4 PASS: all pinned contracts equal accepted1da2ba4e. Only replay/baseline
+changed among prior code contracts; the three added Trace inputs were
+reviewed directly. Reference declarations/order are unchanged; its source
+metadata and all handbook source notices now agree.
+D5 PASS: final site57/freshness11/package8 tests (76 total),39-page references,
+exact tracked-input package and actual source review pass. No deployment.
+D6 PASS: canonical dry-run flag now matches the actual hook; hook source
+and runtime code are unchanged in this documentation unit.
+
+Retained failed/incomplete attempts: inherited recipe-registry overrides
+were refused by packaging; invocation-only unsetting restored the canonical
+website endpoint. Initial Python3.14 unittest/traceback formatting errors
+were not graded as a valid control; system Python supplied the discriminating
+missing-contract RED. That interpreter also exposed the stale reference-source
+metadata assertion. Corrected metadata and installed Python3.13 supplied the
+final full portable gates. No global Python or registry configuration changed.
+The matrix's semantic claim is from direct source/fixture review; the added
+freshness guard prevents unreviewed input drift, not generic provider certification.

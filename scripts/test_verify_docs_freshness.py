@@ -87,6 +87,15 @@ class FreshnessTests(unittest.TestCase):
                 self.assertEqual(checker.CONTRACTS.count(path), 1)
                 self.assertIn(path, checker.REVIEW_FILES)
 
+    def test_codex_archive_trace_inputs_remain_reviewed_contracts(self):
+        for path in ("cmd/commandem/trace.go",
+                     "internal/providertrace/trace.go",
+                     "internal/providertrace/codex.go"):
+            with self.subTest(path=path):
+                self.assertEqual(checker.CONTRACTS.count(path), 1,
+                                 "owned archive Trace inputs must require handbook review")
+                self.assertIn(path, checker.REVIEW_FILES)
+
     def test_both_private_notes_platform_contracts_are_reviewed(self):
         for path in ("cmd/commandem/notes_private_unix.go",
                      "cmd/commandem/notes_private_windows.go"):
