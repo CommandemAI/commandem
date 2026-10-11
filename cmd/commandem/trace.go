@@ -237,11 +237,7 @@ func traceConversation(cfg registry.ProjectConfig, identity providerparity.Ident
 	case "codex":
 		return providertrace.ReadCodex(identity, target.path, target.id, cfg.WorkingDir)
 	case "gemini":
-		var ok bool
-		conversation, ok = gemini.ReadConversation(target.path)
-		if !ok || conversation.ID != target.id {
-			return providertrace.Trace{}, errors.New("selected Gemini transcript no longer matches its indexed session identity")
-		}
+		return providertrace.ReadGemini(identity, target.path, target.id, cfg.WorkingDir, home)
 	case "local":
 		history, readErr := localchat.ReadHistory(cfg.WorkingDir, target.id)
 		if readErr != nil {
