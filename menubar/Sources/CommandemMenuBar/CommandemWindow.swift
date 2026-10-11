@@ -5380,7 +5380,9 @@ struct ProjectDetailView: View {
                               workingDir: project.workingDir, model: model)
                     .id(project.name)
             case .log:
-                LogPaneView(project: project.name, model: model)
+                LogPaneView(project: project.name, model: model,
+                            findPaneKey: ChatRegistry.storageKey(for: project.name,
+                                                                 secondary: secondaryChat))
                     .id(project.name)
             case .activity:
                 ActivityPaneView(project: project.name, model: model)

@@ -215,3 +215,49 @@ blur, foreign-key refusal, existing session inventory/provider/profile
 filters and history document caps. Production matching, saved-session
 selection/resume and CLI read/cache paths are unchanged. Full normal hook
 and immediate land supply final acceptance; no installed-app claim.
+
+History final acceptance: full normal Swift/secret/roadmap/workbench hooks
+PASS, DRYRUN; immediate normal land accepted 296f2912.
+
+### Log criteria, written before wiring
+
+Trigger: Log has no find field; its already-loaded tail is rendered as one
+bounded document. Query delivery must not restart the log process.
+
+| ID | Required behavior | Rejecting control |
+| --- | --- | --- |
+| L1 | Cmd+F opens/focuses one local filter; repeat preserves query; Escape closes and clears it. | Mounted current Log has no accepting endpoint or field. |
+| L2 | Case-insensitive substring filtering covers the already-loaded tail before the existing render cap; no-match is empty and clear restores original order. | An interface-only query parameter with unchanged old projection returns all lines; earlier matching line is lost behind the unfiltered display cap. |
+| L3 | Display omission counts only matching lines. Copy still copies the whole loaded tail; Follow/source selection and error handling stay intact. | Nonmatching lines are mislabeled as display omissions, or query alters source data/Copy. |
+| L4 | Actual pinned fixture CLI is invoked once for initial Log read; focus/query/repeat/Escape perform no refetch/provider/write. | The fixture journal gains another Log command or query becomes CLI input. |
+| L5 | Wrong targets retain generic refusal; affected tests and normal full Swift hook pass, immediate normal land follows. | A focused synthetic-only result replaces native/complete acceptance. |
+
+The before projection test adds only a default-empty query argument to the
+existing logDocText signature; its old unfiltered algorithm is unchanged
+until the RED is observed. This is a compatibility seam, not an unmodified
+interface claim. Affordances: one document, existing line count/Follow/
+Refresh/Copy remain. Active query suppresses automatic scroll-to-bottom;
+new lines still arrive and are filtered locally. Missing log stays distinct
+from a nonempty loaded tail with no matching lines. Copy remains whole-tail.
+
+Log verdict L1-L5: compatibility-seam baseline compiled RED6 across three
+tests, zero unexpected failures: old projection kept nonmatches and lost an
+earlier rare match behind the unfiltered cap; native host had no field.
+Treatment 26 affected tests PASS, including existing Log document limits.
+The actual fixture CLI journal contained exactly one Log read after Find,
+typing, repeat and Escape. The first native run took 913.882 seconds across
+observed maintenance sleep, so it supplies behavior evidence, not a latency
+claim. Strengthening repeat to move focus away first passed on final bytes
+(one native test, 0.834 seconds) under an AC system-sleep assertion.
+Queries stay in memory; source task identity and whole-tail Copy method are
+unchanged. Matching precedes the existing display cap; omission counts use
+matching lines and no-match has a distinct label. Full normal hook and land
+supply final acceptance separately.
+
+The first complete Log hook ran 2850 tests, 32 skipped, one failure in the
+unchanged StalledFetchTimeoutTests wall-clock assertion (514.6 vs 5 seconds).
+Both idle/system assertions were active, but the native process waited in
+an async XCTest step; a temporary display-awake assertion preceded its
+terminal result. This does not prove a product or pane defect. The unchanged
+source/assertions are retried with display awake from launch; that full
+result, rather than the partial or timing-failed run, must qualify landing.

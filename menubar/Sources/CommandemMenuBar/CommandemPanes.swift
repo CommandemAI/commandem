@@ -216,6 +216,10 @@ struct ActivityPaneView: View {
 struct LogPaneView: View {
     let project: String
     let model: CommandemModel
+    var findPaneKey: String? = nil
+    @State private var showsFind = false
+    @State private var findQuery = ""
+    @State private var findRequest = 0
 
     @StateObject private var log = CommandemLog()
     @State private var follow = false
@@ -224,6 +228,11 @@ struct LogPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if showsFind {
+                PaneFilterBar(placeholder: "Filter loaded log lines…", query: $findQuery,
+                              request: findRequest) { showsFind = false }
+                Divider()
+            }
             HStack(spacing: 10) {
                 Picker("Lines", selection: $lineCount) {
                     ForEach(lineChoices, id: \.self) { Text("\($0)").tag($0) }
@@ -273,15 +282,19 @@ struct LogPaneView: View {
                 // A log line carries NO per-row affordance, so unlike the
                 // roadmap this conversion costs nothing and improves selection
                 // (a drag now spans lines; N separate Texts could not).
-                let doc = Self.logDocText(log.lines)
+                let doc = Self.logDocText(log.lines, query: findQuery)
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
+                            if doc.text.isEmpty && !findQuery.isEmpty {
+                                Text("No matching lines in the loaded tail.")
+                                    .foregroundStyle(.secondary)
+                            }
                             if doc.hiddenLines > 0 {
                                 // Truncation visible, never silent -- and the
                                 // Copy button is unaffected, so the full tail
                                 // is always one click away.
-                                Text("\(doc.hiddenLines) earlier line\(doc.hiddenLines == 1 ? "" : "s") not shown (display cap). Copy takes the whole tail.")
+                                Text("\(doc.hiddenLines) earlier \(findQuery.isEmpty ? "" : "matching ")line\(doc.hiddenLines == 1 ? "" : "s") not shown (display cap). Copy takes the whole tail.")
                                     .font(.caption2).foregroundStyle(.tertiary)
                                     .padding(.bottom, 4)
                             }
@@ -298,13 +311,15 @@ struct LogPaneView: View {
                         // Audit #12: throttled (see CommandemShell #11) --
                         // --follow appends forced full re-materialization.
                         let now = Date()
-                        guard now.timeIntervalSince(logScrollThrottle.last) >= 0.15 else { return }
+                        guard findQuery.isEmpty,
+                              now.timeIntervalSince(logScrollThrottle.last) >= 0.15 else { return }
                         logScrollThrottle.last = now
                         proxy.scrollTo("logEnd", anchor: .bottom)
                     }
                 }
             }
         }
+        .onPaneFind(paneKey: findPaneKey, tab: .log) { showsFind = true; findRequest &+= 1 }
         .task(id: "\(project)|\(lineCount)|\(follow)") { reload() }
         .onDisappear { log.stop() }
     }
@@ -318,14 +333,15 @@ struct LogPaneView: View {
     /// string inside a document re-creates the wedge inside the fix, which is
     /// why FilesPaneView, the chat fold and the diff doc all carry the same
     /// class of cap. Pure, so the contract is testable without a view.
-    static func logDocText(_ lines: [String]) -> (text: String, hiddenLines: Int) {
-        let joined = lines.joined(separator: "\n")
+    static func logDocText(_ lines: [String], query: String = "") -> (text: String, hiddenLines: Int) {
+        let matching = query.isEmpty ? lines : lines.filter { $0.localizedCaseInsensitiveContains(query) }
+        let joined = matching.joined(separator: "\n")
         let slice = DisplaySlice.tail(joined)
         guard slice.hidden > 0 else { return (joined, 0) }
         let shown = String(slice.shown)
         let shownLines = shown.isEmpty ? 0
             : shown.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        return (shown, max(0, lines.count - shownLines))
+        return (shown, max(0, matching.count - shownLines))
     }
 
     private func reload() {
