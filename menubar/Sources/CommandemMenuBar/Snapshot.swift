@@ -3968,6 +3968,34 @@ enum Snapshot {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "local")
         }
+
+        // 62: the Import-projects review sheet (owner request 2026-10-12) --
+        // the scan -> review -> select screen that replaced a blind `scan
+        // --yes`. The preview: fixture seam renders the review phase
+        // directly (no CLI shelled), mixing a selected new git repo, an
+        // unselected new workspace folder, and a disabled already-registered
+        // row so all three row states are visible in one shot.
+        let importCandidates: [ScanCandidate] = [
+            ScanCandidate(path: "/Users/demo/Code/widget-api", name: "widget-api", kind: "git",
+                         alreadyRegistered: false,
+                         detected: .init(checkCommand: "go test ./...", language: "go"),
+                         defaultSelected: true, reason: "git repository"),
+            ScanCandidate(path: "/Users/demo/Code/docs-site", name: "docs-site", kind: "workspace",
+                         alreadyRegistered: false,
+                         detected: .init(checkCommand: nil, language: "node"),
+                         defaultSelected: false,
+                         reason: "possible node project (no .git) -- review before adding"),
+            ScanCandidate(path: "/Users/demo/Code/Commandem", name: "Commandem", kind: "git",
+                         alreadyRegistered: true, detected: .init(checkCommand: "go test ./...", language: "go"),
+                         defaultSelected: false, reason: "already registered"),
+        ]
+        trace("62-import-projects")
+        shot("62-import-projects", into: dir, size: CGSize(width: 560, height: 540)) {
+            ImportProjectsSheet(commandemPath: nil, model: m,
+                                previewResponse: ScanDiscoveryResponse(
+                                    schemaVersion: 1, root: "/Users/demo/Code",
+                                    candidates: importCandidates))
+        }
     }
 
     private static func planningSyncFixture() -> PlanningSyncSnapshot? {

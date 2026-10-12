@@ -16198,4 +16198,51 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: `commandem brief Commandem --apply` pushed three genuine lessons (watched-chat cap, Matrix review seam, quota relay durability) out of the recency-ranked \"Lessons from your own history\" section. Evidence: those three mem-* entries dated 2026-10-09 all had text starting with \"ENVIRONMENT (read first): ...\" -- the unattended-worker sandbox-briefing boilerplate, not a causal lesson. A full memory.jsonl scan found 36 such entries across 5 projects (Commandem 30, Commandem-opus 2, Commandem-opus2 2, Commandem-sonnet 1, Commandem-codex-product-design 1), every one Source=autopilot. Mechanism: `commandem autopilot <project> \"<goal>\"` auto-captures a lesson from its own goal argument once the verify gate passes (cmd/commandem/memory.go autoCapture, called from autopilot.go). Several dispatches passed a Codex/Claude workers entire task-dispatch prompt -- sandbox briefing included -- as that goal string, so autoCapture stored the briefing verbatim as a \"lesson\". NOT a post-commit/workbench-land bug: `commandem post-commit` (hooks.go) always derives its text from real `git log` subject/body/stat and was never implicated. Fix: autoCapture now calls stripEnvironmentPreamble, which recovers only the TASK(...) section when a goal leads with the briefing, and records nothing when no task content survives; internal/memory.Add gained a backstop (IsEnvironmentPreamble) that hard-rejects the pattern outright regardless of caller, so no future source (post-commit, remember, --import) can reintroduce it. Tests added in internal/memory/memory_test.go and cmd/commandem/memory_test.go proved red before the fix and green after (TestAddRejectsEnvironmentPreamble, TestAutoCaptureSkipsPureEnvironmentBoilerplate, TestAutoCaptureStoresRecoveredTaskWhenBriefingPresent). Effect: all 36 entries removed from memory.jsonl (atomic tmp+fsync+rename, backup kept under the support dirs backups/); `commandem brief Commandem` dry-run preview confirmed the three real lessons are back. Not claiming: this does not address WHY a dispatcher passed a full worker prompt as the goal arg in the first place (a workflow/usage issue outside commandem, not a code bug) -- only that the capture path can no longer store the boilerplate regardless of what a caller passes in."
   issue = 0
+
+[[mission]]
+  id = "m-0a6fef13"
+  title = "Scan-and-select import: directory scan review screen"
+  status = "done"
+  note = "Trigger: owner request 2026-10-12 -- scan a whole directory, auto-discover projects, let the user deselect before registering (the empty-state Scan button ran a blind 'scan --yes' on ~/Code with zero review). Evidence: cmd/commandem/scan.go had no --json and discovery was git-only; OverviewDialog.swift's only entry point registered everything found, no folder choice, no review. Change: (1) commandem scan --json/--only/--select-file -- discovery-only JSON (git repos + conservatively-detected non-git workspace folders, already-registered rows marked not hidden, node_modules/vendor/dist/target/__pycache__/venv/hidden dirs never descended into) plus an explicit-selection apply path reusing the existing manifest/check-detection registration code; two reviewer-flagged bugs caught with a red test first and fixed (--only --json exit code ignoring per-item failures; two same-basename folders silently overwriting one another's registry slug -- now refused with a named collision error, matching import.go's existing convention). (2) menubar/Sources/CommandemMenuBar/ImportProjectsSheet.swift -- the folder/depth picker -> async scan -> search+checkbox review list (Select all/Deselect all acting on the FILTERED rows only, live N of M count, already-added rows disabled) -> Add N projects via --only; wired from the empty-state Scan button (replacing the blind scan --yes) and a persistent entry point (sidebar + menu, window overflow menu, Settings > Projects). Pure selection logic in ImportSelection, unit-tested independent of SwiftUI; an off-screen Snapshot.swift case (62-import-projects) covers all three row states."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-c88241df"
+    title = "CLI: scan --json discovery (git + workspace candidates, already-registered marked)"
+    done = true
+
+  [[mission.task]]
+    id = "t-4503a402"
+    title = "CLI: scan --only/--select-file explicit-selection apply path"
+    done = true
+
+  [[mission.task]]
+    id = "t-fbfb874c"
+    title = "CLI bugfix: --only --json exit code vs per-item failures (red test first)"
+    done = true
+
+  [[mission.task]]
+    id = "t-e6f3c60d"
+    title = "CLI bugfix: same-basename registry slug collision refused, not overwritten (red test first)"
+    done = true
+
+  [[mission.task]]
+    id = "t-acbd452a"
+    title = "Swift: ImportProjectsSheet (folder/depth -> scan -> search/select/review -> apply)"
+    done = true
+
+  [[mission.task]]
+    id = "t-5542da7a"
+    title = "Swift: entry points (empty-state Scan button, sidebar + menu, overflow menu, Settings > Projects)"
+    done = true
+
+  [[mission.task]]
+    id = "t-691f954e"
+    title = "Tests: ImportSelectionTests (filter, select-all/deselect-all on filtered rows, disabled-row exclusion, count)"
+    done = true
+
+  [[mission.task]]
+    id = "t-5890b1af"
+    title = "Tests: Snapshot.swift case (62-import-projects) + e2e CLI coverage"
+    done = true
 # <<< commandem roadmap <<<

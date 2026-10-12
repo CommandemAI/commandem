@@ -10,6 +10,7 @@ struct OverviewView: View {
     @ObservedObject var chatRegistry: ChatRegistry
     let onSelect: (String) -> Void
     let onAdd: () -> Void
+    var onImportFolder: () -> Void = {}
     let onPalette: () -> Void
     let onUsage: () -> Void
     let onHealth: () -> Void
@@ -66,7 +67,12 @@ struct OverviewView: View {
                             .font(.callout).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         HStack(spacing: 10) {
-                            Button { runSetup(["scan", "--yes"], "Scanning for projects…") } label: {
+                            // Was a blind `scan --yes` on ~/Code: every repo found got
+                            // registered with no chance to deselect one. This now opens
+                            // the review sheet (choose folder/depth, scan, tick which
+                            // candidates to register) -- nothing is written until the
+                            // user confirms a selection.
+                            Button { onImportFolder() } label: {
                                 Label("Scan for projects", systemImage: "folder.badge.gearshape")
                             }
                             .buttonStyle(.borderedProminent)

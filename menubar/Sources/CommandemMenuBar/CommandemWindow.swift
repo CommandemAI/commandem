@@ -460,6 +460,7 @@ struct CommandemWindowView: View {
     // (the tab-less companion), "diff" (the review split), or "none".
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
+    @State private var showingImportFolder = false
     @State private var showGuidedNew = false
     @State private var showHidden = false
     @State private var removeTarget: String?
@@ -1918,6 +1919,7 @@ struct CommandemWindowView: View {
                      chatRegistry: chatRegistry,
                      onSelect: onSelect,
                      onAdd: { showingAdd = true },
+                     onImportFolder: { showingImportFolder = true },
                      onPalette: { showPalette = true },
                      onUsage: { showUsage = true },
                      onHealth: { openMonitor(.projects) },
@@ -2319,6 +2321,7 @@ struct CommandemWindowView: View {
             Menu {
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
+                Button { showingImportFolder = true } label: { Text("Import from a folder…") }
                 Button {
                     selectMode.toggle()
                     if !selectMode { bulkSelected.removeAll() }
@@ -2571,6 +2574,7 @@ struct CommandemWindowView: View {
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
+                Button { showingImportFolder = true } label: { Text("Import from a folder…") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
                 Button("Saved Views…") { showSavedViews = true }
@@ -2894,6 +2898,9 @@ struct CommandemWindowView: View {
                     // sheet in the same runloop turn is dropped by SwiftUI.
                     DispatchQueue.main.async { showGuidedNew = true }
                 })
+            }
+            .sheet(isPresented: $showingImportFolder) {
+                ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
             }
             .sheet(isPresented: $showGuidedNew) {
                 GuidedNewView(model: model)
