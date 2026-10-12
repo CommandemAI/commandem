@@ -25,9 +25,14 @@ extension Notification.Name {
 /// most recent click in that window (VS Code's "last focused group"), else
 /// the pane holding the first responder, else the pane under the pointer.
 ///
-/// A Files pane focuses its filter. Selected file tabs inside Chat, sheets,
-/// excluded tabs and unrelated windows retain native fallback. Generic pane
-/// routes consume only one eligible mounted endpoint.
+/// A Files pane focuses its filter -- UNLESS its inline source editor is
+/// showing, in which case the pane target declines the request (its
+/// `canHandle` closure) and Cmd+F passes through to CodeEditSourceEditor's
+/// own native find (regression fixed 2026-10-12: the editing carve-out was
+/// dropped when Files moved off blanket `.passThrough`, see the removed
+/// `testFileTabsAndOtherTabsPassThrough`). Selected file tabs inside Chat,
+/// sheets, excluded tabs and unrelated windows retain native fallback.
+/// Generic pane routes consume only one eligible mounted endpoint.
 /// Command+W uses the same pane focus to reach the mounted tab-close action;
 /// non-chat destinations retain ordinary window close (Mission 740).
 @MainActor
