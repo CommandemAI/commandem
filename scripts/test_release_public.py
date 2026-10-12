@@ -176,6 +176,31 @@ class ReleaseExportTests(unittest.TestCase):
         self.assertEqual((code, report["reason"]), (1, "destination_exists"))
         self.assertTrue(link.is_symlink())
 
+    def test_publish_tripwire_refuses_before_touching_repo_or_staging(self):
+        # The tripwire must fire before any git/identity-rules work and must
+        # never create a stage destination, no matter what else is passed
+        # alongside it (including a would-be valid --stage target and even
+        # when identity rules are missing entirely).
+        self.rules.unlink()
+        dest = self.base / "stage"
+        result = subprocess.run(
+            ["sh", str(self.repo / "scripts/release-public.sh"),
+             "--identity-rules", str(self.rules),
+             "--stage", str(dest),
+             "--i-know-this-publishes-full-history"],
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["reason"], "direct_publish_refused")
+        self.assertFalse(report["publication_performed"])
+        self.assertFalse(report["staged"])
+        self.assertFalse(dest.exists())
+        self.assertNotEqual(result.stderr, "")
+        self.assertIn("--stage", result.stderr)
+        self.assertIn("gh repo", result.stderr)
+        self.assertNotIn(MARKER, result.stdout)
+        self.assertNotIn(MARKER, result.stderr)
+
     def test_concurrent_invocations_and_unknown_arguments(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: self.run_gate(), range(2)))

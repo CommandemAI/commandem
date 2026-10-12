@@ -4,6 +4,19 @@
 No publication or installation. Identity rules remain external; diagnostics
 never include matching text. Secret-pattern fixture exemptions are inherited
 from the previous gate and are a disclosed heuristic limitation.
+
+This script NEVER changes repository visibility and NEVER touches `origin`;
+its only effect is an optional `--stage` export to a new, external, private
+directory. `--i-know-this-publishes-full-history` is a deliberate, permanent
+tripwire (see PUBLISH_REFUSAL_BANNER below): it exists only so that anyone
+-- human or agent -- who assumes this script has a direct-publish mode gets
+an unmissable refusal naming the correct procedure, instead of either a
+generic unknown-flag error or, worse, a future change quietly wiring real
+publish behavior behind it. The only supported path to a public repository
+is: `--stage` to an external directory, the owner's own inspection of that
+staged export, then the owner's own `gh repo create` / `gh repo edit
+--visibility public` run FROM the staged directory -- never from this
+checkout, which still carries full git history.
 """
 import argparse
 from collections import Counter
@@ -15,6 +28,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -25,6 +39,23 @@ SECRET_PATTERN = re.compile(
     rb"AIza[0-9A-Za-z_-]{35}|sk-(ant|proj|live)-?[A-Za-z0-9_-]{16,}|"
     rb"ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|"
     rb"-----BEGIN [A-Z ]*PRIVATE KEY")
+PUBLISH_REFUSAL_BANNER = """
+REFUSED: this script can never publish or change repository visibility, and
+--i-know-this-publishes-full-history will never make it do so.
+
+If you are trying to make this repository public:
+  1. Run with --stage <external-directory> to produce a validated,
+     fresh-history export (one commit, no remote, no tag).
+  2. Inspect the staged directory yourself.
+  3. Only after the owner's own explicit approval, run
+     `gh repo create` / `gh repo edit --visibility public` yourself,
+     FROM the staged directory -- never from this checkout, which still
+     carries this repository's full git history.
+
+There is no flag, here or anywhere in this repo, that performs step 3 for
+you. That is intentional: a visibility change is the owner's own command,
+never something a script runs on their behalf.
+""".strip()
 
 
 class Refusal(Exception):
@@ -186,10 +217,18 @@ def main():
     parser.add_argument("--identity-rules", type=Path,
                         default=Path.home() / "Library/Application Support/commandem/scrub-replacements.txt",
                         help="external literal==>replacement rules; must be nonempty")
+    parser.add_argument("--i-know-this-publishes-full-history", action="store_true",
+                        help="Always refused. A deliberate tripwire, not a publish mode: "
+                             "this script can never change repository visibility or push "
+                             "to origin. The only supported path is --stage, then the "
+                             "owner's own gh command run from the staged export.")
     args = parser.parse_args()
     report = {"schema_version": 1, "publication_performed": False,
               "installation_performed": False, "staged": False}
     try:
+        if args.i_know_this_publishes_full_history:
+            print(PUBLISH_REFUSAL_BANNER, file=sys.stderr)
+            raise Refusal("direct_publish_refused")
         if args.identity_rules.resolve() == ROOT or ROOT in args.identity_rules.resolve().parents:
             raise Refusal("identity_rules_must_be_external")
         rules = identity_rules(args.identity_rules)
