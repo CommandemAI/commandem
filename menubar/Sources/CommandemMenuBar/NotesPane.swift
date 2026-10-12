@@ -15,18 +15,36 @@ struct NotesPaneContent: View {
     @State private var notes: CommandemNotes
     let commandemPath: String?
     let findPaneKey: String?
+    private let readerProject: String
+    private let readerRunner: LocalCommentSyncRunner?
+    private let readerPrivacy: (@MainActor () -> PrivacyMode)?
 
-    init(project: String, commandemPath: String?, findPaneKey: String? = nil) {
+    init(project: String, commandemPath: String?, findPaneKey: String? = nil,
+         scratchpadRunner: NotesCommandRunner? = nil,
+         readerRunner: LocalCommentSyncRunner? = nil,
+         readerPrivacy: (@MainActor () -> PrivacyMode)? = nil) {
         self.commandemPath = commandemPath
         self.findPaneKey = findPaneKey
-        _notes = State(initialValue: CommandemNotes(project: project, commandemPath: commandemPath))
+        readerProject = project
+        self.readerRunner = readerRunner
+        self.readerPrivacy = readerPrivacy
+        _notes = State(initialValue: CommandemNotes(project: project, commandemPath: commandemPath,
+                                                   runner: scratchpadRunner))
     }
     var body: some View {
         @Bindable var notes = notes
-        NotesPaneBody(project: notes.project, entries: notes.notes, draft: $notes.draft,
-                      busy: notes.busy, loaded: notes.loaded, error: notes.error,
-                      add: { notes.add() }, clear: { notes.clear() },
-                      refresh: { Task { await notes.reload() } }, findPaneKey: findPaneKey)
+        VStack(spacing: 0) {
+            // Reader identity follows the current input, independently of retained
+            // scratchpad state and Swift's canonically equivalent String identity.
+            NativeNoteReaderLauncher(project: readerProject, commandemPath: commandemPath,
+                                     runner: readerRunner, privacy: readerPrivacy)
+                .id(Data(readerProject.utf8))
+            Divider()
+            NotesPaneBody(project: notes.project, entries: notes.notes, draft: $notes.draft,
+                          busy: notes.busy, loaded: notes.loaded, error: notes.error,
+                          add: { notes.add() }, clear: { notes.clear() },
+                          refresh: { Task { await notes.reload() } }, findPaneKey: findPaneKey)
+        }
             .task { await notes.reload() }
             .onChange(of: commandemPath) { _, path in
                 notes.updateCommandemPath(path)
