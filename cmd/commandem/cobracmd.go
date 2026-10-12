@@ -628,7 +628,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		withLong(leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
+		withLong(leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -667,13 +667,19 @@ func subcommands() []*cobra.Command {
 				fs.String("run", "", "With handback: exact quota-relayed run to inspect after reset.")
 				fs.String("manifest-owner", "", "With feedback: run or session owner of the delivered context manifest.")
 				fs.Int("manifest-turn", 0, "With feedback: positive request turn containing the delivered Matrix bridge.")
-				fs.String("rating", "", "With feedback: useful, distracting, or stale. Dismissal is not a rating.")
+				fs.String("rating", "", "With feedback: useful, distracting, or stale (bridge-outcome usefulness). Dismissal is not a rating.")
+				fs.String("relationship", "", "With feedback: related, unrelated, or unsure (was the inferred relationship correct). Independent of --rating; give either or both.")
 				fs.String("candidate", "", "With feedback: optionally rate one exact delivered Matrix candidate instead of the whole bridge.")
 				fs.Bool("json", false, "Emit the versioned TransitionPlan or local BridgePreview JSON contract.")
 			}, cmdTransition),
 			"Resolve a provider-neutral chat transition, review or seal a Matrix bridge\n"+
 				"at a request boundary, offer a reviewed quota handback, or record\n"+
-				"delivered-bridge outcome feedback.\n\n"+
+				"delivered-bridge feedback. feedback takes --rating (bridge-outcome\n"+
+				"usefulness: useful|distracting|stale) and/or --relationship (was the\n"+
+				"inferred relationship correct: related|unrelated|unsure) -- give either or\n"+
+				"both; they are recorded to separate ledgers and never conflated.\n"+
+				"feedback-status reports both, plus Mission 592's independent\n"+
+				"relationship-LABEL training corpus for comparison.\n\n"+
 				"Note: \"Matrix bridge\" here is the --policy that carries a bounded\n"+
 				"context payload across providers/accounts at a chat resume boundary. It\n"+
 				"is a different concept from the app's Matrix workspace (the cross-project\n"+

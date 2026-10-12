@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -90,35 +89,7 @@ func FromManifest(manifest contextmanifest.Manifest, candidateID string, outcome
 		return Feedback{}, err
 	}
 	outcome = normalizedOutcome
-	if manifest.SchemaVersion != contextmanifest.SchemaVersion || manifest.Transition == nil {
-		return Feedback{}, errors.New("bridge feedback needs a delivered transition context manifest")
-	}
-	transition := manifest.Transition
-	if transition.TransitionID == "" || transition.PlanRevision == "" || transition.PreviewRevision == "" ||
-		transition.PayloadRevision == "" || transition.MatrixRevision == "" {
-		return Feedback{}, errors.New("bridge feedback needs complete transition revisions")
-	}
-	if manifest.CapturedAt.IsZero() || manifest.TurnSeq < 1 || (manifest.RunID == "" && manifest.SessionID == "") {
-		return Feedback{}, errors.New("bridge feedback needs request-boundary runtime identity")
-	}
-	delivered := false
-	candidateDelivered := candidateID == ""
-	for _, entry := range manifest.Entries {
-		if entry.State != "delivered" || entry.Precedence != "matrix" {
-			continue
-		}
-		delivered = true
-		if entry.Identity == candidateID {
-			candidateDelivered = true
-		}
-	}
-	if !delivered {
-		return Feedback{}, errors.New("bridge feedback needs at least one delivered Matrix entry")
-	}
-	if !candidateDelivered {
-		return Feedback{}, errors.New("candidate was not delivered in the referenced bridge")
-	}
-	manifestRevision, err := revision(manifest)
+	transition, manifestRevision, err := contextmanifest.RequireDeliveredBridge(manifest, candidateID)
 	if err != nil {
 		return Feedback{}, err
 	}
@@ -251,15 +222,6 @@ func validate(feedback Feedback) error {
 		return errors.New("bridge feedback identity does not match its provenance")
 	}
 	return nil
-}
-
-func revision(manifest contextmanifest.Manifest) (string, error) {
-	b, err := json.Marshal(manifest)
-	if err != nil {
-		return "", fmt.Errorf("encode context manifest: %w", err)
-	}
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 func feedbackID(feedback Feedback) string {

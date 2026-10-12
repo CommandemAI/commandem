@@ -30,7 +30,7 @@ const (
 	DefaultRetention       = 30 * 24 * time.Hour
 )
 
-var Families = []string{"approval", "app", "chat", "mobile", "notification", "planning", "suggestion", "voice"}
+var Families = []string{"approval", "app", "chat", "matrix", "mobile", "notification", "planning", "suggestion", "voice"}
 
 var familySet = func() map[string]bool {
 	out := make(map[string]bool, len(Families))
@@ -164,6 +164,11 @@ func (e Event) Validate() error {
 	}
 	if e.Family == "app" {
 		if err := validateAppEvent(e); err != nil {
+			return err
+		}
+	}
+	if e.Family == "matrix" {
+		if err := validateMatrixEvent(e); err != nil {
 			return err
 		}
 	}
@@ -423,6 +428,7 @@ type Report struct {
 	Suggestions    *SuggestionMetrics   `json:"suggestions,omitempty"`
 	Voice          *VoiceMetrics        `json:"voice,omitempty"`
 	App            *AppMetrics          `json:"app,omitempty"`
+	Matrix         *MatrixMetrics       `json:"matrix,omitempty"`
 }
 
 type ReadLimits struct {
@@ -529,6 +535,9 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 	}
 	if familyFilter == "" || familyFilter == "app" {
 		report.App = buildAppMetrics(byFamily["app"])
+	}
+	if familyFilter == "" || familyFilter == "matrix" {
+		report.Matrix = buildMatrixMetrics(byFamily["matrix"])
 	}
 	return report
 }

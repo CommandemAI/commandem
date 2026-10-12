@@ -1039,7 +1039,7 @@
     },
     {
       "name": "transition",
-      "short": "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
+      "short": "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false

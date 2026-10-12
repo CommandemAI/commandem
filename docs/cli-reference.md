@@ -1341,7 +1341,7 @@ Post a note to another project on the message board (pull-based; never triggers 
 
 ### `commandem transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]`
 
-Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.
+Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.
 
 | flag | meaning |
 |---|---|
@@ -1370,8 +1370,9 @@ Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a 
 | `--policy` | auto|native_resume|matrix_bridge|editable_handoff|start_clean. |
 | `--preview-file` | With review: saved transition preview JSON path, or - for stdin. |
 | `--privacy` | standard|incognito|strict. |
-| `--rating` | With feedback: useful, distracting, or stale. Dismissal is not a rating. |
+| `--rating` | With feedback: useful, distracting, or stale (bridge-outcome usefulness). Dismissal is not a rating. |
 | `--reason` | model_change|effort_change|agent_change|account_change|project_change|loadout_change|explicit_handoff|recovery|fresh_chat. |
+| `--relationship` | With feedback: related, unrelated, or unsure (was the inferred relationship correct). Independent of --rating; give either or both. |
 | `--request` | Read a versioned TransitionPlan request from this JSON file, or - for stdin. |
 | `--run` | With handback: exact quota-relayed run to inspect after reset. |
 | `--select` | With review: exact candidate id to include (repeatable). |
