@@ -59,6 +59,10 @@ struct StreamScrollDriver: View {
     // costs nothing and keeps the gate out of the transcript's own body.
     var atBottom: Bool = true
     var autoScrollMode: ChatAutoScrollMode = .atBottomOnly
+    // The transcript's resolved real NSScrollView handle (Mission 658 task 1).
+    // Optional + defaulted nil so a fixture/preview that never wires one keeps
+    // compiling; nil just skips the extra bounded reassert below.
+    var scrollHandle: FallbackScrollHandle? = nil
 
     @State private var throttle = ScrollThrottle()
 
@@ -102,6 +106,19 @@ struct StreamScrollDriver: View {
             guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom) else { return }
             AutoScrollLiveProbe.traceAutomaticFollow("stream-reassert-\(id)") {
                 proxy.scrollTo(id, anchor: .bottom)
+            }
+        }
+        // Mission 658 task 1: the two scrollTo calls above fire within the
+        // same runloop tick, which is not enough margin for a lazy container
+        // to re-measure a just-grown settled region (the real-window
+        // acceptance script reproduced exactly this on the count-change path
+        // reassertBottom also drives; this path shares the same chatBottom
+        // target, so it shares the same fix). Scoped to "chatBottom" only --
+        // the content-growth path, not the streaming/thinking tail leaf,
+        // which already has its own bounded cadence and a different target.
+        if id == "chatBottom", let handle = scrollHandle {
+            FallbackScrollConverge.schedule(handle) {
+                ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom)
             }
         }
     }
