@@ -89,8 +89,8 @@ func cmdMissionPoll(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: Mission polling requires a request, --dry-run and --json; other flags are refused")
 		return 2
 	}
-	var request missionPollRequest
-	if decodePlanningSyncInput(path, &request) != nil {
+	request, err := decodeMissionPollInput(path)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: Mission polling request is unreadable or invalid")
 		return 1
 	}
