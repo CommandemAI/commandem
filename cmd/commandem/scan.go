@@ -15,6 +15,15 @@ package main
 // does not already exist) and a minimal registry entry (name +
 // working_dir). The user can later fill in mode-specific fields
 // (check_command / process_pattern) and re-run `commandem add` to re-sync.
+//
+// `--json` is the review-screen contract: it discovers candidates (git
+// repos AND conservatively-detected non-git project folders, "workspace"
+// kind) and ALWAYS behaves like a dry-run -- it registers nothing, even
+// without --dry-run -- so a caller (the menubar's Import sheet) can render
+// a selectable list before anything is written. `--only <path>` (repeatable)
+// or `--select-file` (newline paths on stdin) then registers EXACTLY the
+// caller's selection, through the same manifest/check-detection path as the
+// bulk flow.
 
 import (
 	"bufio"
@@ -22,6 +31,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,11 +43,54 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
+// scanSchemaVersion is the `commandem scan --json` wire schema. Bump only on
+// a breaking change (a renamed/removed field an existing consumer parses);
+// an additive field does not bump it.
+const scanSchemaVersion = 1
+
+// scanDetected is a candidate's best-guess build tooling, surfaced so a
+// review screen can show it without the caller re-deriving it.
+type scanDetected struct {
+	CheckCommand string `json:"check_command,omitempty"`
+	Language     string `json:"language,omitempty"`
+}
+
+// scanCandidateOut is one row of the `--json` review list.
+type scanCandidateOut struct {
+	Path              string       `json:"path"`
+	Name              string       `json:"name"`
+	Kind              string       `json:"kind"` // "git" | "workspace"
+	AlreadyRegistered bool         `json:"already_registered"`
+	Detected          scanDetected `json:"detected,omitempty"`
+	DefaultSelected   bool         `json:"default_selected"`
+	Reason            string       `json:"reason"`
+}
+
+// scanJSONOut is the top-level `--json` discovery object.
+type scanJSONOut struct {
+	SchemaVersion int                `json:"schema_version"`
+	Root          string             `json:"root"`
+	Candidates    []scanCandidateOut `json:"candidates"`
+}
+
+// scanApplyResult is the `--json` object printed after an explicit-selection
+// registration (--only / --select-file).
+type scanApplyResult struct {
+	SchemaVersion     int      `json:"schema_version"`
+	Registered        []string `json:"registered"`
+	AlreadyRegistered []string `json:"already_registered,omitempty"`
+	Failed            []string `json:"failed,omitempty"`
+	WithCheckCommand  int      `json:"with_check_command"`
+}
+
 func cmdScan(cmd *cobra.Command, args []string) int {
 	scanPath, _ := cmd.Flags().GetString("path")
 	depthStr, _ := cmd.Flags().GetString("depth")
 	autoYes, _ := cmd.Flags().GetBool("yes")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	only, _ := cmd.Flags().GetStringSlice("only")
+	selectFile, _ := cmd.Flags().GetBool("select-file")
 
 	maxDepth, err := strconv.Atoi(depthStr)
 	if err != nil {
@@ -55,6 +108,34 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	// discovery across a whole code tree cannot starve the GUI (the
 	// 2026-08-14 saturation wedge class).
 	lowpri.Demote("repo scan")
+
+	// Explicit-selection mode: --only / --select-file register EXACTLY the
+	// given paths through the same registration path as the bulk flow,
+	// bypassing discovery and the confirmation prompt (the caller -- a
+	// review screen the user already confirmed selections on -- IS the
+	// confirmation). Checked BEFORE --path is resolved/stat'd: this mode
+	// needs no scan root at all (the app already has its selection).
+	if selectFile {
+		scanner := bufio.NewScanner(os.Stdin)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			if line != "" {
+				only = append(only, line)
+			}
+		}
+	}
+	if len(only) > 0 {
+		existing, err := registry.Load()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+			return 1
+		}
+		tracked := make(map[string]bool, len(existing))
+		for _, c := range existing {
+			tracked[c.WorkingDir] = true
+		}
+		return cmdScanApply(only, tracked, dryRun, jsonOut)
+	}
 
 	root := scanPath
 	if root == "" {
@@ -93,9 +174,25 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		tracked[c.WorkingDir] = true
 	}
 
-	// Discover repos.
-	fmt.Fprintf(os.Stderr, "commandem: scanning %s (depth %d)...\n", root, maxDepth)
-	repos := discoverRepos(root, maxDepth)
+	// Discovery mode.
+	candidates := discoverCandidates(root, maxDepth)
+
+	if jsonOut {
+		out := scanJSONOut{SchemaVersion: scanSchemaVersion, Root: root, Candidates: []scanCandidateOut{}}
+		for _, c := range candidates {
+			out.Candidates = append(out.Candidates, scanCandidateToOut(c, tracked))
+		}
+		return emitJSON(out)
+	}
+
+	// Existing textual flow stays git-only (backward compatible): workspace
+	// (non-git) candidates are a `--json` review-screen concept only.
+	var repos []string
+	for _, c := range candidates {
+		if c.Kind == "git" {
+			repos = append(repos, c.Path)
+		}
+	}
 	if len(repos) == 0 {
 		fmt.Fprintln(os.Stderr, "commandem: no git repositories found.")
 		fmt.Fprintln(os.Stderr, "commandem: try: commandem scan --path <dir> --depth 3")
@@ -163,34 +260,8 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 
 	registered := 0
 	for _, repoDir := range newRepos {
-		name := filepath.Base(repoDir)
-		checkCmd := detected[repoDir]
-
-		// Write commandem.toml manifest if it does not already exist. The manifest
-		// is the source of truth (survives a later `commandem add`), so the detected
-		// check_command goes here ACTIVE, not just in the registry entry.
-		manifestPath := registry.ManifestPath(repoDir)
-		if _, err := os.Stat(manifestPath); err != nil {
-			content := fmt.Sprintf(registry.ManifestTemplate, name)
-			if checkCmd != "" {
-				content = strings.Replace(content,
-					fmt.Sprintf("working_dir = %q", repoDir),
-					fmt.Sprintf("working_dir = %q\ncheck_command = %q", repoDir, checkCmd),
-					1)
-			}
-			if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
-				fmt.Fprintf(os.Stderr,
-					"commandem: write manifest %s: %v\n", manifestPath, err)
-				continue
-			}
-		}
-
-		// Registry entry: name + working_dir + the detected check_command, so the
-		// project appears in `commandem status` (as periodic when detected)
-		// immediately. Bypasses registry.Register's mode requirement.
-		if err := registerMinimal(name, repoDir, checkCmd); err != nil {
-			fmt.Fprintf(os.Stderr,
-				"commandem: register %s: %v\n", name, err)
+		if _, err := registerDiscoveredProject(repoDir); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(repoDir), err)
 			continue
 		}
 		registered++
@@ -209,6 +280,150 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("commandem: already use claude in other repos? `commandem import` registers those too.")
 	return 0
+}
+
+// cmdScanApply registers exactly the given paths (the explicit-selection
+// path, driven by --only / --select-file). It reuses registerDiscoveredProject
+// -- the same manifest-write + minimal-registry-entry path the bulk flow
+// above uses -- so a project registered via the review screen is
+// indistinguishable from one registered via the prompt flow. --dry-run
+// previews without writing; --json emits a machine-readable result.
+func cmdScanApply(paths []string, tracked map[string]bool, dryRun, jsonOut bool) int {
+	var toRegister []string
+	var alreadyRegistered []string
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", p, err)
+			continue
+		}
+		abs = filepath.Clean(abs)
+		if tracked[abs] {
+			alreadyRegistered = append(alreadyRegistered, abs)
+			continue
+		}
+		info, err := os.Stat(abs)
+		if err != nil || !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "commandem: %s: not a directory\n", abs)
+			continue
+		}
+		toRegister = append(toRegister, abs)
+	}
+
+	if dryRun {
+		if jsonOut {
+			return emitJSON(scanApplyResult{
+				SchemaVersion:     scanSchemaVersion,
+				Registered:        []string{},
+				AlreadyRegistered: alreadyRegistered,
+			})
+		}
+		fmt.Printf("commandem: dry run -- would register %d project(s), %d already registered.\n",
+			len(toRegister), len(alreadyRegistered))
+		return 0
+	}
+
+	var registered, failed []string
+	withCheck := 0
+	for _, p := range toRegister {
+		checkCmd, err := registerDiscoveredProject(p)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(p), err)
+			failed = append(failed, p)
+			continue
+		}
+		if checkCmd != "" {
+			withCheck++
+		}
+		registered = append(registered, p)
+	}
+
+	if len(registered) > 0 {
+		cache.Invalidate()
+	}
+
+	if jsonOut {
+		return emitJSON(scanApplyResult{
+			SchemaVersion:     scanSchemaVersion,
+			Registered:        nonNilStrings(registered),
+			AlreadyRegistered: alreadyRegistered,
+			Failed:            nonNilStrings(failed),
+			WithCheckCommand:  withCheck,
+		})
+	}
+
+	fmt.Printf("commandem: registered %d project(s) (%d with a detected check_command), %d already registered, %d failed.\n",
+		len(registered), withCheck, len(alreadyRegistered), len(failed))
+	if len(failed) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// scanCandidateToOut computes the review-screen fields for one discovered
+// candidate: already-registered status, detected tooling, the conservative
+// default-selection rule (git + not yet registered only), and a short
+// human-readable reason.
+func scanCandidateToOut(c scanCandidate, tracked map[string]bool) scanCandidateOut {
+	already := tracked[c.Path]
+	out := scanCandidateOut{
+		Path:              c.Path,
+		Name:              c.Name,
+		Kind:              c.Kind,
+		AlreadyRegistered: already,
+	}
+	if cc := detectCheckCommand(c.Path); cc != "" {
+		out.Detected.CheckCommand = cc
+	}
+	if lang := detectLanguage(c.Path); lang != "" {
+		out.Detected.Language = lang
+	}
+	switch {
+	case already:
+		out.DefaultSelected = false
+		out.Reason = "already registered"
+	case c.Kind == "git":
+		out.DefaultSelected = true
+		out.Reason = "git repository"
+	default: // workspace
+		out.DefaultSelected = false
+		if out.Detected.Language != "" {
+			out.Reason = fmt.Sprintf("possible %s project (no .git) -- review before adding", out.Detected.Language)
+		} else {
+			out.Reason = "possible project folder (no .git) -- review before adding"
+		}
+	}
+	return out
+}
+
+// detectLanguage is the companion to detectCheckCommand: a short label for
+// the review screen, independent of whether a check_command was inferred
+// (a Swift package has no detected check_command today but is still worth
+// labelling).
+func detectLanguage(dir string) string {
+	has := func(f string) bool { _, err := os.Stat(filepath.Join(dir, f)); return err == nil }
+	switch {
+	case has("go.mod"):
+		return "go"
+	case has("Cargo.toml"):
+		return "rust"
+	case has("package.json"):
+		return "node"
+	case has("pyproject.toml"), has("setup.py"), has("setup.cfg"):
+		return "python"
+	case has("Package.swift"):
+		return "swift"
+	case has("commandem.toml"):
+		return "commandem"
+	}
+	return ""
 }
 
 // detectCheckCommand inspects a repo for its build/test tooling and returns a
@@ -239,15 +454,50 @@ func detectCheckCommand(dir string) string {
 	return ""
 }
 
-// discoverRepos walks root up to maxDepth levels and returns absolute
-// paths of directories that are git repositories. A directory is a git
-// repo if it contains a `.git` subdirectory OR a `.git` file (gitdir
-// pointer, used by iCloud-safe repos and git worktrees). Once a repo
-// is found, its subtree is not recursed into (skips nested repos).
-func discoverRepos(root string, maxDepth int) []string {
-	var repos []string
-	// Track repo dirs so we can skip their subtrees.
-	repoSet := make(map[string]bool)
+// scanSkipDirNames never get descended into during discovery (vendored /
+// build-output / dependency trees -- never a project candidate in their own
+// right, and never worth paying the walk cost to search inside). A
+// dot-prefixed name (hidden dir, including .git itself) is skipped by a
+// separate check in the walk, not this list.
+var scanSkipDirNames = map[string]bool{
+	"node_modules":  true,
+	"vendor":        true,
+	"dist":          true,
+	"target":        true,
+	"__pycache__":   true,
+	"venv":          true,
+	"site-packages": true,
+}
+
+// scanWorkspaceMarkers are files whose presence (directly inside a
+// candidate, not a subdirectory) conservatively signals "this folder is a
+// project", even without a `.git`. Deliberately narrow: a language manifest
+// or commandem's own manifest, nothing looser (a stray README is not enough).
+var scanWorkspaceMarkers = []string{
+	"commandem.toml", "go.mod", "package.json", "pyproject.toml", "Cargo.toml", "Package.swift",
+}
+
+// scanCandidate is one discovered project folder, before review-screen
+// enrichment (registration status / detected tooling / selection default).
+type scanCandidate struct {
+	Path string
+	Name string
+	Kind string // "git" | "workspace"
+}
+
+// discoverCandidates walks root up to maxDepth levels and returns every git
+// repo AND conservatively-detected non-git "workspace" folder, honoring the
+// SAME nesting rule discoverRepos always has (once a candidate is found, its
+// subtree is not recursed into) plus a new one: it never descends into a
+// vendored/build/dependency directory (node_modules, vendor, dist, target,
+// __pycache__, venv, site-packages) or any hidden directory (dot-prefixed,
+// which also naturally excludes .git's own contents) -- so a package's
+// vendored copy of an unrelated repo, or its own node_modules, is never
+// mistaken for a project of yours. Results are sorted by path for a stable
+// review-screen order.
+func discoverCandidates(root string, maxDepth int) []scanCandidate {
+	var candidates []scanCandidate
+	foundSet := make(map[string]bool)
 
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -256,12 +506,15 @@ func discoverRepos(root string, maxDepth int) []string {
 		if !d.IsDir() {
 			return nil
 		}
-		// Skip the root itself as a candidate (it is the scan dir).
 		if path == root {
 			return nil
 		}
 
-		// Check depth: count separators relative to root.
+		base := filepath.Base(path)
+		if strings.HasPrefix(base, ".") || scanSkipDirNames[base] {
+			return fs.SkipDir
+		}
+
 		rel, rerr := filepath.Rel(root, path)
 		if rerr != nil {
 			return nil // skip paths that can't be made relative
@@ -271,20 +524,55 @@ func discoverRepos(root string, maxDepth int) []string {
 			return fs.SkipDir
 		}
 
-		// Skip subdirectories of already-found repos.
-		for rp := range repoSet {
-			if strings.HasPrefix(path, rp+string(filepath.Separator)) {
+		// Skip subdirectories of an already-found candidate.
+		for fp := range foundSet {
+			if strings.HasPrefix(path, fp+string(filepath.Separator)) {
 				return fs.SkipDir
 			}
 		}
 
 		if isGitRepoStrict(path) {
-			repos = append(repos, path)
-			repoSet[path] = true
-			return fs.SkipDir // don't recurse into a repo
+			candidates = append(candidates, scanCandidate{Path: path, Name: base, Kind: "git"})
+			foundSet[path] = true
+			return fs.SkipDir
+		}
+		if isLikelyWorkspace(path) {
+			candidates = append(candidates, scanCandidate{Path: path, Name: base, Kind: "workspace"})
+			foundSet[path] = true
+			return fs.SkipDir
 		}
 		return nil
 	})
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Path < candidates[j].Path })
+	return candidates
+}
+
+// isLikelyWorkspace reports whether dir directly contains one of
+// scanWorkspaceMarkers. Deliberately shallow (os.Stat, not a sub-walk): a
+// marker nested further down belongs to ITS OWN candidate folder, not this
+// one.
+func isLikelyWorkspace(dir string) bool {
+	for _, m := range scanWorkspaceMarkers {
+		if _, err := os.Stat(filepath.Join(dir, m)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// discoverRepos is the git-only discovery used by the existing (pre-`--json`)
+// textual flow, kept byte-for-byte so that flow's behavior (and its tests)
+// stay backward compatible. It is now a thin filter over discoverCandidates,
+// so the node_modules/vendor/hidden-dir skip rule applies here too -- a repo
+// nested inside a dependency tree was never a real find, only previously
+// unguarded against.
+func discoverRepos(root string, maxDepth int) []string {
+	var repos []string
+	for _, c := range discoverCandidates(root, maxDepth) {
+		if c.Kind == "git" {
+			repos = append(repos, c.Path)
+		}
+	}
 	return repos
 }
 
@@ -313,6 +601,42 @@ func isGitRepoStrict(dir string) bool {
 		return strings.HasPrefix(string(data), "gitdir: ")
 	}
 	return false
+}
+
+// registerDiscoveredProject writes a commandem.toml manifest (if one does not
+// already exist) and a minimal registry entry for path, returning the
+// detected check_command (possibly ""). Shared by the bulk prompt flow and
+// the explicit-selection (--only/--select-file) flow, so a project
+// registered either way goes through the identical manifest/check-detection
+// path.
+func registerDiscoveredProject(path string) (checkCmd string, err error) {
+	name := filepath.Base(path)
+	checkCmd = detectCheckCommand(path)
+
+	// Write commandem.toml manifest if it does not already exist. The manifest
+	// is the source of truth (survives a later `commandem add`), so the detected
+	// check_command goes here ACTIVE, not just in the registry entry.
+	manifestPath := registry.ManifestPath(path)
+	if _, statErr := os.Stat(manifestPath); statErr != nil {
+		content := fmt.Sprintf(registry.ManifestTemplate, name)
+		if checkCmd != "" {
+			content = strings.Replace(content,
+				fmt.Sprintf("working_dir = %q", path),
+				fmt.Sprintf("working_dir = %q\ncheck_command = %q", path, checkCmd),
+				1)
+		}
+		if writeErr := os.WriteFile(manifestPath, []byte(content), 0o644); writeErr != nil {
+			return checkCmd, fmt.Errorf("write manifest %s: %w", manifestPath, writeErr)
+		}
+	}
+
+	// Registry entry: name + working_dir + the detected check_command, so the
+	// project appears in `commandem status` (as periodic when detected)
+	// immediately. Bypasses registry.Register's mode requirement.
+	if regErr := registerMinimal(name, path, checkCmd); regErr != nil {
+		return checkCmd, regErr
+	}
+	return checkCmd, nil
 }
 
 // registerMinimal writes a name + working_dir-only TOML into the

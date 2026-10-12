@@ -425,6 +425,9 @@ func subcommands() []*cobra.Command {
 				fs.String("depth", "2", "Maximum recursion depth.")
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 				fs.Bool("dry-run", false, "Preview what would be registered (with detected check_commands); register nothing.")
+				fs.Bool("json", false, "Emit discovered candidates (git repos + possible non-git project folders) as JSON; registers nothing, like --dry-run, for a review screen to render.")
+				fs.StringSlice("only", nil, "Register exactly this path (repeatable), skipping discovery and the confirmation prompt -- the review screen's apply-selection step.")
+				fs.Bool("select-file", false, "Read --only paths (one per line) from stdin instead of flags.")
 			}, cmdScan),
 		fleetWide(leafCobra("import", "Bootstrap commandem from your claude history: register every project you've used claude in.",
 			func(fs *pflag.FlagSet) {

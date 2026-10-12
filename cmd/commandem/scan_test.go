@@ -293,6 +293,152 @@ func TestDiscoverRepos_DepthBoundary(t *testing.T) {
 	}
 }
 
+// TestDiscoverCandidates_SkipsNodeModulesVendorBuildAndHiddenDirs verifies the
+// --json discovery walk never descends into a dependency/build/hidden dir --
+// a git repo (or workspace marker) nested inside one of those is never
+// mistaken for a project of the user's own.
+func TestDiscoverCandidates_SkipsNodeModulesVendorBuildAndHiddenDirs(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real-repo")
+	if err := os.MkdirAll(filepath.Join(real, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, nested := range []string{
+		filepath.Join(root, "node_modules", "some-pkg"),
+		filepath.Join(root, "vendor", "some-pkg"),
+		filepath.Join(root, ".build", "some-pkg"),
+		filepath.Join(root, ".git-hidden-lookalike"), // dot-prefixed, must be skipped
+	} {
+		if err := os.MkdirAll(filepath.Join(nested, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := discoverCandidates(root, 4)
+	if len(got) != 1 || got[0].Path != real {
+		t.Fatalf("candidates = %v, want only [%s]", got, real)
+	}
+}
+
+// TestDiscoverCandidates_DetectsWorkspaceFolders verifies a non-git folder
+// with a recognized project manifest is surfaced as kind "workspace", and a
+// folder with no marker at all is not surfaced.
+func TestDiscoverCandidates_DetectsWorkspaceFolders(t *testing.T) {
+	root := t.TempDir()
+	gitRepo := filepath.Join(root, "git-repo")
+	if err := os.MkdirAll(filepath.Join(gitRepo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	goWorkspace := filepath.Join(root, "go-workspace")
+	if err := os.MkdirAll(goWorkspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(goWorkspace, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(root, "plain-folder")
+	if err := os.MkdirAll(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := discoverCandidates(root, 2)
+	byPath := map[string]scanCandidate{}
+	for _, c := range got {
+		byPath[c.Path] = c
+	}
+	if len(got) != 2 {
+		t.Fatalf("candidates = %v, want 2 (git-repo + go-workspace, plain-folder excluded)", got)
+	}
+	if byPath[gitRepo].Kind != "git" {
+		t.Errorf("git-repo kind = %q, want git", byPath[gitRepo].Kind)
+	}
+	if byPath[goWorkspace].Kind != "workspace" {
+		t.Errorf("go-workspace kind = %q, want workspace", byPath[goWorkspace].Kind)
+	}
+	if _, ok := byPath[plain]; ok {
+		t.Errorf("plain-folder should not be a candidate: %v", got)
+	}
+}
+
+// TestDiscoverCandidates_WorkspaceNeverNestedInsideAnotherCandidate verifies
+// a workspace marker inside an already-found git repo does not produce a
+// second, nested candidate.
+func TestDiscoverCandidates_WorkspaceNeverNestedInsideAnotherCandidate(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A go.mod living inside the repo's subdirectory must not become its own
+	// candidate -- it's part of the already-found git repo.
+	sub := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := discoverCandidates(root, 4)
+	if len(got) != 1 || got[0].Path != repo {
+		t.Fatalf("candidates = %v, want only [%s]", got, repo)
+	}
+}
+
+// TestDetectLanguage verifies the review-screen language label per manifest
+// marker, and empty for an unrecognized folder.
+func TestDetectLanguage(t *testing.T) {
+	cases := []struct{ file, want string }{
+		{"go.mod", "go"},
+		{"Cargo.toml", "rust"},
+		{"package.json", "node"},
+		{"pyproject.toml", "python"},
+		{"Package.swift", "swift"},
+		{"commandem.toml", "commandem"},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, c.file), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := detectLanguage(dir); got != c.want {
+			t.Errorf("%s -> %q, want %q", c.file, got, c.want)
+		}
+	}
+	if got := detectLanguage(t.TempDir()); got != "" {
+		t.Errorf("bare dir -> %q, want empty", got)
+	}
+}
+
+// TestScanCandidateToOut_DefaultSelection verifies the review-screen
+// selection defaults: a new git repo defaults selected, an already-
+// registered repo and any workspace (non-git) candidate default unselected
+// and are never silently re-registerable.
+func TestScanCandidateToOut_DefaultSelection(t *testing.T) {
+	gitNew := scanCandidate{Path: "/code/new-repo", Name: "new-repo", Kind: "git"}
+	gitRegistered := scanCandidate{Path: "/code/old-repo", Name: "old-repo", Kind: "git"}
+	workspace := scanCandidate{Path: "/code/ws", Name: "ws", Kind: "workspace"}
+	tracked := map[string]bool{"/code/old-repo": true}
+
+	outNew := scanCandidateToOut(gitNew, tracked)
+	if !outNew.DefaultSelected || outNew.AlreadyRegistered {
+		t.Errorf("new git repo: default_selected=%v already_registered=%v, want true/false", outNew.DefaultSelected, outNew.AlreadyRegistered)
+	}
+
+	outOld := scanCandidateToOut(gitRegistered, tracked)
+	if outOld.DefaultSelected || !outOld.AlreadyRegistered {
+		t.Errorf("registered git repo: default_selected=%v already_registered=%v, want false/true", outOld.DefaultSelected, outOld.AlreadyRegistered)
+	}
+
+	outWS := scanCandidateToOut(workspace, tracked)
+	if outWS.DefaultSelected || outWS.AlreadyRegistered {
+		t.Errorf("workspace candidate: default_selected=%v already_registered=%v, want false/false", outWS.DefaultSelected, outWS.AlreadyRegistered)
+	}
+	if outWS.Reason == "" {
+		t.Error("workspace candidate must carry a non-empty reason")
+	}
+}
+
 // TestDetectCheckCommand verifies scan pre-fills a sensible check_command from
 // the repo's build tooling, and guesses nothing when it's unclear.
 func TestDetectCheckCommand(t *testing.T) {
