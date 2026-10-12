@@ -12727,6 +12727,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e2db6610"
     title = "Complete human task-finding and live screen-reader announcement acceptance; scripted browser checks cover only behavior and semantics"
+    state = "ask"
 
   [[mission.comment]]
     text = "Owner requested release-oriented website documentation. Draft specifies task-oriented guides, shipped-capability/version evidence, static search, local-preview and accessibility gates, and separate publication approval. Blog remains deferred."
@@ -12779,6 +12780,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Reconciled completed scripted acceptance with its still-open human/live-screen-reader requirement. Current source review and local acceptance now pass; source pin dce1e0e5,150 files/101 contracts. Native screenshots and installed/provider/public acceptance remain outside this local evidence."
     at = "2026-10-10T13:43:44Z"
+
+  [[mission.comment]]
+    text = "Split Task 6 (t-e2db6610) into scriptable vs. irreducibly human, per owner's investigate-first instruction. sdef /System/Library/CoreServices/VoiceOver.app confirms VoiceOver ships a real AppleScript dictionary; its 'last phrase' content property is literally the text it just spoke, readable with no human ear. scripts/check_docs_voiceover.cjs drives that dictionary (move/select/perform action; never System Events keystrokes, since this machine's Accessibility bucket is unavailable and only a human can grant it) through the search-and-navigate flow and asserts the real spoken text, not just ARIA presence. A safe --check preflight (make docs-a11y-voiceover-check) ran clean live: dictionary intact, Apple Events automation baseline ok. The gated --run path (COMMANDEM_DOCS_VOICEOVER=1, never wired into a make target) was built and its pieces exercised individually, but a full end-to-end run was deliberately NOT executed against this machine's live session: probing found a plain VoiceOver quit leaves scrod/BrailleTranslationService/Quickstart helpers running (now defended against) and a first-ever VoiceOver launch shows its own Quickstart tutorial window, a one-time human-only consent gate -- and the machine had an active concurrent user session (frontmost shifted Mail->Hearthstone) throughout, so repeating the disruptive probe was not justified by the marginal evidence. Task cycled to ask: what remains is the owner running --run once (satisfying VoiceOver's one-time Quickstart/consent prompts in person) plus the genuinely irreducible part no script can ever certify -- whether the announcement sounds natural, and NVDA/JAWS parity, which macOS cannot run at all. docs/design-637-website-documentation-guides.md and docs/website-release-checklist.md carry the full evidence trail. No deployment, publication or installed-build change."
+    at = "2026-10-12T10:16:03Z"
 
 [[mission]]
   id = "m-3a351b78"
