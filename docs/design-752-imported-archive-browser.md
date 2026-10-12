@@ -1,5 +1,5 @@
 ---
-status: implemented
+status: verified
 mission_id: m-23b76060
 ---
 
@@ -112,7 +112,7 @@ the explicit model invalidation; that path is not the failing hypothesis.
 | B3 | Generation-only omission produced one intended stale-item assertion after selectors returned to their original values. Caller-only cancellation produced five intended assertions. Both restored epoch and current-caller cleanup PASS. |
 | B4 | Actual mounted selectable read-only document, inert links, escaped metadata and Unicode/display bounds PASS. Both initial and natively scrolled synthetic PNGs inspected; the body is below the first fold but actual clip movement and body intersection prove it reachable. |
 | B5 | Eight real pinned-process controls PASS: fixed argv/private streams, overflow, exact caps, timeout, cancellation, nonzero/launch refusal, first and second descriptor-setup failure. Owned launched PID absent after reaping; asynchronous descriptor closure is not a stronger certificate. |
-| B6 | Updated affected suite: 28 tests, zero failures, natural exit 0 in 40.427 seconds including build after qualified byte-selector RED/treatment. Prior full normal pass applied only to the pre-byte candidate; final-byte full hook and normal land remain pending. |
+| B6 | Final affected suite: 28/28, natural exit 0 in 40.427 seconds after qualified byte-selector RED/treatment. Final-byte complete normal Swift hook and applicable gates PASS in 504.297 seconds; immediate normal DRYRUN source land 0 in 0.781 seconds at 47a798c8, exact eight Swift pins. No install or release-build claim. |
 
 All failed runs remain in `/private/tmp/commandem-752-browser-evidence.TMfHGZ/`:
 
@@ -217,5 +217,42 @@ operation, item and protocol admission remain unchanged. Restored affected
 suite: 28/28, zero failures, natural exit 0 in 40.427 seconds with exact pins,
 including the new byte control, existing stale/caller cancellation and actual
 bounded process controls plus mounted bitmap/scroll checks. Independent source
-review of the three-comparison delta is clear. A full normal hook on these
-final bytes remains required before land; the earlier c531 pass is not reused.
+review of the three-comparison delta is clear. The final-byte full normal hook
+and source land passed as recorded below; the earlier c531 pass was not reused.
+
+## Final bounded source acceptance
+
+Source accepted as `47a798c8ca7119aad7366461b7a8ba5d1781e738`, rebased normally
+from tested amend `a50bbd07`. Complete unfiltered normal Swift hook plus all
+applicable hooks naturally passed in 504.297 seconds with exact ten-file pins.
+Normal immediate DRYRUN land naturally returned 0 in 0.781 seconds; eight
+Swift files and this pre-closeout ledger were byte-exact after integration.
+The actual incoming parent was `69cfb57a`. Strict comparison preserved raw and
+semantic outside-752 data, all eight prior tasks and four prior comments;
+the bounded task was still pending during source land.
+
+Close only `t-b5737240` for the explicit desktop archive reader through the
+normal selected roadmap/doc record. Original task `t-6107f286` remains pending:
+Cursor preview/conflicts/Apply consent UI, actual export grammar/pilot, setup,
+handoff and rollback are not qualified by this reader. Mission 752 stays open.
+The prepared next Cursor preview is a different untested unit.
+
+All initial negatives remain private and graded, including wrong-toolchain
+compilation, setup/admission/caller/epoch controls, invalid pixel export path,
+the six Notes/Links-method full negative, subsequent one-method pane-fallback
+full negative, and their unchanged 33/23 isolation passes. Those full failures'
+mechanisms remain UNKNOWN. A shared XCTest preferences namespace is a known
+collision channel, not established incident causality. No assertions, skips,
+deadlines or source policies were weakened to obtain final acceptance.
+
+Receipts and logs are in the private browser evidence directory:
+`normal-commit-byte-final-receipt.json`, `normal-land-byte-final-receipt.json`,
+`source-land-roadmap-verification.json`, and the named before/restored records.
+The land tool completed successfully; a subsequent wrapper store of an absent
+session identifier failed separately and did not change the saved exit-0 land
+receipt or exact source verification. No source replay was needed for that.
+
+No provider call, owner archive access, account/history merge, permission,
+phone action, installed app restart, install or push was performed. Debug
+build/test and synthetic off-screen initial/scrolled rendering are qualified;
+release build and live owner-app behavior are not claimed.
