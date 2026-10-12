@@ -48,6 +48,10 @@ func TestGradeBranchGradesRealBuild(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go toolchain not on PATH")
 	}
+	// Under go.mod toolchain switching the test binary inherits the switched
+	// toolchain's GOROOT, while gateEnv's PATH resolves a different `go`; that
+	// pairing fails to compile ("version ... does not match go tool version").
+	t.Setenv("GOROOT", "")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module g\n\ngo 1.21\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main(){}\n"), 0o644)
