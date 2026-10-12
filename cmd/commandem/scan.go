@@ -74,12 +74,16 @@ type scanJSONOut struct {
 }
 
 // scanApplyResult is the `--json` object printed after an explicit-selection
-// registration (--only / --select-file).
+// registration (--only / --select-file). All three result arrays are
+// ALWAYS present, even when empty (`[]`, never an omitted key or `null`) --
+// a strict JSON consumer (the Swift menubar's Import sheet) must never hit
+// a missing-key error just because nothing happened to land in one of
+// them. nonNilStrings is what guarantees that at every call site.
 type scanApplyResult struct {
 	SchemaVersion     int      `json:"schema_version"`
 	Registered        []string `json:"registered"`
-	AlreadyRegistered []string `json:"already_registered,omitempty"`
-	Failed            []string `json:"failed,omitempty"`
+	AlreadyRegistered []string `json:"already_registered"`
+	Failed            []string `json:"failed"`
 	WithCheckCommand  int      `json:"with_check_command"`
 }
 
@@ -130,7 +134,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
 			return 1
 		}
-		return cmdScanApply(only, existing, dryRun, jsonOut)
+		return cmdScanApply(only, existing, scanPath, dryRun, jsonOut)
 	}
 
 	root := scanPath
@@ -294,31 +298,59 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 // existing is the full registry snapshot (not just a tracked-path set): it
 // backs BOTH the already-registered skip AND the slug-collision guard below,
 // which needs every registered project's NAME, not only its working_dir.
-func cmdScanApply(paths []string, existing []registry.ProjectConfig, dryRun, jsonOut bool) int {
+//
+// scanPath is cmdScan's raw --path flag value (possibly ""). --only used to
+// ignore --path entirely; now, when --path is non-empty, every --only
+// selection is required to live inside it -- a caller that scoped a review
+// screen to one directory can no longer have a selection from outside it
+// sneak through.
+//
+// Every input path is CANONICALIZED (filepath.Abs + filepath.EvalSymlinks)
+// before anything else: a symlink and its realpath, or a relative and an
+// absolute spelling of the same directory, must resolve to the identical
+// string so they dedupe against each other and against the registry's
+// existing working_dirs (also canonicalized the same way) instead of
+// registering the same project twice. A path that does not resolve to an
+// existing directory -- the exit-code-lie bug this fixes -- lands in
+// `failed` with a named reason instead of silently vanishing from every
+// list while the process still exits 0.
+func cmdScanApply(paths []string, existing []registry.ProjectConfig, scanPath string, dryRun, jsonOut bool) int {
 	tracked := make(map[string]bool, len(existing))
 	for _, c := range existing {
-		tracked[c.WorkingDir] = true
+		tracked[canonicalizeBestEffort(c.WorkingDir)] = true
+	}
+
+	home := ""
+	if h, err := os.UserHomeDir(); err == nil {
+		home = canonicalizeBestEffort(h)
+	}
+	var scopeRoot string
+	if scanPath != "" {
+		scopeRoot = canonicalizeBestEffort(scanPath)
 	}
 
 	var toRegister []string
 	var alreadyRegistered []string
+	var failed []string
+	seenThisBatch := make(map[string]bool, len(paths))
 	for _, p := range paths {
-		abs, err := filepath.Abs(p)
+		canon, err := resolveOnlyPath(p)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", p, err)
+			failed = append(failed, p)
 			continue
 		}
-		abs = filepath.Clean(abs)
-		if tracked[abs] {
-			alreadyRegistered = append(alreadyRegistered, abs)
+		if reason := scanOnlyRefusal(canon, home, scopeRoot); reason != "" {
+			fmt.Fprintf(os.Stderr, "commandem: %s: refused -- %s\n", canon, reason)
+			failed = append(failed, canon)
 			continue
 		}
-		info, err := os.Stat(abs)
-		if err != nil || !info.IsDir() {
-			fmt.Fprintf(os.Stderr, "commandem: %s: not a directory\n", abs)
+		if tracked[canon] || seenThisBatch[canon] {
+			alreadyRegistered = append(alreadyRegistered, canon)
 			continue
 		}
-		toRegister = append(toRegister, abs)
+		seenThisBatch[canon] = true
+		toRegister = append(toRegister, canon)
 	}
 
 	if dryRun {
@@ -326,11 +358,12 @@ func cmdScanApply(paths []string, existing []registry.ProjectConfig, dryRun, jso
 			return emitJSON(scanApplyResult{
 				SchemaVersion:     scanSchemaVersion,
 				Registered:        []string{},
-				AlreadyRegistered: alreadyRegistered,
+				AlreadyRegistered: nonNilStrings(alreadyRegistered),
+				Failed:            nonNilStrings(failed),
 			})
 		}
-		fmt.Printf("commandem: dry run -- would register %d project(s), %d already registered.\n",
-			len(toRegister), len(alreadyRegistered))
+		fmt.Printf("commandem: dry run -- would register %d project(s), %d already registered, %d refused.\n",
+			len(toRegister), len(alreadyRegistered), len(failed))
 		return 0
 	}
 
@@ -344,7 +377,11 @@ func cmdScanApply(paths []string, existing []registry.ProjectConfig, dryRun, jso
 	// caught and test TestScanOnly_DistinctFoldersSameBasenameDoNotCollide
 	// pins.
 	reserved := newSlugReservations(existing)
-	var registered, failed []string
+	// failed already holds any paths refused during validation above (the
+	// exit-code-lie fix) -- APPEND to it here, never redeclare it, or a
+	// validation-stage refusal would be silently dropped from the final
+	// JSON body.
+	var registered []string
 	withCheck := 0
 	for _, p := range toRegister {
 		if err := reserveSlug(reserved, p); err != nil {
@@ -378,7 +415,7 @@ func cmdScanApply(paths []string, existing []registry.ProjectConfig, dryRun, jso
 		if code := emitJSON(scanApplyResult{
 			SchemaVersion:     scanSchemaVersion,
 			Registered:        nonNilStrings(registered),
-			AlreadyRegistered: alreadyRegistered,
+			AlreadyRegistered: nonNilStrings(alreadyRegistered),
 			Failed:            nonNilStrings(failed),
 			WithCheckCommand:  withCheck,
 		}); code != 0 {
@@ -445,6 +482,102 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// resolveOnlyPath canonicalizes one --only argument: absolute, with every
+// symlink resolved (filepath.Abs + filepath.EvalSymlinks), and REQUIRED to
+// exist as a directory. EvalSymlinks itself fails on a nonexistent path, so
+// that case -- and a path that resolves to a regular file -- both return an
+// error here rather than silently falling back to the unresolved string.
+// This is the fix for the exit-code lie: the caller puts the error into
+// `failed` with a named reason instead of dropping the path from every list
+// while the process still exits 0.
+func resolveOnlyPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	canon, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(canon)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s: not a directory", canon)
+	}
+	return canon, nil
+}
+
+// canonicalizeBestEffort resolves p the same way resolveOnlyPath does
+// (Abs + EvalSymlinks), but for paths that are NOT themselves subject to
+// --only's existence/directory validation -- an existing registry entry's
+// working_dir, or the --path scope root -- so it degrades to Abs+Clean
+// rather than erroring when EvalSymlinks fails (e.g. a registry entry whose
+// directory was since deleted must still participate in dedupe by plain
+// path comparison, not disappear from the tracked set).
+func canonicalizeBestEffort(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return filepath.Clean(abs)
+}
+
+// pathWithin reports whether candidate is root itself or nested under it.
+// Both arguments are expected to already be canonicalized (Abs +
+// EvalSymlinks), so this is a pure filepath.Rel check with no further
+// filesystem access, and it agrees regardless of trailing separators or
+// symlink indirection on either side.
+func pathWithin(root, candidate string) bool {
+	if root == candidate {
+		return true
+	}
+	rel, err := filepath.Rel(root, candidate)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// scanOnlyRefusal returns a non-empty, human-readable reason canon must be
+// refused as an --only target, or "" if it is acceptable. canon is expected
+// to already be resolveOnlyPath's canonical form (existing directory,
+// symlinks resolved). home is the canonicalized $HOME (or "" if it could
+// not be resolved, in which case the guard is skipped); scopeRoot is the
+// canonicalized --path scope, or "" when --path was not given (no scope
+// restriction).
+//
+// Checked in priority order: the $HOME/ancestor-of-$HOME safety guard
+// outranks everything (even a directory that happens to look like a real
+// project must never be registered if it IS or CONTAINS the user's whole
+// home directory), then the candidate predicate (the same strict
+// isGitRepoStrict / isLikelyWorkspace rule discoverCandidates uses -- a
+// plain folder a caller merely NAMED is not a discovery candidate just
+// because they named it), then the --path scope.
+func scanOnlyRefusal(canon, home, scopeRoot string) string {
+	if home != "" && pathWithin(canon, home) {
+		switch {
+		case canon == home:
+			return "refusing to register $HOME itself"
+		case canon == string(filepath.Separator):
+			return "refusing to register the filesystem root"
+		default:
+			return "refusing to register an ancestor of $HOME"
+		}
+	}
+	if !isGitRepoStrict(canon) && !isLikelyWorkspace(canon) {
+		return "not a git repository or recognized project folder (no .git, no go.mod/package.json/etc.)"
+	}
+	if scopeRoot != "" && !pathWithin(scopeRoot, canon) {
+		return fmt.Sprintf("outside --path %s", scopeRoot)
+	}
+	return ""
 }
 
 // scanCandidateToOut computes the review-screen fields for one discovered
