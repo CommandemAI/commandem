@@ -15637,7 +15637,7 @@ unit_kind = "task"
   id = "m-23b76060"
   design = "docs/design-agent-portability.md"
   title = "Migrate Cursor projects rules and exported conversations"
-  status = "next"
+  status = "now"
   note = "Owner proposed migration to reduce switching costs without embedding a rival editor. Qualify selected Cursor Markdown exports and scoped rules. Import source-labelled searchable archives, not native resumable Cursor sessions; interest remains a small-pilot hypothesis."
   campaign = "Prove the cross-project moat"
   issue = 0
@@ -15659,6 +15659,15 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9d373099"
     title = "Validate the bounded two-chat pilot and explicit reviewed fresh-session handoff; no automatic provider call or bulk history scan."
+
+  [[mission.task]]
+    id = "t-623dd5df"
+    title = "Qualify bounded inert Cursor MDC inspection and opaque Markdown preservation without inventing chat schema or activation."
+    done = true
+
+  [[mission.comment]]
+    text = "Bounded Cursor source inspection qualified: documented scalar MDC/raw/hash/location preservation with inactive scopes; opaque Markdown never invents roles, IDs or native resume. Byte-bound omission RED2 and newly convicted ambiguous-glob RED2 retained; corrected38 package nodes/race and independent source review PASS. Final frozen07fc/fb01/b310 complete CLI58.001s/e2e90.676s plus repo vet/build exit0 on whole d39 parent; earlier wide runs explicitly pre-alias. Close only t-623dd5df; original exported-chat/schema/pilot/UI tasks stay open without selected real export. No DB scan/provider/native/source activation/install/restart/push."
+    at = "2026-10-12T04:22:26Z"
 
 [[mission]]
   id = "m-b4e341f6"
