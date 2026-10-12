@@ -381,7 +381,10 @@ enum ChatTabStore {
         let home = current.home(of: id, pane: paneKey)
         let next = current.closing(id)
         guard next != current else { return current }
-        guard retainClosure(id, state: current, pane: paneKey) else { return current }
+        // Best-effort undo capture: an oversized namespace (over 512 KiB of
+        // preferences) must never block the close itself, only its own entry
+        // in the undo stack.
+        _ = retainClosure(id, state: current, pane: paneKey)
         map[paneKey] = next
         save(map)
         if current.fileTab(id) == nil {

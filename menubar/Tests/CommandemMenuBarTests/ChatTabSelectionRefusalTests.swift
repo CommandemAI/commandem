@@ -130,6 +130,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
         let registry: ChatRegistry
         let state: ProjectViewState
         let detail: ProjectDetailView
+        let model: CommandemModel
         let sourceID = 1
         let destinationID = 2
         let sourceChat: CommandemChat
@@ -156,6 +157,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
             // Construction installs the notification presentation callback;
             // no stream, poll, projects assignment or detail body is started.
             let model = CommandemModel()
+            self.model = model
             detail = ProjectDetailView(project: project, model: model,
                 chat: sourceChat, state: state, chatRegistry: registry,
                 previewLocalCommentCount: 0)
@@ -276,6 +278,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
         let targetNS = ChatRegistry.chatTabKey(paneKey: fixture.pane, tab: fixture.target(for: route, before: before))
         XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: targetNS))
         fixture.deliver(route)
+        XCTAssertNil(fixture.model.toast, "a route that actually continues must not flash a refusal")
         try assertContinued(fixture, route: route, before: before)
         for field in [first, second] {
             XCTAssertEqual(field.editor?.string, live)
@@ -335,8 +338,13 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
         let draftsBefore = probes.map(\.draft)
         let savedBefore = probes.map(\.saved)
         print("selection-refusal-fixture: treatment=\(condition.rawValue) nativeEditors=2 pendingDebounces=2")
+        XCTAssertNil(fixture.model.toast, "no flash before the refused route is actually delivered")
         fixture.deliver(route)
 
+        XCTAssertEqual(fixture.model.toast,
+                       route == .select ? "Preserve conflicting editor drafts before switching tabs."
+                                        : "Preserve conflicting editor drafts before opening a new tab.",
+                       "a refused tab \(route.rawValue) must say why, not silently do nothing")
         XCTAssertEqual(ChatTabStore.state(for: fixture.pane), before,
                        "refusal must precede selection and allocation")
         XCTAssertEqual(ChatTabStore.state(for: fixture.pane).selected, fixture.sourceID)

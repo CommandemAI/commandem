@@ -4945,13 +4945,17 @@ struct ProjectDetailView: View {
 
     private func selectChatTab(_ tab: Int) {
         guard tab != chatTabs.selected else { return }
-        guard flushDepartingComposer(chatTabs.selected) else { return }
+        guard flushDepartingComposer(chatTabs.selected) else {
+            model.flash("Preserve conflicting editor drafts before switching tabs."); return
+        }
         prepareChatTab(tab)
         ChatTabStore.select(tab, in: state.prefKey)
     }
 
     private func addChatTab() {
-        guard flushDepartingComposer(chatTabs.selected) else { return }
+        guard flushDepartingComposer(chatTabs.selected) else {
+            model.flash("Preserve conflicting editor drafts before opening a new tab."); return
+        }
         let next = ChatTabStore.addTab(to: state.prefKey)
         prepareChatTab(next.selected)
     }
@@ -5014,7 +5018,10 @@ struct ProjectDetailView: View {
         }
         let before = chatTabs
         let next = ChatTabStore.closeTab(tab, in: state.prefKey)
-        guard next != before else { model.flash("Tab could not be retained safely for undo."); return }
+        // closeTab's own no-op case (id already gone / invalid) -- the close
+        // itself is never refused for undo-retention reasons since ChatTabs'
+        // retainClosure call there is now best-effort.
+        guard next != before else { return }
         prepareChatTab(next.selected)
         chatRegistry?.closeChatTab(namespace: ns)
     }

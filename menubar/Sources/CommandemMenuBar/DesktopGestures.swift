@@ -182,6 +182,15 @@ final class DesktopGesturePadNSView: NSView {
     private var previewAction: DesktopGestureAction?
 
     override func draw(_ dirtyRect: NSRect) {
+        // A user who never turned gestures on, and isn't practicing, gets no
+        // function from this strip (rightMouseDown below passes straight to
+        // super): paint nothing rather than tint every pane's bottom edge
+        // for a feature that is off. The 26pt layout reservation itself
+        // (CommandemWindow.swift) is unchanged -- a separate, larger change.
+        guard profile.enabled || practice else {
+            setAccessibilityElement(false); setAccessibilityLabel(nil)
+            return
+        }
         NSColor.controlBackgroundColor.withAlphaComponent(0.5).setFill(); bounds.fill()
         guard practice else {
             // Keep the trackpad/right-button capture surface, without burning
