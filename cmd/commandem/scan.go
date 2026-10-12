@@ -130,11 +130,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
 			return 1
 		}
-		tracked := make(map[string]bool, len(existing))
-		for _, c := range existing {
-			tracked[c.WorkingDir] = true
-		}
-		return cmdScanApply(only, tracked, dryRun, jsonOut)
+		return cmdScanApply(only, existing, dryRun, jsonOut)
 	}
 
 	root := scanPath
@@ -258,14 +254,20 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		}
 	}
 
-	registered := 0
+	reserved := newSlugReservations(existing)
+	var registeredPaths []string
 	for _, repoDir := range newRepos {
+		if err := reserveSlug(reserved, repoDir); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(repoDir), err)
+			continue
+		}
 		if _, err := registerDiscoveredProject(repoDir); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(repoDir), err)
 			continue
 		}
-		registered++
+		registeredPaths = append(registeredPaths, repoDir)
 	}
+	registered := len(registeredPaths)
 
 	if registered > 0 {
 		cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
@@ -288,7 +290,16 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 // above uses -- so a project registered via the review screen is
 // indistinguishable from one registered via the prompt flow. --dry-run
 // previews without writing; --json emits a machine-readable result.
-func cmdScanApply(paths []string, tracked map[string]bool, dryRun, jsonOut bool) int {
+//
+// existing is the full registry snapshot (not just a tracked-path set): it
+// backs BOTH the already-registered skip AND the slug-collision guard below,
+// which needs every registered project's NAME, not only its working_dir.
+func cmdScanApply(paths []string, existing []registry.ProjectConfig, dryRun, jsonOut bool) int {
+	tracked := make(map[string]bool, len(existing))
+	for _, c := range existing {
+		tracked[c.WorkingDir] = true
+	}
+
 	var toRegister []string
 	var alreadyRegistered []string
 	for _, p := range paths {
@@ -323,9 +334,24 @@ func cmdScanApply(paths []string, tracked map[string]bool, dryRun, jsonOut bool)
 		return 0
 	}
 
+	// reserved seeds the slug-collision guard from every ALREADY-registered
+	// project's name, then grows as toRegister is processed -- so two
+	// candidates in THIS batch that share a folder basename (teamA/widget,
+	// teamB/widget: both slug to "widget.toml") collide with each other too,
+	// not just with a pre-existing project. Without this, the second write
+	// silently overwrites the first's registry .toml (same output path),
+	// which is data loss with no error anywhere -- a real bug a reviewer
+	// caught and test TestScanOnly_DistinctFoldersSameBasenameDoNotCollide
+	// pins.
+	reserved := newSlugReservations(existing)
 	var registered, failed []string
 	withCheck := 0
 	for _, p := range toRegister {
+		if err := reserveSlug(reserved, p); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(p), err)
+			failed = append(failed, p)
+			continue
+		}
 		checkCmd, err := registerDiscoveredProject(p)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: register %s: %v\n", filepath.Base(p), err)
@@ -343,13 +369,25 @@ func cmdScanApply(paths []string, tracked map[string]bool, dryRun, jsonOut bool)
 	}
 
 	if jsonOut {
-		return emitJSON(scanApplyResult{
+		// The exit code must agree with the JSON body: a caller that checks
+		// only the process exit code (the common case) must never read "0"
+		// as "every selection was registered" while `failed` is non-empty --
+		// a reviewer-caught bug (TestScanOnlyJSON_ExitCodeReflectsPerItemFailures).
+		// emitJSON's own return is reserved for an ENCODE failure; a non-empty
+		// `failed` always forces exit 1 regardless.
+		if code := emitJSON(scanApplyResult{
 			SchemaVersion:     scanSchemaVersion,
 			Registered:        nonNilStrings(registered),
 			AlreadyRegistered: alreadyRegistered,
 			Failed:            nonNilStrings(failed),
 			WithCheckCommand:  withCheck,
-		})
+		}); code != 0 {
+			return code
+		}
+		if len(failed) > 0 {
+			return 1
+		}
+		return 0
 	}
 
 	fmt.Printf("commandem: registered %d project(s) (%d with a detected check_command), %d already registered, %d failed.\n",
@@ -358,6 +396,48 @@ func cmdScanApply(paths []string, tracked map[string]bool, dryRun, jsonOut bool)
 		return 1
 	}
 	return 0
+}
+
+// newSlugReservations seeds a slug->working_dir reservation map from every
+// already-registered project, so a newly discovered folder that happens to
+// share a basename with an EXISTING project (not just another candidate in
+// the same batch) is also caught as a collision rather than silently
+// overwriting that unrelated project's registry entry.
+func newSlugReservations(existing []registry.ProjectConfig) map[string]string {
+	reserved := make(map[string]string, len(existing))
+	for _, c := range existing {
+		// slugFromName (not registry.Slug) -- it's the function
+		// registerMinimal actually uses to name the output .toml, and the
+		// two algorithms, while equivalent today, are kept independently
+		// editable (doctor.go's own comment says to keep them in sync
+		// manually); matching THIS file's writer is what matters here.
+		reserved[slugFromName(c.Name)] = c.WorkingDir
+	}
+	return reserved
+}
+
+// reserveSlug claims path's registry slug (derived from its folder
+// basename, the same name registerDiscoveredProject will register under) in
+// reserved, or returns an error naming the collision if another working_dir
+// already holds that slug. Reserving BEFORE registerDiscoveredProject runs
+// means a later path in the same batch that collides with an EARLIER one
+// (not just a pre-existing registered project) is caught too -- two
+// candidates that share a folder basename slug to the identical
+// "<slug>.toml" registry file, and without this check the second
+// registration would silently clobber the first's entry.
+func reserveSlug(reserved map[string]string, path string) error {
+	name := filepath.Base(path)
+	slug := slugFromName(name)
+	if slug == "" {
+		return fmt.Errorf("project name %q (from %s) has an empty registry slug", name, path)
+	}
+	if wd, ok := reserved[slug]; ok && wd != path {
+		return fmt.Errorf("registry slug collision: %s and %s both map to %s.toml (same folder name) -- "+
+			"rename one of the folders, or register it manually with a distinct name via `commandem init` + `commandem add`",
+			wd, path, slug)
+	}
+	reserved[slug] = path
+	return nil
 }
 
 func nonNilStrings(s []string) []string {
