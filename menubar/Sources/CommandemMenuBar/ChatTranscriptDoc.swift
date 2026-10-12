@@ -2869,6 +2869,18 @@ struct TranscriptDocView: NSViewRepresentable {
         // repaint the per-block copy control's checkmark without waiting on a
         // docKey change.
         var rebuild: (() -> Void)?
+        // The CURRENT message id -> character range mapping (Mission 658
+        // task 2): captured after every rebuild so the NEXT updateNSView
+        // call can read the PRE-rebuild geometry (via ReadingAnchor.docRows)
+        // before overwriting the text storage.
+        var ranges: [UUID: NSRange] = [:]
+        // The style this document was last built with. Compared (not just
+        // hashed into `key`) so a reading-anchor capture fires ONLY for a
+        // genuine style rebuild -- never for an ordinary content append/
+        // update, which the existing follow-mode machinery already owns and
+        // which this must not fight (e.g. mode .always deliberately jumps to
+        // the bottom on an append while reading).
+        var lastStyle: TranscriptDoc.Style?
 
         // Intercept the document's own links. WITHOUT this, NSTextView's default
         // handler hands a `commandem-chat://` URL to the OS, which has no app for
@@ -2982,9 +2994,10 @@ struct TranscriptDocView: NSViewRepresentable {
         // flip repaints against the CURRENT messages/style (set before the
         // docKey guard so it's always current even on an early return).
         let msgs = messages, st = style, nm = newMarker
-        context.coordinator.rebuild = { [weak tv] in
+        context.coordinator.rebuild = { [weak tv, weak coordinator = context.coordinator] in
             let built = TranscriptDoc.buildWithRanges(msgs, style: st, newMarker: nm, policy: policy)
             tv?.textStorage?.setAttributedString(built.text)
+            coordinator?.ranges = built.ranges
             if let tv { AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges) }
         }
         context.coordinator.onToggleFold = onToggleFold
@@ -3003,11 +3016,57 @@ struct TranscriptDocView: NSViewRepresentable {
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         key = key &* 31 &+ expanded.hashValue
         guard context.coordinator.key != key else { return }
-        context.coordinator.key = key
-        context.coordinator.heights = [:]
+        // Mission 658 task 2: a genuine STYLE rebuild (not an ordinary
+        // content append/update -- see Coordinator.lastStyle) is about to
+        // replace every row's attributes, including every row ABOVE a
+        // reader who is not pinned to the bottom. Capture which message sat
+        // at the top of the viewport, and how far below the viewport's top
+        // it sat, using the CURRENT (pre-rebuild) ranges/geometry -- the one
+        // moment old and new content are both reachable without a race.
+        //
+        // Resolved via `tv.enclosingScrollView` (synchronous, walks the
+        // CURRENT superview chain), not the `FallbackScrollHandle` task 1's
+        // `reassertBottom` uses: that handle is populated by
+        // `EnclosingScrollViewReader` through a `DispatchQueue.main.async`
+        // hop off the "chatBottom" sentinel's OWN mount/update, so reading
+        // it exactly at THIS call site can still see `nil` -- measured via
+        // the acceptance script's own trace at the real style-change moment
+        // ("appearance rebuild moved the reader", handle.scroll == nil at
+        // capture time even though the real NSScrollView existed and
+        // `tv.enclosingScrollView` resolves it immediately).
+        //
+        // Gated on the REAL scroll position (FallbackScrollConverge.
+        // isAtBottom), not the SwiftUI `atBottom` @State: that state is
+        // deliberately debounced against thrashing ("refusing reversals
+        // that arrive too fast" -- ChatTranscriptView's own comment on
+        // setAtBottom), so it can still read latched-true for up to ~100ms
+        // after a real scroll-up.
+        let coordinator = context.coordinator
+        let styleChanged = coordinator.lastStyle != nil && coordinator.lastStyle != style
+        let anchor: TranscriptReaderOracle.Anchor? = {
+            guard styleChanged, !coordinator.ranges.isEmpty,
+                  let scroll = tv.enclosingScrollView, let document = scroll.documentView,
+                  !FallbackScrollConverge.isAtBottom(scroll)
+            else { return nil }
+            let rows = ReadingAnchor.docRows(tv: tv, ranges: coordinator.ranges, document: document)
+            return ReadingAnchor.capture(rows: rows, scroll: scroll)
+        }()
+        coordinator.key = key
+        coordinator.lastStyle = style
+        coordinator.heights = [:]
         let built = TranscriptDoc.buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy)
         tv.textStorage?.setAttributedString(built.text)
+        coordinator.ranges = built.ranges
         AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges)
+        if let anchor {
+            ReadingAnchor.schedule(anchor, resolveScroll: { [weak tv] in tv?.enclosingScrollView },
+                isDeliverable: { [weak tv] in tv != nil },
+                rowsNow: { [weak tv, weak coordinator] in
+                    guard let tv, let coordinator, let scroll = tv.enclosingScrollView,
+                          let document = scroll.documentView else { return [] }
+                    return ReadingAnchor.docRows(tv: tv, ranges: coordinator.ranges, document: document)
+                })
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
