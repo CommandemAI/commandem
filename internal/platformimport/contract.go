@@ -1,5 +1,6 @@
-// Package platformimport admits bounded, inert external archives. It does not
-// read source files, register projects, activate rules or resume native sessions.
+// Package platformimport admits bounded, inert external archives and explicitly
+// selected source snapshots. It never registers projects, activates rules or
+// resumes native sessions; Validate itself does not read source files.
 package platformimport
 
 const (
