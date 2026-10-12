@@ -47,6 +47,12 @@ type IssueObservation struct {
 // only for the CLI reader's exact request-bound final GET process failure.
 var ErrMissionIssueReadUnavailable = errors.New("GitHub Mission Issue read_unavailable; deletion_or_access_unknown")
 
+// ErrMissionRepositoryIsFork is a disclosed policy refusal: the bound
+// repository was read successfully and IS the fork, not an unavailable or
+// unidentified resource. PreviewMissionPoll returns it only for the CLI
+// reader's exact request-bound fork determination.
+var ErrMissionRepositoryIsFork = errors.New("GitHub Mission polling repository_is_fork; point the binding at the canonical repository")
+
 type IssueReader interface {
 	ReadIssue(context.Context, IssueReadRequest) (IssueObservation, error)
 }
@@ -216,6 +222,9 @@ func PreviewMissionPoll(ctx context.Context, reader IssueReader, targets []Missi
 			// matching text or wrapped provider error is not trustworthy evidence.
 			if unavailable, ok := err.(*issueReadUnavailableError); ok && unavailable != nil && unavailable.request == request {
 				return MissionPollPreview{}, ErrMissionIssueReadUnavailable
+			}
+			if fork, ok := err.(*missionRepositoryForkError); ok && fork != nil && fork.request == request {
+				return MissionPollPreview{}, ErrMissionRepositoryIsFork
 			}
 			// Provider errors may contain private Issue text or credentials.
 			return MissionPollPreview{}, errors.New("GitHub Mission polling read failed")
