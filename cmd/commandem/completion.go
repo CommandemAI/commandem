@@ -61,10 +61,10 @@ func completionCmd() *cobra.Command {
 		Use:    "completion [bash|zsh|fish]",
 		Short:  "Generate shell completion scripts.",
 		Hidden: true,
-		Long: "Generate shell completion scripts for polaris.\n\n" +
+		Long: "Generate shell completion scripts for commandem.\n\n" +
 			"  bash:  source <(commandem completion bash)\n" +
-			"  zsh:   commandem completion zsh > \"${fpath[1]}/_polaris\"\n" +
-			"  fish:  commandem completion fish > ~/.config/fish/completions/polaris.fish",
+			"  zsh:   commandem completion zsh > \"${fpath[1]}/_commandem\"\n" +
+			"  fish:  commandem completion fish > ~/.config/fish/completions/commandem.fish",
 	}
 
 	cmd.AddCommand(
