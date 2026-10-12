@@ -107,6 +107,11 @@ struct GestureBindingSettings: View {
                 Text("\(action.family.rawValue): \(action.id)")
                     .font(.caption.monospaced()).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                if let hint = Self.shortcutHint(for: action) {
+                    Text("Shortcut: \(hint)")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if row.inertReason != nil {
                 Text("Unrecognized metadata is preserved; this entry cannot be edited.")
@@ -125,6 +130,17 @@ struct GestureBindingSettings: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Dispatches on the ActionRef family to the matching keyboard registry
+    /// (KBCommandAction vs the sidebar's KBAction); nil for a family with no
+    /// keyboard-shortcut analog (mobileRootDestination).
+    private static func shortcutHint(for action: ActionRef) -> String? {
+        switch action.family {
+        case .keyboardCommand: return KBShortcutHint.display(forCommandID: action.id)
+        case .keyboardAction: return KBShortcutHint.display(forActionID: action.id)
+        case .mobileRootDestination: return nil
+        }
     }
 
     private static func inputLabel(_ input: GestureInput) -> String {

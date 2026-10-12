@@ -268,6 +268,33 @@ enum KBCommandPrefs {
     }
 }
 
+/// A short "what keyboard shortcut already does this" hint, read live so a
+/// rebind in the shortcuts editor is reflected immediately. Two registries
+/// back the two gesture-binding ActionRef families this app has: a
+/// KBCommandAction (palette/nav/tab commands, unassigned by default unless
+/// given one) and a KBAction (sidebar open/ack/snooze, always has a
+/// default). Kept id-based (not ActionRef-based) so this file doesn't need
+/// to import GestureContract just to spell the dispatch; callers that hold
+/// an ActionRef switch on its family and call the matching overload.
+enum KBShortcutHint {
+    static let unassigned = "no shortcut"
+
+    /// nil when no command is registered under this id; `unassigned` when
+    /// the command exists but currently has no binding.
+    static func display(forCommandID id: String) -> String? {
+        guard let action = KBCommandAction.all.first(where: { $0.id == id }) else { return nil }
+        guard let binding = KBCommandPrefs.binding(for: action) else { return unassigned }
+        return binding.display
+    }
+
+    /// nil when no sidebar KBAction is registered under this id. A KBAction
+    /// always resolves to a binding (its own default, if never overridden).
+    static func display(forActionID id: String) -> String? {
+        guard let action = KBAction(rawValue: id) else { return nil }
+        return KeyBindingsPrefs.binding(for: action).display
+    }
+}
+
 // KeyBindingsView is the editor sheet: one row per action with a key
 // field, modifier toggles, the live glyph, and a reset. A binding with
 // no modifier is allowed but flagged (it would fire while typing).

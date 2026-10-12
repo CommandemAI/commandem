@@ -19,7 +19,7 @@ struct DesktopGestureSettings: View {
             Toggle("Enable mouse gestures", isOn: Binding(get:{ profile.enabled },set:{ profile.setEnabled($0) })).accessibilityIdentifier("desktop-gesture-enable")
             Text("Hold the middle mouse button anywhere in a pane or the sidebar, draw, then release. Right-button drawing still works in the pane's bottom strip. The preview names the action; Escape cancels and unmatched strokes do nothing. A plain middle-click does nothing. Gestures are off until enabled above.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text(profile.bindings.map { "\(DesktopGestureProfile.arrows($0.stroke))  \($0.action.title)\($0.enabled ? "" : " (disabled)")" }.joined(separator:"\n"))
+            Text(profile.bindings.map { "\(DesktopGestureProfile.arrows($0.stroke))  \($0.action.title)\($0.enabled ? "" : " (disabled)")  ·  \($0.action.shortcutHint)" }.joined(separator:"\n"))
                 .font(.system(.body,design:.monospaced)).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
             Picker("Action",selection:$action) {
                 ForEach(DesktopGestureAction.allCases) { Text($0.title).tag($0) }
@@ -63,6 +63,11 @@ private struct DesktopGesturePractice: NSViewRepresentable {
         view.accentColor = .systemBlue
         view.onStroke = recorded
         view.idleText = "Draw to practice / record · no actions run · Escape cancels"
+        // Practice always shows its hint (that is the point of practicing);
+        // only its SIZE follows the accessibility appearance pref, not the
+        // visibility toggle -- that one is scoped to the live overlay that
+        // appears uninvited over real work, not this explicit opt-in canvas.
+        view.hintFont = .systemFont(ofSize: 13 * DesktopGestureFeedbackPrefs.appearance().scale)
         view.preview = { directions in
             switch profile.resolution(directions, available: { _ in true }) {
             case .candidate(let action): return (DesktopGestureAction(rawValue: action.id)?.title ?? "Record") + " · practice only"

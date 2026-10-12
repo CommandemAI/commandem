@@ -47,4 +47,23 @@ final class DesktopGestureProfileTests:XCTestCase {
         let profile=DesktopGestureProfile(defaults:defaults)
         XCTAssertEqual(profile.bindings.map(\.action),DesktopGestureAction.allCases)
     }
+    func testShortcutHintReportsNoShortcutForAllSixActionsByDefault() {
+        // None of the six navigation commands ship a defaultBinding
+        // (KBCommandAction.navigation in KeyBindings.swift) -- this is the
+        // Input settings "shortcut hint" telling the user a gesture does
+        // not currently duplicate an existing key chord.
+        for action in DesktopGestureAction.allCases {
+            let key = KBCommandPrefs.storeKey(try! XCTUnwrap(KBCommandAction.all.first { $0.id == action.rawValue }))
+            UserDefaults.standard.removeObject(forKey: key)
+            XCTAssertEqual(action.shortcutHint, KBShortcutHint.unassigned, "\(action.rawValue) unexpectedly has a default shortcut")
+        }
+    }
+    func testShortcutHintReflectsAnAssignedCommandBinding() {
+        let command = try! XCTUnwrap(KBCommandAction.all.first { $0.id == DesktopGestureAction.nextTab.rawValue })
+        let key = KBCommandPrefs.storeKey(command)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let binding = KeyBinding(key: "]", cmd: true, shift: true)
+        KBCommandPrefs.set(binding, for: command)
+        XCTAssertEqual(DesktopGestureAction.nextTab.shortcutHint, binding.display)
+    }
 }
