@@ -6033,6 +6033,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-275a286a"
     title = "Reject malformed successor inputs before warning-producing legacy imports on Python3.14"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -6157,6 +6158,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Malformed successor-content refusal is source verified: original Python3.14 cold CLI extra-stderr/import witness qualified RED; exact new named TestCase RED1/0errors, final8 controls PASS, complete affected161 PASS current3.14.4 and explicit3.13.11. Preparer87c2814c now validates local task/negative pair before builders; admissione8c50dec only rebinds helper, runner/capture/followup source pins unchanged. Healthy builders/catalog/source guards and stale SELF-bound packet preservation discriminate; no warningfilter or oldpack rewrite. Initial mutableargv witness and dotted-selector reporter refusals retained INCONCLUSIVE. R6 Go replay plan retired NOTRUN beforeacceptance because exact unit is Python-only; actual normal applicable hooks/source land and record still pending under R6A. Boundedt-275a286a pending delivery, broader t-7de06040 remains pending for healthy/later diagnostics; native/scientific/live acceptance UNKNOWN/HOLD/fullrunNO_GO. Design-479-python314-refusal.md records criteria and exact receipts."
     at = "2026-10-12T08:37:51Z"
+
+  [[mission.comment]]
+    text = "Malformed successor-content refusal accepted at fc32447ce516f45ba1bdb233ceadeb2892660e48: normal source commit0/1.489s and immediate normal DRYRUN land0/0.876s. Secret/roadmap/workbench hooks PASS; ordinary no-Go/no-Swift no-source SKIPs and postcommitDRYRUN0/0. Exact prep87c2814c/admissione8c50dec/test6f1b5155 unchanged from reviewed/tested bytes. Actual named cold RED1/0errors -> focused8PASS; complete affected161 PASS on both Python3.14.4 and3.13.11, including saved-bundle positive/corruption/cleanup controls. Original unrelated Go replay plan NOTRUN/retired before acceptance; R6A applicable gates delivered, no compiler/provider/native/quota/app/install/restart/push action. Only bounded t-275a286a closes; broader t-7de06040 remains pending for healthy/later legacy diagnostics, old packs/source-format pins preserved. Native/scientific/live UNKNOWN/HOLD, real sample NOT_ACCEPTED/fullrunNO_GO. Initial observer/loader attempts retained INCONCLUSIVE, no warning suppression."
+    at = "2026-10-12T08:39:15Z"
 
 [[mission]]
   id = "m-6ef5d095"
