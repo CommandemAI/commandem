@@ -272,3 +272,43 @@ does not restamp the candidate, edit gallery files, infer another lane's
 consumption/acceptance, or claim public handbook freshness. That follow-up does
 not broaden the source unit or close Mission 667's keyboard/physical/multiwindow
 residuals.
+
+### Actual normal source acceptance and bounded-task closeout
+
+The normal source commit's tool session 54254 returned exit 0. Secret scan,
+roadmap guard, workbench gate and the unchanged mandatory unfiltered Swift hook
+all reported PASS. Go fmt/vet/mod-tidy and the shared-gesture pin reported their
+normal named no-files skips; no hook was bypassed. The actual unfiltered
+swift-test and XCTest child ran at nice 15, and the owned snapshot application
+child was observed before its closure. Ordinary pre-commit suppresses a passed
+child's detailed output, so individual full-suite case/opt-in-skip counts are
+unknown here; the underlying full Swift exit 0 is the acceptance evidence.
+No UI failure was skipped. The post-commit hook explicitly reported
+`DRYRUN: go_changed=0 swift_changed=1`, with a proposed install command only.
+
+Source commit `57d34783e01b3952baf60bec0bd46603a4375f04` was immediately
+normally landed (exit 0). Main and this workbench then both resolved to that
+whole source with clean working trees. Source commit/hook raw log SHA256:
+`7835db6d081d83fb7d0dc8ab17e7c1a74d4705e7e2b99f7ea779458b386de1bd`.
+Window `cee3a08a7e4627971e464e1227b1c80af8b624a2a18a8c6ff80a911be41ffc82`
+and fixture `10448d777132a8c6834cb6e203557f08635222a1547f733c48e5ff2728b764ce`
+are the accepted exact bytes. C8 PASS: the unchanged corrected fixture,
+discriminating omission, exact restoration, affected suites and full normal
+source gate/land all completed successfully.
+
+Only after that actual land, normal `commandem roadmap` marked bounded
+`t-db466e51` done and added its factual acceptance comment. Mission 667 stays
+`now`; original parent `t-e6597fc4` and native-drag `t-55b1c18a` remain open.
+The outer Cmd+T/cycle discarded-result routes, physical drag and broad mirrored
+coordination stay outside this certificate. No draft merge/winner, core-policy,
+account/session/notice change or installed-app behavior is claimed. No install,
+restart, push, provider or owner-app action ran.
+
+After the actual gate/land and before any later compiler, a read-only private
+cache provenance packet pinned the contemporaneously gated arm64 test bundle,
+description, debug manifest and accepted Mission 745 test/strip sources.
+Packet SHA256 `650233613fd5608544e8375fdb6239d4f33d39699a391ea0ec6f4ad5d0c8f24b`;
+path `cache-provenance-57d34783.md` under the private evidence directory.
+No cache copy/rebuild/edit, resource-closure proof, AX query, controller or
+Mission 745 native permission follows. The separately queued reviewed handbook
+binding remains required; gallery files were not restamped by this unit.
