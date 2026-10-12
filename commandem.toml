@@ -16151,6 +16151,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-79422491"
     title = "Freeze a vendor-version capability matrix for streaming/approval/cancel/steer/history/resume/Profiles/privacy/usage."
+    done = true
 
   [[mission.task]]
     id = "t-fb73f1f3"
@@ -16181,6 +16182,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded stdio transport qualified with two exact offline peers:112 normal and112 race checks PASS, compiled UTF8/surrogate/foreignID/EOF-child omission controls RED2/8/2/2. Synthetic both-ready cancellation selector reproduced32/64 closed-ack overrides, minimal failed-ack cause lookup restores64/64; actualblocked-childx50 passed before and after, so no realpipe manifestation claimed. Full uncached CLI388.283s/e2e243.707s and repositoryvet132.326s/build25.247s PASS on frozen88be/78f2 plus sixoriginal pins. Close onlyt-7a551b4f; original vendor-version matrix, provider method/permission/retention and operation-admission tasks remainOPEN. Normalhooks/land acceptance pending this prepared record; no runtime/catalog/provider/policy promotion, vendor/paid calls, install/restart/push."
     at = "2026-10-12T06:30:25Z"
+
+  [[mission.comment]]
+    text = "Froze the vendor-version capability matrix (t-79422491), landed cbc69cd9. internal/agentcapabilities/matrix.go populates the pure Declaration/Scope/Claim contract from t-a4876a19 with 7 real (engine, transport) scopes -- claude's persistent proxy, codex's unwatched exec + watched app-server, gemini's unwatched headless + watched ACP, antigravity, goose -- each pinned to the CLI version installed at freeze time (claude 2.1.281, codex-cli 0.160.0, gemini 0.59.0, agy 1.2.3, goose 1.51.0; read-only --version checks, no provider spend). Covers exactly the task's named columns (streaming/approvals/cancel/steer/history-list/history-view/resume/Profiles/incognito/strict-privacy/usage); every Supported/Degraded claim cites a hermetic go test run (digests + content-free logs at /private/tmp/commandem-753-matrix-evidence.uETkxR/); history/resume/usage reuse providerparity.Baseline() rather than relabeling it. Headline finding: only codex's watched app-server transport has real same-turn active steering (turn/steer); claude's persistent proxy and gemini on both transports only queue a busy-time follow-up as the next turn -- a surprise for claude specifically, re-confirming docs/design-codex-steering-investigation.md's prior finding rather than contradicting it. matrix_test.go adds a two-directional drift gate (cited fixture tests must exist by name; a curated set of exact routing-predicate/refusal literals must still appear in source) and I hand-validated both directions red/green: broke the codex-only steering predicate and a cited test's name, watched each test fail with the right message, then restored and re-confirmed green. docs/agent-capability-matrix.md is the human-readable mirror + Limitations (local/api: providers not frozen -- no pinned vendor version exists -- and named-Profile nuance is collapsed to one default-Profile scope per engine). Did NOT touch t-fb73f1f3 (shared fake transports/extraction), t-7575f3e8 (runtime catalog promotion + fail-closed wiring), t-62d97dac (delivery/negative controls), or Mission 754 OpenCode -- all stay open for a future task, per design-753-capability-contract.md's own scoping."
+    at = "2026-10-12T22:58:59Z"
 
 [[mission]]
   id = "m-e3c0b923"
