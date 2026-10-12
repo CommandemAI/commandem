@@ -1123,7 +1123,13 @@ enum ApprovalNotificationRoute {
 // `model` declaration): the App owns the model via @State (no observation), so a
 // background attention/badge change refreshes THIS view alone and never
 // re-asserts the Window scene to the front.
-private struct MenuBarLabel: View {
+// Not `private`: MascotMoodUpdateTests hosts this view directly (off-screen,
+// the same NSHostingView technique Snapshot.swift uses) to prove the mood ->
+// Dock/tray icon wiring actually fires on a real SwiftUI render pass, not
+// just that MascotDock's own coalescing state machine is internally
+// consistent. Still not `public` -- test visibility only, like
+// `MenuBarMascotIcon` below.
+struct MenuBarLabel: View {
     let model: CommandemModel
     // Tray glyph size in points. The macOS menu bar gives ~22pt of usable
     // height, so that is the ceiling; 18 (the old fixed value) left it reading
@@ -1172,6 +1178,22 @@ private struct MenuBarLabel: View {
             mood: mood,
             pointSize: px,
             notificationCount: notificationCount)
+            // MenuBarExtra hosts its label through a different AppKit bridge
+            // than an ordinary window (there is no public API to drive that
+            // bridge's redraw directly, and it cannot be exercised by an
+            // off-screen NSHostingView test -- see MascotMoodUpdateTests'
+            // header for what WAS proven: body re-renders and MascotDock.apply
+            // runs correctly end-to-end). `Image(nsImage:)` changing to a
+            // different cached NSImage, with the SwiftUI view's STRUCTURAL
+            // shape unchanged, is the known class of MenuBarExtra content that
+            // AppKit's status-item bridge is reported not to reliably repaint
+            // without a forced identity change. `.id` makes every mood change
+            // a brand-new view instance rather than an in-place content update,
+            // the standard workaround for that class. Keyed on the resolved
+            // expression (not raw mood) so an unrelated field change (e.g. an
+            // attention COUNT with the same alert expression) does not force
+            // a redundant identity churn.
+            .id(MascotExpr.from(mood))
     }
 
     private func badgeText(_ m: CommandemModel) -> String {
