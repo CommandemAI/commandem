@@ -858,6 +858,10 @@ unit_kind = "task"
     text = "2026-10-12 (workbench claude-pii): bumped go.mod toolchain go1.26.6 -> go1.27.2, fixing govulncheck's 9 called stdlib vulnerabilities (net/http, net/http/internal/http2, net/textproto, crypto/tls) -- 0 called after. go build ./... and go vet ./... both clean on the new toolchain; go test deferred this run (load average ~73.7, over the 40 threshold). Also reworded the 2026-10-12 IDENTITY-GATE RE-VERIFIED comment above to drop the literal personal-identifier search terms it had been self-matching (scripts/release_public.py now reports finding_counts={} again on clean HEAD; no source outside this Mission's own comment needed to change)."
     at = "2026-10-12T06:41:57Z"
 
+  [[mission.comment]]
+    text = "Local CI repair after the go1.27.2 toolchain bump (Claude audit, 2026-10-12). Trigger: make ci-local and the pre-push go-test-all hook failed TestGradeBranchGradesRealBuild on this machine from 2bd80d81 onward (that bump deferred go test under load), which also blocked every push. Mechanism, proven by probe: go.mod toolchain switching hands the test binary GOROOT of the go1.27.2 toolchain while gateEnv puts Homebrew go1.27.1 first on PATH, so its compiler version mismatches. Change: the test clears GOROOT (test-only; normal commandem runs do not inherit a toolchain-switch GOROOT). Control: fails with the change reverted, passes with it. Also: make lint no longer depends on fmt; gofmt -w ran before gofmt -l, so the format check could never fail. Control: an unformatted probe file fails new lint untouched, passes and gets rewritten under the old rule. Refuted premise, recorded to prevent a repeat: TestPortablePreviewExactPayloadBound is 16.7s standalone (92% secrets.Redact regexp over 2 MiB docs); the 95-158s readings were taken at load average 40-70, and platformimport was 22.7s in the full run, not the bottleneck. Left unchanged."
+    at = "2026-10-12T12:36:34Z"
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"
@@ -11914,6 +11918,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded native-mobile recovery inbox t-e910ae57 verified: authenticated existing-inspector GET, shared static envelope admission, context/cancellation-safe read-only document, explicit Retry load only. Intended route/size controls RED before treatment; retained UI query/oracle/header negatives led to measured single-page scroll. Actual server8 plus6shape cases, iOSlogic163, final normal/XXXL UI7 and backendrace14 PASS; full uncachedGo9212PASS/20unchangedSKIP/0FAIL including complete CLI/e2e, vet/build PASS. Faithful closed carrier/pixels show wrapped XXXL disclosures and final glyphs above navigation. No live paired Mac/phone install, provider, signing, or broad Mission acceptance. Causal evidence: docs/design-615-mobile-recovery-inbox.md; normal hooks and immediate workbench land govern shipment."
     at = "2026-10-11T13:08:10Z"
+
+  [[mission.comment]]
+    text = "Record of an unlanded HOLD (Claude audit, 2026-10-12). Trigger: main's roadmap had no trace of the native Note reader slice. Evidence: workbench codex-615-saved-delivery (agent/codex-615-saved-delivery, last touched 2026-10-07) holds ~2.3k staged/untracked lines (NativeNoteReader.swift, NativeNoteReaderSheet.swift, SpeechVoiceCatalog.swift, their tests, design-615-native-note-inventory.md) plus five uncommitted roadmap comments on this Mission explaining the hold. Mechanism recorded there: the mandatory native gate timed out in the Audio voice-catalog path, where a sampled synchronous main-thread speechVoices/TTS/AX wait was observed; root cause unconvicted (see Mission 676). Current main still calls AVSpeechSynthesisVoice.speechVoices() synchronously from SpeechPlaybackSettings' computed voices property (snapshot path only is guarded); live-app impact unmeasured. No source accepted, Task 36 not done, status unchanged. Do not remove that workbench without first landing or explicitly discarding this slice."
+    at = "2026-10-12T12:36:34Z"
 
 [[mission]]
   id = "m-fdfba2a1"
