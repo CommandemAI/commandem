@@ -2,6 +2,7 @@ package interactionevents
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,6 +150,81 @@ func TestSuggestionMetricsKeepEligibilityAndOutcomesSeparate(t *testing.T) {
 	}
 	if m.EditDistanceDistribution["small"] != 1 || m.Ratings["useful"] != 1 || len(m.Groups) != 2 {
 		t.Fatalf("groups=%+v funnel=%+v", m.Groups, m.SuggestionFunnel)
+	}
+}
+
+// TestSuggestionFunnelIsProviderNeutralAcrossAgents proves the Mission 600
+// "unify provider-neutral chat suggestions" contract at the metrics layer:
+// four requests that are identical except for Provider (claude/codex/gemini/
+// local -- the four agents commandem dispatches to) must accumulate into the
+// SAME family/generation-path group and contribute identically to every
+// funnel count. The grouping key (SuggestionKind + GenerationPath, see
+// buildSuggestionMetrics) deliberately does not include Provider, so this
+// test fails if a future change starts splitting or special-casing one
+// agent's suggestions instead of running them through the shared pipeline.
+func TestSuggestionFunnelIsProviderNeutralAcrossAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	path := filepath.Join(home, "events.jsonl")
+	journal := Journal{Path: path, MaxLines: 100}
+	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	appendEvent := func(envelope SuggestionEnvelope, stage string, observation SuggestionObservation) {
+		t.Helper()
+		observation.Stage = stage
+		observation.ObservedAt = now
+		if ok, err := AppendSuggestion(journal, envelope, observation); err != nil || !ok {
+			t.Fatalf("append %s provider=%s=(%v,%v)", stage, envelope.Provider, ok, err)
+		}
+	}
+
+	agents := []string{"claude", "codex", "gemini", "local"}
+	for i, agent := range agents {
+		impression := fmt.Sprintf("imp-%s", agent)
+		request := suggestionFixture(impression, "", "starter", "history_retrieval", 0)
+		request.Provider = agent
+		request.CandidateCount, request.LatencyMS = 1, 50
+		appendEvent(request, "eligible", SuggestionObservation{})
+		appendEvent(request, "generated", SuggestionObservation{Outcome: "success"})
+		candidate := request
+		candidate.SuggestionID, candidate.Rank = fmt.Sprintf("s-%s", agent), i+1
+		appendEvent(candidate, "impressed", SuggestionObservation{})
+		appendEvent(candidate, "inserted", SuggestionObservation{})
+		appendEvent(candidate, "sent", SuggestionObservation{})
+	}
+
+	report := BuildReport([]string{path}, now.Add(time.Second), "suggestion")
+	m := report.Suggestions
+	if m == nil {
+		t.Fatal("suggestion metrics missing")
+	}
+	if m.EligibleRequests != 4 || m.GeneratedRequests != 4 || m.Impressions != 4 ||
+		m.Insertions != 4 || m.Sent != 4 {
+		t.Fatalf("one shared funnel across 4 agents=%+v", m.SuggestionFunnel)
+	}
+	if len(m.Groups) != 1 {
+		t.Fatalf("provider must not fragment the family/path group, got %d groups: %+v", len(m.Groups), m.Groups)
+	}
+	group := m.Groups[0]
+	if group.Family != "starter" || group.GenerationPath != "history_retrieval" {
+		t.Fatalf("unexpected group identity: %+v", group)
+	}
+	if group.EligibleRequests != 4 || group.Sent != 4 {
+		t.Fatalf("group funnel did not count every agent identically: %+v", group.SuggestionFunnel)
+	}
+
+	// Per-row identity is still preserved -- "provider-neutral processing"
+	// means the SAME code path, not that provider identity is discarded.
+	events, _ := Read(path)
+	seenProviders := map[string]bool{}
+	for _, e := range events {
+		if e.Stage == "sent" {
+			seenProviders[e.Provider] = true
+		}
+	}
+	for _, agent := range agents {
+		if !seenProviders[agent] {
+			t.Fatalf("agent %q's sent event lost its provider identity; seen=%v", agent, seenProviders)
+		}
 	}
 }
 

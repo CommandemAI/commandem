@@ -726,3 +726,43 @@ Evidence: `/tmp/commandem-602-voice-app-admission-red.log`,
 `-go-full.jsonl` and `-go-full.exit` under that same prefix. The normal commit /
 land receipts and scoped board bind final acceptance without manufacturing an
 installed-release, physical-device, voice accuracy or causal restart result.
+
+### Audit closure: reuse + notification/voice/responsiveness lifecycles (2026-10-12)
+
+Trigger: Task 4 ("Reuse Mission 600 suggestion events; add notification,
+voice, and release-attributed responsiveness lifecycles") stayed unmarked on
+the roadmap even though notification (21ac49ac, ce28c27b, 1c19d9cd,
+4f630030, e2c3ece3), voice (b499539d, validated V1-V6 under `t-01032a53`),
+and release-attributed app responsiveness (6036ad27) had each already
+landed. A scoped audit re-verified the umbrella claim from the source.
+
+Evidence: `internal/interactionevents/{notifications,voice,app}.go` each
+wire into a real macOS producer (`NotificationManager.swift`;
+`VoiceInput.swift`/`SpeechPlaybackSettings.swift` via
+`VoiceInteractionEvidence`; `CommandemApp.swift`/`CommandemWindow.swift` via
+`AppResponsivenessEvidence`), not just a schema in isolation.
+`reliabilitySpecs` in reliability.go carries a `go_cli_send` notification
+spec (producer-scoped to `go_cli`, distinct from the app's own
+presented/suppressed vocabulary) covering the Go-side `notify`/triggers
+path. `Event.AppVersion`/`AppBuild`/`AppRevision` tag every app-family row,
+and `metrics --family app` groups by that exact release cohort -- the
+release-attribution half of this task. "Reuse" is confirmed by construction:
+`interactionevents.Families` lists `suggestion` once, and
+notifications.go/voice.go/app.go define no suggestion-shaped fields of
+their own, so Mission 602 never duplicated Mission 600's funnel.
+
+Mechanism/change: no production code changed by this pass; this closes
+roadmap bookkeeping on already-landed, already-tested work.
+`go test ./internal/interactionevents/...` passes. Confidence: high that
+notification/voice/release-attributed-responsiveness lifecycles are
+genuinely instrumented end to end and reuse (not duplicate) Mission 600's
+event schema.
+
+Explicitly still open on this Mission, unaffected by this closure: Task 2
+(`t-e23e185d`, physical-device mobile pair/reachability/chat/approval
+evidence -- needs a real iPhone) and the generic-`--reliability`-shape
+question flagged 2026-10-08 (whether `suggestion` should also fit the
+start/terminal spec shape approval/mobile/voice/app/notification share --
+a deliberately separate, still-open design decision, not a gap in whether
+the suggestion funnel itself is instrumented, which it is via its own
+dedicated `metrics --family suggestion` report).

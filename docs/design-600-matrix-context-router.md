@@ -1133,6 +1133,53 @@ bridge. A deterministic snapshot covers preview, provenance, scorer status,
 and stale-index explanation. The Cardem experiment retains its pre-registered
 rubric and untouched holdout status.
 
+### Unification audit closure (Task 8, 2026-10-12)
+
+Trigger: Task 8 ("Unify provider-neutral chat suggestions and instrument
+eligible-to-impression-to-edit-to-send metrics") stayed unmarked on the
+roadmap even though its named sub-tasks (11-13: producer instrumentation,
+cross-provider attribution, exact fixture synchronization) had each already
+landed and been toggled done. A scoped audit re-verified the umbrella claim
+from the source rather than trusting the prior comments.
+
+Evidence: `ChatSuggestionBar` and `ChatReplyBar` (menubar/Sources/
+CommandemMenuBar/CommandemChatSuggestions.swift) are constructed once per
+composer with `provider: chatAgent` (ChatComposerViews.swift) -- there is no
+per-agent variant of either view. `generateSmartReplies` in CommandemChat.swift
+reads `args?.agent` the same way. `internal/suggest` retrieves through
+`sessiongraph.ConvSession`, the provider-neutral reader shared by claude/
+codex/gemini, not a Claude-only transcript path. `buildSuggestionMetrics`
+(internal/interactionevents/suggestions.go) groups candidates by
+`SuggestionKind + GenerationPath` only; `Provider` is carried as identity on
+every row but never used as a grouping or filter key, so no agent's events
+can be silently dropped, duplicated, or routed through different logic.
+
+Mechanism/change: no production code changed. Two regression guards were
+added so this property stays asserted rather than re-discovered by reading:
+`TestSuggestionFunnelIsProviderNeutralAcrossAgents` (internal/interactionevents/
+suggestions_test.go) builds four identical eligible->generated->impressed->
+inserted->sent funnels differing only by `Provider` (claude/codex/gemini/
+local) and asserts they land in ONE shared family/path group with identical
+counts; it was confirmed RED when the grouping key was temporarily padded
+with `Provider` (fragmenting into four groups), then restored GREEN, per the
+validate-discrimination directive. `testSuggestionProducerEvidenceDrivesThe
+IdenticalFunnelForEveryAgent` (menubar/Tests/CommandemMenuBarTests/
+SuggestionProducerEvidenceTests.swift) drives the same four agents through
+the real `SuggestionProducerEvidence` + `exercise` path and asserts identical
+stage sequences with correct per-row provider identity.
+
+Effect: `go test ./internal/interactionevents/... ./internal/suggest/...`
+and the focused Swift suite (`swift test --filter SuggestionProducerEvidenceTests`)
+pass. Task 8 is marked done on the roadmap on this evidence.
+
+Confidence: high that the existing implementation is provider-neutral and
+instruments the full funnel as designed; this is a verification-and-bookkeeping
+closure, not new mechanism. Explicitly NOT closed by this pass: Task 6
+(`t-f6b03251`, separate relationship/bridge-outcome feedback collection) and
+Task 7 (`t-9c2606ae`, latency/identity/privacy/provider-pair/relaunch/Cardem
+continuity gates, including the live Cardem A/B, which needs Mission 591's
+training corpus and an owner-approved live run) remain open.
+
 ## Claim boundary
 
 Matrix is currently a deterministic graph with an optional calibrated link

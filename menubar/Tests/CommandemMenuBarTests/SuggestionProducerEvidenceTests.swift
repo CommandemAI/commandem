@@ -286,6 +286,47 @@ final class SuggestionProducerEvidenceTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: journal, encoding: .utf8).contains("PRIVATE_ASSISTANT_CANARY"))
     }
 
+    // Mission 600 "unify provider-neutral chat suggestions": SuggestionProducerEvidence
+    // is the ONE code path every suggestion family routes through (model/effort,
+    // prompt quality, matrix_context, transition, starter, generated_prompt, and
+    // smart_reply all construct it with a SuggestionProducerContext.provider taken
+    // from the active chat's agent -- see ChatComposerViews' `provider: chatAgent`).
+    // This proves that path emits the EXACT SAME funnel shape for all four agents
+    // commandem dispatches to, with no agent-specific branch silently dropping or
+    // reshaping an event.
+    func testSuggestionProducerEvidenceDrivesTheIdenticalFunnelForEveryAgent() throws {
+        // Every agent's events share one journal (as they would across real
+        // concurrent chats), so each iteration filters by this exact evidence's
+        // impression id rather than by family alone -- the family is the same
+        // ("model_effort") for all four, by design.
+        for agent in ["claude", "codex", "gemini", "local"] {
+            let agentContext = SuggestionProducerContext(
+                project: "producer-fixture", provider: agent,
+                account: "fixture-profile", model: "model-\(agent)", privacy: .standard)
+            let evidence = SuggestionProducerEvidence.modelEffortEvidence(agentContext)
+            XCTAssertNotNil(evidence.completeModel(
+                .init(tier: "easy", score: 1, reason: "PRIVATE_REASON_CANARY",
+                      modelHint: "haiku", effortHint: "low"),
+                model: "opus", effort: "max"), "agent \(agent) must still produce a nudge")
+            evidence.impressed()
+            let chat = heldChat()
+            chat.bindSuggestionSeed(try XCTUnwrap(evidence.insert(text: "PRIVATE_MODEL_DRAFT_CANARY_\(agent)")))
+            chat.send("PRIVATE_MODEL_DRAFT_CANARY_\(agent) edited")
+            let agentRows = rows().filter { $0.impression_id == evidence.id }
+            XCTAssertEqual(agentRows.map(\.stage), ["eligible", "generated", "impressed", "inserted", "edited", "sent"],
+                           "agent \(agent) must drive the exact same funnel shape as every other agent")
+            XCTAssertTrue(agentRows.allSatisfy { $0.provider == agent },
+                         "agent \(agent) rows carried the wrong provider: \(agentRows.map(\.provider))")
+        }
+        // Confirm none of the four were silently skipped (e.g. an early `return`
+        // on an unrecognized provider string) and that provider identity never
+        // collapsed into a shared/default value across agents.
+        let modelEffortRows = rows().filter { $0.suggestion_family == "model_effort" }
+        let distinctProviders = Set(modelEffortRows.compactMap(\.provider))
+        XCTAssertEqual(distinctProviders, ["claude", "codex", "gemini", "local"])
+        XCTAssertFalse(try String(contentsOf: journal, encoding: .utf8).contains("PRIVATE_MODEL_DRAFT_CANARY"))
+    }
+
     func testStrictAndIncognitoProducerAndOutcomeWriteNothing() throws {
         for privacy in [PrivacyMode.strict, .incognito] {
             let evidence = SuggestionProducerEvidence.modelEffortEvidence(context(privacy))
