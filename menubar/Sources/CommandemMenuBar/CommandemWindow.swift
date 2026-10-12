@@ -4931,23 +4931,31 @@ struct ProjectDetailView: View {
     /// stay broken for the host's whole lifetime -- wrong-tab draft
     /// delivery, clear-on-send no longer clearing, every later move
     /// refused). A file tab has no composer to flush.
-    private func flushDepartingComposer(_ tab: Int) {
-        guard chatTabs.fileTab(tab) == nil else { return }
-        ComposerFlushRegistry.flushIfMounted(chatNamespace(tab))
+    private func flushDepartingComposer(_ tab: Int) -> Bool {
+        guard chatTabs.fileTab(tab) == nil else { return true }
+        return ComposerFlushRegistry.flushIfMounted(chatNamespace(tab))
     }
 
     private func selectChatTab(_ tab: Int) {
         guard tab != chatTabs.selected else { return }
-        flushDepartingComposer(chatTabs.selected)
+        guard flushDepartingComposer(chatTabs.selected) else { return }
         prepareChatTab(tab)
         ChatTabStore.select(tab, in: state.prefKey)
     }
 
     private func addChatTab() {
-        flushDepartingComposer(chatTabs.selected)
+        guard flushDepartingComposer(chatTabs.selected) else { return }
         let next = ChatTabStore.addTab(to: state.prefKey)
         prepareChatTab(next.selected)
     }
+
+#if DEBUG
+    /// Admits the strip's actual handlers without mounting the whole detail
+    /// pane (and its chat lifecycle) in the bounded Mission 667 fixture.
+    var chatTabSelectionFixtureActions: (select: (Int) -> Void, add: () -> Void) {
+        (selectChatTab, addChatTab)
+    }
+#endif
 
     /// Closing a tab mid-turn would kill the reply in flight, so a busy tab
     /// asks first.
