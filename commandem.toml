@@ -15562,4 +15562,262 @@ unit_kind = "task"
     id = "t-d3d2e89f"
     title = "Verify occurrence-scoped notice dismissal with mounted controls, preserved chat state and full Swift gates"
     done = true
+
+[[mission]]
+  id = "m-fce7895d"
+  design = "docs/design-agent-portability.md"
+  title = "Plan additional agent engines and platform migration"
+  status = "next"
+  note = "Owner requested planning for Grok Build, Muse Code, other used agent engines and migration from Cursor/other platforms. Source inventory separates runtime adapters from source-labelled external archives. Planning only; no runtime/provider/import operation authorized. Existing Antigravity parity is reused."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-5614335e"
+    title = "Freeze source-backed priorities, ownership, boundaries and written acceptance criteria for both tracks."
+    done = true
+
+  [[mission.task]]
+    id = "t-5ef03449"
+    title = "Review durable dependencies and preserve existing Missions; verify local design/roadmap gates and land the planning unit."
+
+[[mission]]
+  id = "m-065a6f45"
+  design = "docs/design-agent-portability.md"
+  title = "Build safe portable import previews and external archives"
+  status = "next"
+  note = "Current import discovers projects but does not ingest foreign histories; its JSON apply branch returns before registration. Reproduce that result defect first. Build zero-write preview, reviewed apply, distinct external-archive provenance, deduplication and owned rollback; never call mutating workspace import as preview."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-fce7895d"]
+
+  [[mission.task]]
+    id = "t-40c3faa6"
+    title = "Reproduce and separately fix truthful import --apply --json results with isolated registry controls."
+
+  [[mission.task]]
+    id = "t-5ba0d528"
+    title = "Define bounded portable artifact, ownership, schema and loss-report contracts with red controls."
+
+  [[mission.task]]
+    id = "t-df04cf4e"
+    title = "Implement zero-write preview and reviewed hash-bound apply with private archive storage, collision refusal and recoverable owned rollback."
+
+  [[mission.task]]
+    id = "t-99456ff0"
+    title = "Verify privacy/no-execution/idempotency controls and full applicable CLI/e2e/build/vet gates; retain original artifacts."
+
+[[mission]]
+  id = "m-23b76060"
+  design = "docs/design-agent-portability.md"
+  title = "Migrate Cursor projects rules and exported conversations"
+  status = "next"
+  note = "Owner proposed migration to reduce switching costs without embedding a rival editor. Qualify selected Cursor Markdown exports and scoped rules. Import source-labelled searchable archives, not native resumable Cursor sessions; interest remains a small-pilot hypothesis."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "M"
+  depends_on = ["Commandem@m-065a6f45"]
+
+  [[mission.task]]
+    id = "t-8d94bf47"
+    title = "Qualify actual exported-chat and scoped-rule schemas against preregistered healthy and negative fixtures."
+
+  [[mission.task]]
+    id = "t-30532e06"
+    title = "Map reviewed projects and preserve global/project/nested/manual/glob rule scope; unsupported activation stays inactive."
+
+  [[mission.task]]
+    id = "t-6107f286"
+    title = "Add preview/conflict/loss and Imported archive UI with mounted tests and an off-screen snapshot case."
+
+  [[mission.task]]
+    id = "t-9d373099"
+    title = "Validate the bounded two-chat pilot and explicit reviewed fresh-session handoff; no automatic provider call or bulk history scan."
+
+[[mission]]
+  id = "m-b4e341f6"
+  design = "docs/design-agent-portability.md"
+  title = "Qualify reusable agent transports and capability declarations"
+  status = "next"
+  note = "TurnAgent/ChatEvent and evidence-graded parity already exist, but Gemini ACP policies are provider-specific. Extract only protocol mechanics shared by qualified fixture contracts; retain provider launch/auth/state/sandbox policies and existing lifecycle behavior."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-fce7895d"]
+
+  [[mission.task]]
+    id = "t-79422491"
+    title = "Freeze a vendor-version capability matrix for streaming/approval/cancel/steer/history/resume/Profiles/privacy/usage."
+
+  [[mission.task]]
+    id = "t-fb73f1f3"
+    title = "Qualify pinned fake transports and extract only shared mechanics; keep Gemini egress and sandbox rules provider-owned."
+
+  [[mission.task]]
+    id = "t-7575f3e8"
+    title = "Extend existing capability and external-archive declarations deliberately; fail closed on unavailable or unknown operations."
+
+  [[mission.task]]
+    id = "t-62d97dac"
+    title = "Prove request delivery and negative identity/permission/protocol controls plus regression gates for existing providers."
+
+[[mission]]
+  id = "m-e3c0b923"
+  design = "docs/design-agent-portability.md"
+  title = "Integrate OpenCode agent sessions and portable exports"
+  status = "next"
+  note = "OpenCode documents ACP and JSON session exports, making it the first new engine target. Runtime and archive features are separate dependencies and evidence grades; native resume, approval transport and retention require exact version qualification."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-b4e341f6", "Commandem@m-065a6f45"]
+
+  [[mission.task]]
+    id = "t-eef6cd6f"
+    title = "Qualify exact OpenCode ACP/version/state-root and export schema with pinned fixtures and healthy/red controls."
+
+  [[mission.task]]
+    id = "t-34da8f0a"
+    title = "Implement the agent adapter through existing chat events, permissions, cancellation and negotiated capabilities."
+
+  [[mission.task]]
+    id = "t-57cd2f54"
+    title = "Add source-labelled OpenCode export admission through the portable import contract without inventing native resume."
+
+  [[mission.task]]
+    id = "t-26f648dd"
+    title = "Integrate supported picker/Profiles/history/continuation surfaces and complete full applicable gates; any live smoke is separately budgeted."
+
+[[mission]]
+  id = "m-95843461"
+  design = "docs/design-agent-portability.md"
+  title = "Extend Copilot CLI from terminal launch to in-app sessions"
+  status = "later"
+  note = "Current Copilot support is terminal dispatch only. Qualify its documented machine/session transport before in-app integration; do not scrape interactive terminal text or relabel launch-only support as history/resume/steering parity."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-b4e341f6"]
+
+  [[mission.task]]
+    id = "t-c08f8b37"
+    title = "Pin the current native machine/session interface and authentication/state ownership contract."
+
+  [[mission.task]]
+    id = "t-e984a2d1"
+    title = "Implement qualified streamed events, permission/denial and interruption through existing adapter seams with red controls."
+
+  [[mission.task]]
+    id = "t-f485fb2b"
+    title = "Integrate only supported Profiles/history/resume/usage/UI actions and disclose all unavailable or unknown features."
+
+  [[mission.task]]
+    id = "t-96fe5adf"
+    title = "Run full local conformance/CLI/e2e and applicable Swift gates; obtain a bounded live-smoke scope before provider spend."
+
+[[mission]]
+  id = "m-0dbd288f"
+  design = "docs/design-agent-portability.md"
+  title = "Add experimental Grok Build agent support"
+  status = "later"
+  note = "Grok Build is the coding-agent executable; Grok Code Fast is a model. Qualify current ACP/headless contracts and keep model-only API Profile compatibility separate. No install, authentication action, live call or full run is part of planning."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-b4e341f6"]
+
+  [[mission.task]]
+    id = "t-b3160f93"
+    title = "Qualify exact Grok Build ACP/headless schema, executable identity, state roots and permission/steering contracts."
+
+  [[mission.task]]
+    id = "t-e9b9e0a8"
+    title = "Implement the smallest qualified adapter without importing another provider's sandbox or trust policy."
+
+  [[mission.task]]
+    id = "t-2f3ddb28"
+    title = "Prove fake-server healthy/red lifecycle controls and separate model-only versus native-agent capability labels."
+
+  [[mission.task]]
+    id = "t-1bbe89ed"
+    title = "Pass full local gates; keep experimental/unknown claims until an explicitly budgeted live sample earns them."
+
+[[mission]]
+  id = "m-4384d1e9"
+  design = "docs/design-agent-portability.md"
+  title = "Add experimental Muse Code session protocol support"
+  status = "later"
+  note = "Muse Code documents a versioned muse serve session protocol and muse schema. Use that native contract rather than assume ACP; qualify approval/interruption/steering/archive and platform differences independently."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "L"
+  depends_on = ["Commandem@m-b4e341f6"]
+
+  [[mission.task]]
+    id = "t-ac31868b"
+    title = "Freeze a pinned Muse Code protocol schema and executable/account/workspace boundaries from official contracts."
+
+  [[mission.task]]
+    id = "t-09653131"
+    title = "Implement versioned session transport and event/approval/cancel mappings with pinned fake-server delivery proof."
+
+  [[mission.task]]
+    id = "t-5c29f6da"
+    title = "Expose only qualified capability/retention/history/steering features and retain unknown platform-specific semantics."
+
+  [[mission.task]]
+    id = "t-915c0e4b"
+    title = "Complete full local gates and propose, but do not launch, a bounded owner-approved live smoke."
+
+[[mission]]
+  id = "m-7fdbec91"
+  design = "docs/design-agent-portability.md"
+  title = "Expand platform migration to Windsurf and supported exports"
+  status = "later"
+  note = "Reuse the safe portable import contract after the Cursor sample. Independently qualify selected Windsurf/Cascade rules/memories and other supported saved exports; no generic private-database scraping, cloud history or credential migration claim."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "M"
+  depends_on = ["Commandem@m-065a6f45", "Commandem@m-23b76060"]
+
+  [[mission.task]]
+    id = "t-0a039daf"
+    title = "Inventory actual selected Windsurf/Cascade artifact formats and record unsupported conversation-export contracts."
+
+  [[mission.task]]
+    id = "t-74846000"
+    title = "Add source-specific bounded readers with original scope/provenance and common conformance controls."
+
+  [[mission.task]]
+    id = "t-6e21ca0e"
+    title = "Verify idempotent import, exclusions, conflict/loss UI and non-resumable archive semantics through the real pipeline."
+
+  [[mission.task]]
+    id = "t-32313c31"
+    title = "Stage only allowlisted settings and disabled MCP drafts when exact semantics qualify; no tools or credential lookup on preview."
+
+[[mission]]
+  id = "m-a1b014fa"
+  design = "docs/design-agent-portability.md"
+  title = "Qualify demand-driven Cursor CLI interoperability"
+  status = "later"
+  note = "Cursor is an overlapping platform, so migration is prioritized ahead of optional agent interoperability. Require concrete demand and a documented native interface before building; Commandem must retain workspace/history/coordination ownership."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  estimate = "S"
+  depends_on = ["Commandem@m-b4e341f6"]
+
+  [[mission.task]]
+    id = "t-317c26a6"
+    title = "Record a concrete user workflow needing Cursor's engine rather than only migrating away from the editor."
+
+  [[mission.task]]
+    id = "t-b6f7c4dd"
+    title = "Qualify the native CLI/session contract and compare the smallest integration against migration-only support."
+
+  [[mission.task]]
+    id = "t-7b640a0a"
+    title = "Produce a go/no-go with independently graded capabilities and costs; do not build or spend quota without the later scoped decision."
 # <<< commandem roadmap <<<
