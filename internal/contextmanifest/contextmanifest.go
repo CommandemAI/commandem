@@ -484,6 +484,63 @@ func NextSequence(owner string) int {
 	return next
 }
 
+// Revision is the deterministic content digest of a manifest. Feedback
+// ledgers (bridge-outcome usefulness, bridge-relationship correctness) bind
+// a rating to this exact value so a rating can never silently drift onto a
+// different delivered manifest than the one the user actually saw.
+func Revision(m Manifest) (string, error) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return "", fmt.Errorf("encode context manifest: %w", err)
+	}
+	return digest(b), nil
+}
+
+// RequireDeliveredBridge proves a manifest carries a real, request-boundary
+// delivered Matrix bridge (never a reviewed-but-undelivered preview, and
+// never a dismissal) before any feedback can be recorded against it. When
+// candidateID is empty the whole bridge is being judged; otherwise that
+// exact entry must itself be one of the delivered entries. Both of Mission
+// 600's feedback ledgers (bridgefeedback for content usefulness,
+// relationshipfeedback for inferred-relationship correctness) share this
+// check so neither signal can be backdated onto unreviewed or undelivered
+// evidence, and so the two ledgers' delivery bar never silently diverges.
+func RequireDeliveredBridge(m Manifest, candidateID string) (*TransitionRef, string, error) {
+	if m.SchemaVersion != SchemaVersion || m.Transition == nil {
+		return nil, "", errors.New("feedback needs a delivered transition context manifest")
+	}
+	transition := m.Transition
+	if transition.TransitionID == "" || transition.PlanRevision == "" || transition.PreviewRevision == "" ||
+		transition.PayloadRevision == "" || transition.MatrixRevision == "" {
+		return nil, "", errors.New("feedback needs complete transition revisions")
+	}
+	if m.CapturedAt.IsZero() || m.TurnSeq < 1 || (m.RunID == "" && m.SessionID == "") {
+		return nil, "", errors.New("feedback needs request-boundary runtime identity")
+	}
+	delivered := false
+	candidateDelivered := candidateID == ""
+	for _, entry := range m.Entries {
+		if entry.State != "delivered" || entry.Precedence != "matrix" {
+			continue
+		}
+		delivered = true
+		if entry.Identity == candidateID {
+			candidateDelivered = true
+		}
+	}
+	if !delivered {
+		return nil, "", errors.New("feedback needs at least one delivered Matrix entry")
+	}
+	if !candidateDelivered {
+		return nil, "", errors.New("candidate was not delivered in the referenced bridge")
+	}
+	revision, err := Revision(m)
+	if err != nil {
+		return nil, "", err
+	}
+	return transition, revision, nil
+}
+
 func digest(b []byte) string {
 	s := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(s[:])

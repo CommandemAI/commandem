@@ -185,6 +185,12 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 				a.GracefulTerminations, a.AbnormalRecoveries)
 		}
 	}
+	if report.Matrix != nil {
+		m := report.Matrix
+		fmt.Printf("Matrix bridge feedback: %d bridge-outcome ratings (%d useful, %d distracting, %d stale) · %d relationship ratings (%d related, %d unrelated, %d unsure) across %d transitions\n",
+			m.BridgeOutcomeRatings, m.BridgeUseful, m.BridgeDistracting, m.BridgeStale,
+			m.RelationshipRatings, m.RelationshipRelated, m.RelationshipUnrelated, m.RelationshipUnsure, m.Transitions)
+	}
 	return 0
 }
 
