@@ -15,7 +15,8 @@ func TestContainsSentinel(t *testing.T) {
 		{"AUTOPILOT_DONE", true},
 		{"all done\nAUTOPILOT_DONE", true},
 		{"  AUTOPILOT_DONE  \n", true},
-		{"I will output AUTOPILOT_DONE when finished", false}, // mid-sentence mention
+		{"I will output AUTOPILOT_DONE when finished", false},                      // mid-sentence mention
+		{"I will not output AUTOPILOT_DONE because the test is unsolvable", false}, // negated mention: declining to claim completion must never register as a completion claim
 		{"not done yet", false},
 		{"", false},
 	}
