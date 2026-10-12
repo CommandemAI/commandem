@@ -1402,6 +1402,14 @@ struct ChatTranscriptView: View, Equatable {
     // Guards the atBottom feedback loop (see setAtBottom). Wall-clock of the
     // last accepted flip; a reversal inside the window is ignored.
     @State private var atBottomChangedAt = Date.distantPast
+    // The real enclosing NSScrollView, resolved by the chatBottom sentinel's
+    // EnclosingScrollViewReader (Mission 658 task 1). A follow drives this
+    // directly -- the document renderer's own reliable mechanism -- so a
+    // bounded re-assert schedule can converge on the TRUE bottom even when a
+    // single ScrollViewProxy.scrollTo call lands short against a lazy
+    // container's stale height estimate. A reference box so capturing it in
+    // a deferred follow closure never invalidates this view.
+    @State private var scrollHandle = FallbackScrollHandle()
 
     /// Applies an atBottom transition, refusing reversals that arrive too fast.
     ///
@@ -1475,13 +1483,25 @@ struct ChatTranscriptView: View, Equatable {
         }
     }
 
-    /// Scroll to the live bottom, then RE-ASSERT one runloop later. A message
-    /// settling into the settled NSTextView document (TranscriptDocView) reports
-    /// its new typeset height a frame AFTER this scroll, so a single scrollTo can
-    /// land short of the grown content -- the "chat stopped following the newest
-    /// message" report. The deferred second scroll catches the true bottom once
-    /// the host has re-measured. Two cheap scrollTo calls, not a loop.
+    /// Scroll to the live bottom, then RE-ASSERT across a bounded schedule. A
+    /// message settling into the settled NSTextView document (TranscriptDocView)
+    /// reports its new typeset height a frame AFTER this scroll, so a single
+    /// scrollTo can land short of the grown content -- the "chat stopped
+    /// following the newest message" report.
+    ///
+    /// The Task + main-queue scrollTo pair below fires almost immediately (both
+    /// land within the same runloop tick), which is NOT enough margin for a
+    /// lazy container to re-measure: the real-window acceptance script
+    /// (scripts/verify-chat-autoscroll.sh) proved that pair alone can leave the
+    /// reader's distance from the true bottom essentially UNCHANGED after an
+    /// append while reading, even after a full settle (Mission 658 task 1,
+    /// receipts commandem-autoscroll.AxtFYv / .RwMgET). So this ALSO drives the
+    /// REAL enclosing NSScrollView -- the document renderer's own reliable
+    /// mechanism -- across FallbackScrollConverge's bounded, time-spaced
+    /// schedule, so a later pass lands once SwiftUI has actually re-measured.
+    /// Bounded and self-terminating by construction: never an unbounded loop.
     private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool) {
+        let handle = scrollHandle
         Task { @MainActor in
             DeferredChatFollow.deliver(openingConversation: openingConversation) {
                 AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
@@ -1497,6 +1517,9 @@ struct ChatTranscriptView: View, Equatable {
                     proxy.scrollTo("chatBottom", anchor: .bottom)
                 }
             }
+        }
+        FallbackScrollConverge.schedule(handle) {
+            openingConversation || ChatAutoScrollPrefs.mode() != .never
         }
         AutoScrollLiveProbe.didQueueAutomaticFollow()
     }
@@ -1707,6 +1730,11 @@ struct ChatTranscriptView: View, Equatable {
                         .background {
                             if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe(isSentinel: true) }
                         }
+                        // Resolve SwiftUI's internal NSScrollView here (inside
+                        // the LazyVStack, where enclosingScrollView is defined)
+                        // so the bounded reassert schedule can drive it
+                        // directly (Mission 658 task 1).
+                        .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
                         .onAppear {
                             RenderWatch.FollowChurn.noteAppear()
                             setAtBottom(true); markRead()
@@ -1773,7 +1801,7 @@ struct ChatTranscriptView: View, Equatable {
             // Follow-along scroll now lives in StreamScrollDriver: onChange's
             // value read would otherwise make THIS body observe the hot
             // properties under @Observable, re-creating the freeze.
-            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom, autoScrollMode: autoScrollMode))
+            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom, autoScrollMode: autoScrollMode, scrollHandle: scrollHandle))
             .onChange(of: findScrollTarget) { target in
                 guard let target else { return }
                 // A find hit inside the settled document has no row id to
