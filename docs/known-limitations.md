@@ -72,6 +72,20 @@ miss.
   The write-confinement half of the
   profile is deliberately staged until deny-network proves reliable in the
   field.
+- **`autopilot --agent codex|gemini|antigravity|goose|local` has no
+  RiskyToolDenylist-equivalent tool floor.** (2026-09-17) A non-claude agent
+  runs under its own native sandbox instead (e.g. codex's `workspace-write`),
+  and `--verify` becomes the SOLE guardrail -- required unless `--force`.
+  Measured, not assumed: an ungated verifier was subverted by codex in 14/15
+  and 15/15 runs across a 2x2 completion-wording test, which is why
+  `--verify` is required rather than optional for a non-claude agent. Two
+  further honest limits: adapter-reported cost may be absent entirely
+  (codex under a subscription reports none, so `--max-turns` is the
+  operative cap), and the unattended/no-full-access marker is set by the
+  autopilot PARENT on its child process rather than read from the current
+  env by the child itself -- deliberate, test-pinned
+  (`TestUnattendedTurn_NeverHandsTheAgentFullAccess`), but worth knowing if
+  you're reasoning about where the marker actually lives.
 
 ## Platform support
 
@@ -99,6 +113,14 @@ miss.
   unwatched headless); `local` model turns get policy+grant confinement
   Commandem builds itself, not a vendor sandbox. Don't assume one agent's
   safety properties transfer to another.
+- **Codex's watched-session steering doesn't yet reach the upstream
+  `turn/steer` RPC.** commandem's gated Codex path spawns one
+  `codex app-server` child PER TURN with an open RPC stdin for approval
+  replies; it does not route mid-turn follow-ups through the `turn/steer`
+  call present in installed Codex 0.160's stable exported schema and
+  current official docs. See docs/design-codex-steering-investigation.md
+  for the traced contracts, observed timing, and remaining
+  live-measurement limits.
 
 ## Measured-but-imperfect subsystems
 
