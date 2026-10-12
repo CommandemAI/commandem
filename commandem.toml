@@ -862,6 +862,10 @@ unit_kind = "task"
     text = "Local CI repair after the go1.27.2 toolchain bump (Claude audit, 2026-10-12). Trigger: make ci-local and the pre-push go-test-all hook failed TestGradeBranchGradesRealBuild on this machine from 2bd80d81 onward (that bump deferred go test under load), which also blocked every push. Mechanism, proven by probe: go.mod toolchain switching hands the test binary GOROOT of the go1.27.2 toolchain while gateEnv puts Homebrew go1.27.1 first on PATH, so its compiler version mismatches. Change: the test clears GOROOT (test-only; normal commandem runs do not inherit a toolchain-switch GOROOT). Control: fails with the change reverted, passes with it. Also: make lint no longer depends on fmt; gofmt -w ran before gofmt -l, so the format check could never fail. Control: an unformatted probe file fails new lint untouched, passes and gets rewritten under the old rule. Refuted premise, recorded to prevent a repeat: TestPortablePreviewExactPayloadBound is 16.7s standalone (92% secrets.Redact regexp over 2 MiB docs); the 95-158s readings were taken at load average 40-70, and platformimport was 22.7s in the full run, not the bottleneck. Left unchanged."
     at = "2026-10-12T12:36:34Z"
 
+  [[mission.comment]]
+    text = "Second casualty of the go1.27.2 bump, exposed once make ci-local could get past test: golangci-lint v2.12.2 cannot load go1.27 export data (export data version 5 > max 4), so the lint stage failed for every build Go; the Makefile also only checked the version number, so a go1.26-built binary was reused silently. Change: pin golangci-lint v2.14.0 (Makefile and the disabled GH workflow agree), and reinstall when the binary was not built with the module's GOVERSION. v2.14.0 reports 2 new misspell findings: one false positive reworded (hard-linked), one intentional typo inside the commit-hygiene eval fixture diff (internal/ctxeval), excluded by path plus exact text. Control: the same typo in any other file is still flagged. Result: 0 issues; second run does not reinstall."
+    at = "2026-10-12T12:43:00Z"
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"

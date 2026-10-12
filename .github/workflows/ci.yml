@@ -92,4 +92,4 @@ jobs:
         with:
           # Config lives in .golangci.yml (a conservative, non-noisy set
           # that passes on the current tree; widen as debt is paid down).
-          version: v2.12.2
+          version: v2.14.0

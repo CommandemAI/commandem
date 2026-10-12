@@ -9,7 +9,7 @@ import (
 )
 
 // owned reports whether fi is owned by the current process's UID and, for a
-// regular file, has no other hard links pointing at its inode (a hardlinked
+// regular file, has no other hard links pointing at its inode (a hard-linked
 // file could be written through a path this package never checked). Both
 // facts come from the POSIX syscall.Stat_t that fs.FileInfo.Sys() exposes on
 // unix platforms; see ownership_windows.go for why there is no equivalent

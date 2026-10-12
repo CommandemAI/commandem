@@ -483,8 +483,8 @@ vulncheck:
 # toolchain go.mod pins, so the lint binary always matches the tree it lints.
 golangci:
 	@GCL="$$(go env GOPATH)/bin/golangci-lint"; \
-	{ [ -x "$$GCL" ] && "$$GCL" version 2>/dev/null | grep -q 2.12.2; } || \
-	  GOTOOLCHAIN=$$(go env GOVERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2; \
+	{ [ -x "$$GCL" ] && "$$GCL" version 2>/dev/null | grep -qF "2.14.0 built with $$(go env GOVERSION) "; } || \
+	  GOTOOLCHAIN=$$(go env GOVERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0; \
 	"$$GCL" run ./...
 
 # The whole server-side CI gate, run LOCALLY (quota decision 2026-09-12:
