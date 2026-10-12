@@ -42,6 +42,17 @@ enum ChatProcessLedger {
         // back to the launch-time-only assumption below.
         var ownerPid: Int32? = nil
         var ownerLstart: String? = nil
+        // The exact pane/tab namespace this proxy was spawned for
+        // (CommandemChat.registryPreferenceKey -- project, "<project>\u{1}secondary",
+        // or a chat-tab namespace). Session-restore reliability (2026-10-12):
+        // (project, agent) alone cannot tell which of several same-project,
+        // same-agent TABS a reconciled orphan belonged to, and without that a
+        // crash can never surface "this exact tab's turn was interrupted" --
+        // only "something in this project was running". Optional/additive so
+        // a ledger written before this field shipped still decodes; such
+        // entries are still killed as orphans, they just cannot be attributed
+        // to a specific tab (see reconcileOrphansFromPreviousLaunch).
+        var preferenceKey: String? = nil
     }
 
     // 2026-09-27 incident: this was the REAL support dir under XCTest too, so
@@ -92,12 +103,16 @@ enum ChatProcessLedger {
     }
 
     /// Called right after CommandemChat.start() spawns its subprocess.
-    static func record(pid: Int32, project: String, agent: String) {
+    /// `preferenceKey` is the spawning chat's exact pane/tab namespace
+    /// (`registryPreferenceKey`); pass nil only for a bare/test instance that
+    /// was never attributed to a registry pane (mirrors `unsentStorageKey`'s
+    /// own nil case).
+    static func record(pid: Int32, project: String, agent: String, preferenceKey: String? = nil) {
         let start = realLstart(pid)
         guard !start.isEmpty else { return } // pid already gone; nothing to track
         let me = getpid()
         append(Entry(pid: pid, lstart: start, project: project, agent: agent,
-                     ownerPid: me, ownerLstart: realLstart(me)))
+                     ownerPid: me, ownerLstart: realLstart(me), preferenceKey: preferenceKey))
     }
 
     /// Writes one entry (replacing any stale entry for the same pid). The
@@ -164,6 +179,17 @@ enum ChatProcessLedger {
             kill(e.pid, SIGTERM)
             ChatTrace.note("ORPHAN-RECONCILED pid=\(e.pid) project=\(e.project) agent=\(e.agent) "
                            + "(leftover from a crashed previous launch, terminated)")
+            // The ledger only ever tracks pid LIVENESS, never turn state, so a
+            // genuine orphan found still running is read conservatively as
+            // "this lane's turn was plausibly in flight when the previous
+            // instance died" -- marked once per (pane, agent) lane so the
+            // next time that exact tab reconnects it can say so, rather than
+            // silently replaying history as if nothing happened. An entry
+            // from a pre-this-field ledger (preferenceKey == nil) is still
+            // killed above; it just cannot be attributed to one tab.
+            if let pref = e.preferenceKey, !pref.isEmpty {
+                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: e.agent))
+            }
         }
         lock.lock()
         var remaining = load()

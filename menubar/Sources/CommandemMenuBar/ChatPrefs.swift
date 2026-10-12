@@ -591,6 +591,51 @@ enum ChatUnsentPrefs {
     }
 }
 
+// ChatInterruptedPrefs marks one pane+agent lane (the same storageKey shape
+// ChatUnsentPrefs/ChatLiveSessionPrefs use) whose provider subprocess was
+// found STILL ALIVE -- and reconciled as a crash orphan -- at the launch
+// right after a kill -9 / OS-killed wedge / power loss skipped the graceful
+// quit path entirely (session-restore reliability, 2026-10-12).
+//
+// ChatProcessLedger.reconcileOrphansFromPreviousLaunch() is the only writer
+// (it is the only place that can observe "this lane's subprocess outlived
+// its owning app"), called once at launch before any chat exists. The
+// ledger tracks pid LIVENESS only, never turn state, so this is a
+// conservative "plausibly mid-response" signal, not a certainty -- which is
+// exactly why it surfaces as a dismissible banner with a manual Continue
+// action rather than ever auto-sending anything.
+//
+// Consumed (read-and-cleared, so it fires at most once) from
+// CommandemChat.applyInterruptedNoticeIfAny at the SAME `ready` boundary
+// ChatUnsentPrefs restores at -- the lane's session has to be live again
+// before "continue" means anything.
+enum ChatInterruptedPrefs {
+    private static func key(_ storageKey: String) -> String {
+        "commandem.chatInterrupted.\(storageKey)"
+    }
+
+    static func mark(for storageKey: String) {
+        UserDefaults.standard.set(true, forKey: key(storageKey))
+    }
+
+    /// True at most once per interruption: reading clears the mark.
+    static func consume(for storageKey: String) -> Bool {
+        let k = key(storageKey)
+        guard UserDefaults.standard.bool(forKey: k) else { return false }
+        UserDefaults.standard.removeObject(forKey: k)
+        return true
+    }
+
+    /// Non-consuming check, for tests and diagnostics.
+    static func isMarked(for storageKey: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key(storageKey))
+    }
+
+    static func clear(for storageKey: String) {
+        UserDefaults.standard.removeObject(forKey: key(storageKey))
+    }
+}
+
 // ChatLiveSessionPrefs records, per pane and provider, the session id the app's
 // OWN chat last had live -- written on every `session` event, so it follows a
 // fork chain (claude --resume can mint a new id that continues the history).

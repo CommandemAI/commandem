@@ -723,6 +723,16 @@ struct ChatPaneView: View {
                     onDiscard: { chat.discardRestoredUnsent() })
             }
 
+            // A previous run's subprocess for THIS exact tab was found alive
+            // and reconciled as a crash orphan at launch (ChatProcessLedger +
+            // ChatInterruptedPrefs). Independent of the other banners here --
+            // ready to co-display with any of them.
+            if chat.interruptedNotice {
+                ChatInterruptedBanner(
+                    onContinue: { chat.continueFromInterruption() },
+                    onDismiss: { chat.dismissInterruptedNotice() })
+            }
+
             // A staged operator/peer note for a lane that wasn't live when it
             // arrived (AnnounceWatch's .drafted outcome). Independent of the
             // other banners here -- ready to co-display with any of them.

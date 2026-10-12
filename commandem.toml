@@ -15984,4 +15984,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-36423d8d"
     title = "Mounted tests covering the fix, plus live verification in the assembled window (make live-snapshots or a scripted AX/CGEvent drag if TCC grants allow)"
+
+[[mission]]
+  id = "m-ba822759"
+  title = "Session-restore reliability: attribute a crash orphan to its exact tab and surface interrupted mid-response"
+  status = "done"
+  note = "Trigger: owner wants force-quit (kill -9) to not lose active chat sessions, across every tab and pane. Evidence (investigation, 2026-10-12): tab topology (ChatTabStore), per-tab resume session ids (ChatLiveSessionPrefs), pane/project selection (SceneStorage + commandem.lastSelection/lastSecondary), unsent/held text and a graceful bounded/drain quit policy (mission m-1066c30f), and crash-orphan process cleanup (ChatProcessLedger.reconcileOrphansFromPreviousLaunch, run before any chat is created) already persist continuously via UserDefaults/a file-backed ledger, NOT only at applicationWillTerminate -- so a kill -9 already reconnects every pane's every tab lazily (on selection) via native --resume, never a typed 'resume'/'continue' message. The one real, evidenced gap: ChatProcessLedger.Entry carried only (project, agent), so a reconciled crash orphan could never be attributed to one exact tab, and nothing surfaced 'this turn was interrupted' (zero prior code for it). Mechanism: add Entry.preferenceKey (additive/optional) + a new ChatInterruptedPrefs store; reconcileOrphansFromPreviousLaunch marks the exact (pane,agent) lane; CommandemChat.applyInterruptedNoticeIfAny (at the same ready boundary ChatUnsentPrefs restores at) surfaces ChatInterruptedBanner with a manual Continue (one explicit send, never auto) or Dismiss. Verified: full menubar Swift suite + a real-subprocess scripted check (testForceQuitSimulationMarksTheExactTabInterrupted, spawn+kill+reconcile+assert the exact tab marked, a different tab not) in the claude-sessionrestore workbench."
+  issue = 0
 # <<< commandem roadmap <<<

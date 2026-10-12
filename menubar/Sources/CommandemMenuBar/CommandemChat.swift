@@ -946,6 +946,14 @@ final class CommandemChat {
     // applyRestoredUnsentIfAny) and this stays empty. Cleared by either
     // sendRestoredUnsent() or discardRestoredUnsent().
     var restoredUnsent: [ChatUnsentPrefs.Item] = []
+    // True once this pane+agent lane's previous subprocess was found alive
+    // and reconciled as a crash orphan at THIS launch (ChatInterruptedPrefs,
+    // session-restore reliability 2026-10-12) -- i.e. a kill -9 / OS-killed
+    // wedge / power loss plausibly cut a turn off mid-response. Surfaced as
+    // ChatInterruptedBanner with a manual Continue action; NEVER auto-sent.
+    // Set by applyInterruptedNoticeIfAny(), cleared by
+    // continueFromInterruption() or dismissInterruptedNotice().
+    var interruptedNotice: Bool = false
     // A staged operator/peer note for a lane that was not live when it
     // arrived (AnnounceWatch's .drafted outcome). Surfaced as a labeled card
     // (PendingAnnounceCard) instead of being dumped into the free-text
@@ -1955,7 +1963,11 @@ final class CommandemChat {
         // Durable record for ChatProcessLedger.reconcileOrphansFromPreviousLaunch:
         // a CRASH (unlike stop()) never reaches the removal below, so the next
         // launch can find and clean up this pid if it's still alive then.
-        ChatProcessLedger.record(pid: p.processIdentifier, project: project, agent: agent)
+        // preferenceKey carries the exact pane/tab namespace so a reconciled
+        // orphan can be attributed to the one tab it belonged to (session-
+        // restore reliability, 2026-10-12) -- not just "this project".
+        ChatProcessLedger.record(pid: p.processIdentifier, project: project, agent: agent,
+                                 preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey)
         process = p
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
@@ -3485,6 +3497,38 @@ final class CommandemChat {
         restoredUnsent = []
     }
 
+    /// Surfaces ChatInterruptedBanner once this lane's session is live again
+    /// (called from the `ready` handler, next to applyRestoredUnsentIfAny).
+    /// Read-and-clear via ChatInterruptedPrefs.consume, so a reconnect that
+    /// finds nothing marked is a silent no-op and a marked lane shows the
+    /// banner exactly once -- revisiting the tab again later never re-shows
+    /// it for the same crash.
+    func applyInterruptedNoticeIfAny() {
+        guard let key = unsentStorageKey else { return }
+        guard ChatInterruptedPrefs.consume(for: key) else { return }
+        interruptedNotice = true
+        ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
+            + "(previous run's subprocess for this tab was found alive and reconciled at this launch)")
+    }
+
+    /// The banner's manual Continue action: an ordinary, explicitly
+    /// user-initiated turn asking the model to pick its cut-off response back
+    /// up. Deliberately NOT an auto-resend of anything queued -- that is
+    /// ChatUnsentPrefs' separate contract -- and deliberately not fired by
+    /// applyInterruptedNoticeIfAny itself, per the owner's instruction that
+    /// reconnecting must never spend a turn on its own.
+    func continueFromInterruption() {
+        interruptedNotice = false
+        send("Continue your previous response -- it may have been cut off.")
+    }
+
+    /// The banner's Dismiss action: clears the affordance without sending
+    /// anything. The durable marker is already gone (consumed when the
+    /// banner was populated), so this only clears in-memory state.
+    func dismissInterruptedNotice() {
+        interruptedNotice = false
+    }
+
     /// Graceful teardown for app quit/relaunch. Persists unsent/held text
     /// first (survives whichever branch runs below), then either stops at
     /// once (an idle chat, or `policy == .never`), waits up to
@@ -4088,6 +4132,12 @@ final class CommandemChat {
             // .resumeUnsent. No-ops when nothing was persisted, or when
             // something from THIS session (above) already claimed the slot.
             applyRestoredUnsentIfAny()
+            // A crash (kill -9 / OS-killed wedge / power loss) may have left
+            // THIS exact lane's previous subprocess running as an orphan,
+            // reconciled at this launch before any chat existed
+            // (ChatProcessLedger). Surface that distinctly now that the
+            // lane is live again; no-op when nothing was marked.
+            applyInterruptedNoticeIfAny()
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
