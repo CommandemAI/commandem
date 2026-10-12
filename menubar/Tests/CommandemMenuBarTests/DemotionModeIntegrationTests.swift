@@ -43,6 +43,46 @@ final class DemotionModeIntegrationTests: XCTestCase {
         XCTAssertNil(h.chat.tierDemotionDraft)
     }
 
+    /// Owner report 2026-10-12: "the reask button isn't working". The chip's
+    /// tap used to call `send("@super " + text)`, which re-enters ORDINARY
+    /// tier routing on a mangled draft (the literal "@super " marker
+    /// leaking into the wire text) instead of insisting on the super
+    /// binding, and never records an escalation. reaskOnSuper() must
+    /// restart onto the super binding with the ORIGINAL draft, verbatim,
+    /// and record exactly one escalation -- mirroring what "Keep <super>"
+    /// already proves for the ask-mode countdown banner's equivalent
+    /// choice (see case 2 of testAskModeConfirmKeepSuperAndCancel above).
+    func testAutoModeInsistChipReasksOnSuperWithOriginalDraftAndRecordsEscalation() async throws {
+        let h = try Harness(mode: "auto")
+        defer { h.cleanup() }
+        try await h.startAsSuper()
+
+        h.chat.send("hi")
+        try await h.waitFor("demoted to worker") {
+            h.settled() && h.argv().contains("model-b")
+        }
+        XCTAssertEqual(h.chat.tierDemotionText, "Answered by Model-b. Re-ask on Model-a.")
+        XCTAssertEqual(h.chat.tierDemotionDraft, "hi")
+
+        let modelACountBeforeReask = h.argv().filter { $0 == "model-a" }.count
+        let escalationsBefore = h.escalationCount()
+
+        h.chat.reaskOnSuper()
+        try await h.waitFor("reasked on super") {
+            h.settled() && h.argv().filter { $0 == "model-a" }.count > modelACountBeforeReask
+        }
+
+        // The original draft, verbatim, must be what reaches the super
+        // binding -- never the chip's literal label and never the old
+        // "@super "-prefixed mangling of it.
+        XCTAssertTrue(h.argv().contains("hi"), "the previous user message must be re-sent, verbatim")
+        XCTAssertFalse(h.argv().contains { $0.contains("@super") },
+                       "re-asking must never leak an @super marker into the wire text")
+        XCTAssertEqual(h.escalationCount(), escalationsBefore + 1, "re-asking records exactly one escalation")
+        XCTAssertNil(h.chat.tierDemotionText, "re-asking clears the chip, like Keep <super> does")
+        XCTAssertNil(h.chat.tierDemotionDraft)
+    }
+
     /// "never": equivalent to floor=off for interactive chat only -- a
     /// trivial draft never demotes, never restarts, never shows a chip.
     func testNeverModeSkipsDemotionEntirely() async throws {
@@ -213,6 +253,19 @@ final class DemotionModeIntegrationTests: XCTestCase {
 
         func argv() -> [String] {
             ((try? String(contentsOf: argvLog, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        }
+
+        /// Counts this project's recorded `roles record-routing escalate`
+        /// audit entries (internal/agents.AuditRoleRouting), read straight
+        /// from the hermetic policy_audit.jsonl the shim's COMMANDEM_HOME
+        /// points at -- proving the escalation landed in the SAME durable
+        /// record the Roles pane's 7-day counts read, not a Swift-side flag.
+        func escalationCount() -> Int {
+            let path = root.appendingPathComponent("state/policy_audit.jsonl")
+            let text = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
+            return text.components(separatedBy: "\n").filter {
+                $0.contains("\"kind\":\"escalate\"") && $0.contains(project)
+            }.count
         }
 
         func waitFor(_ description: String, condition: () -> Bool) async throws {

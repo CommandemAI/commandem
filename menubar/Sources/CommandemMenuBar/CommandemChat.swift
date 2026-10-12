@@ -669,6 +669,18 @@ final class CommandemChat {
     /// PendingDemotion above so a body reading only `pendingDemotion` for
     /// display never re-evaluates over context fields it doesn't render.
     @ObservationIgnored private var pendingDemotionContext: DemotionContext?
+    /// The resend context the "auto"-mode post-send insist chip needs to
+    /// re-ask on the super binding -- the chip's OWN equivalent of
+    /// pendingDemotionContext above, since a demotion in "auto" mode (unlike
+    /// "ask" mode) already restarted onto worker by the time the user can
+    /// tap it. `gen`/`args` inside are therefore STALE the moment this is
+    /// stored (captured before that restart) and reaskOnSuper() must re-read
+    /// `generation`/`lastStartArgs` fresh rather than trust the stored ones --
+    /// reusing the stale `gen` would make finishTierDecision's own
+    /// generation-race guard treat a legitimate tap as an aborted restart and
+    /// silently stash it in carryAcrossRestart forever (the actual mechanism
+    /// behind "the reask button isn't working", owner report 2026-10-12).
+    @ObservationIgnored private var tierReaskContext: DemotionContext?
     private struct DemotionContext {
         let draft: String
         let images: [String]
@@ -2842,9 +2854,14 @@ final class CommandemChat {
             }
             self.tierDemotionText = "Answered by \(ChatTierRouting.modelLabel(agent: worker.agent, model: worker.model)). Re-ask on \(ChatTierRouting.modelLabel(agent: superRow.agent, model: superRow.model))."
             self.tierDemotionDraft = draft
+            self.tierReaskContext = DemotionContext(draft: draft, images: images, wire: wire,
+                                                     roadmapRef: roadmapRef, force: force, tier: tier,
+                                                     superRow: superRow, worker: worker, args: args,
+                                                     path: path, gen: gen)
         } else {
             self.tierDemotionText = nil
             self.tierDemotionDraft = nil
+            self.tierReaskContext = nil
         }
         if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
@@ -2856,6 +2873,7 @@ final class CommandemChat {
         guard !self.busy else {
             self.tierDemotionText = nil
             self.tierDemotionDraft = nil
+            self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
                       force: force, tierRouted: true)
             return
@@ -2880,6 +2898,7 @@ final class CommandemChat {
         guard resume != nil || self.messages.isEmpty else {
             self.tierDemotionText = nil
             self.tierDemotionDraft = nil
+            self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
                       force: force, tierRouted: true)
             return
@@ -2953,6 +2972,50 @@ final class CommandemChat {
     func dismissDemotionChip() {
         tierDemotionText = nil
         tierDemotionDraft = nil
+        tierReaskContext = nil
+    }
+
+    /// "auto"-mode post-send insist chip: force the SUPER binding for the
+    /// turn the worker just answered, with the ORIGINAL draft, mirroring
+    /// what "Keep <super>" does for the ask-mode countdown banner's
+    /// equivalent choice.
+    ///
+    /// The chip used to wire its tap straight to `send("@super " + text)`,
+    /// which re-entered ORDINARY tier routing on a mangled draft instead of
+    /// insisting: the literal "@super " marker leaked into the wire text
+    /// sent to the model, and -- because that path never passes
+    /// `recordEscalateOnSuper: true` -- no escalation was ever recorded.
+    /// Depending on the live `tierSuperSession`/busy state at tap time, that
+    /// routing could also silently re-demote the SAME draft back onto the
+    /// worker it just came from, which is indistinguishable from the button
+    /// doing nothing (owner report 2026-10-12, "the reask button isn't
+    /// working"). Calling finishTierDecision directly with role: "super"
+    /// skips tier routing's re-classification entirely -- insisting is not a
+    /// request to re-estimate complexity.
+    ///
+    /// `gen`/`args` are read FRESH here rather than taken from the stored
+    /// `tierReaskContext`: that context was captured before the demotion's
+    /// own restart (onto worker), so its `gen` is stale by the time a user
+    /// can see and tap the chip. finishTierDecision's generation-race guard
+    /// (meant to catch a restart that happens WHILE it awaits the CLI) would
+    /// otherwise treat every tap as superseded and hand the draft to
+    /// carryAcrossRestart, which stashes it for a "ready" event that a
+    /// resolved chat is never going to fire again -- a tap that updates no
+    /// UI and sends nothing, the exact silent failure reported.
+    func reaskOnSuper() {
+        guard let ctx = tierReaskContext, let liveArgs = lastStartArgs else { return }
+        tierDemotionText = nil
+        tierDemotionDraft = nil
+        tierReaskContext = nil
+        finishTierRouting()  // drain any send queued while the chip was showing
+        let gen = generation
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.finishTierDecision(role: "super", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
+                                           roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
+                                           superRow: ctx.superRow, worker: ctx.worker, args: liveArgs,
+                                           path: ctx.path, gen: gen, recordEscalateOnSuper: true)
+        }
     }
 
     /// Finds the assistant choice surface and the user turn that established

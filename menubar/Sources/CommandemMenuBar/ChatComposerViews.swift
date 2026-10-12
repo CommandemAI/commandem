@@ -65,13 +65,18 @@ extension ChatPaneView {
                                      onSendNow: chat.confirmPendingDemotion,
                                      onExpire: chat.confirmPendingDemotion,
                                      onCancel: chat.cancelPendingDemotion)
-        } else if let label = chat.tierDemotionText, let text = chat.tierDemotionDraft {
+        } else if let label = chat.tierDemotionText {
             // "auto"-mode post-send chip. Persists until the user's own next
             // routed send resolves (finishTierDecision replaces/clears it)
             // or this explicit dismiss -- never on a timer (see the start()
             // comment in CommandemChat.swift for the fix this chip needed).
+            // reaskOnSuper() forces the super binding directly with the
+            // original draft and records an escalation -- it must NOT go
+            // through send("@super " + text), which re-entered ordinary tier
+            // routing on a mangled draft and recorded nothing (owner report
+            // 2026-10-12, "the reask button isn't working").
             HStack(spacing: 6) {
-                Button(label) { chat.send("@super " + text) }
+                Button(label) { chat.reaskOnSuper() }
                     .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
                 Button {
                     chat.dismissDemotionChip()
