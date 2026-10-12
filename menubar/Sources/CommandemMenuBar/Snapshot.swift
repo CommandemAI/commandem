@@ -2554,16 +2554,29 @@ enum Snapshot {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
                     }.padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                     Divider()
-                    HomeFleetFeed(model: m, fixture: HomeFleetFixture(
-                        runs: [AgentRunJSON(run_id: "r1", project: "API Server",
-                                            task: "wire golangci-lint into the pre-commit hook",
-                                            phase: "executing", model: "claude", out_tokens: 1840,
-                                            started_at: nil, live: "editing .pre-commit-config.yaml")],
-                        approvals: [ApprovalEntryJSON(id: "a1", project: "Design System",
-                                                      tool: "Bash", preview: "rm -rf build/ && npm run docs")],
-                        git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1)))
-                        .padding()
-                    Spacer()
+                    // Matches the real homeSuperPane (CommandemWindow.swift): the
+                    // header stays fixed, the feed below it SCROLLS. Without a
+                    // ScrollView here, a bare VStack reports its ideal height up
+                    // the tree regardless of the 760x560 frame it's given, so a
+                    // feed that has grown past the available height (Board
+                    // Messages + Usage sections, added after this fixture was
+                    // written) pushed the title + headline row out of the
+                    // captured bounds instead of being clipped below them. A
+                    // ScrollView takes exactly the space its parent gives it and
+                    // starts scrolled to the top, so the capture always shows the
+                    // top of the pane -- the one this case exists to show --
+                    // regardless of how tall the feed grows.
+                    ScrollView {
+                        HomeFleetFeed(model: m, fixture: HomeFleetFixture(
+                            runs: [AgentRunJSON(run_id: "r1", project: "API Server",
+                                                task: "wire golangci-lint into the pre-commit hook",
+                                                phase: "executing", model: "claude", out_tokens: 1840,
+                                                started_at: nil, live: "editing .pre-commit-config.yaml")],
+                            approvals: [ApprovalEntryJSON(id: "a1", project: "Design System",
+                                                          tool: "Bash", preview: "rm -rf build/ && npm run docs")],
+                            git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1)))
+                            .padding()
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(.regularMaterial)
