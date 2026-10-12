@@ -137,8 +137,22 @@ struct ChatTabState: Codable, Equatable {
     /// ownership change at all -- a cross-pane move is a different
     /// operation, `ChatTabStore.move`). `beforeID` nil appends at the end.
     /// Tab 0 never moves (it is permanently first, per the design doc).
+    ///
+    /// `beforeID == id` is a drop (or a boundary move-left/-right) that
+    /// resolves to "insert this tab before itself" -- a real reachable case,
+    /// not a theoretical one: `ChatTabStrip.dropInsertionPoint` redirects a
+    /// drop onto the pinned tab 0 to "before whatever currently sits second,"
+    /// which IS the dragged tab itself when that tab is the one immediately
+    /// after tab 0. Before this guard, `ids.firstIndex(of: beforeID)` ran
+    /// AFTER `id` was already removed, so the search always failed and fell
+    /// through to `append` -- silently flinging the tab to the END of the
+    /// strip on what should have been a no-op (tab reorder Mission, 2026-10-12:
+    /// the owner-reported "dragging to reorder doesn't work" traced to this
+    /// exact mechanism). Refusing it here, at the one place every caller --
+    /// a drop, Move Left, Move Right -- funnels through, fixes all of them
+    /// at once instead of chasing it at each call site.
     func reordering(_ id: Int, before beforeID: Int?) -> ChatTabState {
-        guard id != 0, let from = ids.firstIndex(of: id) else { return self }
+        guard id != 0, beforeID != id, let from = ids.firstIndex(of: id) else { return self }
         var s = self
         s.ids.remove(at: from)
         if let beforeID, let to = s.ids.firstIndex(of: beforeID) {

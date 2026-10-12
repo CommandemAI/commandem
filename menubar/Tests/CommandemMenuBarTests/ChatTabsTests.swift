@@ -98,6 +98,23 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertEqual(damaged.normalized.fileTabs, [ChatFileTab(id: 4, project: "P", path: "a")])
     }
 
+    /// Tab drag-reorder Mission (2026-10-12): a FILE tab reorders through the
+    /// exact same `reordering` path as a chat tab, because `fileTabs` is
+    /// keyed by id and looked up via `fileTab(_:)`, never by array position --
+    /// `reordering` only touches `ids`' ORDER. Pinned so "does the fix cover
+    /// file tabs too" has an answer on record rather than an assumption:
+    /// mixed chat/file tabs reorder correctly, and the file metadata stays
+    /// attached to the moved id.
+    func testReorderingAFileTabPreservesItsMetadataAndOrder() {
+        let opened = ChatTabState().openingFile(project: "P", path: "a.md")   // ids [0,1]
+        let s = opened.state.adding().state.adding().state                   // ids [0,1,2,3]
+        let moved = s.reordering(1, before: nil)                             // file tab 1 -> end
+        XCTAssertEqual(moved.ids, [0, 2, 3, 1])
+        XCTAssertEqual(moved.fileTab(1), ChatFileTab(id: 1, project: "P", path: "a.md"),
+                       "the file tab's own metadata travels with its id, unaffected by position")
+        XCTAssertNil(moved.fileTab(2), "a chat tab never gains file metadata from a reorder")
+    }
+
     /// Owner, 2026-10-06: "change the tabs to just show the name of the
     /// current agent" -- pins the exact wiring CommandemWindow.chatTabItems
     /// now uses (agent-derived label, not conversation content), so a tab

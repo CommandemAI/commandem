@@ -946,3 +946,95 @@ an unsupported-rekey host, general project-switch/close retention, physical
 drag/TCC delivery, and live provider continuity remain uncertified. Original
 Tasks 3/5 and Mission 667 stay open; the bounded matching-draft task can be
 recorded independently without broad completion or installed-runtime claims.
+
+## Mission 760 (Claude, 2026-10-12): the drop-onto-itself bug
+
+Trigger: owner request, prioritized -- "I also want dragging of tabs to
+reorder them." Every prior write-up above treats same-strip reorder as
+already shipped (Mission 667's `ChatTabStore.reorder`, Mission 714's
+Transferable transport, which field-confirmed a real OS-level drag
+completes for the cross-pane case). The owner asking for the feature anyway
+meant one of the documented claims was wrong, so this traced the actual
+code path rather than assuming which.
+
+### Mechanism found
+
+`ChatTabStrip.dropInsertionPoint(for:)` redirects a drop landing on the
+pinned tab 0 to "whatever currently sits second" (tab 0 itself never
+reorders). That redirect resolves to the DRAGGED tab's own id in two real,
+reachable cases:
+
+1. **Dropping a tab directly onto its own pill.** Any short drag that lifts
+   a tab and releases it back near its start -- a common, unremarkable
+   mouse motion, not an edge case -- lands the drop on the same pill it
+   came from. `dropInsertionPoint` returns that pill's own id as `beforeID`.
+2. **"Move Left" on the tab immediately after tab 0.** `dropInsertionPoint`
+   for the boundary redirects to "whatever sits second," which IS that same
+   tab when it is the one being moved.
+
+In both cases `ChatTabState.reordering(_:before:)` removed the tab from
+`ids` and THEN searched for `beforeID` in the already-mutated array. Since
+the dragged id had just been removed, the search always failed and fell
+through to `ids.append(id)` -- silently relocating the tab to the END of
+the strip. Mechanically this is the exact failure class
+`CommandemWindow`'s pane-level drop catcher was already written to avoid
+("so a pill dragged into its own transcript is not silently moved to the
+end," 2026-10-08) -- but that guard lived at the OUTER pane catcher, not at
+the per-pill reorder path inside the strip where the data layer actually
+computes `beforeID == id`. A working-but-erratic reorder (it fires, but an
+imprecise drop teleports the tab away) reads exactly like "dragging to
+reorder doesn't work," which is why the owner reported it despite the
+underlying drag/drop transport being real.
+
+A second, independent gap: a same-strip drag gave NO visual feedback while
+hovering over a potential drop target (no highlight, no insertion caret).
+Mission 714 confirmed the drag itself fires in the field; with no feedback
+during the hover, a working drag and an inert one are visually
+indistinguishable to the person doing it.
+
+### Fix
+
+- `ChatTabState.reordering` refuses `beforeID == id` as a no-op (the ONE
+  place every caller -- a drop, Move Left, Move Right -- funnels through),
+  fixing both reachable cases at once rather than patching each call site.
+- `ChatTabStrip.moveAction` hides (`nil`, not a non-functional action) the
+  move when it would resolve to the same no-op, so "Move Left" stops being
+  offered for a move it cannot make.
+- A shared `dropTargetID` state on `ChatTabStrip` (the same container-level
+  `isTargeted` pattern `RoadmapLanes` already uses for its lane highlight,
+  not a new per-row hover-state class -- the render-perf doctrine's
+  short-list exception covers a strip of "a handful of tabs") drives a thin
+  accent-colored insertion caret on the leading edge of whichever pill is
+  currently the drop target, plus one for the trailing append catcher. This
+  is new user-visible feedback, not a data-layer change.
+- File tabs needed NO change: `fileTabs` is keyed by id and looked up via
+  `fileTab(_:)`, never by array position, so `reordering`'s id-order
+  mutation already carries file-tab metadata correctly. Verified by a
+  dedicated test rather than assumed.
+
+### Tab 0, left as designed
+
+Tab 0 stays permanently first and never reorders within its own pane --
+unchanged from Missions 709/710/714, and NOT a side effect of this fix.
+Pinning tab 0 does not block reordering any OTHER tab around it (confirmed
+by tracing `dropInsertionPoint`/`moveAction` for every boundary case); the
+bug fixed here was the REDIRECT's arithmetic producing a self-reference,
+not the pinning policy itself. Whether tab 0 should become reorderable
+(not just drag-to-other-pane-able, which Mission 714 already opened) is
+left as an explicit owner decision -- not assumed here, since nothing in
+the owner's request named tab 0 specifically.
+
+### Verified
+
+Pure store-level regression tests (`ChatTabTransferTests.swift`:
+`testReorderingOntoItselfIsANoOp`, `testReorderingTheTabAfterPinnedTabZero
+BlockedByItselfIsANoOp`) pin the exact mechanism above at the layer that
+had the bug. `ChatTabsTests.swift`'s
+`testReorderingAFileTabPreservesItsMetadataAndOrder` pins that a file tab
+reorders identically to a chat tab. `ChatTabClickRoutingTests.swift`'s
+`testMoveLeftIsHiddenForTheTabImmediatelyAfterPinnedTabZero` and
+`testMoveLeftReopensOnceThereIsRoomBehindTheBoundaryTab` exercise the real
+`ChatTabStrip.moveAction` (via a `#if DEBUG` testing seam, mirroring
+`ProjectDetailView.chatTabSelectionFixtureActions`) against a REAL
+`ChatTabStrip` value, not a reimplementation of its logic. See the
+Mission's own record for the full build/test/live-verification evidence.

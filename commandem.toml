@@ -16000,25 +16000,33 @@ unit_kind = "task"
 [[mission]]
   id = "m-eeea3c90"
   title = "Drag chat and file tabs to reorder them within a pane"
-  status = "now"
+  status = "done"
   note = "Trigger: owner request 2026-10-12, prioritized: 'I also want dragging of tabs to reorder them.' Evidence already on record: ChatTabStrip claims same-strip reorder works -- a drop onto a pill calls onMove(sourcePane, sourceID, beforeID) which routes to ChatTabStore.reorder when sourcePane == the pane's own key (Mission 667), the Transferable .draggable/.dropDestination transport has field-confirmed a real OS-level drag completes for the cross-pane case (Mission 714, 'first drag that fired'), Move Left/Right menu actions share the identical onMove path, and tab 0 is permanently first and never reordered (design doc, Missions 709/710/714). The owner is asking for the feature anyway, so either it does not work in practice, it does not cover file tabs, it is undiscoverable (no drop indicator / drag preview), or tab 0's pinning blocks what the owner expects -- do not assume which without tracing the actual mechanism."
   issue = 0
 
   [[mission.task]]
     id = "t-14a3ff74"
     title = "Diagnose why the existing drop-to-reorder mechanism does not meet the owner's request, by tracing the real code path, not by assumption"
+    done = true
 
   [[mission.task]]
     id = "t-e91ae508"
     title = "Fix/extend so chat AND file tabs reorder by drag within a pane, with a visible insertion indicator (no shared cross-row hover state; Equatable pills; paneKey stays in pill equality per Mission 662)"
+    done = true
 
   [[mission.task]]
     id = "t-85b23319"
     title = "Decide tab-0 behavior: report the current pinning; if it blocks the request, make the minimal change that lets other tabs move freely around it; state explicitly whether tab 0 itself should become movable as an owner decision"
+    done = true
 
   [[mission.task]]
     id = "t-36423d8d"
     title = "Mounted tests covering the fix, plus live verification in the assembled window (make live-snapshots or a scripted AX/CGEvent drag if TCC grants allow)"
+    done = true
+
+  [[mission.comment]]
+    text = "Diagnosed mechanism: ChatTabStrip.dropInsertionPoint's tab-0 redirect resolves beforeID==id in two reachable cases (dropping a tab onto its own pill; Move Left on the tab immediately after pinned tab 0), and ChatTabState.reordering searched for beforeID AFTER removing id, so the search always failed and fell through to append -- silently flinging the tab to the end on what should have been a no-op. Fixed at the one shared choke point (reordering's own guard) plus hid the now-dead Move Left action at that boundary. Added a visible leading-edge insertion-caret overlay (shared dropTargetID state, mirroring RoadmapLanes' existing isTargeted pattern) since a same-strip drag previously gave zero visual feedback. File tabs needed no change (fileTabs is keyed by id, not array position) -- confirmed by a dedicated test rather than assumed. Tab 0 stays pinned as designed; pinning does not block reordering any other tab (traced every boundary), and whether tab 0 itself should become reorderable is left as an explicit owner decision, not assumed. Verified: swift build clean (423s under heavy concurrent machine load); targeted swift test -- ChatTabTransferTests 35/35, ChatTabsTests 26/26, ChatTabClickRoutingTests 5/5 (including the two new mounted-view boundary tests against a REAL ChatTabStrip instance), SavedViewChatTabsTests 8/8, all 0 failures. make live-snapshots built + ad-hoc-signed the debug app and captured a real assembled-window render (live-07b-chat-tabs.png) showing the tab strip rendering cleanly with no regression; the full scripted multi-state run was truncated by the Makefile's own 180s LIVEHANG safety timeout under extreme concurrent machine load (load average >100 on 16 cores from other running agents + unrelated local work), not by a crash or hang in this change. Could NOT drive a real OS-level drag gesture from this agent process: AXIsProcessTrusted()==false and osascript returned 'not allowed assistive access' when queried directly -- matches every prior Mission's documented limit on this exact mechanism (Missions 714/715/709). The owner's own hand remains the gesture test, as it has for every prior tab-transfer Mission."
+    at = "2026-10-12T06:42:23Z"
 
 [[mission]]
   id = "m-ba822759"

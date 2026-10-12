@@ -44,6 +44,37 @@ final class ChatTabTransferTests: XCTestCase {
         XCTAssertEqual(s.reordering(0, before: 1), s)
     }
 
+    // MARK: Tab drag-reorder Mission (2026-10-12): dropping onto yourself
+
+    /// THE REGRESSION: dropping a tab directly onto its OWN pill (a very
+    /// reachable real-mouse outcome -- any short drag that lands back near
+    /// its start) resolved `beforeID == id`. `ids.firstIndex(of: beforeID)`
+    /// ran AFTER `id` was already removed, so the search always failed and
+    /// fell through to `append` -- silently flinging the tab to the END of
+    /// the strip on what should have been a no-op. This is the mechanism the
+    /// owner's "dragging tabs to reorder doesn't work" traced to.
+    func testReorderingOntoItselfIsANoOp() {
+        var s = ChatTabState()
+        for _ in 0..<3 { s = s.adding().state }   // [0,1,2,3]
+        XCTAssertEqual(s.reordering(2, before: 2).ids, [0, 1, 2, 3],
+                       "dropping a tab onto its own pill must not relocate it")
+    }
+
+    /// The SAME mechanism is reachable from "Move Left" on the tab
+    /// immediately after the pinned tab 0: there is nothing left to move
+    /// past, so `ChatTabStrip.dropInsertionPoint`'s tab-0 redirect resolves
+    /// `beforeID` back to that tab's own id. Pinned here at the store layer
+    /// (the one place both the drop path and the menu-action path funnel
+    /// through); `ChatTabStrip`'s own test below pins that the UI further
+    /// hides the action so it never even offers this no-op.
+    func testReorderingTheTabAfterPinnedTabZeroBlockedByItselfIsANoOp() {
+        var s = ChatTabState()
+        for _ in 0..<2 { s = s.adding().state }   // [0,1,2]
+        // Simulates ChatTabStrip.moveAction(1, offset: -1): dropInsertionPoint
+        // for items[0] (tab 0) redirects to items[1].id, which IS tab 1 itself.
+        XCTAssertEqual(s.reordering(1, before: 1).ids, [0, 1, 2])
+    }
+
     // MARK: TabRef / home resolution
 
     func testNativeTabsResolveHomeToThemselves() {
