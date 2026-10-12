@@ -15928,6 +15928,11 @@ unit_kind = "task"
     title = "Qualify explicit single-leaf private archive setup with existing safe-parent identity checks, no overwrite or permission repair, privacy/startup admission and honest post-create receipts; exclude defaults, recursive setup, ACL/recovery and data consent."
     done = true
 
+  [[mission.task]]
+    id = "t-ccd569cd"
+    title = "Qualify exact-operation read-only archive inspection with existing-only lock, current proof/intent/target evidence, bounded stable snapshots and honest unverified occupancy; exclude repair, replay, rollback, payload export and archive UI."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15959,6 +15964,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Explicit setup ACCEPTED source be631cdec756b185ba5efb11cc01be923925864b after actual normal source hooks0/4.345s and immediate normal DRYRUN land0/0.483s on whole6a2bc229; exact15 tested code/test pins and design preserved, original751 tasks/comments and all actual-parent outside raw/semantic records preserved, clean main/bench. Only t-0ad031de done. First wrapper postland2 was whole-manifest equality after correct incoming658 union, not land/source failure; literal commit-message newline error retained with this causal acceptance record and proper Mission trailer, no history rewrite or source/gate replay. 590affected/129race/3401CLI/977E2E+6existingSKIP/vet/build remain actualGREEN; normal install explicitly DRYRUNgo1swift0, no owner root/provider/app/push. Original defaults/UI/recovery/live work remains OPEN."
     at = "2026-10-12T18:23:36Z"
+
+  [[mission.comment]]
+    text = "Criteria-first new continuation: after accepted explicit setup, no exact-operation read diagnostic exists; completion is historical and unproved equal bytes cannot establish installed_pending/ownership. New design-751-operation-inspection.md freezes existing-only lock, strict bounded two-pass observation and standalone zero-startup CLI contract. Source base5299137c; synthetic fixtures only, no owner archive/provider/app/install/push. Original recovery/UI/live tasks remain open."
+    at = "2026-10-12T18:41:45Z"
+
+  [[mission.comment]]
+    text = "Bounded exact-operation inspection t-ccd569cd qualified on whole d4e688f2: new --inspect-archive ROOT --operation-id actual-apply-id --json reads selected current proof/intent/target evidence under existing-only readonly lock, historical completion separate, unknown occupancy honest, no writer/format/repair/export/stagescan. Actual exact-budget absent-tail2RED convicted and minimalsafeprobe corrected; lock/identity+hash/execute/main compiledomissions RED and exact16pinsrestored. Newscope231/affected709/race185/fullCLI3467/fullE2E1026+6existingSKIP/vet/build naturalGREEN; independent source/testreviews CLEAR. Normalhooks/immediateDRYRUNland next, actual terminal scopedboard/private finalreceipt. Original recovery/rollback/UI/default/live tasksOPEN, no ownerarchive/provider/app/install/push."
+    at = "2026-10-12T19:17:08Z"
 
 [[mission]]
   id = "m-23b76060"

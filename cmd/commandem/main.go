@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if archiveInspectionRequested(os.Args[1:]) {
+		os.Exit(executeArchiveInspection(os.Args[1:]))
+	}
 	if archiveSetupRequested(os.Args[1:]) {
 		os.Exit(executeArchiveSetup(os.Args[1:]))
 	}
