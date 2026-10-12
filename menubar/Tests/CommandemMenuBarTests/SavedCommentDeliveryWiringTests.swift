@@ -847,8 +847,13 @@ private actor SavedCommentEntryRoutingProbe {
 /// Test-only observation of public metadata below one explicitly owned fixture
 /// host. It never follows parents, queries application windows, reads AX values,
 /// emits a document body, or performs a hosted action.
+///
+/// Internal (not file-private): MissionCampaignDetailAccessibilityTests is a
+/// second consumer (Mission 608's Comment-vs-Chat accessibility-label proof),
+/// and re-deriving this walker naively would re-risk the exact SwiftUI AX
+/// fragility ("calibration 5") this type was hardened against.
 @MainActor
-private final class SavedCommentControlMetadataProbe {
+final class SavedCommentControlMetadataProbe {
     private let nodeLimit = 128
     private let depthLimit = 12
     private let fieldByteLimit = 128

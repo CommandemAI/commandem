@@ -43,10 +43,15 @@ struct CampaignDetailSheet: View {
                 Spacer()
                 Button(action: onOpenLocalComments) {
                     Label(localCommentCount == 0 ? "Comment" : "Comments \(localCommentCount)",
-                          systemImage: "text.bubble")
+                          systemImage: ConversationLanguage.commentsIcon)
                 }
                 .buttonStyle(.borderless)
                 .help("Open durable local comments; no agent or tracker write")
+                // Names the campaign so VoiceOver reads an unambiguous target,
+                // consistent with LocalCommentButton's labeling elsewhere.
+                .accessibilityLabel(ConversationLanguage.commentsAccessibilityLabel(
+                    count: localCommentCount, target: campaign.title))
+                .accessibilityIdentifier("campaign-detail.comment")
                 Button("Done") { onClose() }
                     .keyboardShortcut(.defaultAction)
             }

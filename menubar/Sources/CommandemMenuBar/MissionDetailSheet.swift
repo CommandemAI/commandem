@@ -93,12 +93,24 @@ struct MissionDetailSheet: View {
                 Spacer()
                 Button(action: onOpenLocalComments) {
                     Label(localCommentCount == 0 ? "Comment" : "Comments \(localCommentCount)",
-                          systemImage: "text.bubble")
+                          systemImage: ConversationLanguage.commentsIcon)
                 }
                 .buttonStyle(.borderless)
                 .help("Open durable local comments; no agent or tracker write")
-                Button("Work on it in chat", action: onWorkOnIt)
-                    .buttonStyle(.borderless)
+                // Named with the mission title (not just "Comment"/"Work on it")
+                // so VoiceOver reads two unambiguous actions even out of the
+                // visual context of this toolbar -- this sheet pairs a comment
+                // affordance directly beside a Chat-dispatch button, exactly the
+                // icon/action confusion Mission 608 Task 4 exists to prevent.
+                .accessibilityLabel(ConversationLanguage.commentsAccessibilityLabel(
+                    count: localCommentCount, target: mission.title))
+                .accessibilityIdentifier("mission-detail.comment")
+                Button(action: onWorkOnIt) {
+                    Label("Work on it in chat", systemImage: ConversationLanguage.workInChatIcon)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("\(ConversationLanguage.workInChat): \(mission.title)")
+                .accessibilityIdentifier("mission-detail.work-in-chat")
                 Button("Done", action: onClose)
                     .keyboardShortcut(.defaultAction)
             }
