@@ -22,7 +22,7 @@ const portableImportPreviewFlag = "preview-portable"
 // malformed selected-mode operands still reach the standalone refusal path.
 func portableImportPreviewRequested(args []string) bool {
 	return portableImportModeRequested(args, portableImportPreviewFlag,
-		portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", cursorImportPreviewFlag)
+		portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", cursorImportPreviewFlag, cursorImportApplyFlag)
 }
 
 // This scans only the supported standalone grammar. Unknown valued prefixes
