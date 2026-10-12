@@ -35,6 +35,9 @@ type importCandidate struct {
 // written into your repos; `commandem init <p>` later if you want the full
 // contract).
 func cmdImport(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(archiveSetupFlag) {
+		return cmdArchiveSetup(cmd, args)
+	}
 	if cmd.Flags().Changed(cursorImportApplyFlag) {
 		return cmdCursorImportApply(cmd, args)
 	}
