@@ -1285,6 +1285,55 @@ struct CommandemWindowView: View {
         }
     }
 
+    /// Isolated assembled-window verification of the pane-switch pill-
+    /// callback routing fix (Mission 662 task 9,
+    /// docs/design-662-tab-click-routing.md). Mirrors `previewFixtureCommand`'s
+    /// bootstrap shape; sets up two projects whose PRIMARY chat-tab strip
+    /// renders IDENTICALLY (two tabs, root tab 0 unselected in both) so a
+    /// real `selection` switch exercises the reproduced mechanism: a
+    /// visually-equal `ChatTabPill` must still deliver the CURRENT pane's
+    /// `onSelect`, not the previous pane's retained one.
+    private func tabClickFixtureCommand(_ command: String) {
+        guard ChatTabClickLiveProbe.enabled, let dir = LiveSnapshot.dir else { return }
+        switch command {
+        case "setup":
+            secondaryPreview.discard()
+            didRestoreSession = true
+            didDefaultPanes = true
+            homeActive = false
+            simpleLayoutPref = false
+            launchSettled = true
+            launchReserveSecondPane = false
+            for project in [ChatTabClickLiveProbe.projectA, ChatTabClickLiveProbe.projectB] {
+                let key = ChatRegistry.storageKey(for: project)
+                let primary = chatRegistry.viewState(for: project)
+                primary.tab = .chat
+                primary.chatAgent = "claude"
+                // Each pane ends on ids [0, 1] selected 1 -- tab 0 ("Claude")
+                // rendered but NOT selected in BOTH panes, so the pill a pane
+                // switch exposes stays visually identical across it.
+                _ = ChatTabStore.addTab(to: key)
+            }
+            selection = ChatTabClickLiveProbe.projectA
+            lastProject = ChatTabClickLiveProbe.projectA
+        case "switchToB":
+            selection = ChatTabClickLiveProbe.projectB
+        case "record":
+            var panes: [String: Any] = [:]
+            for project in [ChatTabClickLiveProbe.projectA, ChatTabClickLiveProbe.projectB] {
+                let tabs = ChatTabStore.state(for: ChatRegistry.storageKey(for: project))
+                panes[project] = ["ids": tabs.ids, "selected": tabs.selected]
+            }
+            let receipt: [String: Any] = ["selection": selection ?? "", "panes": panes]
+            do {
+                let data = try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tabclick-state.json"),
+                               options: .atomic)
+            } catch { NSLog("Tab click fixture receipt failed: %@", error.localizedDescription) }
+        default: break
+        }
+    }
+
     // windowTopBar is the full-width bar across the top of the window (the
     // standard split title bar is hidden). The leading inset clears the traffic
     // lights; empty areas drag the window (WindowDragArea); the rest holds the
@@ -3588,6 +3637,8 @@ struct CommandemWindowView: View {
             case "savedViews": showSavedViews = true
             case let command where command.hasPrefix("previewFixture:") && PreviewReturnVerification.enabled:
                 previewFixtureCommand(String(command.dropFirst("previewFixture:".count)))
+            case let command where command.hasPrefix("tabClickFixture:") && ChatTabClickLiveProbe.enabled:
+                tabClickFixtureCommand(String(command.dropFirst("tabClickFixture:".count)))
             case "savedViewsFixture" where LiveSnapshot.savedViewsOnly:
                 let view = LiveSnapshot.savedViewFixture()
                 do {

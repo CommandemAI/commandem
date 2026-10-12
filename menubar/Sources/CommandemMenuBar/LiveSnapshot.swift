@@ -357,6 +357,10 @@ enum LiveSnapshot {
                 await PreviewReturnVerification.run(model: model)
                 return
             }
+            if ChatTabClickLiveProbe.enabled {
+                await ChatTabClickLiveProbe.run(model: model)
+                return
+            }
             if savedViewsOnly {
                 await settle(2)
                 model.pendingWindowCommand = "savedViewsFixture"

@@ -127,6 +127,16 @@ enum LiveSoak {
         ownsProjects = true
     }
 
+    /// Mission 662 task 9: the tab-click-routing live harness seeds its own
+    /// two synthetic projects the same way the preview-return harness does,
+    /// and needs the same protection -- an isolated support dir still runs a
+    /// real `commandem stream` subprocess, whose next empty-registry tick
+    /// would otherwise silently wipe the two fixture projects back out.
+    static func claimTabClickFixtureProjects() {
+        guard ChatTabClickLiveProbe.enabled else { return }
+        ownsProjects = true
+    }
+
     /// The harness's own git repo -- created under the throwaway support dir,
     /// never a user repo. It exists so the soak can EDIT files freely (the
     /// field's agent does) without writing a byte into real project state, and
@@ -923,7 +933,8 @@ enum LiveSoak {
     }
 
     static func run(model: CommandemModel) {
-        guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled else { return }
+        guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled,
+              !ChatTabClickLiveProbe.enabled else { return }
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async {

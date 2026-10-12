@@ -393,6 +393,12 @@ private struct ChatTabPill: View, Equatable {
         .padding(.horizontal, Space.sm).padding(.vertical, 3)
         .background(selected ? Color.accentColor.opacity(0.20) : Color.secondary.opacity(0.10),
                     in: Capsule())
+        // Mission 662 task 9: a content-free geometry witness for the
+        // isolated live-click verification harness only (never intercepts
+        // input; see ChatTabClickLiveProbe.swift). A plain gate, not a
+        // ViewBuilder branch, so the normal render path carries zero cost.
+        .background(ChatTabClickLiveProbe.enabled
+            ? ChatTabPillFrameProbe(paneKey: paneKey, id: item.id) : nil)
         .contentShape(Capsule())
         .onTapGesture { onSelect(item.id) }
         .help(item.helpText)

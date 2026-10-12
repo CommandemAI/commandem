@@ -88,10 +88,38 @@ single pane or recertify the owner's live app after installation.
 | Mounted selected state | PASS: observed model selection and personally inspected synthetic root/Codex PNGs after the pane switch, each highlighting the clicked tab. |
 | Isolation and bounded change | PASS: memory-only driver, offscreen frame assertions, synthetic window-local events; no ChatRegistry, provider/session, store, host, namespace, flush or drag policy change. |
 | Complete normal Swift acceptance | Mandatory final commit hook; its actual outcome belongs to the commit/board receipt, not an anticipated result in this document. |
-| Installed/live first-tab click | UNKNOWN: installed app unchanged; CUA app-change guard prevented further live input. File > Previous Chat Tab was a verified workaround. |
+| Installed/live first-tab click | PASS on a real ASSEMBLED window (task 9, `ChatTabClickLiveProbe`): two seeded projects whose primary pane renders an IDENTICAL root pill (ids [0,1], tab 0 unselected in both), a real `CommandemWindowView.selection` switch (the production sidebar-click path, not a backdoor mutation), one real `NSEvent` mouse click delivered via `NSWindow.sendEvent` at the rendered pill, graded against `ChatTabStore`'s real persisted state (never pixels): the currently-displayed pane's root tab became selected and the OTHER pane's own selection stayed untouched. Reproduced 2/2 (`scripts/verify-tab-click.sh`). DISCRIMINATION PROVEN, not assumed: reverting the paneKey-equality line and rerunning the SAME harness fails EARLIER than the click itself -- the reverted build never even re-registers pane B's pill under its own key, i.e. SwiftUI visibly keeps treating it as pane A's reused view. See "Installed-app honesty" below for what this run is NOT. |
 
 Final affected run: 45 tests, zero failures, zero skips (three mounted mouse
 controls plus ChatTabCaptionTests and ChatTabsTests). The first four AX-only
 calibration variants remain invalid for the callback hypothesis; their lookup
 failures were never counted as the qualifying RED. Saved local receipts use
 the `/tmp/commandem-tab-click-` prefix; they are not committed private captures.
+
+## Installed-app honesty (task 9)
+
+Two separate pieces of evidence, kept distinct on purpose:
+
+1. **The fix is in the currently-running installed bundle.** `git merge-base
+   --is-ancestor e2dfc9171 HEAD` holds; `/Applications/Commandem.app`'s
+   codesign timestamp (2026-10-12 15:52:11) postdates the fix commit
+   (2026-10-10), and the process actually running at verification time
+   started at 16:20:42 -- AFTER that build -- so by this project's own
+   `AppUpdateWatch` stale-build logic the live binary is not running
+   pre-fix code. This is build/commit provenance, not behavior.
+2. **Behavior was verified live, but on an ISOLATED copy, not the literal
+   shared process.** At verification time `/Applications/Commandem.app` was
+   the real, actively-in-use instance (`ps` showed dozens of concurrently
+   attached live chat/agent sessions). Scripting input into its real panes
+   risked disrupting work genuinely in progress, and there is no
+   stream/control API exposing a GUI pane's chat-tab selection to assert
+   against non-destructively -- `ChatTabStore`'s selected-tab state is
+   client-side UserDefaults, never part of the Go core's wire contract.
+   `ChatTabClickLiveProbe` (gated `COMMANDEM_TABCLICK_ONLY=1`) runs the SAME
+   doctrine `verify-chat-autoscroll.sh`/`verify-saved-views.sh` already use
+   for this class of check: an ad-hoc-signed THROWAWAY copy of the identical
+   fixed source, its own support dir/defaults domain/bundle id, so it never
+   touches the shared instance or its live sessions. It is real production
+   code in a real on-screen assembled window taking a real click -- strictly
+   more than task 8's off-screen mounted `ChatTabClickRoutingTests` fixture
+   -- just never the one single process the owner has open.
