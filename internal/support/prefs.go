@@ -458,6 +458,21 @@ func SavePreferences(p Preferences) error {
 		return errors.New("could not determine settings path")
 	}
 
+	// The entire read-modify-write cycle below (read current file -> diff
+	// against the desired struct -> tomledit surgical line-edit -> write tmp
+	// -> rename) runs under a cross-process advisory lock on path+".lck".
+	// Without it, two concurrent SavePreferences calls race: whichever
+	// process's rename lands LAST wins outright, silently discarding the
+	// other's change even though both calls succeeded (see withPrefsLock's
+	// doc comment for the reproduced incident).
+	return withPrefsLock(path, func() error {
+		return savePreferencesLocked(path, p)
+	})
+}
+
+// savePreferencesLocked performs SavePreferences's on-disk read-modify-write.
+// Callers must hold withPrefsLock(path, ...) around this call.
+func savePreferencesLocked(path string, p Preferences) error {
 	raw, rerr := os.ReadFile(path)
 	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
 		return fmt.Errorf("read settings: %w", rerr)
