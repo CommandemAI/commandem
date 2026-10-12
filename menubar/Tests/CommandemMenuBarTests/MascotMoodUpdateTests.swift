@@ -112,7 +112,12 @@ final class MascotMoodUpdateTests: XCTestCase {
     }
 
     func testMoodChangeRepaintsDockIconThroughRealMenuBarLabelBody() async throws {
-        MascotDock.resetForTesting()
+        // minGap: 0.05, not the production 3 -- at production minGap the
+        // 3.6s awaitApplied deadline left only ~0.3-0.4s of real headroom
+        // (observed: 3.20s/3.26s elapsed), making this assert the TIMER
+        // under load rather than the mechanism. The coalescing-path test
+        // below already shrinks minGap for the same reason.
+        MascotDock.resetForTesting(minGap: 0.05)
         let model = CommandemModel()
         model.streamConnected = true
         model.projects = []
@@ -138,7 +143,9 @@ final class MascotMoodUpdateTests: XCTestCase {
     }
 
     func testMoodChangeToFailedRepaintsDockIconToWorried() async throws {
-        MascotDock.resetForTesting()
+        // Same timing fix as the test above: assert the mechanism, not the
+        // clock, under the real production minGap.
+        MascotDock.resetForTesting(minGap: 0.05)
         let model = CommandemModel()
         model.streamConnected = true
         model.projects = []
