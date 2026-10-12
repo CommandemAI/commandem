@@ -7428,7 +7428,7 @@ unit_kind = "task"
     at = "2026-10-12T20:38:04Z"
 
   [[mission.comment]]
-    text = "2026-10-12: task 9 verification attempt. Confirmed local signing config is correct: ios_device.py generate with IOS_DEVELOPMENT_TEAM=K466Z7J2AS applied DEVELOPMENT_TEAM to all 6 pbxproj build configs (0 left empty), CODE_SIGN_STYLE=Automatic; login keychain holds Apple Development (OU=K466Z7J2AS, cert CN shows WANCANMH28 but that parenthetical is a cert ID not the team -- verified via openssl subject), Apple Distribution (K466Z7J2AS), and Developer ID Application (K466Z7J2AS) certs, each with a matching private key. BUT a real archive attempt (xcodebuild -project ios/Commandem.xcodeproj -scheme Commandem -archivePath ... -allowProvisioningUpdates archive) fails before any compilation: 'Failed Registering Bundle Identifier: the app identifier com.scarcrux.commandem cannot be registered to your development team because it is not available' + 'No profiles for com.scarcrux.commandem were found'. Root cause: defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier shows Xcode only has accounts signed in for the Personal Team (M4384YKFY3) and Quadrant 2, Inc (N73ZBLE3V3) -- no Apple ID session for the new Scarcrux LLC team (K466Z7J2AS) is configured in Xcode, and no App Store Connect API key exists (~/.appstoreconnect/private_keys/ absent), so -allowProvisioningUpdates has no credentials to register the bundle ID or create a profile under the org team. A leftover provisioning profile for the SAME bundle id com.scarcrux.commandem already exists locally for the Personal Team, which may also be contributing to the 'not available' message (unverified -- would need Developer Portal access to confirm). No .xcarchive was produced; zero code was signed. Task 9 stays open. Next concrete step (owner): sign into Xcode (Settings > Accounts) with the Apple ID that has access to the K466Z7J2AS team, or configure an App Store Connect API key for xcodebuild, then retry the archive."
+    text = "2026-10-12: task 9 verification attempt. Confirmed local signing config is correct: ios_device.py generate with IOS_DEVELOPMENT_TEAM=<org team id> applied DEVELOPMENT_TEAM to all 6 pbxproj build configs (0 left empty), CODE_SIGN_STYLE=Automatic; login keychain holds Apple Development (OU=<org team id>, cert CN shows WANCANMH28 but that parenthetical is a cert ID not the team -- verified via openssl subject), Apple Distribution (<org team id>), and Developer ID Application (<org team id>) certs, each with a matching private key. BUT a real archive attempt (xcodebuild -project ios/Commandem.xcodeproj -scheme Commandem -archivePath ... -allowProvisioningUpdates archive) fails before any compilation: 'Failed Registering Bundle Identifier: the app identifier com.scarcrux.commandem cannot be registered to your development team because it is not available' + 'No profiles for com.scarcrux.commandem were found'. Root cause: defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier shows Xcode only has accounts signed in for the Personal Team (M4384YKFY3) and Quadrant 2, Inc (N73ZBLE3V3) -- no Apple ID session for the new Scarcrux LLC team (<org team id>) is configured in Xcode, and no App Store Connect API key exists (~/.appstoreconnect/private_keys/ absent), so -allowProvisioningUpdates has no credentials to register the bundle ID or create a profile under the org team. A leftover provisioning profile for the SAME bundle id com.scarcrux.commandem already exists locally for the Personal Team, which may also be contributing to the 'not available' message (unverified -- would need Developer Portal access to confirm). No .xcarchive was produced; zero code was signed. Task 9 stays open. Next concrete step (owner): sign into Xcode (Settings > Accounts) with the Apple ID that has access to the <org team id> team, or configure an App Store Connect API key for xcodebuild, then retry the archive."
     at = "2026-10-12T21:19:28Z"
 
 [[mission]]
@@ -16444,4 +16444,35 @@ unit_kind = "task"
   title = "fix(cli): prefs settings.toml lost-update race -- trigger: owner's roles.super_floor=off silently reverted under concurrent multi-agent load; evidence: TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers pins 18-19/20 lost updates even after locking SavePreferences's own internal RMW; mechanism: every prefs/roles/limits/model/persona command did unlocked LoadPreferences -> mutate -> SavePreferences(stale snapshot), so Save can't tell an intended change from staleness; fix: support.MutatePreferences (load-fresh-under-lock, mutate, save, mirrors state.go's mutateState) now backs every settings.toml writer; verified via TestMutatePreferencesConcurrentWritesSurvive + TestMutatePreferencesScalarFieldSurvives (owner's exact fields), -race x5 clean. Landed 23d629ef."
   status = "done"
   issue = 0
+
+[[mission]]
+  id = "m-8701ab75"
+  title = "Native iPhone presence: push, time-sensitive approvals, widgets, Live Activity, universal links, Siri"
+  status = "next"
+  note = "Trigger: owner, 2026-10-12, while registering the app.commandem.ios App ID under the Scarcrux LLC team: 'shouldn't we consider some of the entitlements? couldn't they enhance the app?' then chose all six. Evidence: the iOS app today has no entitlements file and no push, App Group, Associated Domains, widget, Live Activity or App Intents code (grep of ios/), so it only knows what needs you while it is open -- the core 'what needs you right now' promise stops at the phone's lock screen. Capabilities pre-enabled on the App ID at registration: Push Notifications, Time Sensitive Notifications, App Groups (group.app.commandem.ios), Associated Domains. Order: push first (everything else rides on it). Owner actions: an APNs auth key (.p8) from Certificates, Identifiers & Profiles > Keys, stored outside the repo; hosting apple-app-site-association on commandem.app for universal links. Doctrine: local-first holds -- the Mac sends to APNs directly, no relay; notification payloads carry ids/enums only, never prompt text or code. Gated after the first TestFlight build (Mission 520)."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-1091d805"
+    title = "Push: register for APNs in the iOS app, and have the Go core send attention-enter alerts to paired devices via an APNs .p8 key (content-free payloads, dedupe per episode, prune dead tokens)"
+
+  [[mission.task]]
+    id = "t-2237d434"
+    title = "Time-sensitive alerts for blocking approvals (an agent waiting on Allow/Deny breaks through Focus), with a per-device opt-out"
+
+  [[mission.task]]
+    id = "t-bda215a9"
+    title = "Home-screen widgets (attention count, running agents) via an App Group shared with the app; no new data source"
+
+  [[mission.task]]
+    id = "t-5a2050e0"
+    title = "Live Activity for a running agent run (Lock Screen + Dynamic Island), updated by ActivityKit push from the Mac"
+
+  [[mission.task]]
+    id = "t-e5720a29"
+    title = "Universal links: apple-app-site-association on commandem.app so commandem.app/... links open the app"
+
+  [[mission.task]]
+    id = "t-801da8bb"
+    title = "Siri/Shortcuts on iPhone via App Intents (attention, inbox, runs, open/ack/snooze/stop), reusing the macOS Mission 154 intents"
 # <<< commandem roadmap <<<
