@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if portableImportPreviewRequested(os.Args[1:]) {
+		os.Exit(executePortableImportPreview(os.Args[1:]))
+	}
 	if handled, code := tryPrivateDemo(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}
