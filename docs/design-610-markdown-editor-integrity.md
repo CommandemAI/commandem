@@ -128,7 +128,71 @@ result was not inferred. The final run above was repeated at low priority with
 captured output. Linux compilation is not a Linux runtime certificate.
 
 This protects exact duplicate object member names, not every semantically
-ambiguous JSON spelling: case variants of recognized struct fields retain
-Go's established case-insensitive matching. No live editor, generic Git sync,
-arbitrary Properties/YAML support or installation is claimed. Task 2 stays
-partial and Mission 610 stays open.
+ambiguous JSON spelling: case variants of recognized struct fields retained
+Go's established case-insensitive matching at the time this was written --
+closed by the "Typed field alias continuation" section below. No live editor,
+generic Git sync, arbitrary Properties/YAML support or installation is
+claimed. Task 2 stays partial and Mission 610 stays open.
+
+## Typed field alias continuation
+
+Trigger: the prior slice explicitly recorded that Go matches struct field
+names without case sensitivity. Two different JSON member spellings can
+therefore bind the same typed field and erase an earlier value on write.
+Acceptance before fixtures: reproduce that mechanism through shared pull and
+reviewed push for top-level, nested and array-contained schema objects,
+including escaped and Unicode aliases. Refuse collisions without changing
+artifact/index bytes or pull state; retain durable reviewed failures and recover
+when original metadata is restored. A single alias remains compatible.
+
+The discriminator must follow the actual destination schema: exact tag matches
+take precedence over folded aliases. Distinct keys in map objects, and exact
+matches for distinct schema fields, remain distinct. Map values and array
+elements still carry their own nested schemas. No broad key lowercasing is
+acceptable; it would collapse legitimate map identities. These owned schemas
+use direct exported struct fields, with no embedded or custom decoder fields.
+If safe schema discrimination cannot be established, leave the limitation
+visible rather than applying a broad string heuristic.
+
+### Resolution
+
+Mechanism: `decodeOwnedMarkdownJSON`'s member pre-pass now walks the raw JSON
+alongside the destination `reflect.Type` (`ownedMarkdownContainer` +
+`ownedMarkdownResolveField` in `internal/collabsync/local_markdown.go`). At
+each object level it resolves every raw member name to a field exactly the
+way Go's own decoder would -- an exact tag match first, else a single
+unambiguous Unicode-fold-aware match (`strings.EqualFold`, which is why the
+long-s alias folds the same way Go's own matcher does) -- and refuses a
+second raw spelling that resolves to a field already claimed by an earlier
+one at that level. A struct destination gets this alias-aware check; a map
+(or a dynamic `any`, which decodes to a map at runtime) does not, because
+map keys are never folded and two differently-cased keys are genuinely
+distinct entries, not a collision -- exercised by
+`TestOwnedMarkdownJSONCaseDistinctMapKeysAndSingleAliases`. A single
+occurrence of any spelling, including one that differs from the canonical
+tag, still decodes: only a SECOND spelling that collides is refused.
+
+The earlier claim that these owned schemas use "no embedded ... fields" was
+inexact: `gitBindingContract` and `gitDeliveryPayload` (internal/collabsync/
+git_delivery.go) embed `Binding` and `Preview` anonymously and both flow
+through `decodeOwnedMarkdownJSON`. Rather than carve out an exception,
+`ownedMarkdownStructFields` promotes a no-tag anonymous struct field's own
+fields up a level, matching Go's own encoding/json promotion rule (an
+anonymous field WITH an explicit tag name is a normal field, not promoted).
+It bails to the safe, pre-existing exact-duplicate-only check on any
+resulting ambiguity rather than guess. A type with its own JSON decoding
+(`time.Time`, `json.RawMessage`, or anything implementing
+`json.Unmarshaler`) is treated as an opaque leaf for this purpose: its Go
+struct fields are not the JSON shape, so reflecting over them would
+misinterpret pathological input instead of safely deferring to the real
+typed decode that runs immediately after this pre-pass.
+
+Confidence: every new RED case (`case_alias`, `escaped_case_alias`,
+`unicode_case_alias`, `nested_case_alias`, `array_case_alias` across both
+duplicate-metadata tests, plus the three e2e CLI modes) was confirmed failing
+identically on current main before the fix, then GREEN after it, alongside
+the full existing collabsync and e2e suites and `-race` on the touched
+tests. The embedded-field path (`gitBindingContract`/`gitDeliveryPayload`)
+is exercised by the package's existing Git delivery/adapter tests, not by a
+dedicated case-alias fixture for the embedded types specifically -- a gap
+worth a follow-up fixture if a future owned schema adds deeper embedding.

@@ -12,9 +12,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	basestore "github.com/Scarcrux/commandem/internal/store"
 )
@@ -702,10 +704,17 @@ func localMarkdownLine(raw []byte, offset int) ([]byte, int, bool) {
 // Callers intentionally replace decoder errors with content-free diagnostics.
 func decodeOwnedMarkdownJSON(raw []byte, value any) error {
 	// A typed decoder accepts duplicate keys and keeps the later value,
-	// including escaped spellings of the same key. Refuse that ambiguity
-	// before decoding so the next write cannot silently erase metadata.
+	// including escaped spellings of the same key. It also matches a
+	// struct field case-insensitively when no exact tag matches, so two
+	// differently-cased spellings of the SAME owned field are exactly as
+	// destructive as an exact duplicate: the later one silently wins and
+	// the earlier value is gone at the next typed reserialization. Refuse
+	// both ambiguities before decoding so a write can never silently erase
+	// metadata, by walking the raw JSON alongside the destination type and
+	// refusing a second spelling that resolves to a field or map entry
+	// already claimed by an earlier spelling at the same object level.
 	members := json.NewDecoder(bytes.NewReader(raw))
-	if err := checkOwnedMarkdownJSONMembers(members); err != nil {
+	if err := checkOwnedMarkdownJSONMembers(members, ownedMarkdownIndirect(reflect.TypeOf(value))); err != nil {
 		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -719,14 +728,142 @@ func decodeOwnedMarkdownJSON(raw []byte, value any) error {
 	return nil
 }
 
-func checkOwnedMarkdownJSONMembers(decoder *json.Decoder) error {
+// ownedMarkdownIndirect strips pointer indirection to reach the concrete
+// type a JSON value decodes into. A nil result means "unknown shape": the
+// duplicate check below falls back to its original, type-agnostic,
+// exact-match-only behavior, which is always safe (never a false refusal)
+// and is the only option for a dynamic destination such as `any`.
+func ownedMarkdownIndirect(t reflect.Type) reflect.Type {
+	for t != nil && t.Kind() == reflect.Ptr {
+		t = t.Elem()
+	}
+	return t
+}
+
+var (
+	ownedMarkdownTimeType        = reflect.TypeOf(time.Time{})
+	ownedMarkdownUnmarshalerType = reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()
+)
+
+// ownedMarkdownContainer classifies a destination type for the purposes of
+// the duplicate/alias check immediately below. It returns the set of
+// addressable struct fields (keyed by their exact JSON name) when aliasing
+// is meaningful to check, or the element type to recurse into for a map (or
+// a dynamic `any`, which decodes to a map at runtime) where keys are never
+// folded and every spelling is a genuinely distinct identity.
+func ownedMarkdownContainer(model reflect.Type) (fields map[string]reflect.Type, elem reflect.Type, aliasAware bool) {
+	if model == nil {
+		return nil, nil, false
+	}
+	switch model.Kind() {
+	case reflect.Struct:
+		// A type with its own JSON decoding (time.Time, or any future
+		// custom owned type) is a leaf: its Go fields are not the JSON
+		// shape, so reflecting over them would misinterpret pathological
+		// input instead of safely deferring to the real decode below.
+		if model == ownedMarkdownTimeType ||
+			model.Implements(ownedMarkdownUnmarshalerType) ||
+			reflect.PointerTo(model).Implements(ownedMarkdownUnmarshalerType) {
+			return nil, nil, false
+		}
+		collected, ok := ownedMarkdownStructFields(model, map[string]reflect.Type{})
+		if !ok {
+			return nil, nil, false
+		}
+		return collected, nil, true
+	case reflect.Map:
+		return nil, ownedMarkdownIndirect(model.Elem()), false
+	case reflect.Interface:
+		// A dynamic `any` decodes to map[string]any at runtime: every
+		// nested object is just as dynamic, so keep propagating the same
+		// interface type rather than calling Elem() (which panics for an
+		// interface -- it has no single element type).
+		return nil, model, false
+	default:
+		return nil, nil, false
+	}
+}
+
+// ownedMarkdownPromotableStruct reports whether t is a plain struct whose
+// own fields Go's encoding/json would promote for an anonymous, untagged
+// embed -- i.e. not a leaf type with its own JSON decoding.
+func ownedMarkdownPromotableStruct(t reflect.Type) bool {
+	return t != nil && t.Kind() == reflect.Struct && t != ownedMarkdownTimeType &&
+		!t.Implements(ownedMarkdownUnmarshalerType) && !reflect.PointerTo(t).Implements(ownedMarkdownUnmarshalerType)
+}
+
+// ownedMarkdownStructFields resolves the JSON member names an exported,
+// direct struct field would bind, folding a no-tag anonymous struct field's
+// own fields up a level exactly as Go's own encoding/json promotion does
+// (an anonymous field with an explicit tag name is a normal field, not
+// promoted). It gives up (returns ok=false) on any ambiguity -- two fields
+// resolving to the same exact name -- rather than guess, which safely falls
+// back to the type-agnostic exact-duplicate check the caller already runs.
+func ownedMarkdownStructFields(t reflect.Type, into map[string]reflect.Type) (map[string]reflect.Type, bool) {
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		if field.PkgPath != "" { // unexported; encoding/json never binds it
+			continue
+		}
+		tag := field.Tag.Get("json")
+		if tag == "-" {
+			continue // encoding/json always omits this field
+		}
+		name, _, _ := strings.Cut(tag, ",")
+		promotable := ownedMarkdownIndirect(field.Type)
+		if field.Anonymous && name == "" && ownedMarkdownPromotableStruct(promotable) {
+			var ok bool
+			into, ok = ownedMarkdownStructFields(promotable, into)
+			if !ok {
+				return nil, false
+			}
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		if _, exists := into[name]; exists {
+			return nil, false
+		}
+		into[name] = field.Type
+	}
+	return into, true
+}
+
+// ownedMarkdownResolveField mirrors Go's own json field matching: an exact
+// tag/name match always wins; only when none exists does it fall back to a
+// single, unambiguous case-insensitive (Unicode-fold-aware) match. A raw key
+// that folds to more than one field is left unresolved -- Go's own decoder
+// treats that case as unknown too, and refusing to guess here never causes a
+// false refusal.
+func ownedMarkdownResolveField(fields map[string]reflect.Type, name string) (reflect.Type, string, bool) {
+	if t, ok := fields[name]; ok {
+		return t, name, true
+	}
+	var foldType reflect.Type
+	var foldName string
+	matches := 0
+	for candidate, t := range fields {
+		if strings.EqualFold(candidate, name) {
+			foldType, foldName, matches = t, candidate, matches+1
+		}
+	}
+	if matches == 1 {
+		return foldType, foldName, true
+	}
+	return nil, "", false
+}
+
+func checkOwnedMarkdownJSONMembers(decoder *json.Decoder, model reflect.Type) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
 	}
 	switch token {
 	case json.Delim('{'):
-		seen := make(map[string]struct{})
+		fields, elem, aliasAware := ownedMarkdownContainer(model)
+		seenExact := make(map[string]struct{})
+		seenField := make(map[string]string)
 		for decoder.More() {
 			member, err := decoder.Token()
 			if err != nil {
@@ -736,17 +873,34 @@ func checkOwnedMarkdownJSONMembers(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("owned Markdown JSON object member is invalid")
 			}
-			if _, duplicate := seen[name]; duplicate {
+			if _, duplicate := seenExact[name]; duplicate {
 				return errors.New("owned Markdown JSON contains duplicate object members")
 			}
-			seen[name] = struct{}{}
-			if err := checkOwnedMarkdownJSONMembers(decoder); err != nil {
+			seenExact[name] = struct{}{}
+			var child reflect.Type
+			switch {
+			case aliasAware:
+				if fieldType, canonical, matched := ownedMarkdownResolveField(fields, name); matched {
+					if prior, collided := seenField[canonical]; collided && prior != name {
+						return fmt.Errorf("owned Markdown JSON contains a case-alias of %q", prior)
+					}
+					seenField[canonical] = name
+					child = ownedMarkdownIndirect(fieldType)
+				}
+			case elem != nil:
+				child = elem
+			}
+			if err := checkOwnedMarkdownJSONMembers(decoder, child); err != nil {
 				return err
 			}
 		}
 	case json.Delim('['):
+		var elem reflect.Type
+		if model != nil && (model.Kind() == reflect.Slice || model.Kind() == reflect.Array) {
+			elem = ownedMarkdownIndirect(model.Elem())
+		}
 		for decoder.More() {
-			if err := checkOwnedMarkdownJSONMembers(decoder); err != nil {
+			if err := checkOwnedMarkdownJSONMembers(decoder, elem); err != nil {
 				return err
 			}
 		}

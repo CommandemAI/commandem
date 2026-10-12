@@ -13,7 +13,7 @@ import (
 )
 
 func TestCollaborationCLIProtectsEditedMarkdownMetadata(t *testing.T) {
-	for _, mode := range []string{"unknown_metadata", "missing_header", "crlf_header", "duplicate_metadata", "duplicate_nested", "duplicate_escaped"} {
+	for _, mode := range []string{"unknown_metadata", "missing_header", "crlf_header", "duplicate_metadata", "duplicate_nested", "duplicate_escaped", "case_alias", "nested_case_alias", "unicode_case_alias"} {
 		t.Run(mode, func(t *testing.T) {
 			c := newCLI(t)
 			request := collabsync.LocalMarkdownWriteRequest{
@@ -74,6 +74,12 @@ func TestCollaborationCLIProtectsEditedMarkdownMetadata(t *testing.T) {
 				edited = append(bytes.ReplaceAll(raw[:headerEnd], []byte("\n"), []byte("\r\n")), raw[headerEnd:]...)
 			case "duplicate_metadata":
 				edited = bytes.Replace(raw, []byte(`"source_revision":`), []byte(`"source_revision":"private-editor-value","source_revision":`), 1)
+			case "case_alias":
+				edited = bytes.Replace(raw, []byte(`"source_revision":`), []byte(`"SOURCE_REVISION":"private-editor-value","source_revision":`), 1)
+			case "nested_case_alias":
+				edited = bytes.Replace(raw, []byte(`"target":{`), []byte(`"target":{"DISPLAY_PATH":"private-editor-value","display_path":"",`), 1)
+			case "unicode_case_alias":
+				edited = bytes.Replace(raw, []byte(`"source_revision":`), []byte("\"ſource_revision\":\"private-editor-value\",\"source_revision\":"), 1)
 			case "duplicate_nested":
 				edited = bytes.Replace(raw, []byte(`"target":{`), []byte(`"target":{"display_path":"private-editor-value","display_path":"",`), 1)
 			case "duplicate_escaped":
