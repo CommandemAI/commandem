@@ -82,6 +82,24 @@ final class ChatProcessLedgerTests: XCTestCase {
         XCTAssertTrue(ChatProcessLedger.reconcilePlan(entries: []) { _ in fakeLstart }.isEmpty)
     }
 
+    // Session-restore reliability (2026-10-12): preferenceKey is additive, so
+    // a ledger entry written by a PRE-this-field binary (no such key in the
+    // JSON at all, not merely null) must still decode -- the contract-
+    // resilience doctrine's "additive-only state" rule, pinned directly
+    // rather than only exercised indirectly through record()'s default.
+    func testEntryDecodesWithoutAPreferenceKeyField() throws {
+        let legacyJSON = """
+        {"pid":4248,"lstart":"\(fakeLstart)","project":"P","agent":"claude"}
+        """
+        let entry = try JSONDecoder().decode(Entry.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(entry.preferenceKey, "an older-schema entry has no tab identity, and must decode as nil rather than fail")
+        XCTAssertEqual(entry.pid, 4248)
+        // Reconciliation must still treat it as an ordinary killable orphan --
+        // the missing field only means it can never be ATTRIBUTED to one tab.
+        let toKill = ChatProcessLedger.reconcilePlan(entries: [entry]) { _ in self.fakeLstart }
+        XCTAssertEqual(toKill, [entry])
+    }
+
     // record/remove exercise the REAL ps-shelling path against this test
     // process's own pid (always alive, so realLstart never returns empty),
     // proving the ledger file round-trips without needing a fake process.
@@ -120,5 +138,61 @@ extension ChatProcessLedgerTests {
         let deadline = Date().addingTimeInterval(3)
         while p.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         XCTAssertFalse(p.isRunning, "the reconciler must terminate a real, lstart-matching orphan")
+    }
+
+    // THE scripted check for session-restore reliability (2026-10-12): a
+    // real `kill -9` of the running app leaves exactly this shape behind --
+    // a ledger entry whose pid is still alive and whose owning app is gone.
+    // This proves the full crash-to-next-launch path end to end, not just
+    // the pure decision: a real child process, a real file-backed ledger,
+    // reconciliation actually terminating it AND actually marking the exact
+    // (pane, agent) lane interrupted via ChatInterruptedPrefs -- the signal
+    // CommandemChat.applyInterruptedNoticeIfAny reads back when that lane
+    // reconnects. Exercises the identical "simulate force-quit, then
+    // relaunch" scenario the task's manual repro describes, through the one
+    // real subprocess boundary this subsystem actually has (there is no
+    // fake-claude-binary harness for the menubar's chat proxy the way the Go
+    // core's e2e suite has COMMANDEM_CLAUDE_BIN, so a real `/bin/sleep`
+    // stand-in -- exactly ChatProcessLedgerTests' own existing precedent --
+    // is the faithful substitute, not live-snapshots/soak: both of those
+    // deliberately spawn ZERO real chat subprocesses by design, to stay
+    // hermetic and quota-free, which is precisely the mechanism under test
+    // here).
+    func testForceQuitSimulationMarksTheExactTabInterrupted() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["30"]
+        try p.run()
+        let pid = p.processIdentifier
+        addTeardownBlock { if p.isRunning { p.terminate() } }
+
+        let project = "force-quit-sim-\(UUID().uuidString.prefix(8))"
+        let pane = "\(project)\u{1}tab:3"  // a non-default chat tab, not just the pane's own key
+        let agent = "claude"
+        let storageKey = ChatRegistry.chatStorageKey(for: pane, agent: agent)
+        addTeardownBlock { ChatInterruptedPrefs.clear(for: storageKey) }
+        XCTAssertFalse(ChatInterruptedPrefs.isMarked(for: storageKey), "must start unmarked")
+
+        // The dead OWNER (app instance) is exactly what a kill -9 of the app
+        // itself leaves behind: this pid's start time with no live process
+        // at the recorded owner pid/lstart.
+        ChatProcessLedger.append(ChatProcessLedger.Entry(
+            pid: pid, lstart: ChatProcessLedger.realLstart(pid),
+            project: project, agent: agent,
+            ownerPid: 999_999, ownerLstart: "Fri May 23 10:00:00 2026",
+            preferenceKey: pane))
+
+        ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
+
+        let deadline = Date().addingTimeInterval(3)
+        while p.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertFalse(p.isRunning, "relaunch must still terminate the orphaned subprocess")
+        XCTAssertTrue(ChatInterruptedPrefs.isMarked(for: storageKey),
+                      "relaunch must mark THIS EXACT tab's lane interrupted, not just kill the process")
+
+        // A DIFFERENT tab of the same project+agent must never be marked --
+        // attribution is per exact pane/tab namespace, not per project.
+        let otherPane = "\(project)\u{1}tab:7"
+        XCTAssertFalse(ChatInterruptedPrefs.isMarked(for: ChatRegistry.chatStorageKey(for: otherPane, agent: agent)))
     }
 }
