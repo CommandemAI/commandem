@@ -435,11 +435,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String(portableImportPreviewFlag, "", "Read-only portable artifact preview request (file or -); requires --json, refuses --apply.")
+				fs.String(archiveSetupFlag, "", "Explicit single-leaf private archive setup; existing safe parent required; needs --privacy and --json.")
 				fs.String(cursorImportPreviewFlag, "", "Read-only explicitly selected Cursor files request (file or -); requires --json, no apply or native resume.")
 				fs.String(cursorImportApplyFlag, "", "Create-only reviewed Cursor files request (file or -); requires --review-digest, --privacy and --json.")
 				fs.String(portableImportApplyFlag, "", "Create-only reviewed portable request (file or -); requires --review-digest, --privacy and --json.")
 				fs.String(portableImportReviewFlag, "", "With --apply-portable or --apply-cursor: exact fresh digest from the corresponding preview.")
-				fs.String("privacy", "", "With --apply-portable or --apply-cursor: explicit local retention mode (standard|strict); Incognito refuses.")
+				fs.String("privacy", "", "With --apply-portable, --apply-cursor or --setup-archive: explicit local retention mode (standard|strict); Incognito refuses.")
 			}, cmdImport)),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
@@ -1955,6 +1956,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if archiveSetupRequested(args) {
+		return executeArchiveSetup(args)
+	}
 	if cursorImportApplyRequested(args) {
 		return executeCursorImportApply(args)
 	}

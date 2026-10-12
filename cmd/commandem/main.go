@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if archiveSetupRequested(os.Args[1:]) {
+		os.Exit(executeArchiveSetup(os.Args[1:]))
+	}
 	if cursorImportApplyRequested(os.Args[1:]) {
 		os.Exit(executeCursorImportApply(os.Args[1:]))
 	}
