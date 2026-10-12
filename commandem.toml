@@ -6041,6 +6041,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-7de06040"
     title = "Qualify fixed successor-preparation diagnostics on Python3.14 without rewriting prior packs"
+    done = true
 
   [[mission.task]]
     id = "t-275a286a"
@@ -6183,6 +6184,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-requested peer code audit found three bounded correctness gaps: ignored task exponent overflow, contradictory command/MCP options admitted by the saved reader, and named roots relinked during final retained-file reads. All had intended synthetic RED controls before minimal repairs. Complete affected discovery: 170 PASS, zero failures/errors/skips, on Python 3.13 and 3.14; relevant numbered-design Mission-ID gate and three independent reviews PASS. Final preparer fa536333 and reader 5bb103e0 preserve frozen runner/capture/builder hashes and native HOLD/UNKNOWN. Only t-686110d7 closes after normal hooks and land; t-7de06040 healthy/later warning-free diagnostics and all live/native/scientific work remain open. Causal evidence: docs/design-479-peer-admission-audit.md. No warning filtering, real archive preparation, provider/study/native/app/install/restart/push actions."
     at = "2026-10-12T09:54:38Z"
+
+  [[mission.comment]]
+    text = "Continuing existing t-7de06040 after peer audit: criteria G0-G7 first in docs/design-479-python314-builders.md. Proposed selected syntax-tree builder boundary uses already hash-admitted frozen runner bytes, not whole-module import or warning filtering. Cold AST viability and healthy/later fixed diagnostic RED controls precede treatment; generated inputs and old packet preservation must discriminate. Two independent read-only inventories found the exact three constants/six functions and identified existing drift/catalog seams needing deliberate rebinding. No runtime or experimental acceptance yet; frozen source hashes and all native/live/scientific holds remain unchanged."
+    at = "2026-10-12T12:41:30Z"
+
+  [[mission.comment]]
+    text = "Existing t-7de06040 successor diagnostic compatibility qualified after G0-G7 controls. Cold current 3.14 healthy/later fixed-stderr tests were RED with actual legacy entry, then GREEN after compiling only ten selected nodes from hash-admitted frozen runner bytes. No warning filtering or full runner import in preparation. Complete affected discovery: 180 PASS on 3.13 and 180 PASS on 3.14, zero failures/errors/skips; relevant Mission-ID gate and independent source reviews PASS. Generated goal/policy/MCP/criteria bytes match, actual prior synthetic packet preserved on stale-binding refusal, all frozen source-format hashes unchanged. Final preparer 3238e72c; reader 592943e7 changes helper hash only. Causal ledger docs/design-479-python314-builders.md. Normal hooks and actual land still required for delivery; native/scientific/live acceptance and prepared-input enforcement remain held. No provider/study/native/app/install/restart/push actions."
+    at = "2026-10-12T12:57:43Z"
 
 [[mission]]
   id = "m-6ef5d095"
