@@ -164,7 +164,7 @@ that the entire repository was tested under the race detector.
 | R3 | PASS: exact 2-MiB and limit+1 file controls plus actual CLI stdin controls discriminate the retained byte limit. No read-duration guarantee. |
 | R4 | PASS: actual compiled baseline, restored treatment, two intended caller-omission failures with healthy PASS, and exact whole-lifecycle restoration. |
 | R5 | PASS: exact private fixture argv/input hashes, healthy three-GET delivery, invalid zero-call refusal, exercised write tripwire and whole-home preservation. No live account evidence. |
-| R6 | PENDING integration: complete Go/CLI/e2e, affected race, repository vet and build passed; normal hooks and accepted integration still required. Original Tasks 5/6 remain open. |
+| R6 | PASS source acceptance: complete Go/CLI/e2e, affected race, repository vet/build, all applicable normal source hooks and immediate normal land passed on the exact final source. Original Tasks 5/6 remain open. |
 
 Additional retained raw SHA256 receipts:
 
@@ -185,3 +185,26 @@ are empty, SHA256
 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
 Normal commit hooks and immediate source land are next; they are not
 inferred from these compiler terminals.
+
+### Accepted source and bounded record
+
+Normal source hooks returned 0 (`76d583`, session 66437): fmt, repository
+vet, mod-tidy, secrets, roadmap and workbench passed. Gesture and Swift hooks
+were inapplicable because this unit changes no Swift/gesture source.
+Post-commit explicitly reported `DRYRUN go_changed=1 swift_changed=0`;
+the installed CLI was not rebuilt or replaced.
+
+The coherent source commit
+`3baa764ca15f2b9eb3dc120a89e326031077d276` immediately landed normally
+with actual terminal 0 (`c4281e`). Main and the owned workbench were clean
+and equal at that exact commit; the handler, strict decoder and both protected
+source pins remained exact. Only after this accepted source result is the
+bounded task `t-7a04b604` marked done. The selected record and this causal
+closeout use ordinary documentation hooks and immediate land separately;
+they do not replay unchanged source tests or claim broader Mission closure.
+
+No native or installed app/CLI verification, real GitHub authentication,
+provider/network operation, sync-owner mutation, installation, restart or
+push was performed. The source fix's claim is early unambiguous admission
+at the tested read-only CLI boundary; physical/live acceptance remains with
+the original open tasks.
