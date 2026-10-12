@@ -29,8 +29,10 @@ final class WindowReuseTests: XCTestCase {
     private final class FixtureWindow: NSWindow {
         var fixtureVisible = false
         var keyed = false
+        var fixtureWindowNumber = 0
         override var isVisible: Bool { fixtureVisible }
         override var isKeyWindow: Bool { keyed }
+        override var windowNumber: Int { fixtureWindowNumber }
 
         init(visible: Bool = false) {
             _ = NSApplication.shared
@@ -233,6 +235,69 @@ final class WindowReuseTests: XCTestCase {
         XCTAssertTrue(effects.raised.first === registered)
         XCTAssertFalse(registered.isVisible)
         XCTAssertFalse(other.isVisible)
+    }
+
+    // Mission 711 continuation: a cold launch that itself carries an
+    // external commandem:// URL (Dock menu / Shortcuts / a clicked or typed
+    // link while the app isn't running) reproducibly opened TWO main
+    // windows instead of one (native_relaunch_runner.py --expect
+    // fresh/relaunch; both arms, repeatably -- two independent mechanisms,
+    // SwiftUI's own default-scene-at-launch bootstrap and
+    // .handlesExternalEvents's own no-existing-scene-claims-this creation,
+    // each opening a window for the SAME launch). collapseToNewestWindow is
+    // the pure collapse step CommandemApp.swift's .onOpenURL call site runs
+    // once, shortly after the first external URL. Content is STATE-SHARED
+    // (one CommandemModel for every window), so survivor identity doesn't
+    // matter -- only that exactly one of a launch-race PAIR remains.
+    func testColdLaunchWindowRaceCollapseClosesTheOlderOfTwoSiblings() {
+        let registry = MainWindowRegistry()
+        let older = FixtureWindow(visible: true)
+        older.fixtureWindowNumber = 70787
+        let newer = FixtureWindow(visible: true)
+        newer.fixtureWindowNumber = 70788
+        registry.add(older)
+        registry.add(newer)
+        var closed: [NSWindow] = []
+
+        CommandemApp.collapseToNewestWindow(registry: registry, close: { closed.append($0) })
+
+        XCTAssertEqual(closed.count, 1, "exactly one of the raced pair must close")
+        XCTAssertTrue(closed.first === older,
+                      "the lower windowNumber (created first) is the race artifact")
+        XCTAssertFalse(closed.contains { $0 === newer }, "the newer survivor must never close")
+    }
+
+    func testColdLaunchWindowRaceCollapseIsANoOpForASingleWindow() {
+        let registry = MainWindowRegistry()
+        let window = FixtureWindow(visible: true)
+        window.fixtureWindowNumber = 1
+        registry.add(window)
+        var closed: [NSWindow] = []
+
+        CommandemApp.collapseToNewestWindow(registry: registry, close: { closed.append($0) })
+
+        XCTAssertTrue(closed.isEmpty,
+                      "the overwhelmingly common already-correct case (one live window) must never close it")
+    }
+
+    func testColdLaunchWindowRaceCollapseIsANoOpWithNoLiveWindows() {
+        let registry = MainWindowRegistry()
+        var closed: [NSWindow] = []
+
+        CommandemApp.collapseToNewestWindow(registry: registry, close: { closed.append($0) })
+
+        XCTAssertTrue(closed.isEmpty)
+    }
+
+    // This guard proves the one-shot, delayed call site is wired, the same
+    // way testExternalURLWiringAndExplicitNewWindowRemainDistinct proves
+    // handlesExternalEvents is wired -- the async, gated scheduling itself
+    // isn't exercisable by a synchronous unit test.
+    func testColdLaunchWindowRaceReconciliationWiringIsPresent() throws {
+        let app = try code(named: "CommandemApp.swift")
+        XCTAssertTrue(app.contains("CommandemApp.didReconcileColdLaunchWindowRace"))
+        XCTAssertTrue(app.contains("CommandemApp.collapseToNewestWindow("))
+        XCTAssertTrue(app.contains("DispatchQueue.main.asyncAfter("))
     }
 
     // These guards prove the entry points are connected, not that SwiftUI's

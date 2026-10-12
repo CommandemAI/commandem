@@ -775,6 +775,36 @@ struct CommandemApp: App {
                     WindowReuseNativeProbe.beforeURL(url)
 #endif
                     handleCommandemURL(url)
+                    // Mission 711 continuation: the Oct 8 fix above makes an
+                    // EXISTING, already-settled window claim a later URL --
+                    // verified by the isolated WindowReuseNativeProbe
+                    // fixture's own "reuse" control. It does not cover a
+                    // COLD launch that itself carries the URL (Dock menu /
+                    // Shortcuts / a clicked or typed commandem:// link while
+                    // the app isn't running). Reproduced there
+                    // (native_relaunch_runner.py --expect fresh/relaunch,
+                    // both arms, repeatably): two INDEPENDENT mechanisms can
+                    // each open a main window for that SAME launch --
+                    // SwiftUI's own "no scenes yet -> open a default
+                    // WindowGroup instance" bootstrap, and
+                    // .handlesExternalEvents's own "no existing scene claims
+                    // this event -> create one" for the URL itself. Gated to
+                    // run exactly once, shortly after the FIRST external URL
+                    // this process ever handles: a window opened later
+                    // (Cmd+N) and a SECOND url delivered to an app that has
+                    // been running for a while are both untouched (the
+                    // collapse step below is a no-op whenever there is only
+                    // one live main window, which is the overwhelmingly
+                    // common case this already-shipped reuse fix covers).
+                    if !CommandemApp.didReconcileColdLaunchWindowRace {
+                        CommandemApp.didReconcileColdLaunchWindowRace = true
+                        DispatchQueue.main.asyncAfter(
+                            deadline: .now() + CommandemApp.coldLaunchWindowRaceGrace
+                        ) {
+                            CommandemApp.collapseToNewestWindow(
+                                registry: .shared, close: { $0.close() })
+                        }
+                    }
 #if DEBUG
                     WindowReuseNativeProbe.afterURL(url, model: model)
 #endif
@@ -968,6 +998,34 @@ struct CommandemApp: App {
         }
         activate()
     }
+
+    // Mission 711 continuation (see the .onOpenURL call site above for the
+    // trigger/mechanism). didReconcileColdLaunchWindowRace is the SAME
+    // one-shot-per-process-launch idiom as didOpenAtLaunch/didStartServices
+    // just above: the guard lives at the call site, not inside the pure
+    // function below, so the collapse step stays unit-testable in
+    // isolation the same way raiseOrOpen's injectable-effects seam is.
+    static var didReconcileColdLaunchWindowRace = false
+    // Generous margin over the race's measured settling time (both windows
+    // already registered within 400ms in every isolated-fixture
+    // reproduction) without being so long a user could notice a stray
+    // window lingering.
+    static let coldLaunchWindowRaceGrace: TimeInterval = 0.75
+
+    // Pure collapse step: fixture tests exercise this seam directly (same
+    // injectable-effects pattern as raiseOrOpen above) without creating
+    // visible windows. A no-op whenever at most one main window is live --
+    // the overwhelmingly common case the Oct 8 .handlesExternalEvents fix
+    // already covers correctly. Content is STATE-SHARED (one CommandemModel
+    // for every window), so which NSWindow object survives is immaterial;
+    // keeping the highest windowNumber keeps whichever was created LAST.
+    static func collapseToNewestWindow(registry: MainWindowRegistry, close: (NSWindow) -> Void) {
+        let live = registry.liveWindows()
+        guard live.count > 1, let survivor = live.max(by: { $0.windowNumber < $1.windowNumber })
+        else { return }
+        for window in live where window !== survivor { close(window) }
+    }
+
     // didStartServices guards the one-shot service startup (stream + login-item
     // reconcile + focus logger) against the same label-recreation churn. Without
     // it, reconcileAtLaunch re-registered the login item every ~15 min, spawning
