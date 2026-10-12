@@ -1699,8 +1699,22 @@ enum TranscriptDoc {
 
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
     /// the thought, small enough that reasoning-heavy turns don't dominate
-    /// the transcript. Short thoughts render whole (no arrow, nothing hidden).
-    static let thinkingPreviewCap = 280
+    /// the transcript. Short thoughts render whole (no arrow, nothing hidden);
+    /// anything over the cap also uses it as the collapsed-preview slice
+    /// length, so raising the cap enlarges that preview too.
+    ///
+    /// Owner report: "why is codex thinking still truncated?" Codex emits a
+    /// reasoning SUMMARY for only ~5% of reasoning items (the rest are
+    /// encrypted-only, nothing Commandem can show); across 12 recent
+    /// ~/.codex/sessions, those real summaries measured ~440-550 chars
+    /// median, max ~1,670. The old 280-char cap folded essentially every one
+    /// of them behind "Show full thinking" -- not reasoning-heavy turns
+    /// dominating the transcript, just the normal case rendering truncated.
+    /// 1,200 comfortably fits a single median summary (~2.4x headroom) AND
+    /// two consecutive ones back to back (~1,080 at the median), while still
+    /// folding the rare near-max (~1,670) outlier -- so typical Codex
+    /// thinking now shows whole and only genuinely long reasoning folds.
+    static let thinkingPreviewCap = 1200
 
     /// A run with at least this many TOOL calls folds to one summary line
     /// ("⚙ 12 steps · Bash ×10, Read ×2 ▾"). Two owner calibrations, same

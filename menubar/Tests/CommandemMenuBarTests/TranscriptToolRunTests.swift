@@ -53,7 +53,11 @@ final class TranscriptToolRunTests: XCTestCase {
         XCTAssertTrue(folded.string.contains("Thinking"), "the header names the row kind")
         XCTAssertTrue(folded.string.contains("check Y first"), "short thoughts display whole")
         // A LONG thought previews at a word boundary and expands in place.
-        let long = msg("thinking", Array(repeating: "reason step", count: 60).joined(separator: " ")
+        // 150 reps clears the 1,200-char fold threshold (sized to fit a
+        // real Codex reasoning summary, ~440-550 chars median, whole) with
+        // comfortable margin -- this fixture must stay a genuinely LONG
+        // thought, not a realistic one.
+        let long = msg("thinking", Array(repeating: "reason step", count: 150).joined(separator: " ")
             + " FINAL-CONCLUSION")
         let msgs2 = [msg("user", "go"), long, msg("assistant", "ok")]
         let preview = TranscriptDoc.build(msgs2, style: style, newMarker: nil,

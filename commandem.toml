@@ -15127,6 +15127,11 @@ unit_kind = "task"
     title = "Route the real thinking link to reversible message-scoped expansion and reveal retained text beyond the old cap"
     done = true
 
+  [[mission.task]]
+    id = "t-d97a6b08"
+    title = "Raise the thinking fold cap from 280 to 1200 chars so a typical ~440-550 char Codex reasoning summary renders whole instead of truncated"
+    done = true
+
   [[mission.comment]]
     text = "Causal regression and controls are in menubar/Tests/ThinkingExpansion/PREREGISTRATION.md and ThinkingExpansionTests.swift. Original failure and corrected raw logs retained locally. Acceptance is native renderer/delegate plus normal local gates, not physical mouse/TCC or loaded-owner-process verification."
     at = "2026-10-09T03:58:04Z"
