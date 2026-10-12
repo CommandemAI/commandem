@@ -165,36 +165,47 @@ final class HoverBarPlacementTests: XCTestCase {
 /// A legacy corner-era value (one drag stored DY=1979) applied as an anchor
 /// delta pinned the bar to the pane corner on every hover -- so out-of-band
 /// values self-heal to zero and the setter clamps into the band.
+///
+/// ISOLATION (2026-10-12): `hoverBarDXKey`/`hoverBarDYKey` are GLOBAL keys on
+/// plain `UserDefaults.standard`, same class of cross-process hazard as
+/// `ShowThinkingTests` (see its header comment) -- every concurrent
+/// `swift test` process on the machine shares the one on-disk
+/// `com.apple.dt.xctest.tool` domain. Isolated via a per-test suite, read
+/// through the injectable `ChatAppearancePrefs.hoverBarOffset(in:)` /
+/// `setHoverBarOffset(_:in:)` added alongside that fix.
 final class HoverBarOffsetPrefTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
     override func setUp() {
         super.setUp()
-        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDXKey)
-        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDYKey)
+        suiteName = "commandem-hoverbar-offset-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
     }
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDXKey)
-        UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.hoverBarDYKey)
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
     func testLegacyCornerEraOffsetSelfHealsToZero() {
-        UserDefaults.standard.set(22.41, forKey: ChatAppearancePrefs.hoverBarDXKey)
-        UserDefaults.standard.set(1978.83, forKey: ChatAppearancePrefs.hoverBarDYKey)
-        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset, .zero,
+        defaults.set(22.41, forKey: ChatAppearancePrefs.hoverBarDXKey)
+        defaults.set(1978.83, forKey: ChatAppearancePrefs.hoverBarDYKey)
+        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset(in: defaults), .zero,
                        "a corner-era value has no meaning under anchor semantics")
-        XCTAssertEqual(UserDefaults.standard.double(forKey: ChatAppearancePrefs.hoverBarDYKey), 0,
+        XCTAssertEqual(defaults.double(forKey: ChatAppearancePrefs.hoverBarDYKey), 0,
                        "the heal persists so the bad value cannot come back")
     }
 
     func testSetterClampsIntoTheFineTuneBand() {
-        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: -500, y: 500))
-        let p = ChatAppearancePrefs.hoverBarOffset
+        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: -500, y: 500), in: defaults)
+        let p = ChatAppearancePrefs.hoverBarOffset(in: defaults)
         XCTAssertEqual(p.x, -ChatAppearancePrefs.hoverBarFineTuneBand)
         XCTAssertEqual(p.y, ChatAppearancePrefs.hoverBarFineTuneBand)
     }
 
     func testInBandOffsetRoundTrips() {
-        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: 12, y: -8))
-        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset, CGPoint(x: 12, y: -8))
+        ChatAppearancePrefs.setHoverBarOffset(CGPoint(x: 12, y: -8), in: defaults)
+        XCTAssertEqual(ChatAppearancePrefs.hoverBarOffset(in: defaults), CGPoint(x: 12, y: -8))
     }
 }
