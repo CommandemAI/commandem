@@ -71,4 +71,37 @@ final class KeyBindingsTests: XCTestCase {
         XCTAssertEqual(KBCommandAction.tabs.map(\.command),
                        ProjectDetailView.Tab.allCases.map { "tab:\($0.rawValue)" })
     }
+
+    func testShortcutHintForUnknownCommandIDReturnsNil() {
+        XCTAssertNil(KBShortcutHint.display(forCommandID: "not-a-real-command"))
+    }
+
+    func testShortcutHintForUnassignedCommandReturnsSentinel() {
+        let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
+        let key = KBCommandPrefs.storeKey(action)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        XCTAssertEqual(KBShortcutHint.display(forCommandID: action.id), KBShortcutHint.unassigned)
+    }
+
+    func testShortcutHintForAssignedCommandReturnsItsGlyph() {
+        let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
+        let key = KBCommandPrefs.storeKey(action)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let binding = KeyBinding(key: "u", cmd: true, opt: true)
+        KBCommandPrefs.set(binding, for: action)
+        XCTAssertEqual(KBShortcutHint.display(forCommandID: action.id), binding.display)
+    }
+
+    func testShortcutHintForUnknownActionIDReturnsNil() {
+        XCTAssertNil(KBShortcutHint.display(forActionID: "not-a-real-action"))
+    }
+
+    func testShortcutHintForActionIDReturnsItsCurrentBinding() {
+        let key = KeyBindingsPrefs.storeKey(.ackSelected)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        XCTAssertEqual(KBShortcutHint.display(forActionID: KBAction.ackSelected.rawValue),
+                       KBAction.ackSelected.defaultBinding.display)
+    }
 }

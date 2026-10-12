@@ -841,6 +841,7 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("keyboard") { Section("Mouse gestures") { DesktopGestureSettings() } }
+            if showsTab("keyboard") { Section("Gesture feedback") { DesktopGestureFeedbackSettings() } }
             if showsTab("keyboard") { Section("Gesture binding files") {
                 GestureBindingSettings(model: gestureBindings)
             } }
