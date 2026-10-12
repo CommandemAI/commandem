@@ -158,6 +158,118 @@ func TestScanOnly_RegistersExactlyTheSelection(t *testing.T) {
 	}
 }
 
+// TestScanOnlyJSON_ExitCodeReflectsPerItemFailures is a reviewer-flagged
+// bug hunt: `scan --only ... --json` can register SOME paths and fail
+// others (a per-item registerDiscoveredProject error -- here, a read-only
+// directory a manifest write cannot land in), and the JSON body correctly
+// lists the failure, but the process EXIT CODE must also reflect it. A
+// caller that checks only the exit code (the common case) must never read
+// "0" as "every selection was registered."
+func TestScanOnlyJSON_ExitCodeReflectsPerItemFailures(t *testing.T) {
+	c := newCLI(t)
+	root := filepath.Join(c.home, "ScanRootFail")
+
+	ok := filepath.Join(root, "repo-ok")
+	mustMkGitRepo(t, ok)
+
+	// A real candidate directory, but read-only: registerDiscoveredProject's
+	// manifest write (os.WriteFile into this directory) fails deterministically,
+	// independent of the slug-collision class covered below.
+	unwritable := filepath.Join(root, "repo-readonly")
+	mustMkGitRepo(t, unwritable)
+	if err := os.Chmod(unwritable, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unwritable, 0o755) })
+
+	out, stderr, code := c.run("scan", "--only", ok, "--only", unwritable, "--json")
+
+	var resp struct {
+		Registered []string `json:"registered"`
+		Failed     []string `json:"failed"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode scan --only --json: %v\nstdout=%s\nstderr=%s", err, out, stderr)
+	}
+	if len(resp.Failed) == 0 {
+		t.Fatalf("expected the read-only directory's registration to fail, got no failures: %+v (stderr=%s)", resp, stderr)
+	}
+	if code == 0 {
+		t.Fatalf("exit code 0 but the JSON body reports a failed registration (%+v) -- "+
+			"a caller trusting only the exit code would wrongly conclude full success", resp)
+	}
+}
+
+// TestScanOnly_DistinctFoldersSameBasenameDoNotCollide is a reviewer-flagged
+// bug hunt: two different folders that happen to share a basename (e.g.
+// teamA/widget and teamB/widget) resolve to the SAME registry slug
+// ("widget.toml"). Registering both must never let the second SILENTLY
+// overwrite the first's registry entry -- that is data loss with no error
+// surfaced anywhere. The correct behavior (matching this codebase's existing
+// import.go collision convention: refuse, don't auto-rename) is that the
+// second one is REFUSED with a visible, named error -- not that both somehow
+// end up registered. This test pins "never silent data loss", not
+// "auto-disambiguate".
+func TestScanOnly_DistinctFoldersSameBasenameDoNotCollide(t *testing.T) {
+	c := newCLI(t)
+	root := filepath.Join(c.home, "ScanRootCollide")
+
+	a := filepath.Join(root, "teamA", "widget")
+	b := filepath.Join(root, "teamB", "widget")
+	mustMkGitRepo(t, a)
+	mustMkGitRepo(t, b)
+
+	out, stderr, code := c.run("scan", "--only", a, "--only", b, "--json")
+
+	var resp struct {
+		Registered []string `json:"registered"`
+		Failed     []string `json:"failed"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode scan --only --json: %v\n%s", err, out)
+	}
+	if len(resp.Registered) != 1 || len(resp.Failed) != 1 {
+		t.Fatalf("expected exactly one registered + one refused-as-collision, got registered=%v failed=%v (stderr=%s)",
+			resp.Registered, resp.Failed, stderr)
+	}
+	if code == 0 {
+		t.Fatalf("exit code 0 despite a refused collision in the JSON body: %+v", resp)
+	}
+	if !strings.Contains(stderr, "collision") {
+		t.Fatalf("expected a named collision error on stderr, got: %s", stderr)
+	}
+
+	// The critical invariant: the registry entry for whichever ONE of the
+	// two succeeded must point at ITS OWN working_dir, never the other's --
+	// i.e. no cross-contamination from a partial/overwritten write.
+	projOut, _, pcode := c.run("projects", "--json")
+	if pcode != 0 {
+		t.Fatalf("projects --json exited %d", pcode)
+	}
+	var proj struct {
+		Projects []struct {
+			Name       string `json:"Name"`
+			WorkingDir string `json:"WorkingDir"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(projOut), &proj); err != nil {
+		t.Fatalf("decode projects --json: %v\n%s", err, projOut)
+	}
+	var widgetEntries []string
+	for _, p := range proj.Projects {
+		if p.Name == "widget" {
+			widgetEntries = append(widgetEntries, p.WorkingDir)
+		}
+	}
+	if len(widgetEntries) != 1 {
+		t.Fatalf("expected exactly one registered \"widget\" project, got %v", widgetEntries)
+	}
+	if widgetEntries[0] != resp.Registered[0] {
+		t.Fatalf("registered working_dir %q does not match the registry's %q -- possible cross-contamination",
+			resp.Registered[0], widgetEntries[0])
+	}
+}
+
 func TestScanSelectFile_ReadsPathsFromStdin(t *testing.T) {
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRoot3")
