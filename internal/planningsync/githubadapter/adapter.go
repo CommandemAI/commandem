@@ -267,19 +267,16 @@ func classifyMutationError(err error) error {
 // Syntax alone cannot make an injected code content-free: provider text can
 // consist entirely of lowercase letters and underscores. Keep the concrete CLI
 // vocabulary and the existing injected transport code, without accepting new
-// runner strings as durable metadata. New classifications need explicit review.
+// runner strings as durable metadata. New classifications need explicit
+// review -- in planningsync.KnownFailureCodes, the one canonical list this
+// classifier shares with connection-health aggregation, so the two surfaces
+// cannot silently recognize a different vocabulary.
 func mutationFailureCode(code string) string {
 	code = strings.TrimSpace(code)
-	switch code {
-	case "invalid_request", "login_mismatch", "repository_not_eligible",
-		"invalid_issue", "invalid_reviewed_fields", "invalid_patch", "invalid_result",
-		"invalid_response", "cli_unavailable", "cli_failed", "rate_limited",
-		"authentication_failed", "permission_denied", "target_not_found",
-		"validation_failed", "server_error", "network_unavailable", "mutation_failed":
+	if planningsync.IsKnownFailureCode(code) {
 		return code
-	default:
-		return "mutation_failed"
 	}
+	return "mutation_failed"
 }
 
 func permanent(code string, cause error) error {

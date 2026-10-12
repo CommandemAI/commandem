@@ -68,7 +68,7 @@ func healthConnections(bindings []collabsync.CapabilityBinding, health []collabs
 			continue
 		}
 		group := byBinding[op.BindingID]
-		if group == nil || !healthAllowedCode(op.LastFailureCode) {
+		if group == nil || !IsKnownFailureCode(op.LastFailureCode) {
 			continue
 		}
 		group.FailureCodes = append(group.FailureCodes, op.LastFailureCode)
@@ -111,17 +111,4 @@ func healthRank(state string) int {
 		return 3
 	}
 	return 0
-}
-
-func healthAllowedCode(code string) bool {
-	switch code {
-	case "invalid_request", "login_mismatch", "repository_not_eligible",
-		"invalid_issue", "invalid_reviewed_fields", "invalid_patch", "invalid_result",
-		"invalid_response", "cli_unavailable", "cli_failed", "rate_limited",
-		"authentication_failed", "permission_denied", "target_not_found",
-		"validation_failed", "server_error", "network_unavailable", "mutation_failed",
-		"lease_expired", "invalid_push_result", "provider_throttle":
-		return true
-	}
-	return false
 }

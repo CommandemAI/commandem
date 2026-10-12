@@ -159,7 +159,6 @@ type ReceiptRecord struct {
 // SurfaceSnapshot is the additive JSON boundary for Planning Sync operations.
 // Slices are always non-nil so JSON consumers receive [] rather than null.
 type SurfaceSnapshot struct {
-	ConnectionHealth []ConnectionHealthRecord `json:"connection_health"`
 	SchemaVersion    int                      `json:"schema_version"`
 	Capability       string                   `json:"capability"`
 	Availability     []Availability           `json:"availability"`
@@ -169,6 +168,7 @@ type SurfaceSnapshot struct {
 	Health           []HealthRecord           `json:"health"`
 	Conflicts        []ConflictRecord         `json:"conflicts"`
 	Receipts         []ReceiptRecord          `json:"receipts"`
+	ConnectionHealth []ConnectionHealthRecord `json:"connection_health"`
 }
 
 // ContractSnapshot reports the pure-contract boundary for consumers that have
