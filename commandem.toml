@@ -5989,6 +5989,11 @@ unit_kind = "task"
     title = "Design missing native model, rule-load, full-input and attempt witnesses for the three-cell sample without provider calls"
     done = true
 
+  [[mission.task]]
+    id = "t-bce44018"
+    title = "Implement opt-in private attempt journals and bounded capture with real fake-process controls; live sample stays gated"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -6080,6 +6085,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded native-witness READINESS DESIGN for task t-b3d86eee, criteria N1-N7 first: final doc de5731cfeaf313a76ac2d4568192e618aa14a08624260fedd4c5658ab7748e89, seven exact saved90e source pins and eleven local links verified; independent full source/design review CLEAR, locator-only correction verified. Requested/native/served identity, artifact placement/native rules, argv submission/native receipt and logical cells/attempts are separated. Opt-in private capture, durable reservations/terminals, strict joins and fixed three-launch fit refusal are specified, not implemented. N1-N7 PASS_DESIGN; READY_FOR_IMPLEMENTATION, LIVE_SAMPLE BLOCKED. All future controls NOT_RUN; original Tasks4/5 and quarantine objective stay open, existing plan1791664438-26abf4fa6b21 not activated by this unit. Initial local whole-draft reconstruction assertion was INVALID_FOR_VALIDATION, not an experimental RED; source/links/scope validation restored without claiming native proof. Normal documentation hooks and actual integration closeout remain pending. No source/checker/provider/native/sample/full-run/install/restart/push action."
     at = "2026-10-11T21:36:52Z"
+
+  [[mission.comment]]
+    text = "Bounded offline attempt/capture unit only: unchanged actual main_v2 receiving fake lacked durable events and retried doomed control three times; qualifying two REDs retained, with recorder/reporting faults separate. Added opt-in pasted-text/native k1/shared3 private journal, reservation before spawn, anchored/fsynced inputs and terminal records, separate1MiB streams,600s supervisor/2s drain, strict stop-on-failure, content/source guards and fixed refusals. Real timing and failed-spawn metadata REDs plus directory-fsync/stream-equality contrary REDs discriminate fixes. Final complete88 affected Python PASS, full uncached CLI/e2e outer0 (86.774/120.796s), final independent source CLEAR; normal hooks/immediate DRYRUN land required for delivery. Native model/effort/rules/full input and descendant/remote cleanup remain HOLD/UNKNOWN; no actual model/tool sample, quota experiment, provider/config/Docker probe, original packet rewrite, install/restart/push. Only t-bce44018 complete; original scientific tasks and Mission479 remain open. Causal ledger docs/design-479-attempt-witnesses.md."
+    at = "2026-10-12T03:07:10Z"
 
 [[mission]]
   id = "m-6ef5d095"
