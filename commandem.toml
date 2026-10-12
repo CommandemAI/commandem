@@ -15923,6 +15923,10 @@ unit_kind = "task"
     text = "Bounded explicit single-leaf archive setup t-0ad031de qualified on whole1a22726c: constructor/preview/apply remain non-provisioning; new --setup-archive requires explicit path and Standard/Strict, creates only an empty0700 leaf under existing safe owned parent, never repairs/overwrites/deletes. Actual parent-retarget/execute/main omissions produced intended REDs, exact restore590 affected/129 race/3401 fullCLI/977 fullE2E+6ordinarySKIP and vet/build PASS. Private natural logs/frozen15 hashes and retained fixture/orchestration negatives in setup ledger. Normal hooks/immediate DRYRUN land required; original recovery/rollback/data UI/default/location/live tasks stay open. No real root/import/provider/app/install/push."
     at = "2026-10-12T18:19:44Z"
 
+  [[mission.comment]]
+    text = "Explicit setup ACCEPTED source be631cdec756b185ba5efb11cc01be923925864b after actual normal source hooks0/4.345s and immediate normal DRYRUN land0/0.483s on whole6a2bc229; exact15 tested code/test pins and design preserved, original751 tasks/comments and all actual-parent outside raw/semantic records preserved, clean main/bench. Only t-0ad031de done. First wrapper postland2 was whole-manifest equality after correct incoming658 union, not land/source failure; literal commit-message newline error retained with this causal acceptance record and proper Mission trailer, no history rewrite or source/gate replay. 590affected/129race/3401CLI/977E2E+6existingSKIP/vet/build remain actualGREEN; normal install explicitly DRYRUNgo1swift0, no owner root/provider/app/push. Original defaults/UI/recovery/live work remains OPEN."
+    at = "2026-10-12T18:23:36Z"
+
 [[mission]]
   id = "m-23b76060"
   design = "docs/design-agent-portability.md"

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: accepted
 mission_id: m-065a6f45
 ---
 
@@ -130,7 +130,7 @@ hashes were restored before the shipping chain. No source edits during gates.
 | R4 | PASS within stated limits | Actual late file/alias/private-directory collision, post-create replacement/mode/cancellation/Git changes, and stage interruptions retained truthful outcomes. Isolated process umask0700 created retained mode0000 and returned created_not_ready; no API chmod/delete. Stage/branch limits above apply. |
 | R5 | PASS, both gates discriminate | Execute omission compiled and failed one intended credential-startup assertion. Main omission calibrated real binary detector writes plus a pinned fake child, then failed one intended protected-tree leaf (three propagated test entries). Exact-restored unfiltered CLI/e2e suites passed canonical and legacy startup, prefix operands/mixed-mode refusals, and separate fresh generic/Cursor previews after setup. |
 | R6 | PASS | Actual partial converter, refusal/error and output-failure checks retained Created, removed readiness/digest on error, excluded private paths/raw faults, and did not roll back the physically created leaf. Binding is diagnostic only. |
-| R7 | Test/build qualification PASS | Complete affected packages, setup race, full unfiltered CLI/e2e, vet and build all naturally exited0 with exact frozen pins. Normal commit/hooks and immediate land are mandatory next; actual terminal identity is recorded on the scoped roadmap/board, not inferred from test output. |
+| R7 | PASS | Complete affected packages, setup race, full unfiltered CLI/e2e, vet and build all naturally exited0 with exact frozen pins. Normal source hooks passed and immediate normal DRYRUN land exited0; accepted source be631cde is verified against the actual incoming parent, not inferred from test output. |
 
 JSON test entries below include subtest parents, not only leaves:
 
@@ -156,3 +156,30 @@ and later normal hook/land receipts are retained in
 `/private/tmp/commandem-751-setup-evidence.l0BQXe/`. No owner directory,
 provider/model call, profile/history, grant, application, installation or
 push was changed by this unit. Only synthetic temporary fixtures were used.
+
+## Source acceptance and integration
+
+Source normally landed as `be631cdec756b185ba5efb11cc01be923925864b`
+(original pre-land `b1bc7583`). Normal fmt/vet/mod-tidy/secrets/roadmap/workbench
+hooks passed in 4.345 seconds; no owned Swift changes, so native/package hooks
+naturally skipped. Post-commit was explicitly DRYRUN go1/swift0, installation
+not run. Actual normal land exited0 in 0.483 seconds on whole incoming
+`6a2bc229`, preserving the accepted ReadingAnchor source and Mission658 record.
+All fifteen tested code/test hashes and the qualified design bytes survived.
+Actual-parent verification preserved every prior751 task/comment and all
+outside751 raw/semantic records. Main and workbench were clean/equal after
+source landing; no installation or push was performed.
+
+The wrapper's original seventeen-path post-land freeze returned2 solely
+because safe incoming roadmap records changed commandem.toml. Its child
+land exit0 and original negative wrapper receipt are both retained; compare
+source pins and the actual parent record union rather than mistaking whole
+manifest byte identity for source failure. The source commit body also
+retained literal newline escapes from message construction; do not rewrite
+landed history. The separate normal causal acceptance-record commit carries
+an actual `Mission: 751` trailer and this exact source identity. No source
+control, gate or test is replayed for either metadata correction.
+
+Only bounded task `t-0ad031de` is done. Original Mission751 tasks remain open;
+there is no implicit default, recursive provisioner, existing-root repair,
+data consent UI, recovery/rollback, native-history import or live certification.
