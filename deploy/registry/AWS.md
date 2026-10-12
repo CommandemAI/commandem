@@ -1,11 +1,16 @@
 # AWS deployment (the post-Azure home)
 
+This is a runbook TEMPLATE: real account numbers, usernames, instance/tunnel
+names, and local key/token file paths are replaced below with placeholders
+(matching the existing `<ELASTIC-IP>` style) so the committed doc never names
+real infrastructure. The owner's own real values live in the gitignored
+`deploy/registry/AWS.local.md` (never committed) alongside this file.
+
 **Decision (2026-07-19):** Azure free credits expired and the subscription was
 disabled (registry 403, `registry.commandem.app` dead; Azure retains data
-until **2026-10-17**). New home: **AWS via Activate Founders credits**
-(Scarcrux LLC — being formed for the iOS publish anyway), with **Cloudflare
-as the permanent front door**. Fly (`fly.toml` here) remains the tested
-no-account-needed fallback.
+until **2026-10-17**). New home: **AWS via Activate Founders credits**,
+with **Cloudflare as the permanent front door**. Fly (`fly.toml` here)
+remains the tested no-account-needed fallback.
 
 ## The discipline rules (why the Azure cliff won't repeat)
 
@@ -33,12 +38,12 @@ during a credit period. Three rules, non-negotiable:
 
 ## Bring-up status (2026-07-19)
 
-**Account correction:** the original 000000000000 turned out to be the
-existing account of record (production SES + primary admin + AWS Org). The
-migration home is a NEW account under Scarcrux LLC: **000000000000** (Paid
-plan), IAM user `Scarcrux`, region us-east-1, CLI profile `scarcrux`. Done
-there: $10/mo budget (email alerts 80/100/forecast); key pair
-`~/.ssh/scarcrux-llc.pem`; instance **scarcrux-1** = **<ELASTIC-IP>**
+**Account correction:** the original `<OLD-AWS-ACCOUNT-ID>` turned out to be
+the existing account of record (production SES + primary admin + AWS Org).
+The migration home is a NEW account: **`<AWS-ACCOUNT-ID>`** (Paid plan), IAM
+user `<IAM-USERNAME>`, region us-east-1, CLI profile `<AWS-CLI-PROFILE>`.
+Done there: $10/mo budget (email alerts 80/100/forecast); key pair
+`~/.ssh/<KEY-PAIR-NAME>.pem`; instance **`<INSTANCE-NAME>`** = **<ELASTIC-IP>**
 (Ubuntu 24.04, micro_3_0), ports 22/80/443 open. berkeleybot is LIVE on it
 (migrated off DigitalOcean); the registry is LIVE too (see next section).
 
@@ -60,8 +65,8 @@ matches how berkeleybot itself is deployed. Concrete setup:
   `~/.commandem-registry-admin-token` for moderation
   (`commandem registry queue/approve/reject --registry
   https://registry.commandem.app --token-file ...`).
-- Edge: a **remotely-managed Cloudflare Tunnel** `scarcrux-1`
-  (id `94be2d2c-10de-4ffe-b2e1-f297d11f1b53`) via `cloudflared` (systemd),
+- Edge: a **remotely-managed Cloudflare Tunnel** `<TUNNEL-NAME>`
+  (id `<TUNNEL-ID>`) via `cloudflared` (systemd),
   ingress `registry.commandem.app -> http://localhost:8090`, DNS a proxied
   CNAME to `<id>.cfargotunnel.com`. No inbound port opened for it — the
   tunnel dials out. `--trust-proxy` reads the real client IP from
