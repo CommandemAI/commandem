@@ -776,6 +776,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-bb0958ab"
     title = "Clear every current identity-gate finding without weakening the release gate"
+    done = true
 
   [[mission.task]]
     id = "t-4534cf9f"
@@ -836,6 +837,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-09: rewrote THIRD_PARTY_LICENSES.md per the release audit's C1 finding (still said Polaris; missing 6 Go direct deps -- webpush-go, fsnotify, go-qrcode, x/crypto, x/sync, x/term -- and all 11 Swift menubar deps). Verified every license by reading the actual cached LICENSE file (go.mod modules via GOMODCACHE, Swift via menubar/.build/checkouts), not by assuming from the package name. Used go list -deps ./cmd/commandem (both darwin and GOOS=windows) as the authoritative compiled closure rather than the hand-maintained list, which dropped 4 Windows-only transitive deps into their own caveat and removed bits-and-blooms/bitset, blackfriday, x/exp and x/mod (present in go.sum via other targets, not actually compiled into this binary). One real finding: CodeEditLanguages (CodeEditApp org, Swift dep) has no LICENSE file upstream as of today -- confirmed via the GitHub API and a direct repo file listing -- recorded honestly as unknown/all-rights-reserved rather than assumed MIT to match its sibling packages."
     at = "2026-10-09T20:00:21Z"
+
+  [[mission.comment]]
+    text = "IDENTITY-GATE RE-VERIFIED 2026-10-12 (task 66.5): ran the actual release gate (scripts/release-public.sh -> scripts/release_public.py) against clean HEAD 81b018f8 from an isolated workbench. Result: passed=true, 3571 exported files, finding_counts={} (zero identity, zero credential_file, zero secret_pattern findings), 822 disclosed secret-fixture exclusions unchanged. Also ran the same gate with --stage into a throwaway temp dir (fresh single-commit history, no remote/tag, cleaned up after) and it staged cleanly. The gate's own 10 fixture controls (scripts/test_release_public.py) still pass, so nothing about the gate was weakened or its ignore surface broadened. Manually cross-checked beyond the gate's literal rule set (git grep -i for scarpelli/mids-261/mids-267/i-school/the IP/berkeley/jonathan/gmail-style addresses across tracked files): no genuine leaks, only pre-existing non-identifying false-positive-shaped hits (project names like BerkeleyBot, iSchool-gallery task copy, and the privacy scanner's own synthetic test fixtures). No source changes were needed because the prior clearance (26dd8c31, cc1026b36 untracking .wrangler/, the later THIRD_PARTY_LICENSES fix) already holds on current HEAD. Scope note: this closes 66.5 specifically (the identity-gate finding count). It does NOT close 66.1 (the broader pre-public sweep, which also covers git *history* authorship -- e.g. non-noreply commit authors noted in the 2026-10-09 fable audit -- outside this gate's scope and left open for the owner)."
+    at = "2026-10-12T04:57:27Z"
 
 [[mission]]
   id = "m-fb34894d"
