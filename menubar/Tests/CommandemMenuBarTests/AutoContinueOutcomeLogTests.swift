@@ -55,6 +55,59 @@ final class AutoContinueOutcomeLogTests: XCTestCase {
         XCTAssertNil(obj["next_turn"])
     }
 
+    // Trigger (2026-10-12 field report): a halt line logged the instant a
+    // turn ended -- because the agent's reply itself needed a decision, not
+    // because 10 minutes had passed -- read as "auto-continue fired early"
+    // with nothing in the line to say the idle window was never consulted.
+    // These pin the two new fields that make the line self-describing.
+    func testImmediateDecisionRecordsItNeverConsultedTheIdleWindow() throws {
+        var o = fixture()
+        o.decision = "halt_waiting"
+        o.halt_reason = "awaiting_decision"
+        o.evaluated_after_idle = false
+        o.idle_window_s = 600
+        let obj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(o.line().utf8)) as? [String: Any])
+        XCTAssertEqual(obj["evaluated_after_idle"] as? Bool, false)
+        XCTAssertEqual(obj["idle_window_s"] as? Double, 600)
+    }
+
+    func testAfterIdleDecisionRecordsItWaitedOutTheWindow() throws {
+        var o = fixture()
+        o.evaluated_after_idle = true
+        o.idle_window_s = 600
+        let obj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(o.line().utf8)) as? [String: Any])
+        XCTAssertEqual(obj["evaluated_after_idle"] as? Bool, true)
+    }
+
+    /// A row from before this field existed omits it entirely (nil, never a
+    /// guessed `false`) -- the additive-field contract every state file here
+    /// follows.
+    func testLegacyRowsLeaveTheGateUnknownRatherThanGuessed() throws {
+        let obj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(fixture().line().utf8)) as? [String: Any])
+        XCTAssertNil(obj["evaluated_after_idle"])
+    }
+
+    /// The exact bug scenario: CommandemChat.logAutoOutcome is the function
+    /// maybeAutoContinue's completion backstop calls, synchronously, the
+    /// instant a turn ends -- before the idle timer is ever armed. Calling
+    /// it the way that backstop does (evaluatedAfterIdle: false) must write
+    /// a line that says so, with the configured threshold alongside it, so
+    /// a reader never has to re-derive "did this wait?" from code.
+    @MainActor
+    func testLogAutoOutcomeFromTheImmediateBackstopIsSelfDescribing() throws {
+        let chat = CommandemChat()
+        chat.logAutoOutcome(composer: "composed", kind: "next_step", state: "parked",
+                            turnDidWork: true, decision: "halt_waiting", decisionSource: "rule",
+                            haltReason: "awaiting_decision", evaluatedAfterIdle: false)
+        let row = try XCTUnwrap(AutoContinueOutcomeLog.read().last)
+        XCTAssertEqual(row.evaluated_after_idle, false)
+        XCTAssertNotNil(row.idle_window_s, "the configured idle window is always recorded, gated or not")
+        XCTAssertGreaterThan(row.idle_window_s ?? 0, 0)
+    }
+
     func testTurnDidWorkBeforeIsFalseWhenThePriorTurnMadeNoToolCalls() throws {
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(
             with: Data(fixture(didWork: false).line().utf8)) as? [String: Any])
