@@ -1148,11 +1148,31 @@ struct MenuBarLabel: View {
             // Drive the live Dock icon from the same mood. This view already
             // refreshes on every model change (and never re-asserts the window),
             // so it is the right place to keep the Dock face in sync.
-            .onChange(of: bearMood(model)) { _, mood in MascotDock.apply(mood) }
+            //
+            // MoodLog.bodyObserved fires ONLY here, in the real running app's
+            // onChange closure -- never from MascotMoodUpdateTests, which
+            // calls MascotDock.apply directly or hosts this view off-screen
+            // and asserts on appliedForTesting. So a `body-onchange` line in
+            // mood_updates.log is direct, in-the-field proof that
+            // MenuBarExtra's real label body re-evaluated and observed the
+            // new mood -- the one fact the off-screen test cannot establish
+            // (2026-10-12 audit of bcadd837). If the owner still sees a
+            // frozen tray/Dock icon after this lands and the log shows NO
+            // body-onchange line across a real mood change, the mechanism is
+            // MenuBarExtra's private AppKit bridge failing to re-render this
+            // view at all; if the line IS there but the corresponding `dock`
+            // line never shows `applied-*`, the mechanism is in MascotDock's
+            // own coalescing; if both show up correctly, the remaining
+            // mechanism is the status item not repainting a changed image.
+            .onChange(of: bearMood(model)) { _, mood in
+                MoodLog.bodyObserved(mood)
+                MascotDock.apply(mood)
+            }
             .onChange(of: notificationCount) { _, count in
                 DockTile.apply(badge: count > 0 ? "\(count)" : nil)
             }
             .onAppear {
+                MoodLog.bodyObserved(bearMood(model))
                 MascotDock.apply(bearMood(model))
                 DockTile.apply(badge: notificationCount > 0 ? "\(notificationCount)" : nil)
             }

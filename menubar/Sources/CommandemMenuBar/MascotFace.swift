@@ -128,6 +128,68 @@ enum DockTile {
     }
 }
 
+// MoodLog: the diagnostic instrument for the 2026-10-12 tray/Dock bug report,
+// added per the causal-design directive ("ship the INSTRUMENT that will name
+// it instead of a guess") after an audit of bcadd837 raised a real gap:
+// MascotMoodUpdateTests proves MenuBarLabel's body re-evaluates and
+// MascotDock.apply runs correctly under an OFF-SCREEN NSHostingView, not
+// under MenuBarExtra's actual private AppKit status-item bridge -- there is
+// no public API to host or inspect that bridge from a test, so if IT is
+// what stops re-evaluating or repainting in the field, neither that test nor
+// the `.id(...)` mitigation in CommandemApp.swift can see it, and another
+// state-machine edit made on guesswork would be exactly the kind of
+// unconvicted fix the project's own history warns against.
+//
+// So: record, cheaply and durably (the render_storms.log / switch_timings.log
+// pattern -- stderr + a size-capped file under the support dir), every real
+// mood transition the RUNNING app observes and what MascotDock actually did
+// with it. Mood changes are inherently infrequent (bodyObserved only fires
+// from `.onChange`, which SwiftUI only invokes on a genuine value change),
+// so no additional rate limit is needed beyond that.
+enum MoodLog {
+    private static let log: URL = ThemeStore.supportDir
+        .appendingPathComponent("mood_updates.log")
+    private static let logMaxBytes = 64 * 1024
+
+    /// Called from MenuBarLabel's `.onChange(of: bearMood(model))` in the
+    /// REAL running app only (the off-screen test harness asserts on
+    /// MascotDock.appliedForTesting directly and never calls this) -- so a
+    /// line here in the real support dir is direct, in-the-field proof that
+    /// the MenuBarExtra label's body re-evaluated and observed the new
+    /// mood, which is precisely the fact no off-screen test can establish.
+    static func bodyObserved(_ mood: BearMood) {
+        record("body-onchange mood=\(mood)")
+    }
+
+    /// Called from MascotDock.apply with the outcome it actually took, so
+    /// the log also answers "did the Dock image assignment happen, get
+    /// queued, or get cancelled" without re-deriving it from code days later.
+    static func dockOutcome(_ outcome: String) {
+        record("dock \(outcome)")
+    }
+
+    private static func record(_ line: String) {
+        FileHandle.standardError.write(Data("commandem-mood: \(line)\n".utf8))
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: ThemeStore.supportDir, withIntermediateDirectories: true)
+        // Rotate by truncation when oversized -- a diagnostic log, not an
+        // audit trail; the recent tail is what matters.
+        if let attrs = try? fm.attributesOfItem(atPath: log.path),
+           let size = attrs[.size] as? Int, size > logMaxBytes {
+            try? fm.removeItem(at: log)
+        }
+        if let h = try? FileHandle(forWritingTo: log) {
+            defer { try? h.close() }
+            h.seekToEndOfFile()
+            h.write(data)
+        } else {
+            try? data.write(to: log)
+        }
+    }
+}
+
 enum MascotDock {
     private static var current: MascotExpr?
     private static var lastApplied = Date.distantPast
@@ -181,7 +243,9 @@ enum MascotDock {
             // correct icon with the old target. DockTile's badge already
             // cancels pending here (the "same lesson" this enum's own header
             // comment names); this mirrors that.
+            let hadPending = pending != nil
             pending = nil
+            MoodLog.dockOutcome("cancelled-flap-to-current expr=\(expr) hadPending=\(hadPending)")
             return
         }
         let now = Date()
@@ -190,15 +254,23 @@ enum MascotDock {
             // it, so a burst costs ONE assignment instead of N.
             let hadPending = pending != nil
             pending = expr
-            guard !hadPending else { return }
+            guard !hadPending else {
+                MoodLog.dockOutcome("coalesced-into-pending expr=\(expr)")
+                return
+            }
             let delay = minGap - now.timeIntervalSince(lastApplied)
+            MoodLog.dockOutcome("queued expr=\(expr) delaySec=\(String(format: "%.1f", delay))")
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard let want = pending else { return }
+                guard let want = pending else {
+                    MoodLog.dockOutcome("trailing-noop (pending was cancelled before it fired)")
+                    return
+                }
                 pending = nil
                 current = want
                 lastApplied = Date()
                 NSApp.applicationIconImage = MascotFace.image(want, form: .icon, px: 512)
                 appliedForTesting = want
+                MoodLog.dockOutcome("applied-trailing expr=\(want)")
             }
             return
         }
@@ -206,6 +278,7 @@ enum MascotDock {
         lastApplied = now
         NSApp.applicationIconImage = MascotFace.image(expr, form: .icon, px: 512)
         appliedForTesting = expr
+        MoodLog.dockOutcome("applied-immediate expr=\(expr)")
     }
 }
 
