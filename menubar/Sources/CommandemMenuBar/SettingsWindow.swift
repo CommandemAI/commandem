@@ -226,6 +226,7 @@ struct SettingsWindowView: View {
     @State private var showKeys = false
     @State private var confirmReset = false
     @State private var showFileEditor = false
+    @State private var showingImportFolder = false
     @State private var desktopConnected = false
     @State private var desktopBusy = false
     @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
@@ -805,6 +806,9 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("projects") { Section("Projects") {
+                Button("Import projects from a folder…") { showingImportFolder = true }
+                Text("Scan a directory for git repositories and other project folders, then choose exactly which ones to register.")
+                    .font(.caption).foregroundStyle(.secondary)
                 if pinnedList.isEmpty && hiddenList.isEmpty {
                     Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -934,6 +938,9 @@ struct SettingsWindowView: View {
         .frame(minWidth: 420, idealWidth: 580, maxWidth: 640, maxHeight: .infinity)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showingImportFolder) {
+            ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
+        }
         .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showDirectivesEditor) { DirectivesEditorSheet(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showAgentModelManager) {
