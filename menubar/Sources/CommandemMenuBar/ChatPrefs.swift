@@ -269,9 +269,19 @@ enum ChatAppearancePrefs {
     /// also carried a timestamp toggle this tree already has, so taking it
     /// whole would have meant resolving five conflicts for half its value.
     static let showThinkingKey = "commandem.chatShowThinking"
-    static var showThinking: Bool {
-        UserDefaults.standard.object(forKey: showThinkingKey) as? Bool ?? true
+    /// Injectable so a test can read this GLOBAL (not per-project) pref
+    /// against an isolated suite instead of the real `.standard` domain --
+    /// every `swift test` process on the machine shares ONE on-disk
+    /// UserDefaults.standard domain (`com.apple.dt.xctest.tool`, keyed by
+    /// the xctest runner's own bundle id, not this package's), so two
+    /// concurrent test runs (two agent workbenches, or this suite plus
+    /// another project's) race on the exact same key. Mirrors
+    /// `ChatStylePreset.Values.read(from:)`'s existing injectable-defaults
+    /// pattern for the same reason.
+    static func showThinking(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: showThinkingKey) as? Bool ?? true
     }
+    static var showThinking: Bool { showThinking(in: .standard) }
 
     /// Host the composer's bottom bar (the AppKit-popup-heavy cluster row)
     /// in its own IsolatedHost, cutting it out of the outer layout pass a
@@ -339,22 +349,26 @@ enum ChatAppearancePrefs {
     /// anchor semantics: self-heal to zero rather than clamp, because a
     /// clamped 1979 is still an arbitrary 60pt shove nobody asked for.
     static let hoverBarFineTuneBand: CGFloat = 60
-    static var hoverBarOffset: CGPoint {
-        let d = UserDefaults.standard
-        let p = CGPoint(x: d.double(forKey: hoverBarDXKey), y: d.double(forKey: hoverBarDYKey))
+    /// Injectable for the same cross-process reason as
+    /// `showThinking(in:)`: a GLOBAL (non-per-project) key on plain
+    /// `UserDefaults.standard` collides with every other `swift test`
+    /// process on the machine via the shared `com.apple.dt.xctest.tool`
+    /// domain.
+    static func hoverBarOffset(in defaults: UserDefaults = .standard) -> CGPoint {
+        let p = CGPoint(x: defaults.double(forKey: hoverBarDXKey), y: defaults.double(forKey: hoverBarDYKey))
         if abs(p.x) > hoverBarFineTuneBand || abs(p.y) > hoverBarFineTuneBand {
-            setHoverBarOffset(.zero)
+            setHoverBarOffset(.zero, in: defaults)
             return .zero
         }
         return p
     }
-    static func setHoverBarOffset(_ p: CGPoint) {
-        let d = UserDefaults.standard
+    static var hoverBarOffset: CGPoint { hoverBarOffset(in: .standard) }
+    static func setHoverBarOffset(_ p: CGPoint, in defaults: UserDefaults = .standard) {
         let clamp: (CGFloat) -> Double = {
             Double(min(max($0, -hoverBarFineTuneBand), hoverBarFineTuneBand))
         }
-        d.set(clamp(p.x), forKey: hoverBarDXKey)
-        d.set(clamp(p.y), forKey: hoverBarDYKey)
+        defaults.set(clamp(p.x), forKey: hoverBarDXKey)
+        defaults.set(clamp(p.y), forKey: hoverBarDYKey)
     }
 
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
