@@ -15761,9 +15761,18 @@ unit_kind = "task"
     title = "Validate the pure exact-version agent capability declaration foundation with compiled refusal controls; no runtime or catalog promotion."
     done = true
 
+  [[mission.task]]
+    id = "t-7a551b4f"
+    title = "Qualify bounded newline JSON-RPC client mechanics with two exact offline peers and framing/correlation/child-closure controls; no vendor adapter, capability promotion or steering policy"
+    done = true
+
   [[mission.comment]]
     text = "Bounded pure capability foundation qualified: exact scope and fixture-to-live omission controls RED7/1; restored128 normal/race PASS, independent source review CLEAR. Full unfiltered CLI65.950s then e2e125.411s plus repository vet/build exit0 on frozen116c/9c61 code. Scope includes16 independent declarations and existing parity grades only; evidence is caller provenance, not authentication. Close only t-a4876a19; original vendor matrix/transport/runtime tasks stay open. No runtime/catalog/provider policy/install/restart/paid call or push."
     at = "2026-10-12T03:52:32Z"
+
+  [[mission.comment]]
+    text = "Bounded stdio transport qualified with two exact offline peers:112 normal and112 race checks PASS, compiled UTF8/surrogate/foreignID/EOF-child omission controls RED2/8/2/2. Synthetic both-ready cancellation selector reproduced32/64 closed-ack overrides, minimal failed-ack cause lookup restores64/64; actualblocked-childx50 passed before and after, so no realpipe manifestation claimed. Full uncached CLI388.283s/e2e243.707s and repositoryvet132.326s/build25.247s PASS on frozen88be/78f2 plus sixoriginal pins. Close onlyt-7a551b4f; original vendor-version matrix, provider method/permission/retention and operation-admission tasks remainOPEN. Normalhooks/land acceptance pending this prepared record; no runtime/catalog/provider/policy promotion, vendor/paid calls, install/restart/push."
+    at = "2026-10-12T06:30:25Z"
 
 [[mission]]
   id = "m-e3c0b923"
