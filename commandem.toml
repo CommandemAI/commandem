@@ -12044,6 +12044,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-114aef2b"
     title = "Compose GitHub issue/discussion comments and attachments through the Notes & Comments capability rather than duplicating conversation synchronization."
+    done = true
 
   [[mission.task]]
     id = "t-915fbc65"
@@ -12298,6 +12299,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-12 claude-salvage landing audit (8 rescued commits reviewed). Landed: 101ec804 (c592f498 cherry-pick, 'report planning sync health per account and Profile') + 913ed049 (fix: append ConnectionHealth to SurfaceSnapshot's end, unify runtime_health/githubadapter failure-code vocabulary). Dropped (discarded; still reachable via agent/claude-resumepin): 16e9b953 osproc duplicates internal/process and the recorded Windows seam; ea8a178b three-way reconcile duplicates githubadapter.FieldReconciliation; de65e046 collabcatalog would create a second tier vocabulary beside AdapterRecord.Status. Parked unlanded on parked/collab-salvage-2026-10-08 (ce3c6178, ecc228aa, 362ade6a, 1b348e21), each needing work before landing: comment composition (ce3c6178) needs an import-only-binding refusal + test; collabhistory (ecc228aa) needs an owner decision on disclosing the file-provider binding's absolute local Container path; collabindex (362ade6a) needs owner ratification of its existence-disclosure-for-excluded-items design; collabpeer (1b348e21) needs signature verification ordered before grant checks, a route-binding test plus a doc correction, JSON tags on its wire types, and either reuse of capbroker's sealed key or a justified alternative."
     at = "2026-10-12T06:17:42Z"
+
+  [[mission.comment]]
+    text = "Landed t-114aef2b: cherry-picked the parked ce3c6178/a1862ce0 Mission comment composition (ComposeMissionCommentWrite) with both audit-required fixes. (1) Refuse an import-only Planning binding (Direction==DirectionImport) before composing a push comment, mirroring PreviewProjection's outbound guard; new table-test case proven RED before the fix, GREEN after. (2) Wired a real consumer: 'commandem sync collaboration --preview-mission-comment' composes a roadmap Mission comment against its durable GitHub Planning binding and previews the resulting ForgeCommentWritePlan via the existing PrepareForgeCommentWrite, so a caller supplies only the binding + comment content instead of re-deriving owner/repo/issue/account/Profile (the duplicate-sync the task named). Apply reuses --apply-forge-comment unchanged (same plan shape). 5 new CLI tests (happy path, import-only refusal, mixed-flag refusal, missing path, schema mismatch) + full go build/vet/test (all packages, test/e2e) green. Landed via workbench claude-commentcompose, commit 32d76bfc."
+    at = "2026-10-12T12:58:22Z"
 
 [[mission]]
   id = "m-afb52f79"
