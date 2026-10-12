@@ -15601,6 +15601,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-40c3faa6"
     title = "Reproduce and separately fix truthful import --apply --json results with isolated registry controls."
+    done = true
 
   [[mission.task]]
     id = "t-5ba0d528"
@@ -15613,6 +15614,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-99456ff0"
     title = "Verify privacy/no-execution/idempotency controls and full applicable CLI/e2e/build/vet gates; retain original artifacts."
+
+  [[mission.comment]]
+    text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
+    at = "2026-10-12T02:53:45Z"
 
 [[mission]]
   id = "m-23b76060"

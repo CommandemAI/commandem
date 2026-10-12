@@ -237,8 +237,16 @@ not a concurrent-writer or multi-file transaction certificate. No Swift
 source changed and no native Swift sample is required by this unit.
 
 The existing shared registry writer, workspace importer, master portability
-plan, provider adapters and gallery source bindings remain unchanged. The
-normal source commit/hooks and immediate workbench land are the remaining
-shipping steps; only Task `t-40c3faa6` may close after their actual success.
-The other portable-import foundation tasks remain pending. Installation,
-app restart, real-history import and paid provider work are not included.
+plan, provider adapters and gallery source bindings remain unchanged.
+
+Source commit `b85889d1` passed the normal fmt, repository vet, module tidy,
+secret, roadmap and workbench hooks. The gesture/Swift hooks skipped because
+no relevant source changed. Its post-commit action was explicitly DRYRUN
+(`go_changed=1`, `swift_changed=0`); it did not install or restart anything.
+Immediate normal workbench land returned exit 0, with no conflicts and branch
+divergence back to zero. The tested production/unit/e2e bytes were preserved.
+
+Only Task `t-40c3faa6` closes in the same-session acceptance record. Mission
+751 stays current and the other portable-import foundation tasks remain
+pending. Installation, app restart, push, real-history import and paid
+provider work are not included.
