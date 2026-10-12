@@ -160,3 +160,76 @@ summary-parser mistake and dirty fast-forward refusal were retained; normal
 commit then workbench rebase preserved all unrelated records without stash or
 overwrite. Only bounded capture certification closes. No actual recurring
 timeout was reproduced; the original failed-stage task and Mission stay open.
+
+## An actual recurring failure, captured under induced load (2026-10-12)
+
+Trigger: Task 4 required an actual recurring failed gate, not another
+synthetic witness, before attributing cause or touching timing. Ten
+unchanged repetitions on 2026-10-06 had not reproduced one; this slice adds
+controlled, documented load instead of repeating the same unloaded attempt.
+
+Evidence: four independent `go test ./internal/capbroker/ -run <the five
+real decision fixtures> -v` processes (`-count` 40, 20, 20, 20) ran
+concurrently on a 16-logical-core host already carrying genuine ambient
+multi-agent load from this repository's own active workbenches; 1-minute
+load average fluctuated between roughly 74 and 139 throughout the window.
+24 added CPU-bound processes and one concurrent `go test ./... -count=1`
+full pass ran alongside. A separately measured no-load baseline of the same
+five fixtures (`-count=20`, no induced contention) completed cleanly in
+209.759s, about 11.0s per five-test cycle, dominated by
+`TestPagedGrantExecutesOnceEndToEnd`'s real `git` subprocess calls. Under
+the combined induced load, all four concurrent invocations were killed by
+`go test`'s own default 10-minute per-binary `-timeout`, each stopped
+mid-loop (103, 73, 73, 73 completed top-level PASS lines; nested subtest
+PASS lines excluded): roughly 20.6 and 14.6 five-test cycles respectively,
+a 2.6x to 3.7x per-cycle slowdown against baseline. This is 4-for-4 under
+this documented load, not an intermittent flake. A parallel `-race`
+variant (`-count=15`, identical load) finished cleanly at 599.130s, within
+one second of the same ceiling, consistent with the same accumulation at a
+smaller multiplier. A concurrently run single pass of the real gate
+invocation shape (`go test ./... -count=1`, no repetition loop) passed
+`internal/capbroker` cleanly in 45.145s under the same load; two unrelated
+packages (`cmd/commandem`'s `TestGradeBranchGradesRealBuild`,
+`internal/agents`'s `TestSwarmAdmissionPlanningDefaultSameDirectory`)
+failed instead, consistent with fleet-wide contention stressing many tests,
+not a CapBroker-specific defect.
+
+Mechanism, convicted: all four kills' goroutine dumps -- Go's own
+content-free panic-on-timeout stack trace; no request, argv, identity or
+authorization data appears in it -- show the blocked goroutine inside
+`Broker.execMediated`'s `exec.Cmd.Wait`, waiting on the real `git push`
+subprocess the broker mediates, never inside the decision-acknowledgement
+socket read. Across all four runs and the race variant combined, roughly
+80 five-test cycles executed before the kills, each cycle driving several
+calls through the one-second `sendBrokerDecision` path: zero subtest
+failures, zero `sendBrokerDecision` Fatalf triggers, zero
+`capbroker_failure_progress=` records. The one-second test deadline this
+Mission has scrutinized was not implicated once, even under this load.
+What recurs and is load-correlated instead is repeated-invocation
+wall-clock accumulation -- the `-count=N` reproduction technique itself,
+used here and in the 2026-10-03/2026-10-06 attempts -- colliding with
+`go test`'s fixed per-binary timeout once a subprocess-heavy test slows
+enough under contention. That is a property of how this Mission has tried
+to manufacture recurrence, not of the release gate as actually run (each
+test executes once there).
+
+A second, structural finding: the existing default-off `RequestDiagnostics`
+instrument (`0831ac1c`, `7d22ee0b`) cannot see this failure class. Its
+capture path is a `t.Cleanup` that runs only on an ordinary `t.Failed()`;
+the test binary's global timeout alarm dumps goroutine stacks and exits
+the process directly, bypassing that cleanup. Only Go's own (separately
+content-free) goroutine dump named the stuck frame here.
+
+No change: the convicted mechanism is a reproduction-methodology artifact
+(repeated `-count=N` invocations under heavy load exceeding `go test`'s own
+default per-binary timeout), not a defect in the release gate as actually
+run or in the decision-acknowledgement deadline this Mission set out to
+examine. The one-second test deadline and the 90-second production
+decision deadline (`cmd/commandem/approvals.go`) stay unchanged; no
+CapBroker authorization, schedule or deadline code was touched. This is
+the first actual (not synthetically injected) recurring failure this
+Mission has captured, and it is fully reproducible under the stated load
+(4-for-4). It does not confirm or explain the original Mission 640
+single-pass timeout, which remains unreproduced and whose cause stays
+unknown; it substantially weakens the specific hypothesis that the
+one-second decision-acknowledgement deadline is what fails under load.
