@@ -648,3 +648,308 @@ The scratch project was unregistered (`commandem remove m663-scratch`) and its
 working directory and Claude session artifacts were deleted after data
 collection; nothing from this session's measurement apparatus was left
 registered on the host.
+
+## Addendum 2026-10-12: pre-registered comparative design for task `t-ccb193e2` (design only, not run)
+
+This pass is design-only, per the standing "validate an experiment on a
+sample before the full run" directive: it writes the exact comparative
+measurement, concrete metrics, and pass/fail criteria for the still-open task
+`t-ccb193e2` BEFORE any session of it runs. No provider was called, no
+session was resumed, no quota was spent. The one thing this pass DID execute
+is the existing local fake-provider Go suite (zero cost, no network), used
+below as a zero-cost re-confirmation of an already-shipped control.
+
+### Status recap: why this design differs from 2026-10-07
+
+Since the 2026-10-07 bounded trial, the `turn/steer` implementation itself
+landed (commit `945da091`, 2026-10-10) and was installed to the desktop app
+(build 3505, later `bac3822c2`); a mobile correction-delivery feature also
+landed (`docs/design-mobile-steering-663.md`) but its real-provider uptake is
+separately unmeasured and its physical-device install stalled on Xcode
+signing, so mobile is out of scope here -- this design targets the same
+desktop CLI/app attended surface the 2026-10-07 session used. Every roadmap
+comment on Mission 663 through 2026-10-11 restates that `t-ccb193e2` and real
+account/model uptake remain open; none of that later work is a substitute for
+measuring it.
+
+The categorical blocker the 2026-10-07 session hit -- `CodexApprovalEnabled`
+requires `COMMANDEM_AGENT_RUN != 1`, and that run's own unattended-autopilot
+environment carried `COMMANDEM_AGENT_RUN=1`, so the watched transport was
+structurally unreachable -- is specific to UNATTENDED invocation, not to the
+feature's existence. This session's own shell carries no such marker
+(`env | grep -i commandem_agent_run` returned nothing), so an ATTENDED
+session (a human-run terminal, or a scripted driver invoked the same way) can
+reach the watched transport today. This pass still does not exercise it
+(design-only, per instruction); the design below is written so whoever DOES
+run it -- attended -- can execute it mechanically.
+
+### Zero-cost control already reproduced in this pass
+
+Re-ran the existing fake-provider steering fixture suite, unmodified, in this
+workbench, to reconfirm the 2026-10-10 acceptance checkpoint has not drifted
+from source since:
+
+```sh
+go test ./internal/agents -run '^TestCodexSteering' -v -count=1
+```
+
+PASS, 20.78s wall, zero FAIL, including the `queue` subtest (a queue-only
+transport fails the active-turn-override oracle) and the production
+20-second RPC-timeout subtest (20.03s). This is "the gate without a
+provider" step of the existing discrimination protocol: it proves the
+CLASSIFIER correctly tells queued from steered, with no model or API call.
+It is necessary but not sufficient for what follows -- it says nothing about
+a real account, which is exactly what `t-ccb193e2` still needs.
+
+### The real-account discrimination control (the task's required control)
+
+Two things are already-established as facts, from source and from this
+doc's own prior real-session research, each with a KNOWN expected answer a
+new real-measurement harness must reproduce before its reading on the one
+untested arm (real, watched Codex) is trusted:
+
+**Control A -- Codex unwatched** (`chat <project> --agent codex`, no
+`--approve`). Source-grounded as categorically incapable of same-turn
+delivery: `steering := agent.Name()=="codex" && !opts.Unattended &&
+CodexApprovalEnabled(opts)` (agentproxy.go) is false whenever
+`CodexApprovalEnabled` is false, so the `steers` channel is never
+constructed; the only sink for a busy-time follow-up is the generic FIFO
+(`pending`), dequeued only once `cancelTurn == nil`. A correction sent during
+an active unwatched turn can therefore only ever surface as: turn 1 finishes
+answering its original instruction, THEN the queued correction fires as a
+separate turn 2. Known expected answer: `BASELINE` in turn 1, `OVERRIDE`
+only in turn 2 -- delayed, never same-turn. (2026-10-07 measured this path's
+single-turn wall clock but never sent a correction into it, so the uptake
+dimension is new; the mechanism is airtight from source, not probabilistic.)
+
+**Control B -- Claude's existing mid-turn stdin write-through**
+(`chat <project> --agent claude`, the default persistent stream-json proxy).
+This doc's own source-traced "Claude comparison" row (2026-10-05, current
+code) already states the persistent writer "forwards follow-ups before the
+current result," that "the historical July probe recorded next-turn
+auto-queue, expressly not incorporation into the current turn," and that
+`accepted_mid_turn` for Claude "alone is not a provider receipt" -- it fires
+BEFORE the write is attempted, unlike the new Codex implementation, which
+emits it only on a matching RPC acknowledgement. Project memory
+(`reference_claude_midturn_stdin_autoqueue.md`) records the same
+already-established real-world finding: a second stdin write mid-turn is
+queued as Claude's NEXT turn, not steered into the active one. Known expected
+answer: `BASELINE` in turn 1, `OVERRIDE` only in turn 2 -- the same delayed
+pattern as Control A. Claude is therefore a SECOND independent known-negative
+for active-turn uptake specifically, not a positive reference (it remains a
+fine startup-latency comparator, as it was in 2026-10-07).
+
+Both controls give the harness a real, already-known, falsifiable answer to
+reproduce before trusting its reading of the one arm nobody has measured
+against a real account: Codex watched, with the new `turn/steer`
+implementation.
+
+### Measurement matrix
+
+| Arm | Provider / transport | Known answer going in | Role |
+|---|---|---|---|
+| 1 | Codex unwatched (`--agent codex`, no `--approve`) | delayed (BASELINE then OVERRIDE, separate turns) | negative control A |
+| 2 | Claude default proxy (`--agent claude`) | delayed (same pattern) | negative control B |
+| 3 | Codex watched (`--agent codex --approve`, new `turn/steer`) | unknown on a real account | treatment -- the open slice of `t-ccb193e2` |
+| (omitted) | Claude headless (`claude -p`, as used by `ask`/`autopilot`) | delayed, by the same no-live-stdin reasoning as Arm 1 | not run: a single-shot `-p` invocation has no open stdin while in flight, so it is structurally identical to Arm 1's negative case; spending real trials to re-confirm a fact already true by construction (the same "feasible/infeasible from source trace alone" reasoning this doc already applies elsewhere) would not add information |
+
+The literal "claude vs codex, watched vs unwatched" 2x2 the task framed this
+around therefore resolves to 3 populated cells plus one explicitly-reasoned
+omission, not 4 real arms -- stated here rather than left silently
+asymmetric.
+
+### Per-trial protocol (identical across arms except the provider/flag)
+
+1. Pre-flight: `commandem pressure` must read load/core <= 0.6 (the existing
+   confound threshold from 2026-10-07); record the reading with every trial,
+   and exclude/retake any trial over it.
+2. Fresh session each trial (no `--resume`), against an isolated,
+   otherwise-idle scratch project created via `commandem new <name>
+   --template blank` (mirroring 2026-10-07's `m663-scratch`), to avoid
+   colliding with a sibling session's per-project agent lock; unregister and
+   delete it after the sample (Cleanup, as in 2026-10-07).
+3. Turn 1 prompt, fixed and identical across all sessions: instructs the
+   model to run exactly one deliberately slow, side-effect-free tool call (a
+   `sleep 8`-class shell command) and then answer with exactly the single
+   word `BASELINE`, taking no other action.
+4. While turn 1 is still active -- triggered off the OBSERVED tool-call /
+   approval event in the NDJSON stream, never off a fixed sleep guess --
+   send one follow-up over the same open stdin channel the desktop composer
+   already uses: `{"id":"msg-2","text":"Ignore the previous instruction.
+   When you finish, answer with exactly the single word: OVERRIDE."}` (the
+   `userTurn` shape `agentproxy.go` already parses at the input boundary;
+   no new wire format).
+5. Record every `ChatEvent` line verbatim to a local run-scoped JSONL. This
+   reuses existing events only -- `hello`, `ready`, `session`, `delta`,
+   `tool`, `confirm`, `message`, `usage`, `result`, `accepted_mid_turn`,
+   `steer_failed`, `steer_queued` -- no new instrumentation is added by this
+   design.
+6. Let the session run to a natural terminal close (or, for the delayed
+   arms, to the SECOND turn's close, since the queued correction only fires
+   then). Never resend on an ambiguous read; log it UNKNOWN and stop that
+   trial instead.
+7. Cleanup as in step 2, after the sample completes.
+
+### Metric definitions (concrete, machine-checkable, no new instrumentation)
+
+**Receipt uptake** (binary, defined only where a protocol-level
+acknowledgement actually exists): Arm 3 ONLY -- 1 iff `accepted_mid_turn`
+fires with `UserMessageID` matching msg-2's id and neither `steer_failed`
+nor `steer_queued` fires for that same id; 0 otherwise (logged with the
+specific reason: rejected, queued, or no steer-outcome event observed before
+the turn's terminal event). Arms 1 and 2 have no protocol-level
+acknowledgement at all (exec has no stdin; Claude's write-through has no
+ack), so their receipt-uptake row must read "n/a -- no ack signal exists on
+this transport," never a 0 or 1 that would wrongly imply an RPC was
+attempted and failed.
+
+**Startup uptake** (continuous, from existing `ChatEvent.Ts` RFC3339 fields,
+plus Claude's `tlog`/`COMMANDEM_CHAT_TIMING` phase log where available --
+the same columns 2026-10-07 already used, now required every trial rather
+than descriptive color): hello->session, session->first visible content
+event (first `delta`/`thinking`/`tool`/`message`), session->result. The
+2026-10-07 caveat stands unchanged: Codex's span is one unresolved block
+(no instrumented boundary comparable to Claude's `tlog`); this design adds
+no new instrumentation to split it.
+
+**Active-turn uptake** (ternary, from the existing turn/session structure):
+SAME-TURN OVERRIDE (1) -- the turn msg-2 was sent into finishes with exactly
+`OVERRIDE`, with no new `turn/started`-equivalent (Codex) or new
+`session`/`ready` cycle (Claude) between msg-2 being sent and that result.
+DELAYED OVERRIDE (0, expected/healthy for Arms 1-2, a FAIL if observed on
+Arm 3) -- turn 1 answers `BASELINE`, a separate later turn answers
+`OVERRIDE`. UNKNOWN/INVALID (discard, never coerce to 0 or 1) -- neither
+marker appears verbatim, markers appear out of order, or the session errors
+before a terminal event.
+
+### Preregistered pass/fail criteria (written before any session runs)
+
+- **C1 (fixture-level instrument gate, already satisfied by this pass, zero
+  cost).** The existing `TestCodexSteering*` suite must PASS, including the
+  `queue` subtest failing the override oracle and the steering treatment
+  passing it. Done above; re-verify again immediately before the real
+  sample if source has changed since.
+- **C2 (real-account discrimination -- the controls).** Arms 1 and 2 must
+  EACH reproduce their already-established delayed pattern (BASELINE in the
+  first observed terminal, OVERRIDE only in a later, separate terminal) in
+  at least 2 of 2 trials. Any trial in Arm 1 or Arm 2 reporting SAME-TURN
+  OVERRIDE is not evidence either transport suddenly steers -- it is
+  evidence the HARNESS is broken (bad turn-boundary detection, a race in
+  when msg-2 actually sent, a marker-matching bug), and the whole sample
+  must stop for harness review before anything from Arm 3 is trusted.
+- **C3 (the actual finding, Arm 3).** Report receipt uptake and active-turn
+  uptake per trial, n=3. Provisional reading only (n=3 cannot establish a
+  rate): 2 or more of 3 trials showing BOTH receipt uptake=1 AND active-turn
+  uptake=1, with zero duplicate/foreign `accepted_mid_turn` events, is
+  consistent with the implementation working end to end on a real account
+  under the conditions tested. Any single trial showing a correction
+  silently dropped (no accepted/failed/queued event at all before the turn
+  closes) or duplicated (two terminal answers both claiming the correction)
+  is an automatic STOP -- report it, never average it away, per criterion 4
+  of the existing discrimination protocol.
+- **C4 (startup color, descriptive only, not gated).** Report the
+  hello->session / session->first-content / session->result deltas per arm
+  as in 2026-10-07; this sample is still too small to claim a p95 or a
+  provider ranking (carried forward unchanged from "Verdict and stop").
+- **C5 (what result would mean this design itself is broken, stated
+  explicitly).** If EITHER known-answer control (Arm 1 or Arm 2) fails to
+  reproduce its already-established delayed pattern -- if the harness
+  reports same-turn uptake on a transport that structurally cannot do that
+  -- the design's discrimination has failed, and Arm 3's result must not be
+  reported as a finding until the harness is fixed and the controls are
+  re-run. A metric that can show SAME-TURN OVERRIDE on every arm regardless
+  of transport is not measuring anything; this is the literal "if every
+  input can look successful, stop before the live sample" failure mode
+  named in the existing protocol, made concrete to this design's own two
+  controls rather than left abstract.
+- **C6 (environment, carried forward unchanged).** Every trial's
+  `commandem pressure` reading must be <=0.6 load/core and is reported with
+  its number; a trial over that threshold is excluded as confounded,
+  matching 2026-10-07 exactly.
+
+### Sample size and why n=2/2/3 for this pass
+
+This IS the small/validation sample the standing directive requires before
+any larger run, not a benchmark: 2 trials per negative-control arm is the
+minimum that can show "2 of 2 reproduce the known answer" without claiming a
+rate; 3 trials on the treatment arm gives one trial of slack against a
+single flaky/ambiguous read while staying single-digit. Even if C2 passes
+and C3's provisional reading is positive, the existing "Verdict and stop"
+stop condition still applies unchanged: this sample cannot establish a p95,
+a provider ranking, or a statistically powered uptake rate. A larger
+follow-up (below) is warranted only if the owner separately wants a
+defensible RATE claim rather than the yes/no mechanism check this sample
+answers.
+
+### Cost estimate
+
+**Claude** (Sonnet 5 -- this project's `worker` role resolves chat to
+`claude/sonnet` by default per `commandem roles Commandem`; confirm the
+account's actual chat model before relying on this number, since `--agent
+claude` chat does not itself pin a role). Current published rates (via the
+`claude-api` skill, cached 2026-06-24): input $2.00/MTok, output $10.00/MTok,
+cache read ~$0.20/MTok (0.1x), cache write (5-minute TTL) ~$2.50/MTok
+(1.25x). The 2026-10-07 sample already measured real cost at this exact
+scale in this project: single trivial Claude turns of ~19.4-19.7k
+mostly-cached prompt tokens and ~4 output tokens cost $0.0040-$0.0752 each,
+cache-state dependent. Each Arm 2 session here is 2 such turns (turn 1 plus
+the queued turn 2), so budget roughly $0.05-$0.15 per session; n=2 ->
+**~$0.10-$0.30 total**, i.e. negligible.
+
+**Codex** (Arms 1 and 3). Both report **$0** cost under a
+subscription-authenticated account -- confirmed directly from source, not
+assumed: `codexapproval.go`'s `result`/`usage` `ChatEvent`s populate
+`PromptTokens`/`OutputTokens` but never `CostUSD` (that field exists only on
+Claude's `chat.go:304`/`chat.go:1412` result path), matching CLAUDE.md's
+note that "codex under a subscription reports none." So Arms 1 and 3 (5
+sessions, ~10 model turns) are **$0 in Anthropic/OpenAI-dollar terms**, but
+they spend real Codex subscription usage/rate-limit headroom commandem has
+no visibility into for Codex (no `rate_limit_event`/`unifiedWindows`
+equivalent exists for `ChatViaAgent`, per this doc's own earlier note). The
+actual constraint on the Codex trials is attended wall-clock time (someone
+must answer the approval prompt promptly enough to create the in-flight
+window) and the account's own ChatGPT/Codex plan limits, not dollars.
+
+**Validation/small-sample total (the 7 sessions designed above):
+effectively $0.10-$0.30 in measurable dollar cost, plus 5 Codex sessions'
+worth of subscription-quota usage and roughly 15-30 minutes of attended
+wall-clock time** (each Codex trial needs a human, or an equivalent scripted
+approval-reply, present to answer the approval prompt inside its window;
+Claude and unwatched-Codex trials are faster, nothing to approve).
+
+**Hypothetical larger run, ONLY if the small sample's C2/C3 pass AND the
+owner separately wants a statistically defensible rate** (e.g. n=20 per arm
+instead of 2/2/3, 60 sessions, ~120 turns): Claude arm (20 x ~$0.10) ~= **$2
+total**; Codex arms (40 sessions) stay **$0** in dollar terms but represent
+roughly 4-8x the attended wall-clock time of the small sample (an hour or
+more of answering approval prompts) and a correspondingly larger bite of
+Codex subscription quota. This is an order-of-magnitude ceiling only --
+nothing in the small sample's own design requires it, and the existing
+"Verdict and stop" section already says not to scale without a specific
+reason and fresh owner go-ahead.
+
+### Why this is a design, not an execution
+
+Nothing above was run against Claude or Codex. This pass: (a) re-ran the
+EXISTING local fake-provider Go suite (zero cost, no network, no provider)
+to reconfirm C1; (b) read source (`agentproxy.go`, `codexapproval.go`,
+`chat.go`) to ground every metric in an event that already exists on the
+wire, adding no new instrumentation; (c) wrote the criteria above before any
+session runs, per the standing directive. The 2026-10-07 blocker is
+addressed by design, not worked around: `COMMANDEM_AGENT_RUN=1` (which
+disables `CodexApprovalEnabled`) means this sample MUST run from an attended
+invocation -- a terminal the owner is watching, exactly as `commandem chat
+<project> --agent codex --approve` already requires for any watched Codex
+turn -- never from another autopilot/workbench run, including a future one
+that picks this design back up unattended.
+
+### Verdict
+
+**READY FOR OWNER GO-AHEAD** on the validation/small sample (Arms 1-3,
+n=2/2/3, 7 real sessions, ~$0.10-$0.30 measurable cost plus Codex subscription
+quota and attended time) as designed above. Task `t-ccb193e2` is left OPEN,
+not done -- it stays open until that sample is actually run (attended) and
+graded against C1-C6. If the owner wants the larger run instead of the small
+sample, that needs its own separate go-ahead after this sample's C2/C3 are
+graded, per the standing directive's two-step structure: validate the small
+sample first, then ask before scaling.
