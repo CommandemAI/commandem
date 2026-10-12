@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y vocab-recognition
+.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -67,6 +67,17 @@ site-verify: gallery
 # separate and still open. Needs Google Chrome; an explicit deployment gate.
 docs-a11y: gallery
 	@d=$$(mktemp -d /tmp/commandem-docs-a11y.XXXXXX) && node scripts/check_docs_findability.cjs "$$d"
+
+# Live screen-reader (VoiceOver) announcement acceptance (Mission 637 Task 5
+# remainder). docs-a11y above proves the DOM/ARIA BEHAVE correctly; this
+# drives the REAL VoiceOver engine via its own AppleScript dictionary and
+# asserts what it actually SAYS. Safe to call with no arguments: it only
+# inspects the dictionary + permission state, never launches VoiceOver or
+# touches audio. The live capture is a SEPARATE opt-in (see the script's own
+# header) -- it mutes volume and briefly takes over a Safari window, so it is
+# never run as part of this target or any other `make` target.
+docs-a11y-voiceover-check:
+	@node scripts/check_docs_voiceover.cjs
 
 # Scripted product-vocabulary recognition + task-finding acceptance (Mission
 # 532 task 3): proves the Command + Proof vocabulary (Fleet, Mission,
