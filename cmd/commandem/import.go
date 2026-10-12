@@ -35,8 +35,16 @@ type importCandidate struct {
 // written into your repos; `commandem init <p>` later if you want the full
 // contract).
 func cmdImport(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(portableImportApplyFlag) {
+		return cmdPortableImportApply(cmd, args)
+	}
 	if cmd.Flags().Changed(portableImportPreviewFlag) {
 		return cmdPortableImportPreview(cmd, args)
+	}
+	// These new flags authorize only explicit portable apply, never native
+	// discovery/registration or a silently ignored retention request.
+	if cmd.Flags().Changed(portableImportReviewFlag) || cmd.Flags().Changed("privacy") {
+		return portableApplyRefusal(os.Stderr, nil, "invalid_invocation", 2)
 	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	jsonOut, _ := cmd.Flags().GetBool("json")
