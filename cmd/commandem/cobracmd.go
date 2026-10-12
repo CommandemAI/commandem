@@ -618,7 +618,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
+		withLong(leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -661,6 +661,14 @@ func subcommands() []*cobra.Command {
 				fs.String("candidate", "", "With feedback: optionally rate one exact delivered Matrix candidate instead of the whole bridge.")
 				fs.Bool("json", false, "Emit the versioned TransitionPlan or local BridgePreview JSON contract.")
 			}, cmdTransition),
+			"Resolve a provider-neutral chat transition, review or seal a Matrix bridge\n"+
+				"at a request boundary, offer a reviewed quota handback, or record\n"+
+				"delivered-bridge outcome feedback.\n\n"+
+				"Note: \"Matrix bridge\" here is the --policy that carries a bounded\n"+
+				"context payload across providers/accounts at a chat resume boundary. It\n"+
+				"is a different concept from the app's Matrix workspace (the cross-project\n"+
+				"session/agent relationship view); `commandem transition` has no verb for\n"+
+				"that view."),
 		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.String("goal", "", "Extra goal/constraints appended to the design task.")
@@ -732,7 +740,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused.")
 			}, cmdNudge)),
-		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
+		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
@@ -758,7 +766,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `commandem queue --watch`, stop with `commandem kill`.")
-			}, cmdOrchestrate)),
+			}, cmdOrchestrate),
+			"Bounded parallel fan-out: run independent sub-tasks concurrently, each an\n"+
+				"isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal\n"+
+				"ACROSS projects with --all/--group/--tag.\n\n"+
+				"Related verbs: `conduct` runs the SAME dispatch machinery (worktrees,\n"+
+				"guardrails, receipts) but has a routed LLM decompose one goal into a\n"+
+				"TAILORED per-project task first, instead of the verbatim --task list or\n"+
+				"--goal you give `orchestrate` directly. `autopilot` is the single-project,\n"+
+				"single-run primitive underneath both.")),
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
@@ -883,7 +899,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
+		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
 				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add).")
