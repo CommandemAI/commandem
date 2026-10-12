@@ -13868,6 +13868,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-cad935e9"
     title = "Build bounded native feedback and Input settings with practice, recording, shortcut hints and accessibility appearance controls."
+    done = true
 
   [[mission.task]]
     id = "t-13bbb05a"
@@ -14057,6 +14058,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Fix (Claude audit, 2026-10-12): DesktopGesturePadNSView.draw() painted a 50%-alpha controlBackgroundColor tint across its whole 26pt strip on EVERY pane regardless of DesktopGestureProfile.shared.enabled -- a user who never turned gestures on still saw a permanent tinted band at the bottom of every chat/file pane. draw() now paints nothing when !profile.enabled && !practice (rightMouseDown already passes straight to super in that state, so nothing functional depended on the paint). New DesktopGesturePadIdleChromeTests: idle=transparent (fails pre-fix: samples alpha 0.502), enabled and practice both keep the tint. The 26pt safeAreaInset reservation itself (CommandemWindow.swift) is unchanged -- that is a separate, larger layout change, left for the owner."
     at = "2026-10-12T17:41:16Z"
+
+  [[mission.comment]]
+    text = "Bounded desktop Input-settings slice for Task 5 t-cad935e9 (claude, workbench claude-inputsettings): shortcut hints and accessibility appearance controls, the two pieces not already covered by task 4's live overlay/practice/Input settings work. New KBShortcutHint (KeyBindings.swift) dispatches on the gesture ActionRef family (keyboardCommand vs sidebar keyboardAction) to show the current keyboard shortcut, if any, next to each binding row -- both the six-action desktop profile (Settings -> Input -> Mouse gestures) and the generic binding-file inspector. None of the six gesture actions carry a default keyboard binding, so this currently reads \"no shortcut\" everywhere by default, confirming no silent collision. New \"Gesture feedback\" Settings section (DesktopGestureFeedbackSettings, 3 bounded controls: visible/size/high-contrast) backs a pure DesktopGestureFeedbackAppearance struct the native overlay's draw() and the practice canvas' hint font both read; visibility is scoped to the live overlay only (practice always shows its hint by design). DesktopGestureOverlay's new property is named feedbackAppearance, not appearance, to avoid shadowing NSView's own appearance:NSAppearance? (a real compile error, caught and fixed). Verification: full local menubar suite 2935/0 fail (42 skipped, pre-existing); SnapshotTests' testRenderAllProducesExpectedPNGs green including new 26h-gesture-feedback.png and the resized 26e-settings-input(-narrow) renders; off-screen PNGs eyeballed (shortcut hints render \"no shortcut\" per binding, new section fits between Mouse gestures and Gesture binding files without clipping). Normal full Swift commit gate passed. No native capture change, no new action, no install/restart/provider/push. Original Mission 661 broad desktop/mobile/accessibility scope and Tasks 6/7/8/9 remain open; only Task 5 closes here."
+    at = "2026-10-12T19:44:53Z"
 
 [[mission]]
   id = "m-fe2d8395"
