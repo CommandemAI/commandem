@@ -108,9 +108,6 @@ commandem audit <pat> --judges claude,local --execute
                               #   findings per judge. Dry-run by default;
                               #   local/apple judges are free. Record in
                               #   audits.jsonl.
-commandem testgap <pat>         # find missing tests for recent changes
-                              #   (uncommitted diff, else last commit) via an
-                              #   on-device / local-first model. --json.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
@@ -2726,10 +2723,7 @@ standard `brief` was held to):
   stateless interface that normalizes every backend to
   `Query(prompt) -> (string, error)`, so a claude -> openai -> gemini ->
   local -> claude round-trip carries NO cross-provider state to corrupt;
-  each leg stands alone. `commandem eval --check` reports each provider's
-  readiness (availability only, no spend); `--check --live` sends a tiny
-  canary round-trip to every available provider and fails if any can't
-  reply (`llm.SelfCheck`). **Model routing (`--model auto` + `commandem
+  each leg stands alone. **Model routing (`--model auto` + `commandem
   route`)** sits on the same stateless `Provider` set: `llm.Route` picks
   the best AVAILABLE backend by a fixed policy (quality-first claude >
   openai > gemini > local > apple, a middle `medium` band local > gemini >
@@ -2910,7 +2904,7 @@ standard `brief` was held to):
   One real constraint the layer now handles: the on-device model has a SMALL
   4096-token window (vs the cloud providers' huge one), so a 16 KB diff
   overflows it. `llm.ContextTokens` / `llm.InputCharBudget` make the analysis
-  verbs size their input to the CHOSEN provider (commit/testgap cap the diff to
+  verbs size their input to the CHOSEN provider (commit caps the diff to
   `min(16000, InputCharBudget(provider, reservedOut))`), so on-device actually
   works instead of erroring -- the point of routing to it. `suggest` also has a
   ZERO-SPEND fallback: with no history it synthesizes starter chips, but ONLY on
