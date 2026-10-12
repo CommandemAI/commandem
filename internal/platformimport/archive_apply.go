@@ -47,6 +47,10 @@ func (s *ArchiveStore) fault(stage string, index int) error {
 // observed/reviewed plan can no-op unchanged genuinely committed archives.
 // Automatic recovery, destructive rollback and human-consent UI are not here.
 func (s *ArchiveStore) Apply(ctx context.Context, plan Plan, fresh PreviewInput, mode privacy.Mode) (ArchiveApplyReceipt, error) {
+	return s.apply(ctx, plan, fresh, mode, nil)
+}
+
+func (s *ArchiveStore) apply(ctx context.Context, plan Plan, fresh PreviewInput, mode privacy.Mode, refresh func(PreviewInput) (PreviewInput, error)) (ArchiveApplyReceipt, error) {
 	receipt := ArchiveApplyReceipt{OperationID: plan.Digest(), Items: make([]ArchiveItemOutcome, 0)}
 	if ctx == nil || ctx.Err() != nil {
 		return receipt, storageError("cancelled")
@@ -56,6 +60,13 @@ func (s *ArchiveStore) Apply(ctx context.Context, plan Plan, fresh PreviewInput,
 	}
 	if s == nil || plan.state == nil {
 		return receipt, storageError("plan")
+	}
+	if refresh != nil {
+		var err error
+		fresh, err = refresh(fresh)
+		if err != nil {
+			return receipt, err
+		}
 	}
 	targets, err := ProposedTargets(fresh.Artifact, fresh.Selection)
 	if err != nil {
@@ -91,6 +102,21 @@ func (s *ArchiveStore) Apply(ctx context.Context, plan Plan, fresh PreviewInput,
 	if err := f.checkRoot(); err != nil {
 		return receipt, err
 	}
+	if refresh != nil {
+		// This admission stage exists only for package-local delivery controls.
+		// Original Apply passes nil and retains its supplied-byte contract.
+		if err := s.fault("before_selected_refresh", -1); err != nil {
+			return receipt, err
+		}
+		fresh, err = refresh(fresh)
+		if err != nil {
+			return receipt, err
+		}
+		targets, err = ProposedTargets(fresh.Artifact, fresh.Selection)
+		if err != nil {
+			return receipt, err
+		}
+	}
 	actual, err = observeArchives(f, fresh.Artifact, targets)
 	if err != nil {
 		return receipt, err
@@ -98,6 +124,11 @@ func (s *ArchiveStore) Apply(ctx context.Context, plan Plan, fresh PreviewInput,
 	fresh.Destinations = actual
 	if err := plan.Recheck(fresh); err != nil {
 		return receipt, err
+	}
+	if refresh != nil {
+		if err := checkArchiveLock(f, lock); err != nil {
+			return receipt, err
+		}
 	}
 	entries := plan.Entries()
 	intent := archiveIntent{Version: archiveStorageVersion, OperationID: plan.Digest(), Root: f.identity, Items: make([]archiveIntentItem, 0, len(entries))}

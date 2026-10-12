@@ -15853,6 +15853,11 @@ unit_kind = "task"
     title = "Expose strict read-only portable import preview before startup effects, with bounded selected-source snapshots, real ownership observations and privacy/digest controls; no apply/UI/recovery certificate."
     done = true
 
+  [[mission.task]]
+    id = "t-dd9ed834"
+    title = "Qualify explicit reviewed-digest create-only portable CLI apply with privacy admission, locked physical-source rechecks and honest partial receipts; exclude UI, setup and automatic recovery/rollback."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15872,6 +15877,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Portable CLI preview qualified on whole26a44bc3: strict versioned request, explicitly selected bounded/no-follow original files, real private-store ownership observation and content-free hash-bound read-only response before Incognito/dotenv startup. Authentic stdin/delimiter-prefix and compiled main/execute omission REDs retained; guards restored, invalid aggregate fixture corrected without production change. Complete affected282, focused reader race53/CLI race19, full unfiltered CLI2957, e2e756 PASS/6 existing SKIP/0FAIL; vet/build and Linux/Windows compile-only GREEN with exact frozen pins. Close only t-037bce40 through normal hooks and immediate normal land; originals t-df04cf4e/t-99456ff0 and Mission stay OPEN. No apply/UI/setup/recovery/live vendor certificate, user history scan, provider/app/install/restart/push action. Raw logs/receipts in private751-preview evidence; normal installation hooks DRYRUN only."
     at = "2026-10-12T15:14:38Z"
+
+  [[mission.comment]]
+    text = "Reviewed portable CLI apply qualified on wholecba6b617: separate explicit mode, exact outer review token, explicit privacy with inherited restrictions, core Plan admission and physical source refresh before/under existing importer lock. Actual locked-refresh/token/main/execute omission REDs plus2 knownfamilyoperand dotenv REDs retained; guards restored, focused selected22/CLI107/binary96 PASS. Full affected304, selectedrace22/CLIrace107, complete unfiltered CLI3050/e2e798 PASS6 existing SKIP0FAIL, vet/build and Linux/Windows compile-only GREEN with frozen10pins. Real CLI exact0600/0700 inert archive/proof creation, foreign conflict/stale refusal, fresh committed no-op and incomplete writer error receipt checked; true partial storage stages and separate transport controls not misgraded as real CLI after-one interruption. Close only t-dd9ed834 through normal hooks/immediate normal land; t-df04cf4e/t-99456ff0/Mission OPEN for UI/setup/automatic recovery/rollback and live acceptance. No user import, provider/quota/native/app/install/restart/push. Evidence private751-apply receipts; normal installation DRYRUN only."
+    at = "2026-10-12T16:15:19Z"
 
 [[mission]]
   id = "m-23b76060"
