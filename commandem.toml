@@ -15715,6 +15715,11 @@ unit_kind = "task"
     id = "t-99456ff0"
     title = "Verify privacy/no-execution/idempotency controls and full applicable CLI/e2e/build/vet gates; retain original artifacts."
 
+  [[mission.task]]
+    id = "t-19738ef0"
+    title = "Qualify pure selected-byte import preview, explicit mappings, hash-bound reviewed plan and fresh-input drift refusal; no filesystem writer, UI consent or rollback certificate"
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15722,6 +15727,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Portable contract qualified on whole3f86 parent: strict inert external archives, provenance declarations, bounded wire/normalized text, inactive scopes, fidelity and content-free errors. Initial permissive and later omission/timestamp/identity REDs retained; final69normal and6focusedrace PASS, prior complete64race explicitly pre-lexical, independent frozen-source review CLEAR. Complete unfiltered CLI75.463s/e2e137.240s and repo vet/build exit0. Close only t-5ba0d528; actual file safety/hash authentication/storage/preview/apply/rollback/UI remain open. No vendor export certificate, provider/data scan/install/restart/push."
     at = "2026-10-12T04:09:08Z"
+
+  [[mission.comment]]
+    text = "Bounded pure-preview task t-19738ef0 qualified on frozen source e7ff33ab and tests 0642485f. Clean label-guard omission delivered 3 intended RED leaf assertions; exact restore and Q9/Q10 controls passed 6 checks. Complete package normal/race each passed 123 with no failures or skips. Final-base7be full CLI passed 2,916 with no failures/skips; e2e passed 701 with 6 named skips and no failures; repository vet/build exited naturally 0. Private actual receipts and all initial negatives remain in design-751-preview-plans.md. Q10 proves exact 8 MiB encoded payload admission and one-byte overflow refusal, not parser authenticity or storage safety. Close only this bounded task; original selected-file preview/apply/storage/rollback tasks and Mission751 remain open. Normal hooks/commit/land pending final integration review at this record freeze. No provider, native UI, install, restart or push."
+    at = "2026-10-12T08:32:24Z"
 
 [[mission]]
   id = "m-23b76060"
