@@ -15234,6 +15234,10 @@ unit_kind = "task"
   note = "Owner requested automated live drag verification. Fresh native probes report Accessibility=false, event posting=false and screen capture=false. Accessibility settings opened and native permission requests made, but no grants were approved; no drag issued and no live conversation moved. OS approval by the user is the current blocker. After approval: recheck permissions, use an isolated production-view fixture, record actual HID mouse-down/drag/drop plus native destination/hover and state evidence, include refusal/sibling controls, never replace drag delivery with a direct store move. Not accepted or completed; no app restart or permission database bypass."
   issue = 0
 
+  [[mission.comment]]
+    text = "Partial re-probe from a plain Terminal-spawned process, not the Codex sandbox (Claude, 2026-10-12). Screen capture: TRUE -- /usr/sbin/screencapture produced a real, non-blank full-screen PNG (used this session for the Mission 746 Dock verification). Accessibility: FALSE -- a pure read-only AXIsProcessTrusted() query (zero side effects, no synthetic input attempted) returns false for this process too, consistent with the Mission's prior native-probe finding. Did not test event posting, since that needs Accessibility and the owner was live in a Hearthstone game at probe time -- a misdirected synthetic click/keystroke was not a risk worth taking to confirm an already-implied false. Net: this unblocks passive visual verification from a Terminal-class session (exactly what closed the Mission 746 half-question), but the actual blocker named here -- Accessibility approval for driving a real HID drag -- is unchanged and still needs the owner's explicit OS-level grant. Not closing or reframing the Mission; this narrows which future verification work needs that grant versus which can proceed today with screenshots alone."
+    at = "2026-10-12T18:46:03Z"
+
 [[mission]]
   id = "m-ed2fefd6"
   title = "Condense and unify the chat composer's config row"
