@@ -227,6 +227,63 @@ outcome logging and completion (including configured mode before provider
 ready), creating neither outcome nor lock file; policy bookkeeping continues
 separately. Outcome telemetry is not a minimum safety receipt and is not an
 exception to ephemeral retention.
+
+## Self-describing the immediate-vs-idle gate (2026-10-12)
+
+Trigger: an owner report, "why did auto-continue just fire if there's
+supposed to be 10 minutes of inactivity (according to its timer)?", about a
+`halt_waiting`/`awaiting_decision` line that landed the instant a real,
+58-minute, tool-calling turn in `mids-capstone` ended with an `options`
+fence. Evidence against the obvious suspects, each ruled out by instrument
+rather than assumption: `chat_events.log` showed no restart in the window
+before the line was written (so the turn was genuinely live, not a replay
+artifact); the transcript's final assistant message really did end in
+`options options`; the live pref (`defaults find
+commandem.chat.autoContinueDelaySec`) really was 600 (10 min), matching the
+owner's own setting; `lastTurnEndedAt` is set only to `Date()` inside
+`maybeAutoContinue`/`handleAutoContinueQuotaReset`, never derived from a
+transcript timestamp, so a stale-clock-on-reconnect theory does not apply
+here; and `commandem workbench` tooling and the Go `replayHistory` path
+confirm a resumed session never synthesizes a historical `result` event
+(only `message`/`tool`/`tool_result`/`plan`/`thinking`), so reconnect replay
+cannot itself trigger `maybeAutoContinue`.
+
+Mechanism, convicted by reading `maybeAutoContinue`: the kill switch, the
+quota backstop, the COMPLETION BACKSTOP (`autoContinueHaltReason` --
+`options` fence or a done phrase), and `dry_twice` are all evaluated
+SYNCHRONOUSLY the instant the preceding turn's `result` event arrives --
+before `lastTurnEndedAt` is set and before the idle `DispatchWorkItem` is
+ever armed. The "one week, 25/25 rows, all `halt_waiting` on a `parked`
+tail" finding above already showed this is the ONLY path this log has ever
+recorded in the field; this report is the first time it was looked at
+closely enough to notice the configured idle window played no part in it.
+This is deliberate and correct -- there is no reason to wait out an idle
+timer before deciding not to nudge a session that just asked the user a
+question -- but neither the outcome line nor the notice said so, so the
+immediate decision read as the timer having been bypassed by a bug.
+
+Fix (self-description, not a behavior change): `AutoContinueOutcome` gains
+two additive fields, `evaluated_after_idle` (bool, nil on legacy rows) and
+`idle_window_s` (the configured threshold at decision time, always
+populated once present). Every IMMEDIATE call site (kill, both quota-top
+branches, the completion backstop, dry_twice) now passes
+`evaluatedAfterIdle: false`; every decision reached inside the armed
+`DispatchWorkItem` (consult's halt/escalate, and the eventual continue/
+fallback) passes `evaluatedAfterIdle: true`. The two notices most directly
+implicated ("agent is waiting on your decision" / "nothing left to do" /
+the quota ones) now open with "Auto-continue didn't wait:" instead of
+"Auto-continue paused/stopped:" so the UI states the same fact the log now
+carries. `cmd/commandem/autocontinue_outcome.go` gains the matching
+optional fields for schema parity (documented GUI-only; `nudge` has no
+comparable gate to report yet).
+
+Acceptance: `AutoContinueOutcomeLogTests.testImmediateDecisionRecordsItNeverConsultedTheIdleWindow`,
+`testAfterIdleDecisionRecordsItWaitedOutTheWindow`,
+`testLegacyRowsLeaveTheGateUnknownRatherThanGuessed`, and
+`testLogAutoOutcomeFromTheImmediateBackstopIsSelfDescribing` (calling
+`CommandemChat.logAutoOutcome` the way the completion backstop does).
+Confirmed RED without the fix: the four tests fail to COMPILE against the
+pre-fix struct/signature (no guessable runtime pass), green after.
 No idle window, template bytes, completion classifier, consult opt-in,
 provider quota behavior, chat restart/transcript logic or research protocol
 is changed. Correct attribution is not evidence that the owner's earlier

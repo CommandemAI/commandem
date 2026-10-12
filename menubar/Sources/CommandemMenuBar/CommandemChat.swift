@@ -2179,10 +2179,20 @@ final class CommandemChat {
 
     /// logAutoOutcome writes one line. Best-effort: a telemetry write must
     /// never fail the nudge it is measuring.
+    ///
+    /// evaluatedAfterIdle distinguishes the two ways a line can be written:
+    /// `false` for an IMMEDIATE backstop (kill / quota / completion-or-
+    /// waiting / dry_twice) decided synchronously the instant the preceding
+    /// turn ended, with the idle timer never consulted; `true` for a
+    /// decision reached only after the idle window actually elapsed inside
+    /// the armed DispatchWorkItem. nil leaves it unrecorded (the quota
+    /// "resume" wake marker, which is neither). idleWindowSec is read from
+    /// the live pref at every call so the line always states the threshold
+    /// that was in effect, whether or not it was the reason for this decision.
     func logAutoOutcome(composer: String, kind: String, state: String, turnDidWork: Bool,
                         decision: String, decisionSource: String,
                         haltReason: String? = nil, resumedAfter: String? = nil,
-                        replyLen: Int? = nil) {
+                        replyLen: Int? = nil, evaluatedAfterIdle: Bool? = nil) {
         guard !incognitoActive, lastStartArgs?.privacyMode.usesEphemeralRetention != true else {
             awaitingAutoOutcome = nil
             return
@@ -2194,7 +2204,9 @@ final class CommandemChat {
             decisionSource: decisionSource, haltReason: haltReason,
             resumedAfter: resumedAfter,
             consultReplyLen: replyLen,
-            agent: lastStartArgs?.agent, account: lastStartArgs?.account)
+            agent: lastStartArgs?.agent, account: lastStartArgs?.account,
+            evaluatedAfterIdle: evaluatedAfterIdle,
+            idleWindowSec: SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec))
         AutoContinueOutcomeLog.append(outcome)
         if haltReason == nil && (decision == "continue" || decision == "fallback") {
             if let id = outcome.outcome_id { awaitingAutoOutcome = (id, generation) }
@@ -2317,7 +2329,7 @@ final class CommandemChat {
             logAutoOutcome(composer: "composed", kind: lastAutoKind,
                            state: currentSessionState().rawValue,
                            turnDidWork: turnDidWork, decision: "halt_waiting",
-                           decisionSource: "rule", haltReason: "quota")
+                           decisionSource: "rule", haltReason: "quota", evaluatedAfterIdle: false)
             notice = "Auto-continue stopped after a second quota interruption. Send a message to resume."
             return .stopped
         }
@@ -2328,7 +2340,7 @@ final class CommandemChat {
         logAutoOutcome(composer: "composed", kind: lastAutoKind,
                        state: currentSessionState().rawValue,
                        turnDidWork: turnDidWork, decision: "halt_waiting",
-                       decisionSource: "rule", haltReason: "quota")
+                       decisionSource: "rule", haltReason: "quota", evaluatedAfterIdle: false)
         notice = "Auto-continue is waiting for the quota reset at \(resetAt.formatted(date: .omitted, time: .shortened))."
         let fire: () -> Void = { [weak self] in
             guard let self else { return }
@@ -2487,11 +2499,13 @@ final class CommandemChat {
             autoContinueRemaining = 0
             logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
                            turnDidWork: turnDidWork, decision: "halt_done",
-                           decisionSource: "rule", haltReason: "kill")
+                           decisionSource: "rule", haltReason: "kill", evaluatedAfterIdle: false)
             notice = "Auto-continue stopped: `commandem kill` is active. Run `commandem kill --clear` to resume."
             return false
         }
         // QUOTA BACKSTOP: don't nudge into a hard rate limit / overage burn.
+        // IMMEDIATE, like the completion backstop below: decided the instant
+        // this turn ended, without ever consulting the idle window.
         if Self.autoContinueQuotaHalt(rateLimit?.severity) {
             switch handleAutoContinueQuotaReset(turnDidWork: turnDidWork) {
             case .waiting: return true
@@ -2501,15 +2515,22 @@ final class CommandemChat {
             autoContinueRemaining = 0
             logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
                            turnDidWork: turnDidWork, decision: "halt_waiting",
-                           decisionSource: "rule", haltReason: "quota")
+                           decisionSource: "rule", haltReason: "quota", evaluatedAfterIdle: false)
             notice = rateLimit?.severity == .blocked
-                ? "Auto-continue paused: the provider did not report a usable reset time. Send a message to resume."
-                : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
+                ? "Auto-continue didn't wait: the provider did not report a usable reset time. Send a message to resume."
+                : "Auto-continue didn't wait: drawing on overage quota. Send a message to keep going."
             return false
         }
         // COMPLETION BACKSTOP: the agent says there is nothing to continue, or
         // is waiting on a decision only the user can make. Nudging either is
-        // pure quota waste -- it gets the same answer every time.
+        // pure quota waste -- it gets the same answer every time. IMMEDIATE:
+        // this reads the turn that JUST ended, so it decides (and can log a
+        // halt) the instant that turn's `result` event arrives -- the idle
+        // window below is never armed, let alone waited out, for this branch.
+        // A real field report (2026-10-12) read a halt line logged this way
+        // as "auto-continue fired" despite a configured 10-minute idle
+        // setting, because nothing on screen said this decision skipped the
+        // timer entirely; the notice and outcome line now say so explicitly.
         if let why = Self.autoContinueHaltReason(
             lastAssistant: ContinuationPrompt.lastAssistantText(messages)) {
             autoContinueRemaining = 0
@@ -2517,21 +2538,25 @@ final class CommandemChat {
                            turnDidWork: turnDidWork,
                            decision: why == .awaitingDecision ? "halt_waiting" : "halt_done",
                            decisionSource: "rule",
-                           haltReason: why == .awaitingDecision ? "awaiting_decision" : "done_phrase")
+                           haltReason: why == .awaitingDecision ? "awaiting_decision" : "done_phrase",
+                           evaluatedAfterIdle: false)
             notice = why == .awaitingDecision
-                ? "Auto-continue paused: the agent is waiting on your decision. Pick an option or send a message to resume."
-                : "Auto-continue paused: the agent reported nothing left to do. Send a message to resume."
+                ? "Auto-continue didn't wait: the agent's own reply asked you to decide, so nudging would only repeat the question. Pick an option or send a message to resume."
+                : "Auto-continue didn't wait: the agent reported nothing left to do, so there was nothing to nudge. Send a message to resume."
             return false
         }
         // DRY-TWICE: two consecutive continuations whose next turn made zero
         // tool calls means the nudge is not un-sticking anything, it is buying
-        // the same answer twice. Escalate instead of spending a third.
+        // the same answer twice. Escalate instead of spending a third. Also
+        // IMMEDIATE: this reads PRIOR continuations' results, not this
+        // turn's idle duration.
         if AutoContinueConsult.dryTwice(recentNextTurnToolUses: recentAutoNextTurnToolUses) {
             autoContinueRemaining = 0
             recentAutoNextTurnToolUses.removeAll()
             logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
                            turnDidWork: turnDidWork, decision: "escalate",
-                           decisionSource: "rule", haltReason: AutoContinueConsult.dryTwiceHaltReason)
+                           decisionSource: "rule", haltReason: AutoContinueConsult.dryTwiceHaltReason,
+                           evaluatedAfterIdle: false)
             notice = "Auto-continue stopped: the last two nudges produced no work. Say what to do next, or change the goal."
             return false
         }
@@ -2586,14 +2611,16 @@ final class CommandemChat {
                     self.autoContinueRemaining = 0
                     self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
                                         turnDidWork: self.lastTurnDidWork, decision: "halt_done",
-                                        decisionSource: "consult", haltReason: "done_phrase")
+                                        decisionSource: "consult", haltReason: "done_phrase",
+                                        evaluatedAfterIdle: true)
                     self.notice = "Auto-continue stopped: the orchestrator judged the work finished."
                     return
                 case .haltWaiting:
                     self.autoContinueRemaining = 0
                     self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
                                         turnDidWork: self.lastTurnDidWork, decision: "halt_waiting",
-                                        decisionSource: "consult", haltReason: "awaiting_decision")
+                                        decisionSource: "consult", haltReason: "awaiting_decision",
+                                        evaluatedAfterIdle: true)
                     self.notice = "Auto-continue stopped: the orchestrator judged this needs you."
                     return
                 case .escalate(let opts):
@@ -2602,7 +2629,8 @@ final class CommandemChat {
                         role: "assistant", text: AutoContinueConsult.escalateBlock(opts)))
                     self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
                                         turnDidWork: self.lastTurnDidWork, decision: "escalate",
-                                        decisionSource: "consult", haltReason: "escalate")
+                                        decisionSource: "consult", haltReason: "escalate",
+                                        evaluatedAfterIdle: true)
                     self.notice = "Auto-continue stopped: pick how to proceed."
                     return
                 case .fallback(let n):
@@ -2613,7 +2641,8 @@ final class CommandemChat {
                 self.lastAutoKind = "custom"
                 self.logAutoOutcome(composer: "custom", kind: "custom", state: state.rawValue,
                                     turnDidWork: self.lastTurnDidWork, decision: decision,
-                                    decisionSource: decisionSource, replyLen: replyLen)
+                                    decisionSource: decisionSource, replyLen: replyLen,
+                                    evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(custom, auto: true)
             } else {
@@ -2626,7 +2655,7 @@ final class CommandemChat {
                                     kind: AutoContinueConsult.contractToken(kind),
                                     state: state.rawValue, turnDidWork: self.lastTurnDidWork,
                                     decision: decision, decisionSource: decisionSource,
-                                    replyLen: replyLen)
+                                    replyLen: replyLen, evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
                 self.send(text, auto: true)
             }

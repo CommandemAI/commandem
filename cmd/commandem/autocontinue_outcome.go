@@ -58,6 +58,17 @@ type AutoContinueOutcome struct {
 	HaltReason string `json:"halt_reason,omitempty"`
 	// ResumedAfter is set on the separate wake record after a known pause.
 	ResumedAfter string `json:"resumed_after,omitempty"`
+	// EvaluatedAfterIdle and IdleWindowS are GUI-only for now (the CLI
+	// `nudge` path has no comparable idle-wait gate to report): true/false
+	// says whether THIS decision was reached only after the "Nudge after
+	// idle for" window actually elapsed, versus an immediate backstop
+	// decided the instant the preceding turn ended; IdleWindowS is the
+	// configured threshold at decision time either way. Added 2026-10-12
+	// after a halt line logged the instant a turn ended read as "auto-
+	// continue fired early" with no way to tell from the line alone that
+	// the idle window was never consulted for that decision.
+	EvaluatedAfterIdle *bool   `json:"evaluated_after_idle,omitempty"`
+	IdleWindowS        float64 `json:"idle_window_s,omitempty"`
 }
 
 // AutoContinueNextTurn is the measured RESULT of a continuation -- the half

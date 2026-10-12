@@ -49,6 +49,22 @@ struct AutoContinueOutcome: Codable, Equatable {
     /// Length ONLY of an unparseable consult reply. Never its text: the reply
     /// is model output and the log is not a transcript.
     var consult_reply_len: Int?
+    /// Whether THIS decision was reached only after the idle window elapsed
+    /// (true), or was one of the IMMEDIATE backstops -- kill / quota / the
+    /// completion-or-waiting check / dry_twice -- decided the instant the
+    /// preceding turn's `result` event arrived, before the idle timer was
+    /// ever armed (false). Trigger (2026-10-12 field report): an owner saw a
+    /// "halt_waiting" line land the moment a turn ended and asked why
+    /// auto-continue "fired" when its own idle setting read 10 minutes --
+    /// the answer is that this decision never consulted the idle window at
+    /// all, which was unreadable from the line itself. nil on rows written
+    /// before this field existed (unknown, never guessed).
+    var evaluated_after_idle: Bool?
+    /// The configured "Nudge after idle for" threshold (seconds) in effect
+    /// at decision time, independent of `evaluated_after_idle` -- so a
+    /// reader sees both the configured timer AND whether this particular
+    /// decision actually waited for it, without reading code.
+    var idle_window_s: Double?
 
     init(ts: String = AutoContinueOutcome.stamp(), project: String, sessionID: String? = nil,
          composer: String, kind: String, state: String, turnDidWorkBefore: Bool,
@@ -56,7 +72,8 @@ struct AutoContinueOutcome: Codable, Equatable {
          consultCostUSD: Double? = nil, haltReason: String? = nil,
          resumedAfter: String? = nil, consultReplyLen: Int? = nil,
          nextTurn: AutoContinueNextTurn? = nil,
-         agent: String? = nil, account: String? = nil) {
+         agent: String? = nil, account: String? = nil,
+         evaluatedAfterIdle: Bool? = nil, idleWindowSec: Double? = nil) {
         self.ts = ts
         self.project = project
         self.session_id = sessionID
@@ -76,6 +93,8 @@ struct AutoContinueOutcome: Codable, Equatable {
         self.halt_reason = haltReason
         self.resumed_after = resumedAfter
         self.consult_reply_len = consultReplyLen
+        self.evaluated_after_idle = evaluatedAfterIdle
+        self.idle_window_s = idleWindowSec
     }
 
     static func stamp(_ d: Date = Date()) -> String {
