@@ -20,3 +20,8 @@ linters:
     generated: lax
     paths:
       - vendor
+    rules:
+      # The commit-hygiene eval fixture is a diff that fixes this exact typo.
+      - path: internal/ctxeval/ctxeval\.go
+        linters: [misspell]
+        text: "`betwen` is a misspelling"
