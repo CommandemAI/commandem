@@ -243,15 +243,25 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	conformance, _ := cmd.Flags().GetBool("conformance")
 	reportMD, _ := cmd.Flags().GetBool("report")
 
-	prefs, err := support.LoadPreferences()
+	// Neither branch below reads this snapshot anymore (both save through
+	// MutatePreferences, which loads its own fresh copy under the lock);
+	// kept as an early, friendly failure if settings.toml is unreadable.
+	_, err := support.LoadPreferences()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 
 	if clear {
-		prefs.LocalLLMURL, prefs.LocalLLMModel, prefs.LocalLLMTier = "", "", ""
-		if err := support.SavePreferences(prefs); err != nil {
+		// Routed through MutatePreferences (load fresh, mutate, save, all
+		// under one lock) rather than this command's own earlier `prefs`
+		// snapshot -- see MutatePreferences's doc comment: a stale outer
+		// snapshot would otherwise re-clobber a concurrent writer's
+		// unrelated change the instant this command saves.
+		if err := support.MutatePreferences(func(p *support.Preferences) error {
+			p.LocalLLMURL, p.LocalLLMModel, p.LocalLLMTier = "", "", ""
+			return nil
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
@@ -388,13 +398,21 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "\nPull it first (`ollama pull %s`), or pass --force to set it anyway.\n", want)
 			return 1
 		}
-		prefs.LocalLLMURL, prefs.LocalLLMModel = serverURL, want
-		prefs.LocalLLMTier = strings.TrimSpace(tierFlag) // "" = infer from the name
-		if err := support.SavePreferences(prefs); err != nil {
+		tierToSet := strings.TrimSpace(tierFlag) // "" = infer from the name
+		// Routed through MutatePreferences (load fresh, mutate, save, all
+		// under one lock) rather than this command's own earlier `prefs`
+		// snapshot -- see MutatePreferences's doc comment: a stale outer
+		// snapshot would otherwise re-clobber a concurrent writer's
+		// unrelated change the instant this command saves.
+		if err := support.MutatePreferences(func(p *support.Preferences) error {
+			p.LocalLLMURL, p.LocalLLMModel = serverURL, want
+			p.LocalLLMTier = tierToSet
+			return nil
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
-		tier := prefs.LocalLLMTier
+		tier := tierToSet
 		if tier == "" {
 			tier = llm.TierForModel(want)
 		}

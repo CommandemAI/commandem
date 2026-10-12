@@ -261,9 +261,15 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
-	// Clear: reset to built-in default.
+	// Clear: reset to built-in default. Routed through MutatePreferences (load
+	// fresh, mutate, save, all under one lock) rather than this command's own
+	// earlier `prefs` snapshot -- see MutatePreferences's doc comment for why
+	// a stale outer snapshot would otherwise re-clobber a concurrent writer's
+	// unrelated change the instant this command saves.
 	if clear {
-		if err := prefsClear(&prefs, key); err != nil {
+		if err := support.MutatePreferences(func(p *support.Preferences) error {
+			return prefsClear(p, key)
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
@@ -282,7 +288,10 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: too many arguments (expected: commandem prefs <key> <value>).")
 		return 2
 	}
-	if err := prefsSet(&prefs, key, value); err != nil {
+	// Routed through MutatePreferences -- see the --clear branch's comment.
+	if err := support.MutatePreferences(func(p *support.Preferences) error {
+		return prefsSet(p, key, value)
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -439,7 +448,7 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return err
 		}
 		prefs.RolesSuperFloor = value
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.enforce_edits" || key == "roles_enforce_edits" || key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
 		if err := validateTierPref(key, value); err != nil {
@@ -450,21 +459,21 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		} else {
 			prefs.RolesReadCapLines, _ = strconv.Atoi(value)
 		}
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.demotion_mode" || key == "roles_demotion_mode" {
 		if err := validateTierPref(key, value); err != nil {
 			return err
 		}
 		prefs.RolesDemotionMode = value
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.demotion_countdown_seconds" || key == "roles_demotion_countdown_seconds" {
 		if err := validateTierPref(key, value); err != nil {
 			return err
 		}
 		prefs.RolesDemotionCountdownSeconds, _ = strconv.Atoi(value)
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	kp := lookupPref(key)
 	if kp == nil {
@@ -484,7 +493,7 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			}
 		}
 		prefs.RolesTasks = tasks
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if strings.HasPrefix(key, "roles.") {
 		if strings.HasPrefix(key, "roles.tasks.") {
@@ -495,7 +504,7 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 				prefs.RolesTasks = make(map[string]string)
 			}
 			prefs.RolesTasks[strings.TrimPrefix(key, "roles.tasks.")] = value
-			return support.SavePreferences(*prefs)
+			return nil
 		}
 		if _, err := roles.Parse(value); err != nil {
 			return err
@@ -504,7 +513,7 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			prefs.Roles = make(map[string]string)
 		}
 		prefs.Roles[strings.TrimPrefix(key, "roles.")] = value
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if len(kp.Valid) > 0 {
 		valid := false
@@ -592,33 +601,33 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 	case "usage_refresh_interval":
 		prefs.UsageRefreshInterval = value
 	}
-	return support.SavePreferences(*prefs)
+	return nil
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
 	if key == "roles.super_floor" || key == "roles_super_floor" {
 		prefs.RolesSuperFloor = ""
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.enforce_edits" || key == "roles_enforce_edits" {
 		prefs.RolesEnforceEdits = ""
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
 		prefs.RolesReadCapLines = 0
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.demotion_mode" || key == "roles_demotion_mode" {
 		prefs.RolesDemotionMode = ""
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles.demotion_countdown_seconds" || key == "roles_demotion_countdown_seconds" {
 		prefs.RolesDemotionCountdownSeconds = 0
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if key == "roles_tasks" {
 		prefs.RolesTasks = nil
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	if strings.HasPrefix(key, "roles.") {
 		if strings.HasPrefix(key, "roles.tasks.") {
@@ -626,7 +635,7 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		} else {
 			delete(prefs.Roles, strings.TrimPrefix(key, "roles."))
 		}
-		return support.SavePreferences(*prefs)
+		return nil
 	}
 	switch key {
 	case "default_mode":
@@ -680,7 +689,7 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	case "usage_refresh_interval":
 		prefs.UsageRefreshInterval = ""
 	}
-	return support.SavePreferences(*prefs)
+	return nil
 }
 
 func isKnownPref(key string) bool {

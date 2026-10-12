@@ -145,9 +145,22 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		if task {
 			key = "roles.tasks." + string(role)
 		}
-		if err := prefsSet(&prefs, key, value); err != nil {
+		// Routed through MutatePreferences (load fresh, mutate, save, all
+		// under one lock) rather than this command's own earlier `prefs`
+		// snapshot -- see MutatePreferences's doc comment: a stale outer
+		// snapshot would otherwise re-clobber a concurrent writer's
+		// unrelated change the instant this command saves.
+		if err := support.MutatePreferences(func(p *support.Preferences) error {
+			return prefsSet(p, key, value)
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
+		}
+		// Refresh the in-memory copy used below for role resolution/display --
+		// the mutation above landed on a private, freshly-loaded copy inside
+		// the lock, not on this outer `prefs`.
+		if fresh, ferr := support.LoadPreferences(); ferr == nil {
+			prefs = fresh
 		}
 	}
 	rows := make([]roleRow, 0, len(roles.All()))

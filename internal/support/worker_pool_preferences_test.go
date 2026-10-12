@@ -108,7 +108,24 @@ func workerPoolSupportTree(t *testing.T) map[string]workerPoolSupportEntry {
 		if err != nil {
 			return err
 		}
+		// settings.toml.lck is withPrefsLock's permanent lock sentinel
+		// (opened/created on every SavePreferences call, even a refused one,
+		// before the refusal is even decided -- same documented, harmless
+		// "never removed" doctrine as agents.lock.lck elsewhere in the
+		// project). Its appearance is lock plumbing, not a settings change,
+		// so it must not fail an "unchanged tree" assertion.
+		if strings.HasSuffix(rel, ".lck") {
+			return nil
+		}
 		e := workerPoolSupportEntry{Mode: info.Mode(), Time: info.ModTime()}
+		if info.IsDir() {
+			// A directory's mtime bumps whenever ANY entry inside it is
+			// created/removed/renamed -- including the .lck sentinel above,
+			// which this helper deliberately treats as invisible plumbing.
+			// Comparing directory identity by mode only (never mtime) keeps
+			// that invisibility consistent one level up.
+			e.Time = time.Time{}
+		}
 		if info.Mode().IsRegular() {
 			b, err := os.ReadFile(path)
 			if err != nil {
