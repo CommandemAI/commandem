@@ -7399,10 +7399,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-a10088c6"
     title = "Submit Apple Developer Program organization enrollment and complete verification"
+    done = true
 
   [[mission.task]]
     id = "t-08d20a93"
     title = "Accept the Apple agreement, pay the annual fee, and confirm App Store Connect access"
+    done = true
 
   [[mission.task]]
     id = "t-1951a740"
@@ -7415,6 +7417,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-08: owner confirms the LLC is filed, the EIN is obtained, and the D-U-N-S record was requested. Currently waiting on task 6 (D-U-N-S sync to Apple) before Apple Developer enrollment can proceed. Confirmed during the weekly-update deck audit in mids-capstone."
     at = "2026-10-08T20:04:32Z"
+
+  [[mission.comment]]
+    text = "Owner confirmed 2026-10-12: paid Apple Developer PROGRAM organization enrollment under Commandem LLC is complete (new org Team ID, distinct from the personal Team M4384YKFY3 used for local dev signing). Tasks 7 and 8 are therefore done. Next unblocked: 9 (configure local org signing, needs the new Team ID) then 10 (first TestFlight build on the physical iPhone). Tasks 2 and 6 status unconfirmed in this exchange -- not assumed done."
+    at = "2026-10-12T20:38:04Z"
 
 [[mission]]
   id = "m-3b5a01df"
