@@ -15475,6 +15475,10 @@ unit_kind = "task"
     text = "Owner requested Missions741/742. All8 runtime panes accepted through Diff0a9cbf1e; original Files/History land identities verified. Shared final handbook binds accepted combined bbf2fd63, retains every120 inherited contract in136 total, explicitly reviews22 changed/new source paths and preserves historical receipts, CLI declarations and provider grades. Actual freshness16/count3, site57+16+8/39pages, fullCLI46.664s and fullE2E92.652s PASS; first local site override refusal retained and rerun with same-origin local environment only. Criteria-first intended missing-contract/count/false-acceptance controls retained, no replay. Normal hooks/DRYRUN land pending at this record. No publication, live/physical/provider parity or completearchive certification. See docs/design-742-handbook-final.md."
     at = "2026-10-11T19:06:09Z"
 
+  [[mission.comment]]
+    text = "Regression found post-ship (2026-10-12): the Files pane's generalized Cmd+F route posted PaneFindRequest unconditionally, so it stole focus to the tree filter even while the inline CommandemSourceEditor was open for editing, instead of letting the editor's own native find handle it (the old blanket .passThrough carve-out for that case was dropped when Files moved onto the generic PaneFindTarget route). Fixed in 303c3b6b: PaneFindTarget gained a canHandle closure so a mounted endpoint can decline in the moment (left unhandled, so FindShortcutController passes the key to native dispatch) without unmounting; FilesPaneView declines while editing is true. Regression test added (FilesPaneFindTests.testEditingFileSourceEditorKeepsItsOwnCmdF) via a new test-only FilesPaneView initializer that seeds the pane already showing a file open for editing; confirmed it fails without the canHandle carve-out and passes with it. Full normal pre-commit Swift suite PASS."
+    at = "2026-10-12T09:39:59Z"
+
 [[mission]]
   id = "m-0ca62c69"
   design = "docs/design-capability-archive-trace.md"
