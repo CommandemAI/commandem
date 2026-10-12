@@ -6021,6 +6021,10 @@ unit_kind = "task"
     title = "Prepare and verify a separate witness-aware three-cell successor with exact source bindings; native and live acceptance stay held"
     done = true
 
+  [[mission.task]]
+    id = "t-9f898ca1"
+    title = "Admit complete saved opt-in attempt bundles with strict bounded joins and truthful native/authenticity unknowns"
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -6132,6 +6136,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Original quarantine inventory t-d92b0684 completed after normal source commit and immediate DRYRUN land, source 9c4f84c80725d77c4104b1c2128b3d7770046e76. Exact 12 selected JSONL files/196 object records/287487 bytes plus linked runner and four Markdown spans inventoried with opaque field families, no payload copies. Audited FIFO failure repaired; intact inventory, hash refusal, privacy control and normal secret/roadmap/workbench gates passed. Source land ended 2026-10-12T06:30:27.377902Z, receipt 365a005a9a04271159b4f97ee933f51c93ae3e015ece972373e465de7bef3a61. No data removal/history rewrite; derivation, rights and broader semantic safety UNKNOWN. Broader Mission479 and live/native/full-run acceptance remain open."
     at = "2026-10-12T06:32:15Z"
+
+  [[mission.comment]]
+    text = "Strict saved witness-bundle admission is source verified: core ba9b9f3c/test f734d6eb, criteria B0-B7 synthetic consistency PASS, complete153 affected tests PASS on Python3.13 and new41 PASS on Python3.14. Full uncached CLI/e2e PASS with declared Go1.27.2 pin. First timeout-entry failures, legacy preparer3.14 warning/reporter failure and unpinned Go mismatch retained; no source changes or warning suppression. Design-479-witness-bundle-admission.md binds exact receipts. Only fixed supported three-cell saved Codex format; authenticity/freshness/native/live/model/rule proof UNKNOWN/HOLD, real sample not accepted/full run NO_GO. Task t-9f898ca1 pending actual normal source land and same-session acceptance record; original quarantine completion and all foreign records preserved."
+    at = "2026-10-12T07:26:57Z"
 
 [[mission]]
   id = "m-6ef5d095"
