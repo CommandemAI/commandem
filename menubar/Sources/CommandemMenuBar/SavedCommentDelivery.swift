@@ -513,7 +513,7 @@ private func savedDeliveryDigest(_ value: String) -> Bool {
 /// A dedicated scanner owns the raw ranges and exact numeric values. No
 /// JSONSerialization dictionary can collapse duplicate/Unicode member names,
 /// bridge true into 1, or round an Int64 during plan extraction.
-private struct SavedDeliveryJSON {
+struct SavedDeliveryJSON {
     indirect enum Value {
         case object([(String, Node)]), array([Node]), string(String), integer(Int64), boolean(Bool), null
     }
