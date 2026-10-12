@@ -35,6 +35,18 @@ type issueReadUnavailableError struct {
 
 func (*issueReadUnavailableError) Error() string { return ErrMissionIssueReadUnavailable.Error() }
 
+// missionRepositoryForkError is request-bound like issueReadUnavailableError
+// (see PreviewMissionPoll): only this reader's own successful repository
+// decode for THIS exact request can produce it, so a differently-targeted
+// or fabricated claim cannot be admitted as fork evidence. It is a disclosed
+// POLICY refusal, not resource-unavailable or identity evidence, and it
+// carries no remote field values.
+type missionRepositoryForkError struct {
+	request IssueReadRequest
+}
+
+func (*missionRepositoryForkError) Error() string { return ErrMissionRepositoryIsFork.Error() }
+
 const missionRepositoryReadQuery = `{full_name:.full_name,private:.private,fork:.fork,has_issues:.has_issues}`
 const missionIssueReadQuery = `{number:.number,node_id:.node_id,url:.url,title:.title,state:.state,updated_at:.updated_at,is_pull_request:has("pull_request")}`
 
@@ -64,10 +76,25 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 		Fork      *bool  `json:"fork"`
 		HasIssues *bool  `json:"has_issues"`
 	}
+	// Visibility is deliberately NOT restricted here: this reader only GETs
+	// already-remote-visible fields back for comparison, so unlike the
+	// mutation path (github_cli_runner.go, which writes local Mission content
+	// outward and must not downgrade a private source to a public destination)
+	// a read carries no privacy/visibility-downgrade risk. Both private and
+	// public repositories are therefore eligible for polling.
 	if decodeMissionReadProjection(raw, &repository, "full_name", "private", "fork", "has_issues") != nil || !strings.EqualFold(repository.FullName, request.Repository) ||
-		repository.Private == nil || !*repository.Private || repository.Fork == nil || *repository.Fork ||
-		repository.HasIssues == nil || !*repository.HasIssues {
-		return zero, errors.New("Mission polling requires the exact private non-fork Issues repository")
+		repository.Private == nil || repository.Fork == nil || repository.HasIssues == nil || !*repository.HasIssues {
+		return zero, errors.New("Mission polling requires the exact Issues-enabled repository")
+	}
+	// A fork's Issues can be a tracker fully disconnected from the repository
+	// the binding's owner actually intends (GitHub disables Issues on most
+	// forks by default; an enabled fork tracker still is not the canonical
+	// upstream everyone else sees). Refuse it, but as its own disclosed
+	// reason distinct from "wrong repository" -- a policy refusal, not
+	// resource-unavailable or identity evidence, and it carries no remote
+	// field values.
+	if *repository.Fork {
+		return zero, &missionRepositoryForkError{request: request}
 	}
 	raw, err = r.get(ctx, "repos/"+request.Repository+"/issues/"+strconv.Itoa(number), missionIssueReadQuery)
 	if err != nil {

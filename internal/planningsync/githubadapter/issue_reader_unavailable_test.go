@@ -174,3 +174,61 @@ func TestMissionPollUnavailableRequiresPrivateExactTargetEvidence(t *testing.T) 
 		})
 	}
 }
+
+// TestMissionPollForkRequiresExactTargetEvidence mirrors
+// TestMissionPollUnavailableRequiresPrivateExactTargetEvidence for the other
+// request-bound disclosed reason: only this reader's own fork determination
+// for THIS exact request may advance to ErrMissionRepositoryIsFork. A public
+// sentinel, matching text, wrapped error, nil-typed error or any
+// differently-targeted claim must fall back to the generic opaque refusal.
+func TestMissionPollForkRequiresExactTargetEvidence(t *testing.T) {
+	target, remote, _ := pollingFixture(t)
+	evidence := &missionRepositoryForkError{request: remote.IssueReadRequest}
+	for _, name := range []string{"exact", "public-sentinel", "matching-string", "wrapped-sentinel", "wrapped-private", "nil-private", "foreign-account", "foreign-profile", "foreign-repository", "foreign-project", "foreign-source", "foreign-kind", "foreign-number"} {
+		t.Run(name, func(t *testing.T) {
+			readError := error(evidence)
+			foreign := remote.IssueReadRequest
+			switch name {
+			case "public-sentinel":
+				readError = ErrMissionRepositoryIsFork
+			case "matching-string":
+				readError = errors.New(evidence.Error())
+			case "wrapped-sentinel":
+				readError = fmt.Errorf("private-provider-canary: %w", ErrMissionRepositoryIsFork)
+			case "wrapped-private":
+				readError = fmt.Errorf("private-provider-canary: %w", evidence)
+			case "nil-private":
+				readError = (*missionRepositoryForkError)(nil)
+			case "foreign-account":
+				foreign.Connection.Account += "-other"
+			case "foreign-profile":
+				foreign.Connection.Profile += "-other"
+			case "foreign-repository":
+				foreign.Repository = "other/private"
+			case "foreign-project":
+				foreign.Object.Source.Project += "-other"
+			case "foreign-source":
+				foreign.Object.Source.ID = "m-5678abcd"
+			case "foreign-kind":
+				foreign.Object.RemoteKind = "pull_request"
+			case "foreign-number":
+				foreign.Object.RemoteID = "43"
+			}
+			if strings.HasPrefix(name, "foreign-") {
+				readError = &missionRepositoryForkError{request: foreign}
+			}
+			reader := &pollingFixtureReader{read: func(context.Context, IssueReadRequest) (IssueObservation, error) {
+				return IssueObservation{}, readError
+			}}
+			before := mustJSON(t, target)
+			preview, err := PreviewMissionPoll(context.Background(), reader, []MissionPollTarget{target}, 1)
+			if err == nil || !reflect.DeepEqual(preview, MissionPollPreview{}) || errors.Is(err, ErrMissionRepositoryIsFork) != (name == "exact") || strings.Contains(err.Error(), "canary") {
+				t.Fatalf("untrusted fork reason escaped: %+v %v", preview, err)
+			}
+			if len(reader.requests) != 1 || !bytes.Equal(before, mustJSON(t, target)) {
+				t.Fatal("read missing or state changed")
+			}
+			t.Logf("delivered=%s; fork=%t", name, name == "exact")
+		})
+	}
+}

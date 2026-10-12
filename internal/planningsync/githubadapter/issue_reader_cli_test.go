@@ -78,12 +78,23 @@ func TestCLIIssueReaderOnlyGETAndIdentityRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			observation, err := reader.ReadIssue(context.Background(), remote.IssueReadRequest)
-			if mode == "good" {
+			switch mode {
+			case "good", "public":
+				// A read carries no privacy/visibility-downgrade risk (unlike the
+				// mutation path), so a public repository is eligible like a
+				// private one.
 				if err != nil || observation.NodeID != remote.NodeID || observation.Title != remote.Title || len(executor.seen) != 3 {
 					t.Fatalf("observation=%+v commands=%d err=%v", observation, len(executor.seen), err)
 				}
-			} else if err == nil || strings.Contains(err.Error(), "canary") {
-				t.Fatalf("unsafe read accepted or leaked: %v", err)
+			case "fork":
+				var fork *missionRepositoryForkError
+				if !errors.As(err, &fork) || fork == nil || fork.request != remote.IssueReadRequest || strings.Contains(err.Error(), "canary") {
+					t.Fatalf("fork repository not distinctly, request-boundedly refused: %v", err)
+				}
+			default:
+				if err == nil || strings.Contains(err.Error(), "canary") {
+					t.Fatalf("unsafe read accepted or leaked: %v", err)
+				}
 			}
 		})
 	}

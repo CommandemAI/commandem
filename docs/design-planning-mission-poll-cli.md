@@ -139,3 +139,66 @@ fixtures without preview writes; the existing sync owner records the two
 accepted fields and refuses the tested disagreements/drift. Not claimed:
 installed-binary support, live permission/privacy certification or completion
 of Mission 617 task 5's remaining scheduling/lifecycle/reconciliation scope.
+
+## Addendum 2026-10-12: public-repository reads; disclosed fork refusal
+
+Trigger: Mission 617 task 5 ("...field-level conflicts, deletion/closure
+semantics, fork/private-repo handling, and account/Profile-scoped health")
+names fork/public-repository support as the concrete, previously-deferred
+gap this unit left open ("Public/fork repositories are refused ... remain
+open" above). Investigated what of task 5 was
+already shipped by the sibling tasks before writing new code: field-level
+conflict detection, the closed/open lifecycle label, and the distinct
+read-unavailable ("deletion_or_access_unknown") refusal were ALL already
+built and tested by t-55a93648/t-3ca187ba/t-03f46253 -- this addendum scopes
+narrowly to the one piece those left undone.
+
+Evidence: `CLIIssueReader.ReadIssue` required `private == true` for every
+Mission poll, copied from the mutation path's eligibility check
+(`github_cli_runner.go`) without re-deriving whether the restriction's
+rationale -- the privacy doctrine's "private source must not downgrade to a
+less-restrictive public destination" ("Privacy and safety" above) -- actually
+applies to a pure READ. It does not: a poll only GETs already-remote-visible
+title/state fields back for local comparison, so a public repository carries
+no visibility-downgrade risk the way an outbound WRITE would. The mutation
+path is intentionally unchanged by this addendum and still requires private.
+
+Change: `ReadIssue` no longer requires `private == true` (both private and
+public repositories are eligible once Issues are enabled and the identity
+checks pass). A FORK remains refused -- GitHub disables Issues on most forks
+by default, and even an enabled fork tracker is not the canonical upstream
+every other collaborator sees, so reconciling against one risks silently
+diverging from the tracker the binding's owner actually intends. That
+refusal is now a distinct, request-bound, exported sentinel
+(`ErrMissionRepositoryIsFork`, mirroring `ErrMissionIssueReadUnavailable`'s
+`*issueReadUnavailableError`/request-binding pattern exactly) instead of
+being folded into the generic "wrong repository" refusal, and
+`sync planning --preview-mission-poll` surfaces it on stderr as
+`repository_is_fork` distinctly from `read_unavailable`.
+
+Effect (measured): `TestCLIIssueReaderOnlyGETAndIdentityRefusals/public` now
+asserts success (previously a refusal); a new
+`TestMissionPollForkRequiresExactTargetEvidence` mirrors
+`TestMissionPollUnavailableRequiresPrivateExactTargetEvidence`'s untrusted-
+evidence negative controls (public sentinel, matching string, wrapped error,
+nil-typed error, and every foreign-request mismatch must all fall back to
+the generic opaque refusal; only the reader's own exact-request fork
+determination may advance). Full `go test ./...` and `go vet ./...` pass (see
+the landing commit).
+
+Not claimed: live GitHub round-trip against a real public or fork repository
+(local deterministic fixtures only, same honesty line as the rest of this
+doc). Explicitly still open, deferred further than this addendum reaches:
+scheduled/webhook-triggered polling (the preview is still invoked, never
+backgrounded); applying a detected conflict's resolution (PreviewMissionPoll
+stays observe-only; nothing acts on `FieldConflict` yet); remaining fields
+beyond title/status; rate-limit policy; and wiring Mission-poll's own
+failures (login mismatch, read-unavailable, fork) into the general
+account/Profile-scoped health rollup that already exists for other
+Planning Sync capabilities (`internal/planningsync/runtime_health.go`'s
+`healthConnections`, which groups `CapabilityHealth`/`CapabilityOperation`
+records by provider+account+profile into auth_failed/degraded/rate-limited
+state) -- that rollup is fed by capabilities that persist operations;
+Mission polling is a strict no-write preview by design (`previewSavedMissionPoll`
+leaves `collaboration-operations.json` untouched), so feeding it would need a
+new, separate read-only health view rather than a write into that store.
