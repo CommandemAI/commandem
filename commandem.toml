@@ -15843,6 +15843,11 @@ unit_kind = "task"
     title = "Qualify pure selected-byte import preview, explicit mappings, hash-bound reviewed plan and fresh-input drift refusal; no filesystem writer, UI consent or rollback certificate"
     done = true
 
+  [[mission.task]]
+    id = "t-8c8bfd5c"
+    title = "Qualify private create-only external archive observation/apply with per-item provenance and honest partial receipts; exclude automatic recovery/rollback and CLI/UI import."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15854,6 +15859,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded pure-preview task t-19738ef0 qualified on frozen source e7ff33ab and tests 0642485f. Clean label-guard omission delivered 3 intended RED leaf assertions; exact restore and Q9/Q10 controls passed 6 checks. Complete package normal/race each passed 123 with no failures or skips. Final-base7be full CLI passed 2,916 with no failures/skips; e2e passed 701 with 6 named skips and no failures; repository vet/build exited naturally 0. Private actual receipts and all initial negatives remain in design-751-preview-plans.md. Q10 proves exact 8 MiB encoded payload admission and one-byte overflow refusal, not parser authenticity or storage safety. Close only this bounded task; original selected-file preview/apply/storage/rollback tasks and Mission751 remain open. Normal hooks/commit/land pending final integration review at this record freeze. No provider, native UI, install, restart or push."
     at = "2026-10-12T08:32:24Z"
+
+  [[mission.comment]]
+    text = "Bounded private archive storage qualified: trigger was caller-only preview destination assertions and no private persistence owner. Actual synthetic files now observed and reviewed plans rechecked under one private fail-closed lock; no-replace writes require intent/proof, identity/mtime/hash and private modes. Two review defects and two omission controls were actual RED then corrected/restored GREEN. Frozen package/race each335 PASS; full CLI2938 PASS; e2e702 PASS/6 named existing SKIP; vet/build and Linux/Windows compile-only checks PASS. Complete normal hooks/immediate normal workbench land gate this unit; install explicitly DRYRUN. Close only t-8c8bfd5c; original t-df04cf4e/t-99456ff0 remain open for remaining CLI consent/recovery/rollback acceptance. No native sessions, raw-source retention, providers, app action or live vendor migration claim. See docs/design-751-private-archive-store.md."
+    at = "2026-10-12T14:10:05Z"
 
 [[mission]]
   id = "m-23b76060"
