@@ -10066,6 +10066,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-f6b03251"
     title = "Collect separate relationship and bridge-outcome feedback"
+    done = true
 
   [[mission.task]]
     id = "t-9c2606ae"
@@ -10252,6 +10253,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-12 Task 8 closure (audit, not new mechanism): re-verified from source that ChatSuggestionBar/ChatReplyBar/SuggestionProducerEvidence are the ONE code path for all four agents (provider: chatAgent in ChatComposerViews.swift; args?.agent in generateSmartReplies; sessiongraph.ConvSession in internal/suggest), and that buildSuggestionMetrics groups by family+generation_path only, never Provider, so no agent can be special-cased or dropped. Added TestSuggestionFunnelIsProviderNeutralAcrossAgents (Go) and testSuggestionProducerEvidenceDrivesTheIdenticalFunnelForEveryAgent (Swift), both confirmed RED under an injected provider-fragmentation break then restored GREEN per the validate-discrimination directive (41d2c18b). go test ./internal/interactionevents/... ./internal/suggest/... and the focused SuggestionProducerEvidenceTests Swift suite pass; the normal commit hook ran the full Swift suite clean. See design-600's new Unification audit closure section. Confidence: high; this closes bookkeeping on already-landed work (tasks 11-13). Still open on this Mission: t-f6b03251 (bridge-outcome/relationship feedback) and t-9c2606ae (latency/identity/privacy/provider-pair/relaunch/Cardem continuity, incl. the live Cardem A/B, which needs Mission 591's training corpus)."
     at = "2026-10-12T10:38:57Z"
+
+  [[mission.comment]]
+    text = "2026-10-12 Task 6 closed: bridge-outcome usefulness (useful/distracting/stale, bridgefeedback) was already collected and app-exposed; the missing half was per-bridge RELATIONSHIP correctness, kept separate from both bridge outcome and Mission 592's independently-sampled relationship-label training corpus. Added internal/relationshipfeedback (own ledger matrix_relationship_feedback.jsonl, related/unrelated/unsure vocabulary, validated against the same RequireDeliveredBridge proof bridgefeedback uses -- extracted into internal/contextmanifest so both share one delivery check). commandem transition feedback gains an independent --relationship flag (either/both with --rating, validated before either ledger writes); feedback-status now joins bridge-outcome summary, relationship summary, and a read-only snapshot of Mission 592's training corpus so all three counters are visible without conflating. Added an interactionevents matrix family (bridge_outcome_rated/relationship_rated stages, each with its own outcome vocabulary) so both signals reach commandem metrics --family matrix and replay for task 600.7's gates -- best-effort append after the authoritative ledger write, content-free (ids/enums/timestamps only). Tests: new relationshipfeedback + matrix-family unit suites including dedicated privacy tests (no free text ever reaches disk, proven against a planted secret string), extended transition-feedback CLI/e2e coverage proving the three ledgers (bridge outcome, bridge relationship, Mission 592 corpus) stay physically separate under combined and independent recording. go build/vet/test ./... pass (148 packages, 0 failures). Remaining, deliberately not built here: no new app-side relationship-rating UI (the existing Useful/Distracting/Stale prompt is unchanged) -- flagging that as the open app slice rather than inventing an unreviewed affordance. t-9c2606ae (latency/identity/privacy/provider-pair/relaunch/Cardem continuity incl. the live Cardem A/B) remains open."
+    at = "2026-10-12T19:28:34Z"
 
 [[mission]]
   id = "m-87a3f2a2"
