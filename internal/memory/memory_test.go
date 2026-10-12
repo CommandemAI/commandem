@@ -42,6 +42,49 @@ func TestAddEmptyTextErrors(t *testing.T) {
 	}
 }
 
+// TestAddRejectsEnvironmentPreamble guards the 2026-10-09 field incident:
+// an unattended-worker sandbox-briefing preamble (Codex/Claude worker
+// boilerplate) ended up stored as a "lesson" via autopilot's auto-capture.
+// Add is the single choke point every caller funnels through (post-commit,
+// remember, --import, autoCapture), so the backstop belongs here -- no
+// future caller can reintroduce the bug.
+func TestAddRejectsEnvironmentPreamble(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	boilerplate := "ENVIRONMENT (read first): you are an unattended Codex worker in a throwaway git worktree of the Commandem repo."
+	if _, err := Add(Entry{Project: "Commandem", Source: "autopilot", Text: boilerplate}); err == nil {
+		t.Error("Add should reject text that is the environment/sandbox briefing boilerplate")
+	}
+	// A leading/trailing-whitespace variant must be caught too (Add trims
+	// before checking elsewhere, but the guard itself must not rely on
+	// exact alignment).
+	if _, err := Add(Entry{Project: "Commandem", Text: "  " + boilerplate + "  "}); err == nil {
+		t.Error("Add should reject the boilerplate even with surrounding whitespace")
+	}
+	// A real lesson that merely MENTIONS the phrase mid-sentence (not as a
+	// leading preamble) must still be captured -- this is a prefix guard,
+	// not a content ban.
+	if _, err := Add(Entry{Project: "Commandem", Text: "fixed a bug where the ENVIRONMENT (read first) preamble leaked into memory"}); err != nil {
+		t.Errorf("Add should not reject an ordinary lesson that merely discusses the preamble: %v", err)
+	}
+}
+
+func TestIsEnvironmentPreamble(t *testing.T) {
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"ENVIRONMENT (read first): you are an unattended Codex worker...", true},
+		{"  ENVIRONMENT (read first): You are running UNATTENDED...", true},
+		{"fixed the flaky retry", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := IsEnvironmentPreamble(c.text); got != c.want {
+			t.Errorf("IsEnvironmentPreamble(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}
+
 func TestSearchCrossProjectRanking(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	mustAdd(t, Entry{Project: "beacon", Kind: KindFix, Text: "the flaky retry race was a missing mutex on the stdin queue"})

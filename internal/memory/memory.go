@@ -35,6 +35,33 @@ const (
 	KindNote     = "note"
 )
 
+// environmentPreambleMarker is the leading phrase of the standard
+// environment/sandbox briefing commandem's own dispatch convention
+// prepends to an unattended worker's task prompt (Codex/Claude worker
+// boilerplate -- see docs on dispatching unattended agents). It describes
+// the SANDBOX a worker is running in, never a causal lesson about a commit
+// or run, so it must never become a stored memory entry verbatim.
+//
+// Root cause (2026-10-09 field incident): `commandem autopilot <project>
+// "<goal>"` auto-captures a lesson from its own `goal` argument once the
+// verify gate passes (cmd/commandem/memory.go's autoCapture). Several
+// dispatches passed a WORKER'S FULL TASK PROMPT -- environment briefing
+// included -- as that `goal` string, so the captured "lesson" was really
+// just the sandbox briefing restated. 36 such entries (5 projects) were
+// found polluting cross-project memory, pushing real lessons out of
+// `commandem brief`'s recency-ranked "Lessons from your own history"
+// section. autoCapture now strips the briefing and keeps only the TASK
+// description when present; this constant backs the backstop check in Add
+// itself, so no future caller (any source) can reintroduce the bug.
+const environmentPreambleMarker = "ENVIRONMENT (read first)"
+
+// IsEnvironmentPreamble reports whether text is (or leads with) the known
+// unattended-worker environment/sandbox briefing boilerplate rather than
+// real, run-specific content worth remembering.
+func IsEnvironmentPreamble(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), environmentPreambleMarker)
+}
+
 // Entry is one recorded lesson.
 type Entry struct {
 	ID         string    `json:"id"`
@@ -64,6 +91,14 @@ func Add(e Entry) (Entry, error) {
 	e.Text = strings.TrimSpace(e.Text)
 	if e.Text == "" {
 		return Entry{}, errors.New("memory: empty text")
+	}
+	// Backstop: reject known unattended-worker sandbox-briefing boilerplate
+	// outright, regardless of which caller assembled it (see
+	// environmentPreambleMarker). This is deliberately a hard reject, not a
+	// silent truncation -- a caller that hits this should fix how it built
+	// the lesson text, not have it land half-stored.
+	if IsEnvironmentPreamble(e.Text) {
+		return Entry{}, errors.New("memory: refusing to store environment/sandbox briefing boilerplate as a lesson")
 	}
 	if e.Kind == "" {
 		e.Kind = KindNote

@@ -499,13 +499,48 @@ func memoryImportKey(project, text string) string {
 		strings.ToLower(strings.Join(strings.Fields(text), " "))
 }
 
+// taskMarkerPrefix is the dispatch convention's separator between an
+// unattended worker's environment/sandbox briefing and its actual task
+// description (see "ENVIRONMENT (read first): ... TASK (...): ..." in the
+// worker-prompt recipe). When a `goal` argument carries the full worker
+// prompt rather than a short task summary, everything from this marker
+// onward is the only part worth remembering.
+const taskMarkerPrefix = "TASK ("
+
+// stripEnvironmentPreamble recovers the real task description out of a
+// `goal` string that leads with the environment/sandbox briefing
+// boilerplate (memory.IsEnvironmentPreamble). Root cause (2026-10-09):
+// `commandem autopilot <project> "<goal>"` was sometimes invoked with a
+// worker's ENTIRE dispatch prompt -- briefing included -- as `goal`, and
+// autoCapture stored that raw string verbatim as a "lesson". Returns the
+// trimmed goal unchanged when it is not boilerplate, the TASK(...) section
+// onward when the briefing is present and a task marker follows it, or ""
+// when the goal is boilerplate with no recoverable task content.
+func stripEnvironmentPreamble(goal string) string {
+	trimmed := strings.TrimSpace(goal)
+	if !memory.IsEnvironmentPreamble(trimmed) {
+		return trimmed
+	}
+	if i := strings.Index(trimmed, taskMarkerPrefix); i >= 0 {
+		return strings.TrimSpace(trimmed[i:])
+	}
+	return ""
+}
+
 // autoCapture records a lesson automatically when an autopilot run completes
 // with its verify gate passing. Template-based (no LLM call): the lesson text
 // is the goal + verify command + the model's final summary. Called only for
 // out.Reason == "verified", which is explicit user intent + a passing test.
 func autoCapture(project, goal, verifyCmd, lastText string) {
+	cleanGoal := stripEnvironmentPreamble(goal)
+	if cleanGoal == "" {
+		// The goal was entirely unattended-worker sandbox briefing with no
+		// recoverable task description -- there is no causal lesson here.
+		// See stripEnvironmentPreamble + memory.IsEnvironmentPreamble.
+		return
+	}
 	var sb strings.Builder
-	sb.WriteString(strings.TrimSpace(goal))
+	sb.WriteString(cleanGoal)
 	if verifyCmd != "" {
 		sb.WriteString("\n\nVerification: ")
 		sb.WriteString(verifyCmd)
