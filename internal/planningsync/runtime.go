@@ -72,13 +72,28 @@ type EnqueueReviewRequest struct {
 
 type Runtime struct {
 	Operations *collabsync.OperationsStore
+
+	// PollHealth, when set, supplies the separate read-only Mission poll
+	// health ledger (missionpollhealth.go) that Snapshot folds into
+	// ConnectionHealth. Left nil by NewRuntime -- and therefore by every
+	// test building a Runtime over an injected tmp-dir OperationsStore --
+	// so a hermetic test never touches the real support directory by
+	// constructing a Runtime at all; only DefaultRuntime wires in the real
+	// ledger loader, matching how collabsync.DefaultOperationsStore (not
+	// NewRuntime) is the one place support.Path appears for the operations
+	// store itself.
+	PollHealth func() []MissionPollHealthObservation
 }
 
 func NewRuntime(operations *collabsync.OperationsStore) *Runtime {
 	return &Runtime{Operations: operations}
 }
 
-func DefaultRuntime() *Runtime { return NewRuntime(collabsync.DefaultOperationsStore()) }
+func DefaultRuntime() *Runtime {
+	runtime := NewRuntime(collabsync.DefaultOperationsStore())
+	runtime.PollHealth = LoadMissionPollHealthObservations
+	return runtime
+}
 
 func (r *Runtime) validate() error {
 	if r == nil || r.Operations == nil {
@@ -297,7 +312,11 @@ func (r *Runtime) Snapshot() (SurfaceSnapshot, error) {
 	for _, item := range health {
 		snapshot.Health = append(snapshot.Health, HealthRecord{Account: healthBindingAccount(state.CapabilityBindings, item.BindingID), Profile: healthBindingProfile(state.CapabilityBindings, item.BindingID), BindingID: item.BindingID, State: item.State, CheckedAt: item.UpdatedAt.UTC().Format(timeLayout), Detail: healthDetail(item)})
 	}
-	snapshot.ConnectionHealth = healthConnections(state.CapabilityBindings, health, state.CapabilityOutbox)
+	var pollObservations []MissionPollHealthObservation
+	if r.PollHealth != nil {
+		pollObservations = r.PollHealth()
+	}
+	snapshot.ConnectionHealth = healthConnections(state.CapabilityBindings, health, state.CapabilityOutbox, pollObservations)
 	for _, stored := range state.CapabilityConflicts {
 		if stored.Capability != RuntimeCapability {
 			continue

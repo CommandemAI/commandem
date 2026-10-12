@@ -292,6 +292,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls except read-only Mission polling.")
 				fs.String("preview-mission-poll", "", "With planning, --dry-run and --json: compare exact saved Mission bindings via verified gh GET reads (`-` reads stdin); no writes or baseline advancement.")
+				fs.String("observe-mission-poll-health", "", "With planning: run the same bounded Mission polling pass as --preview-mission-poll for each saved binding (`-` reads stdin), and record its classified outcome into the separate account/Profile-scoped Mission poll health ledger (sync planning's connection_health). Writes only that ledger; never advances a field baseline.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
 				fs.Bool("json", false, "Emit a versioned machine-readable JSON object.")
 				fs.String("preview", "", "With planning: build a deterministic projection from a request JSON file (`-` reads stdin).")

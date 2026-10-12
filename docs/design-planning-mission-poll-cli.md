@@ -202,3 +202,111 @@ state) -- that rollup is fed by capabilities that persist operations;
 Mission polling is a strict no-write preview by design (`previewSavedMissionPoll`
 leaves `collaboration-operations.json` untouched), so feeding it would need a
 new, separate read-only health view rather than a write into that store.
+
+## Addendum 2026-10-12 (follow-up): account/Profile-scoped poll health
+
+Trigger: Mission 617 task 5's own text names the destination explicitly
+("account/Profile-scoped health") and the previous addendum left it the one
+unclosed item, with the design question already answered in prose (a
+separate read-only view, not a write into `collaboration-operations.json`)
+but not implemented.
+
+Investigated first whether anything had closed this since: `read_unavailable`
+and `repository_is_fork` existed as distinct, request-bound sentinels
+(`ErrMissionIssueReadUnavailable` / `ErrMissionRepositoryIsFork`), but
+`login_mismatch` was still a plain, untyped error at the reader's "user" GET
+(no sentinel to classify), and nothing in `CLIIssueReader` distinguished a
+GitHub rate limit from any other process failure at any of the three bounded
+GETs. So "auth/revoked, rate-limit" -- the task's own phrasing for the
+remaining classes -- was not yet even detectable, before any health plumbing
+could exist to carry it.
+
+Mechanism (why a new store, not an extension of the existing one):
+`collabsync.OperationsStore`'s `CapabilityHealth`/`CapabilityOutbox` are fed
+by capabilities that PERSIST a push/pull operation; `healthConnections`
+(`internal/planningsync/runtime_health.go`) derives `ConnectionHealthRecord`
+entirely from that persisted state. Mission polling (`PreviewMissionPoll`)
+persists nothing by design -- bolting a write onto it to feed that store
+would be exactly the side effect `TestMissionPollOwnerAcceptedStampAndNoWritePreview`
+exists to forbid. So the mechanism closing the gap could not be "write poll
+outcomes into the existing store from the preview path"; it had to be
+"write them from a SEPARATE, explicitly-invoked surface, into a SEPARATE
+ledger, that the health rollup additionally reads."
+
+Change:
+
+1. Two new disclosed, request-bound sentinels joined the existing two,
+   following their exact pattern (a private struct carrying only the
+   `IssueReadRequest`, admitted into the public sentinel only by
+   `PreviewMissionPoll`'s own type-assertion + exact-request check, never by
+   `errors.Is`/`errors.As` on untrusted evidence): `ErrMissionLoginMismatch`
+   (the reader's "user" GET SUCCEEDED and reported a login that disagrees
+   with the saved account -- distinct from that GET simply failing, which
+   stays the generic opaque refusal) and `ErrMissionRateLimited` (mirroring
+   `classifyCLIResult`'s rate-limit substrings from the mutation path,
+   `github_cli_runner.go`, applied uniformly to all three bounded GETs via
+   `get()`, not only the final one). `githubadapter.MissionPollFailureCode`
+   classifies the four public sentinels (and only those) into
+   `planningsync.KnownFailureCodes` strings; everything else, including
+   every validation refusal that never reached GitHub, returns `ok=false`.
+   `read_unavailable` and `repository_is_fork` joined that canonical code
+   list as a deliberate, reviewed addition (its own doc comment invites
+   exactly this).
+2. `internal/planningsync/missionpollhealth.go` is the separate ledger
+   (`mission-poll-health.json`, schema-versioned, corruption-quarantined,
+   `store.WithLock`-guarded -- the same doctrine as `links.json`/`monitor.json`):
+   latest-observation-PER-BINDING, not an append-only log, so a later "ok"
+   overwrites an earlier failure for that binding. `RecordMissionPollObservation`
+   refuses any result that is not `"ok"` or a known failure code.
+3. `healthConnections` gained a fourth parameter (`pollObservations
+   []MissionPollHealthObservation`) and folds it in exactly like the
+   existing outbox loop: `login_mismatch` -> `auth_failed` (the same
+   promotion rule the push path already uses for that code), 
+   `repository_is_fork`/`read_unavailable` -> `attention` (disclosed,
+   actionable misconfiguration/uncertainty, not self-healing), `rate_limited`
+   -> `degraded` (transient, no fabricated `RateLimitedUntil` since polling
+   has no retry-after evidence). `Runtime` gained an optional `PollHealth
+   func() []MissionPollHealthObservation` field, left `nil` by `NewRuntime`
+   (so every existing test building a `Runtime` over an injected store stays
+   hermetic) and set only by `DefaultRuntime` -- the same pattern
+   `collabsync.DefaultOperationsStore` already uses to keep `support.Path`
+   out of `NewRuntime`'s signature.
+4. The write path is a NEW, separate CLI surface, `sync planning
+   --observe-mission-poll-health FILE`, sharing the preview's exact request
+   shape and going through NORMAL startup (unlike `--preview-mission-poll`,
+   which deliberately bypasses it to guarantee zero side effects) -- because
+   this surface's entire point IS a side effect, just a narrowly-scoped,
+   disclosed one. It polls each binding ONE AT A TIME
+   (`observeMissionPollHealth`, `cmd/commandem/planning_sync_mission_poll_health.go`)
+   rather than handing the whole batch to `PreviewMissionPoll` in one call,
+   because that function's batch loop returns a FULLY ZEROED preview on the
+   first erroring target -- a per-binding classification could not otherwise
+   be attributed. `previewSavedMissionPoll` itself is NOT modified by this
+   change; `observeMissionPollHealth` calls it unchanged, once per binding.
+
+Effect (measured): `TestObserveMissionPollHealthRecordsEachFailureClassAndClearsOnSuccess`
+drives all four failure classes plus a clean poll through the real pipeline
+(`observeMissionPollHealth` -> the durable ledger ->
+`planningsync.DefaultRuntime().Snapshot()`'s `connection_health`), asserting
+each lands in its right state and that a subsequent successful poll clears
+it. `TestHealthConnectionsFoldsMissionPollObservations` is the narrower unit
+gate on `healthConnections` itself (each code's state, "ok" never elevating,
+an absent binding skipped, an unrecognized code ignored, and a lower-severity
+poll observation never downgrading a worse push-side state).
+`TestPreviewMissionPollNeverWritesMissionPollHealthLedger` asserts the
+ORIGINAL `--preview-mission-poll` path -- both the bare function and the real
+CLI verb -- still creates no `mission-poll-health.json`, including on a
+FAILING (conflicting) poll, the case most likely to tempt a persisted side
+effect. `TestMissionPollLoginMismatchRequiresExactTargetEvidence` /
+`TestMissionPollRateLimitedRequiresExactTargetEvidence` mirror the existing
+fork/unavailable untrusted-evidence negative controls for the two new
+sentinels. Full `go test ./...` and `go vet ./...` pass (see the landing
+commit).
+
+Confidence: the four-class mapping and the no-write contract are proven by
+the tests above against local deterministic fixtures, not a live GitHub
+account. Not claimed and still explicitly open: scheduled/webhook-triggered
+polling (`--observe-mission-poll-health` is still invoked by hand, never
+backgrounded) and applying a detected conflict's resolution -- Mission 617
+task 5 remains open on those two axes; this addendum closes only the
+account/Profile-scoped health rollup gap the previous addendum named.

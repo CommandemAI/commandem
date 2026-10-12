@@ -102,14 +102,98 @@ func TestHealthConnectionsWorstStateAndSafeCodes(t *testing.T) {
 		{Capability: "other", BindingID: "two", State: collabsync.DeliveryFailed, LastFailureCode: "login_mismatch"},
 		{Capability: RuntimeCapability, BindingID: "foreign", State: collabsync.DeliveryFailed, LastFailureCode: "login_mismatch"},
 	}
-	got := healthConnections(bindings, health, ops)
+	got := healthConnections(bindings, health, ops, nil)
 	if len(got) != 1 || got[0].Bindings != 2 || got[0].State != "attention" || got[0].RateLimitedUntil != deadline.Add(time.Hour).Format(timeLayout) || !reflect.DeepEqual(got[0].FailureCodes, []string{"authentication_failed", "server_error"}) {
 		t.Fatalf("aggregate: %#v", got)
 	}
 	for _, state := range []string{"healthy", "degraded", "attention", "auth_failed"} {
 		health[0].State, health[1].State = "healthy", state
-		if got := healthConnections(bindings, health, nil); got[0].State != state {
+		if got := healthConnections(bindings, health, nil, nil); got[0].State != state {
 			t.Fatalf("worst state %s: %#v", state, got)
 		}
 	}
+}
+
+// TestHealthConnectionsFoldsMissionPollObservations is Mission 617 task
+// 617.5's own gate: Mission polling's disclosed failure classes
+// (read_unavailable/repository_is_fork/login_mismatch/rate_limited) never
+// reach collabsync's push-side CapabilityOutbox (Mission polling persists no
+// operation), so this is the ONLY place that verifies each maps to the
+// right ConnectionHealthRecord state per account/Profile, and that a
+// resolved binding stops elevating its group.
+func TestHealthConnectionsFoldsMissionPollObservations(t *testing.T) {
+	bindings := []collabsync.CapabilityBinding{
+		{ID: "poll-only", Capability: RuntimeCapability, Provider: "github", Account: "account", Profile: "work"},
+		{ID: "unrelated", Capability: RuntimeCapability, Provider: "github", Account: "other-account", Profile: "home"},
+	}
+	for _, test := range []struct {
+		code      string
+		wantState string
+	}{
+		{"read_unavailable", "attention"},
+		{"repository_is_fork", "attention"},
+		{"login_mismatch", "auth_failed"},
+		{"rate_limited", "degraded"},
+	} {
+		t.Run(test.code, func(t *testing.T) {
+			observations := []MissionPollHealthObservation{{Provider: "github", Account: "account", Profile: "work", BindingID: "poll-only", Result: test.code}}
+			got := healthConnections(bindings, nil, nil, observations)
+			if len(got) != 2 {
+				t.Fatalf("groups: %#v", got)
+			}
+			for _, group := range got {
+				if group.Profile == "work" {
+					if group.State != test.wantState || !reflect.DeepEqual(group.FailureCodes, []string{test.code}) {
+						t.Fatalf("poll-only group for %s: %#v", test.code, group)
+					}
+				} else if group.State != "healthy" || len(group.FailureCodes) != 0 {
+					t.Fatalf("unrelated group affected by %s: %#v", test.code, group)
+				}
+			}
+		})
+	}
+	t.Run("ok never elevates", func(t *testing.T) {
+		observations := []MissionPollHealthObservation{{Provider: "github", Account: "account", Profile: "work", BindingID: "poll-only", Result: "ok"}}
+		got := healthConnections(bindings, nil, nil, observations)
+		for _, group := range got {
+			if group.State != "healthy" || len(group.FailureCodes) != 0 {
+				t.Fatalf("a successful poll observation elevated health: %#v", group)
+			}
+		}
+	})
+	t.Run("absent binding skipped", func(t *testing.T) {
+		observations := []MissionPollHealthObservation{{Provider: "github", Account: "account", Profile: "work", BindingID: "no-such-binding", Result: "login_mismatch"}}
+		got := healthConnections(bindings, nil, nil, observations)
+		for _, group := range got {
+			if group.State != "healthy" || len(group.FailureCodes) != 0 {
+				t.Fatalf("an observation for an absent binding affected health: %#v", group)
+			}
+		}
+	})
+	t.Run("unrecognized result ignored", func(t *testing.T) {
+		observations := []MissionPollHealthObservation{{Provider: "github", Account: "account", Profile: "work", BindingID: "poll-only", Result: "private_arbitrary_text"}}
+		got := healthConnections(bindings, nil, nil, observations)
+		for _, group := range got {
+			if group.State != "healthy" || len(group.FailureCodes) != 0 {
+				t.Fatalf("an unrecognized poll result crossed into health: %#v", group)
+			}
+		}
+	})
+	t.Run("never downgrades a worse push-side state", func(t *testing.T) {
+		health := []collabsync.CapabilityHealth{{Capability: RuntimeCapability, BindingID: "poll-only", State: "attention"}}
+		ops := []collabsync.CapabilityOperation{{Capability: RuntimeCapability, BindingID: "poll-only", State: collabsync.DeliveryFailed, LastFailureCode: "authentication_failed"}}
+		observations := []MissionPollHealthObservation{{Provider: "github", Account: "account", Profile: "work", BindingID: "poll-only", Result: "rate_limited"}}
+		got := healthConnections(bindings, health, ops, observations)
+		for _, group := range got {
+			if group.Profile != "work" {
+				continue
+			}
+			if group.State != "auth_failed" {
+				t.Fatalf("a lower-severity poll observation downgraded push-side auth_failed: %#v", group)
+			}
+			if !reflect.DeepEqual(group.FailureCodes, []string{"authentication_failed", "rate_limited"}) {
+				t.Fatalf("failure codes did not merge both sources: %#v", group)
+			}
+		}
+	})
 }

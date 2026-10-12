@@ -29,6 +29,22 @@ func NewCLIIssueReader(executor CLICommandExecutor, identity CLIIdentity) (*CLII
 // Neither error retains transport text, response bytes or an underlying cause.
 var errMissionGETProcessFailed = errors.New("Mission polling GitHub GET failed")
 
+// errMissionRateLimited is get()'s OWN classification of a failed GET,
+// parallel to errMissionGETProcessFailed: a more specific, evidence-based
+// signal that stays request-UNbound until the caller (ReadIssue) wraps it,
+// exactly like errMissionGETProcessFailed is today. It applies uniformly to
+// all three bounded GETs (login/repository/issue), not only the final one.
+var errMissionRateLimited = errors.New("Mission polling GitHub GET rate limited")
+
+// missionPollRateLimited mirrors classifyCLIResult's rate-limit substrings
+// (github_cli_runner.go, the already-reviewed mutation-path classifier) for
+// the read path. Only a CLASSIFICATION crosses this boundary -- the raw
+// stderr text itself never becomes part of any sentinel or diagnostic.
+func missionPollRateLimited(stderr []byte) bool {
+	message := strings.ToLower(string(stderr))
+	return strings.Contains(message, "rate limit") || strings.Contains(message, "http 429") || strings.Contains(message, "secondary rate")
+}
+
 type issueReadUnavailableError struct {
 	request IssueReadRequest
 }
@@ -63,11 +79,23 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 		return zero, errors.New("Mission polling Issue read identity is invalid")
 	}
 	login, err := r.get(ctx, "user", ".login")
-	if err != nil || strings.TrimSpace(string(login)) != r.identity.Login {
-		return zero, errors.New("Mission polling active GitHub login does not match the saved account")
+	if err != nil {
+		if err == errMissionRateLimited {
+			return zero, &missionRateLimitedError{request: request}
+		}
+		return zero, errors.New("Mission polling could not verify the active GitHub login")
+	}
+	// The GET itself succeeded: a reported login that disagrees with the
+	// saved account is a genuine, request-bound identity disagreement, not
+	// process-failure evidence.
+	if strings.TrimSpace(string(login)) != r.identity.Login {
+		return zero, &loginMismatchError{request: request}
 	}
 	raw, err := r.get(ctx, "repos/"+request.Repository, missionRepositoryReadQuery)
 	if err != nil {
+		if err == errMissionRateLimited {
+			return zero, &missionRateLimitedError{request: request}
+		}
 		return zero, err
 	}
 	var repository struct {
@@ -98,6 +126,9 @@ func (r *CLIIssueReader) ReadIssue(ctx context.Context, request IssueReadRequest
 	}
 	raw, err = r.get(ctx, "repos/"+request.Repository+"/issues/"+strconv.Itoa(number), missionIssueReadQuery)
 	if err != nil {
+		if err == errMissionRateLimited {
+			return zero, &missionRateLimitedError{request: request}
+		}
 		if err == errMissionGETProcessFailed {
 			return zero, &issueReadUnavailableError{request: request}
 		}
@@ -143,6 +174,9 @@ func (r *CLIIssueReader) get(ctx context.Context, path, query string) ([]byte, e
 		return nil, errors.New("Mission polling GitHub GET output is oversized")
 	}
 	if err != nil || result.ExitCode != 0 {
+		if missionPollRateLimited(result.Stderr) {
+			return nil, errMissionRateLimited
+		}
 		return nil, errMissionGETProcessFailed
 	}
 	return result.Stdout, nil
