@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import UIKit
+#endif
 
 // StatusView is the phone home screen: the attention-bucketed cross-project
 // view ("what needs me right now?"), pull-to-refresh, tap a project for detail
@@ -160,6 +163,7 @@ struct ProjectRow: View {
 // and syntax tokens remain desktop-only.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileGestureShortcuts) private var gestureShortcuts
     @EnvironmentObject private var api: CommandemAPI
     // @AppStorage writes UserDefaults.standard under the same key StatusPalette
     // reads, so flipping this drives the palette on the next view refresh.
@@ -280,6 +284,15 @@ struct SettingsView: View {
                 }
                 .mobileThemedRowBackground()
                 Section {
+                    Toggle("Draw in Shortcuts", isOn: gestureShortcuts.drawEnabled)
+                        .accessibilityIdentifier("settings.shortcuts.draw")
+                } header: {
+                    Text("Input")
+                } footer: {
+                    Text("Draw starts off. When enabled, use direct touch inside the Shortcuts pad. Ordinary shortcut buttons work with Draw off.")
+                }
+                .mobileThemedRowBackground()
+                Section {
                     Toggle("Color-blind-safe colors", isOn: $colorBlindSafe)
                 } header: {
                     Text("Accessibility")
@@ -330,6 +343,15 @@ struct SettingsView: View {
                 Text("Revoking also invalidates this phone's credential on \(profile.name). Local removal leaves the server credential available for manual revocation.")
             }
         }
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) {
+            if ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_PREFERENCE_WITNESS"] == "1"
+                || ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_UI_TEST"] == "1" {
+                MobileNativeSwitchGeometryWitness(accessibilityIdentifier: "settings.shortcuts.native-switches")
+                    .frame(width: 2, height: 2).allowsHitTesting(false)
+            }
+        }
+        #endif
     }
 
     @ViewBuilder
@@ -364,3 +386,128 @@ struct SettingsView: View {
         }
     }
 }
+
+#if DEBUG
+// Passive point samples only. Accessibility reads return the stored JSON;
+// neither reading nor sampling invokes a control action or preference binding.
+@MainActor
+struct MobileNativeSwitchGeometryWitness: UIViewRepresentable {
+    let accessibilityIdentifier: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = true
+        label.accessibilityIdentifier = accessibilityIdentifier
+        label.accessibilityLabel = "Native switch geometry"
+        context.coordinator.start(label)
+        return label
+    }
+    func updateUIView(_ label: UILabel, context: Context) {}
+    static func dismantleUIView(_ label: UILabel, coordinator: Coordinator) { coordinator.stop() }
+
+    @MainActor
+    final class Coordinator {
+        private weak var label: UILabel?
+        private var timer: Timer?
+        private let started = ProcessInfo.processInfo.systemUptime
+        private var scans = 0
+        private var attached = false
+
+        func start(_ label: UILabel) {
+            self.label = label
+            publish("detached")
+            let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self else { timer.invalidate(); return }
+                    self.sample()
+                }
+            }
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        func stop() { timer?.invalidate(); timer = nil }
+        private func finite(_ rect: CGRect) -> Bool {
+            rect.origin.x.isFinite && rect.origin.y.isFinite
+                && rect.width.isFinite && rect.height.isFinite
+        }
+        private func fields(_ rect: CGRect) -> [String: Double] {
+            ["x": Double(rect.minX), "y": Double(rect.minY),
+             "width": Double(rect.width), "height": Double(rect.height)]
+        }
+        private func publish(_ status: String, views: Int = 0,
+                             window: CGRect? = nil, switches: [[String: Any]] = []) {
+            let uptime = ProcessInfo.processInfo.systemUptime
+            let object: [String: Any] = [
+                "schema": 1, "status": status, "uptime": uptime,
+                "scans": scans, "views": views, "coordinate_space": "window",
+                "count": status == "observed" ? switches.count as Any : NSNull(),
+                "window_frame": window.map { fields($0) as Any } ?? NSNull(), "switches": switches,
+            ]
+            if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+               let value = String(data: data, encoding: .utf8) {
+                if status == "observed" && ProcessInfo.processInfo.systemUptime - started >= 30 {
+                    publish("deadline"); stop(); return
+                }
+                label?.accessibilityValue = value
+            } else {
+                label?.accessibilityValue = "{\"schema\":1,\"status\":\"serialization-refusal\",\"uptime\":\(uptime),\"scans\":\(scans),\"views\":0,\"coordinate_space\":\"window\",\"count\":null,\"window_frame\":null,\"switches\":[]}"
+                stop()
+            }
+        }
+        private func sample() {
+            guard label != nil else { stop(); return }
+            guard ProcessInfo.processInfo.systemUptime - started < 30 else {
+                publish("deadline"); stop(); return
+            }
+            guard scans < 150 else { publish("scan-budget"); stop(); return }
+            guard let window = label?.window else {
+                publish("detached"); if attached { stop() }; return
+            }
+            attached = true
+            guard window.windowScene?.interfaceOrientation == .portrait,
+                  window.transform.isIdentity, window.bounds.origin == .zero else {
+                publish("coordinate-transform-refusal"); stop(); return
+            }
+            let screenFrame = window.convert(window.bounds, to: window.screen.coordinateSpace)
+            guard finite(screenFrame), screenFrame.width > 0, screenFrame.height > 0,
+                  abs(screenFrame.width - window.bounds.width) < 0.01,
+                  abs(screenFrame.height - window.bounds.height) < 0.01 else {
+                publish("coordinate-transform-refusal"); stop(); return
+            }
+            scans += 1
+            var pending: [(UIView, Bool, CGRect)] = [(window, true, window.bounds)]
+            var records: [[String: Any]] = []
+            var views = 0
+            while let (view, ancestorsVisible, ancestorClip) = pending.popLast() {
+                views += 1
+                guard view === window || view.window === window else {
+                    publish("window-ownership-refusal", views: views); stop(); return
+                }
+                let frame = view.convert(view.bounds, to: window)
+                guard finite(frame), view.alpha.isFinite else {
+                    publish("nonfinite-frame", views: views); stop(); return
+                }
+                let intersection = ancestorClip.intersection(frame)
+                let branchVisible = ancestorsVisible && !view.isHidden && view.alpha > 0.01
+                let visible = branchVisible
+                    && !intersection.isNull && intersection.width > 0 && intersection.height > 0
+                if let control = view as? UISwitch {
+                    records.append(["frame": fields(frame), "isOn": control.isOn, "visible": visible])
+                }
+                let children = view.subviews
+                guard views + pending.count + children.count <= 1_024 else {
+                    publish("view-budget", views: views); stop(); return
+                }
+                let childClip = (view === window || view.clipsToBounds) ? intersection : ancestorClip
+                pending.append(contentsOf: children.map { ($0, branchVisible, childClip) })
+            }
+            guard ProcessInfo.processInfo.systemUptime - started < 30 else {
+                publish("deadline", views: views); stop(); return
+            }
+            publish("observed", views: views, window: screenFrame, switches: records)
+        }
+    }
+}
+#endif

@@ -1,5 +1,141 @@
 import SwiftUI
 import UIKit
+import GestureContract
+
+#if DEBUG
+import CoreFoundation
+
+// A separately opted-in diagnostic reads setter delivery without making that
+// delivery observable SwiftUI state. It changes no preference or input route.
+@MainActor
+private struct MobileShortcutPreferenceContext {
+    let contextRevision: UInt64
+    let bindingRevision: UInt64
+    let selected: String
+    let configured: Bool
+    let demo: Bool
+    let profilePresent: Bool
+    let presented: Bool
+    let sessionPresent: Bool
+    let active: Bool
+    let exhausted: Bool
+
+    var object: [String: Any] {
+        ["context_revision": contextRevision, "binding_revision": bindingRevision,
+         "selected": selected, "configured": configured, "demo": demo,
+         "profile_present": profilePresent, "presented": presented,
+         "session_present": sessionPresent, "active": active, "exhausted": exhausted]
+    }
+}
+
+@MainActor
+private enum MobileShortcutPreferenceWitness {
+    static let enabled = ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_UI_TEST"] == "1"
+        && ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_PREFERENCE_WITNESS"] == "1"
+    private static let limit: UInt64 = 10_000
+    private static var getterSequence: UInt64 = 0
+    private static var entries: UInt64 = 0
+    private static var returns: UInt64 = 0
+    private static var overflow = false
+    private static var requested: Bool?
+    private static var before: Bool?
+    private static var after: Bool?
+    private static var returnPath = "none"
+    private static var entryContext: MobileShortcutPreferenceContext?
+    private static var returnContext: MobileShortcutPreferenceContext?
+
+    private static func increment(_ value: inout UInt64) {
+        if value < limit { value += 1 } else { overflow = true }
+    }
+
+    static func enter(_ value: Bool, before observed: Bool, context: MobileShortcutPreferenceContext) {
+        guard enabled else { return }
+        increment(&entries)
+        requested = value
+        before = observed
+        after = nil
+        entryContext = context
+        returnContext = nil
+        returnPath = "none"
+    }
+
+    static func returned(_ path: String, after observed: Bool, context: MobileShortcutPreferenceContext) {
+        guard enabled else { return }
+        increment(&returns)
+        after = observed
+        returnContext = context
+        returnPath = path
+    }
+
+    static func value(projection: [String: Any]) -> String {
+        increment(&getterSequence)
+        let stored = UserDefaults.standard.object(forKey: MobileGestureShortcutPreferences.drawEnabledKey)
+        let storage: [String: Any]
+        if stored == nil {
+            storage = ["kind": "missing", "value": NSNull()]
+        } else if let number = stored as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+            storage = ["kind": "bool", "value": number.boolValue]
+        } else {
+            storage = ["kind": "invalid", "value": NSNull()]
+        }
+        let packet: [String: Any] = [
+            "schema": 1, "getter_sequence": getterSequence, "entries": entries,
+            "returns": returns, "overflow": overflow,
+            "requested": requested.map { $0 as Any } ?? NSNull(),
+            "before": before.map { $0 as Any } ?? NSNull(),
+            "after": after.map { $0 as Any } ?? NSNull(), "return_path": returnPath,
+            "entry_context": entryContext.map { $0.object as Any } ?? NSNull(),
+            "return_context": returnContext.map { $0.object as Any } ?? NSNull(),
+            "projection": projection, "storage": storage,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: packet, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+}
+
+@MainActor
+private struct MobileShortcutPreferenceReadout: UIViewRepresentable {
+    let projection: () -> [String: Any]
+
+    func makeUIView(context: Context) -> MobileShortcutPreferenceReadoutView {
+        let view = MobileShortcutPreferenceReadoutView(frame: .zero)
+        view.readProjection = projection
+        return view
+    }
+
+    func updateUIView(_ view: MobileShortcutPreferenceReadoutView, context: Context) {
+        // This closure may capture an older Root projection. The ledger and
+        // resolved preference lookup are read separately in the native getter.
+        view.readProjection = projection
+    }
+}
+
+@MainActor
+private final class MobileShortcutPreferenceReadoutView: UIView {
+    var readProjection: (() -> [String: Any])?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "shortcuts.preference-state"
+        accessibilityLabel = "Preference delivery witness"
+        accessibilityTraits = .staticText
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var accessibilityValue: String? {
+        get {
+            guard let projection = readProjection else { return "{}" }
+            return MobileShortcutPreferenceWitness.value(projection: projection())
+        }
+        set { /* Read-only fixture; accessibility must not write a preference. */ }
+    }
+}
+#endif
 
 // CommandemApp is the iOS client for the Commandem command center: a phone-native
 // view of "what needs me across every repo" over the Go core's HTTP API, with
@@ -92,30 +228,66 @@ enum MobileRootTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @EnvironmentObject var api: CommandemAPI
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var reachability = ReachabilityModel()
     @StateObject private var reviews = MobileReviewModel()
     @State private var selectedTab: MobileRootTab
+    @AppStorage(MobileGestureShortcutPreferences.drawEnabledKey) private var drawEnabled = false
+    @State private var showShortcuts = false
+    @State private var shortcutSession: MobileGestureShortcutSession?
+    @State private var padLifetime = UUID()
+    @State private var contextRevision: UInt64 = 0
+    @State private var bindingRevision: UInt64 = 0
+    @State private var shortcutDispatchCount: UInt64 = 0
+    @State private var captureRevisionExhausted = false
+    @State private var shortcutOpenError = false
 
     init() {
         // Debug-only visual harness seam: simulator screenshots can choose a
         // tab without UI automation or changing a user's persisted choice.
         #if DEBUG
+        _ = Self.resetDrawPreferenceOnce
         let requested = ProcessInfo.processInfo.environment["COMMANDEM_IOS_TAB"]
         _selectedTab = State(initialValue: MobileRootTab(rawValue: requested ?? "") ?? .status)
         #else
         _selectedTab = State(initialValue: .status)
         #endif
+        _drawEnabled = AppStorage(wrappedValue: false, MobileGestureShortcutPreferences.drawEnabledKey)
     }
+
+    #if DEBUG
+    private static let resetDrawPreferenceOnce: Void = {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_RESET_PREFERENCE"] == "1" {
+            // Reset only the owned fixture preference once per process. View
+            // reconstruction must not erase an opt-in later in this launch.
+            UserDefaults.standard.removeObject(forKey: MobileGestureShortcutPreferences.drawEnabledKey)
+        }
+    }()
+    #endif
 
     private var navigationMode: MobileNavigationMode {
         return MobileLayoutPolicy.navigationMode(hasRegularHorizontalSizeClass: horizontalSizeClass == .regular)
     }
 
     var body: some View {
-        if api.configured {
-            configuredContent
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_LARGE_TEXT"] == "1" {
+            rootContent.dynamicTypeSize(.accessibility3)
         } else {
-            SetupView()
+            rootContent
+        }
+        #else
+        rootContent
+        #endif
+    }
+
+    private var rootContent: some View {
+        Group {
+            if api.configured {
+                configuredContent
+            } else {
+                SetupView()
+            }
         }
     }
 
@@ -126,6 +298,7 @@ struct RootView: View {
                 compactTabs
             case .sidebar:
                 regularSidebar
+                    .safeAreaInset(edge: .bottom) { shortcutEntry }
             }
         }
         .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
@@ -136,24 +309,84 @@ struct RootView: View {
             reviews.reset()
             await reviews.poll(api)
         }
-        .onDisappear { reachability.stop() }
+        .environment(\.mobileGestureShortcuts, MobileGestureShortcutControls(
+            drawEnabled: drawPreferenceBinding, openPanel: openShortcuts
+        ))
+        .sheet(isPresented: shortcutPresentationBinding) {
+            if let session = shortcutSession {
+                let presentedLifetime = padLifetime
+                MobileGestureShortcutPad(
+                    session: session,
+                    environment: { shortcutEnvironment(for: presentedLifetime) },
+                    eligibility: shortcutEligibility,
+                    onAction: { selectShortcut($0, presentedLifetime: presentedLifetime) }
+                )
+                .environment(\.mobileGestureShortcuts, MobileGestureShortcutControls(
+                    drawEnabled: drawPreferenceBinding, openPanel: openShortcuts
+                ))
+                #if DEBUG
+                .overlay(alignment: .bottomTrailing) { shortcutRootWitness }
+                .overlay(alignment: .bottomLeading) {
+                    if showShortcuts { shortcutPreferenceWitness }
+                }
+                #endif
+            }
+        }
+        .alert("Shortcuts unavailable", isPresented: $shortcutOpenError) {
+            Button("OK") {}
+        } message: {
+            Text("The shortcut panel could not be opened.")
+        }
+        .onChange(of: api.activeProfileID) { _, _ in
+            // This observes a profile change after it occurred. It does not
+            // certify unseen A-to-B-to-A history in the excluded API model.
+            retireShortcutCapture(.viewChanged)
+            showShortcuts = false
+        }
+        .onChange(of: api.configured) { _, _ in
+            retireShortcutCapture(.originUnavailable)
+            showShortcuts = false
+        }
+        .onChange(of: api.demo) { _, _ in
+            retireShortcutCapture(.viewChanged)
+            showShortcuts = false
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { retireShortcutCapture(.appBackgrounded) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            retireShortcutCapture(.accessibilityArbitration)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            retireShortcutCapture(.accessibilityArbitration)
+        }
+        .onDisappear {
+            reachability.stop()
+            retireShortcutCapture(.viewRemoved)
+            removeShortcutPresentation()
+        }
     }
 
     private var compactTabs: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: rootSelectionBinding) {
             StatusView()
+                .safeAreaInset(edge: .bottom) { shortcutEntry }
                 .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
                 .tag(MobileRootTab.status)
             ChatView()
+                .safeAreaInset(edge: .bottom) { shortcutEntry }
                 .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                 .tag(MobileRootTab.chat)
             NavigationStack { FleetView() }
+                .safeAreaInset(edge: .bottom) { shortcutEntry }
                 .tabItem { Label("Fleet", systemImage: "point.3.connected.trianglepath.dotted") }
                 .tag(MobileRootTab.fleet)
             RoadmapView()
+                .safeAreaInset(edge: .bottom) { shortcutEntry }
                 .tabItem { Label("Roadmap", systemImage: "map") }
                 .tag(MobileRootTab.roadmap)
             ApprovalsView()
+                .safeAreaInset(edge: .bottom) { shortcutEntry }
                 .tabItem { Label("Review", systemImage: "tray.full") }
                 .tag(MobileRootTab.approvals)
                 .badge(reviews.pendingCount)
@@ -167,7 +400,7 @@ struct RootView: View {
                 Section("Commandem") {
                     ForEach(MobileRootTab.allCases) { tab in
                         Button {
-                            selectedTab = tab
+                            selectRoot(tab)
                         } label: {
                             HStack {
                                 Label(tab.label, systemImage: tab.symbol)
@@ -199,6 +432,192 @@ struct RootView: View {
         }
         .navigationSplitViewStyle(.balanced)
     }
+
+    private var rootSelectionBinding: Binding<MobileRootTab> {
+        Binding(get: { selectedTab }, set: { selectRoot($0) })
+    }
+
+    private var shortcutPresentationBinding: Binding<Bool> {
+        let lifetime = padLifetime
+        return Binding(get: { showShortcuts && padLifetime == lifetime }, set: { presented in
+            // A dismissed older sheet cannot clear a replacement session.
+            guard padLifetime == lifetime else { return }
+            if !presented { removeShortcutPresentation() }
+            showShortcuts = presented
+        })
+    }
+
+    private var drawPreferenceBinding: Binding<Bool> {
+        Binding(get: { drawEnabled }, set: { enabled in
+            #if DEBUG
+            if MobileShortcutPreferenceWitness.enabled {
+                MobileShortcutPreferenceWitness.enter(enabled, before: drawEnabled, context: shortcutPreferenceContext)
+            }
+            #endif
+            guard enabled != drawEnabled else {
+                #if DEBUG
+                if MobileShortcutPreferenceWitness.enabled {
+                    MobileShortcutPreferenceWitness.returned("early_equal", after: drawEnabled, context: shortcutPreferenceContext)
+                }
+                #endif
+                return
+            }
+            // Explicit local changes retire BEFORE the preference is written.
+            retireShortcutCapture(.bindingsChanged)
+            if bindingRevision < UInt64.max {
+                bindingRevision += 1
+            } else {
+                captureRevisionExhausted = true
+            }
+            drawEnabled = enabled
+            #if DEBUG
+            if MobileShortcutPreferenceWitness.enabled {
+                MobileShortcutPreferenceWitness.returned("completed", after: drawEnabled, context: shortcutPreferenceContext)
+            }
+            #endif
+        })
+    }
+
+    private func selectRoot(_ tab: MobileRootTab) {
+        // Native tabs, sidebar and Shortcuts share one existing destination
+        // assignment. Retire before the write, even if the destination repeats.
+        retireShortcutCapture(.contextChanged)
+        selectedTab = tab
+    }
+
+    private func retireShortcutCapture(_ reason: GestureCancellationReason) {
+        _ = shortcutSession?.retire(reason: reason)
+        if contextRevision < UInt64.max {
+            contextRevision += 1
+        } else {
+            captureRevisionExhausted = true
+        }
+    }
+
+    private func openShortcuts() {
+        guard api.configured, !showShortcuts else { return }
+        retireShortcutCapture(.viewRemoved)
+        let lifetime = UUID()
+        let platform: GesturePlatform = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
+        guard let session = try? MobileGestureShortcutSession(
+            platform: platform,
+            configuration: MobileGestureShortcutSession.mobileStandardConfiguration,
+            lifetimeID: lifetime
+        ) else {
+            shortcutOpenError = true
+            return
+        }
+        padLifetime = lifetime
+        shortcutSession = session
+        showShortcuts = true
+    }
+
+    private func removeShortcutPresentation() {
+        retireShortcutCapture(.viewRemoved)
+        // A removed pad may never deliver another original contact callback.
+        // Reopening gets a new session/lifetime, rather than reviving draining.
+        shortcutSession = nil
+        showShortcuts = false
+    }
+
+    private func shortcutEnvironment(for presentedLifetime: UUID) -> MobileGestureShortcutEnvironment {
+        let current = api.configured && showShortcuts && padLifetime == presentedLifetime
+        let profile = api.activeProfileID ?? (api.demo ? "demo" : "unprofiled")
+        let context = current ? InvocationContext(
+            windowID: "mobile-root",
+            viewID: "\(padLifetime.uuidString):\(profile)",
+            contextRevision: contextRevision,
+            bindingRevision: bindingRevision
+        ) : nil
+        return MobileGestureShortcutEnvironment(
+            context: context,
+            drawEnabled: drawEnabled && !captureRevisionExhausted,
+            accessibilityAllowsCapture: !UIAccessibility.isVoiceOverRunning
+                && !UIAccessibility.isSwitchControlRunning
+        )
+    }
+
+    private func shortcutEligibility(_ input: GestureInput, _ action: ActionRef) -> GestureUnavailableReason? {
+        guard input.platform == .iOS || input.platform == .iPadOS else { return .unsupportedPlatform }
+        guard input.surface == .shortcutPad else { return .unsupportedSurface }
+        guard action.family == .mobileRootDestination,
+              let tab = MobileRootTab(rawValue: action.id),
+              [.status, .chat, .fleet, .roadmap].contains(tab) else { return .unknownAction }
+        return nil
+    }
+
+    private func selectShortcut(_ action: ActionRef, presentedLifetime: UUID) -> Bool {
+        guard api.configured, showShortcuts, padLifetime == presentedLifetime,
+              action.family == .mobileRootDestination,
+              let tab = MobileRootTab(rawValue: action.id),
+              MobileRootTab.allCases.contains(tab),
+              shortcutDispatchCount < UInt64.max else { return false }
+        selectRoot(tab)
+        // This counter follows the actual selectedTab assignment. It never
+        // substitutes an intended candidate for the native destination state.
+        shortcutDispatchCount += 1
+        return true
+    }
+
+    private var shortcutEntry: some View {
+        HStack {
+            Spacer()
+            Button("Shortcuts", systemImage: "hand.draw", action: openShortcuts)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("shortcuts.open")
+            #if DEBUG
+            if !showShortcuts { shortcutRootWitness }
+            #endif
+        }
+        .padding(.horizontal)
+        .background(.thinMaterial)
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) {
+            if !showShortcuts { shortcutPreferenceWitness }
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private var shortcutPreferenceContext: MobileShortcutPreferenceContext {
+        MobileShortcutPreferenceContext(
+            contextRevision: contextRevision, bindingRevision: bindingRevision,
+            selected: selectedTab.rawValue, configured: api.configured, demo: api.demo,
+            profilePresent: api.activeProfileID != nil, presented: showShortcuts,
+            sessionPresent: shortcutSession != nil, active: scenePhase == .active,
+            exhausted: captureRevisionExhausted
+        )
+    }
+
+    @ViewBuilder
+    private var shortcutPreferenceWitness: some View {
+        if MobileShortcutPreferenceWitness.enabled {
+            MobileShortcutPreferenceReadout(projection: {
+                ["draw_enabled": drawEnabled, "context": shortcutPreferenceContext.object]
+            })
+            .frame(width: 8, height: 8)
+            .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var shortcutRootWitness: some View {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IOS_SHORTCUTS_UI_TEST"] == "1" {
+            Text(shortcutRootState)
+                .font(.system(size: 1))
+                .frame(width: 1, height: 1)
+                .accessibilityLabel(shortcutRootState)
+                .accessibilityIdentifier("shortcuts.root-state")
+        }
+    }
+
+    private var shortcutRootState: String {
+        let state: [String: Any] = ["selected": selectedTab.rawValue, "dispatch_count": shortcutDispatchCount]
+        guard let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+    #endif
 
     @ViewBuilder
     private func destination(for tab: MobileRootTab) -> some View {
