@@ -18,7 +18,7 @@ const cursorImportApplyFlag = "apply-cursor"
 
 func cursorImportApplyRequested(args []string) bool {
 	return portableImportModeRequested(args, cursorImportApplyFlag,
-		cursorImportApplyFlag, cursorImportPreviewFlag, portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy")
+		cursorImportApplyFlag, cursorImportPreviewFlag, portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", archiveSetupFlag)
 }
 
 func executeCursorImportApply(args []string) int {

@@ -20,7 +20,7 @@ const cursorImportPreviewFlag = "preview-cursor"
 
 func cursorImportPreviewRequested(args []string) bool {
 	return portableImportModeRequested(args, cursorImportPreviewFlag,
-		cursorImportPreviewFlag, cursorImportApplyFlag, portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy")
+		cursorImportPreviewFlag, cursorImportApplyFlag, portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", archiveSetupFlag)
 }
 
 func executeCursorImportPreview(args []string) int {

@@ -15890,6 +15890,11 @@ unit_kind = "task"
     title = "Qualify explicit reviewed-digest create-only portable CLI apply with privacy admission, locked physical-source rechecks and honest partial receipts; exclude UI, setup and automatic recovery/rollback."
     done = true
 
+  [[mission.task]]
+    id = "t-0ad031de"
+    title = "Qualify explicit single-leaf private archive setup with existing safe-parent identity checks, no overwrite or permission repair, privacy/startup admission and honest post-create receipts; exclude defaults, recursive setup, ACL/recovery and data consent."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15913,6 +15918,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Reviewed portable CLI apply qualified on wholecba6b617: separate explicit mode, exact outer review token, explicit privacy with inherited restrictions, core Plan admission and physical source refresh before/under existing importer lock. Actual locked-refresh/token/main/execute omission REDs plus2 knownfamilyoperand dotenv REDs retained; guards restored, focused selected22/CLI107/binary96 PASS. Full affected304, selectedrace22/CLIrace107, complete unfiltered CLI3050/e2e798 PASS6 existing SKIP0FAIL, vet/build and Linux/Windows compile-only GREEN with frozen10pins. Real CLI exact0600/0700 inert archive/proof creation, foreign conflict/stale refusal, fresh committed no-op and incomplete writer error receipt checked; true partial storage stages and separate transport controls not misgraded as real CLI after-one interruption. Close only t-dd9ed834 through normal hooks/immediate normal land; t-df04cf4e/t-99456ff0/Mission OPEN for UI/setup/automatic recovery/rollback and live acceptance. No user import, provider/quota/native/app/install/restart/push. Evidence private751-apply receipts; normal installation DRYRUN only."
     at = "2026-10-12T16:15:19Z"
+
+  [[mission.comment]]
+    text = "Bounded explicit single-leaf archive setup t-0ad031de qualified on whole1a22726c: constructor/preview/apply remain non-provisioning; new --setup-archive requires explicit path and Standard/Strict, creates only an empty0700 leaf under existing safe owned parent, never repairs/overwrites/deletes. Actual parent-retarget/execute/main omissions produced intended REDs, exact restore590 affected/129 race/3401 fullCLI/977 fullE2E+6ordinarySKIP and vet/build PASS. Private natural logs/frozen15 hashes and retained fixture/orchestration negatives in setup ledger. Normal hooks/immediate DRYRUN land required; original recovery/rollback/data UI/default/location/live tasks stay open. No real root/import/provider/app/install/push."
+    at = "2026-10-12T18:19:44Z"
 
 [[mission]]
   id = "m-23b76060"
