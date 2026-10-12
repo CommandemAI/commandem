@@ -43,6 +43,13 @@ final class PaneFindRequest {
 struct PaneFindTarget: NSViewRepresentable {
     let paneKey: String?
     let tab: ProjectDetailView.Tab
+    // Lets a mounted endpoint decline a request IN THE MOMENT (e.g. the Files
+    // filter while its own inline source editor -- which keeps its native
+    // Cmd+F -- is showing) without un-mounting itself. Declining must leave
+    // `request.handled` false so FindShortcutController passes the key
+    // through to native dispatch instead of consuming it. Default true keeps
+    // every existing call site's behavior unchanged.
+    var canHandle: () -> Bool = { true }
     let onFind: () -> Void
 
     func makeNSView(context: Context) -> PaneFindTargetNSView {
@@ -51,7 +58,7 @@ struct PaneFindTarget: NSViewRepresentable {
         return view
     }
     func updateNSView(_ view: PaneFindTargetNSView, context: Context) {
-        view.paneKey = paneKey; view.tab = tab; view.onFind = onFind
+        view.paneKey = paneKey; view.tab = tab; view.onFind = onFind; view.canHandle = canHandle
     }
 }
 
@@ -59,6 +66,7 @@ final class PaneFindTargetNSView: NSView {
     var paneKey: String?
     var tab: ProjectDetailView.Tab = .files
     var onFind: (() -> Void)?
+    var canHandle: () -> Bool = { true }
     private var observer: NSObjectProtocol?
 
     override init(frame: NSRect) {
@@ -76,7 +84,7 @@ final class PaneFindTargetNSView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func receive(_ request: PaneFindRequest) {
-        guard let onFind, !isHiddenOrHasHiddenAncestor,
+        guard let onFind, !isHiddenOrHasHiddenAncestor, canHandle(),
               request.accept(window: window, paneKey: paneKey, tab: tab) else { return }
         onFind()
     }
@@ -93,8 +101,9 @@ final class PaneFindTargetNSView: NSView {
 
 extension View {
     func onPaneFind(paneKey: String?, tab: ProjectDetailView.Tab,
+                    canHandle: @escaping () -> Bool = { true },
                     perform: @escaping () -> Void) -> some View {
-        background(PaneFindTarget(paneKey: paneKey, tab: tab, onFind: perform))
+        background(PaneFindTarget(paneKey: paneKey, tab: tab, canHandle: canHandle, onFind: perform))
     }
 }
 
