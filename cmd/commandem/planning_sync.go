@@ -56,6 +56,11 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	connectionProfile, _ := cmd.Flags().GetString("connection-profile")
 	credentialRef, _ := cmd.Flags().GetString("credential-ref")
 	campaignPath, _ := cmd.Flags().GetString("prepare-github-campaign")
+	observeHealthPath, _ := cmd.Flags().GetString("observe-mission-poll-health")
+	if cmd.Flags().Changed("observe-mission-poll-health") && strings.TrimSpace(observeHealthPath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --observe-mission-poll-health requires a request file or - for stdin")
+		return 2
+	}
 	if cmd.Flags().Changed("preview-mission") && strings.TrimSpace(missionPath) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-mission requires a request file or - for stdin")
 		return 2
@@ -74,7 +79,7 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	}
 
 	modes := 0
-	for _, value := range []string{previewPath, missionPath, missionPlanPath, campaignPreviewPath, taskPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
+	for _, value := range []string{previewPath, missionPath, missionPlanPath, campaignPreviewPath, taskPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath, observeHealthPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -108,6 +113,9 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	}
 	if discoverGitHub != "" {
 		return cmdGitHubPlanningDiscovery(discoverGitHub, githubRepository, connectionAccount, connectionProfile, githubLogin, jsonOutput)
+	}
+	if observeHealthPath != "" {
+		return cmdObserveMissionPollHealth(observeHealthPath, jsonOutput)
 	}
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
