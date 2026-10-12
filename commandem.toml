@@ -6035,6 +6035,11 @@ unit_kind = "task"
     title = "Reject malformed successor inputs before warning-producing legacy imports on Python3.14"
     done = true
 
+  [[mission.task]]
+    id = "t-686110d7"
+    title = "Repair peer-audited nonfinite task and contradictory saved-command admission with synthetic controls"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -6162,6 +6167,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Malformed successor-content refusal accepted at fc32447ce516f45ba1bdb233ceadeb2892660e48: normal source commit0/1.489s and immediate normal DRYRUN land0/0.876s. Secret/roadmap/workbench hooks PASS; ordinary no-Go/no-Swift no-source SKIPs and postcommitDRYRUN0/0. Exact prep87c2814c/admissione8c50dec/test6f1b5155 unchanged from reviewed/tested bytes. Actual named cold RED1/0errors -> focused8PASS; complete affected161 PASS on both Python3.14.4 and3.13.11, including saved-bundle positive/corruption/cleanup controls. Original unrelated Go replay plan NOTRUN/retired before acceptance; R6A applicable gates delivered, no compiler/provider/native/quota/app/install/restart/push action. Only bounded t-275a286a closes; broader t-7de06040 remains pending for healthy/later legacy diagnostics, old packs/source-format pins preserved. Native/scientific/live UNKNOWN/HOLD, real sample NOT_ACCEPTED/fullrunNO_GO. Initial observer/loader attempts retained INCONCLUSIVE, no warning suppression."
     at = "2026-10-12T08:39:15Z"
+
+  [[mission.comment]]
+    text = "Owner-requested peer code audit found three bounded correctness gaps: ignored task exponent overflow, contradictory command/MCP options admitted by the saved reader, and named roots relinked during final retained-file reads. All had intended synthetic RED controls before minimal repairs. Complete affected discovery: 170 PASS, zero failures/errors/skips, on Python 3.13 and 3.14; relevant numbered-design Mission-ID gate and three independent reviews PASS. Final preparer fa536333 and reader 5bb103e0 preserve frozen runner/capture/builder hashes and native HOLD/UNKNOWN. Only t-686110d7 closes after normal hooks and land; t-7de06040 healthy/later warning-free diagnostics and all live/native/scientific work remain open. Causal evidence: docs/design-479-peer-admission-audit.md. No warning filtering, real archive preparation, provider/study/native/app/install/restart/push actions."
+    at = "2026-10-12T09:54:38Z"
 
 [[mission]]
   id = "m-6ef5d095"
