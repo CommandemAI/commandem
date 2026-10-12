@@ -28,6 +28,8 @@ targets:
       - package: CommandemMenuBar
         product: GestureContract
       - package: CommandemMenuBar
+        product: GestureSupport
+      - package: CommandemMenuBar
         product: CollaborationSyncContract
     settings:
       base:
@@ -78,6 +80,8 @@ targets:
         product: PlanningSyncContract
       - package: CommandemMenuBar
         product: GestureContract
+      - package: CommandemMenuBar
+        product: GestureSupport
       - package: CommandemMenuBar
         product: CollaborationSyncContract
     settings:
