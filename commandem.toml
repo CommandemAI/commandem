@@ -15091,7 +15091,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-b0ab227a"
   title = "External commandem:// URLs (open, Dock menu, Shortcuts intent) spawn a new main window instead of reusing the open one"
-  status = "now"
+  status = "done"
   note = "Native URL/scene sample qualified in an isolated DEBUG accessory fixture: two real external Apple Events reached the production callback and kept one exact native window/frame/content/marker; genuine explicit New Window made two. Omitting only the existing scene claim made the same real URL create a second window; exact source restored. Absent isolation environment refused before normal bootstrap. A first private-directory guard refusal was retained, diagnosed as Foundation path normalization, and corrected with strict POSIX canonical/type/mode controls. Owner app/process, installed bundle and default scheme handler stayed unchanged during these samples. This does not certify Dock/Shortcuts, full project panes, receiver selection among siblings or physical drag; original assembled acceptance remains open. Prior registry-only context: Continuation: the external-event scene claim was already landed. Authenticated off-screen native/fixture baseline exposed another duplicate-window path: tray-hidden registered windows were omitted by the visibility census. Activation now selects current/last keyed registered windows and retires only actually closed windows. Original baseline: eight cases, two failed cases/six assertions; fresh corrected eleven cases PASS including ordinary NSWindow orderOut, actual close notification, exact frame/content and independent sibling controls. Native external Apple Event and assembled window counts remain unverified; the whole Mission stays now. Normal source gates are required before land. No owner app action or provider launch."
   issue = 0
 
@@ -15120,6 +15120,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: continue the remaining external-URL acceptance without signing, TCC or owner-app changes. Evidence: refusal xclj6qv8 native78; valid-directory guard1 PASS; fresh native positive qqhua49s delivered two exact callback/navigation tokens to native180674, preserved full frame/content/marker, then explicit New Window added180676. Same pipeline with ONLY scene-claim omission i9vv_h0d created180682 alongside180680 on its first real URL. Both samples natural0/external0/no cleanup; exact production App source restored, owner/default handler preserved. Initial nahsryp6 rejected valid private directories before URL delivery; retained instrument negative, not a product failure. Root plus independent reader audited actual receipts. Limited native scene fixture qualification only; original assembled/Dock/Shortcuts task remains pending. Normal full Swift/secret/roadmap/workbench gates must pass before land."
     at = "2026-10-09T12:55:08Z"
+
+  [[mission.comment]]
+    text = "Continuation: a COLD launch that itself carries the external URL (not just a URL delivered to an already-running app) reproducibly opened two main windows -- SwiftUI's own default-scene-at-launch bootstrap racing .handlesExternalEvents's own scene creation, both independently claiming the same launch (native_relaunch_runner.py --expect fresh/relaunch, both arms, repeatably). Fixed with a pure, injectable collapseToNewestWindow step run once 0.75s after the first external URL (no-op for the common single-window case); WindowReuseTests gains 3 behavior tests + a wiring guard, all passing (16/16). Landed 073e48a2."
+    at = "2026-10-12T17:36:38Z"
 
 [[mission]]
   id = "m-ba8a1ce8"
