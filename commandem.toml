@@ -10022,6 +10022,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-84694b34"
     title = "Unify provider-neutral chat suggestions and instrument eligible-to-impression-to-edit-to-send metrics"
+    done = true
 
   [[mission.task]]
     id = "t-014edd0f"
@@ -10196,6 +10197,10 @@ unit_kind = "task"
     text = "Bounded t-cd80d3e9 verified: criteria first; genuine delayed-before1test/2 intended failures/0unexpected with exact delivery/held/late-terminal witnesses, restored producer9PASS0. Full NORMAL unfiltered Swift plus secret/roadmap/workbench hooksPASS/outer0 at source9aa15599; production4pins and all other8 methods unchanged. Exact full count not emitted by successful hook wrapper, no invented count. Closing selected task with source-byte-exact normal documentation amendment and immediate DRYRUN land; broad600 objectives remainOPEN. Original fullgate causeUNKNOWN and invalid130/zero-test launch retained. No provider/install/restart/push."
     at = "2026-10-11T16:08:22Z"
 
+  [[mission.comment]]
+    text = "2026-10-12 Task 8 closure (audit, not new mechanism): re-verified from source that ChatSuggestionBar/ChatReplyBar/SuggestionProducerEvidence are the ONE code path for all four agents (provider: chatAgent in ChatComposerViews.swift; args?.agent in generateSmartReplies; sessiongraph.ConvSession in internal/suggest), and that buildSuggestionMetrics groups by family+generation_path only, never Provider, so no agent can be special-cased or dropped. Added TestSuggestionFunnelIsProviderNeutralAcrossAgents (Go) and testSuggestionProducerEvidenceDrivesTheIdenticalFunnelForEveryAgent (Swift), both confirmed RED under an injected provider-fragmentation break then restored GREEN per the validate-discrimination directive (41d2c18b). go test ./internal/interactionevents/... ./internal/suggest/... and the focused SuggestionProducerEvidenceTests Swift suite pass; the normal commit hook ran the full Swift suite clean. See design-600's new Unification audit closure section. Confidence: high; this closes bookkeeping on already-landed work (tasks 11-13). Still open on this Mission: t-f6b03251 (bridge-outcome/relationship feedback) and t-9c2606ae (latency/identity/privacy/provider-pair/relaunch/Cardem continuity, incl. the live Cardem A/B, which needs Mission 591's training corpus)."
+    at = "2026-10-12T10:38:57Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -10230,6 +10235,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9b09113f"
     title = "Reuse Mission 600 suggestion events; add notification, voice, and release-attributed responsiveness lifecycles"
+    done = true
 
   [[mission.task]]
     id = "t-952f1eb1"
@@ -10411,6 +10417,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-10 bounded notification task t-e49d1b01 complete after actual integration: source e2c3ece3 normal mandatory unfiltered Swift/secret/roadmap/workbench gates PASS exit0 on current32fba59a; immediate dryrun land exit0, primary and bench clean/equal. Original qualified RED retained without replay; seven injected controls and six actual compiled metrics cases PASS, Strict+Incognito zero-persistence covered. Minimal dismissal return prevents approval routing/app activation while defer completes exactly once. First commit tab-render failure2725/32skip/1fail remains recorded; unchanged isolation2PASS and normal retry PASS, mechanism unknown. Integrated run began after prior matrix processes exited/two empty inventories; later peer overlap recorded without causal or whole-machine quiet claim. Owned Swift87570/XCTest93473/snapshot4663 all closed. Both roadmap task IDs/comments and seven protected464/voice paths preserved. Only bounded Task9 closes; broad Task4/Mission602 remain open. No notification OS action, provider call, recording, install, restart or push. Final evidence docs/notification-response-602/VERDICT.md and integration-receipt.json."
     at = "2026-10-10T01:53:45Z"
+
+  [[mission.comment]]
+    text = "2026-10-12 Task 4 closure (audit, not new mechanism): re-verified notification (21ac49ac/ce28c27b/1c19d9cd/4f630030/e2c3ece3), voice (b499539d, V1-V6 PASS under t-01032a53), and release-attributed app responsiveness (6036ad27) are wired into real producers (NotificationManager.swift; VoiceInput.swift/SpeechPlaybackSettings.swift via VoiceInteractionEvidence; CommandemApp.swift/CommandemWindow.swift via AppResponsivenessEvidence), and that Mission 600's suggestion schema is reused, not duplicated (interactionevents.Families lists suggestion once; notifications.go/voice.go/app.go add no suggestion-shaped fields). go test ./internal/interactionevents/... passes; the normal commit hook ran the full Swift suite clean (41d2c18b). See design-602's new Audit closure section. Confidence: high; this closes bookkeeping on already-landed work. Still open on this Mission: t-e23e185d (physical-device mobile evidence, needs a real iPhone) and the separate, deliberately deferred question of whether suggestion should also fit reliability.go's generic start/terminal spec shape (flagged 2026-10-08; not a gap in funnel instrumentation itself)."
+    at = "2026-10-12T10:39:18Z"
 
 [[mission]]
   id = "m-3049b987"
