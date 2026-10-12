@@ -4053,6 +4053,15 @@ enum Snapshot {
                                     schemaVersion: 1, root: "/Users/demo/Code",
                                     candidates: importCandidates))
         }
+        if let (inspection, item) = ImportedArchiveBrowserFixture.document() {
+            trace("63-imported-archive")
+            shot("63-imported-archive", into: dir, size: CGSize(width: 760, height: 640)) {
+                ImportedArchiveBrowserContent(root: .constant("/fixture/private-archive"),
+                    operationID: .constant(item.operationID), inspection: inspection,
+                    selectedIndex: 0, item: item, loading: false, error: nil, connected: true,
+                    chooseRoot: {}, inspect: {}, read: {}, select: { _ in }, close: {})
+            }
+        }
     }
 
     private static func planningSyncFixture() -> PlanningSyncSnapshot? {
