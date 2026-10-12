@@ -15659,7 +15659,7 @@ unit_kind = "task"
   id = "m-b4e341f6"
   design = "docs/design-agent-portability.md"
   title = "Qualify reusable agent transports and capability declarations"
-  status = "next"
+  status = "now"
   note = "TurnAgent/ChatEvent and evidence-graded parity already exist, but Gemini ACP policies are provider-specific. Extract only protocol mechanics shared by qualified fixture contracts; retain provider launch/auth/state/sandbox policies and existing lifecycle behavior."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -15681,6 +15681,15 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-62d97dac"
     title = "Prove request delivery and negative identity/permission/protocol controls plus regression gates for existing providers."
+
+  [[mission.task]]
+    id = "t-a4876a19"
+    title = "Validate the pure exact-version agent capability declaration foundation with compiled refusal controls; no runtime or catalog promotion."
+    done = true
+
+  [[mission.comment]]
+    text = "Bounded pure capability foundation qualified: exact scope and fixture-to-live omission controls RED7/1; restored128 normal/race PASS, independent source review CLEAR. Full unfiltered CLI65.950s then e2e125.411s plus repository vet/build exit0 on frozen116c/9c61 code. Scope includes16 independent declarations and existing parity grades only; evidence is caller provenance, not authentication. Close only t-a4876a19; original vendor matrix/transport/runtime tasks stay open. No runtime/catalog/provider policy/install/restart/paid call or push."
+    at = "2026-10-12T03:52:32Z"
 
 [[mission]]
   id = "m-e3c0b923"
