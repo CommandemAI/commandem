@@ -53,8 +53,67 @@ var ErrMissionIssueReadUnavailable = errors.New("GitHub Mission Issue read_unava
 // reader's exact request-bound fork determination.
 var ErrMissionRepositoryIsFork = errors.New("GitHub Mission polling repository_is_fork; point the binding at the canonical repository")
 
+// ErrMissionLoginMismatch is a disclosed identity refusal: the reader's own
+// "user" GET succeeded and reported a login that is NOT the saved account,
+// not a process failure or ambiguous evidence. PreviewMissionPoll returns it
+// only for the CLI reader's exact request-bound login determination.
+var ErrMissionLoginMismatch = errors.New("GitHub Mission polling login_mismatch; the active GitHub login does not match the saved account")
+
+// ErrMissionRateLimited is a disclosed transient refusal: the reader's own
+// process-failure classification (mirroring classifyCLIResult's rate-limit
+// substrings for the mutation path, github_cli_runner.go) recognized a
+// GitHub rate limit on one of the three bounded GETs. It carries no provider
+// text; only the classification crosses this boundary.
+var ErrMissionRateLimited = errors.New("GitHub Mission polling rate_limited; GitHub rate-limited this read")
+
 type IssueReader interface {
 	ReadIssue(context.Context, IssueReadRequest) (IssueObservation, error)
+}
+
+// loginMismatchError is request-bound like issueReadUnavailableError and
+// missionRepositoryForkError (see PreviewMissionPoll): only the reader's own
+// successful "user" GET for THIS exact request can produce it, so a
+// differently-targeted or fabricated claim cannot be admitted as login
+// evidence.
+type loginMismatchError struct {
+	request IssueReadRequest
+}
+
+func (*loginMismatchError) Error() string { return ErrMissionLoginMismatch.Error() }
+
+// missionRateLimitedError is request-bound like the other three reasons:
+// only the reader's own exit-code/stderr classification for THIS exact
+// request may advance to ErrMissionRateLimited.
+type missionRateLimitedError struct {
+	request IssueReadRequest
+}
+
+func (*missionRateLimitedError) Error() string { return ErrMissionRateLimited.Error() }
+
+// MissionPollFailureCode classifies a PreviewMissionPoll error into the
+// shared, closed vocabulary (planningsync.KnownFailureCodes) the separate
+// read-only Mission poll health ledger may record. Only the four disclosed,
+// request-bound reasons classify; a validation refusal that never reached a
+// GitHub read, or any other opaque provider failure, returns ok=false so
+// nothing unclassified -- and no raw provider text -- ever reaches the
+// ledger. err is matched by identity (errors.Is against the four public
+// sentinels PreviewMissionPoll itself returns), never by inspecting the
+// private request-bound evidence types directly.
+func MissionPollFailureCode(err error) (code string, ok bool) {
+	switch {
+	case err == nil:
+		return "", false
+	case errors.Is(err, ErrMissionIssueReadUnavailable):
+		return "read_unavailable", true
+	case errors.Is(err, ErrMissionRepositoryIsFork):
+		return "repository_is_fork", true
+	case errors.Is(err, ErrMissionLoginMismatch):
+		return "login_mismatch", true
+	case errors.Is(err, ErrMissionRateLimited):
+		return "rate_limited", true
+	default:
+		return "", false
+	}
 }
 
 type MissionFieldStamp struct {
@@ -225,6 +284,12 @@ func PreviewMissionPoll(ctx context.Context, reader IssueReader, targets []Missi
 			}
 			if fork, ok := err.(*missionRepositoryForkError); ok && fork != nil && fork.request == request {
 				return MissionPollPreview{}, ErrMissionRepositoryIsFork
+			}
+			if mismatch, ok := err.(*loginMismatchError); ok && mismatch != nil && mismatch.request == request {
+				return MissionPollPreview{}, ErrMissionLoginMismatch
+			}
+			if limited, ok := err.(*missionRateLimitedError); ok && limited != nil && limited.request == request {
+				return MissionPollPreview{}, ErrMissionRateLimited
 			}
 			// Provider errors may contain private Issue text or credentials.
 			return MissionPollPreview{}, errors.New("GitHub Mission polling read failed")
