@@ -1,3 +1,7 @@
+---
+mission_id: m-29777014
+---
+
 # Mission 479: malformed successor requests before legacy imports
 
 Trigger: continuing Mission479 exposed a Python3.14 fixed-refusal regression in
