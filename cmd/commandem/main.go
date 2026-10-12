@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if cursorImportPreviewRequested(os.Args[1:]) {
+		os.Exit(executeCursorImportPreview(os.Args[1:]))
+	}
 	if portableImportApplyRequested(os.Args[1:]) {
 		os.Exit(executePortableImportApply(os.Args[1:]))
 	}

@@ -24,7 +24,7 @@ const (
 
 func portableImportApplyRequested(args []string) bool {
 	return portableImportModeRequested(args, portableImportApplyFlag,
-		portableImportApplyFlag, portableImportReviewFlag, "privacy", portableImportPreviewFlag)
+		portableImportApplyFlag, portableImportReviewFlag, "privacy", portableImportPreviewFlag, cursorImportPreviewFlag)
 }
 
 func portableApplyFlags() *pflag.FlagSet {

@@ -435,6 +435,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String(portableImportPreviewFlag, "", "Read-only portable artifact preview request (file or -); requires --json, refuses --apply.")
+				fs.String(cursorImportPreviewFlag, "", "Read-only explicitly selected Cursor files request (file or -); requires --json, no apply or native resume.")
 				fs.String(portableImportApplyFlag, "", "Create-only reviewed portable request (file or -); requires --review-digest, --privacy and --json.")
 				fs.String(portableImportReviewFlag, "", "With --apply-portable: exact fresh preview digest.")
 				fs.String("privacy", "", "With --apply-portable: explicit local retention mode (standard|strict); Incognito refuses.")
@@ -1953,6 +1954,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if cursorImportPreviewRequested(args) {
+		return executeCursorImportPreview(args)
+	}
 	if portableImportApplyRequested(args) {
 		return executePortableImportApply(args)
 	}
