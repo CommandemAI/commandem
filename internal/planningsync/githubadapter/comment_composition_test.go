@@ -110,6 +110,9 @@ func TestComposeMissionCommentWriteRefusals(t *testing.T) {
 		{"connection mismatch", "Mission comment composition requires matching durable Planning connection and contract identities", func(_ *collabsync.CapabilityBinding, _ *MissionCommentRequest, b *planningsync.Binding) {
 			b.Connection.Profile = "other"
 		}},
+		{"import-only binding", "Mission comment composition requires an outbound-capable Planning binding; an import-only binding is refused", func(_ *collabsync.CapabilityBinding, _ *MissionCommentRequest, b *planningsync.Binding) {
+			b.Direction = planningsync.DirectionImport
+		}},
 		{"wrong capability", "Mission comment composition requires a durable GitHub Planning binding", func(p *collabsync.CapabilityBinding, _ *MissionCommentRequest, _ *planningsync.Binding) {
 			p.Capability = collabsync.CollaborationCapability
 		}},
