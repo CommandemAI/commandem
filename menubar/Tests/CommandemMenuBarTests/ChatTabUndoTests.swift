@@ -59,14 +59,20 @@ final class ChatTabUndoTests:XCTestCase {
         ChatTabStore.purgePreferences(namespace:ns)
         XCTAssertNil(ChatTabStore.undoClose(in:p))
     }
-    func testTenEntryBoundAndOversizedRetentionLeavesOpenTabUntouched() {
+    func testTenEntryBound() {
         let p=pane()
         for _ in 0..<12 { let id=ChatTabStore.addTab(to:p).selected;_=ChatTabStore.closeTab(id,in:p) }
         var restored=0
         while ChatTabStore.undoClose(in:p) != nil { restored += 1 }
         XCTAssertEqual(restored,10)
+    }
+    func testOversizedRetentionNeverBlocksTheCloseButLeavesNoUndoEntry() {
+        let p=pane()
         let id=ChatTabStore.addTab(to:p).selected, before=ChatTabStore.state(for:p)
         ChatDraftPrefs.setDraft(String(repeating:"x",count:600000),for:ChatTabStore.resolvedNamespace(forLocalID:id,inPane:p))
-        XCTAssertEqual(ChatTabStore.closeTab(id,in:p),before)
+        let after=ChatTabStore.closeTab(id,in:p)
+        XCTAssertNotEqual(after,before)
+        XCTAssertFalse(after.ids.contains(id))
+        XCTAssertNil(ChatTabStore.undoClose(in:p))
     }
 }
