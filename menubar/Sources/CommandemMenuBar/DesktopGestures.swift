@@ -115,15 +115,25 @@ final class DesktopGestureProfile: ObservableObject {
 /// An origin-specific callback avoids broadcasting actions to other windows.
 struct DesktopGestureProjectTarget: NSViewRepresentable {
     let identity: String
+    var primaryProject: String = ""
     let available: (String, Bool, Int) -> Bool
     let step: (String, Bool, Int) -> Void
     func makeNSView(context: Context) -> DesktopGestureProjectTargetNSView { DesktopGestureProjectTargetNSView() }
     func updateNSView(_ view: DesktopGestureProjectTargetNSView, context: Context) {
-        view.identity = identity; view.available = available; view.step = step
+        view.identity = identity; view.primaryProject = primaryProject; view.available = available; view.step = step
     }
 }
 final class DesktopGestureProjectTargetNSView: NSView {
     var identity = ""
+    /// The window's currently selected (primary-pane) project NAME, kept
+    /// fresh by SwiftUI on every `selection` change -- independent of
+    /// `identity`, which is a packed cancellation key, not a readable
+    /// project name. Added for Mission 661.6: a plain AppKit controller with
+    /// no SwiftUI state access (extra mouse buttons are pressed anywhere,
+    /// not drawn on one pane) resolves "which project is primary right now"
+    /// the same way the sidebar's routesPrimaryActions middle-gesture region
+    /// already does, via this one additive field.
+    var primaryProject = ""
     var available: (String, Bool, Int) -> Bool = { _, _, _ in false }
     var step: (String, Bool, Int) -> Void = { _, _, _ in }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

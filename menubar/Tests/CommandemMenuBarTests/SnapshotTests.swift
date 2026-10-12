@@ -165,6 +165,7 @@ final class SnapshotTests: XCTestCase {
             "26f-settings-input-protected.png",
             "26f-settings-input-recovery.png",
             "26h-gesture-feedback.png",
+            "26i-mouse-buttons.png",
             "28-privacy-project-config.png",
             "29-guided-new.png",
             "29-guided-documents-describe.png",
