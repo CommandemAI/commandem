@@ -757,6 +757,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-0b7d2996"
     title = "Pre-public sweep: secrets/PII/real-name audit of tree + git history (leakcheck-style)"
+    done = true
 
   [[mission.task]]
     id = "t-06297683"
@@ -865,6 +866,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Second casualty of the go1.27.2 bump, exposed once make ci-local could get past test: golangci-lint v2.12.2 cannot load go1.27 export data (export data version 5 > max 4), so the lint stage failed for every build Go; the Makefile also only checked the version number, so a go1.26-built binary was reused silently. Change: pin golangci-lint v2.14.0 (Makefile and the disabled GH workflow agree), and reinstall when the binary was not built with the module's GOVERSION. v2.14.0 reports 2 new misspell findings: one false positive reworded (hard-linked), one intentional typo inside the commit-hygiene eval fixture diff (internal/ctxeval), excluded by path plus exact text. Control: the same typo in any other file is still flagged. Result: 0 issues; second run does not reinstall."
     at = "2026-10-12T12:43:00Z"
+
+  [[mission.comment]]
+    text = "PRE-PUBLIC SWEEP COMPLETE 2026-10-12 (task 66.1, workbench claude-prepublic, commit 5e9e0b6b). Method: commandem redact --check over all 3687 tracked files; gitleaks v8.30.1 over a clean git-archive tree export (4.8s, 7 hits) AND full history (--log-opts=--all, 4933 commits, 10.6s, --redact, 13 hits); targeted git grep/-S/-G sweeps for real name, personal email providers, phone/address patterns, and AWS-account-ID-shaped numbers; full author-identity dedup across all branches. /Users/scarcrux/Code/leakcheck checked and is NOT the right tool (it's quantem-checker, a financial-ML lookahead detector, unrelated). FOUND + FIXED (class c, tree): docs/committee-audit-2026-07-28.md:66 quoted the same two real AWS account IDs that c9f11f2c4's AWS.md genericization pass missed (that pass fixed AWS.md itself but not this doc's own quotation of the finding) -- reworded generically, verified clean via grep + commandem redact. NO OTHER live secrets or real name/email/phone/address PII anywhere in the tree or across 4933 commits on all branches -- every redact/gitleaks hit traced to known synthetic test fixtures (internal/secrets, internal/privacy, internal/ctxeval, test/e2e) or non-secret content (docs-review.json's file-hash manifest, prose entropy false positives), all enumerated in the report with no secret values reproduced. HISTORY-ONLY findings, enumerated with recommendations, NOT fixed (history rewrite stays an owner-only hard floor): (1) the same AWS identifiers pre-scrub (ddeca3a8c..c9f11f2c4) -- low practical risk since the only publish path is --stage's fresh single-commit export, which structurally never carries this repo's original history forward, and an account ID alone isn't credential-shaped; optional git filter-repo scrub offered if the owner wants defense-in-depth on the private repo itself. (2) non-noreply test/bot commit authors (Test <test@test.com>, polaris <polaris@localhost>) -- confirmed zero real names/emails, a convention gap only, already flagged by the 2026-10-09 audit, unchanged. Full detail, evidence, and the owner-action list (GOOGLE_AI_STUDIO_API_KEY rotation; history-rewrite decision; publication timing) in docs/prepublic-sweep-2026-10-12.md. Marking 66.1 done: tree is clean, history findings are fully enumerated with recommendations, nothing else blocks it."
+    at = "2026-10-12T18:40:52Z"
 
 [[mission]]
   id = "m-fb34894d"
