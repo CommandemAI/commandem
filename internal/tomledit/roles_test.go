@@ -11,11 +11,13 @@ import (
 // roles_* prefix for scalar role settings, a flat "roles" binding map, and
 // "roles.tasks" pulled out separately rather than decoded into the target.
 type rolePrefs struct {
-	Name              string            `toml:"name"`
-	RolesSuperFloor   string            `toml:"roles_super_floor"`
-	RolesEnforceEdits string            `toml:"roles_enforce_edits"`
-	RolesReadCapLines int               `toml:"roles_read_cap_lines"`
-	Roles             map[string]string `toml:"roles"`
+	Name                          string            `toml:"name"`
+	RolesSuperFloor               string            `toml:"roles_super_floor"`
+	RolesEnforceEdits             string            `toml:"roles_enforce_edits"`
+	RolesReadCapLines             int               `toml:"roles_read_cap_lines"`
+	RolesDemotionMode             string            `toml:"roles_demotion_mode"`
+	RolesDemotionCountdownSeconds int               `toml:"roles_demotion_countdown_seconds"`
+	Roles                         map[string]string `toml:"roles"`
 }
 
 func decodeRaw(t *testing.T, src string) map[string]interface{} {
@@ -38,6 +40,8 @@ build = "sonnet"
 super_floor = "hard"
 enforce_edits = "ask"
 read_cap_lines = 500
+demotion_mode = "ask"
+demotion_countdown_seconds = 15
 
 [roles.tasks]
 docs = "writer"
@@ -54,10 +58,14 @@ review = "fable"
 	if target.RolesSuperFloor != "hard" || target.RolesEnforceEdits != "ask" || target.RolesReadCapLines != 500 {
 		t.Fatalf("scalar role settings not promoted: %+v", target)
 	}
+	if target.RolesDemotionMode != "ask" || target.RolesDemotionCountdownSeconds != 15 {
+		t.Fatalf("demotion-mode settings not promoted: %+v", target)
+	}
 	if len(target.Roles) != 1 || target.Roles["build"] != "sonnet" {
 		t.Fatalf("Roles should contain only the plain binding: %+v", target.Roles)
 	}
-	if target.Roles["super_floor"] != "" || target.Roles["enforce_edits"] != "" || target.Roles["read_cap_lines"] != "" {
+	if target.Roles["super_floor"] != "" || target.Roles["enforce_edits"] != "" || target.Roles["read_cap_lines"] != "" ||
+		target.Roles["demotion_mode"] != "" || target.Roles["demotion_countdown_seconds"] != "" {
 		t.Fatalf("special keys leaked into the flat Roles map: %+v", target.Roles)
 	}
 	want := map[string]string{"docs": "writer", "review": "fable"}

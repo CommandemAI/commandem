@@ -447,6 +447,68 @@ func TestRoleSuperFloorRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRoleDemotionModeRoundTrip(t *testing.T) {
+	roleFixture(t, "")
+	// Defaults before anything is set.
+	if code, out, diag := roleVerb(t, "roles", "--json"); code != 0 ||
+		!strings.Contains(out, `"demotion_mode": "auto"`) ||
+		!strings.Contains(out, `"demotion_countdown_seconds": 8`) {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+	for _, args := range [][]string{
+		{"prefs", "--set", "roles.demotion_mode", "sometimes"},
+		{"prefs", "--set", "roles.demotion_countdown_seconds", "2"},
+		{"prefs", "--set", "roles.demotion_countdown_seconds", "31"},
+		{"prefs", "--set", "roles.demotion_countdown_seconds", "abc"},
+	} {
+		if code, _, _ := roleVerb(t, args...); code == 0 {
+			t.Fatalf("invalid value accepted: %v", args)
+		}
+	}
+	for _, args := range [][]string{
+		{"prefs", "--set", "roles.demotion_mode", "ask"},
+		{"prefs", "--set", "roles.demotion_countdown_seconds", "15"},
+	} {
+		if code, out, diag := roleVerb(t, args...); code != 0 {
+			t.Fatalf("%d %s %s", code, out, diag)
+		}
+	}
+	code, out, diag := roleVerb(t, "roles", "--json")
+	if code != 0 || !strings.Contains(out, `"demotion_mode": "ask"`) ||
+		!strings.Contains(out, `"demotion_countdown_seconds": 15`) {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+	// Underscore-key alias behaves identically.
+	if code, out, diag := roleVerb(t, "prefs", "--set", "roles_demotion_mode", "never"); code != 0 {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+	if code, out, diag := roleVerb(t, "prefs", "roles_demotion_mode"); code != 0 || strings.TrimSpace(out) != "never" {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+}
+
+func TestRoleDemotionModeClear(t *testing.T) {
+	roleFixture(t, "")
+	for _, args := range [][]string{
+		{"prefs", "--set", "roles.demotion_mode", "never"},
+		{"prefs", "--set", "roles.demotion_countdown_seconds", "20"},
+	} {
+		if code, out, diag := roleVerb(t, args...); code != 0 {
+			t.Fatal(code, out, diag)
+		}
+	}
+	for _, key := range []string{"roles.demotion_mode", "roles.demotion_countdown_seconds"} {
+		if code, out, diag := roleVerb(t, "prefs", "--clear", key); code != 0 {
+			t.Fatal(code, out, diag)
+		}
+	}
+	code, out, diag := roleVerb(t, "roles", "--json")
+	if code != 0 || !strings.Contains(out, `"demotion_mode": "auto"`) ||
+		!strings.Contains(out, `"demotion_countdown_seconds": 8`) {
+		t.Fatal(code, out, diag)
+	}
+}
+
 func TestRoleSuperFloorClear(t *testing.T) {
 	roleFixture(t, "")
 	for _, key := range []string{"roles.super_floor", "roles_super_floor"} {

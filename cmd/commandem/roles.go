@@ -175,17 +175,20 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			receipts = filtered
 		}
 		demotions, escalations := agents.RoleRoutingCounts(now, cfg.Name)
+		demotionMode, demotionSeconds := roles.DemotionPolicy(prefs)
 		return emitJSON(struct {
-			ByRole         []roleSpend   `json:"by_role"`
-			DelegatedEdits int           `json:"delegated_edits"`
-			Demotions      int           `json:"demotions"`
-			Escalations    int           `json:"escalations"`
-			SuperFloor     string        `json:"super_floor"`
-			EnforceEdits   string        `json:"enforce_edits"`
-			ReadCapLines   int           `json:"read_cap_lines"`
-			Roles          []roleRow     `json:"roles"`
-			Tasks          []taskRoleRow `json:"tasks"`
-		}{foldRoleSpend(receipts, now), agents.ProjectDelegatedEdits(now, cfg.Name), demotions, escalations, roles.SuperFloor(cfg, prefs), mode, cap, rows, tasks})
+			ByRole                []roleSpend   `json:"by_role"`
+			DelegatedEdits        int           `json:"delegated_edits"`
+			Demotions             int           `json:"demotions"`
+			Escalations           int           `json:"escalations"`
+			SuperFloor            string        `json:"super_floor"`
+			EnforceEdits          string        `json:"enforce_edits"`
+			ReadCapLines          int           `json:"read_cap_lines"`
+			DemotionMode          string        `json:"demotion_mode"`
+			DemotionCountdownSecs int           `json:"demotion_countdown_seconds"`
+			Roles                 []roleRow     `json:"roles"`
+			Tasks                 []taskRoleRow `json:"tasks"`
+		}{foldRoleSpend(receipts, now), agents.ProjectDelegatedEdits(now, cfg.Name), demotions, escalations, roles.SuperFloor(cfg, prefs), mode, cap, demotionMode, demotionSeconds, rows, tasks})
 	}
 	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
 	for _, row := range rows {
