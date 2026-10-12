@@ -434,6 +434,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String(portableImportPreviewFlag, "", "Read-only portable artifact preview request (file or -); requires --json, refuses --apply.")
 			}, cmdImport)),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
@@ -1949,6 +1950,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if portableImportPreviewRequested(args) {
+		return executePortableImportPreview(args)
+	}
 	if handled, code := tryPrivateDemo(args, os.LookupEnv, os.Stdout, os.Stderr); handled {
 		return code
 	}

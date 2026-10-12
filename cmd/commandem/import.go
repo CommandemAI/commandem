@@ -34,7 +34,10 @@ type importCandidate struct {
 // --apply registers them (observe-only entries -- no in-repo commandem.toml is
 // written into your repos; `commandem init <p>` later if you want the full
 // contract).
-func cmdImport(cmd *cobra.Command, _ []string) int {
+func cmdImport(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(portableImportPreviewFlag) {
+		return cmdPortableImportPreview(cmd, args)
+	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
