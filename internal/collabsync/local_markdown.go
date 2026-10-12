@@ -734,7 +734,7 @@ func decodeOwnedMarkdownJSON(raw []byte, value any) error {
 // exact-match-only behavior, which is always safe (never a false refusal)
 // and is the only option for a dynamic destination such as `any`.
 func ownedMarkdownIndirect(t reflect.Type) reflect.Type {
-	for t != nil && t.Kind() == reflect.Ptr {
+	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	return t
