@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 const MarkerName = ".commandem-private-demo.json"
@@ -148,10 +147,7 @@ func validMarker(b []byte) bool {
 	return dec.Decode(&extra) == io.EOF
 }
 
-func owned(fi fs.FileInfo) bool {
-	s, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && s.Uid == uint32(os.Getuid()) && (!fi.Mode().IsRegular() || s.Nlink == 1)
-}
+// owned is platform-split: see ownership_unix.go / ownership_windows.go.
 
 // CheckTree rejects links, foreign ownership and special files before a
 // store read/write. It bounds accidental inventories and logs no paths/data.
