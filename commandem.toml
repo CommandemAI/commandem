@@ -16438,4 +16438,10 @@ unit_kind = "task"
     id = "t-5890b1af"
     title = "Tests: Snapshot.swift case (62-import-projects) + e2e CLI coverage"
     done = true
+
+[[mission]]
+  id = "m-92dee051"
+  title = "fix(cli): prefs settings.toml lost-update race -- trigger: owner's roles.super_floor=off silently reverted under concurrent multi-agent load; evidence: TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers pins 18-19/20 lost updates even after locking SavePreferences's own internal RMW; mechanism: every prefs/roles/limits/model/persona command did unlocked LoadPreferences -> mutate -> SavePreferences(stale snapshot), so Save can't tell an intended change from staleness; fix: support.MutatePreferences (load-fresh-under-lock, mutate, save, mirrors state.go's mutateState) now backs every settings.toml writer; verified via TestMutatePreferencesConcurrentWritesSurvive + TestMutatePreferencesScalarFieldSurvives (owner's exact fields), -race x5 clean. Landed 23d629ef."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
