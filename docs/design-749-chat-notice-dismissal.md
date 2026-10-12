@@ -1,3 +1,7 @@
+---
+mission_id: m-6f436438
+---
+
 # Dismiss the current informational chat notice
 
 ## Trigger and observed boundary
