@@ -436,9 +436,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String(portableImportPreviewFlag, "", "Read-only portable artifact preview request (file or -); requires --json, refuses --apply.")
 				fs.String(cursorImportPreviewFlag, "", "Read-only explicitly selected Cursor files request (file or -); requires --json, no apply or native resume.")
+				fs.String(cursorImportApplyFlag, "", "Create-only reviewed Cursor files request (file or -); requires --review-digest, --privacy and --json.")
 				fs.String(portableImportApplyFlag, "", "Create-only reviewed portable request (file or -); requires --review-digest, --privacy and --json.")
-				fs.String(portableImportReviewFlag, "", "With --apply-portable: exact fresh preview digest.")
-				fs.String("privacy", "", "With --apply-portable: explicit local retention mode (standard|strict); Incognito refuses.")
+				fs.String(portableImportReviewFlag, "", "With --apply-portable or --apply-cursor: exact fresh digest from the corresponding preview.")
+				fs.String("privacy", "", "With --apply-portable or --apply-cursor: explicit local retention mode (standard|strict); Incognito refuses.")
 			}, cmdImport)),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
@@ -1954,6 +1955,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if cursorImportApplyRequested(args) {
+		return executeCursorImportApply(args)
+	}
 	if cursorImportPreviewRequested(args) {
 		return executeCursorImportPreview(args)
 	}
