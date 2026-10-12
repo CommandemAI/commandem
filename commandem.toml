@@ -15567,7 +15567,7 @@ unit_kind = "task"
   id = "m-fce7895d"
   design = "docs/design-agent-portability.md"
   title = "Plan additional agent engines and platform migration"
-  status = "next"
+  status = "done"
   note = "Owner requested planning for Grok Build, Muse Code, other used agent engines and migration from Cursor/other platforms. Source inventory separates runtime adapters from source-labelled external archives. Planning only; no runtime/provider/import operation authorized. Existing Antigravity parity is reused."
   campaign = "Prove the cross-project moat"
   issue = 0
@@ -15581,6 +15581,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5ef03449"
     title = "Review durable dependencies and preserve existing Missions; verify local design/roadmap gates and land the planning unit."
+    done = true
+
+  [[mission.comment]]
+    text = "Planning-only acceptance: design and nine implementation Missions751-759 landed as2c0f098 with37 durable task IDs; only the two planning tasks may complete. Independent provider and migration reviews CLEAR; existing design-ID e2e PASS11.920s, dependency/identity and exact outside-block preservation PASS, normal applicable docs/roadmap/secrets/workbench hooks PASS. Existing749 Missions/11 Campaigns and Antigravity420/parity607 preserved. Cursor migration precedes optional Cursor runtime; imported history is not native resume. No adapter/import/pilot/provider/install/restart/push or gallery change."
+    at = "2026-10-12T01:56:34Z"
 
 [[mission]]
   id = "m-065a6f45"
