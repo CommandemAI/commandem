@@ -9,6 +9,70 @@ Latest tag: **v1.1.0** (2026-05-31). The in-app "What's new" shows the version a
 install timestamp of the build you are actually running, derived from the
 bundle -- so it stays correct even when this heading lags._
 
+---
+
+> **DRAFT release proposal (2026-10-12) -- pending the owner's version pick.**
+> 3,688 commits have landed since v1.1.0 (~4.5 months); the per-bullet
+> `### Added` / `### Fixed` lists below only cover the first few weeks of
+> that window and are far behind. The curated summary immediately below is
+> a highlights-only pass over the FULL v1.1.0..HEAD range, grouped by
+> user-facing area. Full evidence (commit counts, conventional-commit
+> breakdown, breaking-change audit, candidate versions) lives in
+> `docs/release-proposal-2026-10-12.md`. **Recommended target: v1.2.0**
+> (alternative: v2.0.0, if the 2026-07-24 CLI-verb removals below should
+> read as SemVer-breaking rather than a disclosed prune). Not finalized --
+> do not tag from this section until the owner has chosen a version and
+> reviewed the grouping. The older itemized lists further down are kept
+> for reference and may be folded or dropped when the release is finalized.
+
+### Agents & runtime
+- Cross-agent guardrail parity continued: `autopilot --agent codex|gemini|antigravity|goose|local` now generalizes `commandem nudge` to non-claude agents, times watched Codex app-server turns, and lets an app-started runner survive quit via `--detach`.
+- CapBroker (the hard-floor authorization broker) grew pause-and-page requests, Touch ID-required paged grants, and a measured proof matrix closing its own gaps; `commandem a2a` opened a measured Codex route for governed agent-to-agent messaging.
+- `commandem workbench` gained targeted single-workbench lookup (no longer scanning every worktree) and a fix so one hook-build failure is attributed per-repo, not per-workbench.
+- A stall watchdog now wraps the per-turn claude timeout; `autopilot` gained an independent evaluator gate and web-app verification (confined to the sandbox); a log-only injection screen flags suspicious unattended-run content without blocking it.
+- Session-cache continuity resets are now detected and stamped with a stable reason category, closing a class of "why did this session forget everything" reports.
+
+### Chat
+- **The document-transcript renderer is now the default** chat surface (`feat(ui)!: the document transcript is the DEFAULT chat renderer`) -- the fix for the freeze class that made Chat the most-wedged pane in the app (390 measured episodes). Reversible per-session in Settings > Chat; bubble colors/backgrounds only apply in the legacy SwiftUI renderer.
+- Regenerate was removed from the chat surface entirely (fork-and-rollback never matched how sessions are actually used here; Edit still rewinds).
+- Configurable transcript following, refusal diagnostics ("record what we sent, offer a way out"), resume-pick (`chat_resume_pick`, choose what "@latest" means), conversation branch graph (Loom foundation) across claude/codex/gemini, inline @-file mentions + /-command autocomplete, and a rewind/fork engine for edit-message.
+- Several resume-correctness fixes: an empty replay could wipe and then cache a session's transcript; Up-arrow recall did nothing on a resumed session; split panes could reap each other's live chats; an oscillation guard broke auto-scroll follow mode.
+
+### Import & migration
+- `commandem open --cloud` / `--teleport` to dispatch and pull back Claude Code cloud sessions.
+- New Cursor-archive and portable-archive import paths: a scan-and-select review screen, explicit-selection preview, and apply step that persists private external archives without copying or replacing existing sources.
+- Legacy GitHub roadmap migration (see Planning sync below) and the `polaris.toml` -> `commandem.toml` registry retirement.
+
+### Notes & comments / collaboration sync
+- Local comment threads attached to feed events, now with reviewable delivery destinations: a generic Git collaboration adapter, an Obsidian vault adapter (file-conformance + recovery tested), and a spiked capability/auth/conflict model for WebDAV/Nextcloud/CloudKit/peer sync.
+- The message board gained a menubar Board tab + sidebar unread badge, a clear/mark-read context action, and untrusted-content framing applied to agent-facing board reads (an agent reading the board treats its contents as data, never instructions).
+- `commandem handoff`: agent-to-agent task handoff via the shared queue+board substrate.
+
+### Planning sync
+- Two-way roadmap <-> GitHub Issues sync matured: field-level Mission-poll previews, accepted-field baselines, a gated mutation runner, lossless legacy-GitHub migration, and verified-account discovery for which GitHub identity drives the sync.
+- Weekly "Week" review pane: persisted phase commitments, a concurrent snapshot, chat-session anchoring for committed work, and receipts linked back to completions.
+
+### Matrix (provider-neutral chat lifecycle)
+- A durable incremental session index and a reviewed-bridge contract for resolving provider-neutral chat transitions (resume vs. bridge vs. clean start across claude/codex/gemini), with bounded preview extraction and sealed evidence once a bridge is reviewed.
+- Bridge-outcome feedback is now collected independently of the interactive review (batch relationship labeling, bounded human-review packs) to build an evidence-backed training signal for the local classifier -- gated on having a representative, grouped training set before any trial runs.
+
+### Gestures & Input
+- Live desktop mouse gestures (middle-button capture across panes/sidebar, directional sequence recognition, tab undo) with a shared, versioned binding-document foundation (inspect/resolve/author, immutable default + override bindings) -- no restart required to install a new gesture.
+- A matching mobile gesture shortcut pad on iOS, plus a new Input settings pane surfacing gesture feedback appearance and shortcut hints.
+
+### Privacy & security
+- `commandem privacy show|scan|evaluate`: classifies and scans project context, versions provider-posture evidence, and previews a Profile's data-use decision -- fails closed by provider capability (an unknown provider reads as unknown posture, never "safe").
+- Incognito chat retention and provider-launch gating tied to the data-use posture; consumer AI-training posture now reports "unknown" rather than guessing.
+
+### Docs & website
+- A task-oriented Docs section on the website with offline search and a freshness gate, a source-backed "complete feature reference," and a rebuilt storefront unifying recipes + plugins + skills under one marketplace (with a 2-color mascot brand pass).
+- Refreshed native-app screenshots against current chrome; copy corrected to match the still-private repo ("Coming soon," not a live GitHub link).
+
+### Removed
+- Four commodity CLI verbs pruned from the surface (`refactor(cli): prune 4 commodity verbs`, 2026-07-24): `testgap`, `changelog`, `eval`, `verify-visual` -- each judged a convenience "plain claude already does this" case diluting the layer-above-the-agents identity. See the release proposal doc for the semver read on this removal.
+
+---
+
 ### Added
 - Power mode (`commandem prefs power_mode true`, or Settings > Agents): policy becomes the only gate -- everything your rules allow auto-approves in every chat mode; prompts surface only for Ask-tier entries and the gated sets.
 - Floor postures: `commandem policy floor-mode hard|disclosed` (and a Floor picker in Settings > Agents). Disclosed makes every floor entry liftable by your GLOBAL policy -- your machine, your rules -- while a repo manifest can never lift the hard set.
