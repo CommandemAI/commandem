@@ -66,10 +66,13 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 
 	// Skip working_dirs already registered.
 	existing := map[string]bool{}
-	if cfgs, lerr := registry.Load(); lerr == nil {
-		for _, c := range cfgs {
-			existing[filepath.Clean(c.WorkingDir)] = true
-		}
+	cfgs, lerr := registry.Load()
+	if lerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cannot import without reading the existing registry: %v\n", lerr)
+		return 1
+	}
+	for _, c := range cfgs {
+		existing[filepath.Clean(c.WorkingDir)] = true
 	}
 	var candidates []importCandidate
 	for wd, c := range merged {
@@ -83,6 +86,33 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 		return candidates[i].SessionCount > candidates[j].SessionCount
 	})
 
+	// Apply is shared by both output formats. Admit the complete batch before
+	// writing: Register deliberately overwrites by slug for `add`, but import
+	// must not replace another project or collapse two discovered working_dirs.
+	added := 0
+	if apply {
+		if err := admitImportCandidates(candidates, cfgs); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		failed := 0
+		for _, c := range candidates {
+			if _, rerr := registry.Register(registry.ProjectConfig{
+				Name:       filepath.Base(c.WorkingDir),
+				WorkingDir: c.WorkingDir,
+			}); rerr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: could not import %s (%s): %v\n", filepath.Base(c.WorkingDir), c.WorkingDir, rerr)
+				failed++
+				continue
+			}
+			added++
+		}
+		if failed > 0 {
+			fmt.Fprintf(os.Stderr, "commandem: import incomplete: registered %d of %d project(s); %d failed. Successful entries remain registered; no rollback was performed.\n", added, len(candidates), failed)
+			return 1
+		}
+	}
+
 	if jsonOut {
 		if candidates == nil {
 			candidates = []importCandidate{}
@@ -91,7 +121,7 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 	}
 
 	if len(candidates) == 0 {
-		fmt.Println("commandem: nothing to import — every project you've used an agent in is already registered.")
+		fmt.Println("commandem: nothing to import. Every project you've used an agent in is already registered.")
 		return 0
 	}
 
@@ -106,21 +136,42 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
-	added := 0
-	for _, c := range candidates {
-		if _, rerr := registry.Register(registry.ProjectConfig{
-			Name:       filepath.Base(c.WorkingDir),
-			WorkingDir: c.WorkingDir,
-		}); rerr != nil {
-			fmt.Fprintf(os.Stderr, "commandem:   skip %s: %v\n", filepath.Base(c.WorkingDir), rerr)
-			continue
-		}
-		added++
-	}
 	fmt.Printf("\ncommandem: imported %d project(s). `commandem status` now includes them;\n", added)
 	fmt.Println("commandem: `commandem sessions --graph <project>` shows each one's (cross-agent) conversation graph,")
 	fmt.Println("commandem: and `commandem remember <project> --import --execute` mines its lessons into memory.")
 	return 0
+}
+
+// admitImportCandidates checks the current registry snapshot, not a transaction
+// with other writers. Exact target checks also protect invalid entries and
+// filenames that no longer agree with their configured project names.
+func admitImportCandidates(candidates []importCandidate, cfgs []registry.ProjectConfig) error {
+	reserved := map[string]string{}
+	for _, cfg := range cfgs {
+		reserved[registry.Slug(cfg.Name)] = cfg.WorkingDir
+	}
+	pending := map[string]string{}
+	for _, c := range candidates {
+		name := filepath.Base(c.WorkingDir)
+		slug := registry.Slug(name)
+		if slug == "" {
+			return fmt.Errorf("cannot import %s: project name %q has an empty registry slug", c.WorkingDir, name)
+		}
+		if wd, ok := reserved[slug]; ok {
+			return fmt.Errorf("import destination collision: %s maps to %s.toml, reserved by registered project %s", c.WorkingDir, slug, wd)
+		}
+		if wd, ok := pending[slug]; ok {
+			return fmt.Errorf("import destination collision: %s and %s both map to %s.toml", wd, c.WorkingDir, slug)
+		}
+		path := filepath.Join(registry.Dir(), slug+".toml")
+		if _, err := os.Lstat(path); err == nil {
+			return fmt.Errorf("import destination collision: %s maps to occupied registry path %s", c.WorkingDir, path)
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("cannot inspect import destination %s: %w", path, err)
+		}
+		pending[slug] = c.WorkingDir
+	}
+	return nil
 }
 
 func containsStr(xs []string, s string) bool {
