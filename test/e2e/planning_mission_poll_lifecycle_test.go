@@ -131,7 +131,9 @@ esac
 	}
 	baseline := collaborationFileModesTree(t, c.home)
 	t.Setenv("PATH", provider+":"+os.Getenv("PATH"))
-	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found", "repository-duplicate", "repository-alias", "issue-duplicate", "issue-alias", "issue-extra", "later-duplicate", "unicode-high", "unicode-low", "unicode-high-nonlow", "later-unicode-high", "unicode-paired", "unicode-replacement", "unicode-escaped-backslash"} {
+	for _, mode := range []string{"unchanged", "closed", "archived", "not-found", "gone", "repository-not-found", "process-failed", "network-failed", "auth-failed", "oversize-stdout", "oversize-stderr", "malformed", "retarget", "node-retarget", "missing-url", "later-not-found", "repository-duplicate", "repository-alias", "issue-duplicate", "issue-alias", "issue-extra", "later-duplicate", "unicode-high", "unicode-low", "unicode-high-nonlow", "later-unicode-high", "unicode-paired", "unicode-replacement", "unicode-escaped-backslash",
+		"request-reordered", "request-escaped-name", "request-zero-limit", "request-suffix-duplicate", "request-exact-limit", "request-over-limit",
+		"request-duplicate-schema", "request-duplicate-project", "request-duplicate-account", "request-duplicate-bindings", "request-duplicate-limit", "request-equal-duplicate", "request-escaped-duplicate", "request-case-alias", "request-null-limit", "request-null-suffix", "request-missing-member", "request-unknown-member", "request-wrong-type", "request-trailing", "request-malformed", "request-null-object"} {
 		t.Run(mode, func(t *testing.T) {
 			write("condition", []byte(mode))
 			if err := os.WriteFile(filepath.Join(provider, "calls"), nil, 0600); err != nil {
@@ -194,14 +196,17 @@ esac
 				ids += `,"lifecycle-43"`
 			}
 			request := `{"schema_version":1,"local_project":"LifecycleDemo","binding_ids":[` + ids + `],"expected_github_login":"fixture-login"}`
+			request = missionPollRequestControl(mode, request)
 			out, stderr, code := c.runStdin(request, "sync", "planning", "--preview-mission-poll", "-", "--dry-run", "--json")
 			calls, err := os.ReadFile(filepath.Join(provider, "calls"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("delivered condition=%s actual_GETs=%d exit=%d calls_sha256=%x", mode, strings.Count(string(calls), mode+"|api --hostname github.com --method GET"), code, sha256.Sum256(calls))
+			t.Logf("delivered condition=%s actual_GETs=%d exit=%d stdin_sha256=%x calls_sha256=%x", mode, strings.Count(string(calls), mode+"|api --hostname github.com --method GET"), code, sha256.Sum256([]byte(request)), sha256.Sum256(calls))
+			requestMode := strings.HasPrefix(mode, "request-")
+			healthyRequest := mode == "request-reordered" || mode == "request-escaped-name" || mode == "request-zero-limit" || mode == "request-suffix-duplicate" || mode == "request-exact-limit"
 			positive := mode == "unchanged" || mode == "closed" || mode == "archived" ||
-				mode == "unicode-paired" || mode == "unicode-replacement" || mode == "unicode-escaped-backslash"
+				mode == "unicode-paired" || mode == "unicode-replacement" || mode == "unicode-escaped-backslash" || healthyRequest
 			if positive {
 				var response struct {
 					Preview githubadapter.MissionPollPreview `json:"preview"`
@@ -230,6 +235,13 @@ esac
 				if mode != "closed" && strings.Contains(out, `"lifecycle_disposition"`) {
 					t.Fatal("open/open emitted a lifecycle label")
 				}
+				if mode == "request-suffix-duplicate" && !response.Preview.HasMore {
+					t.Fatal("request admission changed existing selected-prefix semantics")
+				}
+			} else if requestMode {
+				if code != 1 || out != "" || stderr != "commandem: Mission polling request is unreadable or invalid\n" {
+					t.Fatalf("ambiguous input crossed request admission: exit=%d err=%s out=%s", code, stderr, out)
+				}
 			} else if code != 1 || out != "" || !strings.Contains(stderr, "Mission polling refused") {
 				t.Fatalf("refusal leaked success/partial: exit=%d err=%s out=%s", code, stderr, out)
 			}
@@ -250,13 +262,18 @@ esac
 				t.Fatal("private provider detail or field value emitted")
 			}
 			wantCalls := 3
-			if mode == "repository-not-found" || mode == "repository-duplicate" || mode == "repository-alias" {
+			if requestMode && !healthyRequest {
+				wantCalls = 0
+			} else if mode == "repository-not-found" || mode == "repository-duplicate" || mode == "repository-alias" {
 				wantCalls = 2
 			} else if mode == "later-not-found" || mode == "later-duplicate" || mode == "later-unicode-high" {
 				wantCalls = 6
 			}
 			if strings.Count(string(calls), mode+"|api --hostname github.com --method GET") != wantCalls || strings.Contains(string(calls), "PATCH") {
 				t.Fatalf("condition not delivered: %s", calls)
+			}
+			if requestMode && !healthyRequest && len(calls) != 0 {
+				t.Fatal("invalid raw request invoked a transport command")
 			}
 			var getLines []string
 			for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
@@ -297,5 +314,61 @@ esac
 	}
 	if _, err := os.Stat(incognito); !os.IsNotExist(err) {
 		t.Fatal("ordinary startup did not consume the same abandoned sentinel")
+	}
+}
+
+// Preserve duplicate spelling in raw stdin rather than constructing a map
+// that would erase the exact request condition before the CLI receives it.
+func missionPollRequestControl(mode, canonical string) string {
+	appendMember := func(raw, member string) string {
+		return strings.TrimSuffix(raw, "}") + "," + member + "}"
+	}
+	switch mode {
+	case "request-reordered":
+		return " \n" + `{"expected_github_login":"fixture-login","binding_ids":["lifecycle-42"],"local_project":"LifecycleDemo","schema_version":1}` + "\t\n"
+	case "request-escaped-name":
+		return strings.Replace(canonical, `"local_project"`, `"\u006cocal_project"`, 1)
+	case "request-zero-limit":
+		return appendMember(canonical, `"limit":0`)
+	case "request-suffix-duplicate":
+		return appendMember(strings.Replace(canonical, `["lifecycle-42"]`, `["lifecycle-42","lifecycle-42"]`, 1), `"limit":1`)
+	case "request-exact-limit":
+		return canonical + strings.Repeat(" ", (2<<20)-len(canonical))
+	case "request-over-limit":
+		return canonical + strings.Repeat(" ", (2<<20)+1-len(canonical))
+	case "request-duplicate-schema":
+		return appendMember(strings.Replace(canonical, `"schema_version":1`, `"schema_version":2`, 1), `"schema_version":1`)
+	case "request-duplicate-project":
+		return appendMember(strings.Replace(canonical, `"local_project":"LifecycleDemo"`, `"local_project":"private-input-canary"`, 1), `"local_project":"LifecycleDemo"`)
+	case "request-duplicate-account":
+		return appendMember(strings.Replace(canonical, `"expected_github_login":"fixture-login"`, `"expected_github_login":"private-input-canary"`, 1), `"expected_github_login":"fixture-login"`)
+	case "request-duplicate-bindings":
+		return appendMember(strings.Replace(canonical, `"binding_ids":["lifecycle-42"]`, `"binding_ids":["private-input-canary"]`, 1), `"binding_ids":["lifecycle-42"]`)
+	case "request-duplicate-limit":
+		return appendMember(appendMember(canonical, `"limit":101`), `"limit":1`)
+	case "request-equal-duplicate":
+		return appendMember(canonical, `"schema_version":1`)
+	case "request-escaped-duplicate":
+		return appendMember(canonical, `"\u006cocal_project":"LifecycleDemo"`)
+	case "request-case-alias":
+		return strings.Replace(canonical, `"local_project"`, `"Local_Project"`, 1)
+	case "request-null-limit":
+		return appendMember(canonical, `"limit":null`)
+	case "request-null-suffix":
+		return appendMember(strings.Replace(canonical, `["lifecycle-42"]`, `["lifecycle-42",null]`, 1), `"limit":1`)
+	case "request-missing-member":
+		return strings.Replace(canonical, `"schema_version":1,`, "", 1)
+	case "request-unknown-member":
+		return appendMember(canonical, `"private-input-canary":true`)
+	case "request-wrong-type":
+		return strings.Replace(canonical, `"local_project":"LifecycleDemo"`, `"local_project":42`, 1)
+	case "request-trailing":
+		return canonical + "{}"
+	case "request-malformed":
+		return strings.TrimSuffix(canonical, "}")
+	case "request-null-object":
+		return "null"
+	default:
+		return canonical
 	}
 }
