@@ -37,6 +37,7 @@ explicit errors before launching a child or writing private content.
 | `internal/process` (new), `cmd/commandem` kill | Existing Unix signal operation | Signal / process-group kill returns an explicit unsupported error. The CLI reports it and refuses to label that live worker killed. |
 | `cmd/commandem` private scratchpad append | Descriptor-pinned `openat`, `O_NOFOLLOW`, owner / link / identity checks, mode 0600 | Explicit unsupported error before any directory creation or append. Windows ACL and reparse-point validation remain unfinished. |
 | `cmd/commandem` notifications | Darwin notifications and Linux `notify-send` | Explicit unsupported error; notification surface identifies Windows as unsupported. |
+| `internal/privatedemo` ownership check (added later, missed by the original sweep) | `syscall.Stat_t` same-UID + single-hardlink check gating `Admit`, `CheckTree`, and `CheckBrake` | No Windows equivalent: `fs.FileInfo.Sys()` exposes `*syscall.Win32FileAttributeData`, not a POSIX UID/Nlink pair. Fails closed in `ownership_windows.go` -- `owned` always returns `false`, so every caller's admission gate is always refused rather than approximating ownership. |
 
 This is an inventory of the seams changed to establish compilation, not a claim
 that every platform assumption in the module has been converted. In particular,
