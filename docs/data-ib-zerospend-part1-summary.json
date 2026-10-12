@@ -1,0 +1,14 @@
+{
+  "n_checked": 1738,
+  "n_errors": 0,
+  "tasks_covered": 100,
+  "tasks_flagged": [
+    "lcbhard_14",
+    "lcbhard_35",
+    "lcbhard_71",
+    "lcbhard_87"
+  ],
+  "n_conflicting_pass": 5,
+  "n_oneoff_pass": 0,
+  "n_oneoff_checked": 1738
+}
