@@ -1038,3 +1038,127 @@ reorders identically to a chat tab. `ChatTabClickRoutingTests.swift`'s
 `ProjectDetailView.chatTabSelectionFixtureActions`) against a REAL
 `ChatTabStrip` value, not a reimplementation of its logic. See the
 Mission's own record for the full build/test/live-verification evidence.
+
+## Task "certify actual native drag, fresh ordinary/ephemeral drafts and
+local IPC continuity" (Claude, 2026-10-12)
+
+### What "certify" required
+
+Re-reading this doc's own verification sections plus the Mission's comment
+history, three things were asked for and none existed together before this
+work: (1) a test that drives the REAL production move path -- `ProjectDetailView
+.handleTabMove` / `.moveTabToOtherPane`, both private -- never a direct
+`ChatTabStore.move` call, which this doc's own verification section explicitly
+distinguishes from "the production adapter"; (2) a REAL running provider
+process (pid/session), proving the move never stops/restarts it ("local IPC
+continuity"); (3) a REAL native `ComposerField`/`ComposerTextView`, typed into
+mid-debounce, for BOTH an ordinary (persisted) and an ephemeral/incognito
+(never persisted) draft; plus a discriminating control (a deliberately broken
+path must fail the same assertion a correct path passes).
+
+Prior Mission work certified these in ISOLATION: the store layer alone
+(`ChatTabTransferTests`, `ChatTabRootTransferTests`), and the composer-registry
+layer alone against standalone `ComposerField` mounts with no running process
+(`ComposerMirrorCoordinationTests`, `ChatTabSelectionRefusalTests`). Nothing
+proved session id, draft text, and the live process all survive ONE real move
+together -- the literal gap this task names.
+
+### What "actual native drag" means here, and what it does not
+
+A literal OS-level drag (synthetic `NSEvent` mouseDown -> mouseDragged ->
+mouseUp, the SAME local-dispatch technique `ChatTabClickRoutingTests`'
+`mousePress` already uses for clicks) cannot complete a real
+`NSDraggingSession` from this test process: AppKit's drag tracking loop polls
+`NSEvent.pressedMouseButtons`, real HID hardware state no in-process
+`sendEvent`/`postEvent` can set -- the exact mechanism this Mission's own
+2026-10-06 verification log spent its longest section on, and the same
+conclusion every one of Missions 714-717 disclosed ("the gesture leg cannot be
+driven from the agent's process... the owner's hand is the gesture test").
+Re-attempting that specific experiment would reproduce an already-established
+negative, not new evidence, so this work did not re-attempt it.
+
+Instead: `ProjectDetailView.chatTabMoveFixtureActions` (new, `#if DEBUG`) calls
+the ACTUAL PRIVATE `handleTabMove`/`moveTabToOtherPane` methods directly --
+the identical validated path a real drop, or the pill's "Move to Other Pane"
+context-menu/accessibility action, calls. This mirrors the ALREADY-ACCEPTED
+`chatTabSelectionFixtureActions` / `ChatTabStrip.moveAvailableForTesting`
+precedent in this exact codebase: exercising the real production method
+without a reimplementation, when driving it through literal OS input is
+structurally unavailable. Everything else in the new tests is real and
+freshly exercised together: a real spawned local process (a tiny NDJSON
+fixture script emitting `hello`/`session`/`ready`, no AI provider, no
+account, no network -- the "local executable fixture" bar this doc's own
+verification section asks for), a real native `ComposerTextView` inside a
+mounted `ComposerField`, and real `ChatDraftPrefs`/`ChatTabStore` reads.
+
+### A real defect found and fixed: the ephemeral draft handoff did not exist
+
+Tracing the ephemeral path (`ChatComposerViews.swift`'s `ComposerField`
+construction) found `onFlushPersist` did literally NOTHING for an ephemeral
+chat (`if !privacyMode.usesEphemeralRetention { ChatDraftPrefs.setDraft(...) }`
+-- an ephemeral chat fell through to no-op), while the ARRIVING pane's own
+`ChatPaneView.onAppear` unconditionally resets `draft = ""` for an ephemeral
+chat on every fresh mount (nothing persisted to load, by design -- "never
+write it to defaults"). A cross-pane move tears the source composer host
+down and mounts a FRESH one in the destination for the same namespace, so
+the freshly typed ephemeral text was simply discarded: this doc's own
+"Composer handoff" contract ("Carry an ephemeral draft in memory only,
+consumed by the arriving composer") was never actually implemented for the
+cross-pane case, only designed.
+
+Fix (minimal, reuses an existing mechanism rather than inventing one):
+`onFlushPersist`'s ephemeral branch now sets `chat.pendingDraft = draft`.
+`chat` is the one thing that does NOT change across a move (the namespace's
+`CommandemChat` object is never closed/reopened), and `pendingDraft` is the
+SAME in-memory tee already shipped for the roadmap "work on it in chat"
+handoff -- the arriving pane's existing `onAppear -> consumePendingDraft()`
+machinery needed no change to pick it up. Never written to defaults, at any
+point in the handoff.
+
+### Discriminating control
+
+`ComposerFlushRegistry.skipFlushForTesting` (new, `#if DEBUG`) makes
+`flushIfMounted` report success without running any registered flush --
+simulating the exact historical bug class this doc's own evidence section
+names ("a destination mounted before the source flushes... reads older
+text"), not a reimplementation of it. Toggling it in an otherwise-identical
+test turns the ordinary-draft-survival assertion from green to a clean,
+specific red (the destination reads the STALE pre-typing draft instead of
+the fresh one) -- proving the survival assertion in the passing test is a
+real discriminator, not a vacuous pass.
+
+### Verified
+
+Three new tests in `ChatTabTransferDeliveryTests.swift`, all green, stable
+across repeated runs:
+- `testProductionMoveToOtherPaneCarriesSessionProcessAndOrdinaryDraft` --
+  moves a real chat tab AND a real file tab via the production handler;
+  asserts the namespace/ownership transfer, the SAME `CommandemChat` object
+  (`===`), the SAME process pid, the SAME session id, the freshly typed
+  (still mid-debounce) ordinary draft persisted correctly, and the file
+  tab's project/path.
+- `testSkippingTheComposerFlushLosesTheFreshlyTypedDraft` -- the
+  discriminating control above.
+- `testProductionMoveCarriesAnEphemeralDraftInMemoryWithoutPersistingIt` --
+  types an ephemeral draft, moves it, confirms `ChatDraftPrefs` stays empty
+  throughout, confirms the in-memory tee carried it, then mounts the
+  ARRIVING pane fresh (its own window) and polls its real native editor
+  until it shows the carried text -- the full round trip, not just that a
+  staging variable was set.
+
+The existing related suites (`ChatTabTransferTests`, `ChatTabRootTransferTests`,
+`ChatTabClickRoutingTests`, `ComposerMirrorCoordinationTests`,
+`ChatTabSelectionRefusalTests`, `IndependentChatPaneTests`) and the full
+`swift test` suite remain green against these four changed source files
+(`ComposerFlushRegistry.swift`, `ChatComposerViews.swift`, `CommandemChat.swift`,
+`CommandemWindow.swift`).
+
+### Still disclosed as NOT covered
+
+A literal, fully-automated, OS-level HID drag-and-drop proof against the
+assembled app remains outside what this test harness can produce, for the
+reason stated above. This is the SAME honest limit every prior sub-Mission
+(709, 714, 715, 716, 717) already recorded, not a new gap this task opened.
+Mirrored-editor coordination across multiple WINDOWS (design doc Task
+"Coordinate simultaneous mirrored editors") is explicitly out of scope for
+this task and untouched here.

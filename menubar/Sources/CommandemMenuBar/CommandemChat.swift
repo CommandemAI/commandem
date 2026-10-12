@@ -4964,6 +4964,11 @@ final class CommandemChat {
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
     func reconcileHistoryForTesting() { reconcileHistory() }
+    // The real spawned process's pid, so a test can prove a tab move never
+    // stops/restarts the provider (the design doc's "process remain attached
+    // to that namespace" -- IPC continuity means the SAME pid throughout,
+    // not a fresh one that merely resumed the same session).
+    var processIdentifierForTesting: Int32? { process?.processIdentifier }
     // A nil commandemPath makes start() bail out at its own early guard
     // (sets `notice`, spawns nothing), so a test can exercise the
     // restart-with-resume path of releaseQuotaHold/resumeInterruptedTurn

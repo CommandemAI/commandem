@@ -414,6 +414,25 @@ extension ChatPaneView {
                               draftSaveTask?.cancel()
                               if !privacyMode.usesEphemeralRetention {
                                   ChatDraftPrefs.setDraft(draft, for: chatNamespace)
+                              } else if !draft.isEmpty {
+                                  // Design doc: "Carry an ephemeral draft in
+                                  // memory only, consumed by the arriving
+                                  // composer; never write it to defaults." A
+                                  // cross-pane move tears THIS host down and
+                                  // mounts a FRESH ChatPaneView for the same
+                                  // namespace in the other pane; that mount's
+                                  // onAppear resets draft to "" for an
+                                  // ephemeral chat (nothing persisted to load).
+                                  // `chat` is the one thing that does NOT
+                                  // change across the move (ChatRegistry keeps
+                                  // the same CommandemChat for an unchanged
+                                  // namespace), so its existing pendingDraft
+                                  // tee -- built for the roadmap "work on it
+                                  // in chat" handoff -- is the in-memory
+                                  // carrier: the arriving pane's own
+                                  // onAppear -> consumePendingDraft() reads it
+                                  // straight back, still never touching disk.
+                                  chat.pendingDraft = draft
                               }
                           })
                 // No flex frame here: ComposerField now sizes itself

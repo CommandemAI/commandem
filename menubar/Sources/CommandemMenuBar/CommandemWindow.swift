@@ -4955,6 +4955,20 @@ struct ProjectDetailView: View {
     var chatTabSelectionFixtureActions: (select: (Int) -> Void, add: () -> Void) {
         (selectChatTab, addChatTab)
     }
+
+    /// Mirrors the above for the move handlers: `handleTabMove` (the
+    /// drop/pull path a `ChatTabStrip.onMove` call delivers) and
+    /// `moveTabToOtherPane` (the push path the pill's "Move to Other Pane"
+    /// context-menu/accessibility action calls) are PRIVATE, so a test that
+    /// wants to drive the real, validated move -- not a direct
+    /// `ChatTabStore.move` call, which the design doc's verification section
+    /// explicitly distinguishes from "the production adapter" -- needs this
+    /// seam. Exercises the ACTUAL production methods, not a reimplementation,
+    /// the same justification already accepted for `chatTabSelectionFixtureActions`
+    /// and `ChatTabStrip.moveAvailableForTesting`.
+    var chatTabMoveFixtureActions: (move: (String, Int, Int?) -> Void, moveToOtherPane: (Int) -> Void) {
+        (handleTabMove, moveTabToOtherPane)
+    }
 #endif
 
     /// Closing a tab mid-turn would kill the reply in flight, so a busy tab

@@ -67,6 +67,18 @@ enum ComposerFlushRegistry {
 
     @discardableResult
     static func flushIfMounted(_ namespace: String) -> Bool {
+        #if DEBUG
+        // Test-only discriminating control (Mission 667 task "certify ...
+        // with discriminating controls"): simulates the exact historical bug
+        // class the design doc names -- a move that proceeds WITHOUT running
+        // the native-editor flush, so the destination reads a draft up to
+        // 450/400ms stale. Reports success (matching a real mount's "nothing
+        // to flush" shape) but skips every registered flush() closure, so a
+        // test can prove its own draft-survival assertion actually
+        // discriminates rather than passing vacuously. Never read outside
+        // DEBUG, never set by production code.
+        if skipFlushForTesting { return true }
+        #endif
         guard !coordinating.contains(namespace) else { return false }
         guard let mounted = entries[namespace] else { return true }
         guard mounted.values.allSatisfy({ $0.canFlush() }) else { return false }
@@ -101,7 +113,8 @@ enum ComposerFlushRegistry {
     }
 
 #if DEBUG
-    static func resetForTesting() { entries = [:]; coordinating = [] }
+    static var skipFlushForTesting = false
+    static func resetForTesting() { entries = [:]; coordinating = []; skipFlushForTesting = false }
     static func isRegistered(_ namespace: String) -> Bool { entries[namespace] != nil }
 #endif
 }
