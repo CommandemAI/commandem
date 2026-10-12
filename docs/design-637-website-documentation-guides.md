@@ -358,3 +358,107 @@ task-finding usability -- this gate does not certify those, and does not change
 any installation or publication claim. The handbook's full freshness gate
 retains its 22 inherited failures (20 contracts + two pages); this task touched
 none of them and added none.
+
+## Live VoiceOver announcement acceptance, split into scriptable and human, 2026-10-12
+
+Trigger: the 2026-10-06 slice explicitly left open "a live screen-reader
+(VoiceOver/NVDA) announcement pass" as NOT certified by the scripted DOM/ARIA
+gate. The open question for this slice: how much of that is genuinely
+scriptable, versus irreducibly human.
+
+Evidence and mechanism: `sdef /System/Library/CoreServices/VoiceOver.app`
+(run directly, not assumed) shows VoiceOver ships a real AppleScript
+dictionary. Two properties make it usable without a human ear: the
+application's `last phrase` property exposes a `content` string that is
+literally the text VoiceOver just spoke, and `vo cursor`'s `text under
+cursor` is the text of whatever the VO cursor currently sits on. Navigation
+verbs (`move` with direction/containment, `select`, `perform action`) and
+`grab screenshot` are also real, typed commands in the same dictionary --
+not inferred, the full XML dump is reproducible with the command above. So
+a real VoiceOver session CAN be driven and its REAL spoken output CAN be
+asserted against: this is screen-reader acceptance, not a simulation of one.
+
+Two boundaries were found by direct, careful probing of this machine rather
+than assumed, and both matter to how the resulting script is scoped:
+
+- Driving VoiceOver via literal keystroke simulation (`System Events
+  keystroke`) needs the general Accessibility (AX) permission bucket. A
+  read-only probe (`tell application "System Events" to count of (UI
+  elements of (first process whose frontmost is true))`) returned
+  `osascript is not allowed assistive access` (-25211) on this machine --
+  that bucket is not granted, and granting it is a one-time System Settings
+  GUI click no script can perform for itself. The script therefore never
+  uses it: every navigation step uses VoiceOver's OWN AppleScript verbs
+  (Apple Events Automation consent only, a lighter bucket), and the one
+  thing with no VoiceOver verb -- typing into the search field -- is done by
+  dispatching a real DOM `input` event via Safari's `do JavaScript`, which
+  is disclosed as a deliberate scope line (character-by-character keystroke
+  simulation is out), not a faked result: VoiceOver still genuinely observes
+  the real DOM change and genuinely speaks it, and that spoken text is what
+  gets asserted.
+- A muted, timeout-guarded live probe (`tell application "VoiceOver" to
+  launch`, volume forced to 0 first) on this machine -- which had never run
+  VoiceOver before -- surfaced the VoiceOver Quickstart tutorial app as a
+  separate running process (`VoiceOver Quickstart.app ... -splash`), and a
+  plain AppleScript `quit` of `VoiceOver.app` did NOT stop it, nor the
+  `scrod` speech-output helper, nor `BrailleTranslationService` -- all three
+  were still running afterward and had to be killed by PID directly to fully
+  restore the machine. This happened while the machine had a live user
+  session active throughout (frontmost app shifted from Mail to Hearthstone
+  over the course of this investigation), which is why a second live
+  full-flow run was deliberately not attempted in this slice: a Quickstart
+  window stealing screen focus, even muted, is a real interruption to
+  someone actively using the machine, and the already-captured evidence was
+  judged sufficient to build the script correctly without repeating it.
+
+Change: `scripts/check_docs_voiceover.cjs` (wired as `make
+docs-a11y-voiceover-check` for the safe half only). Two modes:
+
+- Default / `--check` (always safe: never launches VoiceOver, never touches
+  audio, never opens a window): asserts the exact dictionary tokens this
+  script depends on are still present (so a future macOS VoiceOver release
+  renaming or dropping one of them is a named RED, not a silent new
+  failure mode elsewhere -- self-tested by deliberately truncating the
+  dictionary XML and confirming the missing-token list comes back
+  non-empty), reports whether VoiceOver is currently running, and reports
+  the Apple Events Automation baseline and the (unused but noted) AX bucket
+  state. Run live in this slice: all checks passed except the AX bucket
+  (expected and explicitly marked not-required).
+- `--run` (gated behind `COMMANDEM_DOCS_VOICEOVER=1`; refused otherwise,
+  verified in this slice): opens the built `dist/docs.html` in a dedicated
+  Safari window, launches VoiceOver, scans the real VO cursor rightward in
+  bounded steps looking for the skip link, the search field's real
+  accessible name ("Find a topic", read from `gallery/docs.html`'s actual
+  `<label>`, not guessed), dispatches a real `input` event setting the
+  query to "notifications", asserts VoiceOver's `last phrase` matches the
+  live region's real "N topics found." pattern, scans for and activates the
+  matching result link via `perform action`, and confirms VoiceOver
+  announces arrival at the `#recover` section -- the same search-and-navigate
+  flow `check_docs_findability.cjs` already proves behaviorally, now proven
+  by what VoiceOver actually SAYS. A `finally` block always quits
+  VoiceOver, kills the three helper processes named above by exact path
+  match (never a loose name match), and restores the original system
+  volume, regardless of pass or fail.
+
+Effect: the safe `--check` half ran live in this slice with a clean pass
+(evidence above). The `--run` half was built and its mechanics (volume
+mute/restore, Safari launch, VoiceOver launch/quit, dictionary verbs,
+helper-process cleanup) were exercised piecewise against the real OS during
+development, but a full end-to-end `--run` was deliberately not executed in
+this slice, for the concurrent-live-session reason above. Its first real
+end-to-end run is therefore still outstanding and should be treated as a
+verification run, not an assumed pass: if `perform command`-free navigation
+or the live-region announcement text doesn't match, the script fails loudly
+rather than silently.
+
+Confidence: PROVEN -- VoiceOver has a real, usable-without-a-human-ear
+AppleScript surface on this machine (dictionary dump); this machine's
+Accessibility (AX) bucket is not granted and the script's design routes
+around that rather than needing it; a plain VoiceOver "quit" leaves helper
+processes running (directly observed, now defended against). BUILT, NOT YET
+END-TO-END VERIFIED: the `--run` flow itself. STILL AND IRREDUCIBLY HUMAN,
+not fakeable at any permission level: whether the announcement sounds
+natural to a human ear (voice, pacing, phrasing), and parity with NVDA/JAWS
+on Windows, which macOS cannot run at all. Both remain the final, separate
+acceptance for Task 5; this slice narrows what it covers rather than closing
+it.

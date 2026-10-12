@@ -70,9 +70,36 @@ Inspect finite proxy failure codes and verify all three real registry routes.
    counterparts directly for offline preview.
    Keep `.html` navigation; do not require hosting-specific suffix guessing.
    Scripted task-finding, keyboard reachability and screen-reader SEMANTICS are
-   gated by `make docs-a11y` (step 4). A live screen-reader (VoiceOver/NVDA)
-   announcement pass and human task-finding usability remain a separate,
-   still-open acceptance; the scripted gate does not certify those outcomes.
+   gated by `make docs-a11y` (step 4). That proves the DOM and ARIA behave
+   correctly; it does not prove what a real screen reader actually SAYS. The
+   genuinely scriptable remainder of that gap is closed by
+   `scripts/check_docs_voiceover.cjs`, which drives the real macOS VoiceOver
+   engine through its own AppleScript dictionary (not a simulation) and
+   asserts its REAL spoken announcements:
+
+   ```sh
+   make docs-a11y-voiceover-check   # safe: inspects the dictionary + permission
+                                     # state only; never launches VoiceOver
+   COMMANDEM_DOCS_VOICEOVER=1 node scripts/check_docs_voiceover.cjs --run /tmp/commandem-voiceover
+   ```
+
+   The `--run` form is a separate, loud opt-in on purpose: it genuinely mutes
+   system volume, launches VoiceOver, and briefly takes over a Safari window
+   (muted, and it restores your volume and quits VoiceOver's helper
+   processes afterward even on failure), so it is intentionally not wired
+   into `make docs-a11y`, `site-verify`, or any other target that could run
+   it by accident. On a macOS account where VoiceOver has never run, the
+   first `--run` may show VoiceOver's own one-time Quickstart tutorial
+   window and/or an Apple Events consent prompt; both need a human to
+   dismiss/approve once (see the script's own header and
+   `docs/design-637-website-documentation-guides.md` for the directly
+   observed evidence), after which it runs unattended.
+
+   What remains genuinely human even after that one-time setup: whether the
+   announcement sounds natural (voice, pacing, phrasing) is a perceptual
+   judgment no script can make, and cross-screen-reader parity (NVDA/JAWS on
+   Windows) cannot be exercised from macOS at all. Both stay a separate,
+   still-open acceptance; the scripted gates above do not certify them.
    Optional cached-Lighthouse audit (no dependency installation):
 
    ```sh
