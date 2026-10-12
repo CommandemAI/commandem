@@ -139,7 +139,34 @@ enum MascotDock {
     /// a flapping mood (attention count ticking, a turn starting and
     /// ending) reassigned it repeatedly. The image itself was already
     /// cached; the ASSIGNMENT was the cost. Coalesce instead.
-    private static let minGap: TimeInterval = 3
+    /// `var`, not `let` -- `resetForTesting` below can shrink it so a
+    /// coalescing-path test doesn't need to sleep 3 real seconds per case.
+    private static var minGap: TimeInterval = 3
+
+    /// The expression most recently ACTUALLY painted to
+    /// NSApp.applicationIconImage (a real, non-coalesced assignment --
+    /// never merely a requested/pending one). nil until the first paint
+    /// after `resetForTesting`. Mirrors this target's established
+    /// `...ForTesting` observability convention (ChatTabs.resetForTesting,
+    /// AppResponsivenessEvidence.resetForTesting, ...): MascotDock's
+    /// `current`/`pending`/`lastApplied` were process-global static state
+    /// with NO reset or inspection seam at all (named directly in
+    /// c53b8314's own commit message as why that fix shipped untested), so
+    /// a test exercising the real apply() path had no way to observe it
+    /// short of racing NSApp.applicationIconImage's AppKit-internal copy
+    /// semantics.
+    static var appliedForTesting: MascotExpr?
+
+    /// Resets all static state so tests don't leak into each other, and
+    /// optionally shrinks `minGap` so a coalescing-path test doesn't need a
+    /// real 3s sleep. Test-only; production call sites never call this.
+    static func resetForTesting(minGap: TimeInterval = 3) {
+        current = nil
+        pending = nil
+        lastApplied = .distantPast
+        appliedForTesting = nil
+        Self.minGap = minGap
+    }
 
     /// Update the Dock icon to reflect `mood`. No-op if unchanged;
     /// coalesced to at most one assignment per minGap, with the newest
@@ -171,12 +198,14 @@ enum MascotDock {
                 current = want
                 lastApplied = Date()
                 NSApp.applicationIconImage = MascotFace.image(want, form: .icon, px: 512)
+                appliedForTesting = want
             }
             return
         }
         current = expr
         lastApplied = now
         NSApp.applicationIconImage = MascotFace.image(expr, form: .icon, px: 512)
+        appliedForTesting = expr
     }
 }
 
