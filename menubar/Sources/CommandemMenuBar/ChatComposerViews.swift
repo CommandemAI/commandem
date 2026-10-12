@@ -53,12 +53,34 @@ extension ChatPaneView {
     // typing (or after you send), fall back to the draft-aware NEXT-message
     // suggestion bar. One row at a time, never both -- avoids a stacked clutter.
     @ViewBuilder var chipBar: some View {
-        // The cheaper-model nudge takes over the single chip row when it's
-        // showing, so we never stack two competing rows (point 4): a live
-        // nudge > smart-replies > draft-aware suggestions.
-        if let label = chat.tierDemotionText, let text = chat.tierDemotionDraft {
-            Button(label) { chat.send("@super " + text) }
-                .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
+        // A pending "ask"-mode demotion decision takes over the row outright
+        // -- it is a send about to happen, the single most urgent thing the
+        // composer can show (ahead of the cheaper-model nudge / smart
+        // replies / draft suggestions below). DemotionCountdownBanner owns
+        // its own per-second tick in a leaf view; nothing here re-renders
+        // on the countdown (render-storm doctrine).
+        if let pending = chat.pendingDemotion {
+            DemotionCountdownBanner(pending: pending,
+                                     onKeepSuper: chat.keepSuperForPendingDemotion,
+                                     onSendNow: chat.confirmPendingDemotion,
+                                     onExpire: chat.confirmPendingDemotion,
+                                     onCancel: chat.cancelPendingDemotion)
+        } else if let label = chat.tierDemotionText, let text = chat.tierDemotionDraft {
+            // "auto"-mode post-send chip. Persists until the user's own next
+            // routed send resolves (finishTierDecision replaces/clears it)
+            // or this explicit dismiss -- never on a timer (see the start()
+            // comment in CommandemChat.swift for the fix this chip needed).
+            HStack(spacing: 6) {
+                Button(label) { chat.send("@super " + text) }
+                    .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
+                Button {
+                    chat.dismissDemotionChip()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                .accessibilityLabel("Dismiss")
+            }
         } else if let warning = promptQualityWarning, rewindBeforeIndex == nil {
             ChatPromptQualityChip(warning: warning, project: project,
                                   profile: agentAccount,

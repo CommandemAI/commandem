@@ -90,6 +90,41 @@ final class RolesSettingsTests: XCTestCase {
         XCTAssertTrue(RolesSettingsPayload.readCapExplanation.contains("Reads remain allowed"))
     }
 
+    @MainActor func testDemotionModeFieldsAndGlobalOnlyWrite() throws {
+        let data = Data(#"{"roles":[],"tasks":[],"demotion_mode":"ask","demotion_countdown_seconds":12}"#.utf8)
+        let payload = try JSONDecoder().decode(RolesSettingsPayload.self, from: data)
+        XCTAssertEqual(payload.demotion_mode, "ask")
+        XCTAssertEqual(payload.demotion_countdown_seconds, 12)
+        // Unlike super_floor/enforce_edits/read_cap_lines, there is no
+        // manifest-override path for this preference: the write is global
+        // regardless of the project the pane is currently scoped to.
+        XCTAssertEqual(RolesSettingsModel.globalPreferenceArguments(key: "roles.demotion_mode", value: "ask"),
+                       ["prefs", "--set", "roles.demotion_mode", "ask"])
+        for mode in ["ask", "auto", "never"] {
+            XCTAssertFalse(RolesSettingsPayload.demotionModeHelp(mode).isEmpty, mode)
+        }
+        let host = NSHostingView(rootView: RolesSettingsPane(project: "", commandemPath: nil,
+            shownAgents: ["claude"], catalogRaw: "", fixture: payload))
+        host.frame = NSRect(x: 0, y: 0, width: 640, height: 900)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(host.fittingSize.height, 150)
+    }
+
+    func testDemotionModeControlsExistAndAreGlobalOnly() throws {
+        let sourceDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar")
+        let pane = try String(contentsOf: sourceDir.appendingPathComponent("RolesSettings.swift"), encoding: .utf8)
+        XCTAssertTrue(pane.contains("GroupBox(\"Demotion handling\")"))
+        XCTAssertTrue(pane.contains("\"When a chat turn would demote\""))
+        // The box is gated to the global scope, next to its own isGlobal
+        // check -- a project-scoped pane must never imply a write it has
+        // no manifest field to make.
+        let lines = pane.components(separatedBy: "\n")
+        let boxLine = try XCTUnwrap(lines.firstIndex { $0.contains("GroupBox(\"Demotion handling\")") })
+        XCTAssertTrue(lines[max(0, boxLine - 3)..<boxLine].contains { $0.contains("if isGlobal {") },
+                     "GroupBox(\"Demotion handling\") must be gated behind `if isGlobal`")
+    }
+
     @MainActor func testFixturePaneLaysOut() {
         let host = NSHostingView(rootView: RolesSettingsPane(
             project: "", commandemPath: nil, shownAgents: ["claude", "codex"],

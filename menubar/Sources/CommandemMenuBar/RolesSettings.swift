@@ -52,9 +52,25 @@ struct RolesSettingsPayload: Decodable, Equatable {
     var super_floor: String? = nil
     var enforce_edits: String? = nil
     var read_cap_lines: Int? = nil
+    // demotion_mode/demotion_countdown_seconds are GLOBAL-ONLY (no manifest
+    // override exists, unlike super_floor/enforce_edits/read_cap_lines) --
+    // `roles --json` always reflects the resolved global preference with its
+    // built-in default applied, regardless of which project scope asked.
+    var demotion_mode: String? = nil
+    var demotion_countdown_seconds: Int? = nil
     var delegatesEdits: Bool { enforce_edits == "delegate" }
     static let enforcementExplanation = "In commandem chats and autopilot, the super agent delegates file edits to the worker role. Plan mode is exempt. Existing worker subagents are resumed when possible."
     static let readCapExplanation = "Warn on whole-file reads above this line count and suggest a ranged read. Reads remain allowed; 0 disables the warning."
+    static func demotionModeHelp(_ mode: String) -> String {
+        switch mode {
+        case "ask":
+            return "Before sending a demoted turn, show a countdown banner with a \"Keep super\" override. Pressing Escape or editing the draft cancels the send."
+        case "never":
+            return "Never demote an interactive chat turn off the super role, regardless of complexity (other callers like autopilot/review are unaffected)."
+        default:
+            return "Send a demoted turn immediately; a chip afterward lets you re-ask the same message on super."
+        }
+    }
     static let roleNames = ["super", "worker", "research", "trivial"]
     static let trivialNote = "commit messages and chips use the free on-device tier"
     static let railEntry = "Roles"
@@ -114,6 +130,25 @@ final class RolesSettingsModel {
         defer { saving = false }
         let result = await CommandemExec.capture(commandemPath: path,
             Self.enforcementArguments(project: project, key: key, value: value))
+        guard result.ok else { error = result.output; return }
+        await reload(path: path, project: project)
+    }
+
+    // demotion_mode/demotion_countdown_seconds have no manifest-override
+    // path, so this NEVER appends a project argument (unlike
+    // enforcementArguments) -- the write is always the global preference,
+    // regardless of which project's pane is currently showing Settings.
+    // `project` here only re-scopes the FOLLOWING reload, so the visible
+    // pane reflects its own project's resolved roles afterward.
+    static func globalPreferenceArguments(key: String, value: String) -> [String] {
+        ["prefs", "--set", key, value]
+    }
+    func writeGlobalPreference(path: String?, project: String, key: String, value: String) async {
+        guard let path, !saving else { return }
+        saving = true
+        defer { saving = false }
+        let result = await CommandemExec.capture(commandemPath: path,
+            Self.globalPreferenceArguments(key: key, value: value))
         guard result.ok else { error = result.output; return }
         await reload(path: path, project: project)
     }
@@ -202,6 +237,33 @@ struct RolesSettingsPane: View {
                 }
                 .onAppear { readCapText = String(payload.read_cap_lines ?? 0) }
                 .onChange(of: payload.read_cap_lines) { _, value in readCapText = String(value ?? 0) }
+                // Global-only (no per-project manifest override exists for
+                // this preference, unlike the Enforcement box above): shown
+                // only under "Defaults for all projects" so a project-scoped
+                // view never implies a write it cannot make.
+                if isGlobal {
+                    GroupBox("Demotion handling") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Picker("When a chat turn would demote", selection: Binding(
+                                get: { payload.demotion_mode ?? "auto" },
+                                set: { saveGlobal(key: "roles.demotion_mode", value: $0) })) {
+                                Text("Ask first (countdown + override)").tag("ask")
+                                Text("Send automatically (default)").tag("auto")
+                                Text("Never demote in chat").tag("never")
+                            }
+                            Text(RolesSettingsPayload.demotionModeHelp(payload.demotion_mode ?? "auto"))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if (payload.demotion_mode ?? "auto") == "ask" {
+                                Stepper(value: Binding(
+                                    get: { payload.demotion_countdown_seconds ?? 8 },
+                                    set: { saveGlobal(key: "roles.demotion_countdown_seconds", value: String($0)) }),
+                                    in: 3...30) {
+                                    Text("Countdown: \(payload.demotion_countdown_seconds ?? 8)s")
+                                }
+                            }
+                        }.padding(10)
+                    }
+                }
             } else if model.error.isEmpty {
                 ProgressView("Loading roles…")
             }
@@ -243,12 +305,17 @@ struct RolesSettingsPane: View {
         }
     }
 
+    private var isGlobal: Bool { project.isEmpty }
+
     private func saveReadCap() {
         guard let n = Int(readCapText), n >= 0 else { return }
         saveEnforcement(key: "read_cap_lines", value: String(n))
     }
     private func saveEnforcement(key: String, value: String) {
         Task { await model.writeEnforcement(path: commandemPath, project: project, key: key, value: value) }
+    }
+    private func saveGlobal(key: String, value: String) {
+        Task { await model.writeGlobalPreference(path: commandemPath, project: project, key: key, value: value) }
     }
 
     private func save(task: Bool, key: String, value: String) {

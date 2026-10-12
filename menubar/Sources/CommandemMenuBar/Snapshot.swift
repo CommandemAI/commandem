@@ -456,6 +456,17 @@ enum Snapshot {
                 .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
         }
 
+        trace("00i-demotion-countdown")
+        shot("00i-demotion-countdown", into: dir, size: CGSize(width: 560, height: 70)) {
+            DemotionCountdownBanner(
+                pending: .init(tier: "simple", tierLabel: "simple request",
+                               workerLabel: "Sonnet", superLabel: "Opus", countdownSeconds: 8),
+                onKeepSuper: {}, onSendNow: {}, onExpire: {}, onCancel: {})
+                .padding(Space.sm)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         for (name, width, height, expanded, saving) in [
             ("00p-matrix-feedback-narrow", 320.0, 160.0, false, false),
             ("00q-matrix-feedback-guide", 600.0, 270.0, true, true),
