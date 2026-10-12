@@ -26,4 +26,18 @@ enum ConversationLanguage {
 
     static let tracker = "Tracker"
     static let trackerIcon = "link"
+
+    /// A target-naming VoiceOver label for a Comment action, shared by every
+    /// detail sheet that pairs it beside a Work-in-Chat action -- so the two
+    /// never collapse to the same bare "Comment" read, and a count reads as
+    /// "1 comment"/"2 comments" rather than LocalCommentButton's terser
+    /// "Comments for X, N" (that form fits a toolbar; this one reads as a
+    /// sentence for a bigger sheet header).
+    static func commentsAccessibilityLabel(count: Int, target: String) -> String {
+        switch count {
+        case 0: return "\(comments) for \(target)"
+        case 1: return "1 comment for \(target)"
+        default: return "\(count) comments for \(target)"
+        }
+    }
 }
