@@ -6024,6 +6024,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9f898ca1"
     title = "Admit complete saved opt-in attempt bundles with strict bounded joins and truthful native/authenticity unknowns"
+    done = true
+
+  [[mission.task]]
+    id = "t-7de06040"
+    title = "Qualify fixed successor-preparation diagnostics on Python3.14 without rewriting prior packs"
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -6140,6 +6145,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Strict saved witness-bundle admission is source verified: core ba9b9f3c/test f734d6eb, criteria B0-B7 synthetic consistency PASS, complete153 affected tests PASS on Python3.13 and new41 PASS on Python3.14. Full uncached CLI/e2e PASS with declared Go1.27.2 pin. First timeout-entry failures, legacy preparer3.14 warning/reporter failure and unpinned Go mismatch retained; no source changes or warning suppression. Design-479-witness-bundle-admission.md binds exact receipts. Only fixed supported three-cell saved Codex format; authenticity/freshness/native/live/model/rule proof UNKNOWN/HOLD, real sample not accepted/full run NO_GO. Task t-9f898ca1 pending actual normal source land and same-session acceptance record; original quarantine completion and all foreign records preserved."
     at = "2026-10-12T07:26:57Z"
+
+  [[mission.comment]]
+    text = "Saved witness-bundle source accepted at 7cf75197c925e074e94fa35aaaefbe05429cfbce: normal source commit0/1.277s and immediate normal DRYRUN land0/0.236s; secret, roadmap and workbench hooks PASS, Go/Swift hooks normal no-source SKIPs. Source ba9b9f3c/test f734d6eb/design5967cd47 unchanged. Complete153 affected tests PASS on Python3.13, new41 admission tests PASS on Python3.14; uncached complete CLI61.823s and e2e89.657s PASS with declared Go1.27.2. Retained first timeout-entry failures, legacy preparer3.14 fixed-diagnostic/reporter failure and unpinned toolchain mismatch; no warning suppression, runtime source change, live study or provider call. Only t-9f898ca1 closes; separate pending legacy3.14 compatibility task added. Original quarantine t-d92b0684 DONE preserved; native/model/rules/full-input/authenticity/freshness acceptance remains UNKNOWN/HOLD, real sample NOT_ACCEPTED/full run NO_GO, broader479 stays NOW/OPEN."
+    at = "2026-10-12T07:35:19Z"
 
 [[mission]]
   id = "m-6ef5d095"
