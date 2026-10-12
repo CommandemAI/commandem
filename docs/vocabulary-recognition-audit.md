@@ -136,6 +136,62 @@ beyond a single audit pass:
   Not audited goal-by-goal here; flagged for a follow-up pass given its
   size (7 verbs).
 
+## 2026-10-12 re-verification pass (third proxy, still not the human study)
+
+A later same-day pass re-ran the automated check and ran an INDEPENDENT
+legacy-terminology grep this audit's findings table above does not cover
+directly (it audits *collisions* between new and pre-existing concepts;
+this pass instead hunts for literal leftover PRE-532 names that should
+have been replaced outright).
+
+**Automated check, re-run clean against the current HEAD** (`make
+vocab-recognition`, after this file's own 3 `-h` fixes landed):
+`all_gates_can_fail=true` (the self-test proving the harness is
+non-vacuous); recognition 12/12 terms; task-finding 9/9 cases;
+consistency 0 retired-label hits. No regression.
+
+**Independent grep for literal pre-532 leftovers**, against
+`menubar/Sources/CommandemMenuBar/*.swift`, `ios/**/*.swift`,
+`gallery/*.html`, `README.md`, and `docs/cli-reference.md`, for the
+retired roadmap unit **Milestone**, the retired AgentRun-unrelated
+**Phase** (as a roadmap-unit label), **Session Graph**, **Command
+Graph**, **Conversation Graph**, **Run Detail**, **Proof Lab**, a bare
+mislabeling **GNN**, and the old tray label **Monitor & Links** (the
+exact retired-term list implied by Mission 532's own comment history and
+design-531's navigation-treatment table). Result: zero live user-facing
+leftovers.
+
+- Every `Milestone`/`Phase` hit in `menubar/Sources/` is either a code
+  comment explicitly documenting the legacy-compatibility parse path
+  (`ChatTranscriptDoc.swift`'s `"M2" / "Milestone 2"` and `"phase 4" /
+  "Phase 4.2"` legacy-chat-reference comments; `ActivityFeed.swift`'s
+  comment on resolving an old `Phase: 411` board reference), or synthetic
+  TOML fixture data the soak-test harness writes to a throwaway manifest
+  (`LiveSoak.swift:469`, `title = "Phase \(i): ..."`) -- never a rendered
+  label a user reads. None are live UI strings, so none were changed.
+- `gallery/*.html`, `README.md`, and `docs/cli-reference.md` have zero
+  hits for any retired label. The only matches for the literal substring
+  `GNN` are the deliberate, in-scope honesty caveats the script's own
+  `RETIRED_LABELS` comment already carves out ("a graph index is not an
+  active GNN") -- distinguishing the deterministic Matrix feature from an
+  actual trained model, not a vocabulary leftover.
+- `ios/**/*.swift` has zero hits for any retired label.
+
+**What this adds, and what it still does not close.** This is a third
+independent proxy (two prior same-day proxies: the 2026-10-07 scripted
+check and the earlier 2026-10-12 manual CLI/app-label audit above), and
+it is narrower in kind: a pure legacy-leftover sweep rather than a
+collision/friction audit. It found nothing to fix. It is still an
+agent-run check, not a person finding a screen -- it answers "did any old
+name survive in the shipped surfaces we can grep" (no), not "can a
+newcomer find the right screen" (unmeasured). Task 532.3 stays in `ask`
+state for the same reason the prior two passes left it there: the
+Mission's own 2026-09-25/2026-09-28/2026-10-07 comments name a human
+five-second recognition/task-finding study with real participants as the
+acceptance bar, and no amount of additional scripted or agent-reasoned
+proxy evidence substitutes for that. This note does not invent a
+task-finding harness that pretends to be that study.
+
 ## Honest scope note
 
 Mission tasks 532.1 ("Inventory user-facing terminology and freeze
