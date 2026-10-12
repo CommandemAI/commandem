@@ -542,4 +542,40 @@ final class RenderStormGuardTests: XCTestCase {
             \(offenders.joined(separator: ", "))
             """)
     }
+
+    // The "ask"-mode demotion countdown (DemotionCountdownBanner.swift) must
+    // tick inside its OWN leaf view's @State via TimelineView, never by
+    // CommandemChat (or the hosting pane) mutating pendingDemotion/
+    // tierDemotionText/tierDemotionDraft once per second -- the render-storm
+    // doctrine's "countdown state lives in a leaf view" rule. A per-tick
+    // write to either from CommandemChat would invalidate every @Observable
+    // subscriber of that property at tick rate, exactly the class this file
+    // guards against elsewhere (ChatMessageRow, MissionStageRow, ...).
+    // Asserted structurally rather than by keyword-matching a timer: the
+    // ticking primitive must not exist outside the one file whose job is to
+    // own it.
+    func testDemotionCountdownTicksOnlyInItsOwnLeafFile() throws {
+        for (name, lines) in try sourceFiles() where name != "DemotionCountdownBanner.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && (line.contains("TimelineView(.periodic")
+                                    || line.contains("DemotionCountdown.remaining")) {
+                XCTFail("""
+                    \(name):\(i + 1) ticks the demotion countdown outside \
+                    DemotionCountdownBanner.swift. The countdown number must \
+                    live only in that leaf's own @State, never in \
+                    CommandemChat or a pane body.
+                    """)
+            }
+        }
+        // And CommandemChat itself never schedules a REPEATING per-second
+        // write to the pending-demotion state -- every real write there
+        // sets or clears the whole decision once (a demotion decided, or
+        // confirm/keep-super/cancel ending it), never a counter decrement.
+        for (name, lines) in try sourceFiles() where name == "CommandemChat.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && (line.contains("Timer.scheduledTimer") || line.contains("repeats: true")) {
+                XCTFail("\(name):\(i + 1): CommandemChat must never own a repeating timer for the demotion countdown.")
+            }
+        }
+    }
 }

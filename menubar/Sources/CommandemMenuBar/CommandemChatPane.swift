@@ -127,7 +127,18 @@ struct ChatPaneView: View {
     /// NUMBER and back in as a definite frame.
     @State var composerHeight: CGFloat = 132
 
-    @State var draft = ""
+    // didSet (not a view modifier) so this fires for every assignment site
+    // below AND future ones, regardless of which composer-isolation branch
+    // is active: editing the draft while an "ask"-mode demotion countdown
+    // is pending cancels it (CLAUDE.md spec). A no-op the overwhelming
+    // majority of the time (chat.pendingDemotion is nil unless a countdown
+    // banner is actually showing), so this adds no per-keystroke cost
+    // beyond the dictionary-free property read.
+    @State var draft = "" {
+        didSet {
+            if !draft.isEmpty, chat.pendingDemotion != nil { chat.cancelPendingDemotion() }
+        }
+    }
     // Editable, opt-in replacement for a quota-held burst. The original sends
     // remain in CommandemChat until submit atomically consumes the exact ids,
     // so closing the pane, a reset firing, or cancelling can never lose work.

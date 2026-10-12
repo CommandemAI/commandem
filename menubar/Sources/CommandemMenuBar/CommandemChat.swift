@@ -650,6 +650,38 @@ final class CommandemChat {
     var tierDemotionText: String?
     var tierDemotionDraft: String?
 
+    /// roles.demotion_mode == "ask": a demotion decision is made but not
+    /// yet acted on -- the composer shows DemotionCountdownBanner reading
+    /// only this (display) half. Equatable/@Observable so the banner
+    /// appears/disappears on ONE property write, never a per-second one;
+    /// the countdown number itself ticks inside the banner's own leaf
+    /// view state, never here (CLAUDE.md render-storm doctrine).
+    struct PendingDemotion: Equatable {
+        let tier: String
+        let tierLabel: String
+        let workerLabel: String
+        let superLabel: String
+        let countdownSeconds: Int
+    }
+    var pendingDemotion: PendingDemotion?
+    /// The resend context a pending "ask"-mode decision needs to finish
+    /// (confirm/keep-super/cancel) -- kept OUT of the Equatable/@Observable
+    /// PendingDemotion above so a body reading only `pendingDemotion` for
+    /// display never re-evaluates over context fields it doesn't render.
+    @ObservationIgnored private var pendingDemotionContext: DemotionContext?
+    private struct DemotionContext {
+        let draft: String
+        let images: [String]
+        let wire: String?
+        let roadmapRef: String?
+        let force: Bool
+        let tier: String
+        let superRow: RolesSettingsPayload.RoleBinding
+        let worker: RolesSettingsPayload.RoleBinding
+        let args: StartArgs
+        let path: String
+        let gen: Int
+    }
 
     // QUOTA HOLD (owner report 2026-09-14: "you've hit your session limit"
     // repeated ~10x, plus three red lines saying the same thing). One
@@ -1760,7 +1792,24 @@ final class CommandemChat {
         }
         generation &+= 1
         everStarted = true
-        if !pendingTierResend { tierSuperSession = false; tierDemotionText = nil; tierDemotionDraft = nil }
+        if !pendingTierResend {
+            tierSuperSession = false
+            // The post-send "insist on super" chip deliberately does NOT
+            // clear here. It used to, and that was the real mechanism
+            // behind "the insist chip disappears almost immediately"
+            // (owner report, 2026-10-12): ANY ordinary restart that landed
+            // inside the chip's visible window (a quota-hold reconnect, the
+            // resume-fallback retry a few lines below, a model switch for
+            // an unrelated reason) silently wiped it -- there was never a
+            // timer to find. Per spec it now persists until the user's own
+            // next routed send resolves (finishTierDecision clears/updates
+            // it there) or an explicit dismiss. A genuinely pending
+            // "ask"-mode decision, though, DOES need to end here: its
+            // resend context targets the session this restart is about to
+            // replace, so treat it like an explicit cancel (never silently
+            // drop the draft).
+            cancelPendingDemotion()
+        }
         pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
         repinFrom = nil
@@ -2606,6 +2655,19 @@ final class CommandemChat {
                                                  roadmapRef: roadmapRef, force: force))
             return
         }
+        // An "ask"-mode decision is outstanding (the countdown banner is
+        // showing). tierRoutingPending is already false by this point (the
+        // routing Task that set up the banner already returned), so without
+        // this a second send arriving before the banner resolves would
+        // start its OWN routing decision and silently clobber
+        // pendingDemotionContext -- the same silent-drop class
+        // tierRoutingPending itself guards against. Queue it instead;
+        // confirm/keep-super/cancel all drain this queue once they resolve.
+        guard pendingDemotionContext == nil else {
+            tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
+                                                 roadmapRef: roadmapRef, force: force))
+            return
+        }
         // A private session cannot hop to another provider/session behind the
         // user's back. Strict routing is decided by the Data Use Gate; ordinary
         // Incognito stays in the one verified adapter it started with.
@@ -2684,81 +2746,184 @@ final class CommandemChat {
                           force: force, tierRouted: true)
                 return
             }
-            if text == "Summon super", targetRole == "super" {
-                _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
-                guard self.generation == gen else {
-                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+            // roles.demotion_mode handling: only relevant when the floor
+            // would actually demote to worker, and never for an explicit
+            // "Summon super" turn (that IS an insistence, not something to
+            // re-ask about).
+            if targetRole == "worker", text != "Summon super" {
+                switch roles.demotion_mode ?? "auto" {
+                case "never":
+                    // Equivalent to floor=off for interactive chat only:
+                    // behave as if this turn were never demoted.
+                    await self.finishTierDecision(role: "super", draft: draft, images: images, wire: wire,
+                                                   roadmapRef: roadmapRef, force: force, tier: tier,
+                                                   superRow: superRow, worker: worker, args: args,
+                                                   path: path, gen: gen, recordEscalateOnSuper: false)
                     return
+                case "ask":
+                    let seconds = min(30, max(3, roles.demotion_countdown_seconds ?? 8))
+                    self.pendingDemotion = PendingDemotion(
+                        tier: tier, tierLabel: ChatTierRouting.tierLabel(tier),
+                        workerLabel: ChatTierRouting.modelLabel(agent: worker.agent, model: worker.model),
+                        superLabel: ChatTierRouting.modelLabel(agent: superRow.agent, model: superRow.model),
+                        countdownSeconds: seconds)
+                    self.pendingDemotionContext = DemotionContext(
+                        draft: draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
+                        tier: tier, superRow: superRow, worker: worker, args: args, path: path, gen: gen)
+                    return
+                default:
+                    break  // "auto" (default): immediate demoted send, unchanged below.
                 }
             }
-            let target = targetRole == "super" ? superRow : worker
-            if targetRole == "worker" {
-                _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
-                guard self.generation == gen else {
-                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
-                    return
-                }
-                self.tierDemotionText = "sent to worker (\(tier)); tap to insist on super"
-                self.tierDemotionDraft = draft
-            } else {
-                self.tierDemotionText = nil
-                self.tierDemotionDraft = nil
-            }
-            if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
-                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true)
-                return
-            }
-            // Audit writes above suspend the main actor. Recheck immediately
-            // before stop so a tool that started meanwhile is never interrupted.
-            guard !self.busy else {
-                self.tierDemotionText = nil
-                self.tierDemotionDraft = nil
-                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true)
-                return
-            }
-            // Provider session IDs are never passed across providers. Remember
-            // each provider's own session when returning after a worker turn.
-            if let sid = self.sessionID { self.tierSessions[args.agent] = sid }
-            let resume = args.agent == target.agent ? self.sessionID : self.tierSessions[target.agent]
-            // A restart with no resume id (this pane's own session is unknown,
-            // or the target provider has never been used in this pane) leaves
-            // prepareTranscriptForStart no way to tell "genuinely fresh" from
-            // "this conversation just doesn't have an id for that provider
-            // yet" -- it hard-clears the visible transcript either way. That
-            // silently discarded live, non-empty history under a tier-routing
-            // restart (2026-09-23 field report: "it was like a new session
-            // was automatically started"; chat_events.log showed
-            // CLEARED .../resume=<fresh> against a session with real
-            // messages). A cost-tier switch is never worth losing visible
-            // conversation history, so skip it this turn and send on the
-            // CURRENT provider instead; routing can retry once a resumable
-            // session exists.
-            guard resume != nil || self.messages.isEmpty else {
-                self.tierDemotionText = nil
-                self.tierDemotionDraft = nil
-                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true)
-                return
-            }
-            self.pendingResend = draft
-            self.pendingResendRoadmapRef = roadmapRef
-            self.pendingTierResend = true
-            self.pendingTierWire = wire
-            self.pendingImages = images
-            self.noteTurnQueued(self.turnEvidenceCarry, outcome: "tier_route", transition: true)
-            self.evidenceStopReason = "restart"
-            self.stop()
-            let restartGeneration = self.generation
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard self.generation == restartGeneration else { return }
-            self.start(commandemPath: path, project: args.project, mode: args.mode,
-                       resume: resume, model: target.model, effort: target.effort ?? "",
-                       agent: target.agent, account: args.agent == target.agent ? args.account : "default",
-                       workbench: args.workbench, noSeed: args.noSeed,
-                       privacyMode: args.privacyMode)
+            let recordEscalate = text == "Summon super" && targetRole == "super"
+            await self.finishTierDecision(role: targetRole, draft: draft, images: images, wire: wire,
+                                           roadmapRef: roadmapRef, force: force, tier: tier,
+                                           superRow: superRow, worker: worker, args: args, path: path,
+                                           gen: gen, recordEscalateOnSuper: recordEscalate)
         }
+    }
+
+    /// Completes an already-decided tier-routing outcome: records the
+    /// demote/escalate audit event, sets or clears the post-send "insist on
+    /// super" chip, and -- unless the target binding already matches the
+    /// live provider/model/effort -- restarts the session onto it, carrying
+    /// the draft as a queued resend. Shared by the immediate path ("auto"
+    /// mode, or a turn that never demoted) and all three outcomes of the
+    /// "ask"-mode countdown banner (confirm/keep-super/expire), so the
+    /// restart machinery and its generation/busy races stay in ONE place.
+    private func finishTierDecision(role: String, draft: String, images: [String], wire: String?,
+                                     roadmapRef: String?, force: Bool, tier: String,
+                                     superRow: RolesSettingsPayload.RoleBinding,
+                                     worker: RolesSettingsPayload.RoleBinding,
+                                     args: StartArgs, path: String, gen: Int,
+                                     recordEscalateOnSuper: Bool) async {
+        if recordEscalateOnSuper, role == "super" {
+            _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
+            guard self.generation == gen else {
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                return
+            }
+        }
+        let target = role == "super" ? superRow : worker
+        if role == "worker" {
+            _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
+            guard self.generation == gen else {
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                return
+            }
+            self.tierDemotionText = "Answered by \(ChatTierRouting.modelLabel(agent: worker.agent, model: worker.model)). Re-ask on \(ChatTierRouting.modelLabel(agent: superRow.agent, model: superRow.model))."
+            self.tierDemotionDraft = draft
+        } else {
+            self.tierDemotionText = nil
+            self.tierDemotionDraft = nil
+        }
+        if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
+            self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                      force: force, tierRouted: true)
+            return
+        }
+        // Audit writes above suspend the main actor. Recheck immediately
+        // before stop so a tool that started meanwhile is never interrupted.
+        guard !self.busy else {
+            self.tierDemotionText = nil
+            self.tierDemotionDraft = nil
+            self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                      force: force, tierRouted: true)
+            return
+        }
+        // Provider session IDs are never passed across providers. Remember
+        // each provider's own session when returning after a worker turn.
+        if let sid = self.sessionID { self.tierSessions[args.agent] = sid }
+        let resume = args.agent == target.agent ? self.sessionID : self.tierSessions[target.agent]
+        // A restart with no resume id (this pane's own session is unknown,
+        // or the target provider has never been used in this pane) leaves
+        // prepareTranscriptForStart no way to tell "genuinely fresh" from
+        // "this conversation just doesn't have an id for that provider
+        // yet" -- it hard-clears the visible transcript either way. That
+        // silently discarded live, non-empty history under a tier-routing
+        // restart (2026-09-23 field report: "it was like a new session
+        // was automatically started"; chat_events.log showed
+        // CLEARED .../resume=<fresh> against a session with real
+        // messages). A cost-tier switch is never worth losing visible
+        // conversation history, so skip it this turn and send on the
+        // CURRENT provider instead; routing can retry once a resumable
+        // session exists.
+        guard resume != nil || self.messages.isEmpty else {
+            self.tierDemotionText = nil
+            self.tierDemotionDraft = nil
+            self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                      force: force, tierRouted: true)
+            return
+        }
+        self.pendingResend = draft
+        self.pendingResendRoadmapRef = roadmapRef
+        self.pendingTierResend = true
+        self.pendingTierWire = wire
+        self.pendingImages = images
+        self.noteTurnQueued(self.turnEvidenceCarry, outcome: "tier_route", transition: true)
+        self.evidenceStopReason = "restart"
+        self.stop()
+        let restartGeneration = self.generation
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        guard self.generation == restartGeneration else { return }
+        self.start(commandemPath: path, project: args.project, mode: args.mode,
+                   resume: resume, model: target.model, effort: target.effort ?? "",
+                   agent: target.agent, account: args.agent == target.agent ? args.account : "default",
+                   workbench: args.workbench, noSeed: args.noSeed,
+                   privacyMode: args.privacyMode)
+    }
+
+    /// "ask"-mode banner: the countdown expired, or the user tapped
+    /// "Send now" -- deliver the demoted turn.
+    func confirmPendingDemotion() {
+        guard let ctx = pendingDemotionContext else { return }
+        pendingDemotion = nil
+        pendingDemotionContext = nil
+        finishTierRouting()  // drain any send queued while this was pending
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.finishTierDecision(role: "worker", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
+                                           roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
+                                           superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: false)
+        }
+    }
+
+    /// "ask"-mode banner: "Keep <super>" -- the user insists on the super
+    /// binding for this turn instead, recorded as an escalation.
+    func keepSuperForPendingDemotion() {
+        guard let ctx = pendingDemotionContext else { return }
+        pendingDemotion = nil
+        pendingDemotionContext = nil
+        finishTierRouting()  // drain any send queued while this was pending
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.finishTierDecision(role: "super", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
+                                           roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
+                                           superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: true)
+        }
+    }
+
+    /// Escape, or editing the draft, during the countdown: abandon the
+    /// pending send entirely (nothing is sent, nothing restarts) and hand
+    /// the text back to the composer -- via the existing pendingDraft tee
+    /// (CommandemChatPane's consumePendingDraft) -- so the user can edit it.
+    func cancelPendingDemotion() {
+        guard let ctx = pendingDemotionContext else { return }
+        pendingDemotion = nil
+        pendingDemotionContext = nil
+        pendingDraft = ctx.draft
+        finishTierRouting()  // drain any send queued while this was pending
+    }
+
+    /// "auto"-mode post-send insist chip: the explicit dismiss the chip
+    /// never had (it previously relied only on the next routed send to
+    /// replace or clear it, which read as an unannounced timeout -- see the
+    /// start() comment above for the other half of that fix).
+    func dismissDemotionChip() {
+        tierDemotionText = nil
+        tierDemotionDraft = nil
     }
 
     /// Finds the assistant choice surface and the user turn that established

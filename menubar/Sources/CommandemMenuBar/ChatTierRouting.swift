@@ -94,6 +94,27 @@ enum ChatTierRouting {
         return blocks
     }
 
+    /// A short, human-readable name for a role binding's model (falling back
+    /// to the agent name when the model is "default"/empty) -- e.g. "sonnet"
+    /// or "opus" -- used by the demotion countdown banner and insist chip so
+    /// they read as "Sending on Sonnet..." rather than a raw agent/model id.
+    static func modelLabel(agent: String, model: String) -> String {
+        let name = model.isEmpty || model == "default" ? agent : model
+        guard let first = name.first else { return name }
+        return String(first).uppercased() + name.dropFirst()
+    }
+
+    /// A short label for a complexity tier, used in the countdown banner
+    /// ("Sending on Sonnet (simple request) in 8s").
+    static func tierLabel(_ tier: String) -> String {
+        switch tier {
+        case "trivial": return "trivial request"
+        case "simple": return "simple request"
+        case "moderate": return "moderate request"
+        default: return "request"
+        }
+    }
+
     static func sameModel(_ lhs: String, _ rhs: String) -> Bool {
         func family(_ value: String) -> String {
             let value = value.lowercased()

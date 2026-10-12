@@ -108,6 +108,21 @@ final class ChatTierRoutingTests: XCTestCase {
         XCTAssertEqual(input.priorUser, "Root cause the model-routing regression.")
     }
 
+    func testModelLabelPrefersModelOverAgentAndCapitalizes() {
+        XCTAssertEqual(ChatTierRouting.modelLabel(agent: "claude", model: "sonnet"), "Sonnet")
+        XCTAssertEqual(ChatTierRouting.modelLabel(agent: "claude", model: "opus"), "Opus")
+        XCTAssertEqual(ChatTierRouting.modelLabel(agent: "codex", model: "default"), "Codex")
+        XCTAssertEqual(ChatTierRouting.modelLabel(agent: "apple", model: ""), "Apple")
+    }
+
+    func testTierLabel() {
+        XCTAssertEqual(ChatTierRouting.tierLabel("trivial"), "trivial request")
+        XCTAssertEqual(ChatTierRouting.tierLabel("simple"), "simple request")
+        XCTAssertEqual(ChatTierRouting.tierLabel("moderate"), "moderate request")
+        XCTAssertEqual(ChatTierRouting.tierLabel("hard"), "request")
+        XCTAssertEqual(ChatTierRouting.tierLabel("unknown"), "request")
+    }
+
     func testSoakHomeWidgetsWrittenBeforeSections() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
