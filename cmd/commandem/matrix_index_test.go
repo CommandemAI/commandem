@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -571,6 +572,32 @@ func BenchmarkMatrixIndexWarm(b *testing.B) {
 		}
 		if stats.TranscriptParses != 0 || stats.RootsScanned != 3 {
 			b.Fatalf("warm inventory changed: %+v", stats)
+		}
+	}
+}
+
+// BenchmarkMatrixIndexCold is BenchmarkMatrixIndexWarm's cold-rebuild sibling
+// (Task 600.7's latency gate): every iteration refreshes into a FRESH index
+// path, so no previous entry can be reused and every transcript is parsed.
+// Comparing its ns/op against BenchmarkMatrixIndexWarm's gives a warm/cold
+// RATIO rather than a bare absolute number -- the form Task 600.7 asks for,
+// kept out of the unit suite (this file's assertions stay count-based; see
+// TestMatrixIndexFrozenFixtureParityAndWarmReuse) because wall-clock here is
+// load-sensitive: a probe on this same fixture measured warm/cold ratios
+// swinging from 0.6 to 1.7 run to run on a busy host, which a hard-coded
+// threshold in `go test ./...` would turn into exactly the kind of flaky,
+// load-sensitive assertion the gate must not be. Opt-in only:
+// GOCACHE=/private/tmp/commandem-matrix-gocache go test ./cmd/commandem -run '^$' -bench '^BenchmarkMatrixIndex(Cold|Warm)$' -benchtime=10x -count=1
+func BenchmarkMatrixIndexCold(b *testing.B) {
+	home, cfg, profiles, _ := matrixFixture(b)
+	for i := 0; i < b.N; i++ {
+		index := filepath.Join(home, fmt.Sprintf("matrix-index-cold-%d.json", i))
+		stats := &sessiongraph.BuildStats{}
+		if _, _, _, _, err := refreshMatrixIndex(index, cfg, profiles, stats); err != nil {
+			b.Fatal(err)
+		}
+		if stats.TranscriptParses == 0 || stats.RootsScanned != 3 {
+			b.Fatalf("cold rebuild unexpectedly reused a cache: %+v", stats)
 		}
 	}
 }

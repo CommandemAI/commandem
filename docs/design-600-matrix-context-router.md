@@ -432,6 +432,85 @@ Confidence and named-open items (graded honestly):
   checklist item therefore stays OPEN pending that live run. The
   deterministic-Matrix release claim in the Claim boundary is unaffected.
 
+### Independent gate-discrimination audit (Task 7, 2026-10-12)
+
+Trigger: the 2026-10-07 certification pass recorded all six gate categories
+GREEN, but per the project's own validate-discrimination directive ("a check
+that can only ever produce one outcome validates nothing"), a passing suite is
+not itself evidence that the suite can FAIL on a broken implementation. No
+prior pass in this Mission had actually broken the underlying guard for a
+named gate and watched its designated test go red. This pass does that: for
+one representative guard per gate, the production code was deliberately
+disabled, the gate's designated test was re-run and confirmed to fail for the
+expected reason, then the code was reverted and the test re-confirmed green.
+Every break was reverted in the same step (`git diff --stat` clean before
+moving to the next gate); none is present in the landed diff.
+
+| Gate | Canonical executable check(s) | RED control exercised | Verdict |
+|---|---|---|---|
+| Latency | `TestMatrixIndexFrozenFixtureParityAndWarmReuse` (unit suite, count-based: asserts a no-change warm refresh does zero `TranscriptParses`) | Disabled the cache-hit `metadataMatch` condition in `refreshMatrixIndex`'s `visit` closure (cmd/commandem/matrix_index.go) -> warm refresh's `TranscriptParses` jumped `0`->`4` (a full re-parse), test failed with the exact stats printed. Reverted; green. | GREEN |
+| Identity | `TestCanonicalMatrixProjectsCollapsesWorkbenchesToLongestBase` (prefix-colliding/"same-named" base projects `MIDS` vs `MIDS-Capstone`); `TestResolveMatrixPairIdentityRejectsMissingAndAmbiguousSession`; `TestBridgeDeliveryRejectsSameNamespaceSessionReuseAcrossRoutes` / `TestBridgeDeliveryNamespaceDoesNotPermitDestinationRebinding` | Reversed `canonicalMatrixProjects`'s base-sort comparator to shortest-first (cmd/commandem/sessions.go) -> workbench `MIDS-Capstone-codex` canonicalized to the wrong, shorter base `MIDS` instead of `MIDS-Capstone`, i.e. two differently-rooted projects whose names collide on a prefix would have shared one Matrix identity. Test failed naming the exact wrong mapping. Reverted; green. | GREEN |
+| Privacy | `TestPrivateBridgeDeliveryCannotCreateDurableArtifacts`; `TestBridgePersistenceRequiresBothStandardPrivacyAndDurableRetention`; `TestStandardBridgeDeliveryStillPersistsReviewedEvidence` (positive control proving the guard isn't a blanket refusal) | Disabled the `plan.Privacy.Mode != PrivacyStandard \|\| ... != "durable"` guard in `WriteBridgeDelivery` (internal/transitionplan/delivery.go) -> all four Incognito/Strict fixtures durably persisted a manifest that then read back successfully from disk (a real cross-boundary content leak). Reverted; green. | GREEN |
+| Provider-pair | `TestBridgeDeliveryOpaqueSessionIDIsProviderNamespaced` (6 ordered cross-provider pairs) + `TestBridgeDeliveryOpaqueSessionIDIsProfileNamespaced` (3 same-provider cross-Profile pairs) = the full 9-entry matrix below, each driven through a real resolve -> preview -> review -> seal cycle; refusal side shares the identity guard above | Same break as Identity's reuse guard (internal/transitionplan/delivery.go) -> all 6 same-namespace-reuse refusal subtests failed to reject reuse. Reverted; green. `local` is excluded from the matrix by DISCLOSED design (`providerparity.Baseline`: "Local chat storage has no named-Profile archive namespace"), not a silent gap. | GREEN |
+| Relaunch | `TestMatrixIndexPreservesLastValidFileOnRefreshFailure`; `TestMatrixIndexContentionReturnsCompatibleCache`; `TestMatrixIndexTombstonePersistsAcrossSchemaRebuildAndClearsOnReturn`; continuationrelay's `relaunch joins only sealed evidence` subtest of `TestMission603DeterministicVerificationMatrix` | Made the stale-refresh fallback path in `refreshMatrixIndex` (cmd/commandem/matrix_index.go) also rewrite the index file with a mutated registry id -> the "preserved file" assertion failed, confirming the index would otherwise silently drift across a crash/restart instead of serving the last-known-good projection. Reverted; green. | GREEN |
+| Cardem continuity | `TestFrozenContinuityManifest` (22 frozen C01-C22 cases, offline/deterministic/zero-provider-turn) for the **frozen-fixture** half; the **live** half is Mission 591 | Mutated frozen case C11's expected `status` from `blocked` to `ready` in `testdata/manifest.json` -> exactly that one case failed, the other 21 untouched, confirming the harness discriminates per-case rather than passing vacuously. Reverted; green. | FROZEN FIXTURE: GREEN. LIVE A/B: **BLOCKED** (see below) |
+
+Latency detail, recorded so a future ratio attempt isn't re-tried blind: a
+repeated-rep probe measured this fixture's own warm/cold wall-clock RATIO
+swinging from 0.6 to 1.7 run to run (sometimes warm slower than cold) even
+though the structural `TranscriptParses` count was correctly `0` every time.
+At this fixture's scale the per-file `os.Stat`/`ReadDir`/`MatrixWorkingDir`
+traversal cost (which a warm refresh still pays, by design, to detect new or
+deleted files) dominates the tiny parse saving, so a hard ratio threshold in
+`go test ./...` would have been exactly the load-sensitive assertion this
+task's brief prohibits. The unit-suite gate therefore stays count-based
+(load-insensitive by construction); a new opt-in sibling benchmark,
+`BenchmarkMatrixIndexCold` (cmd/commandem/matrix_index_test.go, next to the
+existing `BenchmarkMatrixIndexWarm`), gives a ratio/percentile-style reading
+for a human who wants one: on this fixture, 10 reps measured `Warm
+11.0ms/op` vs `Cold 14.9ms/op` (ratio ~0.74); on the owner's real corpus the
+2026-09-27 figures remain the reference (warm no-change p95 417.9ms vs cold
+2.95s, ratio ~0.14). Neither number is asserted in `go test ./...`; both are
+opt-in (`-bench` only).
+
+Provider-pair matrix, enumerated (Task 7 asks explicitly for this):
+
+| Source -> destination | Status | Evidence |
+|---|---|---|
+| claude -> codex | delivered, provider-namespaced | `TestBridgeDeliveryOpaqueSessionIDIsProviderNamespaced/claude-to-codex` |
+| claude -> gemini | delivered, provider-namespaced | `.../claude-to-gemini` |
+| codex -> claude | delivered, provider-namespaced | `.../codex-to-claude` |
+| codex -> gemini | delivered, provider-namespaced | `.../codex-to-gemini` |
+| gemini -> claude | delivered, provider-namespaced | `.../gemini-to-claude` |
+| gemini -> codex | delivered, provider-namespaced | `.../gemini-to-codex` |
+| claude -> claude (Profile switch) | delivered, Profile-namespaced | `TestBridgeDeliveryOpaqueSessionIDIsProfileNamespaced/claude/*` |
+| codex -> codex (Profile switch) | delivered, Profile-namespaced | `.../codex/*` |
+| gemini -> gemini (Profile switch) | delivered, Profile-namespaced | `.../gemini/*` |
+| local -> * and * -> local | disclosed unavailable, not a gap | `internal/providerparity.Baseline()`: "Local chat storage has no named-Profile archive namespace" |
+
+Cardem continuity, the one gate that cannot pass today, with its exact
+prerequisite (verified against the live roadmap on 2026-10-12, not asserted
+from memory): the live blind Claude-to-Codex A/B is Mission 591 ("Prove blind
+Claude-to-Codex continuity on Cardem", status `later`, all six tasks open).
+Mission 591 cannot start before Mission 592 ("Train and validate Matrix
+retrieval before the Cardem transfer test", status `now`) finishes task
+592.3 (`t-7dba1103`, "Collect the preregistered non-Cardem multi-project and
+cross-provider corpus") and task 592.7 (`t-9a5a25ac`, "Release the frozen
+scorer and context manifest for the untouched Cardem trial") -- neither is
+done. This is not fabricated: the frozen-fixture half of the Cardem
+continuity gate (`TestFrozenContinuityManifest`) is GREEN with a confirmed RED
+control, but the gate Task 7 actually names is the live transfer result, and
+that stays genuinely blocked on Mission 591/592. Task 600.7 is therefore
+**not** marked done by this pass; it is the one gate keeping it open, exactly
+as this audit's brief anticipated.
+
+Overall: 5 of 6 named gates are GREEN with an independently-reproduced RED
+control each (latency, identity, privacy, provider-pair, relaunch); Cardem
+continuity is GREEN for its offline frozen-fixture contract and BLOCKED for
+the live A/B pending Mission 591/592. No production behavior changed in this
+pass; the only additions are `BenchmarkMatrixIndexCold` (opt-in latency
+reporting) and this section plus its verdict tables.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may
