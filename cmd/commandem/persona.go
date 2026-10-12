@@ -194,14 +194,16 @@ func personaApply(p persona.Persona, dryRun, yes bool) int {
 		return code
 	}
 
-	// 3) Autonomy default (seeds COMMANDEM_CHAT_AUTONOMY via prefs).
-	prefs, err := support.LoadPreferences()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: load prefs: %v\n", err)
-		return 1
-	}
-	prefs.Autonomy = p.Autonomy
-	if err := support.SavePreferences(prefs); err != nil {
+	// 3) Autonomy default (seeds COMMANDEM_CHAT_AUTONOMY via prefs). Routed
+	// through MutatePreferences (load fresh, mutate, save, all under one
+	// lock) rather than an earlier Load+mutate+Save -- see
+	// MutatePreferences's doc comment: a stale snapshot would otherwise
+	// re-clobber a concurrent writer's unrelated change the instant this
+	// command saves.
+	if err := support.MutatePreferences(func(prefs *support.Preferences) error {
+		prefs.Autonomy = p.Autonomy
+		return nil
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: save autonomy pref: %v\n", err)
 		return 1
 	}

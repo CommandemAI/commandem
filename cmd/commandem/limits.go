@@ -83,11 +83,21 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		if projectName == "" {
-			prefs.Limits = desired
-			if err := support.SavePreferences(prefs); err != nil {
+			// Routed through MutatePreferences (load fresh, mutate, save,
+			// all under one lock) rather than this command's own earlier
+			// `prefs` snapshot -- see MutatePreferences's doc comment: a
+			// stale outer snapshot would otherwise re-clobber a concurrent
+			// writer's unrelated change the instant this command saves.
+			if err := support.MutatePreferences(func(p *support.Preferences) error {
+				p.Limits = desired
+				return nil
+			}); err != nil {
 				fmt.Fprintln(os.Stderr, "commandem: limits: save settings:", err)
 				return 1
 			}
+			// `desired` is now what's persisted; reflect it in the local
+			// copy used below to render the resolved rule.
+			prefs.Limits = desired
 		} else {
 			p, _ := resolveProject(projectName)
 			fields, err := registry.ReadManifestFields(p.WorkingDir)
