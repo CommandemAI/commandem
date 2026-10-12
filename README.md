@@ -53,14 +53,14 @@ ask Commandem "how did I fix this before?"
 Commandem is for people juggling **many** projects and agents at once — a
 power-user command center and orchestration layer, not a single-repo coding tool. Use Claude Code /
 Cursor / aider for the actual coding; Commandem *orchestrates* them. The CLI runs
-anywhere Go does; the native menubar app is macOS-only today. It's **v0.x** —
-early but real, and the tool I use daily.
+anywhere Go does; the native menubar app is macOS-only today. It's
+**pre-release** — early but real, and the tool I use daily.
 
 ## Features
 
 **Multi-project awareness.** Fan-out status across every registered project in parallel. Git state, CI checks, GitHub PRs, Claude sessions, running processes, and HTTP health probes. Attention-bucketed: "what needs me right now?" is one command.
 
-**Claude Code integration.** Launch headless agent tasks (`commandem ask`), live bidirectional chat (`commandem chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, non-overridable tool denylist, quota-gated).
+**Claude Code integration.** Launch headless agent tasks (`commandem ask`), live bidirectional chat (`commandem chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, an editable tool-denylist floor whose every lift is disclosed and logged, quota-gated).
 
 **Provider choice.** Chat with Claude, Codex, Gemini, Antigravity, or a configured
 local model. The Antigravity adapter streams native `agy` chat and continues the
@@ -426,10 +426,11 @@ standalone; native UI state is not a second provider/runtime authority.
 ## CLI reference
 
 > The section below is a curated tour of the verbs you reach for most. It is
-> **not** the whole surface -- there are 136 commands. For the complete,
-> always-current reference (every verb, every flag, grouped as `commandem -h`
-> groups them) see **[docs/cli-reference.md](docs/cli-reference.md)**, which is
-> generated from the live command tree by `make cli-docs`. Per-verb help is
+> **not** the whole surface -- see `commandem -h` for the live count. For the
+> complete, always-current reference (every verb, every flag, grouped as
+> `commandem -h` groups them) see
+> **[docs/cli-reference.md](docs/cli-reference.md)**, which is generated from
+> the live command tree by `make cli-docs`. Per-verb help is
 > `commandem <verb> -h`, and `commandem man` writes a man page.
 
 
@@ -560,12 +561,12 @@ say-so: policy/prefs/persona/env writes are refused inside a run, and a
 hard-floor lift requires a global source. Enforcement is best-effort
 deny-by-name (claude's --disallowedTools prefix matching), not a
 sandbox: a determined agent can wrap a command. Review the diff.
-- **Non-claude chat agents get an equivalent floor through native sandboxes or Commandem-owned execution.** `commandem chat --agent codex|gemini|local` is interactive and human-watched; unattended runner/autopilot stays claude-only.
+- **Non-claude chat agents get an equivalent floor through native sandboxes or Commandem-owned execution.** `commandem chat --agent codex|gemini|local` is interactive and human-watched. `commandem autopilot --agent codex|gemini|local|...` runs the same unattended loop under that agent's native sandbox (e.g. codex's kernel-level `workspace-write`) and requires `--verify`, since there is no claude-style tool denylist to fall back on; `runner`/`orchestrate`/`conduct` still build claude turns at their own seams.
   - **codex** — the default runs `-s workspace-write`, a real macOS **seatbelt sandbox** that confines writes to the workspace and **blocks network** (verified). This is arguably *stronger* than claude's deny-by-name floor (a kernel sandbox, not name-matching). `--mode plan` → `-s read-only`.
   - **gemini** — watched desktop/`--approve` chats use Gemini 0.59's ACP permission transport and Commandem's shared Once / Conversation / Project / All projects grants. Commandem wraps ACP in its own seatbelt because Gemini's `-s` wrapper waits for stdin EOF and cannot start a persistent ACP connection: writes are confined to the workspace + Gemini state, and egress is forced through a Google-API-only proxy. Non-watched headless turns retain Gemini's native `-s` sandbox. `--mode plan` → `--approval-mode plan`.
   - **local** — watched chats advertise only four OpenAI-compatible function schemas: project-confined read, search, exact edit, and shell-through-gate. The local server cannot execute them; Commandem canonicalizes paths against symlink escapes, applies shared policy and grants, then executes an approved call itself. Plan and unwatched turns advertise no tools. Reads/searches are confined and automatic; default mode asks before edits and every shell command.
   - **Opt out** with `--mode bypassPermissions` (codex `danger-full-access`, Gemini bare `--yolo`, or the local executor following the selected autonomy tier) — the deliberate escape hatch, disclosed on stderr like `autopilot --allow-web`. The posture is logged every run.
-- **Bounded same-project execution.** Cross-process locking keeps unattended work single-flight. Up to two human-watched chats may run concurrently in one project, whether they occupy separate panes or provider slots in one pane. Each pane/provider slot owns its runtime, session selection, live-session pointer, and transcript; switching the Agent picker swaps slots without stopping the other agent. A third chat or any watched/unattended overlap is denied. Both watched chats share the same working tree, so coordinate edits between them.
+- **Bounded same-project execution.** Cross-process locking keeps unattended work single-flight. Human-watched chats in one project may run concurrently with no fixed cap, whether they occupy separate panes or provider slots in one pane (a human supervises each one). Each pane/provider slot owns its runtime, session selection, live-session pointer, and transcript; switching the Agent picker swaps slots without stopping the other agent. Any chat/unattended overlap is still denied (single-flight), and `COMMANDEM_MAX_AGENTS_PER_PROJECT` can set an explicit cap. Concurrent watched chats share the same working tree, so coordinate edits between them.
 - **Quota-gated.** `RunnerShouldPause` holds the loop off during Claude quota overage. `--budget-runs` and `--max-budget-usd` are independent backstops.
 - **Kill switch.** `commandem kill` SIGTERMs in-flight workers and drops a cross-process stop sentinel. A wedged loop still halts.
 - **Memory watchdog.** Per-worker RSS monitoring (configurable limit). Three consecutive over-limit readings trigger SIGTERM.
