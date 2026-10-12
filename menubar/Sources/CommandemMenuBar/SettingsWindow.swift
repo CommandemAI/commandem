@@ -227,6 +227,7 @@ struct SettingsWindowView: View {
     @State private var confirmReset = false
     @State private var showFileEditor = false
     @State private var showingImportFolder = false
+    @State private var showingImportedArchive = false
     @State private var desktopConnected = false
     @State private var desktopBusy = false
     @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
@@ -809,6 +810,9 @@ struct SettingsWindowView: View {
                 Button("Import projects from a folder…") { showingImportFolder = true }
                 Text("Scan a directory for git repositories and other project folders, then choose exactly which ones to register.")
                     .font(.caption).foregroundStyle(.secondary)
+                Button("Read an imported archive…") { showingImportedArchive = true }
+                Text("Inspect an explicitly selected import operation and read its verified external content. No native resume or rule activation.")
+                    .font(.caption).foregroundStyle(.secondary)
                 if pinnedList.isEmpty && hiddenList.isEmpty {
                     Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -942,6 +946,10 @@ struct SettingsWindowView: View {
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showingImportFolder) {
             ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
+        }
+        .sheet(isPresented: $showingImportedArchive) {
+            ImportedArchiveBrowserSheet(commandemPath: model.commandemPath,
+                                        close: { showingImportedArchive = false })
         }
         .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showDirectivesEditor) { DirectivesEditorSheet(commandemPath: model.commandemPath) }
