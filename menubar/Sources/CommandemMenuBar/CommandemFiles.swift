@@ -432,6 +432,33 @@ struct FilesPaneView: View {
     @State private var highlighted: AttributedString?
     @Environment(\.colorScheme) private var colorScheme
 
+    init(project: String, workingDir: String, model: CommandemModel, findPaneKey: String? = nil) {
+        self.project = project
+        self.workingDir = workingDir
+        self.model = model
+        self.findPaneKey = findPaneKey
+    }
+
+    /// Test-only seam (FilesPaneFindTests, audit 2026-10-12 regression): seed
+    /// the pane already showing `node` open in the inline editor, so the
+    /// Cmd+F-declines-while-`editing` wiring is testable deterministically.
+    /// A real click through the file tree can't be driven here: the tree is
+    /// a `ScrollView { LazyVStack { ForEach(...) } }`, and a full
+    /// accessibility-tree dump of a mounted pane (off-screen NSHostingView)
+    /// turned up nothing at all below the toolbar -- not even the "Loading
+    /// files…" / "No files" placeholder text -- so this harness cannot
+    /// reliably materialize (or press) that lazily virtualized content.
+    /// Production call sites are untouched by this additional initializer.
+    init(project: String, workingDir: String, model: CommandemModel,
+         findPaneKey: String? = nil, openEditingForTesting node: FileNode) {
+        self.project = project
+        self.workingDir = workingDir
+        self.model = model
+        self.findPaneKey = findPaneKey
+        _previewNode = State(initialValue: node)
+        _editing = State(initialValue: true)
+    }
+
     var body: some View {
         HSplitView {
             // The tree is a NAVIGATOR, not the content: keep it narrow so the
@@ -447,7 +474,11 @@ struct FilesPaneView: View {
                     .layoutPriority(1)
             }
         }
-        .onPaneFind(paneKey: findPaneKey, tab: .files) { searchFocused = true }
+        // Regression fix (Mission 742, audit 2026-10-12): while the inline
+        // source editor is showing (`editing`), decline the request so
+        // FindShortcutController passes Cmd+F through to CodeEditSourceEditor's
+        // own native find instead of stealing focus to the tree filter.
+        .onPaneFind(paneKey: findPaneKey, tab: .files, canHandle: { !editing }) { searchFocused = true }
         .task {
             await files.load(workingDir: workingDir, showIgnored: showIgnored, sort: sortMode)
             watcher = FSEventsWatcher(paths: [workingDir], debounce: 1.0) {
