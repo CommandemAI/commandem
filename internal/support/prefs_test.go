@@ -37,6 +37,67 @@ func TestSaveLoadTOMLRoundTrip(t *testing.T) {
 	}
 }
 
+// TestRolesDemotionModeRoundTrip proves the new demotion-mode preference
+// round-trips through settings.toml like the existing roles.* scalars, is
+// validated (ask|auto|never; countdown clamped 3-30), and clears back to the
+// built-in default (empty/zero) cleanly.
+func TestRolesDemotionModeRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+
+	for _, bad := range []Preferences{
+		{RolesDemotionMode: "sometimes"},
+		{RolesDemotionCountdownSeconds: 2},
+		{RolesDemotionCountdownSeconds: 31},
+	} {
+		if err := SavePreferences(bad); err == nil {
+			t.Errorf("expected validation error for %+v", bad)
+		}
+	}
+
+	orig := Preferences{RolesDemotionMode: "ask", RolesDemotionCountdownSeconds: 15}
+	if err := SavePreferences(orig); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	raw, err := os.ReadFile(SettingsPath())
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !strings.Contains(string(raw), `demotion_mode = "ask"`) ||
+		!strings.Contains(string(raw), `demotion_countdown_seconds = 15`) {
+		t.Errorf("settings.toml missing written demotion keys:\n%s", raw)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.RolesDemotionMode != "ask" || got.RolesDemotionCountdownSeconds != 15 {
+		t.Fatalf("round-trip mismatch: got mode=%q seconds=%d", got.RolesDemotionMode, got.RolesDemotionCountdownSeconds)
+	}
+
+	// Clearing (empty mode, zero seconds) removes the keys entirely rather
+	// than writing an empty/zero line a hand-editor would find confusing.
+	got.RolesDemotionMode = ""
+	got.RolesDemotionCountdownSeconds = 0
+	if err := SavePreferences(got); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	raw, err = os.ReadFile(SettingsPath())
+	if err != nil {
+		t.Fatalf("read after clear: %v", err)
+	}
+	if strings.Contains(string(raw), "demotion_mode") || strings.Contains(string(raw), "demotion_countdown_seconds") {
+		t.Errorf("cleared demotion keys still present:\n%s", raw)
+	}
+	cleared, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("load after clear: %v", err)
+	}
+	if cleared.RolesDemotionMode != "" || cleared.RolesDemotionCountdownSeconds != 0 {
+		t.Fatalf("cleared load mismatch: %+v", cleared)
+	}
+}
+
 func TestSavePreferencesRoundTripsLimitsAndPreservesUnknownTable(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	if err := os.MkdirAll(Dir(), 0o755); err != nil {

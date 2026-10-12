@@ -45,6 +45,16 @@ var knownPrefs = []struct {
 	{Key: "roles_read_cap_lines", Desc: "Read warning line cap (0 disables)"},
 	{Key: "roles.enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
 	{Key: "roles.read_cap_lines", Desc: "Read warning line cap (0 disables)"},
+	{
+		Key: "roles.demotion_mode",
+		Desc: "how a chat turn the complexity floor would demote off super is handled: ask (pre-send " +
+			"countdown banner with a Keep-super override), auto (send demoted immediately, offer a " +
+			"post-send insist-on-super chip; default), never (skip demotion for interactive chat)",
+		Valid: []string{"ask", "auto", "never"},
+	},
+	{Key: "roles_demotion_mode", Desc: "same as roles.demotion_mode", Valid: []string{"ask", "auto", "never"}},
+	{Key: "roles.demotion_countdown_seconds", Desc: "ask-mode countdown length in seconds (3-30; default 8)"},
+	{Key: "roles_demotion_countdown_seconds", Desc: "same as roles.demotion_countdown_seconds"},
 	{Key: "roles_tasks", Desc: "Replace all task-role preferences with a JSON object (kind: role); --clear resets all tasks"},
 	{Key: "roles.tasks.plan", Desc: "Role for plan tasks"},
 	{Key: "roles.tasks.review", Desc: "Role for review tasks"},
@@ -326,6 +336,18 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	if key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
 		return strconv.Itoa(prefs.RolesReadCapLines)
 	}
+	if key == "roles.demotion_mode" || key == "roles_demotion_mode" {
+		if prefs.RolesDemotionMode == "" {
+			return "auto"
+		}
+		return prefs.RolesDemotionMode
+	}
+	if key == "roles.demotion_countdown_seconds" || key == "roles_demotion_countdown_seconds" {
+		if prefs.RolesDemotionCountdownSeconds == 0 {
+			return "8"
+		}
+		return strconv.Itoa(prefs.RolesDemotionCountdownSeconds)
+	}
 	if strings.HasPrefix(key, "roles.") {
 		if strings.HasPrefix(key, "roles.tasks.") {
 			return prefs.RolesTasks[strings.TrimPrefix(key, "roles.tasks.")]
@@ -428,6 +450,20 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		} else {
 			prefs.RolesReadCapLines, _ = strconv.Atoi(value)
 		}
+		return support.SavePreferences(*prefs)
+	}
+	if key == "roles.demotion_mode" || key == "roles_demotion_mode" {
+		if err := validateTierPref(key, value); err != nil {
+			return err
+		}
+		prefs.RolesDemotionMode = value
+		return support.SavePreferences(*prefs)
+	}
+	if key == "roles.demotion_countdown_seconds" || key == "roles_demotion_countdown_seconds" {
+		if err := validateTierPref(key, value); err != nil {
+			return err
+		}
+		prefs.RolesDemotionCountdownSeconds, _ = strconv.Atoi(value)
 		return support.SavePreferences(*prefs)
 	}
 	kp := lookupPref(key)
@@ -570,6 +606,14 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "roles.read_cap_lines" || key == "roles_read_cap_lines" {
 		prefs.RolesReadCapLines = 0
+		return support.SavePreferences(*prefs)
+	}
+	if key == "roles.demotion_mode" || key == "roles_demotion_mode" {
+		prefs.RolesDemotionMode = ""
+		return support.SavePreferences(*prefs)
+	}
+	if key == "roles.demotion_countdown_seconds" || key == "roles_demotion_countdown_seconds" {
+		prefs.RolesDemotionCountdownSeconds = 0
 		return support.SavePreferences(*prefs)
 	}
 	if key == "roles_tasks" {
@@ -751,6 +795,19 @@ func validateTierPref(key, value string) error {
 	if strings.HasSuffix(key, "super_floor") {
 		if value != "hard" && value != "moderate" && value != "off" {
 			return fmt.Errorf("roles.super_floor must be hard|moderate|off")
+		}
+		return nil
+	}
+	if strings.HasSuffix(key, "demotion_mode") {
+		if value != "ask" && value != "auto" && value != "never" {
+			return fmt.Errorf("roles.demotion_mode must be ask|auto|never")
+		}
+		return nil
+	}
+	if strings.HasSuffix(key, "demotion_countdown_seconds") {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 3 || n > 30 {
+			return fmt.Errorf("roles.demotion_countdown_seconds must be an integer between 3 and 30")
 		}
 		return nil
 	}
