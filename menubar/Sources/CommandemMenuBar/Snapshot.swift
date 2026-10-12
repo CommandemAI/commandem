@@ -889,6 +889,41 @@ enum Snapshot {
                 draft: .constant("Draft kept while notes are unavailable"), busy: false, loaded: false,
                 error: CommandemNotes.loadFailure, add: {}, clear: {}, refresh: {})
         }
+        // BEGIN native Note reader value-only snapshot cases.
+        // The synthetic wire values pass through production decoding. No reader
+        // model, launcher, command, task, persistent privacy or store is involved.
+        do {
+            let fixtures = try nativeNoteReaderSnapshotFixtures()
+            let cases: [(String, NativeNoteInventory?, NativeNoteCapture?, Bool,
+                         NativeNoteReaderPhase, PrivacyMode, String?, Int, CGFloat)] = [
+                ("26n-native-note-reader-loading", nil, nil, true, .inventory, .standard, nil, 0, 700),
+                ("26n-native-note-reader-empty", fixtures.empty, nil, false, .idle, .standard, nil, 0, 700),
+                ("26n-native-note-reader-error", nil, nil, false, .idle, .standard,
+                    "Stored Notes could not be read. Refresh to try again.", 0, 700),
+                ("26n-native-note-reader-incognito", nil, nil, false, .idle, .incognito, nil, 0, 700),
+                ("26n-native-note-reader-tombstone", fixtures.inventory, fixtures.tombstone,
+                    false, .idle, .standard, nil, 0, 700),
+                ("26n-native-note-reader-captured", fixtures.inventory, fixtures.captured,
+                    false, .idle, .standard, nil, 0, 700),
+                ("26n-native-note-reader-long-first-narrow", fixtures.inventory, fixtures.long,
+                    false, .idle, .standard, nil, 0, 400),
+                ("26n-native-note-reader-long-final-narrow", fixtures.inventory, fixtures.long,
+                    false, .idle, .standard, nil, fixtures.long.pages.count - 1, 400),
+            ]
+            for (name, inventory, capture, busy, phase, privacy, error, page, width) in cases {
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: width, height: 620)) {
+                    NativeNoteReaderContent(inventory: inventory,
+                        selectedRowID: capture.map { Data($0.noteID.utf8) }, capture: capture,
+                        busy: busy, phase: phase, privacyMode: privacy, error: error,
+                        pageIndex: .constant(page), select: { _ in }, refresh: {}, close: {})
+                }
+            }
+        } catch {
+            FileHandle.standardError.write(Data(
+                "commandem-snapshot: native Note reader fixture decoding failed; eight reader images were not rendered.\n".utf8))
+        }
+        // END native Note reader value-only snapshot cases.
         trace("27-links")
         shot("27-links", into: dir, size: CGSize(width: 640, height: 480)) {
             PinnedLinksPaneView(project: "API Server", model: m)
@@ -4379,6 +4414,47 @@ enum Snapshot {
             }
         }
     }
+
+    // BEGIN native Note reader synthetic wire fixture helper.
+    private static func nativeNoteReaderSnapshotFixtures() throws -> (
+        inventory: NativeNoteInventory, empty: NativeNoteInventory, captured: NativeNoteCapture,
+        tombstone: NativeNoteCapture, long: NativeNoteCapture
+    ) {
+        let project = "fixture-project"
+        let target: [String: Any] = ["kind": "project", "project_id": project, "object_id": project]
+        let row: [String: Any] = ["id": "note-fixture", "target": target,
+            "current_revision": "revision-fixture", "title": "Inventory title fixture",
+            "visibility": "private", "tombstone": false]
+        func proof(_ digit: String) -> String { "sha256:" + String(repeating: digit, count: 64) }
+        func wire(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+        func inventory(empty: Bool) throws -> NativeNoteInventory {
+            let response = try wire(["schema_version": 1, "action": "preview", "collaboration_sync": NSNull(),
+                "native_note_inventory": ["schema_version": 1, "native_schema_version": 2,
+                    "project_id": project, "state_digest": proof("a"), "notes": empty ? [] : [row]]])
+            return try NativeNoteInventory(response: response, project: project)
+        }
+        let populated = try inventory(empty: false)
+        guard let selected = populated.rows.first else { throw NativeNoteReaderError.invalidContract }
+        func capture(body: String, tombstone: Bool) throws -> NativeNoteCapture {
+            let source: [String: Any] = ["kind": "note", "id": "note-fixture", "target": target,
+                "revision": "revision-fixture", "title": "Fixture captured title", "body": body,
+                "visibility": "private", "tombstone": tombstone, "provenance": ["origin": "local"]]
+            let response = try wire(["schema_version": 1, "action": "preview", "collaboration_sync": NSNull(),
+                "native_source_capture": ["schema_version": 1, "native_schema_version": 2,
+                    "source": source, "source_digest": proof("b"), "state_digest": proof("c")]])
+            return try NativeNoteCapture(response: response, expected: selected)
+        }
+        let longBody = "FIRST_BODY_SENTINEL\n" +
+            String(repeating: "Readable Unicode é with literal controls \u{202e}.\n", count: 1600) +
+            "FINAL_BODY_SENTINEL"
+        return (populated, try inventory(empty: true),
+            try capture(body: "Fixture captured body", tombstone: false),
+            try capture(body: "Tombstoned fixture body remains stored.", tombstone: true),
+            try capture(body: longBody, tombstone: false))
+    }
+    // END native Note reader synthetic wire fixture helper.
 
     // ImageRenderer renders ScrollView / observed-model / async app
     // views blank. Host the view in an off-screen NSHostingView in a
