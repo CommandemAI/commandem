@@ -115,6 +115,24 @@ struct ChatTabStrip: View {
     /// caller doesn't support it, e.g. a snapshot or test call site).
     var onMoveToOtherPane: ((_ sourceID: Int) -> Void)? = nil
 
+    /// Which drop target (a pill's id, or `Self.appendTarget` for the
+    /// trailing/strip-wide append catcher) a drag is CURRENTLY hovering,
+    /// nil when none. One shared flag for the whole strip -- the same
+    /// container-level `isTargeted` pattern RoadmapLanes already uses for
+    /// its lane highlight -- not a per-pill state object (render-perf
+    /// doctrine: a strip is "a handful of tabs," the short-list exception,
+    /// and only the one pill under the cursor ever actually re-renders its
+    /// overlay since every other pill's `dropTargetID == item.id` check
+    /// stays false). Drives the insertion-caret overlay below: before this,
+    /// a drag over the strip gave NO visual feedback at all -- the
+    /// mechanism fired (Mission 714 confirmed a real OS drag completes) but
+    /// looked inert, which is exactly what "dragging to reorder doesn't
+    /// work" looks like even when the data layer is correct.
+    @State private var dropTargetID: Int? = nil
+    /// Sentinel for "drop here appends at the end" -- no real tab id is
+    /// ever negative (`ChatTabState.normalized` filters `id >= 0`).
+    private static let appendTarget = -1
+
     /// Observe list/selection together, and consume the delivered value rather
     /// than a selection captured by the previous render's onChange closure.
     struct ScrollTarget: Equatable {
@@ -144,7 +162,14 @@ struct ChatTabStrip: View {
     /// drops") resolve to the neighbor currently before/after this tab, and
     /// route through the SAME onMove callback a drop uses -- one path, not
     /// two. nil at either end of the strip (nothing to move past), and for
-    /// tab 0 (permanently first, never draggable).
+    /// tab 0 (permanently first, never draggable). ALSO nil when the move
+    /// would resolve to "insert before itself" -- the tab immediately after
+    /// the pinned tab 0 moving left has nothing to move past (tab 0 can't
+    /// reorder), and `dropInsertionPoint`'s tab-0 redirect used to resolve
+    /// that straight back to `id`. Before `reordering`'s matching guard, that
+    /// one case silently flung the tab to the END of the strip; hiding the
+    /// action here too means "Move Left" never shows as available for a
+    /// move it can't actually make, matching every other boundary.
     private func moveAction(_ id: Int, offset: Int) -> (() -> Void)? {
         guard let onMove, id != 0, let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
         let targetIdx = idx + offset
@@ -156,8 +181,20 @@ struct ChatTabStrip: View {
             let afterNext = targetIdx + 1
             beforeID = items.indices.contains(afterNext) ? items[afterNext].id : nil
         }
+        guard beforeID != id else { return nil }
         return { onMove(paneKey, id, beforeID) }
     }
+
+#if DEBUG
+    /// Test-only admission of the real `moveAction` availability decision,
+    /// without mounting a window/AX tree -- mirrors
+    /// ProjectDetailView.chatTabSelectionFixtureActions. Exercises the
+    /// ACTUAL production method on a real `ChatTabStrip` value; the test
+    /// never reimplements the boundary logic.
+    func moveAvailableForTesting(_ id: Int, offset: Int) -> Bool {
+        moveAction(id, offset: offset) != nil
+    }
+#endif
 
     /// Tab 0 is permanently first and never REORDERED (moveAction keeps
     /// refusing it -- there is nothing to reorder it against while it must
@@ -196,14 +233,42 @@ struct ChatTabStrip: View {
                 base.draggable(ChatTabDragPayload(pane: paneKey, id: item.id))
                     .dropDestination(for: ChatTabDragPayload.self) { items, _ in
                         accept(items, before: dropInsertionPoint(for: item))
-                    }
+                    } isTargeted: { targetedPill(item.id, $0) }
+                    .overlay(alignment: .leading) { insertionCaret(for: item.id) }
             } else {
                 base.dropDestination(for: ChatTabDragPayload.self) { items, _ in
                     accept(items, before: dropInsertionPoint(for: item))
-                }
+                } isTargeted: { targetedPill(item.id, $0) }
+                .overlay(alignment: .leading) { insertionCaret(for: item.id) }
             }
         } else {
             base
+        }
+    }
+
+    /// Records which pill (or the append target) is currently under a drag,
+    /// clearing only this id's own claim on exit -- a stale drop-and-leave on
+    /// pill A must never erase pill B's fresher `true` from a drag that has
+    /// already moved on.
+    private func targetedPill(_ id: Int, _ hit: Bool) {
+        if hit { dropTargetID = id } else if dropTargetID == id { dropTargetID = nil }
+    }
+
+    /// The "drop here inserts before this tab" affordance (tab reorder
+    /// Mission, 2026-10-12): a thin accent bar on the pill's leading edge,
+    /// shown only while `dropTargetID` names it. Before this, a same-strip
+    /// drag gave no visual feedback at all between pickup and release --
+    /// indistinguishable from the gesture not firing, which is exactly how
+    /// a working-but-silent feature reads as broken.
+    @ViewBuilder
+    private func insertionCaret(for id: Int) -> some View {
+        if dropTargetID == id {
+            Capsule().fill(Color.accentColor)
+                .frame(width: 2.5)
+                .padding(.vertical, 3)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
         }
     }
 
@@ -224,6 +289,7 @@ struct ChatTabStrip: View {
                     scroll.scrollTo(target.selected)
                 }
             }
+            insertionCaret(for: Self.appendTarget)
             Button(action: onAdd) { Image(systemName: "plus") }
                 .buttonStyle(.borderless)
                 .fixedSize()
@@ -237,7 +303,8 @@ struct ChatTabStrip: View {
         // pill or nothing happens"). Pills are nested destinations and win
         // where they are, so insert-before precision is unchanged.
         .contentShape(Rectangle())
-        .modifier(StripDrop(enabled: onMove != nil) { items in accept(items, before: nil) })
+        .modifier(StripDrop(enabled: onMove != nil, accept: { items in accept(items, before: nil) },
+                            isTargeted: { targetedPill(Self.appendTarget, $0) }))
     }
 
     /// `.dropDestination` cannot be applied conditionally inline; a modifier
@@ -246,9 +313,11 @@ struct ChatTabStrip: View {
     private struct StripDrop: ViewModifier {
         let enabled: Bool
         let accept: ([ChatTabDragPayload]) -> Bool
+        let isTargeted: (Bool) -> Void
         func body(content: Content) -> some View {
             if enabled {
                 content.dropDestination(for: ChatTabDragPayload.self) { items, _ in accept(items) }
+                    isTargeted: { isTargeted($0) }
             } else {
                 content
             }
