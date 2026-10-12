@@ -28,7 +28,7 @@ const (
 func archiveInspectionRequested(args []string) bool {
 	stringFlags := []string{archiveInspectFlag, archiveOperationFlag, archiveSetupFlag,
 		portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag,
-		cursorImportPreviewFlag, cursorImportApplyFlag, "privacy"}
+		cursorImportPreviewFlag, cursorImportApplyFlag, "privacy", archiveReadFlag, archiveItemIndexFlag}
 	return portableImportModeRequested(args, archiveInspectFlag, stringFlags...) ||
 		portableImportModeRequested(args, archiveOperationFlag, stringFlags...)
 }

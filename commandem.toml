@@ -15947,6 +15947,11 @@ unit_kind = "task"
     title = "Qualify exact-operation read-only archive inspection with existing-only lock, current proof/intent/target evidence, bounded stable snapshots and honest unverified occupancy; exclude repair, replay, rollback, payload export and archive UI."
     done = true
 
+  [[mission.task]]
+    id = "t-c9f46584"
+    title = "Qualify exact-operation/item read-only external archive reading with current proof ownership, strict stored schema and source/fidelity labels; no native History/resume, enumeration, provider execution or repair."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -15986,6 +15991,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded exact-operation inspection t-ccd569cd qualified on whole d4e688f2: new --inspect-archive ROOT --operation-id actual-apply-id --json reads selected current proof/intent/target evidence under existing-only readonly lock, historical completion separate, unknown occupancy honest, no writer/format/repair/export/stagescan. Actual exact-budget absent-tail2RED convicted and minimalsafeprobe corrected; lock/identity+hash/execute/main compiledomissions RED and exact16pinsrestored. Newscope231/affected709/race185/fullCLI3467/fullE2E1026+6existingSKIP/vet/build naturalGREEN; independent source/testreviews CLEAR. Normalhooks/immediateDRYRUNland next, actual terminal scopedboard/private finalreceipt. Original recovery/rollback/UI/default/live tasksOPEN, no ownerarchive/provider/app/install/push."
     at = "2026-10-12T19:17:08Z"
+
+  [[mission.comment]]
+    text = "Continuation criteria first: accepted inspection intentionally returns no payload and native histories cannot truthfully represent opaque external Markdown. New exact operation/item reader will reuse locked bounded evidence and expose only a currently proof-owned strict external record. Synthetic controls only; UI, resume, repair/rollback and live migration remain open."
+    at = "2026-10-12T19:39:52Z"
+
+  [[mission.comment]]
+    text = "Bounded external reading t-c9f46584 qualified on whole884d126a: explicit --read-archive ROOT --operation-id --item-index --json returns one currently proof-owned strict inert record with original document/turn/rule and source/parser/fidelity labels, never native History/resume. Existing writer/formats/FS unchanged; current inspection remains content-free. Calibrated ownership/schema/execute/corrected-main omissions RED; initial noop nil-payload/concurrent test change and masked-main-order runs retained INVALID, exact16pins restored. New117/affected753/race231/fullCLI3538/fullE2E1032+6ordinarySKIP/vet/build naturalGREEN; independent source/evidence reviews CLEAR. Normalhooks/immediateDRYRUNland next and actual terminal supplied scopedboard/private release. Close only new task; original recovery/rollback/UI/live tasks and Mission OPEN. No ownerdata/provider/app/install/restart/push. See design-751-external-archive-reading.md."
+    at = "2026-10-12T19:55:00Z"
 
 [[mission]]
   id = "m-23b76060"
