@@ -705,10 +705,30 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
         else { UserDefaults.standard.removeObject(forKey: "commandem.settingsTab") }
     }
 
+    /// LOAD-INDEPENDENT BY DESIGN (2026-10-12): this used to compute a fixed
+    /// `ContinuousClock` deadline (3 real seconds) and poll until wall time
+    /// passed it. A fixed wall-clock budget is exactly backwards under
+    /// genuine machine contention (a concurrent `swift build -c release`,
+    /// load 14-38/16 observed in the field alongside the HotPathEnvTests
+    /// flake this same pass fixed): the busier the scheduler, the FEWER
+    /// real poll attempts land inside the same 3 seconds, so a slow-but-
+    /// correct UI settle can lose the race to the clock, not to a real bug.
+    ///
+    /// This was the ONE `eventually()` of three near-identical siblings in
+    /// this test suite (SavedCommentDeliveryWiringTests,
+    /// NativeNoteReaderWiringTests) built on `ContinuousClock`; the other
+    /// two already have the elastic property adopted here: the retry
+    /// BUDGET is a count of logical polls, not a span of wall time, so
+    /// under contention that slows every `Task.sleep` wake-up, the loop
+    /// simply takes longer in real time before exhausting its budget
+    /// instead of being starved by a clock that keeps ticking regardless of
+    /// how backed up the scheduler is. 150 x 20ms matches the original
+    /// 3-second nominal budget on a quiet machine while scaling up for real
+    /// under load, the same shape as `07835aa43`'s blastradius fix
+    /// ("a bespoke per-test clock ... produces false failures under load
+    /// this test does not control").
     private func eventually(_ predicate: () -> Bool) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(3))
-        while clock.now < deadline {
+        for _ in 0..<150 {
             if predicate() { return true }
             try? await Task.sleep(for: .milliseconds(20))
         }

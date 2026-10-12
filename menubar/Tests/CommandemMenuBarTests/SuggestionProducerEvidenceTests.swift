@@ -153,12 +153,18 @@ final class SuggestionProducerEvidenceTests: XCTestCase {
             let eligible = Set(self.rows().filter {
                 $0.suggestion_family == "smart_reply" && $0.stage == "eligible"
             }.compactMap(\.impression_id))
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: .seconds(5))
             var generated = Set(self.rows().filter {
                 $0.suggestion_family == "smart_reply" && $0.stage == "generated"
             }.compactMap(\.impression_id))
-            while !eligible.isSubset(of: generated), clock.now < deadline {
+            // LOAD-INDEPENDENT (2026-10-12): was a fixed ContinuousClock
+            // deadline (5 real seconds), the same flaky-under-contention shape
+            // HotPathEnvTests and GestureBindingSettingsTests' eventually()
+            // hit -- a busy scheduler shrinks the number of real poll
+            // attempts a wall-clock budget allows, instead of giving more.
+            // 250 x 20ms matches the original 5s nominal budget on a quiet
+            // machine while scaling up for real under load.
+            for _ in 0..<250 {
+                if eligible.isSubset(of: generated) { break }
                 try? await Task.sleep(for: .milliseconds(20))
                 generated = Set(self.rows().filter {
                     $0.suggestion_family == "smart_reply" && $0.stage == "generated"
@@ -201,10 +207,12 @@ final class SuggestionProducerEvidenceTests: XCTestCase {
         try script.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
 
+        // LOAD-INDEPENDENT (2026-10-12): see the teardown block above -- same
+        // ContinuousClock-deadline shape, same fix (bounded poll count
+        // instead of a wall-clock span), matching the sibling eventually()
+        // helpers elsewhere in this test suite.
         func waitFor(_ predicate: () -> Bool) async -> Bool {
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: .seconds(5))
-            while clock.now < deadline {
+            for _ in 0..<250 {
                 if predicate() { return true }
                 do { try await Task.sleep(for: .milliseconds(20)) }
                 catch { return false }
