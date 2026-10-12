@@ -67,9 +67,39 @@ final class ThinkingExpansionTests: XCTestCase {
         XCTAssertTrue(messageLinks(document).isEmpty)
     }
 
+    /// Codex emits a reasoning summary for only ~5% of its reasoning items
+    /// (the rest are encrypted-only, nothing Commandem can show), and across
+    /// 12 recent real sessions those summaries measured ~440-550 chars
+    /// median, max ~1,670. At the old 280-char cap essentially every real
+    /// Codex summary got cut to a preview + "Show full thinking" -- the
+    /// reported bug. This fixture sits at the measured median so it is a
+    /// realistic Codex thought, not a synthetic edge case.
+    func testCodexStyleSummaryRendersWholeWithoutEllipsisOrFoldLink() {
+        let summary = """
+        I'll start by looking at the failing test to understand what the \
+        assertion expects, then trace it back through the handler to see \
+        where the mismatch actually originates. The stack trace points at \
+        the serializer, but that's probably just where the bad value \
+        surfaces rather than where it's produced, so I should check the \
+        caller's inputs first before assuming the serializer itself is at \
+        fault here. Once I know which side owns the invariant, I can write \
+        a narrower fix instead of patching the symptom at the boundary.
+        """
+        XCTAssertTrue((440...560).contains(summary.count),
+                      "fixture should sit at the measured Codex median (~440-550 chars), got \(summary.count)")
+        let document = render([thinking(summary)])
+        XCTAssertTrue(document.string.contains(summary))
+        XCTAssertFalse(document.string.contains("\u{2026}"), "a full-length Codex summary must not show an ellipsis preview")
+        XCTAssertTrue(messageLinks(document).isEmpty, "a full-length Codex summary must not show a dead fold link")
+    }
+
     func testExpansionIsMessageScopedAndClearlyLabelled() {
-        let first = thinking(String(repeating: "first step ", count: 90) + "FIRST-END")
-        let second = thinking(String(repeating: "second step ", count: 90) + "SECOND-END")
+        // Sized comfortably above the fold threshold (each repeated unit is
+        // ~11-12 chars; 150 reps clears 1,200 chars even before the
+        // "-END" suffix) so this still exercises folding after the cap was
+        // raised to fit a real Codex summary whole.
+        let first = thinking(String(repeating: "first step ", count: 150) + "FIRST-END")
+        let second = thinking(String(repeating: "second step ", count: 150) + "SECOND-END")
         let document = render([first, second], expanded: [first.id])
         XCTAssertTrue(document.string.contains("FIRST-END"))
         XCTAssertFalse(document.string.contains("SECOND-END"))
