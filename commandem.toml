@@ -9589,6 +9589,10 @@ unit_kind = "task"
     text = "2026-10-09 task 1 done (Codex autopilot, Claude-audited): GOOS=windows amd64+arm64 and linux/amd64 build ./...; Unix code moved behind build tags (667/683 removed lines re-added verbatim in non-Windows files; the other 16 are syscall calls routed through new thin wrappers internal/filelock + internal/process whose Unix bodies are the same flock/kill). Windows: real LockFileEx, OpenProcess liveness, IDLE priority; agent spawn, checks, service install, process-group kill return explicit unsupported errors. Audit: full suite + e2e green on darwin; fixed a stale privacygate allowlist key (usageprobe.go -> usageprobe_unix.go); one agents swarm test failed once under load 34/16c, 15/15 reruns green. Inventory: docs/windows-port-seams.md. Remaining: tasks 2-6 (shell, bridges, CI, signed RC, VM)."
     at = "2026-10-09T15:56:43Z"
 
+  [[mission.comment]]
+    text = "2026-10-12 (claude-smallfix workbench): GOOS=windows go build ./... regressed again at internal/privatedemo/config.go:152 (undefined: syscall.Stat_t) -- that package was added after task 1's original Windows sweep and used Stat_t directly for a same-UID + single-hardlink ownership check gating Admit/CheckTree/CheckBrake. Fixed by splitting owned() into ownership_unix.go (unchanged Stat_t check) and ownership_windows.go, following the internal/filelock / internal/lowpri platform-split pattern already in this repo. Windows has no POSIX UID/Nlink via fs.FileInfo.Sys() (it exposes Win32FileAttributeData instead), so rather than approximate, owned() fails closed on Windows: it always returns false, so every caller always refuses instead of silently skipping a check it can't verify. Verified GOOS=windows amd64+arm64, GOOS=linux, and native darwin all build clean, go vet clean, no further Windows build failures found. Recorded the seam in docs/windows-port-seams.md."
+    at = "2026-10-12T06:36:51Z"
+
 [[mission]]
   id = "m-bcbdd7de"
   title = "WSL2 validation pass for the launch plan"
