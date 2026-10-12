@@ -1095,16 +1095,23 @@ enum Snapshot {
         }
         UserDefaults.standard.set("keyboard", forKey: "commandem.settingsTab")
         trace("26e-settings-input")
-        shot("26e-settings-input", into: dir, size: CGSize(width: 640, height: 1050)) {
+        // Tall enough to include the new "Gesture feedback" section (added
+        // between Mouse gestures and Gesture binding files) without
+        // clipping the binding-files rows below it.
+        shot("26e-settings-input", into: dir, size: CGSize(width: 640, height: 1150)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
         }
         trace("26e-settings-input-narrow")
-        shot("26e-settings-input-narrow", into: dir, size: CGSize(width: 460, height: 1050)) {
+        shot("26e-settings-input-narrow", into: dir, size: CGSize(width: 460, height: 1150)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
         }
         trace("26g-mouse-gestures")
         shot("26g-mouse-gestures", into: dir, size: CGSize(width: 640, height: 650)) {
             DesktopGestureSettings(profile: DesktopGestureProfile()).padding()
+        }
+        trace("26h-gesture-feedback")
+        shot("26h-gesture-feedback", into: dir, size: CGSize(width: 640, height: 260)) {
+            DesktopGestureFeedbackSettings().padding()
         }
         trace("26f-settings-input-protected")
         shot("26f-settings-input-protected", into: dir, size: CGSize(width: 640, height: 850)) {

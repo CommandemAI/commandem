@@ -10,6 +10,11 @@ enum DesktopGestureAction: String, CaseIterable, Codable, Identifiable {
     case closeTab = "closeCurrentTab", undoCloseTab = "undoClosedTab"
     var id: String { rawValue }
     var title: String { KBCommandAction.all.first(where: { $0.id == rawValue })?.title ?? "Unavailable" }
+    /// "⌘]" when the matching command also has a keyboard shortcut, else
+    /// the "no shortcut" sentinel -- most of these six have none by default,
+    /// which is itself useful: it tells the user this gesture doesn't
+    /// duplicate an existing key chord.
+    var shortcutHint: String { KBShortcutHint.display(forCommandID: rawValue) ?? KBShortcutHint.unassigned }
     var defaultDirections: [GestureDirection] {
         switch self {
         case .previousTab: return [.left]
@@ -227,6 +232,9 @@ final class DesktopGesturePadNSView: NSView {
             platform: .macOS, surface: .paneChrome, origin: sample(event))
         let overlay = DesktopGestureOverlay(frame: content.bounds)
         overlay.autoresizingMask = [.width, .height]
+        // Read once per gesture (a draw is a few seconds at most); the
+        // accessibility appearance controls are in Settings → Input.
+        overlay.feedbackAppearance = DesktopGestureFeedbackPrefs.appearance()
         content.addSubview(overlay); self.overlay = overlay
         previewText = "Draw a gesture · release to act · Esc cancels"; overlay.label = previewText
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -342,22 +350,38 @@ final class DesktopGesturePadNSView: NSView {
 }
 
 /// Native feedback does not invalidate the transcript or pane SwiftUI graph.
+/// No animation of its own (it is drawn fresh each frame, not transitioned
+/// in/out), so there is nothing here for Reduce Motion to gate; the
+/// accessibility controls that DO apply -- visibility, size, contrast --
+/// come from `feedbackAppearance`, set once per gesture by the caller.
+/// (Named to avoid NSView's own `appearance: NSAppearance?` property --
+/// shadowing it with an incompatible type is a compile error, not a warning.)
 private final class DesktopGestureOverlay: NSView {
     var label = ""
     var points: [GesturePoint] = []
+    var feedbackAppearance = DesktopGestureFeedbackAppearance.default
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(); path.lineWidth = 3
+        // Accessibility label stays even when the visual is turned off --
+        // VoiceOver narration and "paint nothing" are independent channels.
+        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(label)
+        guard feedbackAppearance.visible else { return }
+        let path = NSBezierPath(); path.lineWidth = feedbackAppearance.strokeWidth
         for (index, point) in points.enumerated() {
             let p = convert(NSPoint(x: point.x, y: point.y), from: nil)
             if index == 0 { path.move(to:p) } else { path.line(to:p) }
         }
         NSColor.controlAccentColor.setStroke(); path.stroke()
-        let box = NSRect(x: max(8, (bounds.width - 330)/2), y: max(8, bounds.height - 60), width: min(330,bounds.width-16), height: 44)
-        NSColor.windowBackgroundColor.withAlphaComponent(0.96).setFill()
-        NSBezierPath(roundedRect:box,xRadius:8,yRadius:8).fill()
+        let size = feedbackAppearance.boxSize
+        let box = NSRect(x: max(8, (bounds.width - size.width)/2), y: max(8, bounds.height - size.height - 16),
+                          width: min(size.width, bounds.width - 16), height: size.height)
+        NSColor.windowBackgroundColor.withAlphaComponent(feedbackAppearance.backgroundAlpha).setFill()
+        let roundedBox = NSBezierPath(roundedRect:box,xRadius:8,yRadius:8)
+        roundedBox.fill()
+        if feedbackAppearance.borderWidth > 0 {
+            NSColor.labelColor.setStroke(); roundedBox.lineWidth = feedbackAppearance.borderWidth; roundedBox.stroke()
+        }
         (label as NSString).draw(in: box.insetBy(dx:10,dy:10), withAttributes:[
-            .font:NSFont.systemFont(ofSize:13,weight:.semibold), .foregroundColor:NSColor.labelColor])
-        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(label)
+            .font:NSFont.systemFont(ofSize:feedbackAppearance.labelFontSize,weight:.semibold), .foregroundColor:NSColor.labelColor])
     }
 }
