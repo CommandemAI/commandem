@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes, comments, board messages and agent chat: which one to use · Commandem</title><meta name="description" content="Five surfaces look alike. Pick by audience, storage and destination, not by icon shape.">
+<link rel="canonical" href="https://commandem.app/guide-conversations"><link rel="icon" href="./favicon.svg">
+<meta property="og:type" content="website"><meta property="og:title" content="Notes, comments, board messages and agent chat: which one to use"><meta property="og:description" content="Five surfaces look alike. Pick by audience, storage and destination, not by icon shape."><meta property="og:url" content="https://commandem.app/guide-conversations"><meta property="og:image" content="https://commandem.app/og-card.png"><meta name="twitter:card" content="summary_large_image">
+<meta name="commandem-content-reviewed" content="2026-10-11"><meta name="commandem-content-source" content="57d34783e01b3952baf60bec0bd46603a4375f04"><meta name="commandem-content-release" content="pre-release">
+<link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml">
+<link rel="stylesheet" href="./content.css">
+<script defer src="./site.js"></script>
+<script defer src="./content.js"></script></head><body><a class="skip" href="#main">Skip to content</a><nav class="site-nav" aria-label="Primary navigation"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="26" height="26">Commandem</a><div class="site-links"><a href="./docs.html" aria-current="location">Docs</a><a href="./reference.html">Reference</a><a href="./releases.html">Releases</a><a href="./capabilities.html">Capabilities</a><a href="./research.html">Research</a><a href="./journal.html">Journal</a><a href="./storefront.html">Marketplace</a></div></nav>
+<main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / <a href="./docs.html">Docs</a> / Notes, comments, board messages and agent chat: which one to use</p>
+<header><p class="kicker">Workflow guide</p><h1>Notes, comments, board messages and agent chat: which one to use</h1><p class="lede">Five surfaces look alike. Pick by audience, storage and destination, not by icon shape.</p><p class="review">Pre-release content · reviewed October 11, 2026 · source <code>57d34783e01b3952baf60bec0bd46603a4375f04</code>. Review identifies source behavior, not a public artifact or provider certification. Desktop app labels and icons cited below are the current <code>ConversationLanguage</code> vocabulary; command flags are the installed CLI's own <code>-h</code> text, not paraphrased.</p></header>
+<div class="layout"><article class="prose">
+
+<h2 id="decide">Decide by audience first</h2><p><strong>Before you start:</strong> all five surfaces can hold a short piece of text about your work, and that is the only thing that makes them look alike. They differ in who can read the result, whether it costs provider quota, and whether a network write is ever attempted. Saving a Private Note or a Local Comment never starts an agent turn and never leaves this machine. Work in Chat always starts an agent turn and can send context to the selected provider. An External Tracker Comment is the only one of the five that deliberately writes to an audience outside Commandem, and only when you have explicitly chosen that destination.</p>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="Conversation surface comparison"><table><caption>The five surfaces, by audience and effect</caption><thead><tr><th scope="col">Surface</th><th scope="col">Target</th><th scope="col">Who can read it</th><th scope="col">Effect</th></tr></thead><tbody>
+<tr><th scope="row">Private Note</th><td>One project</td><td>You, on this machine, by default</td><td>Preserves knowledge; starts no agent turn</td></tr>
+<tr><th scope="row">Local Comment</th><td>A Project, Campaign or Mission (durable id)</td><td>Local by default; optionally mirrored per your chosen destination</td><td>Attaches discussion to a durable target; replies name a parent comment</td></tr>
+<tr><th scope="row">Board Message</th><td>Another registered project, or <code>all</code></td><td>Whoever opens that project's board (you, or an agent orienting in it)</td><td>Records an addressed message with its own unread/history state; never starts a run</td></tr>
+<tr><th scope="row">Work in Chat</th><td>An agent session for one project</td><td>You and the selected provider/account</td><td>Starts an agent turn; can send context to that provider's inference</td></tr>
+<tr><th scope="row">External Tracker Comment</th><td>A reviewed external thread (currently: a GitHub issue)</td><td>Whoever can read that tracker thread</td><td>Deliberately writes to the selected tracker audience, only after an explicit reviewed digest approval</td></tr>
+</tbody></table></div>
+
+<p class="limit">These names describe routing, storage and persistence, not identical feature depth on every screen. The sections below name the real gaps rather than implying uniform support.</p>
+
+<h2 id="local">Keep it to yourself, or attach it to a target</h2><h3>Private Note: a scratchpad, not a shared document</h3><p>A Private Note is a per-project scratchpad. The current <code>commandem notes</code> command and the desktop app's <strong>Notes</strong> tab write to a separate timestamped Markdown file under the support directory, distinct from the native Comment store below. It is owner-private by default and is never an agent turn.</p>
+<pre><code>commandem notes PROJECT "Remember: the staging key rotates on the 1st."
+commandem notes PROJECT --json
+commandem notes PROJECT --clear</code></pre>
+<p>App entry point: the project detail pane's <strong>Notes</strong> tab (icon <code>note.text</code>, labeled <strong>Private Notes</strong> elsewhere in the app). A failed load or append preserves your draft and last-good history and offers a read-only Refresh/Retry; it never silently drops what you typed.</p>
+
+<h3 id="comments">Local Comment: discussion attached to a durable target</h3><p>A Local Comment is a native, versioned thread keyed to a Project, Campaign (<code>c-xxxxxxxx</code>) or Mission (<code>m-xxxxxxxx</code>) durable id, never a row position that can shift when the roadmap reorders. Edits and deletes keep revision/tombstone history. The built-in destination is <strong>Local only</strong>; inspect the effective destination before assuming anything is shared, because a saved project or global default can differ.</p>
+<pre><code>commandem comment destination PROJECT --json
+commandem comment thread PROJECT --json
+commandem comment thread PROJECT --mission-id m-xxxxxxxx \
+  --add "Please review the acceptance criteria."
+commandem comment thread PROJECT --campaign-id c-xxxxxxxx --add "..." --reply-to COMMENT_ID
+commandem comment thread PROJECT --mission-id m-xxxxxxxx --edit COMMENT_ID --body "Revised text."
+commandem comment thread PROJECT --mission-id m-xxxxxxxx --delete COMMENT_ID
+commandem comment thread PROJECT --counts</code></pre>
+<p>App entry point: the <strong>Comments</strong> button and count (icon <code>square.and.pencil</code>) on Project, Campaign and Mission rows and cards across Roadmap list, Plan board, project detail and relevant Home surfaces. It opens the same local thread the CLI reads; a bounded thread sheet shows full local history, add/edit/delete controls, draft preservation, immediate count refresh and explicit empty/error states. A failed read is distinguished from a verified-empty thread, and a read-only Refresh/Retry preserves your draft.</p>
+
+<h2 id="board">Address another project: Board Message</h2><p>A Board Message is addressed to one other registered project, or to <code>all</code>, and is stored in the local, append-only <code>board.jsonl</code>. It has its own unread/read and history semantics, separate from Local Comment revisions and separate from Private Notes. Posting never starts a run; the recipient project (or an agent orienting in it) reads the message when it next checks its board. Scope a message to the one project it is actually about rather than broadcasting to <code>all</code> for anything less than a genuinely fleet-wide note.</p>
+<pre><code>commandem tell PROJECT "Please hold off touching the chat pane until I land this."
+commandem tell all "Shared outage: the registry is temporarily read-only." --kind status
+commandem board PROJECT --json
+commandem board PROJECT --unread
+commandem board PROJECT --mark-read
+commandem board PROJECT --history --json --source board --n 20</code></pre>
+<p>App entry point: the project detail pane's <strong>Board</strong> tab (<strong>Board Message</strong> button, icon <code>paperplane</code>). Clearing notifications changes shared unread state and preserves history; it does not delete a message or repair whatever the message was about.</p>
+
+<h2 id="chat">Start work: Work in Chat</h2><p>Work in Chat is the one surface of the five that is an agent turn. Selecting <strong>Work in Chat</strong> (icon <code>bubble.left.and.text.bubble.right</code>) on a Mission or Campaign, or opening a project's Chat pane directly, hands the target's context to the provider/account/model you have selected and can spend that provider's quota the moment you send. It is covered in full elsewhere; what matters for this decision is the contrast: a Private Note, Local Comment or Board Message is a local write with no agent turn and no provider call, while Work in Chat is deliberately neither of those.</p>
+<pre><code>commandem chat PROJECT --agent claude --mode plan
+commandem ask PROJECT "<task>" --mode plan</code></pre>
+<p class="limit">See the reviewed provider/account and permission-mode guides before sending a first real prompt; this page is about choosing the surface, not about chat's own flags.</p>
+
+<h2 id="tracker">Reach an external tracker, deliberately</h2><p>Every outbound write starts from a Local Comment. There is no comment kind that is "external-only" in storage; External Tracker Comment describes a <em>destination choice</em> layered on top of the same local thread, and the local write always lands first.</p>
+<h3>Three destinations, one default</h3><p>Set the destination per comment, per project, or globally. <code>local_only</code> is the built-in default everywhere; nothing is mirrored anywhere until you explicitly choose otherwise.</p>
+<pre><code>commandem comment destination PROJECT --json
+commandem comment destination PROJECT --destination-set local_only
+commandem comment destination PROJECT --destination-set local_and_tracker
+commandem comment destination --destination-set tracker_only
+commandem comment destination PROJECT --destination-clear</code></pre>
+<ul><li><strong><code>local_only</code>:</strong> the default. The comment exists only in the native local thread; no provider is ever contacted.</li><li><strong><code>local_and_tracker</code>:</strong> the local write happens first and always succeeds or fails on its own; a tracker mirror is then attempted and reviewed separately.</li><li><strong><code>tracker_only</code>:</strong> still writes the local comment first (local-first is unconditional per Mission 608.8); the UI/CLI simply does not also keep it as the primary read surface going forward.</li></ul>
+<h3 id="forge-none">When there is no tracker: <code>forge = "none"</code></h3><p>The external adapter is an optional forge capability, not a GitHub assumption. A project's resolved forge posture (its <code>commandem.toml</code> manifest's <code>forge</code> field, or the global default in <code>settings.toml</code>) can be <code>"none"</code>. With no forge configured, a tracker preview discloses cleanly instead of erroring or silently doing nothing: it reports the destination as unavailable, writes no durable outbox state, and leaves the native Local Comment exactly as it was. A Local Comment is fully usable&nbsp;&mdash; create, edit, delete, read&nbsp;&mdash; with no network and no forge configured; only the External Tracker Comment destination is unavailable, and it says so.</p>
+<pre><code>commandem sync collaboration --preview-forge-comment request.json --json</code></pre>
+<h3 id="offline-retry">A failed mirror never costs the local write</h3><p>The local-first ordering is atomic: the native Local Comment is persisted before any optional mirror is attempted, so a tracker failure can never lose, block or roll back what you already saved. A transient failure (a network error, a temporary tracker outage) lands the outbound mirror operation in a <strong>retry</strong> state, never <code>failed</code> or <code>done</code>; the reported error names the local comment as safe, and the retry is deduplicated rather than re-posting a duplicate. Inspect retry/conflict state, then explicitly re-approve the exact reviewed delivery&nbsp;&mdash; never create a second comment to guess whether the first one eventually landed.</p>
+<pre><code>commandem sync collaboration --json
+commandem sync collaboration --inspect-recovery-inbox --json</code></pre>
+<p>App entry point: a project's Comments → <strong>Adapters</strong> panel, then <strong>Recovery inbox</strong>, and the <strong>Tracker</strong> icon (<code>link</code>) wherever a comment is already mirrored. See the <a href="./guide-collaboration.html">full destination-setup and delivery-review guide</a> for the exact preview/approve/apply steps, and the <a href="./reference-collaboration.html#notes">field-by-field reference</a> for every destination and recovery boundary.</p>
+
+<h2 id="recover">Expected result and recovery</h2><p>Across all five surfaces: a local save survives even when a remote step fails or is unavailable, and remote delivery is only ever claimed with its own receipt. Never make a repository public, or widen a saved destination's audience, to make an unsupported mirror succeed. If an app read fails, distinguish "could not load right now" from "verified empty," retain your draft, and use the read-only Refresh/Retry the sheet or pane already offers rather than assuming the discussion was lost.</p>
+
+<h2 id="limits">What is not yet uniform across every screen</h2><p>Desktop app parity for Private Notes, Local Comments (Project, Campaign and Mission), Board Messages and the destination/forge/offline-retry behavior above is complete and covered by real CLI and local-fixture tests (Mission 608, tasks 1&ndash;8 and 11).</p>
+<p class="limit">Honest remainder, not yet shipped as of this review: the iOS app currently supports only a <strong>read-only</strong> Local Comments recovery view (loading, a verified-empty vs. unavailable distinction, and a read-only Retry) &mdash; it does not yet offer adding, editing or deleting a comment, and it has no Private Notes or Board Message surface at all. Visual snapshot coverage, accessibility-label parity across every surface, and dedicated migration/offline/private-repository e2e fixtures for the CLI remain open follow-up work, tracked against Mission 608 task 9. Do not infer mobile or snapshot/accessibility completeness from this guide's desktop and CLI coverage.</p>
+
+</article><aside class="toc"><details open><summary>On this page</summary><nav aria-label="On this page"><a href="#decide">Decide by audience first</a>
+<a href="#local">Keep it to yourself, or attach it to a target</a>
+<a href="#board">Address another project: Board Message</a>
+<a href="#chat">Start work: Work in Chat</a>
+<a href="#tracker">Reach an external tracker, deliberately</a>
+<a href="#recover">Expected result and recovery</a>
+<a href="#limits">What is not yet uniform across every screen</a></nav></details></aside></div></main>
+<footer><div class="links"><span>Commandem · Command + Proof</span><a href="./docs.html">Docs</a><a href="./releases.html">Releases</a><a href="./journal.html">Journal</a><a href="./feed.xml">RSS</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./security.html">Security</a></div></footer></body></html>

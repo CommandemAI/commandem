@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 LEGACY_PAGES = ("index", "gallery", "storefront", "playground", "privacy", "security", "docs", "404")
 CONTENT_PAGES = (
     "guide-first-project", "guide-accounts", "guide-saved-views", "guide-verified-run",
-    "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
+    "guide-conversations", "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
     "troubleshooting", "support", "contribute", "research", "research-codex-pilot",
     "research-scoring-audit", "journal",
     "reference", "reference-workspaces", "reference-project", "reference-planning",
