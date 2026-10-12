@@ -6000,6 +6000,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d92b0684"
     title = "Inventory historical VAKRA dataset-derived committed fields for quarantine remediation; no removal or history rewrite"
+    done = true
 
   [[mission.task]]
     id = "t-b3d86eee"
@@ -6123,6 +6124,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Quarantine inventory source verified: fixed14-source selection (12JSONL/196records/287487bytes), opaque payload families, source/prose locations and UNKNOWN rights/provenance. Audited FIFO draft RED -> nonblocking fixed refusal; actual metadata0/hashguard2/privacy0 plus applicable normal doc gates PASS. New docs/design-479-quarantine-inventory.md records frozencriteria/receipts. Original t-d92b0684 stays pending until actual normal source land, then same-session acceptance record; no removal/history rewrite/raw payload copies/provider or scaled study. Broader479/native/fullrunHOLD."
     at = "2026-10-12T06:28:43Z"
+
+  [[mission.comment]]
+    text = "Original quarantine inventory t-d92b0684 completed after normal source commit and immediate DRYRUN land, source 9c4f84c80725d77c4104b1c2128b3d7770046e76. Exact 12 selected JSONL files/196 object records/287487 bytes plus linked runner and four Markdown spans inventoried with opaque field families, no payload copies. Audited FIFO failure repaired; intact inventory, hash refusal, privacy control and normal secret/roadmap/workbench gates passed. Source land ended 2026-10-12T06:30:27.377902Z, receipt 365a005a9a04271159b4f97ee933f51c93ae3e015ece972373e465de7bef3a61. No data removal/history rewrite; derivation, rights and broader semantic safety UNKNOWN. Broader Mission479 and live/native/full-run acceptance remain open."
+    at = "2026-10-12T06:32:15Z"
 
 [[mission]]
   id = "m-6ef5d095"
