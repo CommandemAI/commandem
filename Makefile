@@ -453,7 +453,9 @@ vet:
 	go vet ./...
 fmt:
 	gofmt -w ./cmd ./internal
-lint: fmt vet
+# lint must not depend on fmt: running `gofmt -w` first made the -l check below
+# unable to ever fail. Run `make fmt` to fix what lint reports.
+lint: vet
 	@UNFORMATTED=$$(gofmt -l ./cmd ./internal); \
 	if [ -n "$$UNFORMATTED" ]; then \
 		echo "commandem: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
