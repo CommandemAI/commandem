@@ -176,6 +176,30 @@ func Enforcement(cfg registry.ProjectConfig, prefs support.Preferences) (string,
 	return mode, cap
 }
 
+// DemotionPolicy resolves the global interactive-chat demotion-handling
+// preference and its countdown length, applying the built-in defaults
+// (auto, 8s) and defensively clamping a hand-edited out-of-range seconds
+// value rather than trusting SavePreferences' validation to have run.
+func DemotionPolicy(prefs support.Preferences) (mode string, countdownSeconds int) {
+	mode = prefs.RolesDemotionMode
+	switch mode {
+	case "ask", "never":
+	default:
+		mode = "auto"
+	}
+	countdownSeconds = prefs.RolesDemotionCountdownSeconds
+	if countdownSeconds <= 0 {
+		countdownSeconds = 8
+	}
+	if countdownSeconds < 3 {
+		countdownSeconds = 3
+	}
+	if countdownSeconds > 30 {
+		countdownSeconds = 30
+	}
+	return mode, countdownSeconds
+}
+
 // ModelFamily uses the same short aliases as ChatModelPrefs; full pinned Claude
 // IDs belong to their alias family. Other provider IDs compare exactly.
 func ModelFamily(model string) string {

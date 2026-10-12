@@ -42,3 +42,28 @@ func TestDemote(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDemotionPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		prefs      support.Preferences
+		wantMode   string
+		wantSecond int
+	}{
+		{"unset defaults to auto/8", support.Preferences{}, "auto", 8},
+		{"ask preserved", support.Preferences{RolesDemotionMode: "ask"}, "ask", 8},
+		{"never preserved", support.Preferences{RolesDemotionMode: "never"}, "never", 8},
+		{"unknown hand-edited value falls back to auto", support.Preferences{RolesDemotionMode: "sometimes"}, "auto", 8},
+		{"explicit seconds kept within range", support.Preferences{RolesDemotionCountdownSeconds: 15}, "auto", 15},
+		{"hand-edited seconds below range clamp to 3", support.Preferences{RolesDemotionCountdownSeconds: 1}, "auto", 3},
+		{"hand-edited seconds above range clamp to 30", support.Preferences{RolesDemotionCountdownSeconds: 999}, "auto", 30},
+		{"negative seconds fall back to the default, not clamp to 3", support.Preferences{RolesDemotionCountdownSeconds: -5}, "auto", 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode, seconds := DemotionPolicy(tc.prefs)
+			if mode != tc.wantMode || seconds != tc.wantSecond {
+				t.Fatalf("DemotionPolicy(%+v) = %q, %d; want %q, %d", tc.prefs, mode, seconds, tc.wantMode, tc.wantSecond)
+			}
+		})
+	}
+}

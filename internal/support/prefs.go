@@ -25,12 +25,26 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
-	RolesSuperFloor   string            `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
-	RolesEnforceEdits string            `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
-	RolesReadCapLines int               `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
-	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
-	Roles             map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
-	RoadmapDesign     string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
+	RolesSuperFloor   string `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
+	RolesEnforceEdits string `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
+	RolesReadCapLines int    `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
+	// RolesDemotionMode controls how an interactive chat turn that the
+	// complexity floor would demote off the super role is HANDLED, not
+	// whether it demotes (that stays super_floor's job). "auto" (default)
+	// is the original behavior: send on the demoted role immediately and
+	// offer a post-send "insist on super" chip. "ask" defers to a
+	// pre-send countdown banner (Keep super / send demoted now) instead of
+	// sending immediately. "never" skips demotion for interactive chat
+	// entirely (equivalent to floor=off for this surface only, leaving
+	// super_floor's own effect on other callers -- autopilot, review --
+	// untouched). Empty means the built-in default, "auto".
+	RolesDemotionMode string `json:"roles_demotion_mode,omitempty" toml:"roles_demotion_mode,omitempty"`
+	// RolesDemotionCountdownSeconds is the "ask" banner's countdown length.
+	// Clamped 3-30 at validation time; zero means the built-in default (8).
+	RolesDemotionCountdownSeconds int               `json:"roles_demotion_countdown_seconds,omitempty" toml:"roles_demotion_countdown_seconds,omitzero"`
+	RolesTasks                    map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
+	Roles                         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
+	RoadmapDesign                 string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
 	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
 	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
@@ -388,6 +402,12 @@ func SavePreferences(p Preferences) error {
 	if p.RolesReadCapLines < 0 {
 		return fmt.Errorf("roles.read_cap_lines must be non-negative")
 	}
+	if p.RolesDemotionMode != "" && p.RolesDemotionMode != "ask" && p.RolesDemotionMode != "auto" && p.RolesDemotionMode != "never" {
+		return fmt.Errorf("roles.demotion_mode must be ask|auto|never")
+	}
+	if p.RolesDemotionCountdownSeconds != 0 && (p.RolesDemotionCountdownSeconds < 3 || p.RolesDemotionCountdownSeconds > 30) {
+		return fmt.Errorf("roles.demotion_countdown_seconds must be between 3 and 30, or 0 to leave it at the built-in default (8)")
+	}
 	if p.PlanHumanHoursWeek < 0 || p.PlanHumanHoursWeek > 168 {
 		return fmt.Errorf("plan_human_hours_week must be between 1 and 168, or 0 to leave it unknown")
 	}
@@ -552,6 +572,20 @@ func SavePreferences(p Preferences) error {
 	}
 	if p.RolesReadCapLines != cur.RolesReadCapLines {
 		lines = tomledit.SetKeyInSection(lines, "roles", "read_cap_lines", strconv.Itoa(p.RolesReadCapLines), "")
+	}
+	if p.RolesDemotionMode != cur.RolesDemotionMode {
+		if p.RolesDemotionMode == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "roles", "demotion_mode", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "roles", "demotion_mode", strconv.Quote(p.RolesDemotionMode), "")
+		}
+	}
+	if p.RolesDemotionCountdownSeconds != cur.RolesDemotionCountdownSeconds {
+		if p.RolesDemotionCountdownSeconds == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "roles", "demotion_countdown_seconds", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "roles", "demotion_countdown_seconds", strconv.Itoa(p.RolesDemotionCountdownSeconds), "")
+		}
 	}
 	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
 	lines = tomledit.SetStringMapInSection(lines, "roles.tasks", p.RolesTasks, cur.RolesTasks, "")
