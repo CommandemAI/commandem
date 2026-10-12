@@ -2271,9 +2271,20 @@ enum Snapshot {
                   used: nil, total: nil, usedPct: nil,
                   source: "No calendar or weekly-hours source is configured"),
         ]
+        // Forces the Board (kanban) tab via previewPlanMode: the Plan
+        // workspace's DEFAULT tab is now Table (renamed from Roadmap's
+        // Kanban default, Mission 532), so leaving this unset would render
+        // the same table the "23-plan-current" case already captures --
+        // not what this case's own name, or docs/img/roadmap-board.png's
+        // README caption ("cross-project kanban of Missions ... Later /
+        // Next / Now / Done"), promise. Mission 697 task t-95228c10 left
+        // this open rather than guess between a caption rewrite and a
+        // Board-tab fixture; previewPlanMode already existed for exactly
+        // this case, so no view-layer change was needed.
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
+                             previewPlanMode: "Board",
                              previewCapacity: planCapacity,
                              previewTasks: boardTasks,
                              previewGateEntries: ["commandem\tm-12345678": planGate])
