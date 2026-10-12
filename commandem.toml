@@ -14694,6 +14694,11 @@ unit_kind = "task"
     title = "Rebind existing handbook source references to accepted notice-dismissal code without capability promotion"
     done = true
 
+  [[mission.task]]
+    id = "t-4aa87ef9"
+    title = "Bind the handbook to accepted detail-tab refusal guards with unchanged coverage and claims"
+    done = true
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -14725,6 +14730,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded notice-source binding locally verified: accepted55690 source, exact32 dual HTML tokens and34 metadata proposals; unchanged freshness one-Pane RED then PASS, same185 keys/320 surfaces and claims. Site31.531/CLI63.807 PASS. Retained initial registry-environment refusal and missing stable-ID front-matter failure; exact header-only479/749 plus scoped697 repair gives complete e2e87.328 PASS. Ledger docs/design-697-notice-source-binding.md records F1-F8, source pins, receipts and limits. Normal doc hooks/immediate DRYRUN land still required at freeze; scoped board will bind actual integration. Original screenshot/live acceptance stays open; no runtime/provider/install/restart/push."
     at = "2026-10-12T00:04:23Z"
+
+  [[mission.comment]]
+    text = "Bounded t-4aa87ef9 binding verified in own workbench on whole accepted667 source57 and recorda614: authentic unchangedchecker Window-only RED1/2.668s, restored GREEN0/1.228s, independent source/ledger/applied-byte reviews CLEAR. Exact34 metadata files plus newledger/selected697;136 automatic contracts/185 reviewed keys/320 surfaces and all prose/provider claims preserved. Explicit20 source rows keep617 handler/decoder and composer/registry dependencies ledger-only. Full site0/45.817s, complete uncached CLI0/70.216s and e2e0/102.919s on frozen metadata; no individual quietGo case/skip counts inferred. Normal doc hooks/DRYRUN commit and immediate land are next, not presumed accepted main. Prior89 binding and all foreign roadmap records preserved; screenshot task remains pending/broad697now. No runtime source/badge/policy change, app/native/provider/study/capture/install/restart/push action or completed control replay."
+    at = "2026-10-12T01:38:24Z"
 
 [[mission]]
   id = "m-20f68cc5"
