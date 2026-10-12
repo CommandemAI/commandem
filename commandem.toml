@@ -7924,37 +7924,47 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-37d05a55"
     title = "Inventory user-facing terminology and freeze canonical terms plus deliberate exceptions"
     done = true
 
   [[mission.task]]
+    id = "t-4ee58907"
     title = "Prototype navigation, workspace headers, empty states, icons, and Thursday story"
     done = true
 
   [[mission.task]]
+    id = "t-604c8a45"
     title = "Run recognition and task-finding checks against the current vocabulary"
+    state = "ask"
 
   [[mission.task]]
+    id = "t-d9f0bfa7"
     title = "Centralize shared strings and preserve commands, deep links, storage keys, and aliases"
     done = true
 
   [[mission.task]]
+    id = "t-eab917e1"
     title = "Make Mission and Campaign canonical across domain models, storage adapters, planning, session anchors, and native clients"
     done = true
 
   [[mission.task]]
+    id = "t-77d16dee"
     title = "Make roadmap reads fail visibly and reject destructive multi-item rewrites at runtime"
     done = true
 
   [[mission.task]]
+    id = "t-4757ec13"
     title = "Polish the Thinking box with canonical casing and italic summary presentation"
     done = true
 
   [[mission.task]]
+    id = "t-60566353"
     title = "Roll out Command Center, Matrix, Monitor, Experiments, and Replay consistently"
     done = true
 
   [[mission.task]]
+    id = "t-ee96bfe9"
     title = "Render consecutive thinking updates as a readable bullet list"
     done = true
 
@@ -8013,6 +8023,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-07 task 3 scripted recognition/task-finding evidence (not the human study). Trigger: task 3 (Run recognition and task-finding checks against the current vocabulary) was the one open item in this Mission; prior comments (2026-09-25/28) name participant evidence as the remaining acceptance, but no automated, falsifiable check against the REAL deployed surfaces existed yet. Change: finished scripts/check_vocab_recognition.cjs and wired make vocab-recognition (depends on build + gallery, mirrors docs-a11y). It checks three real surfaces: the website (gallery/index,capabilities,reference*.html), docs (gallery/docs.html), and CLI help rendered FRESH from the live cobra tree via commandem man --markdown (never a hand-copied sample, so it cannot drift from the binary under test). Three gates per the mission's own vocabulary: RECOGNITION (every deployed branded term pairs with a plain-language support word), TASK-FINDING (9 plain-English intents, none using the metaphor word, reach the right concept's gloss and are discriminable from named wrong concepts; one planted negative control, an out-of-scope intent, must match nothing), CONSISTENCY (5 retired nav labels + the retired roadmap-unit Milestone must not leak onto any surface including CLI help). A self-test plants a defect in each of the four gates first and asserts all four go red, so the harness is proven non-vacuous before it runs for real. Evidence (real run, make vocab-recognition, clean build+gallery): selftest all_gates_can_fail=true; recognition 12/12 terms passed; task-finding 9/9 cases passed; consistency 0 retired-label hits. One REAL failure surfaced and was fixed during this run, not hidden: including CLI flag-table rows in the task-finding gloss let roadmap's --toggle-task row (\"...Mission N done/undone.\") bleed into the very next unrelated flag row, --why (\"...Campaign's...objectives\"), a false Mission/Campaign discrimination leak -- a markdown artifact (adjacent table rows share no boundary stronger than a newline), not a real vocabulary ambiguity. Mechanism: CLI-help recognition/task-finding now score against the verb name + its one-line Short description only (what a newcomer actually reads to find a command), dropping flag-table rows; retired-label consistency keeps full text since a plain substring scan has no clause-window to bleed across. What this does NOT claim: this is a scripted PROXY over deployed copy, not the human five-second recognition study with participants that comments 2026-09-25/2026-09-28 name as the remaining acceptance -- task 3 should stay open for that reason, not be marked done."
     at = "2026-10-07T06:25:35Z"
+
+  [[mission.comment]]
+    text = "Audited vocabulary (Fleet, Mission/Campaign, graph/GNN->Matrix, runs, evidence, orchestration) across CLI -h/man, macOS app labels, iOS, and docs. Ran an 8-goal task-finding check from help text + labels alone. Findings doc: docs/vocabulary-recognition-audit.md. Headline: app Matrix (relationship graph) collides with the pre-existing transition --policy matrix_bridge concept; Fleet means three different things across CLI/Home/Monitor; a second, smaller Gate collision (deploy's readiness gate vs the gate verb). Applied 3 narrow -h cross-reference/disambiguation additions (orchestrate->conduct, fleet scope note, transition Matrix-bridge disambiguation); rest are recorded as recommendations, not applied."
+    at = "2026-10-12T11:11:37Z"
+
+  [[mission.comment]]
+    text = "Reverting the done mark I just set: this Mission's own history (2026-09-25, 2026-09-28, 2026-10-07 comments) already established, three times, that task 3's acceptance bar is a human five-second recognition/task-finding study with real participants, and explicitly that an automated/scripted proxy (make vocab-recognition, 2026-10-07) is NOT sufficient and the task should stay open for that reason. My CLI-help/app-label audit (docs/vocabulary-recognition-audit.md) is another agent-run proxy, not a human study, so marking it done would repeat the exact mistake those comments warned against. Set to ask (not done, not plain pending) so the owner decides: is proxy evidence (now two independent kinds -- scripted + manual audit) enough to close this, or is the human study still required."
+    at = "2026-10-12T11:12:39Z"
 
 [[mission]]
   id = "m-c2b82e02"

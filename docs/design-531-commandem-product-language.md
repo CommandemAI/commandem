@@ -3,7 +3,18 @@ mission_id: m-c5179ff7
 ---
 # Mission 531 design: Commandem product language and identity system
 
-Status: roadmap vocabulary shipped; comprehension and broader rollout pending
+Status: roadmap vocabulary shipped; comprehension and broader rollout pending.
+Recognition and task-finding checks (rollout step 3) ran as Mission 532 task
+3; see `docs/vocabulary-recognition-audit.md` for the findings table and
+recommendations, including a real collision this inventory did not catch
+(the app's Matrix cross-project view vs. the pre-existing `transition`
+"Matrix bridge" concept) and a narrower one on "Gate" (`deploy`'s readiness
+gate vs. the `gate` verb's Proof Gate contract). Per the Mission's own
+2026-09-25/2026-09-28/2026-10-07 comments, task 3's acceptance bar is a
+human study with real participants; this audit and the earlier scripted
+`make vocab-recognition` check are both agent-run proxies, so task 3 stays
+open (`ask` state) pending an owner decision on whether proxy evidence now
+suffices.
 
 ## Trigger
 
