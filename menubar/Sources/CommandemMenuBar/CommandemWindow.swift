@@ -3092,6 +3092,7 @@ struct CommandemWindowView: View {
             .background(shortcutButtons)
             .background(DesktopGestureProjectTarget(
                 identity: (selection ?? "") + "|" + (secondaryContent?.encoded ?? "") + "|" + sidebarOrder.joined(separator: "\u{1f}"),
+                primaryProject: selection ?? "",
                 available: { project, secondary, delta in gestureProjectAvailable(project, secondary: secondary, delta: delta) },
                 step: { project, secondary, delta in gestureStepProject(project, secondary: secondary, delta: delta) }))
             .background(DesktopMiddleGestureWindowGate(
@@ -3267,6 +3268,7 @@ struct CommandemWindowView: View {
             FindShortcutController.shared.start()
             if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil {
                 DesktopMiddleGestureController.shared.start()
+                DesktopExtraButtonController.shared.start()
             }
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
             if !LiveSnapshot.savedViewsOnly {
