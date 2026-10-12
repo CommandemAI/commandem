@@ -7,6 +7,222 @@ import (
 	"testing"
 )
 
+// --- `scan --only` hardening (audit of 1548abf4 + de8077b4) ---
+//
+// These pin the four issues reproduced against a HEAD build in an isolated
+// HOME: (1) a plain, non-candidate directory gets registered + manifested
+// via --only; (2) a symlink and its realpath double-register the same repo;
+// (3) a nonexistent/non-directory --only path is silently dropped (exit 0,
+// absent from every list); (4) the result arrays use `omitempty`, so an
+// empty list vanishes from the JSON instead of encoding as `[]`. All were
+// run RED against the pre-fix code before the fix landed.
+
+// TestPathWithin verifies the root/candidate containment predicate used by
+// both the $HOME-ancestor guard and the --path scope check: candidate is
+// "within" root when it equals root or is nested under it; a sibling or an
+// ancestor of root is not within it.
+func TestPathWithin(t *testing.T) {
+	cases := []struct {
+		name      string
+		root      string
+		candidate string
+		want      bool
+	}{
+		{"same path", "/Users/me/Code/proj", "/Users/me/Code/proj", true},
+		{"nested descendant", "/Users/me/Code", "/Users/me/Code/proj", true},
+		{"deep descendant", "/Users/me/Code", "/Users/me/Code/org/proj", true},
+		{"sibling", "/Users/me/Code/proj-a", "/Users/me/Code/proj-b", false},
+		{"ancestor is not within descendant", "/Users/me/Code/proj", "/Users/me/Code", false},
+		{"everything is within the filesystem root", "/", "/Users/me", true},
+	}
+	for _, c := range cases {
+		if got := pathWithin(c.root, c.candidate); got != c.want {
+			t.Errorf("%s: pathWithin(%q, %q) = %v, want %v", c.name, c.root, c.candidate, got, c.want)
+		}
+	}
+}
+
+// TestResolveOnlyPath_RequiresExistingDirectory verifies --only's existence
+// check: a nonexistent path and a path that resolves to a regular file (not
+// a directory) both error, instead of silently resolving to something the
+// caller never asked for. This is the fix for issue 3 (the exit-code lie):
+// the caller can now put the error into `failed` instead of dropping the
+// path with no trace in any list.
+func TestResolveOnlyPath_RequiresExistingDirectory(t *testing.T) {
+	if _, err := resolveOnlyPath(filepath.Join(t.TempDir(), "does-not-exist")); err == nil {
+		t.Error("nonexistent path: expected an error, got nil")
+	}
+
+	regularFile := filepath.Join(t.TempDir(), "plain.txt")
+	if err := os.WriteFile(regularFile, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveOnlyPath(regularFile); err == nil {
+		t.Error("regular file: expected an error, got nil")
+	}
+
+	dir := t.TempDir()
+	canon, err := resolveOnlyPath(dir)
+	if err != nil {
+		t.Fatalf("real directory: unexpected error: %v", err)
+	}
+	// filepath.EvalSymlinks on an already-canonical temp dir should be a
+	// no-op (t.TempDir() on macOS may itself live under a symlinked
+	// prefix -- /var -> /private/var -- so just require it resolves to an
+	// existing dir, not a specific string).
+	if info, statErr := os.Stat(canon); statErr != nil || !info.IsDir() {
+		t.Errorf("resolveOnlyPath(%q) = %q, which does not stat as a directory", dir, canon)
+	}
+}
+
+// TestResolveOnlyPath_ResolvesSymlinkToRealPath verifies a symlink --only
+// target canonicalizes to its target's real path -- the basis of issue 2's
+// dedupe fix (a symlink and its realpath must resolve to the SAME string so
+// they can be deduped against each other and against the registry).
+func TestResolveOnlyPath_ResolvesSymlinkToRealPath(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real-repo")
+	if err := os.MkdirAll(filepath.Join(real, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realCanon, err := resolveOnlyPath(real)
+	if err != nil {
+		t.Fatalf("resolveOnlyPath(real): %v", err)
+	}
+
+	symlink := filepath.Join(root, "symlink-to-real")
+	if err := os.Symlink(real, symlink); err != nil {
+		t.Skipf("cannot create symlink (filesystem limitation): %v", err)
+	}
+	symCanon, err := resolveOnlyPath(symlink)
+	if err != nil {
+		t.Fatalf("resolveOnlyPath(symlink): %v", err)
+	}
+	if symCanon != realCanon {
+		t.Errorf("symlink canonicalized to %q, real path canonicalized to %q -- they must match for dedupe", symCanon, realCanon)
+	}
+}
+
+// TestScanOnlyRefusal_PlainDirectoryRefused verifies issue 1: a plain
+// directory with no `.git` and no recognized project manifest is refused as
+// an --only target, with a non-empty reason -- it is not a discovery
+// candidate and must not become one just because a caller named it
+// explicitly.
+func TestScanOnlyRefusal_PlainDirectoryRefused(t *testing.T) {
+	dir := t.TempDir()
+	if reason := scanOnlyRefusal(dir, "", ""); reason == "" {
+		t.Error("plain directory (no .git, no project manifest) should be refused, got empty reason")
+	}
+}
+
+// TestScanOnlyRefusal_ValidCandidatesAccepted verifies a real git repo and a
+// recognized non-git workspace folder (go.mod) both pass with an empty
+// (no-refusal) reason.
+func TestScanOnlyRefusal_ValidCandidatesAccepted(t *testing.T) {
+	gitRepo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(gitRepo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if reason := scanOnlyRefusal(gitRepo, "", ""); reason != "" {
+		t.Errorf("git repo should be accepted, got refusal %q", reason)
+	}
+
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if reason := scanOnlyRefusal(workspace, "", ""); reason != "" {
+		t.Errorf("go.mod workspace should be accepted, got refusal %q", reason)
+	}
+}
+
+// TestScanOnlyRefusal_HomeAndAncestorsRefused verifies the hard safety
+// guard: $HOME itself and any ancestor of $HOME (up to and including "/")
+// must never be accepted as an --only target, even if (implausibly) it
+// happens to contain a `.git` directory -- registering it would scatter a
+// commandem.toml into a directory the user almost certainly never meant to
+// hand over.
+func TestScanOnlyRefusal_HomeAndAncestorsRefused(t *testing.T) {
+	home := t.TempDir()
+	// Make $HOME itself look like a git repo -- the refusal must still fire
+	// (the guard outranks the candidate check).
+	if err := os.MkdirAll(filepath.Join(home, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if reason := scanOnlyRefusal(home, home, ""); reason == "" {
+		t.Error("refusing $HOME itself: expected a refusal reason, got none")
+	}
+	ancestor := filepath.Dir(home)
+	if reason := scanOnlyRefusal(ancestor, home, ""); reason == "" {
+		t.Error("refusing an ancestor of $HOME: expected a refusal reason, got none")
+	}
+	if reason := scanOnlyRefusal("/", home, ""); reason == "" {
+		t.Error("refusing \"/\": expected a refusal reason, got none")
+	}
+
+	// A sibling of $HOME (not an ancestor) is unaffected by the guard --
+	// only the candidate check applies to it.
+	sibling := filepath.Join(filepath.Dir(home), "not-home")
+	if err := os.MkdirAll(filepath.Join(sibling, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if reason := scanOnlyRefusal(sibling, home, ""); reason != "" {
+		t.Errorf("sibling of $HOME with a real .git should be accepted, got refusal %q", reason)
+	}
+}
+
+// TestScanOnlyRefusal_OutsideScopeRefused verifies that once --path is
+// given, an --only candidate outside that scope is refused, while one
+// inside it is accepted. This is the fix for "--path is ignored once --only
+// is set": a caller that scoped the review screen to one directory must not
+// be able to sneak a selection from outside it through --only.
+func TestScanOnlyRefusal_OutsideScopeRefused(t *testing.T) {
+	scopeRoot := t.TempDir()
+	inside := filepath.Join(scopeRoot, "inside-repo")
+	if err := os.MkdirAll(filepath.Join(inside, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outsideRoot := t.TempDir()
+	outside := filepath.Join(outsideRoot, "outside-repo")
+	if err := os.MkdirAll(filepath.Join(outside, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if reason := scanOnlyRefusal(inside, "", scopeRoot); reason != "" {
+		t.Errorf("candidate inside --path scope should be accepted, got refusal %q", reason)
+	}
+	if reason := scanOnlyRefusal(outside, "", scopeRoot); reason == "" {
+		t.Error("candidate outside --path scope should be refused, got none")
+	}
+}
+
+// TestCanonicalizeBestEffort_ResolvesSymlinks verifies the registry-side
+// canonicalization used to build the dedupe set: a symlink and its target
+// canonicalize to the same string (the /tmp vs /private/tmp class on
+// macOS is the same mechanism -- EvalSymlinks collapses either form to one
+// canonical path).
+func TestCanonicalizeBestEffort_ResolvesSymlinks(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	symlink := filepath.Join(root, "sym")
+	if err := os.Symlink(real, symlink); err != nil {
+		t.Skipf("cannot create symlink (filesystem limitation): %v", err)
+	}
+	if got, want := canonicalizeBestEffort(symlink), canonicalizeBestEffort(real); got != want {
+		t.Errorf("canonicalizeBestEffort(symlink) = %q, canonicalizeBestEffort(real) = %q, want equal", got, want)
+	}
+	// A nonexistent path must not error out into "" -- it falls back to
+	// Abs+Clean so a stale registry entry (its working_dir deleted from
+	// disk) still participates in dedupe by plain path comparison.
+	gone := filepath.Join(root, "gone")
+	if got := canonicalizeBestEffort(gone); got == "" {
+		t.Error("canonicalizeBestEffort on a nonexistent path returned empty string, want a best-effort Abs+Clean fallback")
+	}
+}
+
 // TestDiscoverRepos_StandardGitDir verifies that discoverRepos finds
 // directories containing a standard .git subdirectory.
 func TestDiscoverRepos_StandardGitDir(t *testing.T) {

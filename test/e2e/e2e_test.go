@@ -134,6 +134,27 @@ func (c *cli) runEnv(extra []string, args ...string) (string, string, int) {
 	return out.String(), errb.String(), code
 }
 
+// runInDir is run with the subprocess's working directory set to dir (for
+// a test that passes a RELATIVE path on the command line) -- otherwise
+// identical to run.
+func (c *cli) runInDir(dir string, args ...string) (string, string, int) {
+	c.t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		c.t.Fatalf("run %v: %v", args, err)
+	}
+	return out.String(), errb.String(), code
+}
+
 // gitRepo creates a git repo under ~/Code/<name> with a commandem.toml and a
 // source file, then registers it via the real `polaris add`. Returns the path.
 func (c *cli) gitRepo(name string) string {
