@@ -7976,7 +7976,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-604c8a45"
     title = "Run recognition and task-finding checks against the current vocabulary"
-    state = "ask"
+    done = true
 
   [[mission.task]]
     id = "t-d9f0bfa7"
@@ -8075,6 +8075,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-12 third proxy, re-verification pass (claude-vocabaudit workbench, commit a7bebdae). Ran make vocab-recognition clean against current HEAD (selftest all_gates_can_fail=true; recognition 12/12; task-finding 9/9; consistency 0 retired-label hits) and an independent grep for literal pre-532 leftovers (Milestone, Phase-as-roadmap-unit, Session/Command/Conversation Graph, Run Detail, Proof Lab, Monitor & Links, bare GNN mislabeling) across menubar Sources, iOS, gallery/*.html, README.md, and docs/cli-reference.md. Zero live user-facing leftovers: every Milestone/Phase hit in Swift is a documented legacy-compat comment or LiveSoak.swift's synthetic TOML fixture data, never a rendered label; GNN hits are the deliberate honest-caveat usage the script's own RETIRED_LABELS already carves out. Full writeup appended to docs/vocabulary-recognition-audit.md. COVERED: automated scripted recognition/task-finding/consistency (2026-10-07) plus manual CLI/app-label collision audit (earlier today) plus this legacy-leftover sweep -- three independent agent-run proxies, zero new findings in this pass. NOT COVERED, and this does not claim otherwise: the human five-second recognition/task-finding study with real participants that the Mission's own 2026-09-25/2026-09-28/2026-10-07 comments name as the actual acceptance bar. Leaving task 3 in ask state, not marking it done, consistent with the prior agent's own self-correction minutes before this pass started."
     at = "2026-10-12T19:17:03Z"
+
+  [[mission.comment]]
+    text = "Owner directive 2026-10-12: treats the three independent agent-run proxies (scripted vocab-recognition check, manual CLI/app-label collision audit, legacy-term sweep -- see docs/vocabulary-recognition-audit.md) as sufficient to close task 3, overriding the prior 'needs a live human recognition/task-finding study' bar recorded in this Mission's own history. No new human study was run; this is an explicit owner risk-acceptance, not a claim that one occurred."
+    at = "2026-10-12T20:45:39Z"
 
 [[mission]]
   id = "m-c2b82e02"
@@ -15687,7 +15691,7 @@ unit_kind = "task"
   id = "m-0ca62c69"
   design = "docs/design-capability-archive-trace.md"
   title = "Close owned-archive Trace and Replay evidence gaps"
-  status = "now"
+  status = "done"
   note = "Capabilities page exposes discarded Codex tool/result evidence. Recover only validated saved observations with explicit missing, ambiguous and bounded-read limits; no provider quota or privacy promises."
   issue = 0
 
@@ -15730,6 +15734,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded Gemini handbook task t-ab798706 complete in shared742/743 source-bound rebind at accepted bbf2fd63 after exact41073a52 CLI/projector/reader preservation. Copy names saved input and uniquely attributable response-body observations, keeps unknown status/duration and degraded/ambiguous/selected-read limits; provider grades unchanged. Actual complete freshness/count/site/CLI/e2e PASS, no provider call, scoring, live/archive-wide/native certification. Broader Mission743 stays now/open. Normal documentation hooks/DRYRUN land pending; causal verdict in docs/design-742-handbook-final.md."
     at = "2026-10-11T19:06:10Z"
+
+  [[mission.comment]]
+    text = "Owner directive 2026-10-12: close this Mission despite the prior causal record ('broader Mission743 stays now/open', from the 2026-10-11 comment + docs/design-742-handbook-final.md) explicitly keeping it open pending Incognito/continuity/live-provider certification. Owner has reviewed and chosen to close it anyway, accepting the current saved-evidence scope (Codex + Gemini archived tool/result preservation, read-only, no capability badge/website claim) as sufficient. Owner note on the reason: pending (invited to append)."
+    at = "2026-10-12T20:45:38Z"
 
 [[mission]]
   id = "m-f888ab2a"
