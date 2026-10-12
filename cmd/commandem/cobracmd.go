@@ -333,6 +333,7 @@ func subcommands() []*cobra.Command {
 				fs.String("apply-delivery-retry", "", "With collaboration: retry the exact reviewed durable delivery (`-` reads stdin); preserves deadlines, leases and idempotency.")
 				fs.String("apply-local-markdown", "", "With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin).")
 				fs.String("preview-forge-comment", "", "With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none.")
+				fs.String("preview-mission-comment", "", "With collaboration: compose a roadmap Mission comment against its durable Planning binding and preview the resulting forge comment write (`-` reads stdin); apply with --apply-forge-comment.")
 				fs.String("apply-forge-comment", "", "With collaboration: apply an exact reviewed forge comment plan via gh (`-` reads stdin).")
 				fs.String("approve-digest", "", "With a collaboration apply operation: exact review digest shown by preview.")
 				fs.String("migrate-github", "", "With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings.")

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +27,7 @@ type collaborationSyncResponse struct {
 	BindingRemoval                        *collabsync.CapabilityBindingRemovalResult        `json:"binding_removal,omitempty"`
 	ForgeCommentPlan                      *collabsync.ForgeCommentWritePlan                 `json:"forge_comment_plan,omitempty"`
 	ForgeCommentWrite                     *collabsync.ForgeCommentWriteResult               `json:"forge_comment_write,omitempty"`
+	MissionCommentComposition             *githubadapter.CommentComposition                 `json:"mission_comment_composition,omitempty"`
 	ObsidianVault                         *collabsync.ObsidianVaultInspection               `json:"obsidian_vault,omitempty"`
 	GitWorkspace                          *collabsync.GitWorkspaceInspection                `json:"git_workspace,omitempty"`
 	GitDeliveryPlan                       *collabsync.GitDeliveryPlan                       `json:"git_delivery_plan,omitempty"`
@@ -44,7 +46,7 @@ type collaborationSyncResponse struct {
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-git-delivery FILE | --apply-git-delivery FILE --approve-digest DIGEST | --pull-git-binding ID | --preview-webdav-delivery FILE | --apply-webdav-delivery FILE --approve-digest DIGEST | --pull-webdav-binding ID | --retry-webdav-delivery OP_ID | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-native-note-inventory FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-git-delivery FILE | --apply-git-delivery FILE --approve-digest DIGEST | --pull-git-binding ID | --preview-webdav-delivery FILE | --apply-webdav-delivery FILE --approve-digest DIGEST | --pull-webdav-binding ID | --retry-webdav-delivery OP_ID | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-native-note-inventory FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-mission-comment FILE | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	if handled, code := dispatchCollaborationRecoveryInbox(cmd); handled {
@@ -69,6 +71,9 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if handled, code := dispatchNativeNoteInventory(cmd); handled {
+		return code
+	}
+	if handled, code := dispatchMissionCommentPreview(cmd); handled {
 		return code
 	}
 	// Preserve existing standalone refusal causes when conflicting changed

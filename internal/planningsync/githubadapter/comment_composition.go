@@ -39,6 +39,9 @@ type CommentComposition struct {
 // ComposeMissionCommentWrite routes Mission comments through the existing Notes
 // and Comments review path. It neither probes credentials nor applies a write.
 // Exact target checks prevent a Task or Campaign from inheriting a Mission's issue.
+// An import-only Planning binding (Direction == DirectionImport) is refused: it
+// mirrors PreviewProjection's outbound-direction guard so a comment never pushes
+// through a binding the owner configured as inbound-only.
 func ComposeMissionCommentWrite(planning collabsync.CapabilityBinding, req MissionCommentRequest) (collabsync.ForgeCommentWriteRequest, CommentComposition, error) {
 	composition := CommentComposition{Capabilities: []CommentCapabilityRow{
 		{Capability: "issue_comments", Provider: collabsync.ForgeGitHubProvider, Support: "supported"},
@@ -69,6 +72,9 @@ func ComposeMissionCommentWrite(planning collabsync.CapabilityBinding, req Missi
 	}
 	if binding.ID != planning.ID || binding.Connection.Provider != planning.Provider || binding.Connection.Account != planning.Account || binding.Connection.Profile != planning.Profile || binding.LocalProject != planning.LocalProject || binding.RemoteContainer != planning.RemoteContainer {
 		return refuse("Mission comment composition requires matching durable Planning connection and contract identities")
+	}
+	if binding.Direction == planningsync.DirectionImport {
+		return refuse("Mission comment composition requires an outbound-capable Planning binding; an import-only binding is refused")
 	}
 	remote := binding.RemoteObject
 	if remote.Source.Kind != planningsync.KindMission {
