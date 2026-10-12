@@ -57,6 +57,11 @@ packaging/npm/*.tgz
 # Outpost node secrets (never commit the filled-in env)
 deploy/node/.env
 
+# Real AWS account/instance/tunnel identifiers for the owner's own
+# reference (the committed deploy/registry/AWS.md is a placeholder
+# template; this file holds the real values and must never be tracked).
+deploy/registry/AWS.local.md
+
 # XcodeGen output (generated from ios/project.yml, never committed)
 ios/*.xcodeproj/
 sweep-matrix.jsonl
