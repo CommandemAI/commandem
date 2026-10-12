@@ -44,68 +44,83 @@ type archiveInspectionHooks struct {
 }
 
 func (s *ArchiveStore) inspectOperation(ctx context.Context, operationID string, hooks archiveInspectionHooks) (ArchiveOperationInspection, error) {
-	var zero ArchiveOperationInspection
+	pass, err := s.stableArchiveOperation(ctx, operationID, -1, hooks)
+	if err != nil {
+		return ArchiveOperationInspection{}, err
+	}
+	return pass.result, nil
+}
+
+// stableArchiveOperation owns the same existing-only lock and two-pass physical
+// observation for inspection and exact-item reading. A retainIndex of -1
+// means content-free inspection; otherwise only its generated destination's
+// payload is retained. The returned files are detached byte observations, not
+// live filesystem authorization after the lock has been released.
+func (s *ArchiveStore) stableArchiveOperation(ctx context.Context, operationID string, retainIndex int, hooks archiveInspectionHooks) (*archiveInspectionPass, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return zero, storageError("cancelled")
+		return nil, storageError("cancelled")
 	}
 	if !hash.MatchString(operationID) {
-		return zero, storageError("journal")
+		return nil, storageError("journal")
 	}
 	if s == nil {
-		return zero, storageError("root")
+		return nil, storageError("root")
+	}
+	if retainIndex < -1 || retainIndex >= MaxEntries {
+		return nil, storageError("index")
 	}
 	if hooks.beforeIO != nil {
 		hooks.beforeIO()
 	}
 	f, err := s.open()
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	defer f.close()
 	lock, err := f.openInspectionLock()
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	defer lock.Close()
 	// I2 acquisition omission target: omit only this block and the actual
 	// independent-writer contention control must fail its busy refusal assertion.
 	if locked, err := filelock.TryLock(lock); err != nil || !locked {
-		return zero, storageError("lock_busy")
+		return nil, storageError("lock_busy")
 	}
 	defer filelock.Unlock(lock)
 	if err := checkArchiveLock(f, lock); err != nil {
-		return zero, err
+		return nil, err
 	}
 	if err := f.checkRoot(); err != nil {
-		return zero, err
+		return nil, err
 	}
-	first, err := observeArchiveOperation(ctx, f, operationID)
+	first, err := observeArchiveOperationRetained(ctx, f, operationID, retainIndex)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	if hooks.stage != nil && hooks.stage("after_read") != nil {
-		return zero, storageError("interrupted")
+		return nil, storageError("interrupted")
 	}
 	if ctx.Err() != nil {
-		return zero, storageError("cancelled")
+		return nil, storageError("cancelled")
 	}
-	second, err := observeArchiveOperation(ctx, f, operationID)
+	second, err := observeArchiveOperationRetained(ctx, f, operationID, retainIndex)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	if !archiveInspectionSameObservations(first.files, second.files) {
-		return zero, storageError("identity")
+		return nil, storageError("identity")
 	}
 	if err := checkArchiveLock(f, lock); err != nil {
-		return zero, err
+		return nil, err
 	}
 	if err := f.checkRoot(); err != nil {
-		return zero, err
+		return nil, err
 	}
 	if ctx.Err() != nil {
-		return zero, storageError("cancelled")
+		return nil, storageError("cancelled")
 	}
-	return second.result, nil
+	return second, nil
 }
 
 type archiveInspectionObservation struct {
@@ -128,6 +143,7 @@ type archiveInspectionPass struct {
 	intents           map[string]archiveIntent
 	proofs            map[string]archiveProof
 	result            ArchiveOperationInspection
+	retainDestination string
 }
 
 func archiveInspectionSameObservations(first, second map[string]archiveInspectionFile) bool {
@@ -174,7 +190,7 @@ func (pass *archiveInspectionPass) read(name string, limit int, metadata bool) (
 			return archiveInspectionFile{}, storageError("bytes")
 		}
 		file.observation = archiveInspectionObservation{Present: true, Identity: identity, Hash: previewHash(data)}
-		if metadata {
+		if metadata || name == pass.retainDestination {
 			file.data = data
 		}
 	}
@@ -267,6 +283,10 @@ func (pass *archiveInspectionPass) proof(item archiveIntentItem) (archiveProof, 
 }
 
 func observeArchiveOperation(ctx context.Context, fs *privateArchiveFS, operationID string) (*archiveInspectionPass, error) {
+	return observeArchiveOperationRetained(ctx, fs, operationID, -1)
+}
+
+func observeArchiveOperationRetained(ctx context.Context, fs *privateArchiveFS, operationID string, retainIndex int) (*archiveInspectionPass, error) {
 	pass := &archiveInspectionPass{
 		ctx: ctx, fs: fs, payloadRemaining: MaxTotalBytes, metadataRemaining: MaxTotalBytes,
 		files: make(map[string]archiveInspectionFile), intents: make(map[string]archiveIntent), proofs: make(map[string]archiveProof),
@@ -274,6 +294,12 @@ func observeArchiveOperation(ctx context.Context, fs *privateArchiveFS, operatio
 	intent, err := pass.intent(operationID)
 	if err != nil {
 		return nil, err
+	}
+	if retainIndex >= 0 {
+		if retainIndex >= len(intent.Items) {
+			return nil, storageError("index")
+		}
+		pass.retainDestination = intent.Items[retainIndex].Destination
 	}
 	completed, err := pass.completion(operationID, intent)
 	if err != nil {
