@@ -54,8 +54,12 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 	}
 
 	// Sender: --from (a project pattern, or "you"/"me"/"owner" for the human),
-	// else the project the cwd sits in, else the owner ("").
+	// else the project the cwd sits in, else the owner (""). Only the
+	// CWD-inferred branch normalizes a workbench to its base project -- an
+	// explicit --from is the "only when explicitly asked" exception and is
+	// honored verbatim, even if it names a workbench.
 	fromName := ""
+	fromWorkbench := ""
 	switch {
 	case from == "":
 		fromName = projectForCwdName()
@@ -69,9 +73,19 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 		fromName = p.Name
 	}
 
+	// The self-post guard compares the RAW (pre-normalization) identities: a
+	// workbench posting to its OWN base project is a distinct registered
+	// entity reporting up to the project's shared thread, not a project
+	// talking to itself (that pattern is the dominant, legitimate real-world
+	// use of `tell` from inside a workbench -- normalizing before this check
+	// would wrongly refuse it).
 	if strings.EqualFold(toName, fromName) && toName != board.ToAll {
 		fmt.Fprintln(os.Stderr, "commandem: a project can't post to itself.")
 		return 2
+	}
+
+	if from == "" {
+		fromName, fromWorkbench = normalizeWorkbenchSender(fromName)
 	}
 
 	s, err := board.Open()
@@ -81,7 +95,7 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 	}
 	replyTo, _ := cmd.Flags().GetString("reply-to")
 	ack, _ := cmd.Flags().GetBool("acknowledge")
-	m, err := s.Post(board.Message{From: fromName, To: toName, Kind: kind, Body: body, ReplyTo: replyTo, Acknowledgement: ack})
+	m, err := s.Post(board.Message{From: fromName, FromWorkbench: fromWorkbench, To: toName, Kind: kind, Body: body, ReplyTo: replyTo, Acknowledgement: ack})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -89,6 +103,8 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 	who := fromName
 	if who == "" {
 		who = "you"
+	} else if m.FromWorkbench != "" {
+		who = fmt.Sprintf("%s (workbench %s)", fromName, m.FromWorkbench)
 	}
 	fmt.Printf("Posted %s from %s to %s.\n", m.Kind, who, toName)
 	return 0
@@ -213,6 +229,8 @@ func renderBoardMessage(m board.Message) {
 	from := m.From
 	if from == "" {
 		from = "you"
+	} else if m.FromWorkbench != "" {
+		from = fmt.Sprintf("%s (workbench %s)", m.From, m.FromWorkbench)
 	}
 	badge := " "
 	if !m.Read {

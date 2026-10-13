@@ -71,11 +71,20 @@ type Message struct {
 	ReplyTo         string `json:"reply_to,omitempty"`
 	Acknowledgement bool   `json:"acknowledgement,omitempty"`
 	From            string `json:"from,omitempty"`
-	To              string `json:"to"`
-	Kind            string `json:"kind,omitempty"`
-	Body            string `json:"body"`
-	At              string `json:"at"` // RFC3339Nano, UTC
-	Read            bool   `json:"read,omitempty"`
+	// FromWorkbench is the SENDING workbench's own registered project name
+	// (e.g. "Commandem-claude-a2aroute") when From was inferred from a cwd
+	// inside a workbench and normalized to its base project. "" for an
+	// ordinary project, an explicit --from, or the owner. From stays the
+	// functional/routing identity (self-post checks, `board <project>`
+	// scoping, workspace membership); this is display-only detail so a
+	// workbench's send is never confused with an independent project while
+	// still naming exactly which lane sent it.
+	FromWorkbench string `json:"from_workbench,omitempty"`
+	To            string `json:"to"`
+	Kind          string `json:"kind,omitempty"`
+	Body          string `json:"body"`
+	At            string `json:"at"` // RFC3339Nano, UTC
+	Read          bool   `json:"read,omitempty"`
 }
 
 // now and seq are the id/timestamp source (overridable in tests). seq
