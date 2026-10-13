@@ -199,6 +199,12 @@ func readOrCreateAccountSalt(path string) ([]byte, error) {
 	if salt, err := os.ReadFile(path); err == nil && len(salt) == 32 {
 		return salt, nil
 	}
+	// This writes raw (not through store.WriteAtomic), so it needs its own
+	// test-write guard: Mission 770's sweep found an unisolated gemini test
+	// creating this file under the real support dir on first use.
+	if err := support.GuardTestWrite(path); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}

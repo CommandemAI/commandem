@@ -7,6 +7,11 @@ import (
 )
 
 func TestCodexReadersAcceptSameWorkingDirectoryAlias(t *testing.T) {
+	// SessionsAt's `home` param scopes the codex session DATA it reads, but
+	// its feature-cache WRITE (sessiongraph.LoadFeatureCache) still resolves
+	// to the global support.Path("session_graph_codex_features.json") --
+	// isolate that too.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	root := t.TempDir()
 	project := filepath.Join(root, "project")
 	alias := filepath.Join(root, "project-alias")
