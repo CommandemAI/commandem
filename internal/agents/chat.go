@@ -2380,6 +2380,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		}
 
 		transient := IsTransientChatError(failureDetail)
+		// OWNERSHIP SAFETY (the Kinemeter-incident guard, verifyResumeOwnership
+		// above): resumeTarget never needs its own ownership check. The common
+		// case, liveSessionID, is claude's OWN system/init report from THIS
+		// Chat() call's own run in opts.WorkingDir -- not an externally-
+		// supplied pick, so it is owned by this project by construction (claude
+		// writes a session's transcript under the cwd it ran in). The fallback,
+		// opts.ResumeID, only reaches here already verified: verifyResumeOwnership
+		// runs once, before the FIRST spawn attempt, and clears opts.ResumeID to
+		// "" on a Foreign verdict -- so a cleared pick falls through to the
+		// resumeTarget == "" branch below ("no session to resume"), never gets
+		// reused as a resume target.
 		resumeTarget := liveSessionID
 		if resumeTarget == "" {
 			resumeTarget = opts.ResumeID
