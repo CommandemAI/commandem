@@ -18,7 +18,7 @@ package orchestrate
 
 import (
 	"context"
-	"sync"
+	"time"
 )
 
 const defaultFanout = 3
@@ -32,16 +32,18 @@ type SubTask struct {
 // SubResult is one sub-task's outcome (mirrors the fields of an autopilot
 // Outcome plus the worktree branch the changes landed on).
 type SubResult struct {
-	ID       int     `json:"id"`
-	Task     string  `json:"task"`
-	Reason   string  `json:"reason"` // autopilot stop reason, or "skipped" / "error"
-	Turns    int     `json:"turns"`
-	CostUSD  float64 `json:"cost_usd"`
-	Branch   string  `json:"branch,omitempty"`
-	DiffStat string  `json:"diffstat,omitempty"`
-	Skipped  bool    `json:"skipped,omitempty"`
-	Err      string  `json:"error,omitempty"`
-	Note     string  `json:"note,omitempty"` // non-fatal warning (e.g. a kept worktree)
+	ID         int     `json:"id"`
+	Project    string  `json:"project,omitempty"`
+	WorkingDir string  `json:"-"`
+	Task       string  `json:"task"`
+	Reason     string  `json:"reason"` // autopilot stop reason, or "skipped" / "error"
+	Turns      int     `json:"turns"`
+	CostUSD    float64 `json:"cost_usd"`
+	Branch     string  `json:"branch,omitempty"`
+	DiffStat   string  `json:"diffstat,omitempty"`
+	Skipped    bool    `json:"skipped,omitempty"`
+	Err        string  `json:"error,omitempty"`
+	Note       string  `json:"note,omitempty"` // non-fatal warning (e.g. a kept worktree)
 	// Graded is the post-run verdict of the project's check_command run against
 	// the worktree BEFORE teardown (phase 383): "pass" | "fail" | "" (skipped:
 	// no check_command, or an empty/no-change branch). The fan-out lesson
@@ -64,13 +66,15 @@ type SubResult struct {
 
 // Config bounds the fan-out.
 type Config struct {
-	Fanout int // max concurrent sub-tasks (default 3)
+	Fanout       int           // max concurrent sub-tasks (default 3)
+	PollInterval time.Duration // live roster poll interval (default 2s)
 }
 
 // Hooks are injected side-effects, kept out of the loop so it stays pure.
 type Hooks struct {
-	Log        func(string) // progress line
-	ShouldStop func() bool  // kill-switch poll; halts FURTHER launches (nil = never)
+	Next       func() (SubTask, bool) // optional live source; called only by the launcher
+	Log        func(string)           // progress line
+	ShouldStop func() bool            // kill-switch poll; halts FURTHER launches (nil = never)
 }
 
 // RunFunc executes ONE sub-task to completion and returns its result.
@@ -86,36 +90,82 @@ func Run(ctx context.Context, cfg Config, tasks []SubTask, run RunFunc, h Hooks)
 	if fanout <= 0 {
 		fanout = defaultFanout
 	}
+	interval := cfg.PollInterval
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
 	results := make([]SubResult, len(tasks))
-	sem := make(chan struct{}, fanout)
-	var wg sync.WaitGroup
-	stopped := false
-
-	for i, t := range tasks {
-		if ctx.Err() != nil || (h.ShouldStop != nil && h.ShouldStop()) {
-			stopped = true
+	type completion struct {
+		index  int
+		result SubResult
+	}
+	done := make(chan completion, fanout)
+	active, static := 0, 0
+	stopped := func() bool { return ctx.Err() != nil || (h.ShouldStop != nil && h.ShouldStop()) }
+	receive := func(c completion) { results[c.index] = c.result; active-- }
+	wait := func() {
+		timer := time.NewTimer(interval)
+		defer timer.Stop()
+		select {
+		case c := <-done:
+			receive(c)
+		case <-timer.C:
+		case <-ctx.Done():
 		}
-		if stopped {
-			results[i] = SubResult{ID: t.ID, Task: t.Task, Reason: "skipped", Skipped: true}
+	}
+	for {
+		if stopped() {
+			break
+		}
+		if active == fanout {
+			wait()
 			continue
 		}
-		wg.Add(1)
-		sem <- struct{}{} // blocks once Fanout are in flight
-		go func(idx int, task SubTask) {
-			defer wg.Done()
-			defer func() { <-sem }()
+		var task SubTask
+		idx, ok := static, false
+		// Preserve static result positions; pulled tasks get appended in launch order.
+		if h.Next != nil && (static > 0 || len(tasks) == 0) {
+			task, ok = h.Next()
+			if ok {
+				idx = len(results)
+				results = append(results, SubResult{})
+			}
+		}
+		if !ok && static < len(tasks) {
+			task, ok = tasks[static], true
+			static++
+		}
+		if !ok {
+			if active == 0 {
+				break
+			}
+			wait()
+			continue
+		}
+		if stopped() {
+			results[idx] = SubResult{ID: task.ID, Task: task.Task, Reason: "skipped", Skipped: true}
+			break
+		}
+		active++
+		go func(index int, task SubTask) {
 			if h.Log != nil {
 				h.Log("start: " + task.Task)
 			}
 			res := run(ctx, task)
-			res.ID = task.ID
-			res.Task = task.Task
-			results[idx] = res
+			res.ID, res.Task = task.ID, task.Task
 			if h.Log != nil {
 				h.Log("done: " + task.Task + " (" + res.Reason + ")")
 			}
-		}(i, t)
+			done <- completion{index, res}
+		}(idx, task)
 	}
-	wg.Wait()
+	for ; static < len(tasks); static++ {
+		t := tasks[static]
+		results[static] = SubResult{ID: t.ID, Task: t.Task, Reason: "skipped", Skipped: true}
+	}
+	// Only this goroutine ever writes or appends to results.
+	for active > 0 {
+		receive(<-done)
+	}
 	return results
 }

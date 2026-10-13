@@ -79,3 +79,127 @@ func TestRunStopSkipsRemaining(t *testing.T) {
 		t.Errorf("started %d sub-tasks; stop should have prevented some", got)
 	}
 }
+
+func TestRunPullsAddedWorker(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var active, peak atomic.Int32
+	started := make(chan struct{})
+	extra := make(chan struct{})
+	polls := 0
+	yielded := false
+	results := Run(ctx, Config{Fanout: 2, PollInterval: time.Millisecond}, tasks(1), func(ctx context.Context, st SubTask) SubResult {
+		n := active.Add(1)
+		defer active.Add(-1)
+		for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+		}
+		if st.ID == 1 {
+			close(started)
+			select {
+			case <-extra:
+			case <-ctx.Done():
+			}
+		} else {
+			close(extra)
+		}
+		return SubResult{Reason: "sentinel"}
+	}, Hooks{Next: func() (SubTask, bool) {
+		select {
+		case <-started:
+		default:
+			return SubTask{}, false
+		}
+		polls++
+		if polls < 3 || yielded {
+			return SubTask{}, false
+		}
+		yielded = true
+		return SubTask{ID: 2, Task: "added"}, true
+	}})
+	if ctx.Err() != nil || len(results) != 2 || results[0].ID != 1 || results[1].ID != 2 || results[1].Task != "added" || results[1].Reason != "sentinel" {
+		t.Fatalf("results = %+v, context = %v", results, ctx.Err())
+	}
+	if peak.Load() > 2 {
+		t.Fatalf("fanout exceeded: %d", peak.Load())
+	}
+	// A continuously ready source cannot bypass a full single-worker slot.
+	active.Store(0)
+	peak.Store(0)
+	id := 1
+	results = Run(ctx, Config{Fanout: 1, PollInterval: time.Millisecond}, tasks(1), func(_ context.Context, st SubTask) SubResult {
+		if n := active.Add(1); n > 1 {
+			t.Errorf("pulled worker bypassed fanout: %d", n)
+		}
+		time.Sleep(time.Millisecond)
+		active.Add(-1)
+		return SubResult{Reason: "sentinel"}
+	}, Hooks{Next: func() (SubTask, bool) {
+		id++
+		return SubTask{ID: id, Task: "added"}, id <= 5
+	}})
+	if len(results) != 5 {
+		t.Fatalf("results = %+v", results)
+	}
+	for i, r := range results {
+		if r.ID != i+1 || r.Reason != "sentinel" {
+			t.Fatalf("launch order lost: %+v", results)
+		}
+	}
+}
+
+func TestRunSkipsRemovedWorker(t *testing.T) {
+	roster := []struct {
+		task    SubTask
+		removed bool
+	}{{SubTask{ID: 3, Task: "removed"}, true}, {SubTask{ID: 4, Task: "added"}, false}}
+	next := func() (SubTask, bool) {
+		for len(roster) > 0 {
+			w := roster[0]
+			roster = roster[1:]
+			if !w.removed {
+				return w.task, true
+			}
+		}
+		return SubTask{}, false
+	}
+	results := Run(context.Background(), Config{Fanout: 1}, tasks(2), func(_ context.Context, st SubTask) SubResult {
+		if st.ID == 3 {
+			t.Error("removed worker ran")
+		}
+		// Original assignments still use their caller's existing removal check.
+		if st.ID == 2 {
+			return SubResult{Reason: "stopped", Err: "removed"}
+		}
+		return SubResult{Reason: "sentinel"}
+	}, Hooks{Next: next})
+	if len(results) != 3 || results[0].ID != 1 || results[1].Reason != "stopped" || results[2].ID != 4 {
+		t.Fatalf("results = %+v", results)
+	}
+}
+
+func TestRunStopsLaunchingOnSwarmStop(t *testing.T) {
+	for _, cancelContext := range []bool{false, true} {
+		t.Run(map[bool]string{false: "swarm", true: "context"}[cancelContext], func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var stopped atomic.Bool
+			var launches atomic.Int32
+			results := Run(ctx, Config{Fanout: 1, PollInterval: time.Millisecond}, tasks(3), func(_ context.Context, st SubTask) SubResult {
+				launches.Add(1)
+				stopped.Store(true)
+				if cancelContext {
+					cancel()
+				}
+				return SubResult{Reason: "sentinel"}
+			}, Hooks{ShouldStop: func() bool { return !cancelContext && stopped.Load() }, Next: func() (SubTask, bool) {
+				if stopped.Load() {
+					t.Error("Next consulted after stop")
+				}
+				return SubTask{}, false
+			}})
+			if launches.Load() != 1 || len(results) != 3 || results[0].Reason != "sentinel" || !results[1].Skipped || !results[2].Skipped {
+				t.Fatalf("launches=%d results=%+v", launches.Load(), results)
+			}
+		})
+	}
+}
