@@ -123,3 +123,8 @@ layout probe. The sampler found that the test process had already
 exited; the completed log records that probe passing in 0.093 seconds.
 That observation did not establish another main-thread hang, and no
 signals fixture or product change was justified by it.
+
+After the PID fixture repair, the full Swift pre-commit gate passed.
+The secret scan, roadmap guard, and workbench guard passed as well.
+The telemetry and fixture change landed on main as `0c2556a1`.
+No Go code changed; Go tests were not run for this Swift-only change.

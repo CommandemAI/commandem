@@ -16509,7 +16509,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-dafbae7d"
   title = "Audit hang recovery and record the actual decision inputs"
-  status = "now"
-  note = "Trigger: reported Roadmap HANG/auto-restart and conflicting starvation claims. Source and exact Swift controls prove production never applied the documented suppressor; process/episode CPU plus sticky load cannot distinguish blocking from contention. Added durable recovery snapshots and the host-completed-lifetime AX scope label without changing thresholds/capture decisions. Debug build and 26 focused tests pass; first full Swift run: 3172 tests, 42 skipped, one PID-receipt fixture race. Atomic fixture publication fixes the proved empty-file window; all 8 transport controls now pass. Full commit gate pending. Evidence, historical-claim correction, and refuted buffered-log hang inference: docs/hang-recovery-audit.md. Tonight's field cause remains unproven."
+  status = "done"
+  note = "Trigger: reported Roadmap HANG/auto-restart and conflicting starvation claims. Source and exact Swift controls prove production never applied the documented suppressor; process/episode CPU plus sticky load cannot distinguish blocking from contention. Landed 0c2556a1: durable recovery snapshots and host-completed-lifetime AX scope label, with thresholds and capture decisions preserved. Local debug build, 26 focused tests and all 8 transport controls passed. First full Swift run: 3172 tests, 42 skipped, one PID receipt race; atomic publication fixes the confirmed empty-file window. Full Swift pre-commit gate then passed, along with secret/roadmap/workbench gates. No Go source changed or Go tests run. Historical correction, failed run, and refuted buffered-log hang inference are recorded in docs/hang-recovery-audit.md. Audit/instrument complete; tonight's field cause and live restart emission remain unproven."
   issue = 0
 # <<< commandem roadmap <<<
