@@ -310,3 +310,111 @@ polling (`--observe-mission-poll-health` is still invoked by hand, never
 backgrounded) and applying a detected conflict's resolution -- Mission 617
 task 5 remains open on those two axes; this addendum closes only the
 account/Profile-scoped health rollup gap the previous addendum named.
+
+## Addendum 2026-10-13: deletion-vs-closure is closed (not a gap); scheduling scoped precisely
+
+Trigger: a re-audit of Mission 617 task 5's own text ("...field-level
+conflicts, deletion/closure semantics, fork/private-repo handling, and
+account/Profile-scoped health") asked whether an explicit DELETED
+classification was still missing next to the shipped `read_unavailable`
+("deletion_or_access_unknown") and `remote_closed_local_open` lifecycle
+label, and whether "webhook or bounded polling reconciliation" meant the
+reconciliation mechanics (shipped) or also required something to actually
+TRIGGER a poll (not shipped).
+
+**Deletion-vs-closure: re-confirmed as permanently indistinguishable
+through this transport, not an open gap.** Closure is already distinctly
+labeled (`LifecycleRemoteClosedLocalOpen`, `reconciliation.go`). A true
+deletion has no separate code because GitHub's REST and GraphQL APIs
+deliberately return the SAME 404/null for "the Issue (or repository) was
+deleted" and "it exists but you don't have access" -- documented GitHub
+behavior (a private resource reads 404, not 403, specifically so an
+unauthorized caller cannot use the response to infer existence; see
+"Troubleshooting the REST API" and the linked community reports at
+<https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api>).
+Fabricating a `deleted` code on top of a 404 would therefore assert
+something `gh api`'s response cannot prove -- e.g. a repository made
+private, a revoked installation token, or a transferred/renamed repository
+would all read identically to a true deletion. `read_unavailable;
+deletion_or_access_unknown` is the accurate statement of what the evidence
+supports; this was re-verified by re-reading `CLIIssueReader.ReadIssue` and
+`TestMissionPollUnavailableFinalStageAndExclusions` (which already pins
+404, 410, auth and network failures as indistinguishable `read_unavailable`
+cases by table-driven design) rather than guessed. No code change. Closing
+this explicitly so a future session does not re-open it without new
+evidence (e.g. a GitHub API change that starts distinguishing the two
+cases, which is not expected).
+
+One adjacent asymmetry was investigated and confirmed INTENTIONAL, not a
+related bug: `errMissionGETProcessFailed` only advances to the disclosed
+`ErrMissionIssueReadUnavailable` sentinel at the FINAL (Issue-level) GET.
+A non-rate-limited failure of the earlier `user` or `repository` GETs stays
+the generic, unclassified refusal -- pinned by
+`TestMissionPollUnavailableFinalStageAndExclusions`'s `{"user","404",...,
+false,...}` / `{"repository","404",...,false,...}` cases and by
+`observeMissionPollHealth`'s disclosed `"unclassified refusal; nothing
+recorded"` skip reason. This is correct as shipped: `read_unavailable` is
+specifically about the bound ISSUE's own ambiguity, and a repository- or
+identity-level failure is a different (and arguably more fundamental)
+problem that an unattended caller should see as an honest "could not
+classify" rather than have folded into the Issue-specific label. Verified
+by reading the test and the CLI's disclosed-skip path before concluding
+this was sound; it was not changed.
+
+**Fork/private-repo handling: re-confirmed sufficient, no Mission note
+calls for more.** The 2026-10-12 addendum above already made both private
+and public repositories pollable and gave fork refusal its own disclosed
+sentinel (`ErrMissionRepositoryIsFork`) rather than folding it into "wrong
+repository". Re-read every Mission 617 comment for a request to support
+syncing FROM a fork (e.g. a contributor polling upstream through their own
+fork) -- none exists; the stated rationale (a fork's Issues tracker, even
+when enabled, is not the canonical upstream every other collaborator sees,
+so reconciling against one risks silent divergence from the tracker the
+binding owner actually intends) is sound as a permanent policy. No change.
+
+**Scheduling: genuinely still missing; too large for this pass, scoped
+precisely so a future session does not have to re-derive the options.**
+Nothing in the tree currently triggers a Mission poll on any cadence --
+confirmed by grep: no `internal/launchd`/systemd unit references Mission
+polling, and `cmd/commandem/daemon.go`'s check-runner loop does not call
+`previewSavedMissionPoll`/`observeMissionPollHealth`. Both routes the task
+text names are viable, and neither is a small addition:
+
+- *Bounded periodic polling*, mirroring `links --install`/`vulns --install`
+  (`internal/launchd`, launchd on macOS / a systemd user timer on Linux,
+  default interval, `--uninstall`). The missing piece is NOT the launchd
+  plumbing (that pattern is proven) but ENUMERATING every Mission-poll
+  binding across every registered project to build the per-invocation
+  `missionPollRequest` (today's two CLI surfaces take an explicit
+  `BindingIDs` list from a caller-supplied file; nothing walks the full
+  registry + each project's `collaboration-operations.json` to discover
+  "every binding that should be polled"), deciding a sane default
+  interval given `gh` rate limits across however many accounts/Profiles
+  are configured, and deciding what a newly-detected `FieldConflict` or
+  `remote_closed_local_open` should DO unattended (surface in `status`/
+  attention? board note? nothing beyond the health ledger already built?)
+  -- that last question is "applying a detected conflict's resolution",
+  which task 5's own text and every prior addendum already name as a
+  separate, still-open axis. Building the cron trigger without first
+  deciding that would either poll silently into a ledger nobody looks at,
+  or invent a notification policy nobody asked for.
+- *Webhook-triggered polling*, extending `commandem webhook`
+  (`cmd/commandem/webhook.go`). That handler already does the ONE piece
+  this route would reuse: HMAC-verified GitHub POSTs matched to a
+  registered project by git remote (`webhookHandler` + `buildRemoteMap`).
+  Everything past that is new: decoding an `issues` event's action/number
+  instead of only the repo's `full_name`, resolving which Mission-poll
+  binding(s) in THAT project's operations store target that exact
+  repository+Issue, invoking `previewSavedMissionPoll`/
+  `observeMissionPollHealth` from inside an HTTP handler under a bounded
+  timeout (the existing handler never shells `gh`), and the same
+  conflict-resolution-policy question the polling route raises.
+
+Both routes are real, scoped options for the next session -- neither is
+started. Mission 617 task 5 (`t-915fbc65`) stays open for this reason
+alone; every other clause in its own text (bounded polling reconciliation,
+field-level conflicts, deletion/closure semantics, fork/private-repo
+handling, account/Profile-scoped health) is shipped and re-verified above.
+No code changed in this addendum; `go test ./...`/`go vet ./...` are
+unaffected and were not re-run as a correctness gate for a docs-only change
+(see the landing commit for the actual verification run).
