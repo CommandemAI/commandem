@@ -16987,4 +16987,101 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner asked whether the MCP server needed an audit before agents/Managed Agents use it. Evidence: 3 read-only Opus audits (API credits, $5.81, /tmp/cm-mcpaudit/out-*.json) found the documented read-only claim false: plugin-name path traversal let any MCP client (and the CLI) run arbitrary executables; every hand-dropped plugin was exposed as an MCP tool by default; commandem_approvals leaked approval socket+nonce (another client could approve hard-floor cards); search/context/recipe diffs/memory skipped secret redaction and were unbounded; board posts could forge the owner; commandem_open corrupted the stdio protocol; desktop install widened config to 0644 and replaced symlinks; a >1MiB line killed the server; no ping/recover; version negotiation fell back to the oldest. Change: claude-mcpsec (7a9ccf1e..565200ca) and claude-mcpdata (231af68b..ba07b671), each fix with a test seen red without it; reviewed by the coordinator in a clean env (full cmd/commandem + mcp/recipe/approvals/board + e2e golden/site/MCP/S17 green). Confidence: proven for each tested path; the data-not-instructions framing is unmeasured defensive wording; per-request concurrency/cancellation not done (follow-up). Remote MCP endpoint for cloud agents remains an open design question in the Agent Builder plan."
   issue = 0
+
+[[mission]]
+  id = "m-29151c24"
+  design = "docs/design-accounts-wizard.md"
+  title = "Accounts & permissions onboarding wizard"
+  status = "next"
+  note = "Trigger: owner requests 2026-10-13 (verbatim): 'i would like you to do a wizard on planning for adding various types of external accounts. i think that's a crucial onboarding step that needs more attention' + scope addition 'the wizard process should include permissions as well.. chatgpt's desktop client has a very fancy wizard process where it can drag the a button representing the app with its path to the proper accessibility screen ... then confirm that it's been pasted, added and enabled'. Evidence: (1) spending $300 Anthropic API credits had no in-app path -- login argv hard-coded to 'auth login' (internal/actions/actions.go:355), owner hand-ran CLAUDE_CONFIG_DIR=... claude auth login --console and read raw auth status to verify billing/org; (2) Codex 'at capacity' across two profiles is unclassified (no marker in internal/agents/quotaerror.go); (3) after today's Developer ID re-sign (Mission 694) the Accessibility/ScreenCapture/ListenEvent TCC rows are CN-pinned to the old Apple Development identity = stale, and System Events was never granted AX (718/738); (4) account/credential state is split across six surfaces (account status, clis, doctor --deps, usage --fleet, authalert, Dependencies pane) that disagree and never feed attention. Design: one Go-computed, free-probe, secret-free inventory (commandem setup --json/--check, internal/setupstate) that the interactive walk and a Settings pane render; Swift-side TCC detection (per-process fact) written to permissions_report.json for Go; a pure PermissionState machine with stale-grant detection via system TCC.db csreq vs SecCodeCopySelf; ChatGPT-style deep link + floating panel + draggable .app tile + bounded live polling + relaunch offer. Absorbs Mission 664 (drag-to-grant). Builds on claude-acctquick (--console, billing_kind/org_name; not landed) and claude-apicredits (unattended_claude_account, credit ledger; Mission 773). Open owner decisions D1-D8 in the doc section 7. Planning only in this phase; no product code."
+  issue = 0
+  estimate = "L"
+
+  [[mission.task]]
+    id = "t-9fea7b6b"
+    title = "Q1 QUICK WIN: land claude-acctquick (account --agent claude login <n> --console + billing_kind/org_name in status --json; cbaeeeb9, 86fe59d1)"
+
+  [[mission.task]]
+    id = "t-891322f0"
+    title = "Q2 QUICK WIN (Swift): add NSAppleEventsUsageDescription to Info.plist; refresh NotificationManager.authorized from getNotificationSettings instead of log-only"
+
+  [[mission.task]]
+    id = "t-9ec90bdf"
+    title = "Q3 QUICK WIN: fix nonexistent prefs hints in slack.go:37 + linear.go:35,58; stop writing the Slack webhook into the launchd plist in plaintext"
+
+  [[mission.task]]
+    id = "t-756d090e"
+    title = "Q4 QUICK WIN: clis honors CODEX_HOME + runs codex login status (clis.go:89); align doctor gemini row with clis (CLI without key = warn)"
+
+  [[mission.task]]
+    id = "t-7cc15edc"
+    title = "G1 (codex): per-profile status completeness in internal/agentaccount/status.go -- codex billing_kind from 'Logged in using ChatGPT|API key', gemini selectedAuthType from profile settings.json, drop raw detail leak; red-first TestCodexStatusBillingKind/TestGeminiStatusFromSettings/TestLegacyStatusNoRawDetail"
+
+  [[mission.task]]
+    id = "t-369156af"
+    title = "G2 (claude): internal/setupstate model + catalog + bounded free-probe runner + last-real-use evidence; red-first TestNoSecretInItems/TestProbeTimeoutYieldsUnknown/TestLastRealUseOverridesStatus"
+
+  [[mission.task]]
+    id = "t-a085603c"
+    title = "G3 (claude): commandem setup verb (--json/--check/--only/--live/--refresh; TTY-only interactive walk) + e2e + verb index line"
+
+  [[mission.task]]
+    id = "t-ddd3ab62"
+    title = "G4 (claude): secret entry without plaintext (secret verb, security -i stdin, never argv); resolve Keychain convention D2 with claude-apicredits; G4.v record whether a Go read of an app-written item prompts"
+
+  [[mission.task]]
+    id = "t-62a89c22"
+    title = "G5 (codex): doctor --deps account rows + clis routed through setupstate (no duplicate probes)"
+
+  [[mission.task]]
+    id = "t-9585bf58"
+    title = "G6 (codex) QUICK WIN: CapacityError class for 'at capacity'/529/overloaded distinct from quota; fallback only when [limits] opts in (D4); red-first TestAtCapacityIsCapacityNotQuota"
+
+  [[mission.task]]
+    id = "t-00ff8435"
+    title = "G7 (claude): auth-failure alerts for codex/gemini + profile-aware SignInFix + status banner 'N accounts need you'"
+
+  [[mission.task]]
+    id = "t-ba7c7be8"
+    title = "G8 (codex): permissions_report.json reader + Go-side permission catalog (required/recommended/optional/test-only/not-needed) + contract/vocab.json states"
+
+  [[mission.task]]
+    id = "t-86f08e16"
+    title = "G9 (claude, httptest): infra/device probes -- gh auth status --json hosts, wrangler whoami, Notion users/me, Linear viewer, security find-identity (names redacted), aws sts only on explicit verify"
+
+  [[mission.task]]
+    id = "t-ef095726"
+    title = "G10 (claude): per-agent default account moves from app UserDefaults to settings.toml (D8)"
+
+  [[mission.task]]
+    id = "t-33a9c3ba"
+    title = "S1 (claude): PermissionState pure machine + PermissionProbe + TCCRowReader (system TCC.db csreq vs SecCodeCopySelf); red-first table incl. the 2026-10-13 CN-pinned Accessibility row -> stale"
+
+  [[mission.task]]
+    id = "t-4b32bfc7"
+    title = "S2 (codex): permissions_report.json atomic writer (no identity names) + WireVocab parity with G8"
+
+  [[mission.task]]
+    id = "t-17a1f238"
+    title = "S3 (claude): drag-to-grant floating panel -- deep link, draggable .app tile, Added/Enabled/Working live ticks, bounded 120s poll, Relaunch offer, stale-row remediation; snapshot + live-snapshot; S3.v verify anchors / drop-enables / rootless tccutil on macOS 26 (absorbs Mission 664)"
+
+  [[mission.task]]
+    id = "t-2e588317"
+    title = "S4 (claude): Settings > Accounts & permissions pane rendering setup --json (equatable rows, no subprocess in body); snapshot + live-snapshot + make soak x3"
+
+  [[mission.task]]
+    id = "t-eb5c8876"
+    title = "S5 (codex): passive mic/speech authorizationStatus + login-item requiresApproval deep link"
+
+  [[mission.task]]
+    id = "t-edd40f8f"
+    title = "S6 (claude): non-modal Home first-run card + default-account migration onto G10"
+
+  [[mission.task]]
+    id = "t-8d0a93c1"
+    title = "S7 (claude): pane actions -- Console sign-in, fleet add (0600 temp token file), pair, roles set; argv-exact tests"
+
+  [[mission.task]]
+    id = "t-613e681d"
+    title = "OWNER: decide D1-D8 (doc section 7): verb name, Keychain convention, attention vs banner, capacity fallback, Keychain ACL, tccutil offer, canary default, default-account home"
 # <<< commandem roadmap <<<
