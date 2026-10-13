@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/Scarcrux/commandem/internal/skill"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -427,12 +428,55 @@ func measurePlanPayloadOptions(tasks []ctxeval.Task, trials int, model string, o
 	}
 }
 
+// measureHistoryTasks augments a battery with every BUILTIN skill's REAL
+// tasks (the same ctxeval.LoadSkillTasks path `--skill <name>` uses), so a
+// "skill:<name>" row accumulated in measurements.jsonl can be sized and
+// labeled correctly during history reporting.
+//
+// Bug this fixes: ctxeval.Summarize only knows an artifact's context size
+// (and kind) from the Task entries it's handed. `measure --history` with no
+// `--skill` flag builds its battery from ctxeval.Battery() -- directives,
+// recipes, memory seeds -- which never includes a skill's Task (skills are
+// measured through the separate `--skill` codepath). So a skill row from a
+// past `measure --skill <name> --execute` run had no matching Task here:
+// Summarize silently defaulted its context size to 0 and its kind to "",
+// even though the real SKILL.md it was measured against is several KB. The
+// README's "Measured, not stockpiled" table showed exactly that: "~0" tokens
+// and a blank kind column for every skill row.
+//
+// Loading an embedded builtin skill package is free and deterministic (a
+// file read, no provider call), so it's safe to always include here. A
+// skill without a declared eval.toml (ctxeval.LoadSkillTasks's own
+// unmeasurable-by-declaration case) is skipped, not an error -- this is a
+// best-effort enrichment, not a new way for `measure --history` to fail.
+func measureHistoryTasks(base []ctxeval.Task) []ctxeval.Task {
+	builtins, err := skill.LoadBuiltin()
+	if err != nil || len(builtins) == 0 {
+		return base
+	}
+	out := append([]ctxeval.Task(nil), base...)
+	for _, b := range builtins {
+		tmp, err := os.MkdirTemp("", "commandem-skill-")
+		if err != nil {
+			continue
+		}
+		if dir, merr := skill.Materialize(b.Name, tmp); merr == nil {
+			if tasks, terr := ctxeval.LoadSkillTasks(dir); terr == nil {
+				out = append(out, tasks...)
+			}
+		}
+		os.RemoveAll(tmp)
+	}
+	return out
+}
+
 // measureHistory summarizes EVERY accumulated measurement -- the growing
 // evidence base behind the "measured, not stockpiled" claim. Grouped PER
 // MODEL: a verdict is model-relative (the same directive can sit at ceiling on
 // a frontier model and at floor on an on-device one), so a pooled table would
 // average two different truths into a misleading one.
 func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
+	tasks = measureHistoryTasks(tasks)
 	all := loadMeasurements()
 	byModel := map[string][]ctxeval.Result{}
 	for _, r := range all {
@@ -486,8 +530,12 @@ func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
 // measureHistoryPayload builds the per-model accumulated-measurement summary --
 // the same shape `measure --history --json` emits (verdicts grouped per model,
 // since a verdict is model-relative, plus an additive pooled summary). Read-only
-// over measurements.jsonl; no token spend. Shared with the MCP tool.
+// over measurements.jsonl; no token spend. Shared with the MCP tool. Self-
+// augments via measureHistoryTasks so a direct caller (the MCP tool calls this
+// without going through measureHistory) still sizes skill rows correctly;
+// re-augmenting an already-augmented battery is idempotent.
 func measureHistoryPayload(tasks []ctxeval.Task) map[string]any {
+	tasks = measureHistoryTasks(tasks)
 	all := loadMeasurements()
 	byModel := map[string][]ctxeval.Result{}
 	for _, r := range all {
