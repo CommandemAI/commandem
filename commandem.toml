@@ -16875,8 +16875,12 @@ unit_kind = "task"
     at = "2026-10-13T11:16:48Z"
 
   [[mission.comment]]
-    text = "claude-codexswarm 2026-10-13: LANDED after the Go freeze lift, one at a time (rebase, unit tests, S17 smoke green each): S3 4eb5ea4a (swarm verb ls/show/report + all flags incl. evidence --swarm; acceptance-evidence fix), S5 98eeea52 (per-run caps override + in-flight raise fix), S6 18a2e52d (roster-driven launcher + pre-run failure fix), S8 core a9868dc0 (internal/swarmtemplate + recipe brief/literal braces/future-version fixes). Tasks S3/S5/S6 done; S8 stays open for its CLI half (swarm_template.go, swarm run, TestSwarmRunDryRunWritesNothing, TestSwarmRunPinsTemplateRevision). In flight on Codex, stacked on S3: S4 facets (run 1791901055-77583f2bf858), S9 evidence --swarm (run 1791901059-c6c2a1ceac97). S7 now unblocked (S3+S5+S6 landed)."
+    text = "claude-codexswarm 2026-10-13: LANDED after the Go freeze lift, one at a time (rebase, unit tests, S17 smoke green each): S3 4eb5ea4a (swarm verb ls/show/report + all flags incl. evidence --swarm; acceptance-evidence fix), S5 98eeea52 (per-run caps override + in-flight raise fix), S6 18a2e52d (roster-driven launcher + pre-run failure fix), S8 core c68ac1a2 (internal/swarmtemplate + recipe brief/literal braces/future-version fixes). Tasks S3/S5/S6 done; S8 stays open for its CLI half (swarm_template.go, swarm run, TestSwarmRunDryRunWritesNothing, TestSwarmRunPinsTemplateRevision). In flight on Codex, stacked on S3: S4 facets (run 1791901055-77583f2bf858), S9 evidence --swarm (run 1791901059-c6c2a1ceac97). S7 now unblocked (S3+S5+S6 landed)."
     at = "2026-10-13T14:54:00Z"
+
+  [[mission.comment]]
+    text = "claude-codexswarm 2026-10-13: S8 SHA corrected to c68ac1a2 (a9868dc0 is another lane's docs commit that landed on top). S7 control actions DISPATCHED from main (S3/S5/S6 in base): Codex run 1791903373-ca70812ad705, gpt-6-astra medium, gate asserts all nine named control tests + the six registered actions + reuse of killSwarmMembers/steer.Write/WriteCapsOverride + scope + S17. Self-gate follows design section 3: steer/budget/add refused for unattended and plugin callers; stop/kill/remove stay allowed (a brake is never gated)."
+    at = "2026-10-13T14:56:34Z"
 
 [[mission]]
   id = "m-58d35481"
