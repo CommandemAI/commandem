@@ -121,7 +121,7 @@ bundled registry `internal/privacy/provider_postures.json` (rev 2026-09-23.2;
 
 | Item | Used today | Added today | Secret | Free probe |
 |---|---|---|---|---|
-| **Phone pairing** | iOS app and PWA over `web` | `pair` (QR plus a 9-digit, 2-minute single-use code; `cmd/commandem/pair.go:56-126`); app "Connect your iPhone" (`ConnectPhoneFlow.swift`) | `devices.json` 0600, hash only (`devices.go:52,317`) | `pair --list --json` (last seen); `/api/pair/preflight` |
+| **Phone pairing** | iOS app and PWA over `web` | `pair` (QR plus a 9-digit, 5-minute single-use code, bumped from 2 min 2026-10-13; `cmd/commandem/pair.go:56-126`); app "Connect your iPhone" (`ConnectPhoneFlow.swift`) | `devices.json` 0600, hash only (`devices.go:52,317`) | `pair --list --json` (last seen); `/api/pair/preflight` |
 | **Outpost node** | `fleet` queue/attention fold-in | `fleet add <n> <url> --token-file` (`cmd/commandem/fleet.go:166-216`); **no app UI** | `nodes.json` 0600 | `GET /api/queue` proves URL and token only; node provider readiness comes from run evidence (`internal/fleet/readiness.go:16-35`); `/api/health` `claude_auth` (`web_chat.go:1055`) |
 
 ## 3. Inventory: macOS permissions (TCC and adjacent)
