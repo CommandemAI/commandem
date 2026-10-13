@@ -140,6 +140,19 @@ type Mission struct {
 	// mission reaching "done" (the point of the owner request: comment on
 	// finished work). Additive/omitempty, so an older binary round-trips it.
 	Comments []MissionComment `toml:"comment,omitempty" json:"comments,omitempty"`
+	// SyncBaseline is the PER-FIELD snapshot of the mission's syncable content
+	// (title, status, due, each task's title+effective state) AT THE LAST
+	// SUCCESSFUL GitHub sync -- the three-way-merge baseline. SyncHash is one
+	// hash over that same slice (and stays, for the write-back concurrency guard
+	// + display + a fast touched short-circuit); this records the VALUES, so the
+	// sync can tell WHICH SIDE (local, GitHub, both, neither) changed each field
+	// since the stamp and merge them field-by-field instead of whole-mission
+	// app-wins. Additive + omitempty: a mission synced under the old one-hash
+	// scheme has SyncHash != "" and SyncBaseline == nil; roadmap.Reconcile treats
+	// a nil baseline as "unknown, do not attribute changes" for one pass and seeds
+	// it, mirroring the "an older binary dropping the stamp merely re-pushes --
+	// benign by construction" doctrine on SyncHash above.
+	SyncBaseline *MissionSyncBaseline `toml:"sync_baseline,omitempty" json:"sync_baseline,omitempty"`
 }
 
 // MissionComment is one entry in a mission's comment thread. Text plus an optional
@@ -147,6 +160,29 @@ type Mission struct {
 type MissionComment struct {
 	Text string `toml:"text" json:"text"`
 	At   string `toml:"at,omitempty" json:"at,omitempty"`
+}
+
+// MissionSyncBaseline is the last-synced snapshot of a mission's syncable
+// fields, the baseline arm of the field-level three-way merge. Written only by
+// a successful, conflict-free sync (roadmap.Reconcile + cmd/commandem's
+// write-back); a nil baseline means "never synced under the field-level scheme"
+// and is seeded on the next clean pass. Additive/omitempty so an older binary
+// round-trips the mission unchanged.
+type MissionSyncBaseline struct {
+	Title  string                `toml:"title,omitempty" json:"title,omitempty"`
+	Status string                `toml:"status,omitempty" json:"status,omitempty"`
+	Due    string                `toml:"due,omitempty" json:"due,omitempty"`
+	Tasks  []MissionTaskBaseline `toml:"task,omitempty" json:"tasks,omitempty"`
+}
+
+// MissionTaskBaseline is one task's title + effective state at the last sync,
+// keyed by title to match MergeGitHubTasks's existing title-based matching.
+type MissionTaskBaseline struct {
+	Title string `toml:"title" json:"title"`
+	// State is the effective TaskState() value (pending|done|ask|skip) at the
+	// last sync, not the raw Done/State split -- the merge reasons over the
+	// single collapsed state.
+	State string `toml:"state,omitempty" json:"state,omitempty"`
 }
 
 // CampaignComment is one entry in a campaign's comment thread

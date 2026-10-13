@@ -844,3 +844,59 @@ func TestMissionIDsKeepIdenticalContentDistinct(t *testing.T) {
 		t.Fatalf("distinct identities lost: %+v, %v", cfg, err)
 	}
 }
+
+// TestMissionSyncBaselineRoundTrip: the per-field three-way-merge baseline
+// ([mission.sync_baseline] + its [[mission.sync_baseline.task]] sub-array)
+// survives a WriteMissions/LoadManifest round-trip, and a mission WITHOUT a
+// baseline round-trips with a nil pointer (the old one-hash scheme is the
+// migration case the merge treats as "unknown").
+func TestMissionSyncBaselineRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+
+	missions := []Mission{
+		{
+			Title: "Linked mission", Status: "now", Issue: 7, Due: "2026-11-01",
+			SyncHash: "abc123",
+			Tasks: []MissionTask{
+				{Title: "parser", State: TaskStateAsk},
+				{Title: "writer", Done: true},
+			},
+			SyncBaseline: &MissionSyncBaseline{
+				Title: "Linked mission", Status: "now", Due: "2026-11-01",
+				Tasks: []MissionTaskBaseline{
+					{Title: "parser", State: TaskStatePending},
+					{Title: "writer", State: TaskStateDone},
+				},
+			},
+		},
+		{Title: "Unsynced mission", Status: "next"}, // no baseline -> nil pointer
+	}
+	if err := WriteMissions(dir, missions); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions) != 2 {
+		t.Fatalf("round-trip mission count = %d, want 2", len(cfg.Missions))
+	}
+	b := cfg.Missions[0].SyncBaseline
+	if b == nil {
+		t.Fatalf("baseline lost on round-trip: %+v", cfg.Missions[0])
+	}
+	if b.Title != "Linked mission" || b.Status != "now" || b.Due != "2026-11-01" {
+		t.Errorf("baseline scalars wrong: %+v", b)
+	}
+	want := []MissionTaskBaseline{
+		{Title: "parser", State: TaskStatePending},
+		{Title: "writer", State: TaskStateDone},
+	}
+	if !reflect.DeepEqual(b.Tasks, want) {
+		t.Errorf("baseline tasks = %+v, want %+v", b.Tasks, want)
+	}
+	if cfg.Missions[1].SyncBaseline != nil {
+		t.Errorf("unsynced mission must round-trip a nil baseline, got %+v", cfg.Missions[1].SyncBaseline)
+	}
+}
