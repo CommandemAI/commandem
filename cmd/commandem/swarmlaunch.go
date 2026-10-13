@@ -34,7 +34,8 @@ type swarmLaunch struct {
 	mu      sync.RWMutex // protects assignment mapping while added workers arrive
 	st      *swarm.Store
 	id      string
-	workers []string // assignment index -> roster worker id
+	workers []string   // assignment index -> roster worker id
+	caps    swarm.Caps // the caps every worker is launched with
 }
 
 // newSwarmSpec builds the spec from a launch verb's --name and hidden
@@ -68,7 +69,7 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 	s.Verify = verify
 	pid := os.Getpid()
 	s.Launcher = &swarm.Proc{PID: pid, ProcStarted: agents.ProcLstart(pid)}
-	l := &swarmLaunch{st: swarm.Open(), id: s.ID}
+	l := &swarmLaunch{st: swarm.Open(), id: s.ID, caps: caps}
 	for _, w := range roster {
 		if w.Verify == "" {
 			w.Verify = verify
@@ -179,9 +180,27 @@ func (l *swarmLaunch) launched(i int, runID string) {
 	if wid == "" {
 		return
 	}
+	var recorded swarm.Caps
 	l.update("worker launch", func(s *swarm.Swarm) error {
+		recorded = s.Caps
 		return s.MarkLaunched(wid, runID, "", time.Now())
 	})
+	// `swarm budget` without --worker changes the record's caps "for pending
+	// workers", but the launcher hands every worker the launch-time caps. A
+	// worker that starts after such a change gets the new values as a per-run
+	// override, which the Caps hook applies from its first turn.
+	o := agents.CapsOverride{Actor: "launcher"}
+	if recorded.MaxTurns > 0 && recorded.MaxTurns != l.caps.MaxTurns {
+		o.MaxTurns = recorded.MaxTurns
+	}
+	if recorded.MaxBudgetUSD > 0 && recorded.MaxBudgetUSD != l.caps.MaxBudgetUSD {
+		o.MaxBudgetUSD = recorded.MaxBudgetUSD
+	}
+	if runID != "" && (o.MaxTurns > 0 || o.MaxBudgetUSD > 0) {
+		if err := agents.WriteCapsOverride(runID, o); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s: pending caps change not applied to %s (%v)\n", l.id, runID, err)
+		}
+	}
 }
 
 // finished snapshots assignment i's outcome (receipts roll over at 500 lines,
