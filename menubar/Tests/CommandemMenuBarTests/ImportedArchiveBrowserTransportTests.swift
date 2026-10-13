@@ -84,8 +84,10 @@ final class ImportedArchiveBrowserTransportTests: XCTestCase {
         let fixture = try ImportedBrowserProcessFixture()
         defer { fixture.remove() }
         let receipt = fixture.directory.appendingPathComponent("child-pid.txt")
+        let pendingReceipt = receipt.appendingPathExtension("pending")
         let binary = try fixture.script("""
-        printf '%s\\n' "$$" > \(fixture.quote(receipt.path))
+        printf '%s\\n' "$$" > \(fixture.quote(pendingReceipt.path)) &&
+            /bin/mv \(fixture.quote(pendingReceipt.path)) \(fixture.quote(receipt.path))
         printf '%s' 'private-timeout-canary'
         exec /bin/sleep 60
         """)
@@ -107,8 +109,11 @@ final class ImportedArchiveBrowserTransportTests: XCTestCase {
         let fixture = try ImportedBrowserProcessFixture()
         defer { fixture.remove() }
         let receipt = fixture.directory.appendingPathComponent("cancel-child-pid.txt")
+        let pendingReceipt = receipt.appendingPathExtension("pending")
+        // File existence gates delivery below; publish only the complete PID.
         let binary = try fixture.script("""
-        printf '%s\\n' "$$" > \(fixture.quote(receipt.path))
+        printf '%s\\n' "$$" > \(fixture.quote(pendingReceipt.path)) &&
+            /bin/mv \(fixture.quote(pendingReceipt.path)) \(fixture.quote(receipt.path))
         printf '%s' 'private-cancel-canary'
         exec /bin/sleep 60
         """)

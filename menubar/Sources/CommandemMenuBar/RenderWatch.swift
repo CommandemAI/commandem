@@ -298,21 +298,13 @@ enum RenderWatch {
                       starved: false)
     }
 
-    /// The restart decision, with STARVATION as a suppressor rather than a
-    /// deferral.
-    ///
-    /// Saturation DEFERS (4x the bar) because a loaded machine might still be
-    /// hiding a real wedge. Starvation is stronger evidence and gets a
-    /// stronger response: it is measured from OUR OWN CPU, and a process
-    /// consuming no CPU is not wedged -- it is descheduled. Restarting it
-    /// cannot help (the machine, not the app, is the constraint), costs CPU
-    /// the machine does not have, and destroys the session -- which is how the
-    /// freeze-restart loop got fed, each restart emptying the ChatRegistry.
-    ///
-    /// Suppression is SELF-LIMITING, which is what makes it safe: starvation
-    /// is recomputed every tick, so the moment the app actually starts burning
-    /// CPU this returns false and the ordinary (or saturation-deferred) bar
-    /// applies. A genuinely wedged app under load still recovers.
+    /// Optional starvation suppression, exercised by the pure policy tests.
+    /// Production calls the saturation-only overload above, so this suppressor
+    /// does not control actual auto-restarts. That omission dates to its
+    /// introduction in 5b955524c, despite the original documentation claiming
+    /// otherwise. Preserve bounded recovery until the discriminator can tell
+    /// blocking under load from descheduling: both can have low process CPU,
+    /// and the whole-episode average does not immediately track resumption.
     static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
                               alreadyRecovering: Bool, saturated: Bool,
                               starved: Bool) -> Bool {
@@ -320,6 +312,42 @@ enum RenderWatch {
         if starved { return false }
         let bar = saturated ? threshold * saturatedRecoverMultiplier : threshold
         return since >= bar
+    }
+
+    /// Observe the actual restart decision, rather than treating the low-CPU
+    /// heuristic as proof that main was descheduled. Production uses bounded
+    /// saturation deferral: the starvation suppressor is not applied there.
+    /// CPU is for the whole process since heartbeat enqueue, not main-thread
+    /// CPU or the latest sampler interval. Keep this disclosure with any
+    /// future recovery-policy change (see docs/hang-recovery-audit.md).
+    struct RecoveryObservation {
+        let wallSeconds: TimeInterval
+        let cpuSeconds: Double?
+        let liveSaturated: Bool
+        let episodeSaturated: Bool
+        let lowCPUHeuristic: Bool
+        let threshold: TimeInterval
+        let enabled: Bool
+        let alreadyRecovering: Bool
+        let restart: Bool
+
+        var note: String {
+            let validCPU = cpuSeconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            let cpu = validCPU.map { String(format: "%.3fs", $0) } ?? "unavailable"
+            let ratio = validCPU.flatMap { value -> String? in
+                guard wallSeconds.isFinite, wallSeconds > 0 else { return nil }
+                return String(format: "%.3f", value / wallSeconds)
+            } ?? "unavailable"
+            let bar = episodeSaturated ? threshold * saturatedRecoverMultiplier : threshold
+            return "recovery[policy=saturation-deferral starvationSuppression=0"
+                + " enabled=\(enabled ? 1 : 0) alreadyRecovering=\(alreadyRecovering ? 1 : 0)"
+                + " restart=\(restart ? 1 : 0) threshold=\(String(format: "%.1fs", threshold))"
+                + " bar=\(String(format: "%.1fs", bar))"
+                + " liveSaturated=\(liveSaturated ? 1 : 0) episodeSaturated=\(episodeSaturated ? 1 : 0)"
+                + " lowCPUHeuristic=\(lowCPUHeuristic ? 1 : 0)"
+                + " cpuScope=process cpuWindow=episode cpu=\(cpu)"
+                + " wall=\(String(format: "%.3fs", wallSeconds)) ratio=\(ratio)]"
+        }
     }
 
     /// Pure episode-saturation fold (the 08:10Z defect's specification,
@@ -336,12 +364,9 @@ enum RenderWatch {
 
     /// OUR OWN CPU consumption, in seconds (user + system, whole process).
     ///
-    /// The direct evidence the loadavg proxy could only infer. A main thread
-    /// genuinely wedged is BURNING CPU -- spinning in layout, typesetting,
-    /// whatever -- so the process consumes roughly a core-second per wall
-    /// second. A main thread that is merely STARVED consumes almost nothing:
-    /// it is parked in mach_msg waiting for a scheduler slot that a saturated
-    /// machine will not give it.
+    /// This includes background threads; it is not main-thread CPU. Low CPU
+    /// can reflect blocking or contention, while background work can mask a
+    /// starved main. The reading is an input to a heuristic, not attribution.
     static func processCPUSeconds() -> Double {
         var u = rusage()
         guard getrusage(RUSAGE_SELF, &u) == 0 else { return 0 }
@@ -349,15 +374,13 @@ enum RenderWatch {
         return secs(u.ru_utime) + secs(u.ru_stime)
     }
 
-    /// Were we WEDGED (spinning) or STARVED (descheduled) during this window?
+    /// Low process CPU during an unresponsive heartbeat on a loaded host?
     ///
     /// Pure, so the policy is testable without a real freeze or a loaded box.
-    /// Below this ratio of CPU-seconds to wall-seconds the process was not
-    /// doing work, and the whole diagnostic response is wrong for it: the
-    /// stack will show main idle in mach_msg (four consecutive field captures
-    /// on 2026-08-21 were exactly that, ~900KB of nothing), and `sample`
-    /// itself costs CPU on a machine that is already 4x oversubscribed -- so
-    /// capturing makes the actual problem worse while learning nothing.
+    /// Below this ratio the whole process consumed little CPU. Four field
+    /// captures on 2026-08-21 showed main idle in mach_msg (~900KB total),
+    /// motivating the sampling guard. Those examples do not make this a
+    /// discriminator for every future hang; blocking can also consume little.
     ///
     /// 0.20 is deliberately generous. A real wedge on one core reads ~1.0; a
     /// starved process reads near 0. Anything in between is treated as a
@@ -380,12 +403,10 @@ enum RenderWatch {
     /// and SKIPPED THE SAMPLE: the one capture that would have named the
     /// blocking call was suppressed by the guard meant to avoid useless ones.
     ///
-    /// Load disambiguates them. At 29% the machine has CPU to spare, so a
-    /// process consuming none is BLOCKED, not descheduled -- and a blocked
-    /// main is exactly what a stack sample explains best. Starvation only
-    /// makes sense when the machine is genuinely oversubscribed, which is the
-    /// condition the four 2026-08-21 morning captures all shared (22-67 on 16
-    /// cores) and this one does not.
+    /// The load guard avoids that quiet-host false positive. It does not
+    /// distinguish a blocked main on a loaded host from scheduler contention.
+    /// The caller also supplies sticky episode saturation and a CPU average
+    /// since heartbeat enqueue, so neither input describes only this tick.
     static func isStarved(cpuDelta: Double, wallDelta: Double, saturated: Bool) -> Bool {
         guard wallDelta > 0.5 else { return false }   // too short to judge
         guard saturated else { return false }         // idle machine => blocked, not starved
@@ -806,11 +827,12 @@ enum RenderWatch {
                                                  tickSaturated: tickSaturated)
         let saturated = episodeSaturated
         // STARVED vs WEDGED, from our own CPU rather than the machine's load.
-        let starved = beatSentAt.map {
-            isStarved(cpuDelta: processCPUSeconds() - beatCPUAt,
-                      wallDelta: now.timeIntervalSince($0),
+        let cpuDelta = beatSentAt.map { _ in processCPUSeconds() - beatCPUAt }
+        let starved = cpuDelta.map {
+            isStarved(cpuDelta: $0, wallDelta: since,
                       saturated: episodeSaturated || tickSaturated)
         } ?? false
+        let wasRecovering = recovering
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
                           alreadyRecovering: recovering, saturated: saturated)
@@ -836,6 +858,13 @@ enum RenderWatch {
         }
         lock.unlock()
 
+        let recoveryObservation = RecoveryObservation(
+            wallSeconds: since, cpuSeconds: cpuDelta,
+            liveSaturated: tickSaturated, episodeSaturated: saturated,
+            lowCPUHeuristic: starved, threshold: recoverThreshold,
+            enabled: !recoveryDisabledThisSession && recoverThreshold > 0,
+            alreadyRecovering: wasRecovering, restart: recover)
+
         if stallSample {
             lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
             let s = String(format: "%.1f", since)
@@ -857,7 +886,8 @@ enum RenderWatch {
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
-                + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote())
+                + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote()
+                + " " + recoveryObservation.note)
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
             // the thing that's wedged). Survives the auto-restart.
@@ -887,7 +917,8 @@ enum RenderWatch {
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
-                + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote())
+                + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote()
+                + " " + recoveryObservation.note)
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -938,14 +969,16 @@ enum RenderWatch {
             let s = String(format: "%.0f", since)
             let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
             log("restart DEFERRED at \(s)s: episode saturated (starved, not stuck); elevated bar \(bar)s")
-            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (episode-saturated; elevated bar \(bar)s)" + loadNote())
+            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (episode-saturated; elevated bar \(bar)s)"
+                    + loadNote() + " " + recoveryObservation.note)
         }
 
         // Escalation: a wedge this long is unrecoverable-in-place, so restart
         // rather than leave the user locked out. Runs on THIS background thread
         // (main is wedged) and does not return -- it hard-exits.
         if recover {
-            recoverFromFreeze(since: since, context: ctxForRecover)
+            recoverFromFreeze(since: since, context: ctxForRecover,
+                              recoveryNote: recoveryObservation.note)
             return
         }
 
@@ -1031,10 +1064,11 @@ enum RenderWatch {
     /// 1s sleep relaunches once we're gone (avoiding the singleton-lock reject).
     /// The bundle path is an argv element ($1), never script text, so a path
     /// with shell metacharacters can't execute.
-    private static func recoverFromFreeze(since: TimeInterval, context: String) {
+    private static func recoverFromFreeze(since: TimeInterval, context: String,
+                                          recoveryNote: String) {
         let s = String(format: "%.0f", since)
         log("RECOVER main wedged \(s)s in pane '\(context)' -- auto-restarting the app")
-        persist("HANG auto-restart after \(s)s pane=\(context)" + loadNote())
+        persist("HANG auto-restart after \(s)s pane=\(context)" + loadNote() + " " + recoveryNote)
         // The pre-wedge content shape, unconditionally on the restart path
         // (the stall-side line is cooldown-gated and the recovery-side one
         // never runs when we hard-exit here).
