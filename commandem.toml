@@ -16789,6 +16789,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-6d7629cc"
     title = "S3 [codex] swarm verb ls/show/report + swarmActions init table + ALL workspace flags: cmd/commandem/swarm.go(+test), internal/swarm/report.go(+test), cobracmd.go (swarm verb, category agent, queue --swarm, inbox --swarm), CLAUDE.md verb-index line. Tests: SwarmVerbRegistersAllFlags, SwarmLsJSONObjectNewestFirst, SwarmShowJSONDerivesStatus, SwarmReportVerdictAndTotals, SwarmReportPrefersOutcomeSnapshot, SwarmReportMarkdown, SwarmUnknownRefExits1CleanStdout, SwarmActionsTableExtensible; EveryVerbDocumented+FlagNamingConventions stay green. Deps: S1,S2."
+    done = true
 
   [[mission.task]]
     id = "t-63d56bec"
@@ -16797,10 +16798,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d291c57d"
     title = "S5 [codex] Per-run caps override: internal/agents/capsoverride.go(+test), autopilot.Hooks.Caps polled at loop top (internal/autopilot +test), wire in cmd/commandem/autopilot.go + swarmhooks.go. Tests: CapsOverrideRoundTripAndValidation, LoopHonorsRaisedBudget, LoopHonorsLoweredBudgetAtBoundary, LoopHonorsLoweredTurns, FleetWorkerHooksReadCapsOverride. Deps: S2."
+    done = true
 
   [[mission.task]]
     id = "t-d8f90c1e"
     title = "S6 [codex] Roster-driven launcher: orchestrate.Run gains injectable Next() pulling pending workers, honoring removed + StopRequested; internal/orchestrate/orchestrate.go(+test), cmd/commandem/swarmlaunch.go. Tests: RunPullsAddedWorker, RunSkipsRemovedWorker, RunStopsLaunchingOnSwarmStop; existing race tests green under -race. Deps: S2."
+    done = true
 
   [[mission.task]]
     id = "t-8a0d58d2"
@@ -16870,6 +16873,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "claude-codexswarm 2026-10-13: Codex dispatch + Claude audit of S3/S5/S6/S8-core (gpt-6-astra medium, default codex profile, worktrees, deliverable gates). All four AUDITED, NOT LANDED (Go land freeze). S3 (run 1791888391-9005e65b6ccf, verified 1 turn 490s, branch ...064628-1e11): FIXED aa46b173 -- WorkerPassed now requires acceptance evidence (nil outcome or empty reason was a pass; seeded live it read verdict pass), report counts unverified separately, gate item only when not accepted, de-duplicated worker JSON, one status/verdict derivation. S5 (1791888432-be78235951c8, verified 1t 225s, harness commit failed on offline go-mod-tidy hook, committed by hand bafabbdb): FIXED 97dc5b19 -- a budget raise staged during the turn that crosses the old cap was ignored by the post-turn budget check. S6 (1791888453-1fc79280dac5, AUTOPILOT_BLOCKED 1t 292s: codex sandbox denies ps, so S2's TestKillSwarmSelectorTargetsMembersOnly cannot run in-sandbox; passes outside): FIXED de74fa34 -- a worker that failed before any run existed stayed pending and the swarm read abandoned instead of failed. S8 core (1791888459-7962087fba8d, verified 1t 432s): FIXED 15a88ff2 -- [task] input so recipes get their {{input}} brief (19/25 builtins), identifier-only placeholders so literal {{ .Values }} renders, a newer-binary template is refused not quarantined. Each fix red-before/green-after. Combined S3+S5+S6+S8 cherry-pick: zero conflicts; build/vet/fmt, swarm/swarmtemplate/autopilot/orchestrate(-race)/agents caps, affected cmd + e2e, S17 smoke all GREEN. Follow-ups: queue/inbox --swarm flags are registered but inert until S4; per-project orchestrate --task does not pull added workers (S7 add must refuse origin orchestrate); S8 CLI half (swarm_template.go, swarm run) still open."
     at = "2026-10-13T11:16:48Z"
+
+  [[mission.comment]]
+    text = "claude-codexswarm 2026-10-13: LANDED after the Go freeze lift, one at a time (rebase, unit tests, S17 smoke green each): S3 4eb5ea4a (swarm verb ls/show/report + all flags incl. evidence --swarm; acceptance-evidence fix), S5 98eeea52 (per-run caps override + in-flight raise fix), S6 18a2e52d (roster-driven launcher + pre-run failure fix), S8 core a9868dc0 (internal/swarmtemplate + recipe brief/literal braces/future-version fixes). Tasks S3/S5/S6 done; S8 stays open for its CLI half (swarm_template.go, swarm run, TestSwarmRunDryRunWritesNothing, TestSwarmRunPinsTemplateRevision). In flight on Codex, stacked on S3: S4 facets (run 1791901055-77583f2bf858), S9 evidence --swarm (run 1791901059-c6c2a1ceac97). S7 now unblocked (S3+S5+S6 landed)."
+    at = "2026-10-13T14:54:00Z"
 
 [[mission]]
   id = "m-58d35481"
