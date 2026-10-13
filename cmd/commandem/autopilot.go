@@ -483,7 +483,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	var lastBrowserVerification *agents.BrowserVerificationReceipt
 	var evaluationReceipts []agents.EvaluationReceipt
 	hooks := autopilot.Hooks{
-		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
+		Caps: runCapsHook(steerRunID),
+		Log:  func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
 		// so the emergency brake halts autopilot between turns. The per-run
 		// brake (`kill --run <id>`) is layered on below once the run record

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/steer"
 )
@@ -34,6 +37,7 @@ func operatorNoteBlock(message string) string {
 func fleetWorkerHooks(project string, runID func() string, shouldStop func() bool) autopilot.Hooks {
 	return autopilot.Hooks{
 		ShouldStop: shouldStop,
+		Caps:       runCapsHook(runID),
 		Steer: func() []string {
 			id := ""
 			if runID != nil {
@@ -45,5 +49,25 @@ func fleetWorkerHooks(project string, runID func() string, shouldStop func() boo
 			}
 			return blocks
 		},
+	}
+}
+
+// runCapsHook resolves the id at poll time because registration happens after
+// hook construction. Shared with bare autopilot so both honor live controls.
+func runCapsHook(runID func() string) func() (int, float64, bool) {
+	return func() (int, float64, bool) {
+		if runID == nil {
+			return 0, 0, false
+		}
+		id := runID()
+		if id == "" {
+			return 0, 0, false
+		}
+		o, ok, err := agents.ReadCapsOverride(id)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: caps override for %s unavailable: %v\n", id, err)
+			return 0, 0, false
+		}
+		return o.MaxTurns, o.MaxBudgetUSD, ok
 	}
 }
