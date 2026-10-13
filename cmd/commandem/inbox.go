@@ -64,6 +64,7 @@ const (
 
 // inboxItem is one thing that needs review, normalized across surfaces.
 type inboxItem struct {
+	SwarmID string    `json:"swarm_id,omitempty"`
 	Kind    string    `json:"kind"` // approval | plan | killed | review | run
 	Urgency int       `json:"urgency"`
 	Project string    `json:"project"`
@@ -179,6 +180,12 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	kind, _ := cmd.Flags().GetString("kind")
 	sinceStr, _ := cmd.Flags().GetString("since")
 
+	swarmID, err := resolveSwarmFacet(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind != "" && !inboxKinds[kind] {
 		fmt.Fprintln(os.Stderr,
@@ -199,6 +206,15 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	items := gatherInbox(ctx, cutoff, kind, noPRs)
+	if swarmID != "" {
+		kept := make([]inboxItem, 0, len(items))
+		for _, it := range items {
+			if it.SwarmID == swarmID {
+				kept = append(kept, it)
+			}
+		}
+		items = kept
+	}
 
 	if asJSON {
 		byKind := inboxByKind(items)
@@ -314,6 +330,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Action:  "approve --run " + r.RunID,
 				Created: r.EnqueuedAt,
 				Node:    r.Node,
+				SwarmID: r.SwarmID,
 			})
 		case agents.Killed:
 			krisk, kwhy := runRisk(r.RunID)
@@ -326,6 +343,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
+				SwarmID: r.SwarmID,
 			})
 		case agents.Failed:
 			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
@@ -341,6 +359,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
+				SwarmID: r.SwarmID,
 			})
 		case agents.Done:
 			// The agent used the ABORT channel: it judged the goal impossible
@@ -364,6 +383,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 					Action:  "queue --receipts",
 					Created: r.EndedAt,
 					Node:    r.Node,
+					SwarmID: r.SwarmID,
 				})
 				continue
 			}
@@ -393,6 +413,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
+				SwarmID: r.SwarmID,
 			})
 		}
 	}

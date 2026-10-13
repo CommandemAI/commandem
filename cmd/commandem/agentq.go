@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/workspace"
 	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
@@ -652,26 +653,32 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 	showReceipts, _ := cmd.Flags().GetBool("receipts")
 	timeline, _ := cmd.Flags().GetBool("timeline")
 
+	swarmID, err := resolveSwarmFacet(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
 	if timeline {
 		runID := ""
 		if len(args) > 0 {
 			runID = args[0]
 		}
-		return queueTimeline(runID, jsonOut)
+		return queueTimeline(runID, jsonOut, swarmID)
 	}
 	if one, _ := cmd.Flags().GetString("run"); one != "" {
-		return queueShowRun(one, jsonOut)
+		return queueShowRun(one, jsonOut, swarmID)
 	}
 	if showReceipts {
 		md, _ := cmd.Flags().GetBool("md")
 		groupBy, _ := cmd.Flags().GetString("group-by")
 		period, _ := cmd.Flags().GetString("period")
-		return printReceipts(jsonOut, md, groupBy, period)
+		return printReceipts(jsonOut, md, groupBy, period, swarmID)
 	}
 	if watch {
-		return watchQueue()
+		return watchQueue(swarmID)
 	}
-	return queueOnce(jsonOut, prune)
+	return queueOnce(jsonOut, prune, swarmID)
 }
 
 // queueShowRun prints one LOCAL run with its full plan. It is the narrow read
@@ -679,14 +686,14 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 // (seconds when a node is unreachable) and every run, and the stream snapshot
 // deliberately carries no plan text (it ticks every 3s for every project).
 // A plan that only points at a plans/*.md file is resolved to the file.
-func queueShowRun(runID string, jsonOut bool) int {
+func queueShowRun(runID string, jsonOut bool, swarmIDs ...string) int {
 	store, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	r := store.GetRun(runID)
-	if r == nil {
+	if r == nil || !matchesSwarmFacet(r.SwarmID, swarmIDs) {
 		fmt.Fprintf(os.Stderr, "commandem: no run %q.\n", runID)
 		return 1
 	}
@@ -723,7 +730,7 @@ const fleetQueueTimeout = 3 * time.Second
 
 // queueOnce loads + renders the agent run queue a single time (the body of the
 // non-watch path; the --watch loop re-invokes it each tick).
-func queueOnce(jsonOut, prune bool) int {
+func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 	agentStore, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -764,6 +771,9 @@ func queueOnce(jsonOut, prune bool) int {
 	runs := make([]*agents.AgentRun, 0, len(surfaceRuns))
 	remoteLive := map[string]string{}
 	for _, r := range surfaceRuns {
+		if !matchesSwarmFacet(r.SwarmID, swarmIDs) {
+			continue
+		}
 		runs = append(runs, r.AgentRun)
 		if r.Live != "" {
 			remoteLive[r.RunID] = r.Live
@@ -1070,13 +1080,13 @@ func runMeta(r *agents.AgentRun) string {
 // watchQueue re-renders the queue on an interval until Ctrl-C -- the live
 // run monitor (P6): watch the overnight loop progress without re-running the
 // command. The store is reloaded each tick so phase/cost changes show.
-func watchQueue() int {
+func watchQueue(swarmIDs ...string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	for {
 		fmt.Print("\033[H\033[2J") // clear screen + home cursor
 		fmt.Printf("commandem queue · %s (Ctrl-C to exit)\n", time.Now().Format("15:04:05"))
-		queueOnce(false, false)
+		queueOnce(false, false, swarmIDs...)
 		select {
 		case <-ctx.Done():
 			fmt.Println()
@@ -1091,7 +1101,7 @@ func watchQueue() int {
 // groupBy/period set, it instead reports a period-scoped, grouped summary
 // table (see groupReceipts) -- both empty reproduces the flat default view
 // unchanged.
-func printReceipts(jsonOut, md bool, groupBy, period string) int {
+func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string) int {
 	limit := 20
 	if groupBy != "" || period != "" {
 		// A period/group view must not be silently truncated to the last 20
@@ -1105,6 +1115,16 @@ func printReceipts(jsonOut, md bool, groupBy, period string) int {
 	}
 	if receipts == nil {
 		receipts = []agents.Receipt{} // emit [] not null on empty (audit M5)
+	}
+
+	if len(swarmIDs) > 0 && swarmIDs[0] != "" {
+		kept := make([]agents.Receipt, 0, len(receipts))
+		for _, r := range receipts {
+			if matchesSwarmFacet(r.SwarmID, swarmIDs) {
+				kept = append(kept, r)
+			}
+		}
+		receipts = kept
 	}
 
 	if period != "" {
@@ -1457,4 +1477,21 @@ func humanizeDur(s int) string {
 	default:
 		return fmt.Sprintf("%dh%02dm", s/3600, (s%3600)/60)
 	}
+}
+
+// resolveSwarmFacet resolves once at the verb boundary, before any output.
+func resolveSwarmFacet(cmd *cobra.Command) (string, error) {
+	ref, _ := cmd.Flags().GetString("swarm")
+	if !cmd.Flags().Changed("swarm") {
+		return "", nil
+	}
+	s, err := swarm.Open().Resolve(ref)
+	if err != nil {
+		return "", fmt.Errorf("resolve swarm: %w", err)
+	}
+	return s.ID, nil
+}
+
+func matchesSwarmFacet(id string, resolved []string) bool {
+	return len(resolved) == 0 || resolved[0] == "" || id == resolved[0]
 }

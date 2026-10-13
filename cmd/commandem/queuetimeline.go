@@ -9,15 +9,17 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
 // queueTimeline renders run OBSERVABILITY (phase 382, the CLI/SSH twin of the
 // app Run view): a run's lifecycle joined with its receipt -- decompose ->
 // worker lanes (turns, cost, verify-fails, the phase-383 branch grade) ->
 // outcome. With a run-id it shows that run's detail; bare, it groups recent
-// runs by dispatch kind into lanes. All data already exists (agents.json phases
-// + receipts.jsonl); this just draws it. --json for the machine twin.
-func queueTimeline(runID string, jsonOut bool) int {
+// runs by swarm, falling back to dispatch kind for unstamped history. All
+// data already exists (agents.json phases + receipts.jsonl); this just draws
+// it. --json for the machine twin.
+func queueTimeline(runID string, jsonOut bool, swarmIDs ...string) int {
 	st, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -26,7 +28,7 @@ func queueTimeline(runID string, jsonOut bool) int {
 	runsP := st.ListRuns()
 	runs := make([]agents.AgentRun, 0, len(runsP))
 	for _, rp := range runsP {
-		if rp != nil {
+		if rp != nil && matchesSwarmFacet(rp.SwarmID, swarmIDs) {
 			runs = append(runs, *rp)
 		}
 	}
@@ -60,7 +62,7 @@ func queueTimeline(runID string, jsonOut bool) int {
 		return 0
 	}
 
-	// Bare: lanes grouped by kind, most-recent dispatch first.
+	// Bare: preserve the JSON envelope; text lanes use stamped swarm identity.
 	if jsonOut {
 		type row struct {
 			Run     agents.AgentRun `json:"run"`
@@ -80,12 +82,34 @@ func queueTimeline(runID string, jsonOut bool) int {
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
 	lanes := map[string][]agents.AgentRun{}
+	labels := map[string]string{}
+	records, _ := swarm.Open().List()
+	byID := map[string]*swarm.Swarm{}
+	for _, s := range records {
+		byID[s.ID] = s
+	}
 	var order []string
 	for _, r := range runs {
 		k := string(r.Kind)
 		if k == "" {
 			k = "single"
 		}
+		label := k
+		if r.SwarmID != "" {
+			k = "swarm:" + r.SwarmID
+			label = r.SwarmID
+			if s := byID[r.SwarmID]; s != nil {
+				if s.Name != "" {
+					label = s.Name
+				}
+				if s.Origin != "" {
+					label += " (" + string(s.Origin) + ")"
+				}
+			}
+		} else {
+			k = "kind:" + k
+		}
+		labels[k] = label
 		if _, ok := lanes[k]; !ok {
 			order = append(order, k)
 		}
@@ -93,7 +117,7 @@ func queueTimeline(runID string, jsonOut bool) int {
 	}
 	fmt.Println("Run timeline (newest first) -- `queue --timeline <run-id>` for detail:")
 	for _, k := range order {
-		fmt.Printf("\n%s lanes:\n", k)
+		fmt.Printf("\n%s lanes:\n", labels[k])
 		for _, r := range lanes[k] {
 			fmt.Println("  " + runTimelineLine(r, byRun[r.RunID]))
 		}

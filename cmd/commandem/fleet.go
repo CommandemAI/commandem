@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -30,6 +31,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
 func cmdFleet(cmd *cobra.Command, args []string) int {
@@ -62,6 +64,58 @@ here to see its agent runs in `+"`commandem queue`"+` and stop them with
 `)
 }
 
+// activeSwarm counts live stamped runs, never the roster's outcome copies.
+type activeSwarm struct {
+	Surface string `json:"surface"`
+	SwarmID string `json:"swarm_id"`
+	Name    string `json:"name,omitempty"`
+	Workers int    `json:"workers"`
+}
+
+func activeSwarmsBySurface(runs []agents.AgentRun, names map[string]string) []activeSwarm {
+	type key struct{ surface, id string }
+	counts := map[key]int{}
+	for _, r := range runs {
+		if r.SwarmID == "" {
+			continue
+		}
+		switch r.Phase {
+		case agents.Queued, agents.Done, agents.Failed, agents.Killed:
+			continue
+		}
+		surface := r.Node
+		if surface == "" {
+			surface = "local"
+		}
+		counts[key{surface, r.SwarmID}]++
+	}
+	out := make([]activeSwarm, 0, len(counts))
+	for k, n := range counts {
+		out = append(out, activeSwarm{Surface: k.surface, SwarmID: k.id, Name: names[k.id], Workers: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Surface != out[j].Surface {
+			return out[i].Surface < out[j].Surface
+		}
+		return out[i].SwarmID < out[j].SwarmID
+	})
+	return out
+}
+
+func printActiveSwarms(rows []activeSwarm) {
+	if len(rows) == 0 {
+		return
+	}
+	fmt.Println("\nActive swarms:")
+	for _, r := range rows {
+		label := r.SwarmID
+		if r.Name != "" {
+			label = r.Name + " (" + r.SwarmID + ")"
+		}
+		fmt.Printf("  %s  %s: %d executing worker%s\n", r.Surface, label, r.Workers, plural(r.Workers))
+	}
+}
+
 func fleetList(jsonOut bool) int {
 	nodes, err := fleet.List()
 	if err != nil {
@@ -78,6 +132,27 @@ func fleetList(jsonOut bool) int {
 		countByNode[r.Node]++
 	}
 
+	// Capacity comes from the live run store. Swarm records supply labels only.
+	local, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load active swarm runs: %v\n", err)
+		return 1
+	}
+	live := make([]agents.AgentRun, 0)
+	for _, r := range local.ListRuns() {
+		if r != nil {
+			live = append(live, *r)
+		}
+	}
+	// RemoteRun has no swarm stamp in v1; do not infer membership from kind.
+	names := map[string]string{}
+	if records, err := swarm.Open().List(); err == nil {
+		for _, s := range records {
+			names[s.ID] = s.Name
+		}
+	}
+	active := activeSwarmsBySurface(live, names)
+
 	if jsonOut {
 		type nodeJSON struct {
 			Name      string          `json:"name"`
@@ -90,8 +165,9 @@ func fleetList(jsonOut bool) int {
 			Readiness fleet.Readiness `json:"readiness"`
 		}
 		out := struct {
-			Nodes []nodeJSON `json:"nodes"`
-		}{Nodes: []nodeJSON{}}
+			Nodes        []nodeJSON    `json:"nodes"`
+			ActiveSwarms []activeSwarm `json:"active_swarms,omitempty"`
+		}{Nodes: []nodeJSON{}, ActiveSwarms: active}
 		for _, n := range nodes {
 			nj := nodeJSON{
 				Name: n.Name, BaseURL: n.BaseURL, Slots: n.Slots,
@@ -113,6 +189,7 @@ func fleetList(jsonOut bool) int {
 		return 0
 	}
 
+	printActiveSwarms(active)
 	if len(nodes) == 0 {
 		fmt.Println("commandem: no fleet nodes registered.")
 		fmt.Println("  Add one:  commandem fleet add <name> <url> --token-file <file>")
