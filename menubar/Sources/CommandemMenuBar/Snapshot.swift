@@ -3912,6 +3912,32 @@ enum Snapshot {
             ConnectPhonePanel(model: m, preview: true)
         }
 
+        // The ticking countdown leaf (PairingCountdownView, owner request
+        // 2026-10-13: a more generous timer plus a visible refresh state).
+        // PairingSection/ConnectPhonePanel only ever reach the active/paired
+        // phases via a REAL `commandem pair` call, which the harness never
+        // makes -- so this renders the leaf directly, the same pattern
+        // AgentRunRow/ReceiptRow use above (mission 546) for a sub-view a
+        // live pane wouldn't otherwise exercise with fixture data. An
+        // expiresAt far in the past makes the cap-reached phase (the one
+        // with a visible button) deterministic regardless of when this
+        // runs, and the init-time phase computation means it's correct at
+        // first paint, not just after the leaf's own .task tick runs.
+        trace("54b-pairing-countdown-cap-reached")
+        shot("54b-pairing-countdown-cap-reached", into: dir, size: CGSize(width: 320, height: 60)) {
+            PairingCountdownView(
+                state: PairingCountdownPolicy.State(
+                    expiresAt: Date(timeIntervalSince1970: 1_700_000_000),
+                    autoRefreshCount: PairingCountdownPolicy.maxAutoRefreshes,
+                    baselineDeviceNames: []),
+                deviceNames: [],
+                qrImage: nil,
+                onAutoRearmDue: {},
+                onPaired: { _ in },
+                onGenerateNewCode: {}
+            ).padding()
+        }
+
         // Mission 455: one manager owns provider/model curation and makes the
         // global -> per-project inheritance boundary explicit.
         trace("58b-agent-model-manager-roles")
