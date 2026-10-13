@@ -391,9 +391,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // MULTI-SELECT SEND: join the checked options (in block order) and
             // load them into the composer, then clear so the next block starts
             // fresh. Still copyToComposer, never an outright send.
+            // "," not "-": see optionChips()'s construction for why a hyphen
+            // separator silently corrupts a negative id (a routine outcome of
+            // Swift's per-process hash seed, so this bites hardest right
+            // after a relaunch reseeds it).
             if url.scheme == "commandem-chat", url.host == "optionsend",
                let spec = url.pathComponents.filter({ $0 != "/" }).first {
-                let picked = spec.split(separator: "-").compactMap { Int($0) }
+                let picked = spec.split(separator: ",").compactMap { Int($0) }
                     .filter { TranscriptDoc.optionIsChecked($0) }
                     .compactMap { TranscriptDoc.copyPayload($0) }
                 if !picked.isEmpty {

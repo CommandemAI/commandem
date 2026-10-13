@@ -1624,7 +1624,13 @@ struct ChatTranscriptView: View, Equatable {
                                           // the settled region and the live tail behave
                                           // identically instead of one silently no-oping.
                                           onOpenFile: { actions.openFile($0) },
-                                          onOpenImage: { actions.openImage?($0) })
+                                          onOpenImage: { actions.openImage?($0) },
+                                          // An options chip (single-select, or multi-
+                                          // select "Use N selected") loads its text into
+                                          // the SAME composer the live tail's chips use --
+                                          // the fix for a settled-region checkbox or send
+                                          // silently no-oping (owner report 2026-10-12).
+                                          onCopyToComposer: actions.copyToComposer)
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams

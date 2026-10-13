@@ -1294,7 +1294,20 @@ enum TranscriptDoc {
         defer { out.append(blockSpacer()) }
         if multi {
             let n = ids.filter { optionIsChecked($0) }.count
-            let joined = ids.map(String.init).joined(separator: "-")
+            // "," NOT "-": ids are `String.hashValue`, which is routinely
+            // NEGATIVE (Swift hashes with a per-PROCESS random seed, so
+            // whether a given option's text hashes negative is effectively a
+            // coin flip that re-flips on every relaunch). A hyphen separator
+            // is ambiguous with a leading minus sign -- "-42-17".split(by:
+            // "-") silently drops the sign and returns [42, 17], so a
+            // negative-hashed checked option could never match
+            // `optionIsChecked` on the parsing side and got dropped from
+            // `picked` with no error (the bug behind "Use N selected does
+            // nothing", owner report 2026-10-12, worse right after a
+            // relaunch because the new process's hash seed can flip a
+            // previously-positive id negative). A comma cannot appear inside
+            // an Int's textual form, so it round-trips every sign.
+            let joined = ids.map(String.init).joined(separator: ",")
             out.append(NSAttributedString(
                 string: n > 0 ? "Use \(n) selected\n" : "(check one or more)\n",
                 attributes: [
@@ -2850,6 +2863,24 @@ struct TranscriptDocView: NSViewRepresentable {
     /// pane, which zooms (owner report 2026-09-23: images "can't be double
     /// clicked to zoom").
     var onOpenImage: ((URL) -> Void)? = nil
+    /// An option chip (single-select `option`, or multi-select `optionsend`)
+    /// was tapped: load the chosen text into the composer to send or edit.
+    ///
+    /// THE FIX for "tapping a checkbox or Use N selected does nothing" in the
+    /// settled document (owner report, 2026-10-12): `optionChips()` renders
+    /// the same `commandem-chat://option(toggle|send)` links this leaf's
+    /// sibling renderer (AppKitTranscriptView) already wires up, but this
+    /// Coordinator's `clickedOnLink` never had a case for them -- they fell
+    /// through to the catch-all "consume so it never leaks to the OS" return,
+    /// which swallows the click with NO error, NO state change, NO rebuild.
+    /// That is indistinguishable from a dead button, and it hits every
+    /// options-multi message old enough to have scrolled past the live tail
+    /// (so ANY resumed/historical conversation, which is exactly when a
+    /// relaunch makes the gap visible). The checkbox TOGGLE itself
+    /// (`optiontoggle`) needs no action -- it is pure `TranscriptDoc` state --
+    /// but `optionsend`/`option` hand text to the composer, which only this
+    /// pane-owned closure can do.
+    var onCopyToComposer: ((String) -> Void)? = nil
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -2894,6 +2925,9 @@ struct TranscriptDocView: NSViewRepresentable {
         /// Opens an absolute Markdown file link. Unlike a tool-row link, its
         /// path is already carried by the URL rather than a message id.
         var onOpenPath: ((String) -> Void)?
+        /// An option chip was tapped (single-select load, or multi-select
+        /// send). See TranscriptDocView.onCopyToComposer for why this exists.
+        var onCopyToComposer: ((String) -> Void)?
 
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             // The fold toggle (the elision line's "Show full message" / an
@@ -2933,6 +2967,42 @@ struct TranscriptDocView: NSViewRepresentable {
                     TranscriptDoc.clearCopyResult()
                     self?.rebuild?()
                 }
+                return true
+            }
+            // MULTI-SELECT: toggle a checkbox, then rebuild so the box redraws.
+            // Mirrors AppKitTranscriptView's Coordinator exactly -- this is
+            // pure TranscriptDoc state, independent of onCopyToComposer, so
+            // the checkbox itself still flips even when no composer is wired.
+            if url.host == "optiontoggle",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "") {
+                TranscriptDoc.toggleOption(i)
+                rebuild?()
+                return true
+            }
+            // MULTI-SELECT SEND: join the checked options (in block order) and
+            // load them into the composer, then clear so the next block starts
+            // fresh. Same computation as AppKitTranscriptView's Coordinator.
+            // "," not "-": see optionChips()'s construction for why a hyphen
+            // separator silently corrupts a negative id.
+            if url.host == "optionsend",
+               let spec = url.pathComponents.filter({ $0 != "/" }).first {
+                let picked = spec.split(separator: ",").compactMap { Int($0) }
+                    .filter { TranscriptDoc.optionIsChecked($0) }
+                    .compactMap { TranscriptDoc.copyPayload($0) }
+                if !picked.isEmpty {
+                    onCopyToComposer?(picked.joined(separator: "\n"))
+                    TranscriptDoc.clearOptionChecks()
+                    rebuild?()
+                }
+                return true
+            }
+            // SINGLE-SELECT: load the option straight into the composer (edit
+            // or send), the same "select OR edit in one tap" contract as the
+            // multi-select send above.
+            if url.host == "option",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let text = TranscriptDoc.copyPayload(i) {
+                onCopyToComposer?(text)
                 return true
             }
             // Other in-app links (roadmap refs, file links) aren't wired into
@@ -3001,6 +3071,7 @@ struct TranscriptDocView: NSViewRepresentable {
             if let tv { AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges) }
         }
         context.coordinator.onToggleFold = onToggleFold
+        context.coordinator.onCopyToComposer = onCopyToComposer
         // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
