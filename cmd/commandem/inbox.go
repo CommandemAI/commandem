@@ -39,6 +39,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
 )
@@ -52,6 +53,11 @@ const (
 	urgencyBlocked  = 68
 	urgencyKilled   = 65
 	urgencyReview   = 60
+	// urgencyConflict: a roadmap<->GitHub sync true conflict needs a decision
+	// (below a live PR review, above a failed run) -- it is persistent data
+	// divergence, not a blocking live turn. ONE batched card regardless of how
+	// many conflicts are pending.
+	urgencyConflict = 55
 	urgencyFailed   = 50
 	urgencyFinished = 45
 )
@@ -79,7 +85,7 @@ type inboxItem struct {
 }
 
 var inboxKinds = map[string]bool{
-	"approval": true, "plan": true, "blocked": true, "killed": true, "review": true, "run": true,
+	"approval": true, "plan": true, "blocked": true, "killed": true, "review": true, "run": true, "conflict": true,
 }
 
 // receiptIsVacuous reports whether the receipt joined to runID recorded a
@@ -176,7 +182,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind != "" && !inboxKinds[kind] {
 		fmt.Fprintln(os.Stderr,
-			"commandem: --kind must be one of: approval, plan, blocked, killed, review, run")
+			"commandem: --kind must be one of: approval, plan, blocked, killed, review, run, conflict")
 		return 2
 	}
 
@@ -241,6 +247,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 	var items []inboxItem
 	items = append(items, inboxApprovals()...)
 	items = append(items, inboxRuns(cutoff)...)
+	items = append(items, inboxRoadmapConflicts()...)
 	if !noPRs {
 		items = append(items, inboxReviews(ctx)...)
 	}
@@ -392,6 +399,52 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 	return items
 }
 
+// inboxRoadmapConflicts folds EVERY pending roadmap-sync true conflict into
+// EXACTLY ONE batched inbox card (never one card per conflict), per the owner
+// decision "auto-merge with rules + one batched card for true conflicts". Reads
+// the durable ledger a prior sync pass wrote (`--sync` is one-shot + can't
+// block on stdin, so detection and review are separate invocations).
+func inboxRoadmapConflicts() []inboxItem {
+	conflicts := roadmapsyncstate.ListConflicts()
+	if len(conflicts) == 0 {
+		return nil
+	}
+	projects := map[string]bool{}
+	var newest time.Time
+	var details []string
+	for _, c := range conflicts {
+		projects[c.Project] = true
+		if c.DetectedAt.After(newest) {
+			newest = c.DetectedAt
+		}
+		if len(details) < 3 {
+			details = append(details, fmt.Sprintf("%s %q: local=%s vs github=%s", c.Project, c.TaskTitle, c.Local, c.GitHub))
+		}
+	}
+	proj := ""
+	if len(projects) == 1 {
+		for p := range projects {
+			proj = p
+		}
+	}
+	detail := strings.Join(details, "; ")
+	if len(conflicts) > len(details) {
+		detail += fmt.Sprintf("; +%d more", len(conflicts)-len(details))
+	}
+	action := "roadmap --conflicts"
+	if proj != "" {
+		action = "roadmap " + proj + " --conflicts"
+	}
+	return []inboxItem{{
+		Kind: "conflict", Urgency: urgencyConflict, Project: proj,
+		Title:   fmt.Sprintf("%d roadmap sync conflict(s) across %d project(s)", len(conflicts), len(projects)),
+		Detail:  clipLine(detail, 200),
+		Ref:     "roadmap-conflicts",
+		Action:  action,
+		Created: newest,
+	}}
+}
+
 func inboxReviews(ctx context.Context) []inboxItem {
 	projects, err := registry.Load()
 	if err != nil || len(projects) == 0 {
@@ -448,7 +501,7 @@ func clipLine(s string, n int) string {
 
 func inboxSummary(byKind map[string]int) string {
 	// Stable order for the footer.
-	order := []string{"approval", "plan", "blocked", "killed", "review", "run"}
+	order := []string{"approval", "plan", "blocked", "killed", "review", "conflict", "run"}
 	var parts []string
 	for _, k := range order {
 		if c := byKind[k]; c > 0 {

@@ -90,6 +90,11 @@ func roadmapDocOverride(workingDir string) string {
 // 1-indexed and write back via registry.WriteMissions (managed block; the rest of
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
+	// Scheduled polling + the field-level-merge conflict surface run BEFORE the
+	// single-project path (several are fleet-wide).
+	if code, handled := roadmapPollDispatch(cmd, args); handled {
+		return code
+	}
 	if len(args) == 0 {
 		jsonOut, _ := cmd.Flags().GetBool("json")
 		// --board: every mission across every project as kanban cards (the data
