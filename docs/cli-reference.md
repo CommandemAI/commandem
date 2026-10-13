@@ -2031,6 +2031,7 @@ Manage native login and isolated account profiles for supported agents.
 |---|---|
 | `--agent` | Account provider: claude, codex, or gemini. |
 | `--attestation` | With privacy: unknown, no_training, or training_eligible. |
+| `--console` | With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--json` | Emit machine-readable JSON. |
 | `--product-family` | With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider. |
 | `--valid-for` | With a privacy attestation: validity window (1h-8760h). |

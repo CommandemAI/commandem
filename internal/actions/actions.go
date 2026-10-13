@@ -340,8 +340,18 @@ func shellQuote(s string) string {
 // OpenAntigravitySignIn remains a compatibility entry point.
 func OpenAntigravitySignIn() int { return OpenProviderSignIn("antigravity") }
 
+// SignInOptions selects a variant of a provider's native sign-in flow.
+// Console asks Claude Code for its Anthropic Console (API-credit billing)
+// login, `claude auth login --console`; no other provider has that flow.
+type SignInOptions struct {
+	Console bool
+}
+
 // ProviderSignInCommand chooses only verified, interactive native login flows.
-func providerSignInExecutable(provider string) (string, []string, error) {
+func providerSignInExecutable(provider string, opts SignInOptions) (string, []string, error) {
+	if opts.Console && provider != "claude" {
+		return "", nil, fmt.Errorf("--console sign-in is only available for claude, not %s", provider)
+	}
 	var bin string
 	var args []string
 	switch provider {
@@ -353,6 +363,9 @@ func providerSignInExecutable(provider string) (string, []string, error) {
 	case "claude":
 		bin = claudebin.Path()
 		args = []string{"auth", "login"}
+		if opts.Console {
+			args = append(args, "--console")
+		}
 	case "gemini":
 		bin = geminibin.Path()
 	default:
@@ -371,7 +384,11 @@ func RunProviderSignIn(provider string) int {
 }
 
 func RunProviderSignInAt(provider, profileHome string) int {
-	bin, args, err := providerSignInExecutable(provider)
+	return RunProviderSignInWith(provider, profileHome, SignInOptions{})
+}
+
+func RunProviderSignInWith(provider, profileHome string, opts SignInOptions) int {
+	bin, args, err := providerSignInExecutable(provider, opts)
 	if err == nil {
 		env := os.Environ()
 		switch provider {
@@ -395,7 +412,11 @@ func ProviderSignInCommand(provider string) (string, error) {
 }
 
 func ProviderSignInCommandAt(provider, profileHome string) (string, error) {
-	bin, args, err := providerSignInExecutable(provider)
+	return ProviderSignInCommandWith(provider, profileHome, SignInOptions{})
+}
+
+func ProviderSignInCommandWith(provider, profileHome string, opts SignInOptions) (string, error) {
+	bin, args, err := providerSignInExecutable(provider, opts)
 	if err != nil {
 		return "", err
 	}
@@ -432,7 +453,11 @@ func OpenProviderSignIn(provider string) int {
 }
 
 func OpenProviderSignInAt(provider, profileHome string) int {
-	command, err := ProviderSignInCommandAt(provider, profileHome)
+	return OpenProviderSignInWith(provider, profileHome, SignInOptions{})
+}
+
+func OpenProviderSignInWith(provider, profileHome string, opts SignInOptions) int {
+	command, err := ProviderSignInCommandWith(provider, profileHome, opts)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
