@@ -244,9 +244,11 @@ func subcommands() []*cobra.Command {
 				fs.String("cloud", "", "Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.")
 				fs.Bool("teleport", false, "Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.")
 			}, cmdOpen)),
-		withProjectCompletion(leafCobra("ack [flags] <pattern>", "Mute a project from the attention bucket until its state changes.",
+		withProjectCompletion(leafCobra("ack [flags] <pattern>", "Mute a project (or one of its failing checks) from the attention bucket until its state changes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Remove existing ack instead of adding one.")
+				fs.String("check", "", "Acknowledge ONE failing check by name instead of the whole project (keyed by project + check name + a hash of its current failure message, so a NEW failure message on the same check still resurfaces). Project-level ack (no --check) is unchanged.")
+				fs.String("for", "", "With --check: optional expiry (Go duration: 1h, 24h, ...). Empty (default) = no expiry; the ack holds until the check's message changes.")
 			}, cmdAck)),
 		withProjectCompletion(leafCobra("snooze [flags] <pattern>", "Defer a project from the attention bucket for a duration.",
 			func(fs *pflag.FlagSet) {
