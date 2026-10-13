@@ -183,6 +183,17 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		if agentName == "codex" && agents.CodexApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Codex workspace sandbox with native one-time approval prompts (network restricted until explicitly approved)"
+			// CORRECTED 2026-10-13: Full autonomy now also reaches the watched
+			// transport (CodexApprovalEnabled's fix for the missing
+			// mid-turn-steering capability), but codexGuardedAllows' fullAuto
+			// branch auto-accepts every request there -- including native
+			// sandbox/network expansions -- with no card. The generic posture
+			// string above would be a lie for this tier ("network restricted
+			// until explicitly approved" when nothing is ever actually
+			// restricted), so it gets its own honest disclosure.
+			if agents.ParseAutonomyTier(autonomy) == agents.AutonomyFull && mode == "bypassPermissions" {
+				posture = "Codex workspace sandbox on the watched transport for mid-turn steering; Full autonomy auto-approves every request including native sandbox/network expansions (no prompts, your explicit deny/ask policy rules still apply)"
+			}
 		}
 		if agentName == "gemini" && agents.GeminiApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Gemini sandbox with ACP approval prompts and shared permission scopes"
