@@ -111,3 +111,155 @@ func TestCwdActivity_CachedSecondScanNoReread(t *testing.T) {
 		t.Fatalf("second scan lost the cached cwd entry: %+v", second)
 	}
 }
+
+// --- Disk persistence (coordinator follow-up, 2026-10-13): mirrors
+// codex's activity_test.go additions exactly -- see that file's comment
+// for the full trigger. ---
+
+// TestLoadCwdActivity_PersistedCacheSurvivesAcrossProcesses: a FRESH
+// CwdActivity (simulating a new `commandem status` process) seeded from
+// the persisted cache a PRIOR process wrote must not re-read a project's
+// ".project_root" marker it already knows the cwd of.
+func TestLoadCwdActivity_PersistedCacheSurvivesAcrossProcesses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	if err := os.MkdirAll(hist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	if err := os.MkdirAll(chats, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(chats, "session-1.jsonl"), []byte(`{"sessionId":"s"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, ".gemini")
+
+	first := LoadCwdActivity()
+	got1 := first.Scan(root)
+	if got1[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("process 1 scan missing cwd entry: %+v", got1)
+	}
+	if err := first.SaveIfDirty(); err != nil {
+		t.Fatalf("SaveIfDirty: %v", err)
+	}
+	if _, err := os.Stat(cachePath()); err != nil {
+		t.Fatalf("cache file not written after SaveIfDirty: %v", err)
+	}
+
+	reads := 0
+	countingRead := func(dir string) string {
+		reads++
+		return readProjectRoot(dir)
+	}
+	second := LoadCwdActivity()
+	got2 := second.scan(root, filepath.WalkDir, countingRead)
+	if reads != 0 {
+		t.Errorf("process 2 performed %d marker reads, want 0 (seeded from the persisted cache)", reads)
+	}
+	if got2[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("process 2 scan missing cwd entry: %+v", got2)
+	}
+}
+
+// TestLoadCwdActivity_CorruptCacheIsQuarantinedAndRebuilt mirrors codex's.
+func TestLoadCwdActivity_CorruptCacheIsQuarantinedAndRebuilt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	p := cachePath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("not json{{{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := LoadCwdActivity()
+
+	if _, err := os.Stat(p + ".corrupt"); err != nil {
+		t.Errorf(".corrupt quarantine file missing: %v", err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("corrupt file should have been renamed away by quarantine, stat err = %v", err)
+	}
+
+	wd := filepath.Join(home, "Code", "proj")
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	if err := os.MkdirAll(hist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	if err := os.MkdirAll(chats, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(chats, "session-1.jsonl"), []byte(`{"sessionId":"s"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Scan(filepath.Join(home, ".gemini"))
+	if got[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("scan after quarantine missing cwd entry: %+v", got)
+	}
+	if err := c.SaveIfDirty(); err != nil {
+		t.Fatalf("SaveIfDirty after quarantine: %v", err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("rebuilt cache file missing after SaveIfDirty: %v", err)
+	}
+}
+
+// TestCwdActivity_RecreatedProjectWithDifferentIdentityIsReread: a
+// project's ".project_root" marker is replaced with DIFFERENT content of
+// a DIFFERENT SIZE (unlike codex's append-only rollouts, a static marker
+// has no "grows only" invariant, so any size difference -- not just a
+// shrink -- signals a replacement) must be re-read, not served the stale
+// cached cwd.
+func TestCwdActivity_RecreatedProjectWithDifferentIdentityIsReread(t *testing.T) {
+	home := t.TempDir()
+	wdOld := filepath.Join(home, "Code", "old-project-name")
+	wdNew := filepath.Join(home, "Code", "new")
+	if len(wdNew) == len(wdOld) {
+		t.Fatal("test fixture bug: old/new cwd strings must differ in length")
+	}
+
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	if err := os.MkdirAll(hist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(hist, ".project_root")
+	if err := os.WriteFile(marker, []byte(wdOld+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	if err := os.MkdirAll(chats, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(chats, "session-1.jsonl"), []byte(`{"sessionId":"s"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, ".gemini")
+
+	c := NewCwdActivity()
+	first := c.Scan(root)
+	if first[filepath.Clean(wdOld)].IsZero() {
+		t.Fatalf("first scan missing old cwd: %+v", first)
+	}
+
+	// The project directory is torn down and a DIFFERENT project with the
+	// SAME NAME but a DIFFERENT cwd is created in its place.
+	if err := os.WriteFile(marker, []byte(wdNew+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	second := c.Scan(root)
+	if second[filepath.Clean(wdNew)].IsZero() {
+		t.Errorf("second scan did not re-read the recreated marker: missing new cwd %q, got %+v", wdNew, second)
+	}
+}
