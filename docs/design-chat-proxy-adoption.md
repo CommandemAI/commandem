@@ -479,3 +479,18 @@ workbench contains a source-only reconnect transport candidate and tests;
 it is uncompiled, unexecuted and unwired. Continuous state checkpoint or
 snapshot, proxy-authoritative handoff, CLI and Swift integration, and
 acceptance for the same active turn remain open on Mission 768.
+
+### Launch prerequisite delivery receipt
+
+The normal full Swift commit gate passed locally in 517.59 seconds; its
+successful hook output does not expose a numeric suite total. The exact
+four-file unit landed through the normal workbench command as `6ebe4799`,
+with source and test bytes preserved after rebase. The primary install
+worker then completed normally. The bundle marker and installed stamp both
+identify the full `6ebe47991a12d9a7c296d78166babbb45dded914` commit, and
+strict deep signature verification returned zero. Lock, pending and failure
+markers were absent. Later primary `4ba5b478` contained unrelated Go/TOML
+changes; the entire Swift tree and protected installer inputs remained
+identical to the installed build. This verifies the artifact, without
+asserting that the running process reloaded it. Mission 768's launch
+retention prerequisite is complete; its adoption task remains pending.
