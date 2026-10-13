@@ -975,6 +975,13 @@
       "takes_project": true
     },
     {
+      "name": "swarm",
+      "short": "Inspect and control a bounded swarm of worker runs.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "sync",
       "short": "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
       "group": "channels",
