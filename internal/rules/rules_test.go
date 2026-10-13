@@ -886,6 +886,93 @@ func TestSuggestSharpened(t *testing.T) {
 	}
 }
 
+// --- Per-check acknowledge (project.CheckResult.Acknowledged) -----------
+//
+// Stamped by cmd/commandem (state.go's applyCheckAcks), never by this
+// package -- these tests drive it as a plain project.Project input, the
+// same way every other augmentation source (Monitor, GH, ...) is tested.
+
+// TestBucket_AcknowledgedCheckAloneClearsAttention: a periodic project's
+// ONLY failing check, already stamped Acknowledged, must not raise
+// attention -- the whole point of a per-check ack over the whole-project
+// one (which could only mute everything).
+func TestBucket_AcknowledgedCheckAloneClearsAttention(t *testing.T) {
+	p := project.Project{
+		IsPeriodic: true, CheckOK: boolp(false),
+		CheckResults: []project.CheckResult{
+			{Name: "patch-status", OK: false, Msg: "pending review", Acknowledged: true},
+			{Name: "build", OK: true},
+		},
+	}
+	if got := Bucket(p); got != BucketQuiet {
+		t.Errorf("Bucket() = %q, want quiet (sole failing check acknowledged)", got)
+	}
+	if failingChecks(p) {
+		t.Error("failingChecks() = true, want false (sole failing check acknowledged)")
+	}
+}
+
+// TestBucket_AnotherFailingCheckStillAttention: acknowledging ONE check
+// must not blind the project to a DIFFERENT, unacknowledged failing check
+// -- the gap whole-project ack (mutes everything) can't close.
+func TestBucket_AnotherFailingCheckStillAttention(t *testing.T) {
+	p := project.Project{
+		IsPeriodic: true, CheckOK: boolp(false),
+		CheckResults: []project.CheckResult{
+			{Name: "patch-status", OK: false, Msg: "pending review", Acknowledged: true},
+			{Name: "build", OK: false}, // NOT acknowledged
+		},
+	}
+	if got := Bucket(p); got != BucketAttention {
+		t.Errorf("Bucket() = %q, want attention (build still failing, unacknowledged)", got)
+	}
+	if !failingChecks(p) {
+		t.Error("failingChecks() = false, want true (an unacknowledged failing check remains)")
+	}
+}
+
+// TestSuggest_AcknowledgedCheckExcludedFromFailedList: Suggest's "investigate
+// failing check(s)" message names only the UNACKNOWLEDGED failures, so a
+// known/triaged check doesn't clutter the one actionable thing left.
+func TestSuggest_AcknowledgedCheckExcludedFromFailedList(t *testing.T) {
+	p := project.Project{
+		Name: "cardem", IsPeriodic: true, CheckOK: boolp(false),
+		CheckResults: []project.CheckResult{
+			{Name: "patch-status", OK: false, Msg: "pending review", Acknowledged: true},
+			{Name: "build", OK: false},
+		},
+	}
+	got := Suggest(p)
+	if !strings.Contains(got, "build") {
+		t.Errorf("Suggest() = %q, missing the unacknowledged failing check %q", got, "build")
+	}
+	if strings.Contains(got, "patch-status") {
+		t.Errorf("Suggest() = %q, should not list the acknowledged check %q", got, "patch-status")
+	}
+}
+
+// TestAttentionHash_IgnoresAcknowledged: project-level ack is UNCHANGED by
+// this feature -- Hash must fold only check name:ok (never Msg or
+// Acknowledged), so acking a check never perturbs the whole-project hash
+// whole-project ack already relies on.
+func TestAttentionHash_IgnoresAcknowledged(t *testing.T) {
+	base := project.Project{
+		IsPeriodic: true,
+		CheckResults: []project.CheckResult{
+			{Name: "patch-status", OK: false, Msg: "pending review"},
+		},
+	}
+	acked := project.Project{
+		IsPeriodic: true,
+		CheckResults: []project.CheckResult{
+			{Name: "patch-status", OK: false, Msg: "pending review", Acknowledged: true},
+		},
+	}
+	if Hash(base) != Hash(acked) {
+		t.Errorf("Hash should be identical regardless of Acknowledged: base=%s acked=%s", Hash(base), Hash(acked))
+	}
+}
+
 // --- Stalled-session detection -------------------------------------------
 
 func claudeProj(name string, cs *project.ClaudeStatus) project.Project {

@@ -42,11 +42,28 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 		if muted, _ := isMuted(p, state, now); muted {
 			continue
 		}
+		p = applyCheckAcks(p, state, now)
 		if rules.Bucket(p) == rules.BucketAttention {
 			set[p.Name] = struct{}{}
 		}
 	}
 	return set
+}
+
+// annotateCheckAcks returns a copy of projects with applyCheckAcks run on
+// each one, so a caller that serializes the project list directly (rather
+// than going through bucketWithDecay/attentionSet/marshalProjectsWithBucket,
+// which already do this internally) still emits acknowledged_checks/
+// acknowledged_count on the wire. Idempotent with those internal calls.
+func annotateCheckAcks(projects []project.Project, state *State, now time.Time) []project.Project {
+	if state == nil || len(state.CheckAcked) == 0 {
+		return projects
+	}
+	out := make([]project.Project, len(projects))
+	for i, p := range projects {
+		out[i] = applyCheckAcks(p, state, now)
+	}
+	return out
 }
 
 // ----- status -------------------------------------------------------
@@ -265,9 +282,16 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 			// explicitly marked unavailable instead of making machine status fail.
 			state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 		}
+		// Stamp per-check acks BEFORE building the summary/wire so the
+		// per-project objects under sources.polaris carry the same
+		// acknowledged_checks/acknowledged_count the bucket counts reflect
+		// (bucketWithDecay re-derives the same stamp internally; applyCheckAcks
+		// is idempotent, so that's a no-op repeat, not a second decision).
+		jsonNow := time.Now()
+		jsonProjects := annotateCheckAcks(projects, state, jsonNow)
 		summary := buildStatusSummaryJSON(
-			projects, state, time.Now(), attentionDecayHours(), stateAvailable)
-		out, err := wrapStatusJSON(projects, snap.GitData, snap.GHData, fleetAttn, summary)
+			jsonProjects, state, jsonNow, attentionDecayHours(), stateAvailable)
+		out, err := wrapStatusJSON(jsonProjects, snap.GitData, snap.GHData, fleetAttn, summary)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -749,6 +773,7 @@ func applyAttentionDecay(state *State, projects []project.Project, now time.Time
 			}
 			continue
 		}
+		p = applyCheckAcks(p, state, now)
 		if rules.Bucket(p) != rules.BucketAttention {
 			// Left attention; clear its timestamp.
 			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
@@ -818,6 +843,7 @@ func bucketWithDecay(projects []project.Project, state *State, now time.Time, de
 			}
 			continue
 		}
+		p = applyCheckAcks(p, state, now)
 		switch rules.Bucket(p) {
 		case "attention":
 			attention = append(attention, p)
@@ -1209,6 +1235,13 @@ func marshalProjectsWithBucket(projects []project.Project, state *State, now tim
 	}
 	wrapped := make([]projectWithBucket, len(projects))
 	for i, p := range projects {
+		// Per-check acknowledge (commandem ack --check): stamp any
+		// currently-failing check covered by a valid ack before computing
+		// the bucket, so a known/triaged failure doesn't block attention
+		// while a different failing check still would. Additive fields
+		// (project.CheckResult.Acknowledged, p.AcknowledgedChecks/Count)
+		// ride the wire via the embedded project.Project below.
+		p = applyCheckAcks(p, state, now)
 		b := rules.Bucket(p)
 		// Acknowledgement and snooze state governs every attention surface,
 		// including the snapshot field consumed by Home and the sidebar. The
