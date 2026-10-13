@@ -16536,12 +16536,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-60289f3a"
   title = "Scope freeze recovery cleanup to app-owned chat proxies"
-  status = "next"
+  status = "now"
   note = "Trigger: operator reports a lost Claude session at 19:36; the app recovery at 19:36 EDT is independently corroborated, session loss/ownership is not. Evidence: recoverFromFreeze executes pkill -f commandem chat with no ownership filter. Existing ChatProcessLedger records owner PID/start and proxy PID/start. Candidate: a separate exact-current-owner selector with revalidation and per-target outcomes; do not reuse launch orphan selection, which excludes live owners. Scope still stops this app's proxies; preserving them across restart needs a separate lifecycle design. Owner scoping decision is pending with the parallel operator; no implementation is authorized by this roadmap entry. Controls and confidence: docs/hang-recovery-audit.md. Coordinate after sampling patch and Mission 663 quiet window."
   issue = 0
 
   [[mission.task]]
     id = "t-896a4c6c"
     title = "Resolve the owner decision on current-app-only cleanup scope"
-    state = "ask"
+    done = true
+
+  [[mission.comment]]
+    text = "Owner decision (2026-10-13): keep chats alive across a forced restart -- adopt on relaunch is the goal. Landing in two pieces per the owner's own scoping: (1) this mission's original ask -- an exact-current-owner selector in recoverFromFreeze, replacing the blind pkill -f 'commandem chat' with ChatProcessLedger.reapOwnChatProxies() (owner PID+start match, re-verified alive, signalled individually by pid, never by command-name) -- landing now; (2) the actual reconnect/adoption protocol (proxy survives its owner's death reachable over a new durable socket, buffers/replays since last offset, a revised launch reconciler hands a live proxy to the new instance instead of killing it) is NOT built in this pass -- see docs/design-chat-proxy-adoption.md for the full requirements list, written from source (CommandemChat.swift's Pipe()-based stdio transport, internal/agents/chatperm.go's one-shot approval-only socket precedent). Real-subprocess tests (ChatProcessLedgerTests, mirroring testForceQuitSimulationMarksTheExactTabInterrupted) prove the owner-scoped reap kills only this instance's own proxies, never a foreign app/CLI session's. Coordinated with codex@967f89cf before touching RenderWatch.swift; landing after/rebased onto claude-relaunch's sampling-budget patch per the file-overlap note."
+    at = "2026-10-13T04:20:28Z"
 # <<< commandem roadmap <<<
