@@ -41,12 +41,24 @@ fi
 # commit fired this hook and installed ~/go/bin/commandem from code nobody
 # had reviewed -- the binary the app execs for every verb. Those branches
 # are review-then-merge by doctrine, so they build and record nothing here;
-# the reviewed land on trunk installs as usual. Workbench branches
-# (agent/*) still install: committing there is a deliberate human/agent act.
+# the reviewed land on trunk installs as usual.
+#
+# Workbench branches (agent/*) no longer install either (2026-10-13 field
+# incident): the claude-chatsurvive workbench committed a candidate that its
+# reviewer (codex hang-audit) had NOT cleared, this hook installed it, and the
+# owner's app ran uncleared chat-ledger code (5048ce6c) for over an hour. The
+# monotonic guard below could not stop it: the workbench tree CONTAINED the
+# last install, it was simply AHEAD of main with unreviewed work. Doctrine is
+# "install only from main HEAD", so a workbench commit builds nothing; the
+# install happens when the work lands on trunk (post-merge runs this hook with
+# COMMANDEM_HOOK_RANGE=ORIG_HEAD..HEAD after `workbench land`'s ff-merge).
 branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
 case "$branch" in
     polaris/autopilot-*|polaris/orch-*)
         echo "post-commit: unreviewed autopilot branch ($branch) -- skipping install; review and land it first."
+        exit 0 ;;
+    agent/*)
+        echo "post-commit: workbench branch ($branch) -- skipping install; it installs when it lands on main."
         exit 0 ;;
 esac
 
@@ -122,7 +134,7 @@ while IFS= read -r f; do
         cmd/*|internal/*|go.mod|go.sum) go_changed=1 ;;
         menubar/*.swift|menubar/Package.swift|menubar/build.sh|menubar/Resources/*) swift_changed=1 ;;
     esac
-done <<< "$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
+done <<< "$(if [ -n "${COMMANDEM_HOOK_RANGE:-}" ]; then git diff --name-only "$COMMANDEM_HOOK_RANGE" 2>/dev/null; else git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null; fi)"
 
 # A dead worker leaves the exact wanted SHA in pending. Retrying only after the
 # next Swift commit made a docs-only or Go-only commit falsely look healthy, so

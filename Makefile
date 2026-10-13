@@ -507,6 +507,8 @@ hooks:
 	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
 	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
 	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"; \
+	install -m 0755 scripts/git-hooks/post-merge "$$HOOKDIR/post-merge"; \
+	echo "commandem: installed post-merge hook -> $$HOOKDIR/post-merge"; \
 	if [ -f "$$HOOKDIR/pre-push" ] && ! grep -q "commandem pre-push" "$$HOOKDIR/pre-push"; then \
 		echo "commandem: existing unrelated pre-push hook found -- NOT overwriting."; \
 		echo "commandem: chain scripts/git-hooks/pre-push from $$HOOKDIR/pre-push yourself."; \
