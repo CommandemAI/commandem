@@ -124,6 +124,29 @@ func TestVulnsSpecHonorsExplicitInterval(t *testing.T) {
 	}
 }
 
+func TestRoadmapPollSpecDefaultsAndCarriesExtraArgs(t *testing.T) {
+	s := roadmapPollSpec(0, nil)
+	if s.StartInterval != DefaultRoadmapPollInterval {
+		t.Errorf("StartInterval = %d, want %d (45m default)", s.StartInterval, DefaultRoadmapPollInterval)
+	}
+	if s.KeepAlive {
+		t.Error("roadmapPollSpec must be one-shot (KeepAlive=false); StartInterval drives cadence")
+	}
+	if s.Label != RoadmapPollLabel {
+		t.Errorf("Label = %q, want RoadmapPollLabel", s.Label)
+	}
+	want := []string{"roadmap", "--poll"}
+	if strings.Join(s.Args, " ") != strings.Join(want, " ") {
+		t.Errorf("Args = %v, want %v", s.Args, want)
+	}
+}
+
+func TestRoadmapPollSpecHonorsExplicitInterval(t *testing.T) {
+	if s := roadmapPollSpec(1800, nil); s.StartInterval != 1800 {
+		t.Errorf("StartInterval = %d, want 1800", s.StartInterval)
+	}
+}
+
 func TestAutomationsSpecUsesClosedWatcher(t *testing.T) {
 	s := automationsSpec([]string{"--interval", "45s"})
 	want := []string{"triggers", "--watch", "--interval", "45s"}
@@ -158,7 +181,7 @@ func TestCheckAbsBin(t *testing.T) {
 }
 
 func TestLabelsShareDefaultPrefix(t *testing.T) {
-	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel} {
+	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel, RoadmapPollLabel} {
 		if !strings.HasPrefix(l, defaultLabelPrefix+".") {
 			t.Errorf("label %q does not derive from the default prefix %q", l, defaultLabelPrefix)
 		}
