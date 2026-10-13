@@ -45,7 +45,7 @@ func TestLoopHonorsRaisedBudget(t *testing.T) {
 			if out.Turns != wantTurns || out.Reason != wantReason {
 				t.Fatalf("raised=%v reject=%v: %+v", raised, reject, out)
 			}
-			if raised && (polls != 5 || changes != 1) {
+			if raised && (polls < 4 || changes != 1) { // polled at least once per turn (top + post-turn); applied + logged once
 				t.Fatalf("polls=%d changes=%d", polls, changes)
 			}
 		}
@@ -91,5 +91,29 @@ func TestLoopHonorsLoweredTurns(t *testing.T) {
 				t.Fatalf("%+v", out)
 			}
 		})
+	}
+}
+
+// TestLoopHonorsBudgetRaisedDuringCrossingTurn is the audit case the boundary
+// tests above miss: the owner raises the budget WHILE the turn that crosses the
+// old cap is in flight. The post-turn budget check must see the raise, or the
+// run stops "budget" even though the owner already granted more.
+func TestLoopHonorsBudgetRaisedDuringCrossingTurn(t *testing.T) {
+	n, raised := 0, false
+	h := Hooks{Caps: func() (int, float64, bool) {
+		if raised {
+			return 0, 5, true
+		}
+		return 0, 0, false
+	}}
+	out := Run(context.Background(), Config{MaxTurns: 4, MaxBudgetUSD: 1}, func(context.Context, string, string) (string, string, float64, error) {
+		n++
+		if n == 2 {
+			raised = true // staged mid-turn; this turn takes spend to 1.2
+		}
+		return "working", "session", .6, nil
+	}, h)
+	if out.Turns != 4 || out.Reason != "max-turns" {
+		t.Fatalf("raise staged during the crossing turn was ignored: %+v", out)
 	}
 }

@@ -241,25 +241,35 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	// When a Verify gate rejects a premature "done", the failure detail
 	// becomes the next turn's prompt (overriding the normal continuation).
 	verifyFailPrompt := ""
+	// applyCaps refreshes the effective caps from the per-run override. It
+	// runs at the loop top AND immediately before the post-turn budget check:
+	// an owner who raises the budget while the turn that crosses the old cap
+	// is in flight must not be stopped by the stale value at that turn's end.
+	applyCaps := func() {
+		if h.Caps == nil {
+			return
+		}
+		turns, budget, ok := h.Caps()
+		if !ok {
+			return
+		}
+		if turns > 0 && turns != cfg.MaxTurns {
+			if h.Log != nil {
+				h.Log(fmt.Sprintf("caps changed: max_turns %d -> %d", cfg.MaxTurns, turns))
+			}
+			cfg.MaxTurns = turns
+		}
+		if budget > 0 && budget != cfg.MaxBudgetUSD {
+			if h.Log != nil {
+				h.Log(fmt.Sprintf("caps changed: max_budget_usd %g -> %g", cfg.MaxBudgetUSD, budget))
+			}
+			cfg.MaxBudgetUSD = budget
+		}
+	}
 	for {
 		// Poll before the turn comparison so a raise at the old cap can
 		// extend the run, including after a rejected verification.
-		if h.Caps != nil {
-			if turns, budget, ok := h.Caps(); ok {
-				if turns > 0 && turns != cfg.MaxTurns {
-					if h.Log != nil {
-						h.Log(fmt.Sprintf("caps changed: max_turns %d -> %d", cfg.MaxTurns, turns))
-					}
-					cfg.MaxTurns = turns
-				}
-				if budget > 0 && budget != cfg.MaxBudgetUSD {
-					if h.Log != nil {
-						h.Log(fmt.Sprintf("caps changed: max_budget_usd %g -> %g", cfg.MaxBudgetUSD, budget))
-					}
-					cfg.MaxBudgetUSD = budget
-				}
-			}
-		}
+		applyCaps()
 		if out.Turns >= cfg.MaxTurns {
 			break
 		}
@@ -453,6 +463,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			out.Reason = "until"
 			return out
 		}
+		applyCaps()
 		if cfg.MaxBudgetUSD > 0 && out.CostUSD >= cfg.MaxBudgetUSD {
 			out.Reason = "budget"
 			return out
