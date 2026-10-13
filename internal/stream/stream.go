@@ -39,6 +39,12 @@ import (
 //   - (no bump) added the per-project visual-identity fields on
 //     `snapshot` (2026-07): icon_emoji / icon_image / icon_color /
 //     monogram (internal/identity) -- additive, did not bump.
+//   - (no bump) added `stale` + `as_of` on `snapshot` (2026-10-13, the
+//     cold-start first-paint fix): an EARLY `snapshot` emitted from a
+//     persisted PRIOR fetch, before the real fan-out completes. Additive
+//     and omitted on a normal (fresh) snapshot; a consumer that ignores
+//     unknown keys renders it exactly like any other snapshot, just one
+//     tick sooner and honestly marked old.
 const SchemaVersion = 2
 
 // Event names emitted on the stream. Exported as the contract surface a
@@ -142,6 +148,35 @@ func (e *Encoder) SnapshotFull(projects any, offline bool, fleet, smartGroups an
 		payload["smart_groups"] = smartGroups
 	}
 	e.Emit(EventSnapshot, payload)
+}
+
+// SnapshotStale emits a `snapshot` event sourced from a PERSISTED prior
+// fetch rather than the live fan-out, for the cold-start first paint: a
+// consumer that otherwise sits blank through an ~80+ project source
+// fan-out gets something to render within milliseconds, honestly marked
+// old via two additive fields -- "stale":true and "as_of" (when that
+// snapshot was captured). SchemaVersion is NOT bumped (see the changelog
+// above): an old consumer that doesn't recognize the fields still renders
+// the projects correctly, just without the "this is stale" affordance.
+//
+// Deliberately NOT folded into SnapshotFull/SnapshotFleet/SnapshotOffline:
+// those carry fleet_attention/smart_groups/offline, which the caller does
+// not yet have for a persisted-only snapshot (no live fleet pull, no live
+// gh-offline detection happened to produce it) -- a separate, narrower
+// method keeps this honest rather than passing placeholder zero values
+// that would look like real (if empty) live data.
+//
+// Callers must NOT treat this emission as an attention-diff baseline: the
+// stream's enter/leave bookkeeping is seeded from the first FRESH
+// snapshot, exactly as before this method existed, so a project whose
+// attention state only looks different because the data is old never
+// fires a spurious attention_enter/leave.
+func (e *Encoder) SnapshotStale(projects any, asOf time.Time) {
+	e.Emit(EventSnapshot, map[string]any{
+		"projects": projects,
+		"stale":    true,
+		"as_of":    asOf.UTC().Format(time.RFC3339Nano),
+	})
 }
 
 // AttentionEnter is emitted when a project enters the attention
