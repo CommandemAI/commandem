@@ -408,3 +408,40 @@ gate, landing and install are separate pending steps for this staged unit.
 These controls validate local lifecycle and artifact reporting, not live
 sampler stack contents, symbolication completeness, historical causation,
 a particular cleanup victim, or same-active-turn continuity across restart.
+
+### Verified delivery (2026-10-13)
+
+All three coherent units passed their normal full Swift commit gates and
+landed in order. Their focused runs had zero failures and zero skips:
+
+| Unit | Landed commit | Focused tests | Normal full Swift gate | Installed artifact |
+| --- | --- | ---: | --- | --- |
+| Sampling budgets | `c6b9e7ae` | 31 | Passed | Verified |
+| Interim owned-proxy cleanup | `37ca0e6d` | 47 | Passed | Verified |
+| Capture outcome reporting | `acdd6bd7` | 17 | Passed | Verified |
+
+The final capture installation was independently verified at `2026-10-13T12:46:05.320195+00:00`:
+the actual bundle and shared hook stamp both identify
+`acdd6bd705dfc2c82c03b7c839403b846fd0ec0e`, strict deep codesign exited zero,
+and worker, pending and failure markers were absent. Its private validation
+receipt SHA256 is `6f902bf1ffe045f084883fad9c7927a8d76831a3646d876d7d16809649130e33`. The running application was left alive;
+installed-artifact checks do not establish a relaunch or live new emissions.
+The original root cleanup and capture workbenches were privately backed up
+and returned clean to main; the original Claude workbenches stayed untouched.
+
+Earlier failed runs remain recorded above. Sampling's first full gate had
+3,188 tests, 42 skips and one sentinel-routing failure before the harness
+correction and successful retry. Cleanup's AX label and getter failures
+were followed by actual passing mounted actions and the complete focused
+group. The classifier mutation went red, then byte-exact restoration went
+green. Successful full-gate logs expose Passed without a numeric total;
+none is inferred from the focused counts or the earlier failed run.
+
+These results establish the local budget, identity/uncertainty retention,
+mounted action and artifact-reporting mechanisms. They do not establish
+live stack contents, complete symbolication, the historical hang's cause,
+a particular cleanup victim, or same-active-turn continuity. Recovery
+policy, thresholds, existing decision telemetry fields, AX attribution and
+relaunch wiring are preserved. Interim cleanup still ends owned proxies. Mission 768
+remains now, with reconnectable transport and verified live-turn adoption
+pending; provider resume/replay is not that continuity proof.
