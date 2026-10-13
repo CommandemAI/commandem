@@ -439,8 +439,10 @@ func subcommands() []*cobra.Command {
 				fs.String(archiveSetupFlag, "", "Explicit single-leaf private archive setup; existing safe parent required; needs --privacy and --json.")
 				fs.String(archiveInspectFlag, "", "Read-only exact-operation archive inspection at an existing private root; needs --operation-id and --json.")
 				fs.String(archiveReadFlag, "", "Read one private external archive; needs --operation-id, --item-index and --json.")
+				fs.String(archiveSearchFlag, "", "Literal search in one existing private external archive operation; needs --operation-id, --query and --json.")
+				fs.String(archiveQueryFlag, "", "Case-sensitive literal UTF-8 query for --search-archive, at most 512 bytes.")
 				fs.String(archiveItemIndexFlag, "", "With --read-archive: exact selected operation item index, 0..255.")
-				fs.String(archiveOperationFlag, "", "With --inspect-archive or --read-archive: exact apply receipt.operation_id, not a preview or setup token.")
+				fs.String(archiveOperationFlag, "", "With --inspect-archive, --read-archive or --search-archive: exact apply receipt.operation_id, not a preview or setup token.")
 				fs.String(cursorImportPreviewFlag, "", "Read-only explicitly selected Cursor files request (file or -); requires --json, no apply or native resume.")
 				fs.String(cursorImportApplyFlag, "", "Create-only reviewed Cursor files request (file or -); requires --review-digest, --privacy and --json.")
 				fs.String(portableImportApplyFlag, "", "Create-only reviewed portable request (file or -); requires --review-digest, --privacy and --json.")
@@ -1986,6 +1988,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if archiveSearchRequested(args) {
+		return executeArchiveSearch(args)
+	}
 	if archiveReadRequested(args) {
 		return executeArchiveRead(args)
 	}

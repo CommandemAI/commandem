@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if archiveSearchRequested(os.Args[1:]) {
+		os.Exit(executeArchiveSearch(os.Args[1:]))
+	}
 	if archiveReadRequested(os.Args[1:]) {
 		os.Exit(executeArchiveRead(os.Args[1:]))
 	}
