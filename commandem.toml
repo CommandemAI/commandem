@@ -17084,4 +17084,81 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-613e681d"
     title = "OWNER: decide D1-D8 (doc section 7): verb name, Keychain convention, attention vs banner, capacity fallback, Keychain ACL, tccutil offer, canary default, default-account home"
+
+[[mission]]
+  id = "m-ad137ec2"
+  design = "docs/design-agent-builder.md"
+  title = "Agent Builder (Console-compatible agent definitions)"
+  status = "next"
+  note = "Trigger: owner shared the Claude Console Create-agent page + two Managed Agents YAMLs (2026-10-13). Evidence: agents --create writes only claude .claude/agents (name/description/model/tools); no neutral definition, no codex/gemini/antigravity targets, no Managed import/export; the 8-way audit lives as /tmp/cm-audit/run.sh. Change: commandem.agent v1 superset of the Managed config (lossless round-trip on the owner fixtures), per-engine compile verified against installed CLIs, 14 templates with Console tags as properties, server-enforced per-project read-only MCP allowlist, Managed Agents as an execsurface. Route, never rebuild: no Commandem agent runtime. Owner decisions D1-D10 in the doc (D1 = YAML dep vs hand-rolled subset vs TOML+JSON)."
+  issue = 0
+  estimate = "XL"
+
+  [[mission.task]]
+    id = "t-132eaea3"
+    title = "D: owner decisions D1-D10 (D1 YAML dep vs hand-rolled subset vs TOML+JSON; D3 template set; D4 remote MCP)"
+
+  [[mission.task]]
+    id = "t-16831667"
+    title = "A1 (codex): internal/agentdef core - schema v1, TOML store, library versions, validate (hard-floor lift refused)"
+
+  [[mission.task]]
+    id = "t-9c2da8fa"
+    title = "A2 (codex): Managed Agents import/export + passthrough; owner fixtures as byte-exact goldens; absent stays absent"
+
+  [[mission.task]]
+    id = "t-b8545ced"
+    title = "A3 (claude): per-engine compilers (claude md, codex toml, gemini md, antigravity md, local) + capability table verified from installed CLIs"
+
+  [[mission.task]]
+    id = "t-faa3937e"
+    title = "A4 (claude): agents --templates/--create --template/--compile/--check/--validate/--import/--export modes + e2e + verb index"
+
+  [[mission.task]]
+    id = "t-facb3efd"
+    title = "T1 (claude): 14 templates, each gate with a red control and a green fixture"
+
+  [[mission.task]]
+    id = "t-09e8ae90"
+    title = "T2 (claude): Bug hunter flagship swarm template + findings validator (needs Mission 772 S8 swarm run)"
+
+  [[mission.task]]
+    id = "t-ce5f714b"
+    title = "T3 (codex): property glue - schedule to stage-only trigger rule, outcome to gate contract, artifact path confinement"
+
+  [[mission.task]]
+    id = "t-688ba4f4"
+    title = "T4 (claude): commandem mcp --tools/--projects server-enforced read-only allowlist + project clamp"
+
+  [[mission.task]]
+    id = "t-04075665"
+    title = "U1 (claude, Swift): AgentBuilderModel + sheet extending the Personas pane; WireVocab; snapshot + probe test"
+
+  [[mission.task]]
+    id = "t-761b418c"
+    title = "U2 (claude, Swift): template gallery, Raw toggle, DiffDoc compile preview; live-snapshots + soak x3"
+
+  [[mission.task]]
+    id = "t-a955b0d5"
+    title = "U3 (claude, Swift): import/export UI with the mapping document"
+
+  [[mission.task]]
+    id = "t-d4b26a05"
+    title = "M1 (claude): stdlib Managed Agents client (beta header, versioned updates, budget-required sessions, SSE dedupe)"
+
+  [[mission.task]]
+    id = "t-56e9b30a"
+    title = "M2 (claude): ManagedSurface in internal/execsurface (phase mapping, receipts, attention on requires_action)"
+
+  [[mission.task]]
+    id = "t-141d3baa"
+    title = "M3 (claude): fleet add --kind managed-agents, enqueue surface:project staging, runner session create, kill interrupt+archive, --deploy"
+
+  [[mission.task]]
+    id = "t-5923b717"
+    title = "M4 (claude + owner go-ahead): pre-registered live sample on API credits with discrimination controls"
+
+  [[mission.task]]
+    id = "t-1f4d49eb"
+    title = "M5 (gated on D4 + audit): remote MCP endpoint for cloud agents"
 # <<< commandem roadmap <<<
