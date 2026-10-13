@@ -113,5 +113,46 @@
     "Bash(aws:*)",
     "Bash(gcloud:*)",
     "Bash(az:*)"
+  ],
+  "swarm_statuses": [
+    "launching",
+    "running",
+    "stopping",
+    "finished",
+    "stopped",
+    "abandoned"
+  ],
+  "swarm_verdicts": [
+    "pass",
+    "partial",
+    "fail",
+    "incomplete"
+  ],
+  "swarm_worker_states": [
+    "pending",
+    "launched",
+    "removed"
+  ],
+  "swarm_origins": [
+    "conduct",
+    "orchestrate",
+    "broadcast",
+    "recipe",
+    "template"
+  ],
+  "swarm_events": [
+    "created",
+    "worker_launched",
+    "worker_finished",
+    "worker_added",
+    "worker_removed",
+    "steered",
+    "worker_killed",
+    "stop_requested",
+    "caps_changed",
+    "synthesized",
+    "merge_landed",
+    "merge_conflict",
+    "merge_assist"
   ]
 }

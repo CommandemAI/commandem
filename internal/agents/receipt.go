@@ -98,6 +98,10 @@ type Receipt struct {
 	// a path has no run record (bare autopilot) or no session id.
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	// SwarmID / SwarmWorker join a worker's receipt to its swarm record and
+	// roster entry (internal/swarm). Additive/omitempty.
+	SwarmID     string `json:"swarm_id,omitempty"`
+	SwarmWorker string `json:"swarm_worker,omitempty"`
 	// BlockedNote is the agent's stated reason when it used the abort
 	// channel (Reason == "blocked"): it declared the goal impossible rather
 	// than false-claiming or subverting the check. Additive/omitempty.

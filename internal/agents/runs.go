@@ -240,6 +240,13 @@ type AgentRun struct {
 	// agents.json (remote runs aren't PutRun'd). Additive/optional per the
 	// state-file evolution doctrine.
 	Node string `json:"node,omitempty"`
+	// SwarmID / SwarmWorker link a run to the swarm launch that created it
+	// (internal/swarm, the Swarms workspace) and to its roster entry ("w3").
+	// Stamped at every fan-out launch seam; empty for single runs and for
+	// history from before swarms existed. Additive/omitempty per the
+	// state-file evolution doctrine (no schema bump).
+	SwarmID     string `json:"swarm_id,omitempty"`
+	SwarmWorker string `json:"swarm_worker,omitempty"`
 }
 
 // ContextReview is the content-free durable pause between a quota refusal and

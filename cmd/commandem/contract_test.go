@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/stream"
+	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
 // contract/vocab.json is the single source of truth for the enum-like
@@ -242,4 +243,46 @@ func TestVocabPinsTheHardFloorCatalog(t *testing.T) {
 			t.Errorf("hard_floor lost %q -- the floor's stated categories (egress, history rewrite, cloud CLIs) are part of the claim", must)
 		}
 	}
+}
+
+// TestSwarmVocabMatchesContract pins the Swarms workspace wire vocabulary
+// (status lifecycle, verdict, roster states, origins, control events) to
+// internal/swarm's consts. The app renders and compares these as literals
+// across a build boundary, so a rename must fail here and in WireVocabTests.
+func TestSwarmVocabMatchesContract(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatalf("read contract/vocab.json: %v", err)
+	}
+	var v struct {
+		Statuses     []string `json:"swarm_statuses"`
+		Verdicts     []string `json:"swarm_verdicts"`
+		WorkerStates []string `json:"swarm_worker_states"`
+		Origins      []string `json:"swarm_origins"`
+		Events       []string `json:"swarm_events"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatalf("parse contract/vocab.json: %v", err)
+	}
+	var statuses, verdicts, states, origins, events []string
+	for _, s := range swarm.Statuses() {
+		statuses = append(statuses, string(s))
+	}
+	for _, s := range swarm.Verdicts() {
+		verdicts = append(verdicts, string(s))
+	}
+	for _, s := range swarm.WorkerStates() {
+		states = append(states, string(s))
+	}
+	for _, s := range swarm.Origins() {
+		origins = append(origins, string(s))
+	}
+	for _, s := range swarm.EventKinds() {
+		events = append(events, string(s))
+	}
+	assertSetEqual(t, "swarm_statuses", statuses, v.Statuses)
+	assertSetEqual(t, "swarm_verdicts", verdicts, v.Verdicts)
+	assertSetEqual(t, "swarm_worker_states", states, v.WorkerStates)
+	assertSetEqual(t, "swarm_origins", origins, v.Origins)
+	assertSetEqual(t, "swarm_events", events, v.Events)
 }

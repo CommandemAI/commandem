@@ -16647,6 +16647,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-357fb979"
     title = "S1 [claude-swarmlead] Record+store+vocab: internal/swarm/{swarm,store,derive}.go+tests, contract/vocab.json (swarm_statuses/verdicts/worker_states/origins/events), contract_test.go TestSwarmVocabMatchesContract, AgentRun+Receipt swarm_id/swarm_worker omitempty. Tests: StoreCreateLoadRoundTrip, CreateRefusesDuplicateID, UpdateRefusesNewerSchema, QuarantinesCorruptRecord, UpdateSerializesConcurrentWriters, ResolveByIDPrefixAndName, DeriveStatus, Verdict, AddRemoveWorkerRules, RecordBoundsTruncate, NewIDShape, AgentRunSwarmFieldsAreAdditive. Deps: none."
+    done = true
 
   [[mission.task]]
     id = "t-ca59cba6"
@@ -16707,4 +16708,8 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e1ce7205"
     title = "S16 [claude, Swift slot] Templates UI: TOML editor (CommandemSourceEditor), param form -> preview -> confirm, Loadout expanded to explicit routing on save: SwarmTemplatesView.swift. Deps: S8,S13."
+
+  [[mission.comment]]
+    text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
+    at = "2026-10-13T10:12:21Z"
 # <<< commandem roadmap <<<
