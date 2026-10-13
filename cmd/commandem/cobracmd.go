@@ -186,7 +186,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -848,9 +848,29 @@ func subcommands() []*cobra.Command {
 				"Honest cost note: the DEFAULT DRY-RUN already spends a small number of LLM\n"+
 				"tokens (the plan IS model output; --assign spends none). --execute is what\n"+
 				"dispatches the agent fleet."),
+		withLong(leafCobra("swarm [ls|show|report|stop|kill|steer|budget|add|remove|merge|run|template] ...", "Inspect and control a bounded swarm of worker runs.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a named JSON object.")
+				fs.IntP("n", "n", 20, "Maximum swarms to list (0 = all).")
+				fs.Bool("all", false, "List all swarms.")
+				fs.Bool("md", false, "Render the report as Markdown.")
+				fs.String("worker", "", "Select one worker id.")
+				fs.Float64("max-budget-usd", 0, "Set the per-worker budget in USD.")
+				fs.Int("max-turns", 0, "Set the per-worker turn limit.")
+				fs.String("verify", "", "Completion gate for an added worker.")
+				fs.Bool("execute", false, "Execute a run or merge preview.")
+				fs.Bool("assist", false, "Assist with merge conflicts.")
+				fs.StringArray("param", nil, "Template parameter k=v (repeatable).")
+				fs.Bool("detach", false, "Run the launcher in the background.")
+				fs.Bool("yes", false, "Confirm the requested action.")
+				fs.String("from", "", "Save a template from this swarm.")
+				fs.String("file", "", "Template input file.")
+				fs.Int("version", 0, "Select a template version.")
+			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), merge (branches), run (template), template (ls/show/save/rm/history).\nControls and templates are provided by their action units. Run/merge default to preview; executing them and add/budget/steer are refused inside unattended agents and plugins."),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
@@ -1467,6 +1487,7 @@ func subcommands() []*cobra.Command {
 			"Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, killed, review, run.")
 				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
