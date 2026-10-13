@@ -91,10 +91,17 @@ var fixtureEvidenceRef = regexp.MustCompile(`([\w./]+\.go):([A-Za-z0-9_]+)`)
 
 // TestFrozenMatrixFixtureEvidenceNamesRealTests is the "code doesn't route
 // what the matrix claims" drift catcher, direction one: every Supported or
-// Degraded claim backed by Fixture evidence names a real "func TestXxx("
-// inside the real file it cites. If that test is renamed, deleted, or the
-// claim is edited to cite a file/test that was never run, this test goes red
-// -- the declaration and the implementation cannot silently diverge.
+// Degraded claim backed by Fixture OR Live evidence names a real
+// "func TestXxx(" inside the real file it cites. If that test is renamed,
+// deleted, or the claim is edited to cite a file/test that was never run,
+// this test goes red -- the declaration and the implementation cannot
+// silently diverge. Live was added to the scope 2026-10-13 alongside this
+// freeze's first Live-basis claim (claude's corrected ActiveSteering cell):
+// a Live claim's Reference still names real go test functions (the probe
+// that established the negative condition, the unit test proving the
+// proxy's write-through), even though the POSITIVE half of that claim is a
+// real-account session, not a go test -- so the same drift protection
+// applies to whichever test names a Live Reference happens to cite.
 func TestFrozenMatrixFixtureEvidenceNamesRealTests(t *testing.T) {
 	root := repoRoot(t)
 	fileCache := map[string]string{}
@@ -109,7 +116,7 @@ func TestFrozenMatrixFixtureEvidenceNamesRealTests(t *testing.T) {
 	checked := 0
 	for _, d := range FrozenMatrix() {
 		for _, claim := range d.Claims {
-			if claim.Evidence.Basis != Fixture {
+			if claim.Evidence.Basis != Fixture && claim.Evidence.Basis != Live {
 				continue
 			}
 			matches := fixtureEvidenceRef.FindAllStringSubmatch(claim.Evidence.Reference, -1)
