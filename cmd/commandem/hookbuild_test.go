@@ -110,11 +110,15 @@ func TestPostCommitSkipsInstallOnUnreviewedAutopilotBranches(t *testing.T) {
 	for _, tc := range []struct {
 		branch      string
 		wantInstall bool
+		skipReason  string
 	}{
-		{"polaris/autopilot-Commandem-20261009-111433-759b", false},
-		{"polaris/orch-Commandem-2-20261008-222402-2-9235", false},
-		{"agent/claude-hookguard", true},
-		{"main", true},
+		{"polaris/autopilot-Commandem-20261009-111433-759b", false, "unreviewed autopilot branch"},
+		{"polaris/orch-Commandem-2-20261008-222402-2-9235", false, "unreviewed autopilot branch"},
+		// Workbench commits no longer install (0e240f3c): an uncleared
+		// workbench candidate reached the owner's app that way. They install
+		// when they land on main (post-merge; TestPostMergeInstallsLandedRange).
+		{"agent/claude-hookguard", false, "workbench branch"},
+		{"main", true, ""},
 	} {
 		t.Run(tc.branch, func(t *testing.T) {
 			dir := t.TempDir()
@@ -138,9 +142,78 @@ func TestPostCommitSkipsInstallOnUnreviewedAutopilotBranches(t *testing.T) {
 			if installs != tc.wantInstall {
 				t.Fatalf("branch %s: install=%v, want %v\n%s", tc.branch, installs, tc.wantInstall, out)
 			}
-			if !tc.wantInstall && !strings.Contains(out, "unreviewed autopilot branch") {
+			if !tc.wantInstall && !strings.Contains(out, tc.skipReason) {
 				t.Fatalf("branch %s: skip must explain itself\n%s", tc.branch, out)
 			}
 		})
+	}
+}
+
+// TestPostMergeInstallsLandedRange pins the other half of 0e240f3c: a
+// workbench commit skips the install, and the ff-merge `commandem workbench
+// land` performs on main fires post-merge, which runs the installer over the
+// whole landed range (ORIG_HEAD..HEAD), not just the last commit.
+func TestPostMergeInstallsLandedRange(t *testing.T) {
+	hooks, err := filepath.Abs(filepath.Join("..", "..", "scripts", "git-hooks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	hookDir := filepath.Join(dir, "hooks")
+	if err := os.MkdirAll(hookDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"post-commit", "post-merge"} {
+		b, err := os.ReadFile(filepath.Join(hooks, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(hookDir, name), b, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := filepath.Join(dir, "repo")
+	env := []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
+		"COMMANDEM_HOOK_DRYRUN=1"}
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=" + hookDir}, args...)...)
+		cmd.Dir = repo
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run("init", "-q", "-b", "main")
+	run("commit", "-q", "--allow-empty", "-m", "base")
+	run("checkout", "-q", "-b", "agent/x")
+	// Two commits on the workbench: a Go change, then a docs-only change. The
+	// land must still see the Go change (range, not just HEAD).
+	if err := os.MkdirAll(filepath.Join(repo, "internal", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "internal", "x", "x.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "-A")
+	if out := run("commit", "-q", "-m", "go change"); !strings.Contains(out, "workbench branch") {
+		t.Fatalf("workbench commit should skip install with a reason:\n%s", out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("docs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "-A")
+	run("commit", "-q", "-m", "docs change")
+	run("checkout", "-q", "main")
+	out := run("merge", "--ff-only", "agent/x")
+	if !strings.Contains(out, "would run: make install") {
+		t.Fatalf("landing a Go change onto main must install the landed range:\n%s", out)
 	}
 }
