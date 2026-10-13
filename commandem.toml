@@ -16644,11 +16644,15 @@ unit_kind = "task"
     text = "Recorded negative validation: first normal full Swift gate executed3188 tests,42skipped,1failure in existing testKillSentinelPathContract because the private support root ended support rather than commandem. Production source was unchanged. All private lane roots now end support/commandem with equal Go/Swift overrides; the exact sentinel test passed locally (1/0) after18.34s incremental build. Original failed gate log/receipt retained. Full gate retry and primary install remain pending this staged record."
     at = "2026-10-13T10:43:42Z"
 
+  [[mission.comment]]
+    text = "Sampling prerequisite completed: normal full Swift pre-commit retry passed all required hooks, then landed as c6b9e7ae24c3566518ed1ff3f1edcb6837d16a0a. Final focused31 tests passed with zero failures/skips under corrected private support/commandem routing. First full gate failure remains recorded above and source unchanged. Primary hook worker finished; separate verification observed exact c6b9e7ae in installed bundle and hook stamp, no worker lock/pending/failure markers, and strict deep codesign exit0. This verifies installed artifacts, not a relaunch or live watchdog emission. Capture completion reporting is still pending; Mission768 live adoption remains open."
+    at = "2026-10-13T11:52:31Z"
+
 [[mission]]
   id = "m-60289f3a"
   title = "Keep chats alive across forced app recovery"
   status = "now"
-  note = "Owner decision 2026-10-13: KEEP CHATS ALIVE across a forced restart and adopt on relaunch. Trigger: forced recovery currently ends hosted proxy transports. Source evidence: recovery used machine-wide command-line pkill; anonymous app-owned pipes close on owner exit, provider-specific EOF handling shuts down/cancels work, and launch reconciliation signals dead-owner proxies. Broad cleanup scope is proven; a particular 23:36:47Z victim is unverified, and the 72-row replay belongs to later tier routing. claude-chatsurvive owns implementation. Interim owner-scoped cleanup is separate from live adoption; committed candidate 5048ce6c has NO SOURCE CLEARANCE because initial recovery lookups remain unbounded and failed ps exits are classified dead. Transport reconnect, retained events, exact ownership handoff, and same-active-turn continuity remain unimplemented/unverified. Evidence and source-only review confidence: docs/hang-recovery-audit.md. Coordinate sampling-first rebase and serialized validation; preserve recovery thresholds and telemetry."
+  note = "Owner decision: KEEP CHATS ALIVE across forced restart through true adopt-on-relaunch. Interim corrective cleanup now locally validated47/47 focused controls: exact owner/proxy birth identities, per-signal revalidation, uncertain/failed/ignored-TERM retention and finite child-exit waits. Source-confirmed broad pkill is replaced with owned cleanup; a particular historical victim remains unverified. Real mounted banner controls exposed parent label inheritance hiding both action names; label-on-text and contained actions now pass exact named delivered presses, with qualified copy and a legible owned snapshot. A deliberate failed-ps classifier mutation failed the intended assertion; byte-exact restoration passed. Normal full commit gate, land and install remain prerequisites for the staged interim completion. Foundation process startup itself is not bounded. Sampling prerequisite c6b9e7ae is landed and verified installed. Real reconnectable IPC, EOF behavior, event checkpoints, ownership handoff and same-active-turn acceptance remain unimplemented/unverified. Mission stays open for adoption."
   issue = 0
 
   [[mission.task]]
@@ -16659,6 +16663,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5158b9d9"
     title = "Implement reconnectable transport and verify live-turn adoption across forced restart"
+
+  [[mission.task]]
+    id = "t-ba71b4b0"
+    title = "Validate and land conservative owner-scoped recovery cleanup as an interim step"
+    done = true
 
   [[mission.comment]]
     text = "Owner decision (2026-10-13): keep chats alive across a forced restart -- adopt on relaunch is the goal. Landing in two pieces per the owner's own scoping: (1) this mission's original ask -- an exact-current-owner selector in recoverFromFreeze, replacing the blind pkill -f 'commandem chat' with ChatProcessLedger.reapOwnChatProxies() (owner PID+start match, re-verified alive, signalled individually by pid, never by command-name) -- landing now; (2) the actual reconnect/adoption protocol (proxy survives its owner's death reachable over a new durable socket, buffers/replays since last offset, a revised launch reconciler hands a live proxy to the new instance instead of killing it) is NOT built in this pass -- see docs/design-chat-proxy-adoption.md for the full requirements list, written from source (CommandemChat.swift's Pipe()-based stdio transport, internal/agents/chatperm.go's one-shot approval-only socket precedent). Real-subprocess tests (ChatProcessLedgerTests, mirroring testForceQuitSimulationMarksTheExactTabInterrupted) prove the owner-scoped reap kills only this instance's own proxies, never a foreign app/CLI session's. Coordinated with codex@967f89cf before touching RenderWatch.swift; landing after/rebased onto claude-relaunch's sampling-budget patch per the file-overlap note."
@@ -16671,6 +16680,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Source-only review of committed candidate 5048ce6c against frozen fingerprint 382c9a31087a632ae67a5326f6c5672706fe36c88eb6245f8dd5c99b299fae99: three reviewers, NO CLEARANCE. Ledger SHA256 prefix 5e60334e193e is unchanged from blocked review: initial realLstart owner/candidate reads are unbounded and any nonzero ps exit becomes dead. Tests SHA256 prefix c05958fdcb2f still lack production failed-signal/post-signal uncertainty and lookup-timeout controls; identity-pruning test mirrors a local Array.filter; readiness/child-wait cleanup remains incomplete. Banner claims active-response interruption from proxy liveness, and design doc promises Claude response completion after EOF without source evidence. Existing exact-entry pruning, per-signal revalidation, explicit unresolved retention, and real foreign-owner/ignored-TERM controls are acknowledged. Old coordinator address 6ef is no longer live: latest notice skipped. Routing to current coordinator eea was verified delivered; project board now records the root source gate and reconciled heavy queue. No candidate edits, tests, builds, signals or app actions by reviewers. Source gate does not reserve the heavy slot after suite closure. Live adoption remains open; the decided owner ask is not pending."
     at = "2026-10-13T07:38:34Z"
+
+  [[mission.comment]]
+    text = "Interim local validation2026-10-13:39 ledger plus8 notice tests passed,0 failures/skips, under isolated private support routing. Real stand-ins proved owned-only signaling, foreign survival, ignored-TERM/lookup uncertainty retention, ready fixtures and joined teardown. Classifier negative1 intentionally failed only the dead-vs-lookupFailed assertion with raw exit7 treatment intact, restored1 passed and source bytes matched. Earlier banner failures and one overloaded AXValue compile failure were retained; owned AX tree convicted duplicated parent sentence on both buttons. Text label plus contained actions and selector-based fixture value lookup then passed named AX presses and callbacks. Bare chat fixture proves callback/action behavior, not an actual provider request or continuity. Normal full gate and primary install are separate pending steps; no recovery policy/threshold/telemetry change and no app relaunch/provider/live-freeze run."
+    at = "2026-10-13T11:53:03Z"
 
 [[mission]]
   id = "m-ad8c4e8e"

@@ -1,11 +1,10 @@
 import SwiftUI
 
 /// The chip/banner for "this tab's previous subprocess was found alive and
-/// reconciled as a crash orphan at this launch" (ChatInterruptedPrefs,
-/// session-restore reliability 2026-10-12) -- i.e. a kill -9, an OS-killed
-/// wedge, or a power loss plausibly cut a turn off mid-response, skipping
-/// the graceful quit path that would otherwise have paused/persisted it
-/// (mission m-1066c30f). Shown once a chat's session is live again
+/// reconciled as a crash orphan at this launch", or a freeze-recovery
+/// cleanup found that proxy alive (ChatInterruptedPrefs). Neither receipt
+/// proves a response was actively generating, so the notice describes a
+/// possible interruption. Shown once a chat's session is live again
 /// (CommandemChat.applyInterruptedNoticeIfAny). Every affordance here is a
 /// decision the user makes explicitly: Continue sends one ordinary turn
 /// asking the model to pick its response back up, Dismiss sends nothing.
@@ -21,19 +20,20 @@ struct ChatInterruptedBanner: View, Equatable {
         HStack(spacing: Space.sm) {
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
                 .accessibilityHidden(true)
-            Text("Interrupted mid-response (a previous run ended without quitting cleanly)")
+            Text("A previous chat may have been interrupted")
+                .accessibilityLabel("A previous chat may have been interrupted")
                 .font(.caption)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Continue") { onContinue() }
                 .font(.caption)
-                .help("Ask the model to pick its cut-off response back up")
+                .help("Ask the model to continue its previous response")
             Button("Dismiss") { onDismiss() }
                 .font(.caption)
                 .help("Clear this notice without sending anything")
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, Space.sm)
-        .accessibilityLabel("Interrupted mid-response: a previous run ended without quitting cleanly")
+        .accessibilityElement(children: .contain)
     }
 }

@@ -292,7 +292,76 @@ must exercise the production skip-to-resume sequence with those STALL
 conditions, not just a flag helper. STARVED messages that assert
 "main descheduled, not wedged" remain stronger than the heuristic proves.
 
-No production code was changed and no signals, relaunches, or
-live-freeze experiments were issued by these audit follow-ups. Adoption
-implementation remains with `claude-chatsurvive`, pending verification;
-sampling changes remain coordinated with their lane.
+At these review checkpoints, no production code was changed and no signals,
+relaunches, or live-freeze experiments were issued by the reviewers.
+
+### Corrective implementation follow-up (2026-10-13)
+
+After the original implementing lanes became unavailable, `codex-hang-audit`
+took ownership of the interim cleanup corrections in its own workbench.
+The original Claude workbenches remain untouched. The corrected helper uses
+three-way lookups with bounded child-exit waits for selection, signal
+revalidation, and polling. Foundation's synchronous process startup is not
+bounded by that exit deadline. Output reads no longer wait for pipe EOF;
+failed or timed-out lookups remain uncertain, and only an independent
+existence probe returning ESRCH confirms absence after an unsuccessful birth
+read. Exact-entry pruning is shared with the controls. Failed signaling,
+post-signal uncertainty, and ignored termination retain records for retry.
+Fixture readiness and teardown now cover owned children; the banner qualifies
+the interruption claim. Three independent source reviews found no remaining
+blocker. Compilation, subprocess controls, and mounted UI validation are
+pending; this is not a claim that the unit has passed or landed.
+
+The separate `codex-hang-sampling` prerequisite preserves both budgets after
+a heuristic skip. Its production locked transition validates the outstanding
+heartbeat before spending the one-request budget, so a stale tick cannot
+consume a later episode's allowance. Only STALL requests stamp the existing
+180-second cooldown; HANG behavior and recovery thresholds remain unchanged.
+Five controls cover skip-to-resume, both tier orders, cooldown preservation,
+completed/rearmed heartbeat snapshots, and disabled tiers. Notifications
+describe requests or skips without asserting file completion or a proven
+starvation cause. Two independent source reviews cleared the implementation;
+local validation and landing are pending the serialized native slot.
+
+Sampling lands first. The cleanup unit is explicitly interim and still ends
+this app's own proxies. Mission 768 stays open for reconnectable transport,
+ownership handoff, and verified continuity of the same active turn. The async
+capture completion-reporting defect remains a separate follow-up.
+
+### Local validation of the interim cleanup (2026-10-13)
+
+The sampling prerequisite landed as `c6b9e7ae` after 31 focused controls
+and the normal full Swift commit gate passed. Its first full gate failed
+an existing sentinel-path contract because the isolated support root lacked
+the final `commandem` directory; source stayed unchanged. Corrected routing,
+the exact sentinel case, and the focused group passed before the gate retry.
+A separate receipt verified that exact commit in the installed bundle and
+hook stamp with strict deep codesign. This does not establish a relaunch or
+new live watchdog emission.
+
+The corrective cleanup passed 47 focused tests with zero failures or skips:
+39 ledger controls and eight notice controls. Real, ready subprocess
+stand-ins exercised owner/foreign selection, ignored termination, lookup
+failure/timeout, retained identities and joined teardown. A deliberate
+classifier mutation that treated nonzero `ps` exit as death failed exactly
+the intended dead-versus-lookupFailed assertion while the raw exit-7 receipt
+passed. Byte-exact source restoration then passed that same test. The
+production ledger remained at SHA256 `99bf0d2a689b` afterward.
+
+Mounted UI validation exposed a concrete accessibility defect: both action
+buttons inherited the parent notice sentence as their name. A traversal-only
+fixture correction stayed red. Labeling the text and containing the actions
+restored distinct Continue/Dismiss names and both delivered presses. The
+fixture also needed static-text value extraction; one overloaded getter
+attempt failed compilation before selector-based extraction passed. These
+failed runs were retained. The final owned snapshot was legible and the
+mounted controls passed qualified text, exact action targets and callbacks.
+The bare chat fixture confirms these callback/state transitions, without a
+provider subprocess or an actual provider request-count witness.
+
+This record stages the locally validated interim unit for its normal full
+commit gate, landing and separate install verification. Those outcomes are
+not inferred from focused success. Its child-exit waits are bounded;
+Foundation process startup itself is not. This still ends owned proxies,
+and Mission 768 stays open for true reconnect and same-active-turn adoption.
+No historical victim or field hang mechanism is established by these tests.

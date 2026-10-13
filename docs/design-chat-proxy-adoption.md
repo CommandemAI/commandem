@@ -1,0 +1,429 @@
+---
+mission_id: m-60289f3a
+---
+
+# Chat proxy survival across a forced relaunch: transport and interim cleanup
+
+Trigger: owner decision 2026-10-13, "Keep chats alive across a forced
+restart (adopt on relaunch)." Immediate cause: `recoverFromFreeze`
+(menubar/Sources/CommandemMenuBar/RenderWatch.swift) ran
+`/usr/bin/pkill -f "commandem chat"` with no ownership filter before its
+auto-restart. That command matches by argv across the WHOLE machine --
+any other app instance's live chats, any standalone CLI `commandem chat`
+session -- reachable regardless of which one actually needed cleanup.
+**This broad scope is proven from source.** What is NOT established:
+which, if any, specific session a past invocation of it reaped. An
+earlier draft of this doc (and of the code comment it accompanied) stated
+that the 2026-10-12 23:36:47Z recovery reaped "an unrelated, 72-message
+session mid-replay" -- that specific claim does not hold up: the
+72-message replay on record happened at 23:38:09Z, from
+`CommandemChat.swift:2917`'s `finishTierDecision` (a tier-routing
+restart), not from the 23:36:47Z recovery's cleanup, and no matched
+kill/ownership receipt ties a particular session to that pkill. Corrected
+per a peer audit (codex@967f89cf-e2c2-4032-a085-69669f875b9e,
+`docs/hang-recovery-audit.md`, commit `db8e8642`); the honest statement is
+"broad pkill scope proven; any particular kill/ownership is unverified
+unless a separate matched receipt exists."
+That audit (commits `0c2556a1`/`9d82bd1a`/`db8e8642`) also established
+that `ChatProcessLedger.Entry` already records owner PID/start and proxy
+PID/start -- enough for an exact-current-owner selector -- and that
+scoping or removing the `pkill` alone does **not** preserve chats,
+because launch-time orphan reconciliation
+(`ChatProcessLedger.reconcileOrphansFromPreviousLaunch`) terminates any
+proxy whose owner is dead, which a restarted app always is relative to its
+own previous instance's orphans.
+
+This doc does two things: (1) states, from source, exactly what IPC the
+app and a chat proxy use today and why that makes "adopt the live
+process" impossible without a protocol change, and (2) lists precisely
+what such a protocol would need. It is a design document for the
+*unbuilt* half, not a changelog for the landed half -- the landed half
+(owner-scoped reap of this app's own proxies, replacing the blind
+`pkill`) is recorded on Mission `m-60289f3a`'s roadmap comment and in the
+commit that ships it. Nothing in this doc should be read as claiming
+adoption is implemented; it is not.
+
+## What ships with this doc (interim scoped cleanup)
+
+- `ChatProcessLedger.ownedLiveEntries` (pure): selects only ledger entries
+  whose recorded owner PID+start time match *this running process* --
+  checked at the batch-selection moment.
+- `ChatProcessLedger.reapOneTarget` (pure, injectable) +
+  `ChatProcessLedger.reapOwnChatProxies()` (the real wrapper): for each
+  selected entry, RE-VERIFY immediately before acting -- not only at the
+  earlier batch selection -- that it is still alive and still reports the
+  EXACT start time recorded at spawn; `kill(pid, SIGTERM)` is sent only
+  when that holds, never by command-name match, and never to an entry
+  that already exited on its own or whose pid has since been reused by an
+  unrelated process.
+- A three-way `ProcessLookupResult` (`alive`/`dead`/`lookupFailed`) keeps
+  "the process is gone" and "the `ps` lookup itself failed" distinct.
+  Every recovery identity lookup, including the current owner's identity
+  and initial selection, has a finite exit-wait timeout (default 1s per
+  read), plus at most 0.1s for terminating/reaping a timed-out lookup
+  subprocess. Synchronous process spawning is outside those waits.
+  Failure or timeout retains the unresolved entry. The shared post-signal
+  polling window (default 0.3s, measured with a monotonic clock) is
+  separate from these per-read bounds; it is not a 0.3s cap on the whole
+  helper. Total cleanup time scales with the number of ledger entries and
+  targets. A timed-out lookup returns without waiting indefinitely for
+  the lookup subprocess to exit or its output pipe to close.
+- Pruning is CONDITIONAL, not blanket: only an entry whose FINAL status is
+  confirmed `.dead` is removed from the ledger. A signal that failed to
+  send, a child that ignores SIGTERM and survives the whole bounded wait,
+  or a lookup that could not be completed are all left in the ledger --
+  the only cleanup receipt for an unreachable or still-held proxy must
+  survive for the NEXT launch's `reconcileOrphansFromPreviousLaunch`
+  (whose owner, by then, really will be dead) to retry, rather than being
+  silently dropped here with nothing left to retry it.
+- Pruning matches the FULL `Entry` (pid + lstart + owner + ...), never a
+  bare pid: a concurrent `record()` from another pane in this SAME
+  running app could append a brand-new, legitimate entry at a pid just
+  freed by a confirmed-dead target, and a bare-pid removal would delete
+  that unrelated new entry too.
+- `RenderWatch.recoverFromFreeze` calls `reapOwnChatProxies()` instead of
+  spawning `pkill -f "commandem chat"`. A proxy belonging to a different
+  app instance, a different user session, or a standalone CLI invocation
+  of `commandem chat` is never touched, because it can never match this
+  process's own PID+start.
+- A selected proxy's `preferenceKey` is marked via the existing
+  `ChatInterruptedPrefs.mark` (the same mechanism
+  `reconcileOrphansFromPreviousLaunch` already uses for a crash orphan)
+  ONLY when the pre-signal revalidation found it genuinely alive --
+  `possiblyInterrupted` in the code. An entry that had already exited on
+  its own before this instance ever looked at it gets neither a signal
+  nor this mark: a ledger entry is evidence the proxy was running, never
+  proof a response was actively mid-generation, so the gate is "was it
+  verifiably alive right before cleanup was attempted," not "a ledger
+  entry existed." The mark does not establish that a signal succeeded or
+  that a response was active. See "Honest limits" below for the qualified
+  banner wording.
+
+This is strictly a narrowing of what gets killed. It does not change
+*whether* a chat survives a forced restart today: it still does not. A
+freeze-triggered restart still ends this app's own chats (by design, for
+the reason recorded in the code comment this change edits: an orphaned
+proxy holds its claude session LIVE, and claude's `--resume` refuses a
+still-held session -- see `reference_claude_resume_live_session` -- so
+leaving the orphan running without a reconnect path would strand the
+session rather than preserve it). What changes is that *other* sessions
+-- another app instance's, another user's, a standalone terminal's -- are
+no longer collateral damage of this app's own recovery.
+
+## The current transport, read from source
+
+**App <-> proxy (the main NDJSON protocol): anonymous pipes, not a
+socket.** `CommandemChat.start()` (menubar/Sources/CommandemMenuBar/
+CommandemChat.swift:2000-2003) creates two `Pipe()` instances and assigns
+them as the spawned `Process`'s `standardInput`/`standardOutput`:
+
+```swift
+let inPipe = Pipe()
+let outPipe = Pipe()
+p.standardInput = inPipe
+p.standardOutput = outPipe
+```
+
+The app holds `inPipe.fileHandleForWriting` (as `self.stdin`) and reads
+`outPipe.fileHandleForReading` via a raw POSIX `read()` loop on a detached
+task. On the Go side, `cmdChat` (cmd/commandem/chat.go) wires
+`os.Stdin`/`os.Stdout` straight into `agents.Chat(ctx, opts, in, out)`
+(internal/agents/chat.go:1498) -- `in io.Reader, out io.Writer`, already
+transport-agnostic at that boundary, but the only caller that exists
+today is the stdio one. The wire protocol itself (one JSON object of
+`{"text":"..."}` per line in, `ChatEvent` NDJSON per line out) is
+transport-agnostic by design; the pipes are not.
+
+These are OS anonymous pipes (`pipe(2)`-backed), not named/addressable
+objects. The write end the app holds and the write end the proxy's stdout
+represents are two different pipes, and both are *only* reachable through
+the file descriptors each process was handed at `fork`/`exec` time. When
+the app process dies -- crash, SIGKILL, or `exit()` in
+`recoverFromFreeze` -- every FD it held closes, including its end of both
+pipes. The child does not die from this alone (OS pipes are independent
+per-process FD table entries; closing one process's copy does not
+force-close the other's), but:
+
+- The proxy's next `read()` on stdin (the half that is fed by the dead
+  app) returns `0` (EOF) immediately, because the write end the app held
+  is now closed and no other process holds a copy.
+- The proxy's next `write()` to stdout (the half the dead app used to
+  read) fails (`EPIPE`/`SIGPIPE`), because the read end the app held is
+  closed and no other process holds a copy.
+
+`agents.Chat`'s read loop (`classifyInput`, `bufio.NewScanner(in)`)
+returns on EOF; `pumpOutput`'s scanner returns the same way on the
+reverse direction, and a Go program that gets `SIGPIPE` on a plain
+`os.Stdout` write dies by default (Go does not install a SIGPIPE handler
+for `os.Stdout`/`os.Stderr`). This is the mechanism behind the existing
+`ChatProcessLedger.swift` comment: "Most self-terminate quickly (stdin
+EOF / a broken stdout pipe on next write)". A proxy mid-turn -- blocked
+on a read from the `claude` subprocess, with nothing to read or write on
+*its own* stdio in that instant -- is the exception that can survive
+longer, which is exactly the case `reconcileOrphansFromPreviousLaunch`
+exists to clean up.
+
+**The EOF cascade is deliberate, not accidental, for claude -- and it
+reaches past the proxy into the `claude` child itself.**
+`classifyInput`'s own doc comment (internal/agents/chat.go:2249) states
+the design: "Closing turns on EOF lets the sender drain then close
+claude's stdin for a clean exit." Concretely: when the app's write end
+of the proxy's stdin pipe closes, `classifyInput`'s scanner hits EOF and
+`defer close(turns)` closes the `turns` channel; `sendTurns`
+(chat.go:2471) is reading that same channel, and its own EOF branch
+(chat.go:2476-2479) is `if !ok { _ = stdin.Close(); return }` -- where
+`stdin` there is the **`claude` subprocess's** stdin, not the app's pipe.
+So an app crash does not merely leave the Go proxy to notice EOF on its
+own stdio; the proxy ACTS on that EOF by deliberately closing its
+connection to the underlying `claude` process too. `sendTurns` does not
+wait for a response-completion receipt before closing that stdin. This
+source proves the closure, not how the installed `claude` version reacts
+to it or whether an active response finishes first. Those timing and
+continuity outcomes require a provider-specific check. True adoption must
+prevent this cascade for an ordinary client disconnect; preserving only
+the OUTER (app<->proxy) connection is insufficient when provider stdin is
+still closed.
+
+**Codex and Gemini use a separate proxy with explicit cancellation on
+interactive EOF.** Per
+CLAUDE.md's "Multi-agent chat proxy" scope note, `commandem chat --agent
+codex|gemini` is NOT the same code path as claude's `agents.Chat`; it is
+`agents.ChatViaAgent` (internal/agents/agentproxy.go:211), a separate
+`in io.Reader` reader loop. Its EOF handling
+(agentproxy.go:551-556) is:
+
+```go
+case line, ok := <-lines:
+    if !ok {
+        lines = nil
+        if interactive && cancelTurn != nil {
+            cancelTurn()
+        }
+        continue
+    }
+```
+
+For an `interactive` session (a watched/gated codex or gemini turn, with
+approvals live) with an in-flight turn, EOF on the app's input pipe
+CANCELS that turn immediately via `cancelTurn()` -- a context
+cancellation, rather than a wait for completion. The Claude path closes
+provider stdin; the Codex/Gemini interactive path explicitly cancels the
+turn when it processes input EOF. Neither path currently treats the app
+disconnect as a reconnectable pause. A reconnect transport must address
+both EOF-reaction call sites. The code does not establish which provider
+would finish or stop first after a real owner crash; the new app may
+arrive after an active turn has already been cancelled.
+
+**There is no socket in this path today.** The only Unix domain socket
+in the whole chat lifecycle is `internal/agents/chatperm.go`'s
+`newPermGate`: each `commandem chat` invocation creates its own
+`os.MkdirTemp("", "polchat")` directory holding `s.sock`, listens on it
+(`net.Listen("unix", sock)`), and embeds the socket path into the
+`claude` CLI's inline `--settings` JSON as a `PreToolUse` hook command:
+`commandem __chat-permission-hook --sock <sock>`. When `claude` is about
+to run a gated tool, it shells that hook as a short-lived grandchild
+process, which dials the socket, sends one JSON request, blocks for one
+JSON decision, and exits (`cmd/commandem/chathook.go`,
+`internal/agents/approvalbridge.go`). This is a real, working example of
+Unix-socket IPC in this codebase -- but it is a **one-shot RPC gate**
+scoped to tool approvals and to the lifetime of one `permGate` (which
+dies with its owning `Chat()` call), not a durable, multi-client,
+reconnectable stream. It proves the mechanism (`net.Listen("unix", ...)`
++ a socket path threaded through a child's argv) is already idiomatic
+here; it is not itself reusable for the main protocol without new design
+work, for the reasons below.
+
+## Why "just don't kill the orphan" does not preserve a chat
+
+Even setting aside `recoverFromFreeze`'s `pkill`, the launch-time
+reconciler would still end it. `reconcileOrphansFromPreviousLaunch` runs
+once at every launch, before any chat exists, and SIGTERMs every ledger
+entry whose recorded PID is alive with a matching start time and whose
+*owner* is dead (`reconcilePlan`, ChatProcessLedger.swift:151-161) -- and
+after a forced restart, the owner (the previous app instance) is by
+definition dead. So even a proxy that survived `recoverFromFreeze`
+unkilled would be killed one line later, at the next launch, by a
+different piece of code built for a different purpose (cleaning up a true
+crash where nothing is listening on either pipe anymore).
+
+That reconciler is correct to kill what it currently finds, because
+today "orphan" and "unreachable" are the same thing: with only anonymous
+pipes, an orphaned proxy's stdio is already half-broken (see above) and
+there is no way for the new app instance to get a working handle on it
+even if it wanted to keep it. Preserving a chat across a restart is not a
+matter of skipping one kill call; it requires the proxy to be reachable
+by *something other than the pipes the dead app used to hold*.
+
+## What true adoption would require (not built here; explicit)
+
+1. **A durable, reconnectable transport, additive to stdio.** The proxy
+   would need to also listen on a Unix domain socket (parallel to the
+   existing `permGate` precedent, but long-lived for the process's full
+   session rather than one-shot) and treat that socket, not only stdio,
+   as a valid source of outbound turns and a valid sink for `ChatEvent`
+   NDJSON. The socket path would need to be durable and discoverable --
+   e.g. recorded in the `ChatProcessLedger.Entry` alongside pid/owner/
+   preferenceKey, so a relaunching app can find it without guessing a
+   temp path that died with the old instance's knowledge of it.
+2. **Both EOF cascades must stop firing, per provider, not just the outer
+   pipe.** For claude: `classifyInput` (chat.go:2249) and `sendTurns`'s
+   EOF branch (chat.go:2476-2479) deliberately close `claude`'s own stdin
+   on an app disconnect "for a clean exit" -- adoption needs that
+   DISABLED (or redirected to a standby wait) when the disconnect is a
+   candidate for reconnect, not a real shutdown. For codex/gemini:
+   `ChatViaAgent`'s EOF branch (agentproxy.go:551-556) calls
+   `cancelTurn()` on an interactive session's in-flight turn when it
+   processes EOF. That explicit cancellation must also be suppressed
+   for a reconnectable disconnect; closing Claude's stdin cannot be
+   assumed to preserve an active response either. These are TWO
+   separate call sites in two separate proxy implementations; a fix to
+   one does not cover the other. Today, stdin EOF and a broken stdout
+   pipe are *intentionally* the proxy's shutdown signal (see
+   `ChatProcessLedger.swift`'s framing of quick self-termination as the
+   common, acceptable case). Adoption inverts that: the proxy must
+   distinguish "my owning app process exited" from "I should exit" and
+   instead enter a standby state -- keep the underlying provider process
+   and its session alive, buffer (or simply stop trying to flush)
+   outbound events, and wait on a new socket for a reconnecting client.
+   This is a real behavior change to each proxy's control flow, not a
+   wrapper.
+3. **A bounded, replayable event buffer for the gap.** Between the old
+   app dying and the new instance connecting, any `ChatEvent`s the
+   `claude` subprocess emits have nowhere to go. The proxy would need to
+   buffer them (bounded, with the same fold/cap discipline the render-
+   perf doctrine already applies elsewhere -- a buffer with no cap
+   recreates the unbounded-growth class that doctrine exists to prevent)
+   and replay from the last offset the new client acknowledges, so a
+   reconnect is a resume-from-offset, not a silent gap or a full
+   from-disk transcript replay (the expensive path Mission `m-ba822759`
+   / the render-perf doctrine's transcript-clamp work is about avoiding).
+4. **An explicit ownership handoff, not just a new owner record.** The
+   ledger's owner fields currently mean "the app that spawned this and
+   is allowed to kill it if it's orphaned." Adoption needs a *second*
+   meaning layered on top -- "the app that is now the reconnected client"
+   -- updated exactly once, atomically, when a reconnect succeeds, so a
+   second, slower-starting instance (or a stale retry) can never also
+   claim the same proxy. This needs its own race analysis; it is not a
+   trivial field rename.
+5. **A revised launch reconciler.** `reconcileOrphansFromPreviousLaunch`
+   would need a third outcome besides "alive -> kill" and "dead -> prune":
+   "alive AND reconnectable -> hand to the newly-starting
+   `CommandemChat` for that pane instead of killing it." That changes the
+   call's current contract (it runs once, before any chat is created,
+   and assumes every survivor is a kill target) into something that
+   feeds live chat construction -- a sequencing change across
+   `CommandemApp`/`ChatRegistry` startup, not only `ChatProcessLedger`.
+6. **A visible, honest "could not keep this" path for the cases
+   adoption can't cover.** Even with all of the above, some proxies will
+   still be unrecoverable (e.g. the new instance starts under a
+   different user, a different `COMMANDEM_HOME`, or the proxy exited in
+   the gap for an unrelated reason). Those need the terminate-and-notice
+   path this doc's landed half already improves, kept as the fallback,
+   with a notice that says plainly that the chat could not be kept
+   rather than silently replaying as if nothing happened.
+7. **Coverage for the "Relaunch to update" path too, ideally.** The
+   owner decision frames this around the freeze auto-restart, but
+   `AppUpdateWatch`'s user-chosen "Relaunch to update" ends the app the
+   same way from a chat proxy's perspective (the owning process exits).
+   If a reconnect transport is built, the design should not be
+   special-cased to `recoverFromFreeze`'s callers only -- both relaunch
+   paths produce the identical "old owner gone, new owner starting"
+   shape the reconciler already generalizes over.
+
+None of the above is implemented by this landing. Items 1-5 are a real
+protocol and lifecycle change to both `internal/agents/chat.go` (Go) and
+`CommandemChat`/`ChatProcessLedger`/`ChatRegistry` (Swift), each needing
+its own tests before any claim that a chat "survived" a restart rather
+than "was replayed quickly" -- and per the project's validation
+directive, that claim is not earned by code that compiles; it needs a
+real-subprocess test that spawns a proxy, ends the owner, starts a new
+owner, and observes the same active provider turn continuing. Existing
+ledger fixtures exercise subprocess selection and notice attribution;
+they do not establish provider continuity.
+
+## Staged delivery plan (NOT IMPLEMENTED)
+
+These are proposed delivery units for Mission `m-60289f3a`. None is
+implemented by the interim cleanup patch, and no acceptance result below
+has been earned by this design document.
+
+1. **Opt-in Go transport first.** `cmdChat` already dispatches through
+   `io.Reader`/`io.Writer` to `agents.Chat` or `ChatViaAgent`. A new
+   transport at that boundary could keep one stable session input open
+   across client disconnects and journal bounded outbound NDJSON while
+   detached. Ordinary stdio behavior stays unchanged; explicit Stop or
+   lease expiry closes session input/cancels the session. The protocol
+   needs a version handshake, proxy identity/epoch, protected credential
+   and verified peer identity, bounded frames/journal, sequence ACKs with
+   explicit buffer-floor gaps, and inbound request IDs/deduplication.
+   Exact owner PID/birth and lease-generation handoff must be serialized
+   by the proxy; the ledger is its mirror. Existing `socketPeerPID`
+   diagnostics alone are not authentication. Deliver this opt-in unit
+   with real owner-disconnect/reconnect controls using fake providers.
+2. **Swift lifecycle and adoption next.** `CommandemChat` currently owns
+   a `Process` plus anonymous pipes; send/stop depend on those objects.
+   Introduce an explicit transport/lifecycle abstraction for an adopted
+   proxy rather than fabricating a replacement `Process`. Startup must
+   reserve/claim verified reconnectable entries before orphan
+   reconciliation or replacement spawns. Uncertain identity, stale lease
+   or failed attachment must not silently fall through to killing a
+   potentially live foreign proxy. Forced recovery must detach eligible
+   proxies instead of reaping them; update relaunch's quit policy needs
+   the same lifecycle treatment. Legacy/non-adoptable sessions retain an
+   honest fallback. This stage remains open after a Go transport lands.
+
+**State recovery is a prerequisite to ACK.** `ChatTranscriptCache` is an
+in-memory dictionary. Persisting only an ACK offset would lose already
+rendered state when that app dies. Require either an atomic, bounded UI
+checkpoint before acknowledging events, or a bounded current-state
+snapshot supplied by the proxy. The final persistence, retention and
+privacy policy is unresolved: continuity must respect Incognito and
+private-retention choices, rather than silently retaining private content.
+
+Acceptance must discriminate continuity from a quick replacement:
+
+- Force-exit owner A without sending a graceful transport Stop/shutdown,
+  then join it, only after attach, provider-start and active-turn receipts.
+  A disconnect receipt precedes owner B's attach.
+  The same proxy/provider PID+birth and instance/active-turn nonce must
+  persist, with one proxy spawn, one provider spawn and one prompt/turn
+  start. Hold the
+  original turn through a sideband release or pending approval until B
+  attaches, then deliver its original terminal result to B. A provider
+  restart, resume/session-load, resent prompt or automatic Continue fails
+  this criterion. Ordered transport event replay is allowed.
+- Run contrasting stdio controls: Claude provider-stdin EOF and
+  Codex/Gemini interactive cancellation receipts. Keep explicit
+  Stop/expiry shutdown controls. Fake-provider receipts prove the test
+  treatment; they do not establish installed-provider EOF timing.
+- Exercise disconnect-gap sequences/last ACK without duplicate delivery,
+  overflow and buffer-floor errors, crash between checkpoint and ACK,
+  exact owner/proxy birth, foreign tab/project/account, lookup uncertainty,
+  wrong credentials, simultaneous adopters and stale-generation replies.
+  A pending approval must reach B with one valid decision; A's stale
+  decision must be rejected. Publish a verdict and receipts for each
+  control before claiming adoption is delivered.
+
+## Honest limits of what's landed
+
+- **This does not make chats survive a forced restart.** It only stops
+  an unrelated process's chat from being collateral damage of this app's
+  own recovery. A reader of the roadmap/commit history should not infer
+  "adoption shipped" from this change landing.
+- **The interrupted-tab notice describes uncertainty.** Its text and
+  accessibility label say "A previous chat may have been interrupted".
+  Proxy liveness, cleanup attempts and orphan reconciliation do not prove
+  a response was mid-generation. Continue still sends one explicit user
+  request, and Dismiss sends nothing; neither action is automatic. The
+  existing marker and action flow are preserved. A mounted, offscreen
+  `ChatInterruptedNoticeTests` check inspects the presented accessibility
+  notice and presses both buttons from an idle/no-message fixture;
+  passing evidence belongs in the validation record after it is run.
+- **PID-reuse and race windows are bounded by the same KIND of defense
+  `reconcilePlan` already uses** (exact start-time matching), applied at
+  one additional point in time (immediately before signaling, not only
+  at batch selection) -- not a proof that no window remains. A
+  sufficiently adversarial or sufficiently unlucky timing window between
+  the pre-kill revalidation and the `kill(2)` call itself is not proven
+  impossible. Per-signal revalidation reduces the stale-identity window;
+  it does not make the lookup and signal an atomic operation.
