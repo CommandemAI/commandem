@@ -13,7 +13,7 @@ import (
 func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {
 	return 0, "", fmt.Errorf("detached shell run: not supported on Windows yet")
 }
-func detachSelf() (int, string, error) {
+func detachSelf(args []string) (int, string, error) {
 	return 0, "", fmt.Errorf("detached CLI session: not supported on Windows yet")
 }
 func refreshClaudeUsageForAccount(timeout time.Duration, account, agentHome string) (*claudeRealUsage, error) {
