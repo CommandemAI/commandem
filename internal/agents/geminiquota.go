@@ -38,3 +38,34 @@ func GeminiQuotaObservation() (bool, time.Time) {
 	}
 	return fields[0] == "1", time.Unix(unix, 0)
 }
+
+// RecordGeminiIneligibleObservation flags a distinct, non-transient gemini
+// failure class seen live 2026-10-13: Google rejecting a consumer OAuth
+// login with "IneligibleTierError" (the account isn't eligible for this
+// CLI's free tier). Unlike quota exhaustion this does NOT clear on retry --
+// it needs a different account/auth path (Antigravity, or an API key; see
+// docs/known-limitations.md) -- so it is stored in its own file rather than
+// folded into GeminiQuotaObservation's transient 429 signal. Only the
+// timestamp is stored, never the error text (which can embed account
+// details), matching RecordGeminiQuotaObservation's discipline. A message
+// that doesn't match this exact error class is not recorded here at all --
+// a generic failure is not evidence of ineligibility.
+func RecordGeminiIneligibleObservation(message string, now time.Time) {
+	if !strings.Contains(message, "IneligibleTierError") {
+		return
+	}
+	_ = store.WriteAtomic(support.Path("gemini_ineligible_observation"),
+		[]byte(strconv.FormatInt(now.Unix(), 10)), 0o600)
+}
+
+func GeminiIneligibleObservation() (bool, time.Time) {
+	b, err := os.ReadFile(support.Path("gemini_ineligible_observation"))
+	if err != nil {
+		return false, time.Time{}
+	}
+	unix, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil {
+		return false, time.Time{}
+	}
+	return true, time.Unix(unix, 0)
+}

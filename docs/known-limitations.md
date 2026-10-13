@@ -40,6 +40,33 @@ miss.
   but any FUTURE Terminal-tab dispatch that embeds a long literal directly
   in an AppleScript string risks the same silent hang.
 
+## Google / Gemini account eligibility
+
+- **Consumer Google OAuth can be rejected outright with `IneligibleTierError`,
+  independent of quota.** (2026-10-13, live `gemini -p` check) This is a
+  distinct failure class from the existing 429/`resource_exhausted` quota
+  signal: Google rejects the "Login with Google" (personal-account) OAuth
+  flow for the Gemini CLI's free tier with an error of exactly this class
+  (`IneligibleTierError: ...`), and retrying does nothing -- there is no
+  wait-it-out fix, because the account itself isn't eligible for that
+  auth path. The workaround is to switch auth path, not retry: either
+  `commandem model --agent antigravity --sign-in` (a different, currently
+  eligible Google sign-in route) or set `GEMINI_API_KEY` /
+  `GOOGLE_AI_STUDIO_API_KEY` so gemini calls go through the API-key path
+  instead of consumer OAuth. Detection: `commandem clis`'s gemini canary
+  now surfaces a cached `IneligibleTierError` observation cheaply (no live
+  call, no quota spent) ahead of the quota-exhaustion signal, the same
+  pattern `agents.GeminiQuotaObservation` already used for 429s
+  (`agents.GeminiIneligibleObservation`, recorded from
+  `internal/agents/agentproxy.go`'s gemini event mapper). That coverage is
+  scoped to gemini turns commandem itself dispatches through the chat/ACP
+  adapter (`chat --agent gemini`, autopilot, nudge, ...) -- it is NOT wired
+  into the separate headless `internal/llm` gemini provider used by
+  `measure`/`eval-codebase`/`route`, and it cannot see a bare manual
+  `gemini -p` run outside commandem's own process at all (no commandem code
+  runs to observe it). A manual canary before relying on gemini for
+  unattended work is still the only way to catch the latter two.
+
 ## Guardrails and sandboxing
 
 - **The RiskyToolDenylist floor is best-effort deny-by-name, not an
