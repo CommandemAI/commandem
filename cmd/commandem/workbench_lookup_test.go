@@ -224,3 +224,26 @@ func TestWorkbenchLookupMetadataErrorIsNotAbsence(t *testing.T) {
 		t.Fatalf("metadata error was misreported as absence: %q", output)
 	}
 }
+
+// TestWorkbenchBaseOutsideProjectNamesPositionalForm pins the diagnostic
+// workbenchBase prints when cwd isn't inside any registered project. Project
+// scoping is a trailing positional everywhere in this CLI (never --project,
+// the convention TestFlagNamingConventions enforces) -- the message must not
+// tell the user to pass a flag that doesn't exist.
+func TestWorkbenchBaseOutsideProjectNamesPositionalForm(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	output := lookupStderr(t, func() {
+		base, code := workbenchBase("")
+		if base != nil || code != 2 {
+			t.Fatalf("expected a miss outside any registered project: base=%+v code=%d", base, code)
+		}
+	})
+	if strings.Contains(output, "--project") {
+		t.Fatalf("diagnostic still tells the user to pass a nonexistent --project flag: %q", output)
+	}
+	want := "commandem: not inside a registered project; pass the project as an argument, e.g. `commandem workbench ls <project>`.\n"
+	if output != want {
+		t.Fatalf("diagnostic = %q, want %q", output, want)
+	}
+}

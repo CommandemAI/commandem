@@ -78,7 +78,8 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 }
 
 // workbenchBase resolves the repo the workbenches belong to: an explicit
-// --project, else the project whose working_dir contains the cwd.
+// trailing positional pattern, else the project whose working_dir contains
+// the cwd.
 func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 	if pattern != "" {
 		return resolveConfig(pattern)
@@ -102,7 +103,7 @@ func workbenchBase(pattern string) (*registry.ProjectConfig, int) {
 		}
 	}
 	if best < 0 {
-		fmt.Fprintln(os.Stderr, "commandem: not inside a registered project; pass --project <pattern>.")
+		fmt.Fprintln(os.Stderr, "commandem: not inside a registered project; pass the project as an argument, e.g. `commandem workbench ls <project>`.")
 		return nil, 2
 	}
 	return &configs[best], 0
