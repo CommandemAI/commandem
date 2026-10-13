@@ -1506,6 +1506,9 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	if store == nil || r == nil {
 		return
 	}
+	// A caps override only matters while its run is live; drop it so the
+	// caps/ directory does not accumulate one file per finished run.
+	_ = agents.RemoveCapsOverride(r.RunID)
 	r.EndedAt = time.Now().UTC()
 	r.Reason = res.Reason
 	if res.Account != "" {

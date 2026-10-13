@@ -63,6 +63,8 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 	}
 	s.Name = spec.name
 	s.Caps = caps
+	authorized := caps
+	s.AuthorizedCaps = &authorized
 	s.Verify = verify
 	pid := os.Getpid()
 	s.Launcher = &swarm.Proc{PID: pid, ProcStarted: agents.ProcLstart(pid)}

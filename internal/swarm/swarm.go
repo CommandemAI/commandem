@@ -232,15 +232,20 @@ type Swarm struct {
 	PlanRevision  string       `json:"plan_revision,omitempty"`
 	Status        Status       `json:"status"`
 	Caps          Caps         `json:"caps"`
-	Verify        string       `json:"verify,omitempty"`
-	Workers       []Worker     `json:"workers"`
-	Launcher      *Proc        `json:"launcher,omitempty"`
-	StopRequested *time.Time   `json:"stop_requested,omitempty"`
-	Synthesis     string       `json:"synthesis,omitempty"`
-	Events        []Event      `json:"events,omitempty"`
-	DroppedEvents int          `json:"dropped_events,omitempty"`
-	CreatedAt     time.Time    `json:"created_at"`
-	EndedAt       *time.Time   `json:"ended_at,omitempty"`
+	// AuthorizedCaps are the per-worker caps the owner launched with. A worker
+	// never runs past them (autopilot pins them in memory), so `swarm budget`
+	// refuses a raise above them instead of writing an override that would be
+	// clamped. Additive; nil on records written before it existed.
+	AuthorizedCaps *Caps      `json:"authorized_caps,omitempty"`
+	Verify         string     `json:"verify,omitempty"`
+	Workers        []Worker   `json:"workers"`
+	Launcher       *Proc      `json:"launcher,omitempty"`
+	StopRequested  *time.Time `json:"stop_requested,omitempty"`
+	Synthesis      string     `json:"synthesis,omitempty"`
+	Events         []Event    `json:"events,omitempty"`
+	DroppedEvents  int        `json:"dropped_events,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	EndedAt        *time.Time `json:"ended_at,omitempty"`
 }
 
 // Sentinel errors. Callers errors.Is them to tell a refused control apart
