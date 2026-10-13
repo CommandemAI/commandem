@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -1845,9 +1846,29 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 	// Stderr is available for diagnostics (MCP clients ignore it).
 	fmt.Fprintln(os.Stderr, "commandem: MCP server started (stdio).")
 
+	if err := mcpServeStdio(context.Background(), os.Stdin); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// mcpServeStdio runs the MCP server with the process's REAL stdout as the
+// protocol channel and os.Stdout pointed at stderr for the server's lifetime.
+// Over stdio, stdout IS the JSON-RPC stream, and handlers reach code written
+// for the CLI: internal/actions' Open* print "commandem: opened ..." with
+// fmt.Printf, so commandem_open injected a non-JSON line ahead of its
+// response (MCP audit, 2026-10-13). Redirecting the variable, rather than
+// threading a writer through every action, also covers any FUTURE stray
+// print reached from a tool body.
+func mcpServeStdio(ctx context.Context, in io.Reader) error {
+	proto := os.Stdout
+	os.Stdout = os.Stderr
+	defer func() { os.Stdout = proto }()
+
 	// The protocol framing lives in internal/mcp; the tool/prompt bodies (which
 	// reach commandem's internal packages) are registered here as handlers.
-	err := mcp.Serve(context.Background(), os.Stdin, os.Stdout, mcp.Handlers{
+	return mcp.Serve(ctx, in, proto, mcp.Handlers{
 		Name:          "commandem",
 		Version:       resolveVersion(),
 		ListTools:     mcpToolDefinitions,
@@ -1857,9 +1878,4 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 		ListResources: mcpResourceDefinitions,
 		ReadResource:  mcpReadResource,
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	return 0
 }
