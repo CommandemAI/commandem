@@ -1131,6 +1131,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("agent", "claude", "Account provider: claude, codex, or gemini.")
+				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
 				fs.Duration("valid-for", 90*24*time.Hour, "With a privacy attestation: validity window (1h-8760h).")
