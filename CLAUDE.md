@@ -3190,9 +3190,14 @@ they're not silently overshot):
   doesn't exist on Linux, so it returns empty -- best-effort by
   contract, no crash) and the iCloud-hygiene checks
   (syncstate/doctor/health -- iCloud is Mac-only; they no-op cleanly).
-  Windows still does NOT compile (`internal/store` uses
-  `syscall.Flock` + `SysProcAttr.Setpgid` + Unix signals) -- deferred
-  by design.
+  Windows now builds (`GOOS=windows GOARCH=amd64|arm64 go build ./...`,
+  commit `e8193643`, 2026-10-09): `internal/store`'s locking went through
+  `internal/filelock` (real `LockFileEx` on Windows), and the other
+  Unix-only syscalls were isolated behind build tags, with most
+  process/service surfaces (agent spawn, checks, notifications,
+  launchd/systemd install) returning an explicit unsupported-on-Windows
+  error rather than a real implementation -- see
+  `docs/windows-port-seams.md` and `docs/known-limitations.md`.
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
   SchemaVersion + IsLoopback + Diff live in the package. The polling
   glue (ack/snooze state, attention diffing, the keepalive/dedup) stays

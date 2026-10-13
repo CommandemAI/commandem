@@ -100,9 +100,30 @@ miss.
   signing, redistribution approval or runtime certification. The portable Go
   CLI builds independently.
 
-- **Windows does not compile.** `internal/store` uses `syscall.Flock`,
-  `SysProcAttr.Setpgid`, and Unix signals. This is a deferred-by-design gap,
-  not an oversight in progress.
+- **Windows builds; most process/service surfaces are explicit-error stubs,
+  not real yet.** (2026-10-09, commit `e8193643`; re-verified 2026-10-13)
+  `GOOS=windows GOARCH=amd64|arm64 go build ./...` succeeds today -- the
+  claim that `internal/store` fails on `syscall.Flock`/`SysProcAttr.Setpgid`/
+  Unix signals was true before that commit and is now stale; `internal/store`
+  no longer calls those syscalls directly (it goes through
+  `internal/filelock`). File locking (`internal/filelock`, `internal/store`,
+  `internal/policy` grants, `internal/agents` state locks), PID-liveness
+  probes (`internal/process`, used by `internal/agents`/`internal/approvals`/
+  `internal/incognito`), and background priority (`internal/lowpri`) are REAL
+  Windows implementations (`LockFileEx`, `OpenProcess`/`GetProcessTimes`,
+  `SetPriorityClass`). Agent spawning, check execution, process-group
+  kill/cancel, the memory watchdog, launchd/systemd service install, desktop
+  notifications, terminal/app dispatch, detached runs, and the private notes
+  scratchpad all return an explicit "not supported on Windows yet" error
+  instead of silently no-op'ing or pretending to work -- see
+  `docs/windows-port-seams.md` for the full seam-by-seam inventory. Four test
+  packages (`internal/collabsync`, `internal/capbroker`, `internal/agents`,
+  `cmd/commandem`'s `notes_test.go`) still embed genuinely Unix-only test
+  helpers (`syscall.Mkfifo`, `SysProcAttr.Setpgid`, `syscall.Flock`) without a
+  build constraint, so `go vet ./...` / `go test -c` under `GOOS=windows`
+  fails in those four packages even though `go build ./...` is clean --
+  deferred, not an oversight (Mission 586). This is still a build lane, not a
+  usable Windows agent runtime or shell (Mission 586 tasks 2-6 remain).
 - **The VS Code focus source and iCloud-hygiene checks are Mac-only.** On
   Linux they return empty / no-op cleanly rather than erroring, but that
   means focus-based attention promotion and `doctor`'s iCloud sweep are
