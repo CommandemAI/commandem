@@ -212,21 +212,21 @@ func TestSavePreferences_InvalidMode(t *testing.T) {
 }
 
 func TestSavePreferences_ValidModes(t *testing.T) {
+	// Isolated: this test once saved a near-zero struct into the owner's REAL
+	// settings.toml on every `go test ./...`, deleting [roles] and every other
+	// key (see guardTestSettingsWrite).
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	for mode := range ValidModeNames {
-		p := Preferences{DefaultMode: mode}
-		// Validation only; SavePreferences will fail on path in test env
-		// but the validation happens first for invalid modes. For valid
-		// modes we just confirm no validation error occurs by checking
-		// the error message doesn't mention "invalid".
-		err := SavePreferences(p)
+		if err := SavePreferences(Preferences{DefaultMode: mode}); err != nil {
+			t.Errorf("valid mode %q rejected: %v", mode, err)
+			continue
+		}
+		got, err := LoadPreferences()
 		if err != nil {
-			// The error should be about the path, not the mode.
-			if err.Error() != "" {
-				// Accept path-related errors, reject mode-related ones.
-				if testing.Verbose() {
-					t.Logf("mode %q: path error (expected in test): %v", mode, err)
-				}
-			}
+			t.Fatal(err)
+		}
+		if got.DefaultMode != mode {
+			t.Errorf("saved mode %q, read back %q", mode, got.DefaultMode)
 		}
 	}
 }
