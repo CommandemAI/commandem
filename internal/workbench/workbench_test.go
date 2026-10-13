@@ -109,6 +109,41 @@ func newRepo(t *testing.T) string {
 	return repo
 }
 
+// TestDirs is the lightweight sibling of TestTargetedWorkbenchMatchesFullListing:
+// it must report the same set of directories as List, without paying List's
+// per-entry git status/rev-list cost -- the resume-ownership guard (the
+// Kinemeter incident fix) calls this once per chat open and only needs "which
+// dirs are P's workbenches," never ahead/behind/dirty.
+func TestDirs(t *testing.T) {
+	repo, target := targetedFixture(t)
+	run(t, repo, "worktree", "add", filepath.Join(filepath.Dir(repo), "peer"), "-b", "agent/peer")
+	run(t, repo, "worktree", "add", filepath.Join(filepath.Dir(repo), "human"), "-b", "human")
+
+	dirs, err := Dirs(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{target: true, filepath.Join(filepath.Dir(repo), "peer"): true}
+	if len(dirs) != len(want) {
+		t.Fatalf("Dirs = %v, want exactly %v", dirs, want)
+	}
+	for _, d := range dirs {
+		if !want[d] {
+			t.Fatalf("Dirs returned non-agent dir %q", d)
+		}
+	}
+
+	// Callable from a NON-primary worktree too (the ownership guard may be
+	// checking a project whose own working_dir IS a workbench).
+	fromWorktree, err := Dirs(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fromWorktree) != len(dirs) {
+		t.Fatalf("Dirs(%q) = %v, want the same set as Dirs(repo) = %v", target, fromWorktree, dirs)
+	}
+}
+
 // TestLandCycleReturnsDivergenceToZero is the property the whole verb exists
 // for: after Land, the agent branch equals trunk, so a workbench cannot
 // accumulate into the 102-commit divergence trunk-based development forbids.

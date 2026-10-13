@@ -411,6 +411,106 @@ func SessionPathAt(configDir, workingDir, id string) (string, bool) {
 	return p, true
 }
 
+// Ownership classifies where a resume candidate's transcript actually lives,
+// relative to the set of dirs a project is allowed to resume from.
+//
+// Why this exists (the 2026-10-13 Kinemeter incident): claude's own --resume
+// looks a session id up GLOBALLY across every ~/.claude/projects/<encoded>
+// dir, not scoped to the cwd it is launched in. SessionPathAt alone can only
+// answer "does it exist under THIS one dir" -- when that is false, the
+// caller has no way to tell "doesn't exist anywhere" (safe; claude rejects
+// it) apart from "exists under a DIFFERENT project" (dangerous; claude
+// happily loads the foreign conversation while running with this project's
+// cwd, which is exactly what resumed Kinemeter's pane into mids-capstone's
+// session). CheckOwnership is the check that distinguishes the three.
+type Ownership int
+
+const (
+	// OwnershipUnknown means the id was empty/malformed, or the session
+	// store couldn't be read (e.g. an unresolvable CLAUDE_CONFIG_DIR).
+	// Callers must not refuse a resume on this alone.
+	OwnershipUnknown Ownership = iota
+	// OwnershipAllowed: found under one of the candidate dirs (the
+	// project's own working_dir, one of its registered workbenches, or a
+	// rename-copied encoded dir among them). Safe to --resume.
+	OwnershipAllowed
+	// OwnershipForeign: the transcript exists, but ONLY under a dir that
+	// is not a candidate -- the session belongs to a different project.
+	// MUST NOT be passed to --resume.
+	OwnershipForeign
+	// OwnershipMissing: no transcript with this id exists anywhere in the
+	// claude session store. Not foreign -- just unresumable (deleted, or
+	// never written).
+	OwnershipMissing
+)
+
+func (o Ownership) String() string {
+	switch o {
+	case OwnershipAllowed:
+		return "allowed"
+	case OwnershipForeign:
+		return "foreign"
+	case OwnershipMissing:
+		return "missing"
+	default:
+		return "unknown"
+	}
+}
+
+// CheckOwnership verifies that session id belongs to one of candidateDirs
+// (typically a project's own working_dir plus its registered workbench
+// worktrees) before anything resumes it. When the classification is
+// OwnershipAllowed or OwnershipForeign, the second return is the exact dir
+// the transcript was found under (for logging/diagnosis); it is "" for
+// Unknown/Missing.
+//
+// candidateDirs may be found-in-multiple-places (e.g. a rename copies the
+// old encoded dir to the new one, per the standing CLAUDE.md directive) --
+// CheckOwnership returns Allowed the moment ANY candidate matches, without
+// caring whether the same id also exists elsewhere.
+func CheckOwnership(configDir string, candidateDirs []string, id string) (Ownership, string) {
+	if !validSessionID(id) {
+		return OwnershipUnknown, ""
+	}
+	seen := make(map[string]bool, len(candidateDirs))
+	for _, dir := range candidateDirs {
+		if dir == "" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if _, ok := SessionPathAt(configDir, dir, id); ok {
+			return OwnershipAllowed, dir
+		}
+	}
+	root, err := projectsRootAt(configDir)
+	if err != nil {
+		return OwnershipUnknown, ""
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		// No claude session store at all (brand new CLAUDE_CONFIG_DIR, or
+		// claude simply never run) means there is nothing to be foreign to --
+		// that's Missing, same as "scanned and found nothing." Any OTHER read
+		// failure (permissions, a corrupt non-dir at that path) is genuinely
+		// Unknown: we could not determine ownership either way.
+		if os.IsNotExist(err) {
+			return OwnershipMissing, ""
+		}
+		return OwnershipUnknown, ""
+	}
+	fname := id + ".jsonl"
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		p := filepath.Join(root, e.Name(), fname)
+		if info, serr := os.Stat(p); serr == nil && !info.IsDir() {
+			return OwnershipForeign, filepath.Join(root, e.Name())
+		}
+	}
+	return OwnershipMissing, ""
+}
+
 // PruneIfEmpty deletes a session transcript iff it has zero
 // user/assistant turns — an abandoned proxy spawn (Chat tab opened,
 // no message sent). It re-parses the file and only unlinks a

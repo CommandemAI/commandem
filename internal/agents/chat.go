@@ -44,6 +44,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
@@ -1495,6 +1496,71 @@ func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (po
 	return
 }
 
+// resumeCandidateDirs is the set of directories a resume for workingDir is
+// allowed to belong to: the project's own dir, plus every registered
+// workbench worktree of that project (`commandem workbench new` registers
+// each as its own project with its OWN working_dir, but a session recorded
+// against the base project while viewing a merged/cross-workbench history
+// should still resolve as owned, not foreign -- the Kinemeter-incident
+// guard's edge case). workingDir itself may already BE a workbench dir
+// (the `--workbench` flag routes opts.WorkingDir there before Chat ever
+// sees it); `git worktree list` still reports every worktree of that repo
+// from any one of them, so this is correct either way. Best-effort: a repo
+// workingDir isn't inside git (a non-coding "blank"/"documents" starter) or
+// any other `git worktree list` failure just means no extra candidates --
+// never an error, since the ownership check already has workingDir itself.
+func resumeCandidateDirs(workingDir string) []string {
+	dirs := []string{workingDir}
+	if more, err := workbench.Dirs(workingDir); err == nil {
+		dirs = append(dirs, more...)
+	}
+	return dirs
+}
+
+// verifyResumeOwnership is the Kinemeter-incident guard (2026-10-13): claude's
+// own --resume looks a session id up GLOBALLY across every project's
+// transcripts, not scoped to the cwd it is launched in, so an unverified
+// explicit pick can silently load a FOREIGN project's conversation instead
+// of being rejected. It runs once, at the point opts.ResumeID is finalized
+// -- before the FIRST spawn attempt -- so every retry/reconnect that reuses
+// the already-resolved opts.ResumeID (never a fresh external id) inherits
+// the same verdict without re-checking.
+//
+// On OwnershipForeign it clears opts.ResumeID (refusing the resume) and
+// returns a user-facing notice plus the cleared id (for a caller to persist
+// an oversize-style redirect-away marker, mirroring the existing oversize
+// skip's bookkeeping). On Allowed/Unknown/Missing it returns ("", "") and
+// leaves opts.ResumeID untouched -- Missing already degrades via the
+// existing "No conversation found" peek-reject + resumeFellBack path
+// (its own, differently-worded notice), so this guard does not duplicate
+// that handling.
+func verifyResumeOwnership(opts *ChatOpts) (note string, clearedID string) {
+	if opts.ResumeID == "" {
+		return "", ""
+	}
+	ownership, ownerDir := claude.CheckOwnership(opts.AgentHome, resumeCandidateDirs(opts.WorkingDir), opts.ResumeID)
+	id := opts.ResumeID
+	short := id[:min(8, len(id))]
+	foundNote := "none"
+	if ownerDir != "" {
+		foundNote = "found"
+	}
+	if ownership != claude.OwnershipForeign {
+		log.Debugf("RESUME-SOURCE project=%s provider=claude session=%s ownership=%s owner-dir=%s",
+			opts.Project, short, ownership, foundNote)
+		return "", ""
+	}
+	log.Warnf("RESUME-SOURCE project=%s provider=claude session=%s ownership=%s owner-dir=%s refused",
+		opts.Project, short, ownership, foundNote)
+	opts.ResumeID = ""
+	note = fmt.Sprintf(
+		"The saved session for this chat belonged to a different project, so I "+
+			"started a new chat instead of loading someone else's conversation "+
+			"(session %s). If this keeps happening, use History to pick %s's own "+
+			"session explicitly.", short, opts.Project)
+	return note, id
+}
+
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
@@ -1694,6 +1760,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 					tlog("followed oversize redirect")
 				}
 			}
+		}
+		// OWNERSHIP GUARD (2026-10-13 Kinemeter incident): verify the resolved
+		// pick -- the original or its followed redirect -- actually belongs to
+		// this project before it ever reaches chatArgs' --resume. Must run
+		// BEFORE the oversize size-check below so a refused/cleared id never
+		// falls through to it.
+		if note, clearedID := verifyResumeOwnership(&opts); note != "" {
+			oversizeRedirectFrom = picked
+			skippedOversizeNote = note
+			tlog("refused foreign resume " + clearedID[:min(8, len(clearedID))])
 		}
 		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
 			if size := statSize(p); size > resumeCeiling {

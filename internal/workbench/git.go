@@ -131,6 +131,35 @@ func Remove(repo, dir, branch string, force bool) error {
 	return nil
 }
 
+// Dirs returns the working directory of every agent workbench for repo,
+// without List's per-entry git status/rev-list cost (2 extra `git` calls
+// per workbench) -- a caller that only needs "which directories are P's
+// workbenches" (e.g. a chat-session ownership check run once per chat open)
+// shouldn't pay for ahead/behind/dirty it never reads. repo may itself BE a
+// workbench dir; `git worktree list` still reports every worktree of that
+// repo regardless of which one it's invoked from.
+func Dirs(repo string) ([]string, error) {
+	out, err := git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	var dir string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			dir = strings.TrimPrefix(line, "worktree ")
+		case strings.HasPrefix(line, "branch "):
+			ref := strings.TrimPrefix(line, "branch ")
+			br := strings.TrimPrefix(ref, "refs/heads/")
+			if strings.HasPrefix(br, BranchPrefix) {
+				found = append(found, dir)
+			}
+		}
+	}
+	return found, nil
+}
+
 // List returns every agent workbench git knows about, newest listing order.
 func List(repo string) ([]State, error) {
 	out, err := git(repo, "worktree", "list", "--porcelain")
