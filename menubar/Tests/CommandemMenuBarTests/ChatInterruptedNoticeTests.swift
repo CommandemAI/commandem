@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -116,5 +118,154 @@ final class ChatInterruptedNoticeTests: XCTestCase {
         XCTAssertFalse(chat.interruptedNotice, "Continue clears the banner")
         XCTAssertNil(chat.lastError, "a stdin-less send must stay a silent no-op, never surface an error")
         XCTAssertTrue(chat.messages.isEmpty, "with no live process, Continue's send() must not fabricate a bubble")
+    }
+
+    // A cleanup receipt can come from an idle proxy. Mount the real banner
+    // for that case, inspect its presented AX notice, and exercise its real
+    // buttons. This catches both an unsupported mid-response claim and a
+    // wiring regression without depending on source-text matching.
+    func testMountedNoticeQualifiesIdleProxyReceiptAndKeepsActionsExplicit() throws {
+        _ = NSApplication.shared
+        let chat = makeChat(pane: "mounted-idle")
+        let key = try XCTUnwrap(chat.unsentStorageKey)
+        ChatInterruptedPrefs.mark(for: key)
+        chat.applyInterruptedNoticeIfAny()
+        XCTAssertFalse(chat.busy)
+        XCTAssertTrue(chat.messages.isEmpty, "the receipt does not establish an active response")
+
+        var continueCount = 0
+        var dismissCount = 0
+        let host = NSHostingView(rootView: ChatInterruptedBanner(onContinue: {
+            continueCount += 1
+            chat.continueFromInterruption()
+        }, onDismiss: {
+            dismissCount += 1
+            chat.dismissInterruptedNotice()
+        }).environment(\.accessibilityEnabled, true).frame(width: 720, height: 64)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = NSRect(x: 0, y: 0, width: 720, height: 64)
+        let window = OffscreenNoticeWindow(contentRect:
+            NSRect(x: -10000, y: -10000, width: 720, height: 64),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.setIsVisible(true)
+        defer { window.contentView = nil; window.close() }
+        settle(host)
+
+        let labels = accessibleObjects(in: host).flatMap(accessibilityLabels)
+        XCTAssertTrue(labels.contains { $0.contains("may have been interrupted") },
+                      "the mounted notice must disclose uncertainty")
+        XCTAssertFalse(labels.contains { $0.localizedCaseInsensitiveContains("interrupted mid-response") },
+                       "a live proxy receipt cannot prove active response interruption")
+        XCTAssertEqual(continueCount, 0, "mounting/reconnecting must not send a request")
+        XCTAssertEqual(dismissCount, 0)
+        XCTAssertTrue(chat.interruptedNotice)
+        try writeNoticeSnapshotIfRequested(host)
+
+        try pressNoticeButton("Dismiss", in: host)
+        XCTAssertEqual(dismissCount, 1)
+        XCTAssertEqual(continueCount, 0, "Dismiss must not invoke Continue")
+        XCTAssertFalse(chat.interruptedNotice)
+        XCTAssertTrue(chat.messages.isEmpty)
+
+        ChatInterruptedPrefs.mark(for: key)
+        chat.applyInterruptedNoticeIfAny()
+        XCTAssertEqual(continueCount, 0, "a later receipt still needs an explicit action")
+        try pressNoticeButton("Continue", in: host)
+        XCTAssertEqual(continueCount, 1)
+        XCTAssertEqual(dismissCount, 1)
+        XCTAssertFalse(chat.interruptedNotice)
+        XCTAssertFalse(ChatInterruptedPrefs.isMarked(for: key))
+        XCTAssertTrue(chat.messages.isEmpty, "the stdin-less fixture must not fabricate a response")
+    }
+
+    private final class OffscreenNoticeWindow: NSWindow {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+            NSRect(origin: .init(x: -10000, y: -10000), size: frameRect.size)
+        }
+    }
+
+    private func settle(_ host: NSView) {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    }
+
+    private func accessibleObjects(in host: NSView) -> [NSObject] {
+        var queue: [Any] = [host]
+        var seen = Set<ObjectIdentifier>()
+        var objects: [NSObject] = []
+        while !queue.isEmpty, seen.count < 1000 {
+            guard let object = queue.removeFirst() as? NSObject,
+                  seen.insert(ObjectIdentifier(object)).inserted else { continue }
+            objects.append(object)
+            if let accessible = object as? any NSAccessibilityProtocol {
+                queue += accessible.accessibilityChildren() ?? []
+                queue += accessible.accessibilityContents() ?? []
+                queue += accessible.accessibilityChildrenInNavigationOrder() ?? []
+            } else if (object as AnyObject).accessibilityRole != nil {
+                queue += (object as AnyObject).accessibilityChildren?() ?? []
+            }
+            queue += object.accessibilityAttributeValue(.children) as? [Any] ?? []
+            if let view = object as? NSView { queue += view.subviews }
+        }
+        return objects
+    }
+
+    private func accessibilityLabels(_ object: NSObject) -> [String] {
+        if let accessible = object as? any NSAccessibilityProtocol {
+            return [accessible.accessibilityLabel(), accessible.accessibilityTitle(),
+                    accessible.accessibilityValue() as? String].compactMap { $0 }
+        }
+        let dynamic: AnyObject = object
+        // AppKit imports several incompatible accessibilityValue return
+        // types, so dispatch this object-valued getter by its selector.
+        let valueSelector = NSSelectorFromString("accessibilityValue")
+        let value = object.responds(to: valueSelector)
+            ? object.perform(valueSelector)?.takeUnretainedValue() as? String : nil
+        return [dynamic.accessibilityLabel?(), dynamic.accessibilityTitle?(),
+                value].compactMap { $0 }
+    }
+
+    private func pressNoticeButton(_ label: String, in host: NSView) throws {
+        let objects = accessibleObjects(in: host)
+        let matches = objects.filter { object in
+            let role: NSAccessibility.Role?
+            if let accessible = object as? any NSAccessibilityProtocol {
+                role = accessible.accessibilityRole()
+            } else {
+                role = (object as AnyObject).accessibilityRole?()
+            }
+            return role == .button && accessibilityLabels(object).contains(label)
+        }
+        if matches.isEmpty {
+            // Only this owned, fixed-text fixture is inspected; no desktop or
+            // application-wide accessibility tree is read.
+            for object in objects.prefix(30) {
+                let role = (object as AnyObject).accessibilityRole?()
+                print("INTERRUPTED_NOTICE_AX role=\(String(describing: role)) labels=\(accessibilityLabels(object))")
+            }
+        }
+        let button = try XCTUnwrap(matches.first, "mounted button \(label) must exist")
+        XCTAssertEqual(matches.count, 1, "the action target must be unique")
+        if let accessible = button as? any NSAccessibilityProtocol {
+            XCTAssertTrue(accessible.isAccessibilityEnabled())
+            XCTAssertTrue(accessible.accessibilityPerformPress(), "the mounted press must be delivered")
+        } else {
+            XCTAssertTrue((button as AnyObject).accessibilityPerformPress?() == true,
+                          "the mounted press must be delivered")
+        }
+        settle(host)
+    }
+
+    private func writeNoticeSnapshotIfRequested(_ host: NSView) throws {
+        guard let path = ProcessInfo.processInfo.environment["COMMANDEM_INTERRUPTED_NOTICE_SNAPSHOT"],
+              !path.isEmpty else { return }
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 }

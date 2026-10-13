@@ -1146,13 +1146,31 @@ enum RenderWatch {
         // makes the relaunched app's resume fail ("No conversation found";
         // claude cannot --resume a held session). Field report 2026-07-27:
         // Reconnect after an auto-restart didn't resume. TERM to the
-        // proxies; each tears down its claude child on the way out. Off-main
-        // on purpose (main is wedged); pkill is out-of-process like sample.
-        let reap = Process()
-        reap.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        reap.arguments = ["-f", "commandem chat"]
-        try? reap.run()
-        reap.waitUntilExit()
+        // proxies; each tears down its claude child on the way out.
+        //
+        // OWNER-SCOPED, not a blind `pkill -f "commandem chat"` (source-
+        // confirmed scope defect, docs/hang-recovery-audit.md: that
+        // command matches by argv across the WHOLE machine -- any other
+        // app instance's live chats, any standalone CLI `commandem chat`
+        // session, reachable regardless of which one actually needed
+        // cleanup. The broad scope is proven from source; which, if any,
+        // specific session a past invocation reaped is NOT independently
+        // established -- no matched kill/ownership receipt exists, so
+        // don't attribute a particular loss to it without one).
+        // `ChatProcessLedger.reapOwnChatProxies` selects only proxies
+        // whose recorded OWNER is this exact running process (pid+start
+        // time), re-verifies each immediately before signaling, and
+        // signals individually by pid -- a foreign proxy is never even
+        // considered. INTERIM, SCOPE-ONLY: this still ends this
+        // instance's own chats on a freeze-recovery restart; it does not
+        // keep any of them alive. True adoption (keeping a chat live
+        // across THIS restart, not just not killing someone else's) needs
+        // a reconnect transport this code does not have; see
+        // docs/design-chat-proxy-adoption.md. This off-main helper reads
+        // the ledger, runs bounded ps identity lookups and sends signals.
+        // Each lookup has its own timeout; the shared post-signal polling
+        // window is separate, so total cleanup time scales with targets.
+        ChatProcessLedger.reapOwnChatProxies()
         let bundle = Bundle.main.bundleURL.path
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
