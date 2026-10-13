@@ -1913,7 +1913,8 @@ Post attention-bucket changes to Slack via Incoming Webhook.
 | `--test` | Send a test message and confirm delivery. |
 | `--uninstall` | Remove the Slack launchd agent. |
 | `--watch` | Continuous: post on attention state changes. |
-| `--webhook-url` | Slack Incoming Webhook URL. |
+| `--webhook-file` | Read the webhook URL from this file (what --install's agent uses; keep it 0600). |
+| `--webhook-url` | Slack Incoming Webhook URL (https; interactive use). |
 
 ### `commandem sync`
 

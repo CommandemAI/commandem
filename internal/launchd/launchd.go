@@ -133,7 +133,8 @@ func automationsSpec(extra []string) agentSpec {
 }
 
 // slackSpec is the installed Slack webhook job. extra carries the
-// user's chosen --webhook-url, --watch, --interval. KeepAlive=true so
+// user's --webhook-file (a 0600 path, never the secret URL itself: the
+// plist is 0644), --watch, --interval. KeepAlive=true so
 // it restarts if it crashes (same as notify: it's a long-lived loop).
 func slackSpec(extra []string) agentSpec {
 	return agentSpec{Label: SlackLabel,
@@ -291,7 +292,7 @@ func RoadmapPollUninstall() error { return uninstallFor(RoadmapPollLabel) }
 func SlackPlistPath() (string, error) { return servicePathFor(SlackLabel) }
 
 // SlackInstall installs the Slack webhook agent. extraArgs carry the
-// user's flags (e.g. --webhook-url, --watch, --interval).
+// user's flags (e.g. --webhook-file, --watch, --interval).
 func SlackInstall(binPath string, extraArgs []string) error {
 	return installSpec(slackSpec(extraArgs), binPath)
 }
