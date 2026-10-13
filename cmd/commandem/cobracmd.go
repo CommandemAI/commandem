@@ -1125,6 +1125,8 @@ func subcommands() []*cobra.Command {
 			}, cmdClaudeCheck),
 		leafCobra("clis", "Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): version drift + auth state.",
 			func(fs *pflag.FlagSet) {
+				fs.String(clisInspectCapabilitiesFlag, "", "Inspect one explicit capability declaration file offline; - reads bounded stdin.")
+				fs.String(clisCapabilityRequestFlag, "", "Independent exact-scope request file; requires --inspect-capabilities --json; one input may be -.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("notify", false, "Send a macOS notification when a CLI is behind or degraded.")
 				fs.Bool("install", false, "Install a launchd timer that runs the checkup daily and notifies on drift.")
@@ -1133,7 +1135,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "With --update: skip the confirmation prompt.")
 				fs.Bool("dry-run", false, "Show the update plan (method + exact command per CLI) without running it.")
 				fs.String("interval", "24h", "Checkup interval for --install (Go duration; floor 1h).")
-			}, cmdCLIs),
+			}, cmdCLIsWithCapabilityInspection),
 		leafCobra("daemon", "Foreground check-runner loop (launchd-managed in production).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tick", "30s", "Scheduler tick interval.")
@@ -1988,6 +1990,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if clisCapabilityInspectionRequested(args) {
+		return executeClisCapabilityInspection(args)
+	}
 	if archiveSearchRequested(args) {
 		return executeArchiveSearch(args)
 	}
