@@ -53,10 +53,12 @@ func main() {
 	if recoveryInboxRequested(os.Args[1:]) {
 		os.Exit(executeRecoveryInbox(os.Args[1:]))
 	}
-	if purged, err := incognito.RecoverAbandoned(); err != nil {
-		log.Warnf("incognito crash cleanup failed: %v", err)
-	} else if purged > 0 {
-		log.Infof("incognito crash cleanup purged %d abandoned session(s)", purged)
+	if !adapterPreviewStartupRequested(os.Args[1:]) {
+		if purged, err := incognito.RecoverAbandoned(); err != nil {
+			log.Warnf("incognito crash cleanup failed: %v", err)
+		} else if purged > 0 {
+			log.Infof("incognito crash cleanup purged %d abandoned session(s)", purged)
+		}
 	}
 	agents.OnAuthFailure = alertAuthFailure
 	os.Exit(execute(os.Args[1:]))
