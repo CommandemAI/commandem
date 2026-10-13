@@ -16529,6 +16529,10 @@ unit_kind = "task"
     text = "Parallel follow-up recorded in docs/hang-recovery-audit.md: raw UTC records prove load above the app cutoff at onset but an intermediate dip (8.97/16) before the 19:36 EDT recovery; no matching stack. Confirmed recovery uses broad pkill without ownership, while existing ledger has app/proxy birth identities. Lost Claude session remains operator-reported. Cleanup scope awaits owner decision; sampling lane owns the budget patch. Capture completion logs and skip-to-retry behavior need coordinated follow-up. At the dated 23:53 EDT check, telemetry was not installed; worker was compiling 0c2556a1."
     at = "2026-10-13T04:03:13Z"
 
+  [[mission.comment]]
+    text = "Subsequent installation verification: actual bundle CommandemGitCommit and hook receipt both identify 0c2556a1; three telemetry labels exist in installed Mach-O, ARM64 and deep strict signature checks pass. The previously observed app process remains alive, so live emission is still pending an owner-controlled relaunch. This supersedes the dated 23:53 installation-pending snapshot, not the unproven field cause. No relaunch or cleanup signal was issued."
+    at = "2026-10-13T04:15:38Z"
+
 [[mission]]
   id = "m-60289f3a"
   title = "Scope freeze recovery cleanup to app-owned chat proxies"

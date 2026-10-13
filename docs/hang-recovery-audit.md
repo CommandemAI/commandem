@@ -169,6 +169,14 @@ and live emission remained pending at that check. Confirm the actual
 bundle and running-build identity before using the new fields as field
 evidence.
 
+A subsequent direct installation check found `CommandemGitCommit`
+`0c2556a1732051aa01d59ebded5f63fb3d130dee` in the bundle, matching the
+hook receipt. All three telemetry labels were present in the installed
+Mach-O; ARM64 support and deep strict code-signature verification passed.
+The previously observed app process remained alive. This establishes
+the installed artifact for a future launch, not live emission by the
+already-running process. Relaunch remains under owner control.
+
 ### Cleanup scope and the pending owner decision
 
 `recoverFromFreeze` invokes `/usr/bin/pkill` with only
