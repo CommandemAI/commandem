@@ -72,6 +72,14 @@ type Preferences struct {
 	// so the menubar's "working ... ago" marker agrees with the CLI -- the
 	// two used to diverge because the env var never reaches a GUI process.
 	FocusWindow string `json:"focus_window,omitempty" toml:"focus_window,omitempty"`
+	// RoadmapSyncPollInterval is the DEFAULT cadence for the scheduled
+	// roadmap<->GitHub-Issue poll (`roadmap --poll-install`). A Go duration
+	// ("45m", "1h"); empty means the built-in 45m default. Read at install time
+	// (and whenever `--poll-install` re-runs), so changing it then reinstalling
+	// retunes the launchd/systemd timer without passing --poll-interval each
+	// time. The rate-limit guard still refuses a cadence that would overrun the
+	// shared gh budget. focus_window is the sibling duration-pref pattern.
+	RoadmapSyncPollInterval string `json:"roadmap_sync_poll_interval,omitempty" toml:"roadmap_sync_poll_interval,omitempty"`
 	// ChatResumePick decides WHICH conversation `@latest` reopens.
 	//
 	//   "commandem" (default) -- the session commandem itself last ran for
@@ -435,6 +443,11 @@ func SavePreferences(p Preferences) error {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
 		}
 	}
+	if p.RoadmapSyncPollInterval != "" {
+		if d, err := time.ParseDuration(p.RoadmapSyncPollInterval); err != nil || d <= 0 {
+			return fmt.Errorf("invalid roadmap_sync_poll_interval %q (want a positive Go duration like 45m or 1h)", p.RoadmapSyncPollInterval)
+		}
+	}
 	if p.SnoozeDuration != "" {
 		if d, err := time.ParseDuration(p.SnoozeDuration); err != nil || d <= 0 {
 			return fmt.Errorf("invalid snooze_duration %q (want a positive Go duration like 24h or 4h)", p.SnoozeDuration)
@@ -539,6 +552,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	}
 	setInt("plan_human_hours_week", p.PlanHumanHoursWeek, cur.PlanHumanHoursWeek)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
+	setStr("roadmap_sync_poll_interval", p.RoadmapSyncPollInterval, cur.RoadmapSyncPollInterval)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)

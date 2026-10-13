@@ -110,6 +110,10 @@ var knownPrefs = []struct {
 		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
 	{
+		Key:  "roadmap_sync_poll_interval",
+		Desc: "default cadence for the scheduled roadmap<->GitHub-Issue poll (Go duration, default 45m; read by `roadmap --poll-install`)",
+	},
+	{
 		Key:   "chat_allow_override",
 		Desc:  "arm ONE-TIME hard-floor overrides at the live chat gate (seeds COMMANDEM_CHAT_ALLOW_OVERRIDE)",
 		Valid: []string{"true", "false"},
@@ -402,6 +406,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.HomeWidgets
 	case "focus_window":
 		return prefs.FocusWindow
+	case "roadmap_sync_poll_interval":
+		return prefs.RoadmapSyncPollInterval
 	case "chat_allow_override":
 		if prefs.ChatAllowOverride {
 			return "true"
@@ -570,6 +576,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.HomeWidgets = value
 	case "focus_window":
 		prefs.FocusWindow = value // SavePreferences validates the duration
+	case "roadmap_sync_poll_interval":
+		prefs.RoadmapSyncPollInterval = value // SavePreferences validates the duration
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = value == "true"
 	case "local_llm_url":
@@ -658,6 +666,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.HomeWidgets = ""
 	case "focus_window":
 		prefs.FocusWindow = ""
+	case "roadmap_sync_poll_interval":
+		prefs.RoadmapSyncPollInterval = ""
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = false
 	case "local_llm_url":
