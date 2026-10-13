@@ -13,6 +13,11 @@
 # The API key lets xcodebuild create the distribution profile and upload
 # without an Xcode account sign-in or an Apple ID password.
 #
+# The archive signs with the Apple Distribution identity: automatic signing
+# otherwise archives with a DEVELOPMENT profile first, which needs at least
+# one registered device on the team ("Your team has no devices", 2026-10-13
+# first run). App Store profiles need no devices.
+#
 # The build number is a UTC timestamp (YYYYMMDDHHMM), so every upload is
 # strictly greater than the last without a committed counter. The marketing
 # version stays MARKETING_VERSION in ios/project.yml.
@@ -63,6 +68,7 @@ xcodebuild -project ios/Commandem.xcodeproj -scheme Commandem \
     -configuration Release -destination 'generic/platform=iOS' \
     -archivePath "$archive" archive "${auth[@]}" \
     DEVELOPMENT_TEAM="$IOS_DEVELOPMENT_TEAM" CODE_SIGN_STYLE=Automatic \
+    CODE_SIGN_IDENTITY="Apple Distribution" \
     CURRENT_PROJECT_VERSION="$build_number" \
     > "$out/archive.log" 2>&1 || {
         echo "ios_testflight: archive failed; last lines of $out/archive.log:" >&2
