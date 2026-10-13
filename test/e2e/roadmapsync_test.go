@@ -158,8 +158,11 @@ func TestRoadmapGitHubSync(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("sync exit %d: %s\n%s", code, out, stderr)
 	}
-	if !strings.Contains(out, "task states from #7") {
-		t.Errorf("sync did not pull the checkbox edit:\n%s", out)
+	// 2372d234 (field-level three-way merge) reworded this progress line from
+	// "task states from #N" to "merged GitHub-side edits from #N"; the state
+	// assertions below are what prove the checkbox edit was actually pulled.
+	if !strings.Contains(out, "merged GitHub-side edits from #7") {
+		t.Errorf("sync did not report pulling the checkbox edit:\n%s", out)
 	}
 	st := c.roadmapState(t, "alpha")
 	if len(st.Missions) != 1 || len(st.Missions[0].Tasks) != 2 {
