@@ -1751,8 +1751,24 @@ func mcpInstallDesktop(remove bool) int {
 		fmt.Fprintln(os.Stderr, "commandem: could not determine home directory.")
 		return 1
 	}
+	// Write THROUGH a symlink (a dotfiles-managed config stays a link into the
+	// user's repo) and keep the existing file's mode: the atomic rename used to
+	// replace the link with a regular file and widen a 0600 config (which may
+	// hold other servers' API keys in env blocks) to 0644 (MCP audit,
+	// 2026-10-13). A brand-new file is created 0600 for the same reason.
+	target := path
+	perm := os.FileMode(0o600)
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		target = resolved
+		if fi, serr := os.Stat(resolved); serr == nil {
+			perm = fi.Mode().Perm()
+		}
+	} else if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		fmt.Fprintf(os.Stderr, "commandem: %s is a symlink that does not resolve; refusing to replace it (fix the link first).\n", path)
+		return 1
+	}
 	root := map[string]any{}
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := os.ReadFile(target); err == nil {
 		if jerr := json.Unmarshal(b, &root); jerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s exists but is not valid JSON; refusing to modify it (fix or remove it first): %v\n", path, jerr)
 			return 1
@@ -1765,9 +1781,17 @@ func mcpInstallDesktop(remove bool) int {
 		return 0
 	}
 
-	servers, _ := root["mcpServers"].(map[string]any)
-	if servers == nil {
+	var servers map[string]any
+	switch v := root["mcpServers"].(type) {
+	case nil:
 		servers = map[string]any{}
+	case map[string]any:
+		servers = v
+	default:
+		// An array/string/number here is a config we don't understand;
+		// replacing it would silently drop whatever the user put there.
+		fmt.Fprintf(os.Stderr, "commandem: %s has a non-object \"mcpServers\" (%T); refusing to modify it (fix it first).\n", path, v)
+		return 1
 	}
 	if remove {
 		_, has := servers[mcpServerKey]
@@ -1789,11 +1813,18 @@ func mcpInstallDesktop(remove bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	if err := store.WriteAtomic(path, append(out, '\n'), 0o644); err != nil {
+	if err := store.WriteAtomic(target, append(out, '\n'), perm); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	// Pin the mode exactly: OpenFile's perm applies only when the tmp file is
+	// created, so a stale tmp left by an earlier failed write could carry a
+	// different mode across the rename.
+	if err := os.Chmod(target, perm); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
