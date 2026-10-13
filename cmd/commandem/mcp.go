@@ -493,6 +493,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 				"required": []string{"to", "body"},
 			},
 		},
+		mcpSwarmsToolDefinition(),
 	}
 }
 
@@ -552,6 +553,8 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolBoard(rawArgs)
 	case "commandem_board_post":
 		return mcpToolBoardPost(rawArgs)
+	case "commandem_swarms":
+		return mcpToolSwarms(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
