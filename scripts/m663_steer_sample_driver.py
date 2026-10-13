@@ -65,12 +65,17 @@ def load_percore():
 
     m = re.search(r"load averages?:\s*([0-9.]+)", out)
     load1 = float(m.group(1)) if m else None
-    cores = int(
-        subprocess.run(
-            ["sysctl", "-n", "hw.ncpu"], capture_output=True, text=True
-        ).stdout.strip()
-        or "16"
-    )
+    cores = 16
+    for sysctl_bin in ("/usr/sbin/sysctl", "sysctl"):
+        try:
+            out2 = subprocess.run(
+                [sysctl_bin, "-n", "hw.ncpu"], capture_output=True, text=True
+            ).stdout.strip()
+            if out2:
+                cores = int(out2)
+            break
+        except FileNotFoundError:
+            continue
     return (load1 / cores) if load1 is not None else None, load1, cores
 
 
@@ -86,17 +91,64 @@ def main():
     steer_mode = steer_mode == "1"
 
     percore, load1, cores = load_percore()
+    allow_load = os.environ.get("M663_ALLOW_LOAD") == "1"
     if percore is None or percore > 0.6:
+        if not allow_load:
+            print(
+                f"ABORT trial={label}: load/core={percore} (load1={load1} cores={cores}) "
+                f"exceeds 0.6 threshold; not launching a real session. "
+                f"Set M663_ALLOW_LOAD=1 to run anyway (owner-waived gate only)."
+            )
+            sys.exit(3)
         print(
-            f"ABORT trial={label}: load/core={percore} (load1={load1} cores={cores}) "
-            f"exceeds 0.6 threshold; not launching a real session."
+            f"PREFLIGHT trial={label} load1={load1} cores={cores} percore={percore:.3f} "
+            f"OVER THRESHOLD -- proceeding anyway: M663_ALLOW_LOAD=1 (owner waived the "
+            f"quiet-machine gate 2026-10-12; timing from this trial is NOT valid for C6)."
         )
-        sys.exit(3)
-    print(f"PREFLIGHT trial={label} load1={load1} cores={cores} percore={percore:.3f} OK")
+    else:
+        print(f"PREFLIGHT trial={label} load1={load1} cores={cores} percore={percore:.3f} OK")
 
-    cmd = [COMMANDEM, "chat", project, "--agent", agent]
+    # Explicit --mode default is REQUIRED, not cosmetic: this machine's global
+    # settings.toml carries default_mode = "plan" (an owner standing pref,
+    # confirmed via `commandem prefs --json`), and resolveModeCobra's
+    # precedence is explicit-flag > global-pref > hardcoded-default. Without
+    # an explicit flag every trial silently resolves to Mode="plan", and
+    # CodexApprovalEnabled() refuses whenever Mode=="plan" REGARDLESS of
+    # --approve/InteractiveApproval (internal/agents/codexapproval.go) -- so
+    # an unflagged Arm 3 invocation silently degrades to the Arm 1 unwatched
+    # path with no error, discoverable only by checking hello.capabilities
+    # for "steer" (absent) and the absence of any "confirm" event. The
+    # preregistration's arms are literally "Claude default proxy" / "Codex
+    # watched (--approve)" -- i.e. the DOCUMENTED default ("interactive chat
+    # defaults --mode default", CLAUDE.md CLI conventions), not whatever a
+    # personal global pref happens to be. Pin it explicitly so the sample
+    # matches the design's stated configuration regardless of local prefs.
+    cmd = [COMMANDEM, "chat", project, "--agent", agent, "--mode", "default"]
     if approve:
         cmd.append("--approve")
+
+    # CRITICAL isolation, discovered mid-sample (2026-10-12 23:4x): this
+    # driver itself runs inside an attended `commandem chat` session (its
+    # own process environment carries COMMANDEM_CHAT_APPROVE=1,
+    # COMMANDEM_CHAT_AUTONOMY=full, COMMANDEM_CHAT_ALLOW_OVERRIDE=1,
+    # COMMANDEM_CHAT_ADDRESS=..., COMMANDEM_APPROVAL_CONVERSATION=..., etc --
+    # the desktop/CLI's own env-based skew-safe dual-source pattern,
+    # documented in chat.go: `approve || os.Getenv("COMMANDEM_CHAT_APPROVE")
+    # == "1"`, same OR pattern for autonomy/allow-elevated/allow-override).
+    # subprocess.Popen inherits the FULL parent environment by default, so
+    # every trial launched without this isolation silently ran under THIS
+    # session's ambient approve=true/autonomy=full regardless of whether
+    # --approve was passed on the argv -- invalidating Arm 1/2 (meant to be
+    # UNwatched/no-elevated-approval) as well as any Arm 3 reading, since
+    # none of them reflect the arm's INTENDED configuration. Strip every
+    # COMMANDEM_*/POLARIS_* var and rely solely on the explicit argv flags
+    # above, which is what the preregistration's arm definitions actually
+    # specify.
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("COMMANDEM_") and not k.startswith("POLARIS_")
+    }
 
     with open(out_path, "w") as outf:
         outf.write(
@@ -111,6 +163,11 @@ def main():
                     "steer_mode": steer_mode,
                     "preflight_load1": load1,
                     "preflight_percore": percore,
+                    "stripped_ambient_env_keys": sorted(
+                        k
+                        for k in os.environ
+                        if k.startswith("COMMANDEM_") or k.startswith("POLARIS_")
+                    ),
                     "started_at": time.time(),
                 }
             )
@@ -125,6 +182,7 @@ def main():
             stderr=open(out_path + ".stderr", "w"),
             text=True,
             bufsize=1,
+            env=clean_env,
         )
 
         q = queue.Queue()
@@ -136,7 +194,14 @@ def main():
         accepted_mid_turn_seen = False
         steer_outcome = None  # "accepted" | "failed" | "queued" | None
         last_event_time = time.time()
-        overall_deadline = time.time() + 180  # hard ceiling per trial
+        # Widened 2026-10-12 23:xx under an owner-waived quiet-machine gate
+        # (load/core was well above the 0.6 preregistration threshold at run
+        # time): a tight deadline under real contention risks a FALSE
+        # timeout that misclassifies a slow-but-real acceptance as
+        # dropped/unknown, corrupting the load-insensitive boolean outcomes
+        # the owner asked to still be scored normally. Widening costs
+        # nothing but wall-clock patience.
+        overall_deadline = time.time() + 420  # hard ceiling per trial
         post_first_result_deadline = None
         turn1_sent = False
         stop_reason = None
@@ -240,7 +305,9 @@ def main():
                 if result_count == 1:
                     # Give a bounded window for a possible second (queued)
                     # turn to start and complete before concluding same-turn.
-                    post_first_result_deadline = time.time() + 45
+                    # Widened to 120s alongside overall_deadline above, same
+                    # load-tolerance rationale.
+                    post_first_result_deadline = time.time() + 120
                 elif result_count >= 2:
                     stop_reason = "second_result_seen"
                     break
