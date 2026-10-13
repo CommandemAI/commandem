@@ -1016,16 +1016,45 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 	enc := stream.NewEncoder(w)
 	enc.Hello()
 
-	// Initial snapshot: cache-first is fine here (fast first byte on
-	// connect); subsequent ticks fetch fresh via streamTick.
+	state, serr := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+
+	// Stale-first-paint (2026-10-13 cold-start fix; see CLAUDE.md's "How
+	// commandem status works" and the matching roadmap Mission): a cold
+	// connect's real fetch below can take 15-30+s on a large registry
+	// (measured: 334 projects, gh + git fan-out plus a per-workbench git
+	// pass). Without this, a long-lived consumer (the menubar sidebar)
+	// sits blank the whole time. If a snapshot was persisted by a prior
+	// fetch (any age -- cache.ReadLast has no TTL floor), emit it FIRST,
+	// honestly marked stale via the additive stale/as_of fields, so the
+	// consumer has something to render within milliseconds.
+	//
+	// This emission is NEVER the attention-diff baseline. st.attention
+	// below is seeded from the first FRESH snapshot exactly as before this
+	// change existed (the pre-existing contract: the very first snapshot
+	// of a connection sets the baseline silently, firing no enter/leave) --
+	// so a project whose attention bucket only differs because the
+	// persisted data is old can never fire a spurious attention_enter or
+	// attention_leave. The mute check below reads ack/snooze state at the
+	// REAL current time (not the stale snapshot's as_of): that state is
+	// live, only the project data is old.
+	if staleProjects, asOf, ok := snapshot.LastPersisted(); ok {
+		staleBytes := marshalProjectsWithBucket(staleProjects, state, time.Now())
+		enc.SnapshotStale(json.RawMessage(staleBytes), asOf)
+		if err := enc.Err(); err != nil {
+			return err
+		}
+	}
+
+	// Initial (fresh) snapshot: cache-first is fine here (fast first byte
+	// on connect when the 5s cache happens to be warm); subsequent ticks
+	// fetch fresh via streamTick.
 	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		enc.Error(err.Error())
 		return enc.Err()
-	}
-	state, serr := loadState()
-	if state == nil {
-		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 	now := time.Now()
 	var st streamState
