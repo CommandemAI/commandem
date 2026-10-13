@@ -224,11 +224,14 @@ func swarmBudget(cmd *cobra.Command, args []string) int {
 		next := old
 		if budgetSet {
 			next.MaxBudgetUSD = budget
-			raise = raise || budget > old.MaxBudgetUSD
+			// A zero budget means no cap: setting one restricts spend.
+			raise = raise || (old.MaxBudgetUSD > 0 && budget > old.MaxBudgetUSD)
 		}
 		if turnsSet {
 			next.MaxTurns = turns
-			raise = raise || turns > old.MaxTurns
+			// A zero turn cap means the loop default, which this verb cannot
+			// see: treat any value as a possible raise and confirm.
+			raise = raise || old.MaxTurns == 0 || turns > old.MaxTurns
 		}
 		next.Actor, next.UpdatedAt = "owner", time.Now().UTC()
 		return next
