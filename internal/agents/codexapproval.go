@@ -658,11 +658,18 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			evidenceID := "codex-" + interactionevents.NewID()
 			evidence := newApprovalEvidence(evidenceID, opts.Project, sid, "codex", opts.Account, card.Tool, opts.Incognito)
 			recordApproval(evidence, "requested", "", "provider", "", "provider")
-			denyCheck := actions
-			for _, c := range codexDenyCandidates(p.Command) {
-				denyCheck = append(denyCheck, policy.GrantAction{Kind: "command", Resource: c})
-			}
-			if sharedDenied(opts.WorkingDir, denyCheck) {
+			// sharedDenied itself now expands every command-kind action's
+			// resource through codexDenyCandidates (shell-unwrap + compound
+			// split), so no codex-specific pre-expansion is needed here
+			// anymore -- see sharedDenied's doc comment. The raw command is
+			// still appended UNEXPANDED (mirrors chatperm.go's
+			// bashCommand(...) append): `actions` can be empty when
+			// policy.GrantCommand/GrantFiles could not SCOPE the request
+			// (e.g. an out-of-project cwd -- "outside-project access
+			// requires a one-time approval"), and a scoping failure must
+			// never silently skip the deny check.
+			denyActions := append(append([]policy.GrantAction{}, actions...), policy.GrantAction{Kind: "command", Resource: p.Command})
+			if sharedDenied(opts.WorkingDir, denyActions) {
 				if err := reply(msg.ID, "decline"); err != nil {
 					return sid, err
 				}

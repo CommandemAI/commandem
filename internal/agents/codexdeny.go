@@ -3,14 +3,23 @@ package agents
 import "strings"
 
 // codexDenyCandidates returns every command string an explicit deny rule
-// must be tested against for one codex approval request.
+// must be tested against for one command.
 //
-// Why (2026-10-13 live check of a228553d): codex reports a shell command as
-// its executor runs it, `/bin/zsh -lc 'touch denied-marker x'`, and the deny
-// check tested only that literal string, so a global deny rule for
-// "touch denied-marker" never matched and the command ran. The gap held for
-// every tier on the watched transport; it surfaced once Full routed every
-// command through the handler.
+// Originally codex-only (name kept for history). Why (2026-10-13 live check
+// of a228553d): codex reports a shell command as its executor runs it,
+// `/bin/zsh -lc 'touch denied-marker x'`, and the deny check tested only
+// that literal string, so a global deny rule for "touch denied-marker"
+// never matched and the command ran. The gap held for every tier on the
+// watched transport; it surfaced once Full routed every command through the
+// handler.
+//
+// Generalized the same day (guardrail-parity follow-on): the logic here
+// never depended on anything codex-specific -- it operates on a plain
+// command string after one shell-unwrap -- so sharedDenied (shared across
+// claude-hook/codex/gemini-acp/local) now calls it for every command-kind
+// action, closing the identical compound/shell-wrapper gap on the other
+// three adapters. See sharedDenied's doc comment and
+// docs/guardrail-parity.md for the measured effect.
 //
 // It returns the raw command, the body of one shell wrapper
 // (`[/path/]zsh|bash|sh` with -c, -lc or -l -c and a single- or
