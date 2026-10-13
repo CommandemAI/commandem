@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -30,6 +31,7 @@ type swarmSpec struct {
 // after creation are best-effort: the durable link is the swarm_id stamped on
 // every AgentRun, so a failed record write warns and never stops a worker.
 type swarmLaunch struct {
+	mu      sync.RWMutex // protects assignment mapping while added workers arrive
 	st      *swarm.Store
 	id      string
 	workers []string // assignment index -> roster worker id
@@ -94,10 +96,51 @@ func (l *swarmLaunch) swarmID() string {
 
 // workerFor maps an assignment index to its roster worker id ("" if none).
 func (l *swarmLaunch) workerFor(i int) string {
-	if l == nil || i < 0 || i >= len(l.workers) {
+	if l == nil {
+		return ""
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if i < 0 || i >= len(l.workers) {
 		return ""
 	}
 	return l.workers[i]
+}
+
+// nextPending reloads the live roster. Original and already dispatched workers
+// are excluded even while their durable state is still pending.
+func (l *swarmLaunch) nextPending(dispatched func(string) bool) (swarm.Worker, bool) {
+	if l == nil {
+		return swarm.Worker{}, false
+	}
+	s, err := l.st.Load(l.id)
+	if err != nil || s.StopRequested != nil {
+		return swarm.Worker{}, false
+	}
+	l.mu.RLock()
+	known := make(map[string]bool, len(l.workers))
+	for _, id := range l.workers {
+		known[id] = true
+	}
+	l.mu.RUnlock()
+	for _, w := range s.Workers {
+		if w.State != swarm.WorkerPending || known[w.ID] || (dispatched != nil && dispatched(w.ID)) {
+			continue
+		}
+		if w.Verify == "" {
+			w.Verify = s.Verify
+		}
+		return w, true
+	}
+	return swarm.Worker{}, false
+}
+
+// addAssignment extends the mapping before the pulled task can launch.
+func (l *swarmLaunch) addAssignment(id string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.workers = append(l.workers, id)
+	return len(l.workers) // SubTask IDs are one-based assignment positions.
 }
 
 // shouldLaunch reports whether assignment i may still start: false once the

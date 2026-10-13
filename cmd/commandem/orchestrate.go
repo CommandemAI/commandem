@@ -945,7 +945,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		}
 		out := make([]acrossResult, 0, len(results))
 		for _, r := range results {
-			out = append(out, acrossResult{SubResult: r, Project: targets[r.ID-1].Name})
+			out = append(out, acrossResult{SubResult: r, Project: r.Project})
 		}
 		env := map[string]any{
 			"goal": goal, "label": label, "kind": kind,
@@ -959,10 +959,9 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 
 	fmt.Printf("\ncommandem: %s complete -- %d project(s), ~$%.2f total.\n", kind, len(results), totalCost)
 	for _, r := range results {
-		p := targets[r.ID-1]
-		fmt.Printf("  %-24s %s\n", p.Name, orchestrateStatus(r))
+		fmt.Printf("  %-24s %s\n", r.Project, orchestrateStatus(r))
 		if r.Branch != "" {
-			fmt.Printf("       branch %s (%s) in %s\n", r.Branch, r.DiffStat, p.WorkingDir)
+			fmt.Printf("       branch %s (%s) in %s\n", r.Branch, r.DiffStat, r.WorkingDir)
 		}
 		if r.Note != "" {
 			fmt.Printf("       note: %s\n", r.Note)
@@ -1028,6 +1027,9 @@ type acrossRunOpts struct {
 // ErrTerminalRun), and polled between turns so a per-run kill stops exactly
 // that worker at the next turn boundary (runHalted in ShouldStop).
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
+	var routingMu sync.RWMutex
+	workerOptions := make(map[int]acrossRunOpts)
+	resolutionErrors := make(map[int]error)
 	bindings := make(map[int]roleRow, len(assignments))
 	limitRules := make(map[int]limitpolicy.Resolved, len(assignments))
 	limitFallbacks := make(map[int][]roleRow, len(assignments))
@@ -1035,20 +1037,21 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	if prefsErr != nil {
 		return nil, fmt.Errorf("load limit settings: %w", prefsErr)
 	}
-	for i, a := range assignments {
+	resolveAssignment := func(id int, a projectAssignment, opts acrossRunOpts) error {
+		o := opts
 		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
 		var err error
 		b, err = bindDispatchAccount(b, o.account)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
+			return fmt.Errorf("%s: %w", a.proj.Name, err)
 		}
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
-			return nil, err
+			return err
 		}
 		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, agentVerificationGate(o.verifyCmd, "", o.readOnly), false); err != nil {
-			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
+			return fmt.Errorf("%s: %w", a.proj.Name, err)
 		}
-		bindings[i+1] = b
+
 		projectLimits := a.proj.Limits
 		if live, err := registry.LoadManifest(a.proj.WorkingDir); err == nil {
 			projectLimits = live.Limits
@@ -1060,15 +1063,24 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		}
 		rule, err := limitpolicy.Resolve(prefs.Limits, projectLimits, session)
 		if err != nil {
-			return nil, fmt.Errorf("%s limits: %w", a.proj.Name, err)
+			return fmt.Errorf("%s limits: %w", a.proj.Name, err)
 		}
-		limitRules[i+1] = rule
+
 		fallbacks, err := resolveLimitFallbacks(b, rule.Failover)
 		if err != nil {
-			return nil, fmt.Errorf("%s limits: %w", a.proj.Name, err)
+			return fmt.Errorf("%s limits: %w", a.proj.Name, err)
 		}
-		limitFallbacks[i+1] = fallbacks
+		routingMu.Lock()
+		bindings[id], limitRules[id], limitFallbacks[id], workerOptions[id] = b, rule, fallbacks, opts
+		routingMu.Unlock()
+		return nil
 	}
+	for i, a := range assignments {
+		if err := resolveAssignment(i+1, a, o); err != nil {
+			return nil, err
+		}
+	}
+
 	subtasks := make([]orchestrate.SubTask, len(assignments))
 	projByID := make(map[int]registry.ProjectConfig, len(assignments))
 	for i, a := range assignments {
@@ -1115,7 +1127,15 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	uniq := time.Now().Format("20060102-150405")
 
 	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
-		p := projByID[st.ID]
+		routingMu.RLock()
+		p, binding, limitRule, fallbacks := projByID[st.ID], bindings[st.ID], limitRules[st.ID], limitFallbacks[st.ID]
+		workerOpts, resolutionErr := workerOptions[st.ID], resolutionErrors[st.ID]
+		routingMu.RUnlock()
+		if resolutionErr != nil {
+			return orchestrate.SubResult{Reason: "error", Err: resolutionErr.Error()}
+		}
+		o := workerOpts // task-specific verify and effort, including added workers
+
 		// A swarm stop (`kill --swarm`) or a removed worker means this
 		// assignment never starts: no run record, no spend.
 		if !launch.shouldLaunch(st.ID - 1) {
@@ -1124,8 +1144,6 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		// Commit the queue-visible record BEFORE anything runs. A refused
 		// write (e.g. the newer-binary schema ceiling) fails the assignment
 		// without spawning -- no silent execution.
-		binding := bindings[st.ID]
-		workerOpts := o
 		workerOpts.model, workerOpts.agent, workerOpts.account = binding.Model, binding.Agent, binding.Account
 		workerOpts.fallbackAccount = binding.FallbackAccount
 		workerOpts.swarmID, workerOpts.swarmWorker = launch.swarmID(), launch.workerFor(st.ID-1)
@@ -1134,7 +1152,6 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
 		}
 		launch.launched(st.ID-1, rec.RunID)
-		limitRule := limitRules[st.ID]
 		rec.LimitRuleRevision = limitRule.Revision
 		rec.LimitRuleSource = limitRule.Sources["on_exhausted"]
 		rec.LimitFailover = append([]string(nil), limitRule.Failover...)
@@ -1168,7 +1185,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) }
 			var turn autopilot.TurnFunc
 			var failover *dispatchFailover
-			if fallbacks := limitFallbacks[st.ID]; len(fallbacks) > 0 {
+			if len(fallbacks) > 0 {
 				var failoverWindow, failoverSource string
 				turn, failover = withOrderedFailover(turnBinding, fallbacks, makeTurn,
 					func(quotaErr error) bool {
@@ -1218,7 +1235,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
 			// per-run brake.
 			hooks := fleetWorkerHooks(p.Name, func() string { return rec.RunID }, shouldStop)
-			if fallbacks := limitFallbacks[st.ID]; limitRule.Near.Action != limitpolicy.NearIgnore &&
+			if limitRule.Near.Action != limitpolicy.NearIgnore &&
 				(limitRule.Near.Action == limitpolicy.NearNotify || len(fallbacks) > 0) {
 				hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
 					active, remaining := currentNearLimitRows(turnBinding, fallbacks, failover)
@@ -1305,6 +1322,62 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		return res
 	}
 
+	// Added workers are supported only here. The per-project --task launcher
+	// (origin orchestrate) remains static; swarm add must refuse that origin.
+	var next func() (orchestrate.SubTask, bool)
+	if launch != nil {
+		dispatched := make(map[string]bool)
+		next = func() (orchestrate.SubTask, bool) {
+			w, ok := launch.nextPending(func(id string) bool { return dispatched[id] })
+			if !ok {
+				return orchestrate.SubTask{}, false
+			}
+			dispatched[w.ID] = true
+			id := launch.addAssignment(w.ID)
+			opts := o
+			opts.verifyCmd = w.Verify
+			if w.Agent != "" {
+				opts.agent = w.Agent
+			}
+			if w.Model != "" {
+				opts.model = w.Model
+			}
+			if w.Account != "" {
+				opts.account = w.Account
+			}
+			if w.Role != "" {
+				opts.role = w.Role
+			}
+			if w.Effort != "" {
+				opts.effort = w.Effort
+			}
+			p := registry.ProjectConfig{Name: w.Project}
+			projects, err := registry.Load()
+			if err != nil {
+				err = fmt.Errorf("resolve added worker project %q: %w", w.Project, err)
+			} else {
+				found := false
+				for _, candidate := range projects {
+					if candidate.Name == w.Project {
+						p = candidate
+						found = true
+						break
+					}
+				}
+				if !found {
+					err = fmt.Errorf("added worker project %q no longer resolves in the registry", w.Project)
+				}
+			}
+			if err == nil {
+				err = resolveAssignment(id, projectAssignment{proj: p, task: w.Task}, opts)
+			}
+			routingMu.Lock()
+			projByID[id], workerOptions[id], resolutionErrors[id] = p, opts, err
+			routingMu.Unlock()
+			return orchestrate.SubTask{ID: id, Task: w.Task}, true
+		}
+	}
+
 	var logMu sync.Mutex // serialize concurrent progress lines from the workers
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: o.fanout}, subtasks, runOne, orchestrate.Hooks{
 		Log: func(msg string) {
@@ -1313,7 +1386,17 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			// Progress is diagnostic -> stderr, so --json stdout stays clean.
 			fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, msg)
 		},
-		ShouldStop: agents.StopRequested,
+		Next: next,
+		ShouldStop: func() bool {
+			if agents.StopRequested() {
+				return true
+			}
+			if launch != nil {
+				s, err := launch.st.Load(launch.id)
+				return err == nil && s.StopRequested != nil
+			}
+			return false
+		},
 	})
 
 	// Per-assignment receipts, written serially here (not from the worker
@@ -1322,8 +1405,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	// once and stamp each receipt.
 	_, lifted, _, _ := agents.EffectiveDenylistWith(o.allowWeb, o.allow)
 	liftedStr := strings.Join(lifted, ", ")
-	for _, r := range results {
+	// conductOutcomes intentionally summarizes the original plan only; added
+	// outcomes remain available in swarm records and receipts.
+	for i := range results {
+		r := results[i]
 		p := projByID[r.ID]
+		results[i].Project, results[i].WorkingDir = p.Name, p.WorkingDir
 		modelName := bindings[r.ID].Model
 		agentVal, effortVal := bindings[r.ID].Agent, bindings[r.ID].Effort
 		var limitFailover []string
