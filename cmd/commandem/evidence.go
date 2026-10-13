@@ -11,6 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 
@@ -35,26 +36,82 @@ type runEvidenceBundle struct {
 }
 
 func cmdEvidence(cmd *cobra.Command, args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem evidence <run-id> [--output PATH]")
+	ref, _ := cmd.Flags().GetString("swarm")
+	if (ref == "" && len(args) != 1) || (ref != "" && len(args) != 0) || (cmd.Flags().Changed("swarm") && ref == "") {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem evidence <run-id> [--output PATH] or commandem evidence --swarm <swarm> [--output PATH]")
 		return 2
 	}
 	output, _ := cmd.Flags().GetString("output")
-	st, err := agents.LoadStore()
+	var bundle any
+	var id string
+	var err error
+	if ref != "" {
+		var export swarmEvidenceBundle
+		export, err = buildSwarmEvidence(ref)
+		bundle = export
+		if err == nil {
+			id = export.Swarm.ID
+		}
+	} else {
+		id = args[0]
+		bundle, err = buildRunEvidence(id)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
+	return writeEvidenceBundle(bundle, id, output)
+}
+
+type swarmWorkerEvidence struct {
+	Worker string             `json:"worker"`
+	RunID  string             `json:"run_id,omitempty"`
+	Bundle *runEvidenceBundle `json:"bundle,omitempty"`
+	Error  string             `json:"error,omitempty"`
+}
+
+type swarmEvidenceBundle struct {
+	Swarm   *swarm.Swarm          `json:"swarm"`
+	Report  swarm.Report          `json:"report"`
+	Workers []swarmWorkerEvidence `json:"workers"`
+}
+
+func buildSwarmEvidence(ref string) (swarmEvidenceBundle, error) {
+	s, report, err := swarmReadReport(ref)
+	if err != nil {
+		return swarmEvidenceBundle{}, fmt.Errorf("load swarm evidence: %w", err)
+	}
+	export := swarmEvidenceBundle{Swarm: s, Report: report, Workers: make([]swarmWorkerEvidence, 0, len(s.Workers))}
+	// Keep every roster entry: absent run history is missing evidence, not a
+	// reason to omit a worker or fail the other workers' export.
+	for _, worker := range s.Workers {
+		entry := swarmWorkerEvidence{Worker: worker.ID, RunID: worker.RunID}
+		if worker.RunID == "" {
+			entry.Error = fmt.Sprintf("no run id for %s worker", worker.State)
+		} else if bundle, err := buildRunEvidence(worker.RunID); err != nil {
+			entry.Error = err.Error()
+		} else {
+			entry.Bundle = &bundle
+		}
+		export.Workers = append(export.Workers, entry)
+	}
+	return export, nil
+}
+
+func buildRunEvidence(runID string) (runEvidenceBundle, error) {
+	st, err := agents.LoadStore()
+	if err != nil {
+		return runEvidenceBundle{}, err
+	}
 	var run *agents.AgentRun
 	for _, candidate := range st.ListRuns() {
-		if candidate != nil && candidate.RunID == args[0] {
+		if candidate != nil && candidate.RunID == runID {
 			run = candidate
 			break
 		}
 	}
 	if run == nil {
-		fmt.Fprintf(os.Stderr, "commandem: no run %q in the queue history.\n", args[0])
-		return 1
+		return runEvidenceBundle{}, fmt.Errorf("no run %q in the queue history.", runID)
 	}
 	var receipt *agents.Receipt
 	receipts, _ := agents.RecentReceipts(500)
@@ -79,6 +136,10 @@ func cmdEvidence(cmd *cobra.Command, args []string) int {
 	if bundle.Bus == nil {
 		bundle.Bus = []a2a.LedgerEntry{}
 	}
+	return bundle, nil
+}
+
+func writeEvidenceBundle(bundle any, id, output string) int {
 	b, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
@@ -93,7 +154,7 @@ func cmdEvidence(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
-	fmt.Printf("commandem: wrote evidence for %s to %s\n", run.RunID, output)
+	fmt.Printf("commandem: wrote evidence for %s to %s\n", id, output)
 	return 0
 }
 
