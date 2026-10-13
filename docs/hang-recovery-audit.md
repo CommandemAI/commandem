@@ -1,8 +1,10 @@
 # Main-thread recovery audit (2026-10-12)
 
 The trigger was an operator report of a Roadmap HANG followed by an
-auto-restart at 23:34-23:36. The reported load during the episode was
-10-27 on 16 cores, with much higher surrounding peaks. The earlier
+auto-restart at 23:34-23:36 UTC (19:34-19:36 EDT). The initial operator
+report described load during the episode as 10-27 on 16 cores, with much
+higher surrounding peaks; the bounded record check below corrects the
+claim that saturation persisted throughout. The earlier
 0.4/core interpretation used a post-recovery reading. This audit checked
 the source and exact pure predicates; it did not reproduce the field
 hang or independently validate those log windows.
@@ -128,3 +130,92 @@ After the PID fixture repair, the full Swift pre-commit gate passed.
 The secret scan, roadmap guard, and workbench guard passed as well.
 The telemetry and fixture change landed on main as `0c2556a1`.
 No Go code changed; Go tests were not run for this Swift-only change.
+
+## Parallel follow-up: runtime evidence and recovery isolation
+
+Three read-only audits checked recovery policy, capture diagnostics,
+and runtime provenance. A bounded check of `render_storms.log`, also
+independently repeated by the primary agent, found:
+
+| UTC on 2026-10-12 | Event | Load / 16 cores | SATURATED marker |
+| --- | --- | --- | --- |
+| 23:34:48 | STALL detected | 12.17 | Present |
+| 23:34:52 | HANG | 12.31 | Present |
+| 23:35:50 | WATCH alive, inside the outstanding episode | 8.97 | Absent |
+| 23:36:47 | Auto-restart after 120 seconds | 6.78 | Absent |
+
+Onset pressure above the app's 0.6/core cutoff is established; continuous
+app-defined saturation is contradicted by the intermediate WATCH read.
+The elevated restart bar survives the dip because episode saturation is
+sticky. These records still do not identify the sole cause of the hang.
+The restart and subsequent launch independently corroborate a 19:36 EDT
+app recovery, but the reported lost Claude session remains
+operator-attributed: no session content or termination receipt was used
+to establish that loss or the victim's ownership.
+
+There is no matching stack capture for this episode. The samples
+directory contains a newer Roadmap sample at 20:07 EDT, correcting the
+earlier claim that it had been stale since 08:32. That later sample has
+1617 of 1618 main observations in `mach_msg2_trap`; it cannot explain
+the earlier 19:34 episode.
+
+At the 23:53 EDT installation check, the installed bundle identified
+`ad62198e`, with its executable last modified at 17:28 EDT. It lacked
+the new telemetry. The hook's last-installed receipt identified
+`74e7322f` and therefore did not establish installed-bundle provenance.
+The launchd worker was alive, compiling `0c2556a1` after the ten-minute
+load deferral; no build failure marker was observed. Release installation
+and live emission remained pending at that check. Confirm the actual
+bundle and running-build identity before using the new fields as field
+evidence.
+
+### Cleanup scope and the pending owner decision
+
+`recoverFromFreeze` invokes `/usr/bin/pkill` with only
+`["-f", "commandem chat"]`. There is no app-owner selector: unrelated
+signalable processes matching that command line can be reached, across
+app instances and standalone CLI sessions. This scope is proven from
+source; attributing a particular session loss to it requires more than
+the matching restart time. No cleanup policy was changed by this audit.
+The operator has requested an owner decision on scoping.
+
+The existing `ChatProcessLedger.Entry` already records proxy PID/start
+time and owner PID/start time, plus an optional exact pane/tab namespace.
+A narrow proposal is a separate current-owner cleanup plan: select the
+restarting app's exact owner identity, revalidate each proxy's birth,
+skip unknown or mismatched ownership, and record each attempted signal
+and result with a bounded wait. The launch orphan selector cannot be
+reused unchanged because it intentionally excludes live owners.
+
+That proposal protects unrelated sessions while still ending the
+restarting app's own proxies. Removing only the broad `pkill` would not
+preserve those chats across restart: startup reconciliation terminates
+dead-owner ledger proxies. Preserving them requires a separate
+transport/lifecycle design. Cleanup controls must include two app
+owners with identical proxy command lines, standalone CLI proxies,
+reused PIDs, missing ownership, and failed signaling, using isolated
+fixtures rather than owner sessions.
+
+### Remaining diagnostic gaps
+
+The intermediate deferral disclosure uses the starvation-aware
+predicate even though actual recovery does not. A low-CPU episode can
+therefore reach its elevated restart without that intermediate line.
+The new detection/restart snapshots disclose the actual policy.
+
+The parallel sampling-budget patch remains owned by its capture lane;
+the operator plans to land it after the Mission 663 quiet window. Beyond
+that patch, `captureSelfSample` currently logs success on every process
+termination without checking exit status or output-file existence.
+This is a confirmed reporting gap, not evidence that a particular
+capture failed. HANG capture is also inside its one-shot report branch:
+preserving the budget after a skip only permits later retries through
+the STALL tier, which may be disabled or in cooldown. Follow-up controls
+must exercise the production skip-to-resume sequence with those STALL
+conditions, not just a flag helper. STARVED messages that assert
+"main descheduled, not wedged" remain stronger than the heuristic proves.
+
+No production code was changed and no signals, relaunches, or
+live-freeze experiments were issued for this follow-up. Cleanup
+implementation awaits the owner decision; sampling changes remain
+coordinated with that lane.

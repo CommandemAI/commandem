@@ -16524,4 +16524,20 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: reported Roadmap HANG/auto-restart and conflicting starvation claims. Source and exact Swift controls prove production never applied the documented suppressor; process/episode CPU plus sticky load cannot distinguish blocking from contention. Landed 0c2556a1: durable recovery snapshots and host-completed-lifetime AX scope label, with thresholds and capture decisions preserved. Local debug build, 26 focused tests and all 8 transport controls passed. First full Swift run: 3172 tests, 42 skipped, one PID receipt race; atomic publication fixes the confirmed empty-file window. Full Swift pre-commit gate then passed, along with secret/roadmap/workbench gates. No Go source changed or Go tests run. Historical correction, failed run, and refuted buffered-log hang inference are recorded in docs/hang-recovery-audit.md. Audit/instrument complete; tonight's field cause and live restart emission remain unproven."
   issue = 0
+
+  [[mission.comment]]
+    text = "Parallel follow-up recorded in docs/hang-recovery-audit.md: raw UTC records prove load above the app cutoff at onset but an intermediate dip (8.97/16) before the 19:36 EDT recovery; no matching stack. Confirmed recovery uses broad pkill without ownership, while existing ledger has app/proxy birth identities. Lost Claude session remains operator-reported. Cleanup scope awaits owner decision; sampling lane owns the budget patch. Capture completion logs and skip-to-retry behavior need coordinated follow-up. At the dated 23:53 EDT check, telemetry was not installed; worker was compiling 0c2556a1."
+    at = "2026-10-13T04:03:13Z"
+
+[[mission]]
+  id = "m-60289f3a"
+  title = "Scope freeze recovery cleanup to app-owned chat proxies"
+  status = "next"
+  note = "Trigger: operator reports a lost Claude session at 19:36; the app recovery at 19:36 EDT is independently corroborated, session loss/ownership is not. Evidence: recoverFromFreeze executes pkill -f commandem chat with no ownership filter. Existing ChatProcessLedger records owner PID/start and proxy PID/start. Candidate: a separate exact-current-owner selector with revalidation and per-target outcomes; do not reuse launch orphan selection, which excludes live owners. Scope still stops this app's proxies; preserving them across restart needs a separate lifecycle design. Owner scoping decision is pending with the parallel operator; no implementation is authorized by this roadmap entry. Controls and confidence: docs/hang-recovery-audit.md. Coordinate after sampling patch and Mission 663 quiet window."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-896a4c6c"
+    title = "Resolve the owner decision on current-app-only cleanup scope"
+    state = "ask"
 # <<< commandem roadmap <<<
