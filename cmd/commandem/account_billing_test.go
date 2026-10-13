@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +50,11 @@ func TestClaudeAccountBillingKind(t *testing.T) {
 			`","orgId":"` + secretOrgID + `","orgName":"Acme API","subscriptionType":null}`, "api_credits", "Acme API"},
 		{"env-api-key", `{"loggedIn":true,"authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY","subscriptionType":null}`, "api_credits", ""},
 		{"neither", `{"loggedIn":true,"authMethod":"third_party","apiProvider":"bedrock","subscriptionType":null}`, "unknown", ""},
+		{"key-and-plan", `{"loggedIn":true,"authMethod":"claude.ai","apiKeySource":"ANTHROPIC_API_KEY","subscriptionType":"max"}`, "api_credits", ""},
+		{"key-source-none", `{"loggedIn":true,"authMethod":"claude.ai","apiKeySource":"none","subscriptionType":null}`, "unknown", ""},
+		{"email-org", `{"loggedIn":true,"authMethod":"claude.ai","orgName":"` + secretEmail + `'s Organization","subscriptionType":"pro"}`, "subscription", ""},
+		{"name-org", `{"loggedIn":true,"authMethod":"claude.ai","orgName":"Pat Example’s Individual Org","subscriptionType":"pro"}`, "subscription", ""},
+		{"name-org-ascii", `{"loggedIn":true,"authMethod":"claude.ai","orgName":"Pat Example's INDIVIDUAL ORG","subscriptionType":"pro"}`, "subscription", ""},
 	}
 	for _, tc := range cases {
 		for _, surface := range [][]string{
@@ -66,13 +73,75 @@ func TestClaudeAccountBillingKind(t *testing.T) {
 				if err := json.Unmarshal([]byte(out), &report); err != nil {
 					t.Fatalf("not JSON: %v: %s", err, out)
 				}
-				if report["billing_kind"] != tc.wantKind || report["org_name"] != tc.wantOrg {
-					t.Fatalf("billing_kind=%v org_name=%v, want %s/%q", report["billing_kind"], report["org_name"], tc.wantKind, tc.wantOrg)
+				org, hasOrg := report["org_name"]
+				if report["billing_kind"] != tc.wantKind || hasOrg != (tc.wantOrg != "") || (hasOrg && org != tc.wantOrg) {
+					t.Fatalf("billing_kind=%v org_name=%v, want %s/%q", report["billing_kind"], org, tc.wantKind, tc.wantOrg)
 				}
-				if strings.Contains(out, secretEmail) || strings.Contains(out, secretOrgID) {
+				if strings.Contains(out, secretEmail) || strings.Contains(out, secretOrgID) || strings.Contains(out, "Pat Example") {
 					t.Fatalf("identity leaked into output: %s", out)
 				}
 			})
 		}
 	}
+}
+
+// TestClaudeAccountMalformedStatus: unparseable native output fails the
+// check with a non-zero exit and leaves stdout clean.
+func TestClaudeAccountMalformedStatus(t *testing.T) {
+	for _, surface := range [][]string{
+		{"account", "--agent", "claude", "status", "--json"},
+		{"model", "--agent", "claude", "--check-account"},
+	} {
+		t.Run(surface[0], func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			fakeClaudeAuthStatus(t, `{"loggedIn":true,"orgName":`)
+			code, stdout := execVerbStdout(t, surface...)
+			if code == 0 {
+				t.Fatalf("code=0 for malformed status, stdout=%s", stdout)
+			}
+			if strings.TrimSpace(stdout) != "" {
+				t.Fatalf("stdout not clean: %q", stdout)
+			}
+		})
+	}
+}
+
+// execVerbStdout is execVerb with stdout captured alone (stderr discarded),
+// so a test can assert the --json clean-stdout-on-failure contract.
+func execVerbStdout(t *testing.T, args ...string) (code int, stdout string) {
+	t.Helper()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devnull.Close()
+	os.Stdout, os.Stderr = w, devnull
+	done := make(chan string, 1)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+
+	root := newRootCmd()
+	root.SetArgs(args)
+	runErr := root.Execute()
+
+	w.Close()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	stdout = <-done
+
+	var ee *exitErr
+	switch {
+	case errors.As(runErr, &ee):
+		code = ee.code
+	case runErr != nil:
+		code = 1
+	}
+	return code, stdout
 }

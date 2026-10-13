@@ -583,24 +583,43 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		report["method"] = status.AuthMethod
 		report["plan"] = status.SubscriptionType
 		report["billing_kind"] = claudeBillingKind(status.SubscriptionType, status.APIKeySource)
-		report["org_name"] = status.OrgName
+		if org := claudeShareableOrgName(status.OrgName); org != "" {
+			report["org_name"] = org
+		}
 	}
 	return emitJSON(report)
 }
 
 // claudeBillingKind says which Anthropic meter a signed-in Claude profile
 // spends: a subscription plan (subscriptionType set) or prepaid Console API
-// credits (no plan, but an API key -- an environment key, a key helper, or
+// credits (an API key, with or without a plan -- an environment key, a key helper, or
 // the "/login managed key" a `claude auth login --console` sign-in mints).
 // Anything else is reported as unknown rather than guessed.
 func claudeBillingKind(subscriptionType, apiKeySource string) string {
+	// A real key source wins over a plan: Claude Code bills an approved API
+	// key ahead of the subscription, so a subscribed profile that also has a
+	// key spends Console credits, not the plan.
+	if source := strings.TrimSpace(apiKeySource); source != "" && !strings.EqualFold(source, "none") {
+		return "api_credits"
+	}
 	if strings.TrimSpace(subscriptionType) != "" {
 		return "subscription"
 	}
-	switch source := strings.TrimSpace(apiKeySource); {
-	case source == "", strings.EqualFold(source, "none"):
-		return "unknown"
-	default:
-		return "api_credits"
+	return "unknown"
+}
+
+// claudeShareableOrgName returns the organization name only when it cannot
+// identify the person. Anthropic names a default personal org after its
+// owner ("<email>'s Organization", "<Name>'s Individual Org"), so those
+// shapes, and anything containing an email address, are dropped.
+func claudeShareableOrgName(name string) string {
+	name = strings.TrimSpace(name)
+	if strings.Contains(name, "@") {
+		return ""
 	}
+	lower := strings.ToLower(strings.ReplaceAll(name, "’", "'"))
+	if strings.HasSuffix(lower, "'s organization") || strings.HasSuffix(lower, "'s individual org") {
+		return ""
+	}
+	return name
 }
