@@ -197,3 +197,37 @@ hook and normal workbench integration close. Full unfiltered Swift acceptance,
 normal hooks, source commit and immediate land remain **PENDING**. Broad Mission
 615 tasks remain open; no live/private adapter authentication or catalog badge
 certification follows from these local consumer controls.
+
+## Normal source acceptance and bounded task completion
+
+The workbench adopted the whole accepted Mission 753 base `f4912899` before
+the source gate, preserving all other Mission records and the exact reviewed
+production, test, snapshot and design bytes. The normal source wrapper started at
+14:26:21.972049Z on 2026-10-13 and exited 0 after 596.468 seconds; its nested
+normal commit exited 0 after 596.268 seconds. The mandatory
+full unfiltered menubar Swift hook passed, together with the secret scan,
+roadmap and workbench guards. The observed Swift invocation had no `--filter`
+or `--skip-build`; this is complete hook acceptance, not a repetition of the
+13-method selector. Go and gesture hooks correctly reported no source to check.
+
+Source commit `d5158774bf60fb3229810e62dbb06b75b412cadd` immediately landed
+through normal `commandem workbench land` with `COMMANDEM_HOOK_DRYRUN=1`:
+exit 0 after 1.088 seconds. Primary and workbench were clean and equal, all
+reviewed source pins matched, and semantic records outside Mission 615 were
+unchanged. The observed engine, commit, XCTest and land process groups were
+empty at closure; the owned direct children were reaped. No installation,
+restart, provider call or push occurred.
+
+The private source-wrapper receipt is
+`ce608d52` (SHA-256 prefix), the normal hook log is `6bd31d6f`, and the complete
+normal land receipt SHA-256 is
+`1db1fe71e88131ffc935d5c3da2ad8ea972281a092b16ecb0a8c6e47524887bc`.
+The canonical roadmap now marks only bounded task `t-756273e6` complete, with
+the original negative controls and acceptance limits in its causal comment.
+The completion record contains only this ledger and selected roadmap evidence;
+it uses normal doc/TOML hooks and immediate DRYRUN landing. Exact integration
+terminals are retained on the scoped Commandem board.
+
+All six treatment/admission criteria above are PASS. Visual rendering remains
+**NOT RUN** because layout is unchanged; the actual existing snapshot literal
+admission is the scripted evidence. Broad Mission 615 objectives remain open.
