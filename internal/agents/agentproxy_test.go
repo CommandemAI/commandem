@@ -517,6 +517,29 @@ func TestGeminiMapEvent(t *testing.T) {
 	}
 }
 
+// TestGeminiMapEventRecordsIneligibleTierObservation pins the wiring that
+// lets `commandem clis`/doctor surface a live "IneligibleTierError" (Google
+// rejecting a consumer OAuth login for the CLI's free tier, observed
+// 2026-10-13) without spending quota: both the bare "error" event and a
+// non-success "result" event's error message flow into
+// RecordGeminiIneligibleObservation, same as they already do for
+// RecordGeminiQuotaObservation's 429 signal.
+func TestGeminiMapEventRecordsIneligibleTierObservation(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC)
+	a := geminiAgent{}
+
+	if ineligible, _ := GeminiIneligibleObservation(); ineligible {
+		t.Fatal("observation set before any error event was mapped")
+	}
+
+	a.MapEvent([]byte(`{"type":"error","message":"IneligibleTierError: account not eligible for this CLI's free tier","severity":"error"}`), now)
+	ineligible, at := GeminiIneligibleObservation()
+	if !ineligible || !at.Equal(now) {
+		t.Fatalf("error event did not record the observation: ineligible=%v at=%v", ineligible, at)
+	}
+}
+
 func hasSeq(ss []string, seq ...string) bool {
 	for i := 0; i+len(seq) <= len(ss); i++ {
 		ok := true
