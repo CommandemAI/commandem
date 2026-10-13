@@ -11352,6 +11352,11 @@ unit_kind = "task"
     title = "Qualify an existing portable Git Comment through real CLI reply/edit/react/resolve/delete, reviewed replay and typed Pull in an isolated local bare repository; distinguish current tombstone scrub from retained historical Git/outbox content."
     done = true
 
+  [[mission.task]]
+    id = "t-f5341d6f"
+    title = "Qualify shipped managed-WebDAV Comment reply/edit/react/resolve/delete through the real CLI, reviewed delivery/replay and typed Pull using an isolated HTTPS fixture; preserve tombstone and historical-outbox limits."
+    done = true
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -11443,6 +11448,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Real compiled-binary adapter controls convicted main startup deleting unrelated abandoned incognito artifacts during three collaboration preview modes; exact syntactic preview admission now preserves those artifacts. Local Git, managed-WebDAV TLS and saved Obsidian setup roundtrip/refusal/replay tests qualified; escaped-body and pre-call no-write observers discriminated RED before exact restoration. Final unfiltered CLI/e2e4650PASS6existingSKIP0FAIL/all20newnodes, scoped harness/startup race7PASS, vet/build PASS. Retain broader live/private-ACL/concurrent-writer/token/Obsidian-cloud limits and inherited whole-suite failures; only bounded task complete. Causal evidence in design-610-local-cli-acceptance.md; normal hooks and DRYRUN land follow."
     at = "2026-10-13T11:55:12Z"
+
+  [[mission.comment]]
+    text = "Bounded managed-WebDAV Comment real-CLI lifecycle qualified: criteria-first observer omission convicted exactly two body negatives; state-mode diagnostic named two empty 0644 advisory locks, followed by exact-class guard controls. Six conditional writes/six completed no-I/O replays, missing-parent zero-I/O refusal, tombstone GET-only refusal, current Pull2then0, identity/state/privacy evidence all passed. Final accepted878 Full-base unfiltered CLI/e2e ended naturally19:33:00Z:4923 PASS, six unchanged optional skips, zero failures, own35/all33 checks PASS. Resource guard stopped before canonical update on detached coordinator combo actor; after explicit owner cleanup/release and unchanged source/base, no full suite replay was justified. Previous race35/vet/build are retained historical evidence, normal mandatory hooks verify final checkout. Only this selected bounded task completes; current tombstone/title-empty/retained historical outbox limits and broad adapter/Nextcloud/live/concurrent objectives remain open. Normal DRYRUN hooks/land enforce final integration."
+    at = "2026-10-13T19:42:33Z"
 
 [[mission]]
   id = "m-1c5df524"
