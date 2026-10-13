@@ -100,7 +100,13 @@ func queueTimeline(runID string, jsonOut bool, swarmIDs ...string) int {
 			label = r.SwarmID
 			if s := byID[r.SwarmID]; s != nil {
 				if s.Name != "" {
-					label = s.Name
+					// Names need not be unique; a short id keeps two
+					// same-named swarms' lanes distinguishable.
+					short := r.SwarmID
+					if len(short) > 10 {
+						short = short[len(short)-6:]
+					}
+					label = s.Name + " " + short
 				}
 				if s.Origin != "" {
 					label += " (" + string(s.Origin) + ")"

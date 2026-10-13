@@ -133,15 +133,16 @@ func fleetList(jsonOut bool) int {
 	}
 
 	// Capacity comes from the live run store. Swarm records supply labels only.
-	local, err := agents.LoadStore()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: load active swarm runs: %v\n", err)
-		return 1
-	}
+	// The section is display-only: an unreadable store costs the section,
+	// never the node listing (fleet stays offline-tolerant).
 	live := make([]agents.AgentRun, 0)
-	for _, r := range local.ListRuns() {
-		if r != nil {
-			live = append(live, *r)
+	if local, err := agents.LoadStore(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: active swarms unavailable: %v\n", err)
+	} else {
+		for _, r := range local.ListRuns() {
+			if r != nil {
+				live = append(live, *r)
+			}
 		}
 	}
 	// RemoteRun has no swarm stamp in v1; do not infer membership from kind.
