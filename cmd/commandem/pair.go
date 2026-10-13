@@ -3,8 +3,17 @@ package main
 // `commandem pair` -- scan-to-pair a phone/tablet with the web surface.
 // Prints an ANSI QR encoding commandem://pair?u=<url>&c=<code>; the iOS app
 // scans it (the commandem:// scheme is registered) and POSTs /api/pair. The
-// code is one-time + 2-minute TTL; see devices.go for the model. Manual
-// fallback: the URL + 9-digit code are printed under the QR.
+// code is one-time + 5-minute TTL (bumped from 2 min 2026-10-13: a 2-minute
+// window expired mid-pairing often enough that the owner asked for more
+// headroom); see devices.go for the model. Manual fallback: the URL +
+// 9-digit code are printed under the QR.
+//
+// Re-arming (a second `commandem pair`, or the menubar's auto-refresh below)
+// supersedes any still-unused code outright: armPairingWithPreflight always
+// overwrites pairing.json wholesale (devices.go), so the prior code's hash is
+// gone and its failure counter cannot carry forward. No separate
+// invalidation step is needed and none of pairing's checks are weakened by
+// re-arming often.
 //
 //	commandem pair [--name iPhone] [--url https://mac.tailnet.ts.net:7375]
 //	commandem pair --list
@@ -25,6 +34,13 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 	"github.com/spf13/cobra"
 )
+
+// pairingCodeTTL is how long an armed pairing code stays valid before
+// devices.go's consumePairing() treats it as expired. The menubar's
+// countdown/auto-refresh policy (PairingCountdown.swift) reads ttl_seconds
+// from --json rather than hardcoding this value, so a future change here
+// doesn't need a matching Swift edit.
+const pairingCodeTTL = 5 * time.Minute
 
 func cmdPair(cmd *cobra.Command, _ []string) int {
 	list, _ := cmd.Flags().GetBool("list")
@@ -53,8 +69,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		fmt.Println(url)
 		return 0
 	}
-	const ttl = 2 * time.Minute
-	code, proof, err := armPairingWithPreflight(name, ttl)
+	code, proof, err := armPairingWithPreflight(name, pairingCodeTTL)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
 		return 1
@@ -75,8 +90,8 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 			"url":            url,
 			"code":           code,
 			"payload":        payload,
-			"expires_at":     time.Now().Add(ttl).UTC().Format(time.RFC3339),
-			"ttl_seconds":    int(ttl.Seconds()),
+			"expires_at":     time.Now().Add(pairingCodeTTL).UTC().Format(time.RFC3339),
+			"ttl_seconds":    int(pairingCodeTTL.Seconds()),
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
@@ -89,7 +104,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	fmt.Println(renderANSIQR(q.Bitmap()))
-	fmt.Printf("Scan with the Commandem iOS app (valid 2 minutes, single use).\n")
+	fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
 	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n", url, code)
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
 	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")

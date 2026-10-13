@@ -57,6 +57,45 @@ func TestPairJSONShape(t *testing.T) {
 	}
 }
 
+// The owner asked for a more generous pairing window after a code expired
+// mid-pairing (2026-10-13): 2 minutes -> 5 minutes. The menubar countdown
+// reads ttl_seconds rather than hardcoding it, so this is the one place the
+// contract value is pinned.
+func TestPairTTLIsFiveMinutes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	server := httptest.NewServer(newWebServer(webConfig{Rate: webDefaultRate}))
+	defer server.Close()
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("list", false, "")
+	cmd.Flags().String("revoke", "", "")
+	cmd.Flags().String("name", "iPhone", "")
+	cmd.Flags().String("url", server.URL, "")
+	cmd.Flags().Bool("json", true, "")
+
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	rc := cmdPair(cmd, nil)
+	_ = w.Close()
+	os.Stdout = old
+	out, _ := io.ReadAll(r)
+
+	if rc != 0 {
+		t.Fatalf("cmdPair rc = %d, out = %s", rc, out)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out, &m); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out)
+	}
+	ttl, ok := m["ttl_seconds"].(float64)
+	if !ok {
+		t.Fatalf("ttl_seconds missing or not a number in %v", m)
+	}
+	if int(ttl) != 300 {
+		t.Errorf("ttl_seconds = %v, want 300 (5 minutes)", ttl)
+	}
+}
+
 func TestPairRefusesWrongOwnerBeforeDisclosingCode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	wrongOwner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
