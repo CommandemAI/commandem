@@ -17,7 +17,7 @@ const archiveSetupFlag = "setup-archive"
 
 func archiveSetupRequested(args []string) bool {
 	return portableImportModeRequested(args, archiveSetupFlag, archiveSetupFlag,
-		portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", cursorImportPreviewFlag, cursorImportApplyFlag, archiveInspectFlag, archiveOperationFlag, archiveReadFlag, archiveItemIndexFlag)
+		portableImportPreviewFlag, portableImportApplyFlag, portableImportReviewFlag, "privacy", cursorImportPreviewFlag, cursorImportApplyFlag, archiveInspectFlag, archiveOperationFlag, archiveReadFlag, archiveItemIndexFlag, archiveSearchFlag, archiveQueryFlag)
 }
 
 func archiveSetupFlags() *pflag.FlagSet {

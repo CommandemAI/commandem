@@ -43,6 +43,10 @@ type archiveInspectionHooks struct {
 	stage    func(string) error
 }
 
+// Search retains all bounded generated payloads privately. Existing inspection
+// keeps -1 (no payload retention), and exact-item reading keeps its one index.
+const archiveRetainAllPayloads = -2
+
 func (s *ArchiveStore) inspectOperation(ctx context.Context, operationID string, hooks archiveInspectionHooks) (ArchiveOperationInspection, error) {
 	pass, err := s.stableArchiveOperation(ctx, operationID, -1, hooks)
 	if err != nil {
@@ -53,7 +57,8 @@ func (s *ArchiveStore) inspectOperation(ctx context.Context, operationID string,
 
 // stableArchiveOperation owns the same existing-only lock and two-pass physical
 // observation for inspection and exact-item reading. A retainIndex of -1
-// means content-free inspection; otherwise only its generated destination's
+// means content-free inspection; archiveRetainAllPayloads retains the bounded
+// operation for literal search; otherwise only its generated destination's
 // payload is retained. The returned files are detached byte observations, not
 // live filesystem authorization after the lock has been released.
 func (s *ArchiveStore) stableArchiveOperation(ctx context.Context, operationID string, retainIndex int, hooks archiveInspectionHooks) (*archiveInspectionPass, error) {
@@ -66,7 +71,7 @@ func (s *ArchiveStore) stableArchiveOperation(ctx context.Context, operationID s
 	if s == nil {
 		return nil, storageError("root")
 	}
-	if retainIndex < -1 || retainIndex >= MaxEntries {
+	if retainIndex < archiveRetainAllPayloads || retainIndex >= MaxEntries {
 		return nil, storageError("index")
 	}
 	if hooks.beforeIO != nil {
@@ -144,6 +149,7 @@ type archiveInspectionPass struct {
 	proofs            map[string]archiveProof
 	result            ArchiveOperationInspection
 	retainDestination string
+	retainAllPayloads bool
 }
 
 func archiveInspectionSameObservations(first, second map[string]archiveInspectionFile) bool {
@@ -190,7 +196,7 @@ func (pass *archiveInspectionPass) read(name string, limit int, metadata bool) (
 			return archiveInspectionFile{}, storageError("bytes")
 		}
 		file.observation = archiveInspectionObservation{Present: true, Identity: identity, Hash: previewHash(data)}
-		if metadata || name == pass.retainDestination {
+		if metadata || pass.retainAllPayloads || name == pass.retainDestination {
 			file.data = data
 		}
 	}
@@ -290,6 +296,7 @@ func observeArchiveOperationRetained(ctx context.Context, fs *privateArchiveFS, 
 	pass := &archiveInspectionPass{
 		ctx: ctx, fs: fs, payloadRemaining: MaxTotalBytes, metadataRemaining: MaxTotalBytes,
 		files: make(map[string]archiveInspectionFile), intents: make(map[string]archiveIntent), proofs: make(map[string]archiveProof),
+		retainAllPayloads: retainIndex == archiveRetainAllPayloads,
 	}
 	intent, err := pass.intent(operationID)
 	if err != nil {
