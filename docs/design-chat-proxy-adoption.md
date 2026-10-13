@@ -534,3 +534,33 @@ lease-to-ledger mirror was exercised. Normal Go installation may stamp a
 CLI artifact with the future landed commit, but an unimported package
 exposes no reconnect capability. Mission 768 remains `now`, and its true
 adoption task remains pending.
+
+### Transport prerequisite delivery receipt
+
+Source commit `50d23901314dd0c012bf77e7bd5e0ce45690b8cc` passed every
+normal commit hook in 14.966 seconds and landed immediately through the
+normal workbench path: one commit, zero divergence, clean primary/workbench
+and all 17 reviewed byte pins preserved. No numeric global suite total is
+inferred from those hooks.
+
+The affected-case sample passed four methods with zero failures/skips
+before the third full CLI/E2E run. That run finished in 112.931 seconds:
+CLI passed 3,759 test nodes (1,363 parents), with zero failures/skips;
+E2E passed 1,128 nodes plus six inherited optional skips, with zero
+failures (313 passing parents plus six skipped parents).
+
+Both failed environment attempts remain recorded. The deep temporary
+path produced 14 CLI failed nodes from socket setup and Claude fixture
+encoding; E2E passed 1,128 nodes with six skips. The next short path was
+excluded by provider discovery: E2E failed one test and skipped 24 nodes,
+and the CLI import treatment skipped. The final short, discovery-visible
+path executed all four affected sample treatments before the full run.
+No repository source was changed to turn these failures into passes.
+
+The installed CLI reports `v1.1.0-3835-g50d239013`; its Go build metadata
+records the exact source commit above and `vcs.modified=false`. This
+verifies the CLI source stamp. The kernel remains unimported and unwired,
+so the artifact exposes no reconnect capability or app activation.
+Mission 768's task 5 is complete; its true adoption task remains pending
+and the Mission remains `now`. Actual CLI/provider continuity, Swift
+bootstrap/checkpoint/privacy and lease-to-ledger protection remain open.
