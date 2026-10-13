@@ -134,16 +134,15 @@ enum AXQueryCounter {
             let mean = nanos[m.rawValue] / counts[m.rawValue] / 1000
             if mean > worst { worst = mean; slowest = m.tag }
         }
-        // TOTAL time we have spent answering, across all methods. THE decisive
-        // number for whether caching our responses can help at all: if our own
-        // answers account for a few ms against 280-450ms traversals, then the
-        // cost lives in SwiftUI's element tree BENEATH this host -- which this
-        // subclass never intercepts and a cache here cannot touch.
+        // Completed callbacks intercepted by CountingHostingView, over the
+        // process lifetime. In-flight calls and work outside those overrides
+        // are absent; each method's total is truncated to milliseconds. A zero
+        // is not zero process/main-thread CPU or proof that layout is innocent.
         var totalMs: UInt64 = 0
         for m in AXMethod.allCases { totalMs &+= nanos[m.rawValue] / 1_000_000 }
         let mix = peakBreakdown.isEmpty ? "" : " mix[\(peakBreakdown)]"
         let slow = slowest.isEmpty ? "" : " slowest=\(slowest)@\(worst)us"
-        return mix + slow + " ourTotal=\(totalMs)ms"
+        return mix + slow + " ourTotal=\(totalMs)ms axTimingScope=host-completed-lifetime"
     }
 
     /// Compact per-method rate breakdown for a wedge line: "[frame:88 hit:203]".
