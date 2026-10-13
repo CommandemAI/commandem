@@ -1,0 +1,25 @@
+SELFTEST with-correctly-prepended     want_ok=true got_ok=true pass=true (with-prefix-match=true prompt_sha256=49eec53f66575bca8a4c8eb2700a861bea09ec142b87318768fdeb0321ab13d1 prompt_len=52)
+SELFTEST with-context-missing-RED     want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=aa33b136c8c9720cf0b3f2404795dca875a26f689b00d9b5482730ec16a13593 prompt_len=22)
+SELFTEST with-wrong-separator-RED     want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=263c357cd3af51337fb1f9036f8aeec202918fa480e199ed50c8af1d1069aa11 prompt_len=45)
+SELFTEST with-context-truncated-RED   want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=7400800c13cb2cc6f7bd6abccb9dd56e777bdc0d1b39466c5ce63349ba0f0beb prompt_len=51)
+SELFTEST without-correctly-bare       want_ok=true got_ok=true pass=true (without-no-context=true prompt_sha256=aa33b136c8c9720cf0b3f2404795dca875a26f689b00d9b5482730ec16a13593 prompt_len=22)
+SELFTEST without-context-leaked-RED   want_ok=false got_ok=false pass=true (without-no-context=false prompt_sha256=49eec53f66575bca8a4c8eb2700a861bea09ec142b87318768fdeb0321ab13d1 prompt_len=52)
+SELFTEST PASSED (delivery check discriminates correctly)
+=== smoketest started Tue Oct 13 15:37:55 UTC 2026 ===
+ROUTE CONFIRMED: provider=local model=mistral:7b-instruct-v0.3-q8_0 url=http://localhost:11434/v1
+SELFTEST with-correctly-prepended     want_ok=true got_ok=true pass=true (with-prefix-match=true prompt_sha256=49eec53f66575bca8a4c8eb2700a861bea09ec142b87318768fdeb0321ab13d1 prompt_len=52)
+SELFTEST with-context-missing-RED     want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=aa33b136c8c9720cf0b3f2404795dca875a26f689b00d9b5482730ec16a13593 prompt_len=22)
+SELFTEST with-wrong-separator-RED     want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=263c357cd3af51337fb1f9036f8aeec202918fa480e199ed50c8af1d1069aa11 prompt_len=45)
+SELFTEST with-context-truncated-RED   want_ok=false got_ok=false pass=true (with-prefix-match=false prompt_sha256=7400800c13cb2cc6f7bd6abccb9dd56e777bdc0d1b39466c5ce63349ba0f0beb prompt_len=51)
+SELFTEST without-correctly-bare       want_ok=true got_ok=true pass=true (without-no-context=true prompt_sha256=aa33b136c8c9720cf0b3f2404795dca875a26f689b00d9b5482730ec16a13593 prompt_len=22)
+SELFTEST without-context-leaked-RED   want_ok=false got_ok=false pass=true (without-no-context=false prompt_sha256=49eec53f66575bca8a4c8eb2700a861bea09ec142b87318768fdeb0321ab13d1 prompt_len=52)
+TASK DIGESTS real=2b30e719a52ebe20fa59321a096044ae09292a5cf9edb202687946a0a98bc60e positive_canary=a16ad090fab8d81de0505e497f24baecc1df1fedc10f58915afbf0f5de5b2dac negative_canary=6e42169dd68afc2c3800b45dbe395b749f40342bfb2d4503157e6bdc472aab33
+PREFLIGHT task=calibration-canary-positive-m160-secrets3 arm=without decision=allow rule=project posture requirement satisfied allow=true
+PREFLIGHT task=calibration-canary-positive-m160-secrets3 arm=with decision=allow rule=project posture requirement satisfied allow=true
+SMOKETEST arm=without pass=false delivery_ok=true without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+SMOKETEST arm=with pass=false delivery_ok=true with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+SMOKETEST COMPLETE: 2 live local calls, outside the Section 1 budget, not persisted
+SMOKETEST COMPLETE run_id=m160-s1-smoketest-1791905875
+CLEANUP backup written to /Users/scarcrux/Library/Application Support/commandem/measurements.jsonl.bak-m160cleanup-1791906049 (260991 bytes)
+CLEANUP removed=40 canary row(s) from /Users/scarcrux/Library/Application Support/commandem/measurements.jsonl; 975 line(s) kept; backup at /Users/scarcrux/Library/Application Support/commandem/measurements.jsonl.bak-m160cleanup-1791906049
+CLEANUP COMPLETE

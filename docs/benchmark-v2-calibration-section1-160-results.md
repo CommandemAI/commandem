@@ -4,6 +4,20 @@ mission_id: m-f3c6fdad
 
 # Mission 160 Task 5: Section 1 calibration-sample results (local Mistral, $0)
 
+> **CORRECTION (see [the erratum](benchmark-v2-calibration-section1-160-erratum.md)):**
+> an audit of the harness that produced this document (commit `bcbc2a47`)
+> found the P4 (delivery) check could never fail -- it recomputed the
+> expected prompt instead of observing what was actually sent. P4 below is
+> downgraded from PASS to **UNVERIFIED AT THE TIME**; the harness is now
+> fixed and the delivery mechanism directly re-verified (with strong
+> corroborating evidence the original run's deliveries were in fact
+> correct). The canary rows this harness wrote into the real
+> `measurements.jsonl` have also been removed (they briefly leaked into
+> `measure --history --md`/the README table as a fake "HELPS" artifact).
+> This document is left otherwise unedited as the historical record of what
+> was originally claimed; read the erratum for the full causal chain before
+> citing any number below as final.
+
 Collected exactly as frozen in
 [the preregistration](benchmark-v2-calibration-section1-160-PREREGISTRATION.md)
 (SHA-256 `78f555ad7d9ac797209c64386df5007df9e4c40c2f12a80a42b6f95bc25634bb`,
