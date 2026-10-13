@@ -81,7 +81,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			from = address
-			fromProject = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PROJECT"))
+			// COMMANDEM_CHAT_PROJECT is the live chat pane's own project
+			// identity, set ambiently by the app -- never an explicit
+			// address the caller typed. When that pane is a workbench's own
+			// chat, normalize to the BASE project: fromProject only ever
+			// feeds AnnounceWatch.composed()'s suggested reply command (the
+			// project a reply addresses), and a reply must open the base
+			// project's main chat, not a workbench lane that may not even
+			// be live by the time someone replies.
+			fromProject, _ = normalizeWorkbenchSender(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PROJECT")))
 		}
 	}
 	for _, address := range []string{to, from} {
