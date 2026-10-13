@@ -46,6 +46,9 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Commandem
+        # Only standard HTTPS/TLS (exempt). Declaring it here skips App Store
+        # Connect's export-compliance question on every TestFlight build.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSCameraUsageDescription: Commandem uses the camera only to scan a one-time pairing code from your Mac.
