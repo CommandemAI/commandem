@@ -463,6 +463,10 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	mergeStallInputs(snap.Projects)
 	snapshotTiming("merge-stall-inputs", t)
 
+	// Stamp AgentActivity: the freshest codex/Gemini session write matching
+	// this project, independent of git/claude -- see project.AgentActivity.
+	mergeAgentActivity(snap.Projects)
+
 	// Stamp the "last performed action" (commit / finished agent run) for the
 	// sidebar status line + Activity sort. POST-merge (needs the merged Git).
 	t = time.Now()

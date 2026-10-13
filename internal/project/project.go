@@ -133,6 +133,24 @@ type Project struct {
 	// cleaned LastAction). Never spends cloud quota (free provider only).
 	LastActionSummary string `json:"last_action_summary,omitempty"`
 
+	// AgentActivity is the freshest write time seen across every NON-CLAUDE
+	// agent session (codex, gemini) whose recorded cwd matches this project's
+	// WorkingDir, independent of git/finished-run/claude.LastActivity above.
+	//
+	// Trigger (2026-10-13 owner report): Textem's sidebar showed "last action
+	// 10 days ago" while a codex session for it was being actively written
+	// THAT SAME DAY. Mechanism: unlike claude (which encodes cwd in its
+	// session directory NAME, so claude.LastActivity is a cheap mtime scan of
+	// a project-scoped dir), codex/gemini sessions carry cwd INSIDE the
+	// file/alongside it and are not grouped per project on disk -- nothing
+	// merged their activity into the snapshot at all. Populated by
+	// mergeAgentActivity (internal/snapshot/agentactivity.go) via
+	// codex.CwdActivity / gemini.CwdActivity, which cache each session file's
+	// cwd by path (a file's cwd never changes after it's written, so a known
+	// file costs one stat() per tick, never a re-read). Additive/omitempty;
+	// zero when neither engine has a session for this project.
+	AgentActivity time.Time `json:"agent_activity,omitempty"`
+
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
 	GH     *GHStatus     `json:"gh,omitempty"`
