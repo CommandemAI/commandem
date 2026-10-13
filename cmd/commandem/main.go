@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if clisCapabilityInspectionRequested(os.Args[1:]) {
+		os.Exit(executeClisCapabilityInspection(os.Args[1:]))
+	}
 	if archiveSearchRequested(os.Args[1:]) {
 		os.Exit(executeArchiveSearch(os.Args[1:]))
 	}
