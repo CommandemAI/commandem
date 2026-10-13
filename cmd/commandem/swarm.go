@@ -132,16 +132,17 @@ func swarmList(cmd *cobra.Command, args []string) int {
 	if !all && n > 0 && len(records) > n {
 		records = records[:n]
 	}
-	store, runs, receipts, err := swarmReadEvidence()
+	_, runs, receipts, err := swarmReadEvidence()
 	if err != nil {
 		return swarmError(cmd, err)
 	}
 	rows := make([]swarmListRow, 0, len(records))
 	for _, s := range records {
 		alive := swarmLauncherAlive(s)
+		// Status and verdict come from ONE derivation (the report's joined
+		// view), so a row can never pair one source's status with another's
+		// verdict.
 		r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), alive)
-		// Use the shared store lookup at the CLI seam, as launch/close do.
-		r.Status = swarm.Derive(s, runPhaseLookup(store), alive)
 		goal := []rune(s.Goal)
 		if len(goal) > 280 {
 			goal = goal[:280]
@@ -170,13 +171,12 @@ func swarmReadReport(ref string) (*swarm.Swarm, swarm.Report, error) {
 	if err != nil {
 		return nil, swarm.Report{}, err
 	}
-	store, runs, receipts, err := swarmReadEvidence()
+	_, runs, receipts, err := swarmReadEvidence()
 	if err != nil {
 		return nil, swarm.Report{}, err
 	}
-	alive := swarmLauncherAlive(s)
-	r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), alive)
-	s.Status = swarm.Derive(s, runPhaseLookup(store), alive)
+	r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), swarmLauncherAlive(s))
+	s.Status = r.Status // the derived status, never the cached one
 	return s, r, nil
 }
 func swarmShow(cmd *cobra.Command, args []string) int {

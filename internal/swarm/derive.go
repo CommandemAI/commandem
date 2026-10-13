@@ -96,14 +96,16 @@ func WorkerPassed(w Worker, phase string) bool {
 		return false
 	}
 	if w.Outcome == nil {
-		return true
+		// No snapshot (a launcher crash before RecordOutcome, a lost write)
+		// is no evidence of an accepted completion: unverified, not a pass.
+		return false
 	}
 	if w.Outcome.Graded == "fail" || w.Outcome.VacuousVerify {
 		return false
 	}
 	switch r := w.Outcome.Reason; {
 	case r == "":
-		return true
+		return false // no recorded stop reason: unverified, not a pass
 	case strings.TrimSpace(w.Verify) != "":
 		return r == "verified" || r == "until"
 	default:
