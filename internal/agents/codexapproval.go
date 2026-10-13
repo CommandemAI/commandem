@@ -220,7 +220,28 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if err = enc.Encode(map[string]any{"method": "initialized"}); err != nil {
 		return sid, err
 	}
-	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write"}
+	// Full autonomy runs codex UNSANDBOXED, exactly as the pre-16f77165 exec
+	// transport did (-s danger-full-access). 16f77165 moved Full onto this
+	// watched transport for steering but kept workspace-write, so commands
+	// that need no approval at all (ps, network, writes outside the project)
+	// failed inside codex's own seatbelt with EPERM; codex never asks before
+	// such a failure, so no auto-accept could reach it (owner report
+	// 2026-10-13, "still getting bash failures", `zsh:1: operation not
+	// permitted: ps` after the 878496b9 fix). Every other tier keeps the
+	// sandbox.
+	//
+	// Removing the sandbox alone would also remove the approval callbacks:
+	// with on-request, an unsandboxed codex never needs to ask, so the
+	// owner's explicit deny rules (sharedDenied, checked in the request
+	// handlers) would stop being enforced (Codex review). So Full also asks
+	// "untrusted": codex routes every command outside its own known-safe set
+	// through the request handler, which under fullAuto accepts with no card
+	// and still declines a deny-rule match.
+	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}
+	if codexFullAuto(opts) {
+		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
+	}
+	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandbox": threadSandbox}
 	if opts.Model != "" && opts.Model != "default" {
 		params["model"] = opts.Model
 	}
@@ -248,7 +269,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	sid = thread.Thread.ID
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
-	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandboxPolicy": map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
+	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
 	}

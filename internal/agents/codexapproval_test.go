@@ -67,7 +67,11 @@ func TestCodexAppServerFixture(t *testing.T) {
 		case "thread/start", "thread/resume":
 			var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer, ThreadID string }
 			_ = json.Unmarshal(m.Params, &p)
-			if p.ApprovalPolicy != "on-request" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
+			wantPolicy, wantSandbox := "on-request", "workspace-write"
+			if os.Getenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS") == "1" {
+				wantPolicy, wantSandbox = "untrusted", "danger-full-access"
+			}
+			if p.ApprovalPolicy != wantPolicy || p.Sandbox != wantSandbox || p.ApprovalsReviewer != "user" {
 				os.Exit(3)
 			}
 			response(map[string]any{"thread": map[string]string{"id": "owned-thread"}})
@@ -83,7 +87,11 @@ func TestCodexAppServerFixture(t *testing.T) {
 				Input []struct{ Text string }
 			}
 			_ = json.Unmarshal(m.Params, &p)
-			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != "workspaceWrite" || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
+			wantPolicy := "workspaceWrite"
+			if os.Getenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS") == "1" {
+				wantPolicy = "dangerFullAccess"
+			}
+			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != wantPolicy || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
 				os.Exit(4)
 			}
 			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
@@ -627,6 +635,7 @@ func TestCodexGuardedAllowsFullAutoApprovesEmptyActionsOutOfProject(t *testing.T
 // which is never inside a t.TempDir() WorkingDir.
 func TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard(t *testing.T) {
 	codexApprovalFixture(t)
+	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
@@ -685,6 +694,9 @@ func TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard(t *testing.
 		{"guarded", AutonomyGuarded, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.autonomy == AutonomyFull {
+				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
@@ -732,5 +744,40 @@ func TestCodexApprovalTimeoutDenies(t *testing.T) {
 	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
 	if stats.Unique != 3 || evidence[2].Stage != "expired" || evidence[2].Outcome != "timeout" || evidence[2].Source != "timeout" {
 		t.Fatalf("Codex timeout evidence=%+v stats=%+v", evidence, stats)
+	}
+}
+
+// TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals pins the
+// 2026-10-13 "still getting bash failures" fix: under Full, the watched
+// app-server turn must start codex with sandbox danger-full-access (thread)
+// and sandboxPolicy dangerFullAccess (turn), so commands that never ask for
+// approval (ps, network, writes outside the project) are not killed by
+// codex's own seatbelt, and with approvalPolicy untrusted, so commands still
+// route through the request handler where the owner's deny rules apply. The
+// fixture exits non-zero on any other combination. Every other tier must keep
+// on-request + workspace-write (the guarded case runs with the default
+// expectation).
+func TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals(t *testing.T) {
+	codexApprovalFixture(t)
+	for _, tc := range []struct {
+		name     string
+		autonomy AutonomyTier
+		full     bool
+	}{
+		{"full", AutonomyFull, true},
+		{"guarded", AutonomyGuarded, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.full {
+				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
+			sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "summary-only", func(ChatEvent) {})
+			if err != nil || sid != "owned-thread" {
+				t.Fatalf("%s: codex was started with the wrong sandbox/approval policy (fixture rejected it): sid=%q err=%v", tc.name, sid, err)
+			}
+		})
 	}
 }
