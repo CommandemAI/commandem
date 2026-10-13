@@ -41,7 +41,9 @@ func portableApplyRun(c *portablePreviewCLI, stdin []byte, environment []string,
 	command.Stdin = bytes.NewReader(stdin)
 	var output, diagnostics bytes.Buffer
 	command.Stdout, command.Stderr = &output, &diagnostics
+	started := time.Now()
 	err := command.Run()
+	elapsed := time.Since(started)
 	code := 0
 	if err != nil {
 		var exit *exec.ExitError
@@ -51,8 +53,10 @@ func portableApplyRun(c *portablePreviewCLI, stdin []byte, environment []string,
 		code = exit.ExitCode()
 	}
 	if ctx.Err() != nil {
+		portableApplyLogResources(c.t, command.ProcessState, elapsed, output.Len(), diagnostics.Len(), true)
 		c.t.Fatal("actual apply exceeded its bounded fixture invocation")
 	}
+	portableApplyLogResources(c.t, command.ProcessState, elapsed, output.Len(), diagnostics.Len(), false)
 	return output.String(), diagnostics.String(), code
 }
 
