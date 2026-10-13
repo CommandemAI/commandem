@@ -114,10 +114,56 @@ definitions)".
 | Library (global, reusable) | `<support>/agent_defs/<slug>/v<N>.toml` | Immutable per version (the swarm-template rule): save writes v<N+1> |
 | Built-in templates | embedded `internal/agentdef/templates/*.toml` | Read-only; `--create --template` copies one into a project instance |
 
-The canonical format is TOML, so a definition can carry comments and be
-hand-edited, like `settings.toml` and swarm templates. Interchange formats
-(Managed Agents JSON/YAML) are import/export only. Owner decision D2
-confirms the split.
+The SCHEMA is canonical; the file format is not (owner decision D1,
+2026-10-13: "use both, for more support of external standards"). One
+`commandem.agent` model is read from and written to three encodings:
+
+| Encoding | Extensions | Why |
+|---|---|---|
+| TOML | `.toml` | Commandem's house format; explicit types, no indentation traps |
+| YAML | `.yaml`, `.yml` | Console Raw view, the Claude/Gemini/Antigravity agent and skill frontmatter |
+| JSON | `.json` | the Managed Agents API and any machine producer |
+
+Rules that keep two formats safe:
+
+- **One definition, one file.** A slug present in two encodings in the
+  same directory (`x.toml` and `x.yaml`) is refused as ambiguous, never
+  merged.
+- **Edits keep the source format.** An edit writes back in the file's own
+  encoding, comment-preserving where the encoding allows (the TOML
+  writer; YAML via the node API). Only a new definition picks a format:
+  `--format toml|yaml|json`, default the `agent_format` pref (default
+  `toml`). Conversion is the explicit `--convert --to <fmt>`, never a side
+  effect of an edit.
+- **Decode strictly into the typed schema.** Every encoding passes the
+  same validator, so YAML's scalar guessing cannot leak into a run: a
+  string field given a bare `no`/`yes`/`on`/`1.10` is refused with the
+  quoted fix, never silently coerced (the "Norway problem" closed at
+  import time, not discovered mid-run).
+- **Published JSON Schema.** `schema/commandem.agent.v1.json` is
+  generated from the Go types and tested against the fixtures, so editors
+  validate and complete BOTH formats (Red Hat YAML and Taplo TOML both
+  read JSON Schema). Each emitted file carries the schema reference
+  (`# yaml-language-server: $schema=...` / `#:schema ...`).
+- **Equivalence is tested, not asserted.** The same fixture in all three
+  encodings must decode to deep-equal models, and TOML -> YAML -> JSON ->
+  TOML must round-trip the model (`TestEncodingsEquivalent`).
+
+Out of scope on purpose: Commandem's own config files (`commandem.toml`,
+`settings.toml`, `policy.toml`) stay TOML-only. Commandem rewrites them
+programmatically through a TOML-specific comment-preserving writer, and a
+second encoding for those would double the surface of the corruption
+class that already bit the roadmap block once. The agent definitions and
+the marketplace front matter (below) are where external formats arrive.
+
+**Marketplace front matter.** Recipes and plugins accept YAML front matter
+(`---` ... `---`, the Claude skill / agent convention) in addition to the
+existing TOML (`+++` ... `+++`), decoded into the same typed manifest, so
+an ecosystem skill or agent file is accepted as written. Commandem keeps
+writing TOML front matter for its own exports, `recipe export`'s PRF
+bundle is unchanged, and the plugin hub's lint and lockfile hash the
+SOURCE bytes as submitted, so accepting a second front-matter style moves
+no security rail.
 
 ### 1.2 Shape
 
@@ -791,7 +837,7 @@ claude's. Each unit lists disjoint files and a red/green test.
 | Unit | Owner | Files | Red-before, green-after acceptance |
 |---|---|---|---|
 | **A1** agentdef core | codex | `internal/agentdef/{agentdef,store,validate}.go`, `contract/vocab.json` (+ Go consts, Swift `WireVocab` follow-up in U1) | `TestLoadSaveRoundTrip`, `TestRefusesNewerSchemaOnWrite`, `TestLibraryVersionImmutable` (save twice gives v1 and v2, never an overwrite), `TestValidateRejectsHardFloorLift` (a def whose tools name `ssh` with `allow` fails validation). Each test fails on a stub returning nil |
-| **A2** Managed import/export | codex | `internal/agentdef/managed.go`, `internal/agentdef/testdata/managed/{blank-agent,deep-researcher}.yaml` + `.json` twins (Appendix A, byte-exact) | `TestManagedRoundTripGolden` (both fixtures deep-equal after import->export, absent stays absent, model and effort forms preserved). `TestDeepResearcherNoMultiagentEmitted` (red if export adds default `multiagent`). `TestAdvisorPairingPreserved` (the opus+haiku pair survives unvalidated). `TestUnknownFieldPassthrough` (an invented `tools[0].configs[0].foo` survives). YAML cases are gated on D1; JSON ships regardless |
+| **A2** Managed import/export | codex | `internal/agentdef/managed.go`, `internal/agentdef/testdata/managed/{blank-agent,deep-researcher}.yaml` + `.json` twins (Appendix A, byte-exact) | `TestManagedRoundTripGolden` (both fixtures deep-equal after import->export, absent stays absent, model and effort forms preserved). `TestDeepResearcherNoMultiagentEmitted` (red if export adds default `multiagent`). `TestAdvisorPairingPreserved` (the opus+haiku pair survives unvalidated). `TestUnknownFieldPassthrough` (an invented `tools[0].configs[0].foo` survives). YAML and JSON cases both ship (D1 decided: both) |
 | **A3** engine compilers | claude | `internal/agentdef/compile/{claude,codex,gemini,antigravity,local,caps}.go` + `testdata/compile/*` goldens | Per-engine golden files. `TestCodexRefusesClaudeModel`. `TestCompileRefusesUnmarkedTarget`. `TestClaudeCarriesFloorInDisallowedTools` (red if a floor entry is missing). `TestUnverifiedCapabilityIsWarningNotName`. Includes the CLI verification of every "to verify" cell, recorded in the golden header |
 | **A4** CLI modes | claude | `cmd/commandem/agentsdef.go`, `cmd/commandem/cobracmd.go` (flags once), `test/e2e/agentdef_test.go`, CLAUDE.md verb index | e2e: `--templates --json` is an object; `--import fixture --json` maps rows; `--compile --engine all` without `--apply` writes nothing (red if any file appears); `--compile --apply` writes four marked files; a second run is idempotent; `--check` exits 1 after a hand edit; self-gate refuses `--apply` under `COMMANDEM_AGENT_RUN=1`. `TestEveryVerbDocumented` and the flag-naming test stay green |
 
@@ -824,16 +870,26 @@ claude's. Each unit lists disjoint files and a red/green test.
 
 ## 9. Open owner decisions
 
-**D1. YAML.** Console Raw view and the owner's pastes are YAML; the
-Managed API is JSON; Commandem has no YAML dependency on purpose (the
-`parseAgentFrontmatter` comment). Emitting frontmatter needs no library
-(we already write it). *Parsing* Console YAML is the question.
+**D1. YAML. DECIDED 2026-10-13 (owner): support both.** TOML, YAML and
+JSON are all first-class encodings of one schema (section 1.1 has the
+rules). This takes `go.yaml.in/yaml/v3` (the maintained successor of
+`gopkg.in/yaml.v3`) as a direct dependency on the BurntSushi/toml
+precedent: a real parser for a format with a large spec is the "don't
+hand-roll it" case, and the node API is what lets a YAML edit keep its
+comments. The unit that adds it also adds the entry to CLAUDE.md's
+Dependencies section. The hand-rolled subset was rejected (YAML edge cases
+are exactly where a partial parser fails silently), as was TOML-only
+(Console YAML would have to be converted outside Commandem).
 
-```options
-Add go.yaml.in/yaml/v3 as a direct dep (recommended: the BurntSushi/toml "don't hand-roll a parser" precedent; full YAML import)
-Hand-roll a bounded frontmatter/YAML subset (refuse anchors, flow maps, tags; extends the existing line parser; risk: YAML edge cases)
-TOML-only canonical + JSON interchange (no new dep; Console YAML must be converted outside Commandem first)
-```
+New units this adds (Go, all claude-built; each test red before the change
+and green after):
+
+| Unit | Scope | Test |
+|---|---|---|
+| **F1** codec layer | `internal/agentdef/codec.go`: decode/encode TOML, YAML, JSON into the one model; strict scalar typing; ambiguous-slug refusal | `TestEncodingsEquivalent`, `TestYAMLNorwayRefused` (`model: no` refused with the quoted fix), `TestAmbiguousSlugRefused` |
+| **F2** format-preserving edit | edits write back in the source encoding; YAML comments survive through the node API; `--format`, `--convert --to`, the `agent_format` pref | `TestYAMLEditKeepsComments`, `TestEditNeverConverts` |
+| **F3** JSON Schema | `schema/commandem.agent.v1.json` generated from the types and checked in; drift fails the test; emitted files carry the schema reference | `TestAgentSchemaInSync`, fixtures validate against it |
+| **F4** marketplace YAML front matter | recipe + plugin parsers accept `---` YAML alongside `+++` TOML into the same manifest; `build-gallery.py` mirrors it | `TestRecipeYAMLFrontMatter`, `TestPluginYAMLFrontMatterSameLint`, the gallery parser test |
 
 **D2. Where definitions live.** Recommended: project instances in-repo
 (`.commandem/agents/`), a versioned global library, and embedded
@@ -881,7 +937,7 @@ says `projects = ["*"]`.
 
 ## 10. Recommended first slice
 
-A1 + A2 (JSON path, plus YAML if D1 = dependency) + the claude emitter
+A1 + F1 + A2 (TOML, YAML and JSON per D1) + the claude emitter
 from A3 + the A4 modes `--import`, `--export --to managed-agents`,
 `--compile --engine claude`, `--validate`, and template T1's three
 flagship definitions (Blank, Deep researcher, Bug hunter auditor as a
