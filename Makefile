@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
+.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -495,6 +495,40 @@ golangci:
 # run this before a release tag or on demand for the full parity check.
 ci-local: build lint test vulncheck golangci
 	@echo "commandem: local CI gate passed (build + fmt/vet + test + govulncheck + golangci-lint)"
+
+# Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
+# CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build
+# ./...` failed on internal/store's syscall.Flock/Setpgid/signals, but commit
+# e8193643 (2026-10-09) had already ported those syscalls behind
+# internal/filelock + internal/process and fixed the build four days earlier
+# -- undetected because nothing re-checked the claim after the fix landed.
+# This target is the "nothing re-checked it" gap closed: it re-verifies the
+# exact claim (does the module BUILD for Windows/Linux) so a future syscall
+# or build-tag regression surfaces immediately instead of silently
+# re-accumulating docs drift.
+#
+# Deliberately `go build` only, not `go vet` or `go test -c`: four test
+# packages (internal/collabsync, internal/capbroker, internal/agents,
+# cmd/commandem's notes_test.go) still embed genuinely Unix-only test helpers
+# (syscall.Mkfifo, SysProcAttr.Setpgid, syscall.Flock) without a Windows
+# build constraint -- a real, known, separate gap (docs/windows-port-seams.md,
+# docs/known-limitations.md), not a regression. Gating this check on `go vet`
+# would make it red from day one instead of catching a FUTURE regression.
+#
+# Not wired into `ci-local` (which intentionally mirrors
+# .github/workflows/ci.yml's exact gate list) or any pre-commit/pre-push
+# hook: a cold cross-compile of all four GOOS/GOARCH combinations measured
+# ~80s with an empty build cache (warm, ~7s), and this repo's push hooks
+# were deliberately kept lean after the 2026-08 hooks audit found hook
+# latency itself caused parallel-session races. Run it standalone, the same
+# "before a release tag" cadence as `make ci-local`.
+cross-check:
+	@echo "commandem: cross-compiling (not running) for windows/amd64, windows/arm64, linux/amd64, linux/arm64..."
+	GOOS=windows GOARCH=amd64 go build ./...
+	GOOS=windows GOARCH=arm64 go build ./...
+	GOOS=linux GOARCH=amd64 go build ./...
+	GOOS=linux GOARCH=arm64 go build ./...
+	@echo "commandem: cross-check OK (all four GOOS/GOARCH combinations build)"
 
 # Install the tracked git hooks into this clone's .git/hooks: the
 # post-commit auto-installer (a committed Go/Swift change rebuilds +
