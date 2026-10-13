@@ -8,11 +8,13 @@ import (
 	"time"
 )
 
-// cwdCacheLimit bounds CwdActivity's in-memory path->cwd cache so a
-// long-lived process (the `commandem stream`/daemon loop) can't grow it
-// without end across months of rollout files. FIFO eviction, like
-// claude.recordCache -- a dropped entry just costs one more cheap read if
-// that exact file is ever rescanned, never a correctness issue.
+// cwdCacheLimit bounds CwdActivity's cache (in memory AND on disk, see
+// activitycache.go) so a long-lived process (the `commandem stream`/daemon
+// loop) -- or the persisted file across many process lifetimes -- can't
+// grow it without end across months of rollout files. Least-recently-
+// touched eviction (evictOldest): a dropped entry just costs one more
+// cheap read if that exact file is ever rescanned, never a correctness
+// issue.
 const cwdCacheLimit = 8000
 
 // walkDirFunc matches filepath.WalkDir's signature; a test substitutes a
@@ -21,31 +23,42 @@ const cwdCacheLimit = 8000
 type walkDirFunc func(root string, fn fs.WalkDirFunc) error
 
 // CwdActivity scans one or more codex sessions roots for the freshest
-// write (mtime) seen per cwd, caching each file's cwd by PATH ALONE.
+// write (mtime) seen per cwd, caching each file's cwd by PATH.
 //
-// Why path-alone (not path+mtime+size): a rollout's session_meta line --
-// the ONLY place its cwd lives -- is written once at session start and
-// never rewritten; only the file's SIZE and MTIME change as the session is
-// appended to. So once a file's cwd is known, re-reading it on a later tick
-// buys nothing. In steady state (no brand-new session files since the last
-// scan) every already-seen file costs exactly one stat() (via
-// fs.DirEntry.Info() during the walk) and zero opens -- see activity_test.go
-// TestCwdActivity_CachedSecondScanNoReread.
+// Why path (not path+mtime+size as the cache KEY): a rollout's
+// session_meta line -- the ONLY place its cwd lives -- is written once at
+// session start and never rewritten; only the file's SIZE and MTIME
+// change as the session is appended to. So once a file's cwd is known,
+// re-reading it on a later tick buys nothing. In steady state (no
+// brand-new session files since the last scan) every already-seen file
+// costs exactly one stat() (via fs.DirEntry.Info() during the walk) and
+// zero opens -- see activity_test.go TestCwdActivity_CachedSecondScanNoReread.
 //
-// One instance is meant to live for a process's lifetime (internal/snapshot
-// keeps a package-level instance), so the amortization above actually
-// happens across `commandem stream`/daemon ticks; a fresh one-shot CLI
-// invocation pays the first-scan cost once, same as every other in-memory
-// cache in this codebase (e.g. claude.recordCache).
+// Size IS still tracked per entry, as a cheap IDENTITY check, not a
+// freshness check: codex rollouts are append-only while a session is
+// active, so a legitimate file at a given path only ever GROWS. If a
+// later observation's size is SMALLER than the stored size, the path
+// cannot be the same file -- it was deleted and something else was
+// created at the exact same name -- so the cwd is re-read rather than
+// trusted. See cwdFor.
+//
+// One instance is meant to live for a process's lifetime (internal/
+// snapshot keeps a package-level instance seeded from disk -- see
+// LoadCwdActivity in activitycache.go), so the amortization above
+// happens both WITHIN one long-lived `commandem stream`/daemon run and
+// ACROSS separate one-shot CLI invocations (`commandem status`), which
+// would otherwise each pay the full cold-scan cost.
 type CwdActivity struct {
-	mu    sync.Mutex
-	cwd   map[string]string // path -> cwd ("" cached too: a non-session_meta/malformed file is never re-opened)
-	order []string          // insertion order, for FIFO eviction
+	mu      sync.Mutex
+	entries map[string]cacheEntry // path -> {cwd, size, touched}
+	dirty   bool                  // true when an entry was added/changed since the last successful SaveIfDirty
 }
 
-// NewCwdActivity returns an empty, ready-to-use scanner.
+// NewCwdActivity returns an empty, ready-to-use scanner with no disk
+// backing (used by tests and anywhere a fresh, unseeded cache is wanted).
+// Production callers should prefer LoadCwdActivity (activitycache.go).
 func NewCwdActivity() *CwdActivity {
-	return &CwdActivity{cwd: map[string]string{}}
+	return &CwdActivity{entries: map[string]cacheEntry{}}
 }
 
 // Scan walks root (a codex sessions directory -- see MatrixSessionsRoot) and
@@ -69,7 +82,7 @@ func (c *CwdActivity) scan(root string, walk walkDirFunc, readFirst func(string)
 		if err != nil {
 			return nil
 		}
-		cwd := c.cwdFor(path, readFirst)
+		cwd := c.cwdFor(path, info.Size(), readFirst)
 		if cwd == "" {
 			return nil
 		}
@@ -82,27 +95,32 @@ func (c *CwdActivity) scan(root string, walk walkDirFunc, readFirst func(string)
 	return out
 }
 
-// cwdFor returns path's cwd, reading it (via readFirst) only on the first
-// sighting of this exact path.
-func (c *CwdActivity) cwdFor(path string, readFirst func(string) string) string {
+// cwdFor returns path's cwd. It reads (via readFirst) only on the first
+// sighting of this exact path, OR when size is SMALLER than the size
+// recorded at the last read -- the identity-mismatch case (a deleted file
+// replaced by a different one at the same path). Every observation
+// (hit or miss) refreshes the entry's Touched stamp, so eviction drops
+// paths that have actually stopped appearing in a scan, never ones still
+// being walked every tick.
+func (c *CwdActivity) cwdFor(path string, size int64, readFirst func(string) string) string {
+	now := time.Now()
+
 	c.mu.Lock()
-	if cwd, ok := c.cwd[path]; ok {
+	if e, ok := c.entries[path]; ok && size >= e.Size {
+		e.Touched = now
+		c.entries[path] = e
 		c.mu.Unlock()
-		return cwd
+		return e.Cwd
 	}
 	c.mu.Unlock()
 
 	cwd := readFirst(path)
 
 	c.mu.Lock()
-	if _, exists := c.cwd[path]; !exists {
-		c.order = append(c.order, path)
-	}
-	c.cwd[path] = cwd
-	if len(c.cwd) > cwdCacheLimit {
-		drop := c.order[0]
-		c.order = c.order[1:]
-		delete(c.cwd, drop)
+	c.entries[path] = cacheEntry{Cwd: cwd, Size: size, Touched: now}
+	c.dirty = true
+	if len(c.entries) > cwdCacheLimit {
+		c.entries = evictOldest(c.entries, cwdCacheLimit)
 	}
 	c.mu.Unlock()
 	return cwd
