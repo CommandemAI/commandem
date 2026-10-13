@@ -69,3 +69,39 @@ func TestSwarmLaunchNextPullsAddedPendingWorker(t *testing.T) {
 		t.Fatalf("yielded after stop: %+v", w)
 	}
 }
+
+// TestSwarmLaunchFinishedRecordsPreRunFailure: a worker the launcher TRIED
+// but that failed before any run existed (an added worker whose project no
+// longer resolves, a refused run-store write) must read as a failed worker.
+// Left pending, the swarm derives "abandoned" once the launcher exits, which
+// tells the owner the work never started when it actually failed.
+func TestSwarmLaunchFinishedRecordsPreRunFailure(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	l, err := beginSwarm(&swarmSpec{origin: swarm.OriginConduct, goal: "g"}, []swarm.Worker{{Project: "gone", Task: "t"}}, swarm.Caps{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.finished(0, orchestrate.SubResult{Reason: "error", Err: `added worker project "gone" no longer resolves in the registry`}, "failed", time.Now())
+	s, err := l.st.Load(l.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := s.Worker(l.workerFor(0))
+	if w.State != swarm.WorkerLaunched || w.Outcome == nil || w.Outcome.Phase != "failed" || w.Outcome.Err == "" {
+		t.Fatalf("pre-run failure not recorded: %+v outcome=%+v", w, w.Outcome)
+	}
+	st := swarm.Derive(s, nil, false)
+	if st != swarm.StatusFinished || swarm.ComputeVerdict(s, st, nil) != swarm.VerdictFail {
+		t.Fatalf("status=%s verdict=%s, want finished/fail", st, swarm.ComputeVerdict(s, st, nil))
+	}
+	// A worker skipped by a stop is NOT a failure: it stays pending.
+	l2, err := beginSwarm(&swarmSpec{origin: swarm.OriginConduct, goal: "g"}, []swarm.Worker{{Project: "p", Task: "t"}}, swarm.Caps{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l2.finished(0, orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}, "failed", time.Now())
+	s2, _ := l2.st.Load(l2.id)
+	if got := s2.Worker(l2.workerFor(0)); got.State != swarm.WorkerPending {
+		t.Fatalf("stopped-before-launch worker = %s, want pending", got.State)
+	}
+}

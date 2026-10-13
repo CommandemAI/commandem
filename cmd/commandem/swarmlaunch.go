@@ -198,6 +198,16 @@ func (l *swarmLaunch) finished(i int, r orchestrate.SubResult, phase string, now
 			// The launch link write was lost; the run id still identifies it.
 			_ = s.MarkLaunched(wid, r.RunID, "", now)
 		}
+		if w.State == swarm.WorkerPending && r.RunID == "" && r.Reason == "error" {
+			// The launcher TRIED this worker but it failed before any run
+			// existed (an added worker whose project no longer resolves, a
+			// refused run-store write). Record it as launched-without-run with
+			// a failed outcome: left pending, the swarm would derive
+			// "abandoned" once the launcher exits, telling the owner the work
+			// never started when it actually failed. A stop/removal skip
+			// (reason "stopped"/"skipped") stays pending on purpose.
+			_ = s.MarkLaunched(wid, "", "", now)
+		}
 		if w.State != swarm.WorkerLaunched {
 			return nil // never launched (stopped/removed first): nothing to snapshot
 		}
