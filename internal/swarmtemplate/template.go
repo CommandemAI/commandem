@@ -40,6 +40,10 @@ type Task struct {
 	Recipe    string `toml:"recipe,omitempty" json:"recipe,omitempty"`
 	Text      string `toml:"text,omitempty" json:"text,omitempty"`
 	Decompose bool   `toml:"decompose,omitempty" json:"decompose,omitempty"`
+	// Input is the brief a recipe receives as {{input}} (most builtin recipes
+	// take their brief that way), the same value `recipe run <name> --all
+	// "<brief>"` passes. It is parameterizable like any string field.
+	Input string `toml:"input,omitempty" json:"input,omitempty"`
 }
 
 type Routing struct {
@@ -76,7 +80,12 @@ type Template struct {
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 var paramRE = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
-var placeholderRE = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
+
+// placeholderRE matches only identifier-shaped placeholders (letters,
+// digits, underscore, hyphen; optional surrounding spaces). Anything else in
+// braces, such as `{{ .Values.image }}` in a task about templating code, is
+// literal text, as it is for the recipe engine.
+var placeholderRE = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_-]+)\s*\}\}`)
 var reserved = map[string]bool{"project": true, "cwd": true, "input": true, "diff": true, "staged": true, "status": true, "files": true}
 
 func validateName(name string) error {

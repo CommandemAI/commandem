@@ -78,6 +78,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	p.Targets.Tag = sub(p.Targets.Tag)
 	p.Task.Recipe = sub(p.Task.Recipe)
 	p.Task.Text = sub(p.Task.Text)
+	p.Task.Input = sub(p.Task.Input)
 	for _, s := range []*string{&p.Routing.Role, &p.Routing.Agent, &p.Routing.Model, &p.Routing.Effort, &p.Routing.Account, &p.Routing.Loadout} {
 		*s = sub(*s)
 	}
@@ -151,7 +152,7 @@ func (p *Plan) TaskFor(project, cwd string, getRecipe func(string) (recipe.Recip
 			return "", fmt.Errorf("unresolved placeholder %q", key)
 		}
 	}
-	result := recipe.Render(text, recipe.Vars{Project: project, CWD: cwd})
+	result := recipe.Render(text, recipe.Vars{Project: project, CWD: cwd, Input: p.Task.Input})
 	if len(result) > swarm.MaxTaskBytes {
 		return "", fmt.Errorf("rendered task exceeds %d bytes", swarm.MaxTaskBytes)
 	}

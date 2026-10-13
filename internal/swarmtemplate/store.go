@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	"github.com/Scarcrux/commandem/internal/filelock"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -224,6 +225,14 @@ func (s *Store) Load(name string, version int) (*Template, Version, []byte, erro
 		err = fmt.Errorf("stored template name %q does not match %q", t.Name, name)
 	}
 	if err != nil {
+		// Only bytes that are not TOML at all are corruption. A file that
+		// decodes but fails validation (an unknown key a NEWER binary added, a
+		// rule this binary does not know) is refused, never quarantined:
+		// contract resilience says reads tolerate a future version.
+		var generic map[string]any
+		if _, syntaxErr := toml.Decode(string(data), &generic); syntaxErr == nil {
+			return nil, Version{}, nil, fmt.Errorf("template %q version %d is not supported by this binary: %w", name, version, err)
+		}
 		if guardErr := support.GuardTestWrite(path); guardErr != nil {
 			return nil, Version{}, nil, guardErr
 		}
