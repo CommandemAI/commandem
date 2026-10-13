@@ -1,0 +1,209 @@
+// Package swarmtemplate stores and renders one-shot swarm designs. It never
+// starts work or resolves routing: callers dispatch the reviewed plan through
+// the existing swarm launch and role/account seams.
+package swarmtemplate
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+	"github.com/Scarcrux/commandem/internal/swarm"
+)
+
+const MaxFileBytes = 64 << 10
+
+type Param struct {
+	Required    bool   `toml:"required" json:"required"`
+	Default     string `toml:"default" json:"default,omitempty"`
+	Description string `toml:"description" json:"description,omitempty"`
+}
+
+// Caps keeps numbers or parameterized strings until Render produces typed caps.
+type Caps struct {
+	MaxTurns     any    `toml:"max_turns,omitempty" json:"max_turns,omitempty"`
+	MaxBudgetUSD any    `toml:"max_budget_usd,omitempty" json:"max_budget_usd,omitempty"`
+	Fanout       any    `toml:"fanout,omitempty" json:"fanout,omitempty"`
+	Verify       string `toml:"verify,omitempty" json:"verify,omitempty"`
+}
+
+type Targets struct {
+	Projects []string `toml:"projects,omitempty" json:"projects,omitempty"`
+	Group    string   `toml:"group,omitempty" json:"group,omitempty"`
+	Tag      string   `toml:"tag,omitempty" json:"tag,omitempty"`
+}
+
+type Task struct {
+	Recipe    string `toml:"recipe,omitempty" json:"recipe,omitempty"`
+	Text      string `toml:"text,omitempty" json:"text,omitempty"`
+	Decompose bool   `toml:"decompose,omitempty" json:"decompose,omitempty"`
+}
+
+type Routing struct {
+	Role    string `toml:"role,omitempty" json:"role,omitempty"`
+	Agent   string `toml:"agent,omitempty" json:"agent,omitempty"`
+	Model   string `toml:"model,omitempty" json:"model,omitempty"`
+	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
+	Account string `toml:"account,omitempty" json:"account,omitempty"`
+	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
+}
+
+type Worker struct {
+	Project string `toml:"project" json:"project"`
+	Task    string `toml:"task" json:"task"`
+	Role    string `toml:"role,omitempty" json:"role,omitempty"`
+	Agent   string `toml:"agent,omitempty" json:"agent,omitempty"`
+	Model   string `toml:"model,omitempty" json:"model,omitempty"`
+	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
+	Account string `toml:"account,omitempty" json:"account,omitempty"`
+	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
+}
+
+type Template struct {
+	Name        string           `toml:"name" json:"name"`
+	Description string           `toml:"description,omitempty" json:"description,omitempty"`
+	Params      map[string]Param `toml:"params,omitempty" json:"params,omitempty"`
+	Caps        Caps             `toml:"caps" json:"caps"`
+	Targets     Targets          `toml:"targets,omitempty" json:"targets,omitempty"`
+	Task        Task             `toml:"task,omitempty" json:"task,omitempty"`
+	Routing     Routing          `toml:"routing,omitempty" json:"routing,omitempty"`
+	Workers     []Worker         `toml:"worker,omitempty" json:"workers,omitempty"`
+	source      *Version
+}
+
+var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+var paramRE = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+var placeholderRE = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
+var reserved = map[string]bool{"project": true, "cwd": true, "input": true, "diff": true, "staged": true, "status": true, "files": true}
+
+func validateName(name string) error {
+	if !nameRE.MatchString(name) {
+		return fmt.Errorf("invalid template name %q: use 1-64 lowercase letters, digits or hyphens, starting with a letter or digit", name)
+	}
+	return nil
+}
+
+// Parse rejects unknown keys, including scheduling, before any plan can spend.
+func Parse(data []byte) (*Template, error) {
+	if len(data) > MaxFileBytes {
+		return nil, fmt.Errorf("template exceeds %d bytes", MaxFileBytes)
+	}
+	var t Template
+	md, err := toml.Decode(string(data), &t)
+	if err != nil {
+		return nil, fmt.Errorf("parse template: %w", err)
+	}
+	for _, key := range md.Undecoded() {
+		for _, part := range key {
+			if part == "schedule" {
+				return nil, fmt.Errorf("templates cannot self-start: schedule is not supported")
+			}
+		}
+	}
+	if keys := md.Undecoded(); len(keys) > 0 {
+		return nil, fmt.Errorf("unknown template key %s", keys[0])
+	}
+	if len(t.Workers) > 0 && (md.IsDefined("targets") || md.IsDefined("task")) {
+		return nil, fmt.Errorf("template must use either worker tables or targets and task, never both")
+	}
+	if err := validate(&t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func validate(t *Template) error {
+	if t == nil {
+		return fmt.Errorf("template is nil")
+	}
+	if err := validateName(t.Name); err != nil {
+		return err
+	}
+	for name := range t.Params {
+		if reserved[name] {
+			return fmt.Errorf("parameter %q is reserved for recipe rendering", name)
+		}
+		if !paramRE.MatchString(name) {
+			return fmt.Errorf("invalid parameter name %q", name)
+		}
+	}
+	if len(t.Workers) > swarm.MaxWorkers {
+		return fmt.Errorf("template exceeds %d workers", swarm.MaxWorkers)
+	}
+	if len(t.Workers) > 0 {
+		if len(t.Targets.Projects) > 0 || t.Targets.Group != "" || t.Targets.Tag != "" || t.Task != (Task{}) {
+			return fmt.Errorf("template must use either worker tables or targets and task, never both")
+		}
+		for i, w := range t.Workers {
+			if strings.TrimSpace(w.Project) == "" || strings.TrimSpace(w.Task) == "" {
+				return fmt.Errorf("worker %d needs a project and task", i+1)
+			}
+			if len(w.Task) > swarm.MaxTaskBytes {
+				return fmt.Errorf("worker %d task exceeds %d bytes", i+1, swarm.MaxTaskBytes)
+			}
+		}
+	} else {
+		count := 0
+		if t.Task.Recipe != "" {
+			count++
+		}
+		if t.Task.Text != "" {
+			count++
+		}
+		if t.Task.Decompose {
+			count++
+		}
+		if count != 1 {
+			return fmt.Errorf("task requires exactly one of recipe, text or decompose")
+		}
+		if len(t.Targets.Projects) == 0 && strings.TrimSpace(t.Targets.Group) == "" && strings.TrimSpace(t.Targets.Tag) == "" {
+			return fmt.Errorf("template requires targets")
+		}
+	}
+	for _, cap := range []struct {
+		name    string
+		value   any
+		integer bool
+	}{{"max_turns", t.Caps.MaxTurns, true}, {"max_budget_usd", t.Caps.MaxBudgetUSD, false}, {"fanout", t.Caps.Fanout, true}} {
+		if s, ok := cap.value.(string); ok && placeholderRE.MatchString(s) {
+			continue
+		}
+		if _, err := number(cap.name, cap.value, cap.integer); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func number(name string, value any, integer bool) (float64, error) {
+	if value == nil {
+		return 0, nil
+	}
+	var s string
+	switch v := value.(type) {
+	case string:
+		s = v
+	case int:
+		s = strconv.Itoa(v)
+	case int64:
+		s = strconv.FormatInt(v, 10)
+	case float64:
+		s = strconv.FormatFloat(v, 'g', -1, 64)
+	default:
+		return 0, fmt.Errorf("%s must be a non-negative number", name)
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse %s: %w", name, err)
+	}
+	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+		return 0, fmt.Errorf("%s must be a finite non-negative number", name)
+	}
+	if integer && (math.Trunc(n) != n || n >= math.Ldexp(1, strconv.IntSize-1)) {
+		return 0, fmt.Errorf("%s must be a non-negative integer in range", name)
+	}
+	return n, nil
+}
