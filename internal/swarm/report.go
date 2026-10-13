@@ -32,20 +32,24 @@ type Report struct {
 }
 
 type ReportTotals struct {
-	ByState   map[WorkerState]int `json:"by_state"`
-	ByPhase   map[string]int      `json:"by_phase"`
-	Passed    int                 `json:"passed"`
-	Failed    int                 `json:"failed"`
-	Killed    int                 `json:"killed"`
-	Pending   int                 `json:"pending"`
-	Removed   int                 `json:"removed"`
-	Ungraded  int                 `json:"ungraded"`
-	CostUSD   float64             `json:"cost_usd"`
-	CostLabel string              `json:"cost_label"`
-	Turns     int                 `json:"turns"`
-	InTokens  int64               `json:"in_tokens"`
-	OutTokens int64               `json:"out_tokens"`
-	DurationS int                 `json:"duration_s"`
+	ByState  map[WorkerState]int `json:"by_state"`
+	ByPhase  map[string]int      `json:"by_phase"`
+	Passed   int                 `json:"passed"`
+	Failed   int                 `json:"failed"`
+	Killed   int                 `json:"killed"`
+	Pending  int                 `json:"pending"`
+	Removed  int                 `json:"removed"`
+	Ungraded int                 `json:"ungraded"`
+	// Unverified counts launched workers whose run is done but with no
+	// recorded evidence of an accepted completion (no outcome snapshot, no
+	// stop reason): neither a pass nor a proven failure.
+	Unverified int     `json:"unverified"`
+	CostUSD    float64 `json:"cost_usd"`
+	CostLabel  string  `json:"cost_label"`
+	Turns      int     `json:"turns"`
+	InTokens   int64   `json:"in_tokens"`
+	OutTokens  int64   `json:"out_tokens"`
+	DurationS  int     `json:"duration_s"`
 }
 
 // ReportWorker embeds the routing/roster fields and the chosen outcome data.
@@ -53,8 +57,9 @@ type ReportTotals struct {
 type ReportWorker struct {
 	Worker
 	Outcome
-	Passed   bool `json:"passed"`
-	Ungraded bool `json:"ungraded"`
+	Passed     bool `json:"passed"`
+	Ungraded   bool `json:"ungraded"`
+	Unverified bool `json:"unverified"`
 }
 
 // BuildReport does no IO and never consults a clock. Wall time is bounded by
@@ -138,10 +143,15 @@ func BuildReport(s *Swarm, runs []agents.AgentRun, receipts []agents.Receipt, la
 		if w.Outcome != nil {
 			row.Outcome = *w.Outcome
 		}
+		// The outcome is flattened into the row; the nested copy would
+		// repeat every field in each worker's JSON.
+		row.Worker.Outcome = nil
 		phase, terminal := workerPhase(w, lookup)
 		row.Phase = phase
 		row.Passed = WorkerPassed(w, phase)
 		row.Ungraded = row.Passed && row.Graded == ""
+		row.Unverified = w.State == WorkerLaunched && !row.Passed && phase == string(agents.Done) &&
+			row.Reason == "" && row.Graded != "fail" && !row.VacuousVerify
 		r.Totals.ByState[w.State]++
 		switch w.State {
 		case WorkerPending:
@@ -158,6 +168,9 @@ func BuildReport(s *Swarm, runs []agents.AgentRun, receipts []agents.Receipt, la
 				r.Totals.Passed++
 			case phase == string(agents.Killed):
 				r.Totals.Killed++
+			case row.Unverified:
+				r.Totals.Unverified++
+				r.Items = append(r.Items, w.ID+": unverified: run finished with no recorded acceptance (no outcome snapshot or stop reason); check its receipt and branch")
 			case terminal:
 				r.Totals.Failed++
 			}
@@ -176,13 +189,13 @@ func BuildReport(s *Swarm, runs []agents.AgentRun, receipts []agents.Receipt, la
 		if row.VacuousVerify {
 			r.Items = append(r.Items, w.ID+": vacuous verify accepted no changes")
 		}
-		if row.Graded == "fail" || row.VerifyFails > 0 {
+		if row.Graded == "fail" || (row.VerifyFails > 0 && !row.Passed) {
 			r.Items = append(r.Items, fmt.Sprintf("%s: gate needs review (grade %s, verify failures %d)", w.ID, row.Graded, row.VerifyFails))
 		}
 		if strings.Contains(row.Reason, "budget") {
 			r.Items = append(r.Items, w.ID+": budget stop: "+row.Reason)
 		}
-		if w.State == WorkerLaunched && terminal && !row.Passed && phase != string(agents.Killed) {
+		if w.State == WorkerLaunched && terminal && !row.Passed && !row.Unverified && phase != string(agents.Killed) {
 			r.Items = append(r.Items, w.ID+": undelivered work: "+row.Reason+" "+row.Err)
 		}
 		r.Workers = append(r.Workers, row)
@@ -255,7 +268,7 @@ func (r Report) render(md bool) string {
 	}
 	heading("Totals")
 	t := r.Totals
-	fmt.Fprintf(&b, "Passed: %d; failed: %d; killed: %d; pending: %d; removed: %d; ungraded passes: %d\nCost (estimate): $%.4f; turns: %d; tokens: %d in / %d out; summed duration: %ds\n", t.Passed, t.Failed, t.Killed, t.Pending, t.Removed, t.Ungraded, t.CostUSD, t.Turns, t.InTokens, t.OutTokens, t.DurationS)
+	fmt.Fprintf(&b, "Passed: %d; failed: %d; killed: %d; unverified: %d; pending: %d; removed: %d; ungraded passes: %d\nCost (estimate): $%.4f; turns: %d; tokens: %d in / %d out; summed duration: %ds\n", t.Passed, t.Failed, t.Killed, t.Unverified, t.Pending, t.Removed, t.Ungraded, t.CostUSD, t.Turns, t.InTokens, t.OutTokens, t.DurationS)
 	heading("Workers")
 	for _, w := range r.Workers {
 		route := w.Agent + "/" + w.Model
