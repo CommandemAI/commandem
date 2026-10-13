@@ -11334,6 +11334,11 @@ unit_kind = "task"
     title = "Refuse stale in-flight Pull pages when captured binding configuration or Pull cursor changes, through generic and typed shared runtime; retain equal/reused-cursor and live-provider limits."
     done = true
 
+  [[mission.task]]
+    id = "t-b4abebe5"
+    title = "Make shipped local Git, managed-WebDAV and durable Obsidian setup CLI workflows repeatably verifiable with hermetic real-binary regression controls."
+    done = true
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -11421,6 +11426,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 2 case-fold alias continuation. Trigger/evidence: the duplicate-metadata refusal (2026-10-04 slice) only caught exact member-name collisions; Go's struct-field matching is case-insensitive and Unicode-fold-aware, so a second spelling (SOURCE_REVISION, an escaped-Unicode alias, or the Unicode long-s fold of source_revision) binds the same typed field and silently erases the earlier value on the next typed reserialization, exactly as destructive as an exact duplicate. Mechanism/change: decodeOwnedMarkdownJSON's member pre-pass now walks the raw JSON alongside the destination reflect.Type (ownedMarkdownContainer/ownedMarkdownResolveField), resolving each raw key the way Go's own decoder would (exact tag match first, else a single unambiguous case-fold match) and refusing a second spelling that resolves to a field already claimed at that object level; map/any destinations are left alone since map keys are never folded; no-tag anonymous struct fields are promoted per encoding/json's own embedding rule; any remaining ambiguity falls back to the pre-existing exact-duplicate-only check. New top_level/escaped/Unicode/nested/array case-alias fixtures in both the collabsync duplicate-metadata test and the e2e CLI integrity test reproduced the leak before the fix and are green after it. Proof: go test ./internal/collabsync/... -run DuplicateMetadata -race -v (8/8 PASS), go test ./test/e2e/... -run TestCollaborationCLIProtectsEditedMarkdownMetadata -v -count=1 (9/9 PASS), go build ./... and go vet ./... clean. Landed c666d59a on agent/claude-casealias via workbench land. Confidence: high for the field-aliasing mechanism and fix (reflection-driven, test-pinned per case); the embedded-field path (gitBindingContract/gitDeliveryPayload) stays covered only by existing Git delivery/adapter tests, not a dedicated case-alias fixture -- a gap worth a follow-up if a future owned schema embeds more deeply. Task 2 remains partial; no live Obsidian/Properties, Git sync, install, provider calls or study changes."
     at = "2026-10-12T18:02:10Z"
+
+  [[mission.comment]]
+    text = "Real compiled-binary adapter controls convicted main startup deleting unrelated abandoned incognito artifacts during three collaboration preview modes; exact syntactic preview admission now preserves those artifacts. Local Git, managed-WebDAV TLS and saved Obsidian setup roundtrip/refusal/replay tests qualified; escaped-body and pre-call no-write observers discriminated RED before exact restoration. Final unfiltered CLI/e2e4650PASS6existingSKIP0FAIL/all20newnodes, scoped harness/startup race7PASS, vet/build PASS. Retain broader live/private-ACL/concurrent-writer/token/Obsidian-cloud limits and inherited whole-suite failures; only bounded task complete. Causal evidence in design-610-local-cli-acceptance.md; normal hooks and DRYRUN land follow."
+    at = "2026-10-13T11:55:12Z"
 
 [[mission]]
   id = "m-1c5df524"

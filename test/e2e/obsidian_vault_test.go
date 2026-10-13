@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/collabsync"
@@ -74,4 +76,88 @@ func TestObsidianCLIInspectsAndAppliesOnlyAnExactReviewedVaultPlan(t *testing.T)
 			t.Fatalf("vault inspection routed to %s", target)
 		}
 	}
+}
+
+func TestObsidianCLIRealBinaryDurableSetupRefusalAndReplay(t *testing.T) {
+	f := newBindingSetupCLI(t)
+	vault := filepath.Join(f.c.home, "configured-vault")
+	marker := filepath.Join(vault, ".obsidian")
+	if err := os.MkdirAll(marker, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f.write(filepath.Join(vault, "unrelated.md"), []byte("UNRELATED_VAULT_DOCUMENT_610\n"))
+	canonical, err := filepath.EvalSymlinks(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.request.Directory, f.request.ObsidianVault = "", vault
+	before := collaborationFileModesTree(t, f.c.home)
+	out, stderr, code := f.run(bindingSetupJSON(t, f.request), "sync", "collaboration", "--preview-local-markdown-setup", "-", "--json")
+	var response bindingSetupCLIResponse
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &response) != nil || response.Plan == nil {
+		t.Fatal("actual binary could not review explicit configuration-only vault setup", code, stderr)
+	}
+	plan := response.Plan
+	if plan.FileMode != "obsidian_vault" || plan.Binding.Connection.Provider != collabsync.ObsidianVaultFilesProvider || plan.Binding.RemoteContainer != filepath.Join(canonical, "Commandem") || plan.Request.ObsidianVault != canonical {
+		t.Fatal("actual vault setup preview lost its explicit saved scope")
+	}
+	if !reflect.DeepEqual(before, collaborationFileModesTree(t, f.c.home)) {
+		t.Fatal("configuration preview wrote state or vault content")
+	}
+	raw := bindingSetupJSON(t, plan)
+	out, stderr, code = f.run(raw, "sync", "collaboration", "--apply-local-markdown-setup", "-", "--approve-digest", "wrong", "--json")
+	if code == 0 || out != "" {
+		t.Fatal("wrong setup approval was accepted", code, stderr)
+	}
+	if !reflect.DeepEqual(before, collaborationFileModesTree(t, f.c.home)) {
+		t.Fatal("wrong setup approval changed state or content")
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	missing := collaborationFileModesTree(t, f.c.home)
+	out, stderr, code = f.run(raw, "sync", "collaboration", "--apply-local-markdown-setup", "-", "--approve-digest", plan.Digest, "--json")
+	if code == 0 || out != "" {
+		t.Fatal("lost vault scope silently degraded to an ordinary directory", code, stderr)
+	}
+	if !reflect.DeepEqual(missing, collaborationFileModesTree(t, f.c.home)) {
+		t.Fatal("lost vault scope changed state or content")
+	}
+	if err := os.Mkdir(marker, 0700); err != nil {
+		t.Fatal(err)
+	}
+	vaultBefore := collaborationFileModesTree(t, vault)
+	out, stderr, code = f.run(raw, "sync", "collaboration", "--apply-local-markdown-setup", "-", "--approve-digest", plan.Digest, "--json")
+	response = bindingSetupCLIResponse{}
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &response) != nil || response.Result == nil || !response.Result.Created {
+		t.Fatal("restored vault did not accept the same reviewed configuration", code, stderr)
+	}
+	if !reflect.DeepEqual(vaultBefore, collaborationFileModesTree(t, vault)) {
+		t.Fatal("configuration-only apply exported or changed vault bytes")
+	}
+	statePath := filepath.Join(f.support, "collaboration-operations.json")
+	stateBefore, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code = f.run(raw, "sync", "collaboration", "--apply-local-markdown-setup", "-", "--approve-digest", plan.Digest, "--json")
+	response = bindingSetupCLIResponse{}
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &response) != nil || response.Result == nil || response.Result.Created {
+		t.Fatal("exact setup replay duplicated configuration", code, stderr)
+	}
+	stateAfter, err := os.ReadFile(statePath)
+	if err != nil || !bytes.Equal(stateBefore, stateAfter) {
+		t.Fatal("setup replay changed retained bytes", err)
+	}
+	out, stderr, code = f.run(nil, "sync", "collaboration", "--json")
+	var saved struct {
+		Snapshot *collabsync.CollaborationSurfaceSnapshot `json:"collaboration_sync"`
+	}
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &saved) != nil || saved.Snapshot == nil || len(saved.Snapshot.Bindings) != 1 || saved.Snapshot.Bindings[0].Binding.Connection.Provider != collabsync.ObsidianVaultFilesProvider || len(saved.Snapshot.Operations) != 0 || len(saved.Snapshot.Receipts) != 0 {
+		t.Fatal("actual saved read lost vault mode or claimed an exported operation", code, stderr)
+	}
+	if !reflect.DeepEqual(vaultBefore, collaborationFileModesTree(t, vault)) {
+		t.Fatal("saved read changed the unrelated vault documents")
+	}
+	f.noProvider()
 }
