@@ -205,6 +205,18 @@ func swarmBudget(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		return swarmError(cmd, err)
 	}
+	// A worker never runs past the caps it was launched with: autopilot pins
+	// them in memory because the override file is agent-writable. Refuse such
+	// a raise here, with the reason, instead of writing an override the
+	// worker would clamp. Records from before authorized_caps fall back to
+	// the swarm caps.
+	auth := s.Caps
+	if s.AuthorizedCaps != nil {
+		auth = *s.AuthorizedCaps
+	}
+	if (budgetSet && auth.MaxBudgetUSD > 0 && budget > auth.MaxBudgetUSD) || (turnsSet && auth.MaxTurns > 0 && turns > auth.MaxTurns) {
+		return swarmError(cmd, fmt.Errorf("swarm budget: above the caps this swarm was authorized with (max_turns %d, max_budget_usd %g); a running worker never exceeds its launch caps, so relaunch with higher caps", auth.MaxTurns, auth.MaxBudgetUSD))
+	}
 	st, err := agents.LoadStore()
 	if err != nil {
 		return swarmError(cmd, err)

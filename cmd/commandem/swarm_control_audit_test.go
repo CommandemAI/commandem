@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -62,4 +63,22 @@ func TestSwarmLaunchAppliesPendingCapsChange(t *testing.T) {
 		t.Fatalf("pending caps change not applied at launch: %+v %v %v", o, ok, err)
 	}
 	_ = time.Now
+}
+
+// TestSwarmBudgetRefusesRaiseAboveAuthorizedCaps: a worker never runs past
+// the caps it was launched with (autopilot pins them in memory, because the
+// override file is agent-writable), so the verb refuses such a raise with
+// the reason instead of writing an override the worker would clamp.
+func TestSwarmBudgetRefusesRaiseAboveAuthorizedCaps(t *testing.T) {
+	s := swarmControlFixture(t)
+	out := swarmControlRun(t, 1, "budget", s.ID, "--worker", "w1", "--max-budget-usd", "9", "--yes")
+	if !strings.Contains(out, "authorized") {
+		t.Fatalf("refusal does not name the authorized caps: %q", out)
+	}
+	if _, ok, _ := agents.ReadCapsOverride("control-r1"); ok {
+		t.Fatal("an above-ceiling raise wrote an override")
+	}
+	swarmControlRun(t, 1, "budget", s.ID, "--max-turns", "21", "--yes")
+	// Within the ceiling (a restore) is allowed.
+	swarmControlRun(t, 0, "budget", s.ID, "--worker", "w1", "--max-budget-usd", "8", "--yes")
 }

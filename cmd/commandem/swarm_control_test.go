@@ -30,6 +30,7 @@ func swarmControlFixture(t *testing.T) *swarm.Swarm {
 	t.Cleanup(func() { os.Stdin = old })
 	s := swarm.New(swarm.OriginConduct, "control fixture", time.Now())
 	s.Caps = swarm.Caps{MaxTurns: 10, MaxBudgetUSD: 5, Fanout: 2}
+	s.AuthorizedCaps = &swarm.Caps{MaxTurns: 20, MaxBudgetUSD: 8, Fanout: 2}
 	st, err := agents.LoadStore()
 	if err != nil {
 		t.Fatal(err)
