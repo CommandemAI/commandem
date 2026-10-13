@@ -1759,9 +1759,12 @@ func sidebarDetail(_ p: CommandemProject, attention: Bool, active: Bool) -> Stri
 
 // activityDate is a project's most recent activity time: the freshest of its
 // last git commit and its last Claude session. Nil when neither is known. Backs
-// the Activity sort AND the recency status text -- a broader signal than the
+// the "Last active" row status text (recencyText) -- a broader signal than the
 // old Claude-only "recently active" (a project you committed to but never
-// chatted in still floats up).
+// chatted in still floats up). It is a FACTUAL instant ("when did something
+// last actually happen"); it intentionally does NOT know about a live chat
+// that is presently waiting on you -- see activitySortDate for the ordering
+// key that does.
 func activityDate(_ p: CommandemProject) -> Date? {
     var best: Date?
     // lastActionTime already merges commit + finished agent run (Go-side); pair
@@ -1773,6 +1776,33 @@ func activityDate(_ p: CommandemProject) -> Date? {
         if best == nil || d > best! { best = d }
     }
     return best
+}
+
+// activitySortDate is the ORDERING key for the sidebar's "Activity" sort mode
+// (sortRaw == "recent"). It is activityDate PLUS one override: a project whose
+// live chat has finished a turn and is waiting on you (claude.waitingInput,
+// the same signal rules.Bucket uses, Go-side, to promote the project to the
+// "active" bucket with no time window at all -- see Bucket()'s doc comment in
+// internal/rules/rules.go) sorts as happening right now.
+//
+// This exists because activityDate alone is NOT a reliable proxy for "what am
+// I actively working on": its three inputs (last commit, last finished agent
+// run, last Claude transcript write) are all PAST events, and an ordinary
+// project can rack up a more recent one (an automated commit, a background
+// agent run finishing) than a chat you are mid-conversation with but haven't
+// replied to in a while. The owner's 2026-10-12 report -- "only 1 chat session
+// was active and it wasn't shown at the top of the list" -- was exactly this:
+// the one live, waiting-for-you project lost the Activity sort to a project
+// whose last git commit merely had a fresher raw timestamp, even though the
+// live one was the only project actually bucket == "active" in that view.
+// Bucket's own WaitingInput promotion already treats "waiting on you" as
+// unbounded-in-time active (unlike Focus, which decays after focus_window);
+// this key makes the sort agree with the bucket it's sorting within. The
+// override is sort-only -- it never changes the displayed recency text,
+// which stays the honest "last known activity" instant.
+func activitySortDate(_ p: CommandemProject) -> Date {
+    if p.claude?.waitingInput == true { return Date() }
+    return activityDate(p) ?? .distantPast
 }
 
 // recencyText is a compact "3h ago" for the project's most recent activity, or
