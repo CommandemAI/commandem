@@ -475,11 +475,11 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 					},
 					"body": map[string]any{
 						"type":        "string",
-						"description": "The message.",
+						"description": fmt.Sprintf("The message (at most %d bytes).", mcpBoardPostMaxBody),
 					},
 					"from": map[string]any{
 						"type":        "string",
-						"description": "Sender project (the repo you're working in). Omit for a note from the owner.",
+						"description": "Sender project (the repo you're working in). Omit to use the project the MCP server runs in (else the post is labeled \"mcp-client\"). MCP posts can never claim the owner.",
 					},
 					"kind": map[string]any{
 						"type":        "string",
@@ -1134,8 +1134,7 @@ func mcpToolSkills(rawArgs json.RawMessage) mcpToolResult {
 
 // mcpToolBoard exposes the cross-project message board (read-only) to any MCP
 // client -- the "communicate with the others" fleet rung. Reading never triggers
-// a run; posting stays a CLI/subagent action (`commandem tell`), off the MCP
-// read surface by design.
+// a run. Posting is the separate commandem_board_post tool (mcpToolBoardPost).
 func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
 	var args struct {
 		Project string `json:"project"`
@@ -1207,21 +1206,42 @@ func mcpBoardResolveProject(pattern string, configs []registry.ProjectConfig) (s
 	return cfg.Name, nil
 }
 
+// mcpBoardPostMaxBody caps an MCP board post. The board is read into every
+// project's orientation (board tail, a2a ask, handoff), so one unbounded post
+// is a fleet-wide context flood.
+const mcpBoardPostMaxBody = 8 << 10
+
+// mcpBoardClientSender labels an MCP post whose sender can't be inferred.
+// It is deliberately NOT "" (the owner) and not a registered project name.
+const mcpBoardClientSender = "mcp-client"
+
 // mcpToolBoardPost lets an agent POST a note to another repo. This is a WRITE,
 // but of the enqueue-safety class: it stages a note the recipient reads when it
 // orients -- it never triggers a run on the other project (the swarm line held).
+//
+// Sender identity (MCP audit 2026-10-13): an omitted 'from' used to resolve to
+// "" -- the OWNER -- so any MCP client could post fleet-wide as you. Now an
+// omitted 'from' is inferred from the server's working-directory project like
+// `commandem tell`, else labeled "mcp-client"; an explicit owner claim ("" or
+// an owner alias) is refused, because an MCP caller is never the live human.
 func mcpToolBoardPost(rawArgs json.RawMessage) mcpToolResult {
 	var args struct {
-		To   string `json:"to"`
-		Body string `json:"body"`
-		From string `json:"from"`
-		Kind string `json:"kind"`
+		To   string  `json:"to"`
+		Body string  `json:"body"`
+		From *string `json:"from"`
+		Kind string  `json:"kind"`
 	}
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
 		return mcpErrorResult(fmt.Sprintf("bad arguments: %v", err))
 	}
 	if strings.TrimSpace(args.To) == "" || strings.TrimSpace(args.Body) == "" {
 		return mcpErrorResult("both 'to' and 'body' are required")
+	}
+	if len(args.Body) > mcpBoardPostMaxBody {
+		return mcpErrorResult(fmt.Sprintf("body is %d bytes; MCP board posts are capped at %d", len(args.Body), mcpBoardPostMaxBody))
+	}
+	if args.From != nil && (strings.TrimSpace(*args.From) == "" || isOwnerAlias(*args.From)) {
+		return mcpErrorResult("an MCP client can't post as the owner; omit 'from' or name the sender project")
 	}
 	if args.Kind == "" {
 		args.Kind = board.KindNote
@@ -1237,9 +1257,20 @@ func mcpToolBoardPost(rawArgs json.RawMessage) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("recipient: %v", err))
 	}
-	fromName, err := mcpBoardResolveProject(args.From, configs)
-	if err != nil {
-		return mcpErrorResult(fmt.Sprintf("sender: %v", err))
+	var fromName string
+	if args.From != nil {
+		fromName, err = mcpBoardResolveProject(*args.From, configs)
+		if err != nil {
+			return mcpErrorResult(fmt.Sprintf("sender: %v", err))
+		}
+		if fromName == board.ToAll {
+			return mcpErrorResult("sender must be a project, not \"all\"")
+		}
+	} else {
+		fromName, _ = normalizeWorkbenchSender(projectForCwdName())
+		if fromName == "" {
+			fromName = mcpBoardClientSender
+		}
 	}
 	if toName != board.ToAll && strings.EqualFold(toName, fromName) {
 		return mcpErrorResult("a project can't post to itself")
