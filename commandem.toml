@@ -16082,6 +16082,11 @@ unit_kind = "task"
     title = "Qualify exact-operation/item read-only external archive reading with current proof ownership, strict stored schema and source/fidelity labels; no native History/resume, enumeration, provider execution or repair."
     done = true
 
+  [[mission.task]]
+    id = "t-72ad097c"
+    title = "Qualify bounded literal search of one explicitly selected private archive operation through strict owned records and real CLI refusal controls."
+    done = true
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -16129,6 +16134,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded external reading t-c9f46584 qualified on whole884d126a: explicit --read-archive ROOT --operation-id --item-index --json returns one currently proof-owned strict inert record with original document/turn/rule and source/parser/fidelity labels, never native History/resume. Existing writer/formats/FS unchanged; current inspection remains content-free. Calibrated ownership/schema/execute/corrected-main omissions RED; initial noop nil-payload/concurrent test change and masked-main-order runs retained INVALID, exact16pins restored. New117/affected753/race231/fullCLI3538/fullE2E1032+6ordinarySKIP/vet/build naturalGREEN; independent source/evidence reviews CLEAR. Normalhooks/immediateDRYRUNland next and actual terminal supplied scopedboard/private release. Close only new task; original recovery/rollback/UI/live tasks and Mission OPEN. No ownerdata/provider/app/install/restart/push. See design-751-external-archive-reading.md."
     at = "2026-10-12T19:55:00Z"
+
+  [[mission.comment]]
+    text = "Read-only literal search across current owned matching items of one explicit private archive operation qualified: ownership/schema/two-pass and early-routing omission controls RED, exact restored core/CLI/real-binary witnesses PASS; output excludes query/snippets/titles/source paths. Reviewed main/Cobra union preserves accepted610 startup guard and current Swarms/roadmap definitions. Final unfiltered CLI/e2e4740PASS6existingSKIP0FAIL, registered archive race197PASS, vet/build PASS and actual verb-only reference equal; only2doc hashes rebound/other184 preserved. Extra unfiltered package race voluntarily stopped/incomplete after671PASS, never counted as fullracePASS; all receipts retained. Only bounded task closes, cooperating-writer/argv/atime/private-hit/provenance/live-provider/native-resume limits remain open. Causal record design-751-operation-search.md; normalhooks/DRYRUNland follow."
+    at = "2026-10-13T12:12:56Z"
 
 [[mission]]
   id = "m-23b76060"
