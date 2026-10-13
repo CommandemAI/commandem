@@ -16533,6 +16533,10 @@ unit_kind = "task"
     text = "Subsequent installation verification: actual bundle CommandemGitCommit and hook receipt both identify 0c2556a1; three telemetry labels exist in installed Mach-O, ARM64 and deep strict signature checks pass. The previously observed app process remains alive, so live emission is still pending an owner-controlled relaunch. This supersedes the dated 23:53 installation-pending snapshot, not the unproven field cause. No relaunch or cleanup signal was issued."
     at = "2026-10-13T04:15:38Z"
 
+  [[mission.comment]]
+    text = "Audit follow-up 2026-10-13: Mission 663 hold released after sample dcd823ee. Owner chose KEEP CHATS ALIVE/adopt-on-relaunch; implementation remains with claude-chatsurvive on existing Mission 768 (m-60289f3a), not a duplicate. An interim scoped-cleanup patch does not complete survival. Bounded metadata finds replay=72 at 23:38:09Z via CommandemChat.swift:2917, finishTierDecision in running build ad62198e; it does not identify a 23:36:47Z pkill victim or ownership. Two source reviews flagged unresolved-entry pruning, identity revalidation/removal, lookup uncertainty/unbounded ps, and missing failed/ignored-TERM controls in the interim candidate. Live adoption also requires reconnectable transport and EOF/disconnect behavior changes; provider resume/replay does not prove continuity of an active turn. Evidence and confidence updated in docs/hang-recovery-audit.md. Source review only; no new tests, builds, signals, or app relaunches from this audit follow-up."
+    at = "2026-10-13T04:33:40Z"
+
 [[mission]]
   id = "m-60289f3a"
   title = "Scope freeze recovery cleanup to app-owned chat proxies"

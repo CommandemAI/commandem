@@ -153,6 +153,15 @@ app recovery, but the reported lost Claude session remains
 operator-attributed: no session content or termination receipt was used
 to establish that loss or the victim's ownership.
 
+A later bounded metadata check found `KEPT-ACROSS-RESTART msgs=75` at
+23:38:08Z and `KEPT-ON-CONTINUE replay=72 sameSession=false` at
+23:38:09Z. Both name `CommandemChat.swift:2917` as their caller. In the
+observed running build `ad62198e`, that line belongs to
+`finishTierDecision`, which calls `stop()` before restarting for tier
+routing. These records establish a subsequent chat restart/replay,
+not a particular victim of the 23:36:47Z recovery cleanup or its
+ownership. No chat contents were read.
+
 There is no matching stack capture for this episode. The samples
 directory contains a newer Roadmap sample at 20:07 EDT, correcting the
 earlier claim that it had been stale since 08:32. That later sample has
@@ -177,19 +186,23 @@ The previously observed app process remained alive. This establishes
 the installed artifact for a future launch, not live emission by the
 already-running process. Relaunch remains under owner control.
 
-### Cleanup scope and the pending owner decision
+### Cleanup scope and the owner-selected chat survival
 
-`recoverFromFreeze` invokes `/usr/bin/pkill` with only
+At the audited source snapshot, `recoverFromFreeze` invokes `/usr/bin/pkill` with only
 `["-f", "commandem chat"]`. There is no app-owner selector: unrelated
 signalable processes matching that command line can be reached, across
 app instances and standalone CLI sessions. This scope is proven from
 source; attributing a particular session loss to it requires more than
 the matching restart time. No cleanup policy was changed by this audit.
-The operator has requested an owner decision on scoping.
+On 2026-10-13, the operator relayed the owner's decision: keep chats alive
+across a forced restart and adopt them on relaunch. Implementation is
+owned by `claude-chatsurvive`, tracked in the existing Mission 768
+(`m-60289f3a`). An intermediate scoped-cleanup patch and a design document
+do not complete that survival goal.
 
 The existing `ChatProcessLedger.Entry` already records proxy PID/start
 time and owner PID/start time, plus an optional exact pane/tab namespace.
-A narrow proposal is a separate current-owner cleanup plan: select the
+An intermediate isolation proposal is a separate current-owner cleanup plan: select the
 restarting app's exact owner identity, revalidate each proxy's birth,
 skip unknown or mismatched ownership, and record each attempted signal
 and result with a bounded wait. The launch orphan selector cannot be
@@ -204,6 +217,36 @@ owners with identical proxy command lines, standalone CLI proxies,
 reused PIDs, missing ownership, and failed signaling, using isolated
 fixtures rather than owner sessions.
 
+Source review independently confirms that the app currently owns anonymous
+stdin/stdout pipes, and its restored chat path spawns a new proxy with a
+saved session ID. The ledger has no reconnect endpoint. Claude's proxy
+closes its turn channel on app-input EOF, then closes provider stdin;
+interactive Codex/Gemini proxies cancel an active turn on input EOF.
+Both output paths still target the original writer. Actual adoption
+therefore needs transport ownership that survives the UI, a reconnect
+endpoint, retained output, and a distinction between disconnect and Stop.
+Matching a session ID or replaying history cannot establish continuity
+of the same active turn. Exact Claude exit timing after EOF remains
+unverified by this source review.
+
+Pre-land source review of the intermediate cleanup candidate identified
+unconditional ledger pruning after failed signaling or an unresolved
+wait, PID-only removal after reloading the ledger, and proxy identity
+checks separated from signaling by other lookups. Unresolved exact entries
+must remain available for launch reconciliation; replacement identities
+must survive pruning. Empty `realLstart` results conflate lookup failure
+with absence, and synchronous `ps` calls are not bounded by the surrounding
+wait deadline. Outcome wording must preserve that uncertainty. A ledger
+entry also does not prove that a response was active.
+
+The proposed subprocess control uses the production cleanup helper, but
+the reviewed test lacked failed/ignored-TERM controls proving unresolved
+record retention. Its alleged live foreign owner was a fabricated PID.
+Fixture teardown needs to wait for both children and remove both records
+on failure. These are source-review findings shared with the implementing
+lane, not claims that a revised patch passed tests. No signals were sent
+for this review.
+
 ### Remaining diagnostic gaps
 
 The intermediate deferral disclosure uses the starvation-aware
@@ -211,8 +254,10 @@ predicate even though actual recovery does not. A low-CPU episode can
 therefore reach its elevated restart without that intermediate line.
 The new detection/restart snapshots disclose the actual policy.
 
-The parallel sampling-budget patch remains owned by its capture lane;
-the operator plans to land it after the Mission 663 quiet window. Beyond
+The parallel sampling-budget patch remains owned by its capture lane.
+The operator released the Mission 663 hold after its sample landed as
+`dcd823ee`; any further heavy Swift test/build runs use the project's
+board claims and a process check to serialize execution. Beyond
 that patch, `captureSelfSample` currently logs success on every process
 termination without checking exit status or output-file existence.
 This is a confirmed reporting gap, not evidence that a particular
@@ -224,6 +269,6 @@ conditions, not just a flag helper. STARVED messages that assert
 "main descheduled, not wedged" remain stronger than the heuristic proves.
 
 No production code was changed and no signals, relaunches, or
-live-freeze experiments were issued for this follow-up. Cleanup
-implementation awaits the owner decision; sampling changes remain
-coordinated with that lane.
+live-freeze experiments were issued by these audit follow-ups. Adoption
+implementation remains with `claude-chatsurvive`, pending verification;
+sampling changes remain coordinated with their lane.
