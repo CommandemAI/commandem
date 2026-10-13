@@ -950,6 +950,24 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	// dispositions/results settle. Both are bounded by request cancellation.
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("X-Accel-Buffering", "no") // defeat proxy buffering (nginx)
+
+	// Clear the server's blanket WriteTimeout (buildWebServer, 150s) for THIS
+	// one connection. That ceiling is sized for the synchronous handlers
+	// (dispatch's 60s subprocess, conduct/plan's 120s decompose) -- but
+	// net/http's WriteTimeout is an ABSOLUTE deadline measured from when the
+	// request's headers were read, not reset per Write, so it fires mid-stream
+	// on any ordinary multi-tool-call turn, and is routinely exceeded by the
+	// mobile-only approve=true interactive-approval wait (a human may not tap
+	// Allow/Deny on their phone for minutes). The symptom was silent: the
+	// client sees the connection die with no "error" event and no "result",
+	// which from a phone reads as "I can view a chat but can't send into it"
+	// (GET session reads finish in milliseconds and never approach the
+	// ceiling). Request cancellation (r.Context(), honored by agents.Chat's
+	// exec.CommandContext) remains the real bound on a runaway turn; this only
+	// removes an UNRELATED transport-layer deadline that was never meant to
+	// cap a long-lived stream. A non-net/http ResponseWriter (e.g. a test
+	// double) returns http.ErrNotSupported here, which is expected and inert.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	fw := &flushWriter{w: w}
 
 	ctx := r.Context()
