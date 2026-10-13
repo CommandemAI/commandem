@@ -17,17 +17,25 @@ package main
 //	commandem pair --revoke iPhone  # kill one device's access
 //
 // Design points:
-//   - The pairing code is SHORT-LIVED (2 min), SINGLE-USE, and stored hashed
-//     (pairing.json), written by the CLI and consumed by the running server --
-//     the same cross-process file handshake as the kill sentinel.
+//   - The pairing code is SHORT-LIVED (5 min, see cmd/commandem/pair.go's
+//     pairingCodeTTL), SINGLE-USE, and stored hashed (pairing.json), written
+//     by the CLI and consumed by the running server -- the same cross-process
+//     file handshake as the kill sentinel. Re-arming overwrites pairing.json
+//     wholesale, so a fresh code always supersedes an unused prior one.
 //   - devices.json stores token HASHES only (sha256); a stolen state file
 //     yields no tokens. The static --token-file token keeps working unchanged
 //     (the menubar + existing setups), so this is additive.
 //   - /api/pair is UNAUTHENTICATED (the code is the auth) but hard-rate-limited
 //     and inert unless a pairing is armed. A wrong code burns the attempt;
 //     three failures void the pairing (anti-bruteforce, and 10^9 code space).
-//   - Device auth is constant-time over the hash; last_seen updates are
-//     throttled (>=5 min apart) so auth doesn't write on every request.
+//   - Device auth is constant-time over the hash. last_seen does NOT live in
+//     devices.json: an earlier version wrote it there on every authenticated
+//     request, which raced `commandem pair --revoke`'s read-modify-write (a
+//     concurrent revoke could lose the write, or a write could resurrect a
+//     device revoke had just removed) and was corrected 2026-10-13. last_seen
+//     now lives in its own file (device_lastseen.json, below), written OFF
+//     the auth hot path and throttled in-memory to at most once per device
+//     per 5 min; devices.json's RMW never touches it.
 
 import (
 	"crypto/rand"
@@ -111,31 +119,88 @@ func hashToken(tok string) string {
 // --- server-side device auth (mtime-cached) --------------------------------
 
 type deviceAuther struct {
-	mu     sync.Mutex
-	mtime  time.Time
-	size   int64
-	hashes map[string]string // token_hash -> device name
+	mu        sync.Mutex
+	mtime     time.Time
+	size      int64
+	hashes    map[string]string    // token_hash -> device name
+	lastFlush map[string]time.Time // device name -> last time THIS process flushed last_seen
 }
 
 func newDeviceAuther() *deviceAuther {
-	return &deviceAuther{hashes: map[string]string{}}
+	return &deviceAuther{hashes: map[string]string{}, lastFlush: map[string]time.Time{}}
 }
+
+// lastSeenFlusher performs the actual device_lastseen.json write for a named
+// device. It is a package-level seam (not a hardcoded `go flushLastSeen(name)`
+// inside authenticate) so tests can swap it for a synchronous or
+// counting stub and assert the in-memory throttle deterministically, without
+// either slowing down the real server's hot path or waiting on a goroutine in
+// a test.
+var lastSeenFlusher = func(name string) {
+	lastSeenInFlight.Add(1)
+	go func() {
+		defer lastSeenInFlight.Done()
+		flushLastSeen(name)
+	}()
+}
+
+// lastSeenInFlight tracks outstanding background flushes so a test can wait
+// for one to land before asserting on-disk state (e.g. an exact-tree
+// before/after comparison across an authenticated request). It costs nothing
+// in production -- Add/Done just bracket the same goroutine lastSeenFlusher
+// already spawns -- and nothing outside a test ever calls Wait on it, so it
+// cannot add latency or contention to a real request.
+var lastSeenInFlight sync.WaitGroup
+
+// waitForLastSeenFlushes blocks until every last-seen flush triggered so far
+// has finished writing. Test-only: it exists because the flush is
+// deliberately fire-and-forget from authenticate()'s point of view (see its
+// doc comment), so a test asserting an exact file tree right after an
+// authenticated request needs a way to know the background write is done
+// rather than racing it.
+func waitForLastSeenFlushes() { lastSeenInFlight.Wait() }
 
 // authenticate reports whether the presented bearer token matches a paired
 // device, reloading devices.json when it changes (a revocation takes effect on
-// the next request). Deliberately DOES NOT write on the hot path -- the earlier
-// per-request last_seen write raced revoke (RMW lost-update) and stat-mtime
-// alone missed a same-second revocation; last_seen is a future nicety not worth
-// that. Auth is a pure read.
+// the next request) -- still a pure read of devices.json itself. It DOES
+// trigger a last_seen flush, but to a SEPARATE file (device_lastseen.json)
+// and off this call: an earlier version wrote last_seen directly into
+// devices.json on every authenticated request, which raced
+// `commandem pair --revoke`'s read-modify-write of that same file (a lost
+// update, or a write resurrecting a device revoke had just removed) and was
+// corrected 2026-10-13. The decision of WHETHER to flush (the in-memory
+// lastFlush throttle, >=5 min per device) is made HERE, synchronously, under
+// a.mu -- so two near-simultaneous requests for the same device can't both
+// decide "due" and both flush. The flush itself runs via lastSeenFlusher,
+// off this path, and never blocks or fails auth.
 func (a *deviceAuther) authenticate(token string) bool {
 	if token == "" {
 		return false
 	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.reloadLocked()
-	_, ok := a.hashes[hashToken(token)]
+	name, ok := a.hashes[hashToken(token)]
+	due := false
+	if ok {
+		due = a.lastSeenDueLocked(name)
+	}
+	a.mu.Unlock()
+	if due {
+		lastSeenFlusher(name)
+	}
 	return ok
+}
+
+// lastSeenDueLocked reports whether enough time has passed since this
+// process's last flush for name to flush again, and if so immediately marks
+// the attempt (so a concurrent caller sees it as not-due even though the
+// actual file write hasn't happened yet). Must be called with a.mu held.
+func (a *deviceAuther) lastSeenDueLocked(name string) bool {
+	if last, ok := a.lastFlush[name]; ok && time.Since(last) < lastSeenThrottle {
+		return false
+	}
+	a.lastFlush[name] = time.Now()
+	return true
 }
 
 func (a *deviceAuther) reloadLocked() {
@@ -160,6 +225,112 @@ func (a *deviceAuther) reloadLocked() {
 	for _, d := range ds.Devices {
 		a.hashes[d.TokenHash] = d.Name
 	}
+}
+
+// --- device_lastseen.json (last-seen, kept OUT of devices.json on purpose) -
+
+// lastSeenThrottle bounds how often THIS process will flush a given device's
+// last-seen time to disk. Approximate by design (an in-memory, per-process
+// throttle, not a cross-process one): the cost of an occasional extra write
+// from a second process is a harmless redundant timestamp, never a
+// correctness problem, because every write to this file is a disjoint-key
+// merge (see flushLastSeen), never a destructive overwrite of another
+// device's entry.
+const lastSeenThrottle = 5 * time.Minute
+
+const lastSeenSchemaVersion = 1
+
+type lastSeenStore struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Seen          map[string]time.Time `json:"seen"` // device name -> last seen
+}
+
+func lastSeenPath() string { return support.Path("device_lastseen.json") }
+
+func loadLastSeen() (*lastSeenStore, error) {
+	var ls lastSeenStore
+	data, err := os.ReadFile(lastSeenPath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return &lastSeenStore{SchemaVersion: lastSeenSchemaVersion, Seen: map[string]time.Time{}}, nil
+		}
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &ls); err != nil {
+		// Quarantine-and-continue, never wipe recoverable bytes (state doctrine).
+		_, _ = store.QuarantineCorrupt(lastSeenPath())
+		return &lastSeenStore{SchemaVersion: lastSeenSchemaVersion, Seen: map[string]time.Time{}}, nil
+	}
+	if ls.Seen == nil {
+		ls.Seen = map[string]time.Time{}
+	}
+	if ls.SchemaVersion == 0 {
+		ls.SchemaVersion = lastSeenSchemaVersion
+	}
+	return &ls, nil
+}
+
+func saveLastSeen(ls *lastSeenStore) error {
+	// Schema ceiling, same discipline as saveDevices: never rewrite a file a
+	// newer binary wrote.
+	if ls.SchemaVersion > lastSeenSchemaVersion {
+		return fmt.Errorf("device_lastseen.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
+			ls.SchemaVersion, lastSeenSchemaVersion)
+	}
+	ls.SchemaVersion = lastSeenSchemaVersion
+	data, err := json.MarshalIndent(ls, "", "  ")
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(lastSeenPath(), append(data, '\n'), 0o600)
+}
+
+// flushLastSeen records that name authenticated just now, pruning any entry
+// for a device name that no longer appears in devices.json (so a revoked
+// device's last-seen cannot linger forever, or be displayed for a different
+// device that later reuses the freed name -- the "pruned on the next write"
+// contract). Runs OFF the HTTP request path (called via lastSeenFlusher,
+// normally in its own goroutine); best-effort throughout, matching the rest
+// of this file's "a single-user CLI/server action must not fail because
+// state bookkeeping failed" doctrine -- a lock or write error here is
+// swallowed, never surfaced to the caller, because there is no caller left
+// to surface it to by the time this runs.
+//
+// This NEVER touches devices.json, so it cannot race or interact with
+// `commandem pair --revoke`'s read-modify-write of that file; the two files
+// are independent and the only interaction between them is the read-only
+// liveNames lookup below, which just decides what to keep on ITS OWN next
+// write.
+func flushLastSeen(name string) {
+	ds, err := loadDevices()
+	var live map[string]struct{} // nil means "unknown, don't prune this round"
+	if err == nil {
+		live = map[string]struct{}{}
+		for _, d := range ds.Devices {
+			live[d.Name] = struct{}{}
+		}
+	}
+	_ = store.WithLock(lastSeenPath(), func() error {
+		ls, err := loadLastSeen()
+		if err != nil {
+			return nil
+		}
+		next := map[string]time.Time{}
+		for n, t := range ls.Seen {
+			if live == nil {
+				// devices.json was unreadable this round -- keep every existing
+				// entry rather than guess at who else is live.
+				next[n] = t
+				continue
+			}
+			if _, ok := live[n]; ok {
+				next[n] = t
+			}
+		}
+		next[name] = time.Now()
+		ls.Seen = next
+		return saveLastSeen(ls)
+	})
 }
 
 // --- pairing.json (the armed one-time code) ---------------------------------

@@ -146,6 +146,18 @@ func pairList(jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	// Best-effort merge: last_seen lives in device_lastseen.json, not
+	// devices.json (see devices.go), so a missing/corrupt last-seen file just
+	// means every device shows as never-seen rather than failing the list.
+	ls, _ := loadLastSeen()
+	lastSeenFor := func(d Device) time.Time {
+		if ls != nil {
+			if t, ok := ls.Seen[d.Name]; ok {
+				return t
+			}
+		}
+		return d.LastSeen // back-compat with any pre-2026-10-13 entry
+	}
 	if jsonOut {
 		// The Mac pairing panel renders the device list; never leak the token
 		// hash (device identity is name + timestamps).
@@ -160,8 +172,8 @@ func pairList(jsonOut bool) int {
 		}{SchemaVersion: 1, Devices: []dev{}}
 		for _, d := range ds.Devices {
 			e := dev{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339)}
-			if !d.LastSeen.IsZero() {
-				e.LastSeen = d.LastSeen.UTC().Format(time.RFC3339)
+			if seen := lastSeenFor(d); !seen.IsZero() {
+				e.LastSeen = seen.UTC().Format(time.RFC3339)
 			}
 			out.Devices = append(out.Devices, e)
 		}
@@ -176,8 +188,8 @@ func pairList(jsonOut bool) int {
 	fmt.Printf("%-20s %-20s %s\n", "name", "created", "last seen")
 	for _, d := range ds.Devices {
 		last := "never"
-		if !d.LastSeen.IsZero() {
-			last = d.LastSeen.Local().Format("2006-01-02 15:04")
+		if seen := lastSeenFor(d); !seen.IsZero() {
+			last = seen.Local().Format("2006-01-02 15:04")
 		}
 		fmt.Printf("%-20s %-20s %s\n", d.Name, d.Created.Local().Format("2006-01-02 15:04"), last)
 	}

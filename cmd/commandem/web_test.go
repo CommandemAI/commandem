@@ -91,6 +91,15 @@ func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
 	for _, o := range opts {
 		o(&cfg)
 	}
+	// A device-bearer-authenticated request triggers a fire-and-forget
+	// last-seen flush (devices.go, lastSeenFlusher) that outlives the
+	// request/response. Without waiting for it here, a test whose t.TempDir()
+	// cleanup races that goroutine sees either a flaky extra file in an
+	// exact-tree comparison or a "directory not empty" cleanup error (the
+	// background write still mid-flight when RemoveAll runs). t.Cleanup runs
+	// LIFO, and every caller creates its temp HOME before calling this
+	// constructor, so registering here runs BEFORE that directory's removal.
+	t.Cleanup(waitForLastSeenFlushes)
 	return newWebServer(cfg)
 }
 
