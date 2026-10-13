@@ -16267,6 +16267,11 @@ unit_kind = "task"
     title = "Qualify strict bounded capability declaration byte decoding and pre-send admission through both accepted fake subprocess peers."
     done = true
 
+  [[mission.task]]
+    id = "t-5f6ba521"
+    title = "Expose offline exact-scope capability declaration inspection through CLIs with strict supplied request admission and no startup, provider, routing or authorization effects."
+    done = true
+
   [[mission.comment]]
     text = "Bounded pure capability foundation qualified: exact scope and fixture-to-live omission controls RED7/1; restored128 normal/race PASS, independent source review CLEAR. Full unfiltered CLI65.950s then e2e125.411s plus repository vet/build exit0 on frozen116c/9c61 code. Scope includes16 independent declarations and existing parity grades only; evidence is caller provenance, not authentication. Close only t-a4876a19; original vendor matrix/transport/runtime tasks stay open. No runtime/catalog/provider policy/install/restart/paid call or push."
     at = "2026-10-12T03:52:32Z"
@@ -16286,6 +16291,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Strict bounded capability byte decoding qualified: actual duplicate/surrogate omissions RED, exact restored decoder and two pinned fake peers discriminate admitted versus forbidden sends. Updated echo fence orders prior journal append before direct-child close. Complete affected normal/race454PASS each; current unfiltered CLI/e2e4630PASS6existingSKIP0FAIL, repository vet/build PASS. All prior failed runs and three inherited leaves disclosed; whole-repository green remains blocked by separate Swarm/broker fixes, Cursor timeout was not reproduced. Only bounded decoder task complete; provenance is not live-provider authority, broader consumer/provider/native/privacy tasks remain open. Causal evidence in design-753-capability-decode.md; normal hooks and DRYRUN integration follow."
     at = "2026-10-13T11:46:39Z"
+
+  [[mission.comment]]
+    text = "Bounded offline CLIs capability inspection verified through independent exact-scope request admission, actual fake-provider/startup opposites and qualifying scope/startup omission controls. Complete CLI/e2e 4830 PASS, six existing skips, zero failures; focused consumer race 46 PASS plus vet/build green. Supplied evidence remains unauthenticated provenance and never authorizes routing or provider operations. Original runtime/vendor tasks remain open."
+    at = "2026-10-13T14:13:31Z"
 
 [[mission]]
   id = "m-e3c0b923"
