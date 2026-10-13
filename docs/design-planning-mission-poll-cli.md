@@ -418,3 +418,184 @@ handling, account/Profile-scoped health) is shipped and re-verified above.
 No code changed in this addendum; `go test ./...`/`go vet ./...` are
 unaffected and were not re-run as a correctness gate for a docs-only change
 (see the landing commit for the actual verification run).
+
+## Addendum 2026-10-13 (decision memo): scheduling's conflict policy
+
+Trigger: the previous addendum scoped both scheduling routes (periodic
+polling, webhook-triggered polling) and named "deciding what a newly
+detected `FieldConflict` or `remote_closed_local_open` should DO
+unattended" as the one open question blocking either route, because both
+routes widen the window in which both sides can change between syncs from
+minutes (today, a human is at the keyboard when opportunistic sync fires)
+to hours or days (background). This memo exists to turn that into one
+tappable owner decision instead of a new session re-deriving it. No code
+changes in this memo; it is docs-only, same as the prior addendum.
+
+### 1. What happens today, from the code
+
+The conflict policy lives entirely in `internal/roadmap/sync.go`'s
+`Reconcile` (sync.go:314-355), gated by one per-mission stamp:
+`registry.Mission.SyncHash` (registry.go:121, doc comment registry.go:111-120)
+plus a display-only `SyncedAt` (registry.go:122-124, "SyncHash is the
+load-bearing half of the stamp"). `Reconcile` computes
+`local := MissionFingerprint(mission)` (sync.go:315, hashing title/status/
+due/task-titles+states per `Fingerprint`, sync.go:223-234) and
+`touched := mission.SyncHash != "" && local != mission.SyncHash`
+(sync.go:316) -- "touched" means ANY local field changed since the last
+accepted sync; there is no per-field tracking.
+
+- **Issue open, `touched` true (or never synced):** sync.go:341-343
+  returns `Push: true` unconditionally. The push (cmd/commandem/
+  roadmapsync.go:116-130) rewrites the issue's title, managed checklist
+  block and status footer wholesale from local state via `ghIssueEdit`
+  (roadmapsync.go:286-292) -- it never diffs against what GitHub currently
+  holds first. So if a GitHub-side checkbox toggle landed in the window
+  between syncs, it is silently overwritten the moment the mission is also
+  "touched" locally for any reason (title, status, due, or any task edit).
+  This is the common case, not an edge case: scheduling makes the window
+  wide enough that "both changed" becomes routine rather than rare.
+- **Issue open, `touched` false:** sync.go:345-354 merges GitHub checkbox
+  states into local tasks via `MergeGitHubTasks` (sync.go:247-266) --
+  the only branch where the remote side's edits actually land. No
+  conflict is possible here by construction (local didn't change).
+- **Issue closed, `touched` true:** sync.go:318-321, `return SyncAction{}`
+  -- a true no-op. Nothing pushes (writes never target a closed issue,
+  sync never reopens one, per the policy doc sync.go:306-310), nothing
+  pulls, the stamp is untouched. This is the actual "both sides changed"
+  case and it is **silent and permanent**: the mission and the issue
+  diverge with no record anywhere that it happened, no attention signal,
+  no board note -- until a human notices and either reopens the issue or
+  marks the mission done by hand. This is deliberate, not a bug: it is
+  pinned by `TestReconcileConflictPolicy` ("diverged closed issue must be
+  a no-op", internal/roadmap/sync_test.go:295) and documented as the
+  chosen behavior (sync.go:306-310). But it was designed and tested
+  against the OPPORTUNISTIC trigger's short window; nothing about it was
+  evaluated against a background poll leaving it diverged for hours.
+- **Write-back concurrency note** (cmd/commandem/roadmapsync.go:152-200):
+  after all GETs/pushes finish, sync re-reads a FRESH manifest
+  (roadmapsync.go:155) and re-fingerprints each mission before applying a
+  stamp (roadmapsync.go:169, 171-177 for pushes, 178-197 for pulls) --
+  this guards against a local edit landing mid-sync-run clobbering itself,
+  it does **not** compare against what GitHub now holds. There is no
+  local-vs-remote conflict detection anywhere in the codebase today;
+  "touched" is the entire signal, and it only ever looks one direction.
+
+In short: the existing policy is unconditional app-wins when the issue is
+open (remote edits silently lost), and silent permanent divergence when
+the issue is closed (neither side's edit is lost, but nothing is visible
+either). Both are fine under a human-paced, opportunistic trigger. Neither
+is designed for a background cadence.
+
+### 2. Policy options
+
+| # | Option | Data that can be lost | Reuses | Size |
+|---|--------|------------------------|--------|------|
+| 1 | **App-wins (status quo, unchanged)** | Every GitHub-only edit made while the local mission is independently touched (open-issue case, sync.go:341-343); closed-issue conflicts stay silently diverged forever (sync.go:318-321). | Nothing new -- `Reconcile` is untouched. | **S** -- only the trigger (poll/webhook) is new work. |
+| 2 | **GitHub-wins for checkbox/close only** | Still loses local title/status/due edits if GitHub's own fields somehow diverged (low risk -- GitHub only writes checklist text, not the footer/title fields the app owns); closed+touched still has no merge path unless extended. | `MergeGitHubTasks` (sync.go:247-266) and `ParseTaskList` (sync.go:83-114) already exist and already do title-matched checkbox merging; the open+touched branch would call the merge before setting `Push:true` instead of pushing a stale task list over a remote toggle. | **M** -- isolated to `Reconcile`, covered by extending `TestReconcileConflictPolicy`'s existing table; no new storage, no new verb. |
+| 3 | **Field-level last-writer-wins by timestamp** | In principle nothing, if both sides' per-field edit times are trustworthy. In practice: GitHub's Issue API only exposes one `updated_at` for the WHOLE issue (title+body+labels+our own checklist rewrites all bump it identically), so true field attribution needs the app to track ITS OWN per-field edit times too -- `registry.Mission` has none today (one hash across the whole syncable slice, `Fingerprint`, sync.go:223-234). Note: adding `updatedAt` to the existing `gh issue view --json state,title,body` call (roadmapsync.go:263) is free (same GET, one more field) -- the real cost is new local per-field mtimes, not an extra API call. | Little. Effectively replaces the one-hash-per-mission design (`SyncHash`/`Fingerprint`) and the documented "app wins" doctrine (sync.go:9-14), which `roadmap -h`'s own `--sync`/`--pull` flag text currently advertises to users. | **L** -- new additive schema fields (registry.Mission + manifest writer `WriteMissions`), new comparison logic, new tests across registry/roadmap/roadmapsync, and a doctrine change that contradicts what the CLI help text promises today. |
+| 4 | **Surface a conflict card in the inbox; resolve manually** | None at write time -- when `Reconcile` would otherwise silently push-over-remote (open+touched with a concurrent remote checkbox delta) or silently diverge (closed+touched), it instead records the conflict and skips the write. The mission stays stale until a human picks a side, but *visibly* stale instead of silently. | The inbox's existing urgency-ranked producer shape (`inboxItem`, cmd/commandem/inbox.go:60-71; `sortInboxItems`, inbox.go:99; `inboxApprovals`, inbox.go:271, as the precedent for a new `inboxRoadmapConflicts` producer); the just-shipped `mission-poll-health.json` ledger pattern (internal/planningsync/missionpollhealth.go) as the precedent for "a separate, schema-versioned, corruption-quarantined, `store.WithLock`-guarded ledger fed only by an explicit observe-style write path, never by a no-write preview" -- a sibling `roadmap-sync-conflicts.json` is the natural new store, same doctrine. | **M** -- one new small store + one new inbox producer + `Reconcile` gains a `Conflict bool` outcome for the two "both sides changed" branches; every already-unambiguous branch (open+untouched, closed+untouched) is unchanged. |
+
+### 3. Scheduling route pairing and API cost
+
+Both routes feed the exact same `Reconcile` call per linked Mission, so
+options 1, 2 and 4 pair with EITHER route unchanged. Option 3 pairs with
+neither cleanly yet: it needs the new local per-field timestamps before
+either route can use it (the extra GitHub field is free, as noted above,
+but the local half is the same size-L lift regardless of trigger).
+
+- **Periodic polling** (`internal/launchd`, the `links --install`/
+  `vulns --install` pattern -- launchd on macOS, a systemd user timer on
+  Linux). Cost is driven by the design doc's own measured bound: "a
+  stamped target costs at most three GETs" per binding per pass (the
+  2026-10-12 follow-up addendum's three-GET contract: user/login,
+  repository, issue). Cost = `3 x N_bindings x (60 / interval_minutes)`
+  GETs/hour, where `N_bindings` is every linked Mission across EVERY
+  registered project sharing one `gh` login -- not just this project's
+  Missions, because one authenticated token's hourly budget is shared
+  across all of commandem's GitHub usage (opportunistic `--sync`/`--pull`,
+  `commandem reviews`, `commandem pr`, etc.). At a 15-minute interval (4
+  polls/hour): 20 bindings = 240 GETs/hour; 100 bindings = 1,200
+  GETs/hour; 500 bindings = 6,000 GETs/hour. GitHub's documented standard
+  authenticated REST limit is 5,000 requests/hour per token -- comfortable
+  at tens to a couple hundred bindings on a 15-minute cadence, a real risk
+  past that or at a shorter interval, and a 1-minute interval multiplies
+  all of the above by 15x. A stale/unreachable/revoked binding still pays
+  the full 3 GETs every single poll before it can be classified as a
+  failure (`ErrMissionLoginMismatch`/`ErrMissionRateLimited`, the
+  2026-10-12 follow-up addendum) -- an abandoned binding costs forever
+  unless something prunes it. Infra cost: none beyond what `links
+  --install` already requires; works on a laptop that sleeps most of the
+  day (next wake just resumes the timer).
+- **Webhook-triggered polling** (extending `commandem webhook`,
+  cmd/commandem/webhook.go). Steady-state cost is near zero: GitHub only
+  POSTs when an `issues` event actually fires on a repository with the
+  webhook configured, so an idle binding costs nothing, and cost scales
+  with real GitHub activity rather than `N x interval`. Each matched
+  event still costs the same <=3 GETs to re-run the poll for the one
+  affected binding. The tradeoff is infra, not API budget:
+  `commandem webhook` binds loopback (`127.0.0.1:7376` default,
+  webhook.go:40) and needs "a reverse proxy or Tailscale for remote
+  GitHub delivery" (webhook.go:12-13) -- i.e. it needs an inbound-
+  reachable endpoint, which a laptop that closes its lid is a poor fit
+  for, while an always-on `commandem node` (Outpost) is a good one.
+
+### 4. Recommendation
+
+**Option 4 (surface a conflict card in the inbox) + periodic polling as
+the first-shipped route, webhook as a later addition for always-on nodes.**
+
+Reasoning:
+
+- Scheduling is precisely what turns "both sides changed" from a rare,
+  human-adjacent event into a routine background one. Option 1's existing
+  tradeoffs (silent overwrite when open, silent permanent divergence when
+  closed) were designed and tested (`TestReconcileConflictPolicy`,
+  sync_test.go:295) against a short, human-paced window; shipping
+  scheduling on top of option 1 unchanged quietly widens an accepted
+  risk without anyone deciding to widen it.
+- Option 4 is the only option that never silently discards either side
+  for the specific cases that only scheduling newly makes routine -- open
+  issue with a concurrent remote checkbox delta, and closed issue with a
+  concurrent local edit. It does so with the SMALLEST net-new mechanism:
+  both halves it reuses (inbox.go's urgency-ranked producer shape,
+  missionpollhealth.go's separate-ledger-fed-by-an-explicit-observe-path
+  doctrine) already shipped for an adjacent reason, so option 4 is Size M
+  with no new doctrine, matching this repo's own "causal design: no
+  silent escalation" bar (CLAUDE.md) applied to a background sync the
+  same way it is already applied to agent execution.
+- Option 3 is the "most correct" answer on paper but is Size L, needs new
+  local per-field mtimes threaded through the manifest writer, and
+  actively contradicts the shipped, advertised "app wins, single-user"
+  doctrine (sync.go:9-14, and `roadmap -h`'s own flag text) -- that is a
+  second decision bundled into a scheduling ticket, not a technical
+  slam-dunk, and shouldn't be smuggled in here.
+- Option 2 is a reasonable middle ground and markedly better than option
+  1, but it still silently discards the remote side whenever title/status
+  diverges (just not checkbox state) -- strictly less honest than option 4
+  for the same Size-M cost.
+- Periodic polling over webhook for the FIRST route: it reuses a proven,
+  already-shipped pattern (`internal/launchd`) with zero new inbound
+  exposure, and it tolerates a laptop that sleeps -- the realistic
+  deployment shape for most registered projects today, since no real
+  Outpost node is yet registered in this installation (CLAUDE.md,
+  "Local-first" section). Webhook-triggered polling is real and cheaper
+  per-event, but its infra requirement (a reachable endpoint) fits an
+  always-on `commandem node` far better than the common case; it is a
+  good phase-2 addition once nodes are in wider use, not a reason to
+  block phase 1. The exact default interval (this memo suggests a
+  conservative starting point, e.g. 30-60 minutes, pending the owner's
+  own tolerance for API budget vs. staleness) is a smaller, separate
+  follow-up decision, not this memo's gate.
+
+```options
+Surface conflicts in the inbox, resolve manually (recommended)
+Keep app-wins everywhere (current behavior, unchanged)
+GitHub wins for checkboxes and closes only
+Field-level last-writer-wins by timestamp
+```
+
+Not claimed: no code implements any of this. The next session still needs
+to build the chosen policy into `Reconcile`, then wire the chosen
+scheduling route (binding enumeration across the registry for periodic,
+or the `issues`-event decode + binding resolution for webhook) on top of
+it -- both remain exactly as scoped in the 2026-10-12 addendum above.
