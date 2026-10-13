@@ -16191,6 +16191,11 @@ unit_kind = "task"
     title = "Qualify a read-only desktop Imported archive browser with exact operation/item selection, current ownership and source/fidelity labels, bounded inert document rendering and stale-result refusal; exclude preview/apply UI, native resume, enumeration and rollback."
     done = true
 
+  [[mission.task]]
+    id = "t-dc44a283"
+    title = "Qualify content-free waited-child CPU/elapsed/exit/output-count instrumentation for Cursor preview fixture timeouts with real opposite controls and one unchanged boundary sample."
+    done = true
+
   [[mission.comment]]
     text = "Bounded Cursor source inspection qualified: documented scalar MDC/raw/hash/location preservation with inactive scopes; opaque Markdown never invents roles, IDs or native resume. Byte-bound omission RED2 and newly convicted ambiguous-glob RED2 retained; corrected38 package nodes/race and independent source review PASS. Final frozen07fc/fb01/b310 complete CLI58.001s/e2e90.676s plus repo vet/build exit0 on whole d39 parent; earlier wide runs explicitly pre-alias. Close only t-623dd5df; original exported-chat/schema/pilot/UI tasks stay open without selected real export. No DB scan/provider/native/source activation/install/restart/push."
     at = "2026-10-12T04:22:26Z"
@@ -16214,6 +16219,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded desktop Imported archive reader accepted source47a798c8: explicit chosen root/operation, owned matching reads only, inert read-only document, bounded private process, byte-exact selector invalidation. Criteria-first parity/epoch/caller/byte controls retained; restored28 PASS, actual initial+scrolled pixels and final complete normal Swift hooks PASS504.297s, immediate normal DRYRUN land0/exact8Swift. Close only t-b5737240; original t-6107f286 and Mission remain open for Cursor review/consent/setup/pilot. Prior full negatives retained/cause unknown; no provider, install, restart or push."
     at = "2026-10-12T23:00:55Z"
+
+  [[mission.comment]]
+    text = "Test-only waited-child resource instrument qualified without changing the 10s deadline, command, arguments, environment or assertions. Missing state remains unknown; fixed logs omit argv, environment, paths and bodies. Real pinned idle and finite CPU children distinguished measured CPU, exit codes 0/7 and output counts. Exactly one diagnostic Cursor sample passed in 1.491s of child elapsed time; timeout was not reproduced and its cause remains UNKNOWN. The separately declared routine regression passed complete CLI/e2e: 4,742 test nodes, six existing skips, zero failures; vet/build passed. Only bounded instrumentation task is complete; no runtime fix, live Cursor/export certification, general scheduling or whole-Mission claim. Criteria/results are in design-752-cursor-preview-timeout.md; normal hooks and DRYRUN land follow."
+    at = "2026-10-13T12:23:31Z"
 
 [[mission]]
   id = "m-b4e341f6"
