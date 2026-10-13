@@ -184,3 +184,30 @@ func TestMCPSwarmsToolReadOnly(t *testing.T) {
 		t.Errorf("unknown swarm should be an error result")
 	}
 }
+
+// A token straddling the 280-rune goal cut must be redacted before the cut:
+// cut first, the ghp_ body is too short for its 36-char pattern and leaks.
+func TestMCPSwarmsListRedactsGoalBeforeCut(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("POLARIS_HOME", "")
+	const body = "Zq9Xw2Vb7Nm4Lk8Jh3Gf6Ds1Ap5Oi0Uy7TrE" // exactly 36 alnum
+	if len(body) != 36 {
+		t.Fatalf("token body is %d chars, want 36", len(body))
+	}
+	goal := strings.Repeat("plan ", 52) + "ghp_" + body // 260 runes, then the token
+	s := swarm.New(swarm.OriginConduct, goal, time.Now())
+	if err := swarm.Open().Create(s); err != nil {
+		t.Fatal(err)
+	}
+	res := mcpDispatchTool(context.Background(), "commandem_swarms", json.RawMessage(`{}`))
+	if res.IsError {
+		t.Fatalf("tool error: %s", res.Content[0].Text)
+	}
+	text := res.Content[0].Text
+	for i := 0; i+8 <= len(body); i++ {
+		if sub := body[i : i+8]; strings.Contains(text, sub) {
+			t.Fatalf("goal leaked token fragment %q:\n%s", sub, text)
+		}
+	}
+}

@@ -159,11 +159,21 @@ func swarmList(cmd *cobra.Command, args []string) int {
 // view), so a row can never pair one source's status with another's verdict.
 func swarmListRowFor(s *swarm.Swarm, runs []agents.AgentRun, receipts []agents.Receipt) swarmListRow {
 	r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), swarmLauncherAlive(s))
-	goal := []rune(s.Goal)
-	if len(goal) > 280 {
-		goal = goal[:280]
+	return swarmListRow{ID: s.ID, Name: s.Name, Origin: s.Origin, Status: r.Status, Verdict: r.Verdict, WorkerCounts: r.Totals, CreatedAt: s.CreatedAt, EndedAt: s.EndedAt, Goal: swarmGoalCut(s.Goal)}
+}
+
+// swarmGoalMaxRunes bounds the goal a list row carries.
+const swarmGoalMaxRunes = 280
+
+// swarmGoalCut keeps at most swarmGoalMaxRunes runes, never splitting one. A
+// caller that redacts must redact BEFORE cutting: cutting first can leave a
+// credential straddling the boundary too short for its pattern to match.
+func swarmGoalCut(goal string) string {
+	r := []rune(goal)
+	if len(r) > swarmGoalMaxRunes {
+		r = r[:swarmGoalMaxRunes]
 	}
-	return swarmListRow{ID: s.ID, Name: s.Name, Origin: s.Origin, Status: r.Status, Verdict: r.Verdict, WorkerCounts: r.Totals, CreatedAt: s.CreatedAt, EndedAt: s.EndedAt, Goal: string(goal)}
+	return string(r)
 }
 
 func swarmSingleLine(s string) string {

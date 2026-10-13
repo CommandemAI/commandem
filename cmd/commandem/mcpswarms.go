@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
@@ -91,7 +92,9 @@ func mcpToolSwarms(rawArgs json.RawMessage) mcpToolResult {
 		for _, s := range records {
 			row := swarmListRowFor(s, runs, receipts)
 			row.Name = mcpSanitizeLine(row.Name)
-			row.Goal = mcpSanitizeLine(row.Goal)
+			// row.Goal was cut before any redaction, so a token straddling
+			// the cut would leak half-masked: redact the FULL goal, then cut.
+			row.Goal = mcpSanitizeLine(swarmGoalCut(secrets.Apply(s.Goal)))
 			rows = append(rows, row)
 		}
 		payload = map[string]any{"swarms": rows, "count": len(rows), "total": total}
