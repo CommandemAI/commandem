@@ -2082,7 +2082,11 @@ triggers `make install` (the menubar execs `~/go/bin/commandem`, which a
 bare commit does NOT refresh); a `menubar/` change triggers a
 background `./menubar/build.sh release install`. This closes the gap
 where a "fixed + committed" change silently kept running the old binary
-in the app. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build; it
+in the app. Workbench (`agent/*`) commits do NOT install (2026-10-13: an uncleared
+workbench candidate reached the owner's app that way); `make hooks` also
+installs a `post-merge` hook, so `commandem workbench land`'s ff-merge into
+main in the primary checkout installs the landed range instead. Install
+only from main HEAD. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build; it
 skips mid-rebase/merge. The pre-commit framework manages only the
 pre-commit hook, so the two never collide.
 

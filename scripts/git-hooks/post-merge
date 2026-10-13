@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# commandem post-merge: install what a LAND brought onto main.
+#
+# `commandem workbench land` fast-forwards main in the PRIMARY checkout with
+# `git merge --ff-only`, which creates no commit, so post-commit never runs
+# there. Since workbench commits no longer install (post-commit skips agent/*
+# branches: install only from main HEAD), this hook is what keeps the running
+# app current: after a merge into main in the primary checkout, it runs the
+# post-commit installer over the whole merged range (ORIG_HEAD..HEAD).
+#
+# Install with `make hooks`. COMMANDEM_HOOK_DRYRUN=1 is honored (passed through).
+
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$root" || exit 0
+
+# Primary checkout only: a linked worktree's git-dir differs from the common dir.
+[ "$(git rev-parse --git-dir 2>/dev/null)" = "$(git rev-parse --git-common-dir 2>/dev/null)" ] || exit 0
+branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
+case "$branch" in main|master) ;; *) exit 0 ;; esac
+git rev-parse -q --verify ORIG_HEAD >/dev/null 2>&1 || exit 0
+
+hookdir="$(git rev-parse --git-path hooks)"
+[ -x "$hookdir/post-commit" ] || exit 0
+COMMANDEM_HOOK_RANGE="ORIG_HEAD..HEAD" exec "$hookdir/post-commit"
