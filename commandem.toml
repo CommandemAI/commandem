@@ -11788,6 +11788,10 @@ unit_kind = "task"
     title = "Provide a bounded read-only native-mobile recovery inbox using the existing saved-evidence contract; authenticated inspection and Retry load only"
     done = true
 
+  [[mission.task]]
+    id = "t-756273e6"
+    title = "Refuse incomplete or ambiguous desktop Note-resolution proofs and wrongly correlated keep_local receipts while preserving reviewed payload bytes and existing snapshot coverage."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
