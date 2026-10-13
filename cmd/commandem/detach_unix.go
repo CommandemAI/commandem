@@ -19,7 +19,7 @@ import (
 // to a log under the support log dir, with COMMANDEM_DETACHED=1 in its
 // environment so it proceeds instead of detaching again. The parent does not
 // wait (Release); the child reparents to launchd when the parent exits.
-func detachSelf() (pid int, logPath string, err error) {
+func detachSelf(args []string) (pid int, logPath string, err error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return 0, "", fmt.Errorf("locate commandem binary: %w", err)
@@ -35,10 +35,10 @@ func detachSelf() (pid int, logPath string, err error) {
 		return 0, "", fmt.Errorf("open detach log: %w", err)
 	}
 	defer lf.Close()
-	fmt.Fprintf(lf, "\n=== commandem (detached) @ %s ===\nargs: %v\n", time.Now().Format(time.RFC3339), os.Args[1:])
+	fmt.Fprintf(lf, "\n=== commandem (detached) @ %s ===\nargs: %v\n", time.Now().Format(time.RFC3339), args)
 
-	child := exec.Command(exe, os.Args[1:]...)
-	child.Env = append(os.Environ(), detachedEnv+"=1")
+	child := exec.Command(exe, args...)
+	child.Env = detachChildEnv(os.Environ())
 	child.Stdin = nil
 	child.Stdout = lf
 	child.Stderr = lf
