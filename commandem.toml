@@ -16628,4 +16628,77 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Done: generalized guardTestSettingsWrite -> support.GuardTestWrite (any path under the REAL support dir resolved at process startup, anchored on startupHome only so a child process launched with COMMANDEM_HOME pre-set in cmd.Env is never mistaken for unisolated). Wired into store.WriteAtomic/AppendLine (covers diskcache sidecars, sessiongraph caches, gemini_quota_observation, directives.md's scaffold, the interaction-events journal) plus the interaction-event salt writer directly. Isolated every test the guard (and a manual grep sweep, for two raw os.WriteFile writers the guard can't see: internal/registry's TestRegisterRoundTrip/TestRemove/TestRemoveDriftedFilename, which relied on a unique name + deferred cleanup of the REAL registry) newly caught: cmd/commandem/prefs_home_widgets_test.go, internal/agents/agentproxy_test.go (3 gemini MapEvent tests), internal/health/health_test.go, internal/interactionevents (approval.go's salt writer + 3 tests), internal/sources/claude (4 Aggregate* + SessionsAt + summarize_incremental tests), internal/sources/codex/path_test.go. Deliberately did NOT guard agents.lock.lck/settings.toml.lck (flock-only sentinels, never written meaningful content, already treated as harmless plumbing by this project's own test harnesses). Evidence: a fake-HOME go test ./... -p 2 full run now leaves the support dir with ONLY that one empty lock sentinel + the unchanged seeded settings.toml -- down from settings.toml plus six other artifacts. Only remaining failure is the pre-existing, unrelated TestWorkerPoolPreferencesCLIRefusalsDoNotWriteSettings (Codex24's). New tests: TestGuardTestWriteRefusesPathsUnderTheRealSupportDirOnly, TestGuardTestWriteIgnoresLiveCommandemHomeOverride (pins the child-process false positive found and fixed before this shipped). Landed a113e7b4 on main; installed and verified (commandem version reports ga113e7b49). Owner's real settings.toml re-verified intact ([roles] super_floor=off, demotion_mode=never, a2a_enabled=true) -- untouched by this work."
     at = "2026-10-13T09:51:49Z"
+
+[[mission]]
+  id = "m-7aaf3a41"
+  design = "docs/design-swarms-workspace.md"
+  title = "Swarms workspace: record, templates, live controls, report"
+  status = "now"
+  note = "Owner 2026-10-13: build the full Swarms workspace, prioritize swarm control. TRIGGER: fan-outs (conduct/orchestrate/recipe broadcast) leave N ungrouped AgentRuns; no swarm-level status/cost/verdict/report, no saved designs, no swarm-wide controls. EVIDENCE (source @873e1fff): AgentRun has no grouping field; queue --timeline groups by Kind; receipts.jsonl capped at 500 (later reports would lose workers); conduct synthesis only stdout+board; DEFECT A fleet workers never get the Steer hook (steer --run to a conduct worker is never delivered); DEFECT B killShouldSignal spares the shared PID only for conduct/orchestrate, so a targeted kill of one recipe worker SIGTERMs the whole fan-out. DESIGN: docs/design-swarms-workspace.md (canonical; supersedes the 6c48f5dc draft, reconciliation in its section 13, kill --swarm adopted from it) -- Swarm vs Fleet (swarm references fleet entities, never duplicates; swarm id is a facet on the single queue/inbox), per-swarm record with derived status, stamping at every launch seam, templates on recipes+roles, turn-boundary controls reusing kill/steer + a new caps override, owner-invoked one-at-a-time merge with gated assist, report as a document. Units S1-S16 below; S1/S2 claude-swarmlead, S3-S9 open for codex."
+  issue = 0
+  estimate = "XL"
+
+  [[mission.task]]
+    id = "t-357fb979"
+    title = "S1 [claude-swarmlead] Record+store+vocab: internal/swarm/{swarm,store,derive}.go+tests, contract/vocab.json (swarm_statuses/verdicts/worker_states/origins/events), contract_test.go TestSwarmVocabMatchesContract, AgentRun+Receipt swarm_id/swarm_worker omitempty. Tests: StoreCreateLoadRoundTrip, CreateRefusesDuplicateID, UpdateRefusesNewerSchema, QuarantinesCorruptRecord, UpdateSerializesConcurrentWriters, ResolveByIDPrefixAndName, DeriveStatus, Verdict, AddRemoveWorkerRules, RecordBoundsTruncate, NewIDShape, AgentRunSwarmFieldsAreAdditive. Deps: none."
+
+  [[mission.task]]
+    id = "t-ca59cba6"
+    title = "S2 [claude-swarmlead] Stamp every launch seam + fix Defects A/B: new cmd/commandem/swarmlaunch.go + swarmhooks.go; orchestrate.go, conduct.go, recipe.go, detach.go, detach_unix.go, agentkill.go (Defect B + kill --swarm selector), cobracmd.go (--name, hidden --swarm-id, kill --swarm). Tests: KillShouldSignalSparesSharedPIDWorkers (red today), KillSwarmSelectorTargetsMembersOnly, FleetWorkerHooksDeliverRunSteer (red today), RegisterFleetRunStampsSwarm, BeginSwarmRecordsRosterAndPlanRevision, FinishFleetRunSnapshotsOutcome, DetachForwardsSwarmIDArgNotEnv, DetachJSONIncludesSwarmID, ConductPersistsSynthesis. Deps: S1."
+
+  [[mission.task]]
+    id = "t-6d7629cc"
+    title = "S3 [codex] swarm verb ls/show/report + swarmActions init table + ALL workspace flags: cmd/commandem/swarm.go(+test), internal/swarm/report.go(+test), cobracmd.go (swarm verb, category agent, queue --swarm, inbox --swarm), CLAUDE.md verb-index line. Tests: SwarmVerbRegistersAllFlags, SwarmLsJSONObjectNewestFirst, SwarmShowJSONDerivesStatus, SwarmReportVerdictAndTotals, SwarmReportPrefersOutcomeSnapshot, SwarmReportMarkdown, SwarmUnknownRefExits1CleanStdout, SwarmActionsTableExtensible; EveryVerbDocumented+FlagNamingConventions stay green. Deps: S1,S2."
+
+  [[mission.task]]
+    id = "t-63d56bec"
+    title = "S4 [codex] Facets: agentq.go (queue --swarm), queuetimeline.go (lanes by swarm then kind), inbox.go (swarm_id + --swarm), fleet.go (Active swarms by surface) + tests. Tests: QueueFilterBySwarm, TimelineGroupsLanesBySwarmThenKind, InboxItemsCarrySwarmID, FleetActiveSwarmsBySurface. Deps: S3."
+
+  [[mission.task]]
+    id = "t-d291c57d"
+    title = "S5 [codex] Per-run caps override: internal/agents/capsoverride.go(+test), autopilot.Hooks.Caps polled at loop top (internal/autopilot +test), wire in cmd/commandem/autopilot.go + swarmhooks.go. Tests: CapsOverrideRoundTripAndValidation, LoopHonorsRaisedBudget, LoopHonorsLoweredBudgetAtBoundary, LoopHonorsLoweredTurns, FleetWorkerHooksReadCapsOverride. Deps: S2."
+
+  [[mission.task]]
+    id = "t-d8f90c1e"
+    title = "S6 [codex] Roster-driven launcher: orchestrate.Run gains injectable Next() pulling pending workers, honoring removed + StopRequested; internal/orchestrate/orchestrate.go(+test), cmd/commandem/swarmlaunch.go. Tests: RunPullsAddedWorker, RunSkipsRemovedWorker, RunStopsLaunchingOnSwarmStop; existing race tests green under -race. Deps: S2."
+
+  [[mission.task]]
+    id = "t-8a0d58d2"
+    title = "S7 [codex] Control actions stop/kill/steer/budget/add/remove: cmd/commandem/swarm_control.go(+test). Tests: SwarmStopKillsMembersWithoutSignal, SwarmStopIsPromptless, SwarmKillTargetsOneRun, SwarmSteerWritesRunScopedNotes, SwarmBudgetRaiseRequiresYesNonInteractive, SwarmBudgetWritesOverridesAndEvent, SwarmAddRefusedWhenLauncherDeadOrTerminal, SwarmRemoveRefusesLaunched, SwarmControlsSelfGated. Deps: S3,S5,S6."
+
+  [[mission.task]]
+    id = "t-dddc04b3"
+    title = "S8 [codex] Templates: internal/swarmtemplate/*(+tests) TOML, versioned v<N> never overwritten, {{param}} textual render, recipe task per project, roles/accounts routing, loadout provenance; cmd/commandem/swarm_template.go (template ls|show|save|rm|history, swarm run). Tests: TemplateParse, TemplateSaveNeverOverwrites, TemplateRenderParams, TemplateRejectsUnresolvedPlaceholder, TemplateRecipeRendersPerProject, TemplateSaveFromSwarm, SwarmRunDryRunWritesNothing, SwarmRunPinsTemplateRevision. Deps: S3."
+
+  [[mission.task]]
+    id = "t-925c47e7"
+    title = "S9 [codex] evidence --swarm <id> [--output]: cmd/commandem/evidence.go(+test). Test: EvidenceSwarmBundle (swarm+report+per-worker bundles, 0600, atomic). Deps: S3."
+
+  [[mission.task]]
+    id = "t-017aeaf0"
+    title = "S10 [claude] Merge assistance (owner-invoked, one at a time, rebase in throwaway worktree, gate, ff via workbench DecideLand, never push; conflict -> commandem drives rebase, bounded assist edits markers only, gate, else report item): internal/swarmmerge/*, cmd/commandem/swarm_merge.go. Tests: MergePlanOrdersAndFilters, MergeLandsCleanBranchesOneAtATime, MergeRefusesDirtyPrimary, MergeConflictBecomesReportItem, MergeAssistResolvesMarkersThenGates, MergeNeverPushes, MergeSelfGated. Deps: S3,S7."
+
+  [[mission.task]]
+    id = "t-bc2fb707"
+    title = "S11 [claude] Web + MCP read surfaces + node passthrough: cmd/commandem/web_swarms.go(+test), web.go routes + swarm_id on /api/queue rows, internal/fleet RemoteRun + execsurface NodeSurface copy, mcp.go commandem_swarms tool + commandem://swarms resource. Tests: WebSwarmsTokenGated, WebSwarmStopNeedsAllowDispatch, MCPSwarmsToolReadOnly, NodeRunsCarrySwarmID. Deps: S3,S7."
+
+  [[mission.task]]
+    id = "t-cf9fb51c"
+    title = "S12 [claude] e2e: test/e2e/swarm_test.go -- ls/show/report on a seeded record, template save + run dry-run, stop on a fake run, exit-code contracts. Deps: S3,S7,S8."
+
+  [[mission.task]]
+    id = "t-77f37ae5"
+    title = "S13 [claude, Swift slot] Fleet area (Overview + Swarms peer tabs) + swarm list as a document: FleetArea.swift, SwarmsModel.swift, SwarmListDoc.swift, ProductLanguage .fleet, WireVocab swarm enums + WireVocabTests, snapshot case, SwarmListDocTests probe. Deps: S3."
+
+  [[mission.task]]
+    id = "t-df61990d"
+    title = "S14 [claude, Swift slot] Live page as a document + control bar (stop/steer all/budget/add/export) + per-worker link runs (steer/kill/budget/remove/timeline/receipt): SwarmLiveDoc.swift, SwarmLiveView.swift; doc probe + make soak with a fixture swarm. Deps: S7,S13."
+
+  [[mission.task]]
+    id = "t-77abeb54"
+    title = "S15 [claude, Swift slot] Report page as a document + merge preview/confirm sheets + export evidence + save as template: SwarmReportDoc.swift, SwarmReportView.swift; doc probe + live-snapshot state. Deps: S9,S10,S13."
+
+  [[mission.task]]
+    id = "t-e1ce7205"
+    title = "S16 [claude, Swift slot] Templates UI: TOML editor (CommandemSourceEditor), param form -> preview -> confirm, Loadout expanded to explicit routing on save: SwarmTemplatesView.swift. Deps: S8,S13."
 # <<< commandem roadmap <<<

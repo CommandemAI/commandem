@@ -1,566 +1,710 @@
-# Design: the Swarms workspace
+# Swarms workspace: record, templates, live controls, report
 
-Status: phase 1 design, approved for build. Owner decision 2026-10-13 (tapped):
-"Build the full Swarms workspace (record + templates + live view + report)."
+Design, 2026-10-13. Canonical: this file supersedes the first draft that
+landed at the same path in `6c48f5dc`. Section 13 records where the two
+drafts differed and why. Owner decisions the same day: "Build the full Swarms
+workspace (record + templates + live view + report)"; prioritize swarm
+CONTROL; Swarm and Fleet are distinct concepts on ONE integrated surface.
+Development was approved to start once this design, its work breakdown and
+the roadmap Mission landed.
 
-## 1. Trigger and evidence (why this, why now)
+## Causal chain
 
-**Trigger.** Owner decision 2026-10-13. Scope: phase 1 (this doc + the Go
-record/store/CLI), phase 2 (Swarm Templates), phase 3 (the live Swift
-workspace UI). This doc covers the design for all three; only phase 1 ships
-code in this lane.
+- **Trigger.** Bounded fan-out already exists (`conduct`, `orchestrate`,
+  recipe fleet-broadcast, the runner pool, Missions 306/668/670/671), but the
+  owner cannot see, steer or grade one launch *as a unit*.
+- **Evidence (source, at `873e1fff`).**
+  - `agents.AgentRun` (`internal/agents/runs.go`) has no grouping field. A
+    fan-out writes N independent runs. Only `Kind`, a shared parent `PID` and
+    nearby timestamps relate them.
+  - `queue --timeline` (`cmd/commandem/queuetimeline.go`) groups "lanes" by
+    `Kind`, so two conducts launched an hour apart share one lane.
+  - `receipts.jsonl` is capped at 500 lines (`AppendReceipt`). A report
+    rebuilt later from receipts would silently lose old workers.
+  - Conduct's integrate synthesis goes only to stdout and the board
+    (`conduct.go` `postSynthesisToBoard`). No durable record keeps it.
+  - **Defect A.** Fleet workers built by `runAcrossProjects` set only
+    `ShouldStop` in `autopilot.Hooks` (`orchestrate.go`, `hooks :=
+    autopilot.Hooks{ShouldStop: shouldStop}`). A `steer --run <id>` aimed at
+    a conduct/orchestrate worker is therefore staged, never delivered, and
+    expires after 2h.
+  - **Defect B.** `killShouldSignal` (`agentkill.go`) spares the shared
+    parent PID only for `Kind` `conduct`/`orchestrate`. Recipe broadcast
+    workers are `Kind` `recipe` and share the parent PID. A *targeted* kill of
+    one recipe worker therefore SIGTERMs the whole fan-out.
+  - The per-run budget cap (`autopilot.Config.MaxBudgetUSD`) is fixed at
+    launch. No mechanism changes it mid-run.
+  - Loadouts are app-side (Swift `WorkMode`); the Go core has no Loadout
+    store.
+- **Mechanism.** Without a launch identity, every per-launch question
+  ("is it done, what did it cost, which branches passed, stop all of it") has
+  to be reconstructed by heuristics. The heuristics are wrong as soon as two
+  launches overlap, and two of the control paths are broken (A, B).
+- **Change.** A durable Swarm record, stamped at every launch seam, becomes
+  the unit the CLI, the app and the report read. Controls reuse the existing
+  kill/steer/cap semantics. A1/B are fixed in the stamping unit because swarm
+  controls depend on them.
+- **Confidence.** Everything above is source-observed, not measured. Each
+  build unit below names the red-before/green-after test that converts a
+  claim into evidence.
 
-**Evidence of the gap, read off the actual code** (not asserted):
+## 1. Swarm vs Fleet
 
-- `conduct` and `orchestrate --goal/--all/--group/--tag` and
-  `recipe run --all/--group/--tag --execute` all dispatch a roster of
-  workers through the SAME shared seam: `runAcrossProjects`
-  (`cmd/commandem/orchestrate.go:969`) calling `registerFleetRun`
-  (`orchestrate.go:1287`) once per worker. Every worker becomes its own
-  `agents.AgentRun`, keyed by its own `RunID`, with `Kind` set to
-  `"conduct"`, `"orchestrate"`, or `"recipe"` (`orchestrate.go:1291-1308`,
-  `recipe.go:332-338`).
-- `AgentRun` (`internal/agents/runs.go:159-243`) has **no field that groups
-  sibling runs from one launch together**. `commandem queue`,
-  `queue --receipts`, and `commandem evidence <run-id>` are all RunID- or
-  flat-list-shaped. There is no swarm-level status, verdict, cost rollup,
-  or report; grouping "the five workers conduct just launched" today means
-  eyeballing timestamps and task text.
-- There is no saved, reusable, edit-and-replay swarm design. `conduct
-  --assign` replays one PREVIEWED plan verbatim, but nothing persists a
-  named, parameterized design across invocations the way a Loadout
-  persists a model/role/account bundle.
-- There is no swarm-wide control. `commandem kill` today resolves
-  `--all | <pattern> | --run ID`; there is no "stop just the five workers
-  this conduct launch started" without hand-picking run ids.
-- `docs/design-swarm-loadouts.md`, `docs/design-swarm-admission.md`, and
-  `docs/design-swarm-lease-retirement.md` all use "Swarm" only as an
-  adjective for existing fan-out/admission *mechanism* work (worker-count
-  routing, turn-slot admission correctness). None of them define a
-  first-class Swarm *record*. `grep -rn "type Swarm struct" internal
-  cmd/commandem` returns nothing before this doc.
+| | Fleet | Swarm |
+|---|---|---|
+| What | Standing capacity | A bounded, time-boxed job |
+| Contains | Projects, execution surfaces (local + Outpost nodes), policy, accounts/Profiles, Loadouts, health, attention | One goal, a roster of worker runs launched together, a report |
+| Lifetime | Indefinite | Launch to report (minutes to hours) |
+| Owner of truth | Registry, `nodes.json`, policy, `agents.json` | `swarms/<id>.json` |
 
-So the gap is real and precisely bounded: the **mechanism** that launches a
-roster of workers together already exists and is shared; what's missing is
-the **record** that remembers the roster was launched together, the
-**template** that lets you save and replay the design, the **live view**
-over the roster while it runs, and the **report** once it's done.
+**A swarm runs ON the fleet.** The record *references* fleet entities by
+their stable names (project name, surface/node name, account Profile name,
+role, run id). It never copies their state. A worker's live phase is read from
+its `AgentRun`. Project health is read from the registry. Node reachability is
+read from `fleet`.
 
-## 2. Swarm vs Fleet (owner question, settled)
+The one deliberate exception is the **worker outcome snapshot** (§2.4). It
+holds data the swarm *produced*, not fleet state, and it exists because the
+receipt log rolls over.
 
-Owner question: "should we integrate with the fleet manager or make a
-distinction between swarms and fleets?" Settled: **distinct concepts, one
-integrated surface.** The code itself argues for this split more strongly
-than I expected going in -- the boundary I'd draw from first principles
-lines up almost exactly with an existing package boundary.
+**One surface, single queues.** `queue`, attention and `inbox` stay single.
+Swarm id is a *facet* (`queue --swarm`, `swarm_id` on run/inbox JSON), never
+a second queue. In the app, Swarms is a peer tab inside the Fleet area. The
+Fleet overview shows active swarms consuming capacity per surface.
 
-**Fleet = the standing, long-lived capacity.** What already exists under
-this name:
+**Why distinct.** A swarm ends. Capacity does not. Merging the two makes
+either the fleet view transient (it would forget idle capacity) or the swarm
+eternal (no verdict, no report). Keeping them distinct while rendering them on
+one surface answers both "what can I run on?" and "how did that job go?"
+without duplicating either.
 
-- `internal/fleet` (`nodes.json`): registered Outpost nodes -- name, base
-  URL, bearer token (`fleet.Node`, `fleet.go:46-52`).
-- `internal/execsurface`: the `Surface` interface
-  (`Name()/Kind()/Runs()/Receipts()`, `execsurface.go:77-96`) that
-  `LocalSurface` (the local `agents.Store`) and `NodeSurface` (a remote
-  node) both implement, merged via `MergeRuns`/`MergeReceipts`
-  (`merge.go:21,49`) into one queue/attention/activity view.
-- the project registry, policy (`internal/policy`), accounts/Loadouts
-  (Swift `WorkMode`, `menubar/Sources/CommandemMenuBar/WorkModes.swift:73`),
-  health, and attention.
+**Doctrine held.** A swarm is user-invoked and one-shot. Nothing self-starts
+a swarm: templates have no schedule, triggers/automations keep their closed
+action set (they cannot launch a swarm), and there is no always-on swarm.
 
-Fleet answers: **where can work run, under what rules, and what needs me
-right now.** It is config-shaped, long-lived state that exists whether or
-not anything is currently running.
+## 2. The Swarm record (`internal/swarm`)
 
-**Swarm = a bounded, time-boxed job.** One goal, one roster of worker runs
-launched together, one report. This is exactly the shape `conduct` /
-`orchestrate --goal` / `recipe run --all --execute` already have: dry-run
-by default, confirm-once, bounded `--fanout`, one throwaway worktree per
-worker, a receipt per worker, and the command blocks until the fan-out
-joins (`orchestrate.go`'s comment: "receipts are written serially from the
-main goroutine after the fan-out joins"). Swarm answers: **what did this
-launch do, and what did it cost.** Cluster vs job -- the Fleet is where
-jobs run, a Swarm is one job.
-
-The package boundary already drawn in the code backs this up directly:
-`internal/execsurface` (Fleet-shaped: capacity, surfaces, merge-and-read) is
-a different concern from `internal/orchestrate` + `internal/conductor`
-(Swarm-shaped: one goal, a roster, dispatch-and-join). I did not find
-anything in the code that argues against the split -- if anything, trying
-to fold Swarm INTO Fleet would mean teaching `internal/execsurface`
-goal/roster/report semantics it has no reason to carry (a `Surface` is
-asked "what's running on you," never "what did launch X do"), and trying
-to fold Fleet INTO Swarm would mean a Swarm record owning node
-registration and policy, which contradicts "a swarm runs ON the fleet, it
-doesn't configure it." So: adopted as recommended.
-
-**Integration rules, concretely:**
-
-- The Swarm record **references** fleet entities and never duplicates
-  them: `Project` is the registry name (a string key, not a copied
-  config), `Account`/`Role` are read off each worker's own `AgentRun`
-  (which already carries them), and a node-hosted worker is identified by
-  its existing `Node` field on `AgentRun` (`runs.go:239-241`) -- no new
-  surface-identity scheme.
-- Each worker shows the surface it ran on: `local` when `AgentRun.Node ==
-  ""`, else `node:<name>` -- literally the same distinction
-  `execsurface.NodeSurface` already namespaces as `<node>:<run_id>`
-  (`fleet.NamespaceRunID`). A swarm roster entry's RunID for a
-  node-hosted worker IS that namespaced id; nothing new to invent.
-- `queue` / `attention` / `inbox` stay single. `SwarmID` is an additive,
-  `omitempty` facet on `AgentRun` (same pattern as the existing `Kind`
-  field) -- old runs are simply ungrouped, nothing is forced through a
-  swarm lens, and `queue --swarm <id>` becomes a filter, not a new view.
-- Node-hosted workers group under the SAME swarm id as local workers in
-  the same launch. A cross-project broadcast that happens to include a
-  node-backed project stamps `SwarmID` at creation time exactly like it
-  stamps `Kind`/`Role` today -- no new remote protocol, since the field
-  rides the same `AgentRun` JSON a node already returns from
-  `GET /api/queue`.
-- In the app (phase 3): Swarms lives inside the Fleet area as a peer tab
-  ("Fleet -> Swarms"), not a separate silo. The Fleet's own overview shows
-  active swarms as capacity consumers (how many workers of the fan-out
-  ceiling a running swarm currently occupies), not as a competing
-  top-level concept.
-
-**Data-model boundary** (expanded in detail in Section 4): `Swarm` owns
-goal, origin, plan revision, caps, status, and a thin roster of
-`(RunID, Project)` pairs. Everything else about a worker -- its phase, its
-role, its cost, its branch -- is read live by joining the roster's RunIDs
-against `agents.Store.ListRuns()` (local) and `execsurface.MergeRuns`
-(fleet-wide, when a worker is node-hosted). The Swarm record is a grouping
-+ provenance layer over existing AgentRun/Receipt data, not a second
-source of truth for it.
-
-## 3. The Swarm record
-
-New package `internal/swarm`, mirroring the existing
-`internal/agents`/`internal/orchestrate` split: `AgentRun` is per-worker,
-`Swarm` is per-launch.
+### 2.1 Shape
 
 ```go
-type Origin string
-
-const (
-    OriginConduct     Origin = "conduct"
-    OriginOrchestrate Origin = "orchestrate"
-    OriginRecipe      Origin = "recipe"
-    OriginTemplate    Origin = "template" // phase 2: launched via `swarm launch`
-)
-
-type Status string
-
-const (
-    StatusRunning Status = "running"
-    StatusDone    Status = "done"    // every worker done, all grades pass (or ungated)
-    StatusPartial Status = "partial" // mixed: some done, some failed/killed
-    StatusFailed  Status = "failed"  // every worker failed
-    StatusKilled  Status = "killed"  // stopped via swarm-wide kill before completion
-)
-
-// Swarm is the durable per-launch record: one goal, one roster, one
-// report. It references fleet entities (project, node, account, role) by
-// id and never duplicates their state -- see design doc section 2.
 type Swarm struct {
-    SwarmID      string    `json:"swarm_id"`
-    Name         string    `json:"name,omitempty"`      // optional human label
-    Origin       Origin    `json:"origin"`
-    Goal         string    `json:"goal,omitempty"`       // conduct/orchestrate --goal
-    PlanRevision string    `json:"plan_revision,omitempty"` // hash of the confirmed plan;
-                                                             // lets a report assert the
-                                                             // executed plan == previewed plan
-    TemplateID   string    `json:"template_id,omitempty"`   // phase 2: if launched from a saved template
-    RecipeName   string    `json:"recipe_name,omitempty"`   // origin=recipe only
-
-    Roster []Worker `json:"roster,omitempty"`
-
-    BudgetUSD float64 `json:"budget_usd,omitempty"`
-    MaxTurns  int      `json:"max_turns,omitempty"`
-    Fanout    int      `json:"fanout,omitempty"`
-
-    Status    Status    `json:"status"`
-    CreatedAt time.Time `json:"created_at"`
-    StartedAt time.Time `json:"started_at,omitempty"`
-    EndedAt   time.Time `json:"ended_at,omitempty"`
-
-    Synthesis string `json:"synthesis,omitempty"` // origin=conduct: conductor.Integrate's output,
-                                                    // recorded directly rather than re-derived
-                                                    // from a board-message fuzzy match
+    SchemaVersion int        `json:"schema_version"`      // 1
+    ID            string     `json:"id"`                  // "sw-<unix>-<12hex>"
+    Name          string     `json:"name,omitempty"`      // --name; else derived from goal
+    Origin        Origin     `json:"origin"`              // vocab swarm_origins
+    Goal          string     `json:"goal"`                // capped 4 KiB
+    Template      *TemplateRef `json:"template,omitempty"` // name, version, revision
+    PlanRevision  string     `json:"plan_revision"`       // sha256 of the launch roster
+    Status        Status     `json:"status"`              // last DERIVED value (cache)
+    Caps          Caps       `json:"caps"`                // per-worker turns/budget, fanout
+    Verify        string     `json:"verify,omitempty"`    // swarm default gate
+    Workers       []Worker   `json:"workers"`
+    Launcher      *Proc      `json:"launcher,omitempty"`  // pid + lstart of the launching process
+    StopRequested *time.Time `json:"stop_requested,omitempty"`
+    Synthesis     string     `json:"synthesis,omitempty"` // capped 16 KiB
+    Events        []Event    `json:"events,omitempty"`    // capped 500, oldest dropped
+    DroppedEvents int        `json:"dropped_events,omitempty"`
+    CreatedAt     time.Time  `json:"created_at"`
+    EndedAt       *time.Time `json:"ended_at,omitempty"`
 }
 
-// Worker is intentionally thin: everything about a worker beyond its
-// identity is read live by joining RunID against agents.Store.ListRuns()
-// / execsurface.MergeRuns, never duplicated here. This is the literal
-// form of "references fleet entities, never duplicates them."
 type Worker struct {
-    RunID   string `json:"run_id"`
-    Project string `json:"project"`
+    ID      string      `json:"id"`       // "w1", "w2"... stable, never reused
+    Project string      `json:"project"`  // registry name (reference)
+    Surface string      `json:"surface"`  // "local" or a fleet node name (reference)
+    Role    string      `json:"role,omitempty"`
+    Agent   string      `json:"agent,omitempty"`
+    Model   string      `json:"model,omitempty"`
+    Effort  string      `json:"effort,omitempty"`
+    Account string      `json:"account,omitempty"` // Profile name (reference)
+    Loadout string      `json:"loadout,omitempty"` // provenance label only (§4)
+    Task    string      `json:"task"`              // capped 8 KiB
+    Verify  string      `json:"verify,omitempty"`
+    State   WorkerState `json:"state"`              // pending | launched | removed
+    RunID   string      `json:"run_id,omitempty"`   // link to AgentRun
+    Branch  string      `json:"branch,omitempty"`
+    Outcome *Outcome    `json:"outcome,omitempty"`  // snapshot at finish (§2.4)
+    AddedAt time.Time   `json:"added_at"`
 }
 ```
 
-Why `Worker` carries only `RunID`+`Project` and nothing else: Role,
-Account, Phase, Node/surface, cost, branch, and diffstat all already live
-on `AgentRun` or `Receipt`, keyed by `RunID`. Copying them onto `Worker`
-would create a second place those fields could drift (exactly the failure
-mode the contract-resilience doctrine exists to prevent). `Project` is
-kept redundantly (it's also on the joined `AgentRun`) only because it's
-needed to render a roster row before the first join -- a cheap,
-deliberate, single-field exception, not a pattern to extend.
+`Caps` = `{max_turns, max_budget_usd (per worker), fanout}`. `Event` =
+`{at, kind (vocab swarm_events), worker, detail (<=280 chars), actor}`, where
+actor is `owner`, `launcher` or `plugin:<name>`.
 
-**Status is a write-through cache, not a continuously reconciled value.**
-There is no daemon watching a swarm (that would be the always-on swarm
-door the doctrine keeps shut). `Status` is set at exactly three
-checkpoints: `StatusRunning` when the launching command persists the
-record right after confirm (before dispatch starts), a terminal status
-once `runAcrossProjects` returns and the launching command calls
-`swarm.Store.Finish`, and `StatusKilled` when `commandem swarm stop`
-executes. Between checkpoints -- e.g. after a crash mid-launch -- the
-persisted `Status` can go stale exactly the way `AgentRun.Phase` can; the
-fix is the same one `ReconcileStaleRuns` already applies to runs: `swarm
-show`/`swarm report` always recompute an ACTUAL status by joining the
-roster's live `AgentRun` phases (`DeriveStatus(runs []agents.AgentRun)
-Status`, a pure function), and that live-derived value -- not the cached
-field -- is what's rendered. The cached field exists only so `swarm ls`
-doesn't have to join every swarm's full roster just to show a list.
+### 2.2 Vocabulary (`contract/vocab.json`, Go consts asserted)
 
-## 4. Stamping SwarmID onto every launch path
+- `swarm_statuses`: `launching`, `running`, `stopping`, `finished`,
+  `stopped`, `abandoned`
+- `swarm_verdicts`: `pass`, `partial`, `fail`, `incomplete`
+- `swarm_worker_states`: `pending`, `launched`, `removed`
+- `swarm_origins`: `conduct`, `orchestrate`, `broadcast`, `recipe`,
+  `template`
+- `swarm_events`: `created`, `worker_launched`, `worker_finished`,
+  `worker_added`, `worker_removed`, `steered`, `worker_killed`,
+  `stop_requested`, `caps_changed`, `synthesized`, `merge_landed`,
+  `merge_conflict`, `merge_assist`
 
-`AgentRun` gains one additive field:
+Status (lifecycle) and verdict (outcome) are separate axes on purpose. A
+stopped swarm can still have a `partial` verdict.
 
-```go
-SwarmID string `json:"swarm_id,omitempty"` // internal/agents/runs.go
-```
+### 2.3 Status is derived, not trusted
 
-Old runs are simply ungrouped (empty string); no schema bump (same
-reasoning as the existing `Kind` field's own comment at `runs.go:213`).
+`swarm.Derive(rec, runPhase func(runID) (phase, ok), launcherAlive bool)` is a
+pure function. The persisted `status` is only a cache that readers recompute:
 
-Threading, one line change per call site, no new mechanism:
+1. `StopRequested` set: `stopping` if any launched worker's run is
+   non-terminal, else `stopped`.
+2. Any launched worker non-terminal, or pending workers with a live launcher:
+   `running` (or `launching` while no worker has launched yet and the launcher
+   is alive).
+3. All launched workers terminal, with pending workers and a dead launcher:
+   `abandoned`. Those workers can never start, which is the honest name for
+   that state.
+4. Otherwise `finished`.
 
-- `registerFleetRun(store, project, task, o acrossRunOpts)`
-  (`orchestrate.go:1287`) gains the swarm id off `o` and sets
-  `r.SwarmID = o.swarmID` alongside the existing `r.Kind = o.kind` line.
-- `acrossRunOpts` / `orchestrateAcrossOpts` (`orchestrate.go:696-724`)
-  gain a `swarmID string` field, threaded from the top of
-  `orchestrateAcross` (`orchestrate.go:735`) and the in-project fan-out
-  entry in `cmdOrchestrate` (`orchestrate.go:349`) down to every
-  `registerFleetRun` call (`orchestrate.go:371` and `:1032`).
-- `conduct` (`cmd/commandem/conduct.go:271`) generates one `swarmID`
-  right after the `--assign`-confirmed plan is accepted (same moment it
-  starts calling `runAcrossProjects`) and passes it through
-  `acrossRunOpts`.
-- `orchestrate --goal --all/--group/--tag` and in-project `--task`
-  fan-out generate one `swarmID` at the top of `cmdOrchestrate`'s
-  `--execute` path, before the fan-out begins.
-- `recipeBroadcast` (`recipe.go:309-339`) generates one `swarmID` and
-  passes it into the `orchestrateAcrossOpts` it already builds
-  (`recipe.go:332-338`), alongside the existing `kind: "recipe"`.
-- Node-hosted workers: no new remote protocol. A broadcast that includes
-  a node-backed project calls `registerFleetRun` for that worker with the
-  same `swarmID` as every other worker in the launch -- the field rides
-  the normal `AgentRun` JSON a node already returns via `GET /api/queue`.
-  `NodeSurface.Runs()` (`internal/execsurface/node.go:41`) needs to carry
-  `SwarmID` through its field copy the same way it already carries
-  `Kind`/`Role`/`Account` -- a one-line addition per field it currently
-  copies, flagged explicitly as a phase 1 build task, not assumed.
+A run missing from `agents.json` but carrying an `Outcome` snapshot counts as
+terminal.
 
-**When is the `Swarm` record itself created and finished?** Right after
-confirm, before dispatch, so a swarm is visible and "running" from the
-first worker's spawn rather than only after the whole batch joins:
+Verdict (`swarm.Verdict`): `incomplete` while status is launching, running or
+stopping. Otherwise, a worker *passed* when its run is `done`,
+`outcome.graded` is not `fail` and `vacuous_verify` is false. The verdict is
+`pass` if every non-removed launched worker passed, `fail` if none did, else
+`partial`. Ungraded passes (no check_command) are counted and shown as
+"ungraded", never silently promoted.
 
-1. `swarmID := swarm.NewID()` (same id-shape helper pattern as
-   `agents.NewRunID()`).
-2. `swarm.Store.Create(&swarm.Swarm{SwarmID: swarmID, Origin: ..., Goal:
-   ..., PlanRevision: ..., BudgetUSD/MaxTurns/Fanout: <the caps the
-   command was invoked with>, Status: swarm.StatusRunning, CreatedAt:
-   now, StartedAt: now})` -- persisted with an EMPTY roster. `swarm ls`
-   can see it mid-dispatch.
-3. Each successful `registerFleetRun` call appends `swarm.Worker{RunID,
-   Project}` to the swarm's roster via `swarm.Store.AppendWorker(swarmID,
-   w)` -- a small additive mutate on `internal/swarm`'s OWN store file
-   (its own flock, not sharing `agents.Store`'s lock; avoids any
-   cross-store lock-ordering risk).
-4. After `runAcrossProjects` returns (including the "stopped early via
-   `commandem kill`" case), the launching command calls
-   `swarm.Store.Finish(swarmID, deriveStatus(joined runs), synthesis)` to
-   set `EndedAt` + the terminal `Status` (+ `Synthesis` for `conduct`).
+### 2.4 Worker outcome snapshot
 
-**Dry-run previews never create a Swarm record.** Consistent with
-`conduct`/`orchestrate`'s own "dry-run shows the decomposition... nothing
-spends until `--execute`" doctrine: `swarm ls` only ever shows real
-dispatches, never previews.
+When a worker finishes (`finishFleetRun`), the launcher writes `Outcome
+{phase, reason, err, cost_usd, turns, duration_s, in/out tokens, graded,
+grade_detail, diff_stat, verify_fails, vacuous_verify, finished_at}` into the
+record. The report prefers this snapshot and falls back to live run/receipt
+joins while running. Mechanism: receipts roll over at 500 lines, so a
+receipt-only report of a week-old swarm would be wrong.
 
-## 5. Swarm-wide stop
+### 2.5 Storage
 
-Reuses `commandem kill`'s existing mechanism unchanged -- no second kill
-path. `agentkill.go`'s selector logic (`agentkill.go:113-126`) gains one
-more case: `--swarm <id>` builds `sel := func(r *agents.AgentRun) bool {
-return r.SwarmID == swarmID }`, then everything downstream (the
-`inFlight`/`killShouldSignal` SIGTERM logic at `agentkill.go:139-159`, the
-`ErrTerminalRun`-tolerant `PutRun`) runs exactly as it does for `--run
-ID` today. `commandem swarm stop <id>` is a thin, discoverable alias for
-`kill --swarm <id>` (same code path, not a reimplementation) -- `kill`
-stays the one verb a human reaches for in an emergency across the whole
-surface, per "Promptless destructive verbs are deliberate: kill (the
-emergency brake must never block)."
+- One file per swarm, `<support>/swarms/<id>.json`, with a per-file flock
+  (`store.WithLock` on `<id>.json.lock`) and `store.WriteAtomic` (mode 0600).
+  This is the `internal/steer` per-record pattern. A corrupt record
+  quarantines *itself* (`store.QuarantineCorrupt`, then `ErrNotFound`), never
+  the others, and `List` skips it with a log line.
+- **Schema ceiling.** `Update` reloads under the lock and REFUSES to rewrite a
+  file whose `schema_version` exceeds `swarm.CurrentSchemaVersion`. Reads
+  tolerate a future version. This is the `internal/links` pattern.
+- **Additive evolution only.** `AgentRun` and `Receipt` each gain
+  `swarm_id,omitempty` and `swarm_worker,omitempty`. No schema bump: old
+  binaries ignore the fields. Remote runs folded in from nodes carry the
+  fields through the existing `/api/queue` JSON if the node binary is new
+  enough.
+- Bounds: goal 4 KiB, task 8 KiB, synthesis 16 KiB (truncated with a marker),
+  events 500 (oldest dropped, counted), roster 256 workers. These are
+  write-side caps. The app ports its own render caps (§9).
+- Retention: none in v1 (records are a few KB). `swarm ls` shows the newest
+  20 by default.
 
-A remote (node-hosted) worker already kills through `fleet.KillRemote`
-(`fleet.go:492`) when its RunID is namespaced `<node>:<id>`; a
-swarm-wide stop simply iterates the roster and applies the existing local
-or remote kill per worker's `Node` field -- no new remote behavior, just
-driving the existing per-run kill across a set instead of a single id.
+### 2.6 Stamping at EVERY launch seam
 
-## 6. Live view and controls
+| Seam | Today | With swarms |
+|---|---|---|
+| `runAcrossProjects` (conduct, `orchestrate --goal`, recipe broadcast) | N runs, `Kind` only | One record, origin `conduct`/`broadcast`/`recipe`; every worker stamped; outcome snapshot; synthesis persisted (conduct) |
+| `cmdOrchestrate` per-project `--task` fan-out | N runs | One record, origin `orchestrate` |
+| `swarm run <template>` | n/a | Renders, then dispatches through `runAcrossProjects` with origin `template` |
+| `--detach` | Child mints run ids; parent JSON has none | Parent mints the swarm id, creates the record (`launching`), forwards a hidden `--swarm-id <id>` ARG (not env: env would leak into worker agents and stamp nested invocations), and adds `swarm_id` to the detached JSON reply so the app can open the live page immediately |
+| `enqueue --all/--group/--tag`, `saturate --stage`, runner batches, single autopilot/enqueue/handoff/assist/retry/issue/design | Independent runs | **Not swarms.** They are staging or single runs. The runner is a persistent drain, not a bounded job. Left unstamped deliberately. |
+| `fleet.EnqueueRemote` (node) | Stages remotely; returns no run id | Out of v1 (§12); the `Surface` field is ready for it |
 
-`commandem swarm show <id> [--json] [--watch]` joins the Swarm record
-against its roster's live `AgentRun`s (local via `agents.Store.ListRuns()`
-filtered by `SwarmID`, plus any node-hosted member via
-`execsurface.MergeRuns` when `Worker.RunID` carries a node namespace) and
-renders per-worker phase, role, elapsed time, and (once finished)
-cost/grade from the matching `Receipt`. `--watch` reuses the existing
-`queue --watch` re-render-every-2s loop (v2 conductor P6), scoped to one
-swarm's roster instead of the whole queue -- no new polling mechanism.
+A single bare `autopilot` is a run, not a swarm.
 
-**Controls, and why each stays inside the guardrail doctrine:**
-
-- **Per-worker steer/kill**: `commandem steer --run <id>` and `commandem
-  kill --run <id>` UNCHANGED. The live view is a filtered READ over
-  existing primitives; it adds no new control plane. (User-invoked,
-  already bounded, already disclosed.)
-- **Swarm-wide stop**: `kill --swarm <id>` / `swarm stop <id>` -- Section
-  5. Same SIGTERM/stop-sentinel mechanism as every other kill.
-- **Budget raise/lower -- HONEST LIMIT, not fully solved in phase 1.**
-  `autopilot.Run`'s turn/budget caps are read once at spawn and closed
-  over by the running loop; there is no mutable, re-polled budget source
-  an already-executing worker checks mid-flight. So phase 1's "budget
-  raise/lower" applies ONLY to workers that have not yet been dispatched
-  -- meaningful for a swarm launched through the queue-drain path (below),
-  where a still-`Queued` `AgentRun`'s stored caps can simply be edited
-  before the runner claims it. Raising or lowering the cap on an
-  ALREADY-`Executing` worker would require teaching `autopilot.Run`'s
-  loop to re-poll a mutable cap source every turn -- out of scope for
-  phase 1, named here so it isn't silently assumed to work.
-- **Add/remove a queued worker.** `orchestrate`/`conduct`'s own fan-out is
-  synchronous: it dispatches up to `--fanout` workers concurrently and
-  blocks until the whole batch joins -- there is no pending, addressable
-  "queued but not yet started" slot inside that loop to add to or remove
-  from. The honest home for this control is the OTHER existing launch
-  path: `commandem enqueue` + `runner --workers N` (FIFO batch
-  claiming, already bounded and already the queue-drain model). Phase 1
-  gives `enqueue` an additive `--swarm <id>` flag so a new task attaches
-  to an EXISTING swarm's roster instead of always starting an ungrouped
-  run, and "remove a queued worker" is exactly today's `kill --run <id>`
-  applied to a still-`Queued` run (build-phase task: confirm
-  `agentkill.go`'s selector-match acts on `Queued` runs too, not only
-  `inFlight` ones -- flagged as a thing to VERIFY against the real code,
-  not assumed from the research pass). A synchronous `conduct`/
-  `orchestrate` swarm therefore does not support add/remove mid-flight
-  (there is nothing queued to add to); a `runner`-drained swarm does.
-
-No control here starts anything on its own, merges anything on its own,
-or lifts any guardrail floor -- every one is either a filtered read, an
-existing kill/steer call reused verbatim, or a cap edit on work that has
-not yet spent anything.
-
-## 7. The Swarm Report
-
-`commandem swarm report <id> [--json] [--md]`. Derived entirely from
-EXISTING data -- no new data source, per the brief:
-
-- **Per worker** (joined by `RunID` across the roster, `AgentRun`, and the
-  matching `Receipt` from `agents.RecentReceipts`): `Project`, `RunID`,
-  `Role`, `Phase`, `Graded`/`GradeDetail` (the phase-383
-  `gradeBranch`/`commitWorktreeQuiet` grading, `orchestrate.go:617,639`,
-  which already flows into `Receipt.Graded`/`GradeDetail`), `CostUSD`,
-  `Turns`, `DurationS`, `InTokens`/`OutTokens`, `Branch`, `DiffStat`,
-  `Reason`/`Err`.
-- **Verdict** (new, derived, not stored independently): `"pass"` if every
-  worker's `Graded` is `"pass"` or empty (no `check_command` configured);
-  `"partial"` if mixed pass/fail; `"fail"` if every graded worker failed;
-  `"incomplete"` if any worker has no receipt yet (still running) or was
-  killed before finishing.
-- **Totals**: sum of `CostUSD`, sum of `Turns`, counts by phase and by
-  grade.
-- **Failures with reasons**: workers where `Graded == "fail"` or `Phase in
-  {Failed, Killed}`, each with its `Err`/`Reason`/`GradeDetail`.
-- **Conduct synthesis**: read directly off `Swarm.Synthesis` (Section 3) --
-  `conduct` already computes this string in-process via
-  `conductor.Integrate` (`conductor.go:130`, call site `conduct.go:304`)
-  before board-posting it; recording it onto the Swarm record at the same
-  moment avoids a fuzzy board-message join by time window.
-- **Branches to review**: the `Branch` list from every worker, exactly the
-  set `conduct`/`orchestrate`'s own "review branches before trusting the
-  receipt" operating policy already tells a human to check by hand.
-
-**Export via evidence.** `commandem evidence <run-id>` already builds a
-single-run bundle (`runEvidenceBundle`, `evidence.go:27-35`, joining
-`AgentRun` + `Receipt` + gate + policy decisions + A2A ledger). Phase 1
-adds `commandem evidence --swarm <id>`, which builds a
-`swarmEvidenceBundle{Swarm swarm.Swarm; Workers []runEvidenceBundle}` by
-calling the SAME per-run join (`evidenceDecisionsFor`/`busEventsFor`) once
-per roster `RunID` and wrapping the Swarm record around the set -- no new
-join logic, a loop over the existing one.
-
-## 8. Storage
-
-New file `swarms.json` under the support dir, mirroring `agents.json`'s
-own shape (one file holding both durable records and a shallow secondary
-list, per the "not a Store interface, each call site owns its schema"
-decision CLAUDE.md already made):
-
-```go
-type swarmStoreFile struct {
-    SchemaVersion int             `json:"schema_version"`
-    Swarms        []*Swarm        `json:"swarms"`
-    Templates     []*SwarmTemplate `json:"templates,omitempty"` // phase 2
-}
-```
-
-- `internal/swarm.Store` owns its own `sync.RWMutex` + its own
-  cross-process file lock (a sibling lock file next to `swarms.json`,
-  same convention `agents.Store` uses for `agents.json`) -- a SEPARATE
-  lock from `agents.Store`'s, so a swarm mutate and an agent-run mutate
-  never nest or contend for the same flock.
-- Schema ceiling: a `swarmSchemaVersion` const; a write-back refuses to
-  rewrite a file stamped with a newer schema version than the binary
-  knows (same refusal shape as `agents.go:405-408`).
-- Quarantine: a read that fails to parse calls `store.QuarantineCorrupt`
-  (renames to `swarms.json.corrupt`, logs, continues with an empty
-  store) -- the same self-heal every other state file in this project
-  uses, never a silent overwrite of recoverable bytes.
-- All fields on `Swarm`/`Worker`/`SwarmTemplate` are `omitempty` except
-  the required identity fields (`SwarmID`/`Origin`/`Status`/`CreatedAt`
-  on `Swarm`; `RunID`/`Project` on `Worker`), so a future field is free
-  to add without a version bump, matching every other store in this
-  codebase.
-
-## 9. CLI shape
-
-Per the CLI conventions: positional `<pattern>` for project scoping
-(not applicable here -- a swarm isn't project-scoped, it spans projects,
-so its positional key is a `<swarm-id>`, the same shape `evidence
-<run-id>` and `replay <run-id>` already use); `swarm` itself is a
-registry-noun, so its sub-actions are positional subcommands
-(`ls`/`show`/`report`/`stop`/`template`/`launch`), matching `tag add/rm`
-and `group ls` rather than a pile of mode flags.
+## 3. CLI surface
 
 ```
-commandem swarm ls [--json] [--status <s>] [--project <p>]
-commandem swarm show <id> [--json] [--watch]
-commandem swarm report <id> [--json] [--md]
-commandem swarm stop <id> [--yes]              # alias for `kill --swarm <id>`
-commandem kill --swarm <id>                     # same code path, Section 5
-
-commandem swarm template ls|show|new|rm         # phase 2, documented, not built
-commandem swarm launch <template-id> [--execute] [--json]   # phase 2
-
-commandem enqueue <pattern> "<task>" --swarm <id>   # attach a queued worker
-                                                      # to an existing swarm
+commandem swarm [ls]                       # newest first; -n, --all, --json
+commandem swarm show <swarm>               # record + derived status + live worker rows; --json
+commandem swarm report <swarm>             # verdict report; --json, --md
+commandem swarm stop <swarm>               # swarm-wide brake (promptless)
+commandem kill --swarm <swarm>             # the same brake from the kill verb
+commandem swarm kill <swarm> --worker W    # one worker (promptless)
+commandem swarm steer <swarm> [--worker W] "<msg>"
+commandem swarm budget <swarm> [--worker W] [--max-budget-usd X] [--max-turns N]
+commandem swarm add <swarm> <project> "<task>" [--verify CMD]
+commandem swarm remove <swarm> --worker W  # pending workers only
+commandem swarm merge <swarm> [--worker W] [--execute] [--assist]
+commandem swarm run <template> [--param k=v ...] [--execute] [--detach --yes]
+commandem swarm template ls|show|save|rm|history [<name>] [--from <swarm>] [--file F] [--version N]
+commandem evidence --swarm <swarm> [--output PATH]
+commandem queue --swarm <swarm>            # facet, not a second queue
 ```
 
-- `swarm launch` does not invent a new dry-run convention: it is
-  dispatch-shaped exactly like the `orchestrate`/`conduct` launch it
-  replays, so it inherits THEIR existing dry-run-first `--execute` gate
-  rather than `swarm` re-deciding the question.
-- `--json` always an object with a `schema_version` key:
-  `{"schema_version":1,"swarms":[...]}` for `ls`,
-  `{"schema_version":1,"swarm":{...}}` for `show`,
-  `{"schema_version":1,"report":{...}}` for `report`.
+`<swarm>` resolves exact id, then unique id prefix, then unique name
+(case-insensitive), the `resolveProject` ladder applied to swarms. Ambiguity
+lists candidates and exits 1.
 
-## 10. App surfaces (phase 3) -- affordance ledger written before any Swift
+Justification against the conventions:
 
-Not built in this phase; specified now so a follow-on lane has a ledger to
-build from, per the render-performance doctrine's "write the affordance
-ledger BEFORE the code."
+- **Positional sub-actions.** The conventions reserve these for managed
+  nouns, and a swarm is a durable record noun like `workbench`, `policy`,
+  `fleet`, `a2a` and `provider`, which all use `<noun> <action>`. Launching
+  stays on the existing verbs (`conduct`, `orchestrate`, `recipe run`). These
+  only gain `--name`, so the predictable-verb doctrine holds. Templates are
+  the one new launch path, and they route into the same core.
+- **Dry-run-first.** `swarm run` and `swarm merge` default to a preview, and
+  `--execute` acts (spend / land). `stop`, `kill` and `remove` are promptless
+  like `kill`, because a brake must never block and removing pending work
+  only reduces spend. `budget` (raise), `add` and broadcast `steer` to
+  multiple workers confirm once unless `--yes`. Lowering a budget never
+  prompts.
+- **`--json` contract.** Responses are objects with a named payload:
+  `{"swarms":[...]}`, `{"swarm":{...}}`, `{"report":{...}}`. On error the
+  command prints a `commandem:` stderr line, exits non-zero and leaves stdout
+  clean.
+- **Self-gate.** Inside an unattended agent run (`agentSelfGate`) and for
+  plugin invocations (`pluginFleetGate`), `run --execute`, `merge --execute`,
+  `add`, `budget` and `steer` are refused. A run can never raise its own
+  budget or add work to its own swarm. `ls`/`show`/`report` stay allowed,
+  and so do `stop`/`kill`: a plugin may stop work, like `kill`.
+- **Flag registration.** All flags above are registered once by the CLI unit
+  (S3). Later units add actions through an `init()`-populated
+  `swarmActions` table in their own files, so `cobracmd.go` is edited once.
 
-- **Location**: Fleet area, peer tab "Fleet -> Swarms" (Section 2's
-  integration rule), not a separate top-level silo.
-- **List**: a swarm list is naturally short and bounded -- swarms are
-  user-invoked, time-boxed launches, not a continuous stream, so this is
-  the doctrine's own named EXCEPTION ("a SHORT, SHALLOW list does not
-  need converting... five flat rows are fine"). Plain SwiftUI `List` rows
-  are appropriate here; do not pre-emptively convert to a document.
-- **Per-worker rows inside a swarm's detail view**: reuse `AgentRunRow`
-  directly -- a swarm worker IS an `AgentRun`, so this is the SAME
-  Equatable-child-struct row the Agents pane already uses, not a new row
-  type (the doctrine's own precedent: "ChatMessageRow/ChatTranscriptView +
-  MissionStageRow/AgentRunRow/ReceiptRow").
-- **The Report body**, by contrast, can embed long content per worker
-  (full diffstat, branch names, failure detail, the conduct synthesis
-  prose) -- if that content is long enough to scroll, it must render as
-  ONE document (reuse `RunTimelineDoc.swift`'s established pattern from
-  Mission 382, or `ReceiptsView.swift`'s from Mission 383), never a
-  `ForEach` of composed report rows inside a `ScrollView`. This is not
-  optional per the doctrine's own measured rule (Section "A SCROLLED
-  REGION RENDERS AS A DOCUMENT" in CLAUDE.md); a new report pane that
-  ignores it is exactly the class of regression the doctrine exists to
-  prevent before it ships once, not after.
-- **Controls**: plain buttons invoking the existing fire-and-forget
-  dispatch subprocess pattern (`CommandemDispatch.swift`) against the CLI
-  verbs in Section 9 -- no new Swift-side business logic, consistent with
-  "the shell owns no business logic."
-- **Content budget, not a loss ledger**: unlike the historical pane
-  conversions (diff/roadmap/log/history), Swarms is net-new UI, so there
-  is no prior affordance being traded away. The ledger here is a content
-  BUDGET decision instead: per-row = project, phase badge, grade badge,
-  cost; click-through = full task text, full diffstat, full failure
-  detail (the document). Recorded now so phase 3 doesn't have to
-  re-derive it from scratch.
+## 4. Templates (`internal/swarmtemplate`)
 
-## 11. Honest limits
+A template is a saved, parameterized swarm design. It is TOML so it can carry
+comments and be hand-edited, like `settings.toml`.
 
-- Mid-flight budget/turn-cap mutation for an already-`Executing` worker is
-  not supported in phase 1 (Section 6) -- the cap is closed over at spawn.
-- A dry-run swarm preview creates no durable record; `swarm ls` only ever
-  shows real `--execute` dispatches.
-- A synchronous `conduct`/`orchestrate` swarm has no addressable "queued"
-  slot to add/remove a worker from mid-flight; that control is honest only
-  for a `runner`-drained, `enqueue --swarm <id>`-attached swarm.
-- Node-hosted swarm workers inherit `execsurface`'s existing
-  offline-tolerance: an unreachable node is silently skipped THIS refresh
-  (bounded `fanoutLimit=8` concurrent surface calls), so a `swarm report`
-  taken while a node is down can show an incomplete roster for a worker
-  that is in fact still running -- the same honesty gap `fleet`/`queue`
-  already carry today, inherited here rather than newly introduced.
-- `Swarm.Status` is a write-through cache set at three checkpoints
-  (Section 3), not a continuously reconciled value; a crash mid-launch
-  can leave a stale `"running"` status until the next `swarm show`/
-  `report` call recomputes live state from the roster's actual `AgentRun`
-  phases.
-- Swarm Templates (phase 2) and the live Swift workspace (phase 3) are
-  specified in this doc but not built in this lane.
+```toml
+name = "dep-audit"
+description = "Audit dependencies across a group and fix one high finding each"
+[params]
+group   = { required = true, description = "project group to target" }
+budget  = { default = "8" }
+[caps]
+max_turns = 30
+max_budget_usd = "{{budget}}"
+fanout = 4
+verify = "go build ./... && go test ./..."
+[targets]
+group = "{{group}}"            # or projects = [...], tag = "..."
+[task]
+recipe = "audit-deps"          # rendered per project via internal/recipe
+# or: text = "..." ; or decompose = true (conduct's LLM decompose, previewed)
+[routing]
+role = "worker"                # resolves through `roles`, Go-side
+agent = "claude"; model = "sonnet"; effort = "medium"; account = "work"
+loadout = "High Throughput"    # provenance label only
+```
 
-## 12. Phase 2 and phase 3 task specs (for a follow-on lane)
+- **Built on recipes and roles.** `task.recipe` renders through the existing
+  recipe engine with each project's context (the recipe broadcast `taskFor`
+  seam). Routing resolves through Go-side `roles` and account Profiles.
+  Loadouts live in the app, so the app *expands* a Loadout into explicit
+  `role/agent/model/effort/account` when it saves a template, and records
+  the Loadout name as provenance. The Go core never guesses a Loadout.
+- **Versioning.** Saved under `<support>/swarm_templates/<name>/v<N>.toml`.
+  `save` always writes v<N+1> and never overwrites (the plugin per-version
+  immutability rule). `show --version N` and `history` list versions. Each
+  version's revision is the sha256 of its bytes, and a launched swarm pins
+  `{name, version, revision}`.
+- **Parameters.** `{{name}}` is textual substitution only, with no model
+  call. A missing required parameter, or an unknown `{{param}}` left after
+  render, fails before any spend.
+- **Save from a swarm.** `template save <name> --from <swarm>` captures the
+  roster (projects, tasks, routing, caps, verify) unparameterized for the
+  owner to edit.
+- **Run.** `swarm run <name>` renders the plan and previews it (writes
+  nothing). `--execute` confirms once, creates the record (origin `template`)
+  and dispatches through `runAcrossProjects`, using the conduct `--assign`
+  verbatim path when the task is not `decompose`. Every guardrail is
+  inherited unchanged.
 
-**Phase 2 -- Swarm Templates.**
+## 5. Live controls
 
-- `SwarmTemplate{TemplateID, Name, Origin, Goal-or-per-project-task-map,
-  ProjectSelector (explicit list | group | tag), RecipeName (if
-  origin=recipe), per-project Role/Loadout overrides, BudgetUSD/MaxTurns/
-  Fanout caps, CreatedAt, UpdatedAt}`, stored in the SAME `swarms.json`'s
-  `Templates` array (Section 8).
-- `commandem swarm template ls|show|new|rm` -- registry-noun management,
-  positional subcommands, mirrors `tag`/`group`.
-- `commandem swarm launch <template-id> [--project overrides]
-  [--dry-run|--execute]` replays the template through the EXACT existing
-  confirmed-plan-replay path `conduct --assign` already offers (dry-run
-  shows the resolved roster before anything spends; `--execute` dispatches
-  it as `Origin: OriginTemplate`, `TemplateID` set on the resulting
-  `Swarm`).
-- No new guardrail surface: a template launch is subject to every cap/
-  denylist/confirm a normal `conduct`/`orchestrate` launch already is --
-  a template is a saved SET OF ARGUMENTS, not a new execution path.
+All controls are user-invoked, bounded and disclosed. Each appends an
+`Event` with its actor, and each reuses an existing brake.
 
-**Phase 3 -- the live Swift workspace.**
+| Control | Mechanism (reused) | Effect boundary |
+|---|---|---|
+| Worker kill | Same path as `kill --run <id>`: mark `Killed`, no SIGTERM for shared-PID workers (Defect B fixed: any `swarm_id`-stamped or recipe run is spared the signal) | Worker halts at its next turn boundary (`runHalted`) |
+| Swarm stop | `kill --swarm <id>` is a new selector on the existing kill path, the same targeted mark-Killed logic as `--run`, applied to every member. `swarm stop` does the same and also sets `StopRequested`, so the launcher stops launching pending workers. Remote members kill through `fleet.KillRemote` by their namespaced id. | Status goes `stopping`, then `stopped`. The global `kill --all` stays the machine-wide brake. |
+| Steer worker / all | `steer.Write` with a `RunID` per live worker. The fleet worker hook gains `Steer` (Defect A fixed). | Delivered on the worker's next turn, marked `[operator]`; expires in 2h like steer |
+| Budget raise/lower | NEW per-run caps override (`<support>/caps/<run_id>.json`) polled by a new `autopilot.Hooks.Caps` at the loop top, the same boundary the budget check already uses. It also updates `Caps` for pending workers. | Next turn boundary. Lowering below spend stops the worker with reason `budget`. An in-flight turn can still overshoot, as today. |
+| Add worker | Append a `pending` worker. The roster-driven launcher pulls it between launches, within `fanout`. | Only while the launcher is alive and the swarm is not stopping or terminal. Otherwise refused with the reason. |
+| Remove worker | `pending` becomes `removed` | Refused for `launched` workers (use kill) |
 
-- Build Section 10 as specified: the Fleet -> Swarms tab, `AgentRunRow`
-  reuse for per-worker rows, a document-rendered report body (reusing the
-  `RunTimelineDoc`/`ReceiptsView` pattern), plain dispatch-subprocess
-  buttons for every control in Section 6.
-- `make live-snapshots` must drive the new tab + report pane before
-  shipping (window-level structure -- a new overlay/tab -- per the
-  live-snapshot doctrine: "a change to window-level structure... gets
-  driven + eyeballed here before shipping").
-- Honest caveat to carry into that lane: if the swarm list or report ever
-  stops being short/bounded in practice (observed, not assumed), the
-  list/report rendering decision in Section 10 should be re-measured, not
-  left on the short-list exception by default.
+No control lifts the denylist floor, touches policy, or changes a worker's
+account mid-run. A budget raise is the only spend-increasing control, so it
+confirms and is disclosed on stderr and in the events.
+
+**Launcher becomes roster-driven.** `orchestrate.Run` gains an injectable
+`Next()` source. Between launches it reloads the record and launches the next
+`pending` worker unless `StopRequested` is set. The fanout bound, the
+serialized worktree creation and the race-tested stop behavior are unchanged.
+
+## 6. Merge assistance (`swarm merge`)
+
+Never an auto-merge. A swarm finishing never lands anything. `swarm merge` is
+a separate owner-typed (or owner-clicked, after a confirmation sheet)
+command.
+
+1. **Plan (default, dry-run).** Eligible workers have run `done`, a branch,
+   `graded != fail` and are not vacuous. Order: graded pass before
+   ungraded, then smallest diffstat first. Print the order, each branch's
+   gate and what would happen.
+2. **`--execute`** confirms once, listing every branch, then lands them **one
+   at a time**:
+   - Rebase the worker branch onto trunk in a throwaway worktree. The primary
+     checkout is never touched until the fast-forward.
+   - Run the worker's gate (its verify, else the project's check_command)
+     on the rebased branch.
+   - On a pass, fast-forward trunk in the primary checkout through the
+     workbench `DecideLand` safety rules: refuse a dirty primary, abort and
+     leave the branch untouched on conflict, never force. **Never push.**
+3. **Conflict + `--assist`.** Commandem itself runs `git rebase` and stops at
+   the conflict (`git rebase` stays on the agent hard floor). A bounded
+   assist autopilot run (stamped `swarm_id`, kind `merge-assist`, default
+   $3 / 15 turns) edits only the conflicted files to resolve the markers.
+   Commandem verifies no markers remain, stages, continues the rebase and
+   runs the gate. A pass lands as above. A fail or exhausted caps aborts the
+   rebase and becomes a report item.
+4. Every unresolved branch (conflict without assist, assist failure, gate
+   failure after rebase) becomes a **report item** with the files and the
+   reason. Events record `merge_landed`, `merge_conflict` and
+   `merge_assist`.
+
+Honest limit: a resolution that passes the gate can still be semantically
+wrong. The gate is the floor, and the owner reviews the trunk diff.
+
+## 7. The Report
+
+`swarm.BuildReport(rec, runs, receipts) Report` is pure:
+
+- **Header:** name, id, origin, template pin, goal, status, **verdict**, wall
+  time, plan revision, stop/abandon notes.
+- **Totals:** workers by state and outcome; total cost, turns, tokens and
+  duration (summed, so the cost is an estimate on flat plans and labeled
+  that way); passed/failed/killed/pending/removed/ungraded counts.
+- **Per worker:** id, project, surface, role, agent/model@effort, account,
+  task (280-char slice), gate (verify cmd + verify_fails), grade, reason,
+  cost, turns, diffstat, branch, failure reason, run id.
+- **Items:** what needs the owner, such as a failed gate, a vacuous verify,
+  an unresolved merge, an abandoned pending worker or a budget stop.
+- **Synthesis:** conduct's integrate output when present, folded.
+- **Events tail:** the last 50 events.
+- **Formats:** text, `--md` (paste-ready) and `--json`. Export with
+  `evidence --swarm <id>`, an atomic 0600 bundle of
+  `{swarm, report, workers: [per-run evidence bundles]}` reusing the run
+  evidence builder.
+
+## 8. Fleet integration
+
+- `queue --swarm <id>` filters. `queue --json` runs carry `swarm_id`
+  automatically.
+- `queue --timeline` (bare) groups lanes by swarm when stamped, falling back
+  to `Kind` for unstamped history.
+- `inbox` items gain an additive `swarm_id`, plus `inbox --swarm`.
+- `fleet` shows an "Active swarms" section: per surface, executing workers
+  per swarm. The capacity view reads stamped runs and never the swarm files'
+  copies.
+- The web `/api/swarms` and `/api/swarm` endpoints are read-only and
+  token-gated. Stop rides the existing `--allow-dispatch` gate. There is also
+  an MCP read tool `commandem_swarms` and a `commandem://swarms` resource.
+  Neither the web nor MCP surface can launch a swarm (the read-only/dispatch
+  boundary).
+
+## 9. The app: Fleet area with a Swarms tab
+
+The app has no Fleet area today. "Fleet" is a Home widget plus Monitor's
+`runs`/`fleet` scopes. The first Swift unit adds a **Fleet** workspace with
+two peer tabs. **Overview** hosts the existing fleet views (nodes, capacity)
+plus an "active swarms" strip. **Swarms** holds the list, the live page and
+the report. No business logic lives Swift-side: every view polls
+`commandem swarm ... --json` in a `.task` loop, assigns only on change, and
+stops polling once the swarm is terminal.
+
+**Render doctrine.** Each scrolled region is ONE document (`NSTextView` /
+`Text(AttributedString)`), never a `ForEach` of composed rows. The only
+SwiftUI controls are a fixed, small control bar above the document.
+
+### Affordance ledger (written before any Swift)
+
+| Surface | Stays as SwiftUI | Moves to link runs in the document | Lost (accepted) |
+|---|---|---|---|
+| Swarm list | Filter field, "New from template" button | Swarm name opens the live/report page; status/verdict as colored text | Per-row hover highlight, row context menu (actions live on the page), keyboard row selection (Cmd-F filter and links instead) |
+| Live page | Control bar: Stop swarm, Steer all..., Budget..., Add worker..., Export | Per worker: [steer] [kill] [budget] [remove] (pending only), [timeline] (opens `RunTimelineDoc`), [receipt]; worker id anchors | Inline editing of a worker's task; drag-reorder of pending workers (order is launch order); per-lane sparkline |
+| Report | Control bar: Merge... (preview sheet, then confirm sheet), Export evidence, Save as template | [diff] (opens the project's Diff pane on the branch), [receipt], [evidence], item links jump to their worker | Sortable table columns (the report is a document; sorting is `--json` territory) |
+| Templates | Editor (`CommandemSourceEditor`, TOML), Run (param form, then preview, then confirm) | Version history links | Visual roster builder (deferred) |
+
+**Content caps ported into the document builders:** task 280-char slice,
+activity line 200 chars, synthesis folded at chat's `contentFoldThreshold`
+(6000) with an expand link, events tail 50, at most 256 worker blocks. A read
+cap is not a render cap.
+
+Each new document builder gets a probe test (the `RoadmapDocProbeTests`
+pattern). The live page ships only after `make soak` passes with a running
+fixture swarm (the soak harness's own throwaway support dir), and window-level
+changes are eyeballed in `make live-snapshots`.
+
+## 10. Honest limits
+
+- **Not a new security boundary.** Workers inherit the existing floor, its
+  per-agent asymmetries and its documented best-effort wrapper leaks.
+- **Turn-boundary controls.** Steer, kill, budget and stop take effect at the
+  next turn boundary. An in-flight turn completes and can overshoot a lowered
+  budget.
+- **No swarm-wide total budget enforcement in v1.** Caps are per worker. The
+  report shows the total, and a total cap is a follow-up.
+- **Add needs a live launcher.** Add and pending-worker launch depend on the
+  launching process being alive. Stop and kill do not.
+- **Local surface only in v1.** Node workers need `EnqueueRemote` to return a
+  run id (a node API change). The `Surface` field and additive JSON are
+  ready.
+- **Loadouts are app-resolved.** Templates store explicit routing, and the
+  Loadout name is provenance.
+- **Merge assist resolves textual conflicts only.** The gate is the floor,
+  and the owner still reviews.
+- **Reports are estimates.** Cost on a flat-rate plan is list-price
+  estimated, as in `tokens`/`cost`.
+- **Unstamped history stays ungrouped.** Runs launched before this ships are
+  not retro-grouped. The timeline falls back to `Kind`.
+
+## 11. Work breakdown
+
+Ownership is **disjoint within a phase**. A later phase may edit a file an
+earlier phase owned, after that unit has landed. `cobracmd.go` is edited only
+by S2 (`--name`/`--swarm-id` on the launch verbs) and S3 (the whole `swarm`
+verb, all of its flags, and `queue`/`inbox --swarm`). The machine-readable
+dispatch specs are in the roadmap Mission's tasks. Every test below must be
+**red before** the unit (missing symbol, wrong value or failing assertion)
+and **green after**. Run targeted packages only, with `nice`.
+
+Owner types:
+
+- `codex`: Go units with crisp specs. They need no `commandem` verbs and no
+  loopback.
+- `claude`: Swift, judgment-heavy work, `httptest`/loopback tests and e2e.
+
+### Phase 1: core (critical path, sequential)
+
+**S1. Record + store + vocab + run/receipt fields.** Owner: claude
+(swarm-lead).
+
+- Files: `internal/swarm/{swarm.go,store.go,derive.go}` + tests,
+  `contract/vocab.json`, `cmd/commandem/contract_test.go`,
+  `internal/agents/runs.go` (2 fields), `internal/agents/receipt.go`
+  (2 fields), `internal/agents/swarmfields_test.go`.
+- Tests:
+  - `TestStoreCreateLoadRoundTrip`
+  - `TestStoreCreateRefusesDuplicateID`
+  - `TestStoreUpdateRefusesNewerSchema`
+  - `TestStoreQuarantinesCorruptRecord`
+  - `TestStoreUpdateSerializesConcurrentWriters`
+  - `TestResolveByIDPrefixAndName`
+  - `TestDeriveStatus` (table over all 6 statuses)
+  - `TestVerdict` (table)
+  - `TestAddRemoveWorkerRules`
+  - `TestRecordBoundsTruncate`
+  - `TestNewIDShape`
+  - `TestSwarmVocabMatchesContract`
+  - `TestAgentRunSwarmFieldsAreAdditive`
+- Depends on: none.
+
+**S2. Stamp every launch seam, plus Defects A/B.** Owner: claude
+(swarm-lead).
+
+- Files: `cmd/commandem/swarmlaunch.go` (new: begin/record-launch/finish/
+  synthesis, roster), `cmd/commandem/swarmhooks.go` (new: `fleetWorkerHooks`
+  incl. Steer), `orchestrate.go`, `conduct.go`, `recipe.go`, `detach.go`,
+  `detach_unix.go`, `agentkill.go` (Defect B + the `kill --swarm`
+  selector), `cobracmd.go` (`--name`, hidden `--swarm-id`, `kill --swarm`)
+  + tests.
+- Tests:
+  - `TestKillShouldSignalSparesSharedPIDWorkers` (recipe + stamped; red today)
+  - `TestKillSwarmSelectorTargetsMembersOnly`
+  - `TestFleetWorkerHooksDeliverRunSteer` (red today)
+  - `TestRegisterFleetRunStampsSwarm`
+  - `TestBeginSwarmRecordsRosterAndPlanRevision`
+  - `TestFinishFleetRunSnapshotsOutcome`
+  - `TestDetachForwardsSwarmIDArgNotEnv`
+  - `TestDetachJSONIncludesSwarmID`
+  - `TestConductPersistsSynthesis`
+- Depends on: S1.
+
+### Phase 2: Go surfaces (parallel after S2)
+
+**S3. `swarm` verb: ls/show/report + the action table + all flags.**
+Owner: codex.
+
+- Files: `cmd/commandem/swarm.go`, `cmd/commandem/swarm_test.go`,
+  `internal/swarm/report.go`, `internal/swarm/report_test.go`, `cobracmd.go`
+  (the `swarm` verb + category `agent` + `queue --swarm` + `inbox --swarm`
+  flags), CLAUDE.md (Verb index line only).
+- Tests:
+  - `TestSwarmVerbRegistersAllFlags`
+  - `TestSwarmLsJSONObjectNewestFirst`
+  - `TestSwarmShowJSONDerivesStatus`
+  - `TestSwarmReportVerdictAndTotals`
+  - `TestSwarmReportPrefersOutcomeSnapshot`
+  - `TestSwarmReportMarkdown`
+  - `TestSwarmUnknownRefExits1CleanStdout`
+  - `TestSwarmActionsTableExtensible`
+  - existing `TestEveryVerbDocumented` and `TestFlagNamingConventions` stay
+    green
+- Depends on: S1, S2.
+
+**S4. Facets: queue/timeline/inbox/fleet.** Owner: codex.
+
+- Files: `cmd/commandem/{agentq.go,queuetimeline.go,inbox.go,fleet.go}` +
+  their tests.
+- Tests:
+  - `TestQueueFilterBySwarm`
+  - `TestTimelineGroupsLanesBySwarmThenKind`
+  - `TestInboxItemsCarrySwarmID`
+  - `TestFleetActiveSwarmsBySurface` (pure over runs)
+- Depends on: S3 (flags).
+
+**S5. Per-run caps override + `Hooks.Caps`.** Owner: codex.
+
+- Files: `internal/agents/capsoverride.go`(+test),
+  `internal/autopilot/autopilot.go`(+test), `cmd/commandem/autopilot.go`
+  (wire), `cmd/commandem/swarmhooks.go` (wire).
+- Tests:
+  - `TestCapsOverrideRoundTripAndValidation`
+  - `TestLoopHonorsRaisedBudget`
+  - `TestLoopHonorsLoweredBudgetAtBoundary`
+  - `TestLoopHonorsLoweredTurns`
+  - `TestFleetWorkerHooksReadCapsOverride`
+- Depends on: S2.
+
+**S6. Roster-driven launcher.** Owner: codex.
+
+- Files: `internal/orchestrate/orchestrate.go`(+test),
+  `cmd/commandem/swarmlaunch.go`.
+- Tests:
+  - `TestRunPullsAddedWorker`
+  - `TestRunSkipsRemovedWorker`
+  - `TestRunStopsLaunchingOnSwarmStop`
+  - existing orchestrate race tests stay green under `-race`
+- Depends on: S2.
+
+**S8. Templates.** Owner: codex.
+
+- Files: `internal/swarmtemplate/*`(+tests),
+  `cmd/commandem/swarm_template.go`(+test).
+- Tests:
+  - `TestTemplateParse`
+  - `TestTemplateSaveNeverOverwrites`
+  - `TestTemplateRenderParams`
+  - `TestTemplateRejectsUnresolvedPlaceholder`
+  - `TestTemplateRecipeRendersPerProject`
+  - `TestTemplateSaveFromSwarm`
+  - `TestSwarmRunDryRunWritesNothing`
+  - `TestSwarmRunPinsTemplateRevision`
+- Depends on: S3.
+
+**S9. Evidence export.** Owner: codex.
+
+- Files: `cmd/commandem/evidence.go`(+test).
+- Tests: `TestEvidenceSwarmBundle` (swarm + report + per-worker bundles;
+  0600; atomic).
+- Depends on: S3.
+
+### Phase 3: controls, merge, servers, e2e (after phase 2 deps)
+
+**S7. Control actions.** Owner: codex.
+
+- Files: `cmd/commandem/swarm_control.go`(+test).
+- Tests:
+  - `TestSwarmStopKillsMembersWithoutSignal`
+  - `TestSwarmStopIsPromptless`
+  - `TestSwarmKillTargetsOneRun`
+  - `TestSwarmSteerWritesRunScopedNotes`
+  - `TestSwarmBudgetRaiseRequiresYesNonInteractive`
+  - `TestSwarmBudgetWritesOverridesAndEvent`
+  - `TestSwarmAddRefusedWhenLauncherDeadOrTerminal`
+  - `TestSwarmRemoveRefusesLaunched`
+  - `TestSwarmControlsSelfGated`
+- Depends on: S3, S5, S6.
+
+**S10. Merge assistance.** Owner: claude.
+
+- Files: `internal/swarmmerge/*`(+tests, real temp git repos),
+  `cmd/commandem/swarm_merge.go`(+test).
+- Tests:
+  - `TestMergePlanOrdersAndFilters`
+  - `TestMergeLandsCleanBranchesOneAtATime`
+  - `TestMergeRefusesDirtyPrimary`
+  - `TestMergeConflictBecomesReportItem`
+  - `TestMergeAssistResolvesMarkersThenGates` (fake assist)
+  - `TestMergeNeverPushes`
+  - `TestMergeSelfGated`
+- Depends on: S3, S7.
+
+**S11. Web + MCP read surfaces.** Owner: claude.
+
+- Files: `cmd/commandem/web_swarms.go`(+test), `web.go` (routes, and
+  `swarm_id`/`swarm_worker` on `/api/queue` rows), `internal/fleet/fleet.go`
+  (`RemoteRun` fields), `internal/execsurface/node.go` (copy them), `mcp.go`
+  (tool + resource).
+- Tests:
+  - `TestWebSwarmsTokenGated`
+  - `TestWebSwarmStopNeedsAllowDispatch`
+  - `TestMCPSwarmsToolReadOnly`
+  - `TestNodeRunsCarrySwarmID` (`NodeSurface.Runs` copies fields one by
+    one from a reduced `/api/queue` row, so without this a remote worker
+    silently loses its swarm)
+- Depends on: S3, S7.
+
+**S12. e2e.** Owner: claude.
+
+- Files: `test/e2e/swarm_test.go`.
+- Tests: ls/show/report on a seeded record; template save/run dry-run;
+  stop on a fake run; exit-code contracts.
+- Depends on: S3, S7, S8.
+
+### Phase 4: app (serialized Swift slot; claude)
+
+- **S13. Fleet area + Swarms tab + list doc.** Files: `FleetArea.swift`,
+  `SwarmsModel.swift`, `SwarmListDoc.swift`, `ProductLanguage.swift`
+  (`.fleet`), `WireVocab.swift` (+ Swift vocab tests), the navigation hook,
+  a snapshot case. Tests: `WireVocabTests` swarm sets, `SwarmListDocTests`
+  probe. Depends on: S3.
+- **S14. Live page + controls.** Files: `SwarmLiveDoc.swift`,
+  `SwarmLiveView.swift`. Tests: doc probe, soak with a fixture swarm.
+  Depends on: S7, S13.
+- **S15. Report page + merge/export sheets.** Files: `SwarmReportDoc.swift`,
+  `SwarmReportView.swift`. Tests: doc probe, live-snapshot state.
+  Depends on: S9, S10, S13.
+- **S16. Templates UI** (editor, param form, Loadout expansion on save).
+  Files: `SwarmTemplatesView.swift`. Depends on: S8, S13.
+
+## 12. Deferred (named, not silently dropped)
+
+- Remote node workers (needs a node API change to return a run id).
+- Swarm-wide total budget enforcement.
+- Visual roster builder.
+- A swarm-finished activity-feed event.
+- Retention and pruning of old swarm records.
+
+## 13. Reconciliation with the `6c48f5dc` draft
+
+A second draft landed at this path (`6c48f5dc`, 566 lines) while this one was
+being landed. The two converge on the fundamentals: Swarm vs Fleet as
+distinct concepts on one surface; an additive `swarm_id` facet on `AgentRun`
+with no schema bump; the record created after confirmation and never on a
+dry-run; `swarm ls/show/report/stop`; and an affordance ledger before any
+Swift. The table below records each difference and why this draft is the one
+built. The full prior text remains in git history (`git show
+6c48f5dc:docs/design-swarms-workspace.md`).
+
+| Topic | `6c48f5dc` | Canonical (this doc) | Why |
+|---|---|---|---|
+| Swarm-wide stop | `kill --swarm <id>` selector; `swarm stop` an alias | **Adopted** (`kill --swarm` in S2), and `swarm stop` also sets `StopRequested` | One brake path, as that draft argued. The launcher also needs the flag, or it keeps launching pending workers after the members are killed. |
+| Node-hosted workers | Ride `AgentRun.Node` and namespaced ids; `NodeSurface` must copy the field | **Adopted** as S11's `TestNodeRunsCarrySwarmID` | `NodeSurface.Runs` copies fields from a reduced row, so the field is lost without explicit plumbing. |
+| Storage | One `swarms.json` | One file per swarm | A corrupt record quarantines only itself. Controls on one swarm never contend with another's launcher. This is the `internal/steer` precedent. |
+| Report source | Derived entirely from runs + receipts | Worker outcome snapshot preferred, live join as a fallback | `receipts.jsonl` is capped at 500 lines, so a receipts-only report of an older swarm silently loses workers. |
+| Budget raise/lower | Deferred for executing workers; only queued runs editable | Per-run caps override polled at the loop-top boundary the budget check already uses (S5) | Owner priority is control. The boundary already exists (`autopilot.go` budget check), so this is a small, testable hook, not a loop rewrite. |
+| Per-worker steer | `steer --run` unchanged | Fixed first (Defect A, S2) | Fleet workers never received the Steer hook, so a per-worker steer was staged and silently expired. |
+| Targeted kill of a recipe worker | Not addressed | Fixed (Defect B, S2) | `killShouldSignal` spares the shared PID only for conduct/orchestrate, so killing one recipe worker took down the whole fan-out. |
+| `swarm ls --project <p>` | Proposed | Not adopted | The CLI conventions make project scoping a positional `<pattern>`, never `--project` (enforced by `TestFlagNamingConventions`). |
+| Status vocabulary | Includes `killed`; status set at `Finish` | Derived status (`launching`...`abandoned`) plus a separate verdict axis | A crashed launcher never calls `Finish`. Deriving from member runs keeps the status honest after a crash, and `abandoned` names pending workers that can no longer start. |
+| Templates, merge, add/remove workers | Phase 2/3 specs, `swarm launch <template>` | Specified and broken into units S6-S10, `swarm run <template>` | The owner asked for the full workspace and for control first. `run` matches `recipe run`. |
