@@ -62,3 +62,22 @@ func TestNormalizeProject(t *testing.T) {
 		t.Fatalf("NormalizeProject of an orphan workbench = %q, want itself", got)
 	}
 }
+
+// TestNormalizeProjectNeverPicksAnotherWorkbenchAsBase is Opus audit finding
+// 7 on 02d4f03b (PLAUSIBLE): with both "Commandem-codex" and
+// "Commandem-codex-hang-audit" registered, the longest dash-prefix match is
+// "Commandem-codex" -- itself a workbench, not "Commandem". Only a
+// NON-workbench project may serve as a base, matching
+// snapshot.mergeWorkbenchState's "bases := non-workbench projects" rule
+// (internal/snapshot/snapshot.go) and SidebarTree.swift's parent(of:),
+// neither of which consider a workbench a valid base.
+func TestNormalizeProjectNeverPicksAnotherWorkbenchAsBase(t *testing.T) {
+	all := []Tagged{
+		{Name: "Commandem"},
+		{Name: "Commandem-codex", Tags: []string{Tag}},
+		{Name: "Commandem-codex-hang-audit", Tags: []string{Tag}},
+	}
+	if got := NormalizeProject("Commandem-codex-hang-audit", all); got != "Commandem" {
+		t.Fatalf("NormalizeProject = %q, want the real base %q (not another workbench)", got, "Commandem")
+	}
+}
