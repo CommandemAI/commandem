@@ -2660,9 +2660,16 @@ standard `brief` was held to):
   the v2 P4 cross-project memory, so an agent in ANY repo can query how
   a problem was solved across all of them; phase 102 added the rest of
   the observation surface: queue, approvals, repos, context, tokens,
-  stalled, skills) to AI agents over stdio JSON-RPC. Every tool is a
-  thin adapter over the same verb/internal logic (read-only; no
-  unattended-execution tools). It
+  stalled, skills) to AI agents over stdio JSON-RPC. Every builtin tool is a
+  thin adapter over the same verb/internal logic (read-only except `open`
+  and the stage-only `commandem_board_post`, whose sender is never the
+  owner; no unattended-execution tools; `approvals` omits socket/nonce).
+  EXCEPTION, an execution surface: the PLUGIN BRIDGE (phase 294) exposes
+  plugins as `plugin_<name>` tools that RUN the plugin with caller args.
+  Marketplace plugins are on unless their manifest sets `mcp_tool = false`
+  (and keep runPlugin's rails); HAND-DROPPED plugins are off unless named
+  in the `mcp_plugins` pref. Calls must name a listed plugin (no path
+  traversal); output is capped + redacted. It
   ALSO exposes the recipe library as MCP **prompts** (the `prompts`
   primitive; phase 33): every recipe (builtins + your own) becomes a
   user-selectable prompt / slash command in any MCP client, with two
