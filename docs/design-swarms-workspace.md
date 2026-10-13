@@ -167,8 +167,11 @@ A run missing from `agents.json` but carrying an `Outcome` snapshot counts as
 terminal.
 
 Verdict (`swarm.Verdict`): `incomplete` while status is launching, running or
-stopping. Otherwise, a worker *passed* when its run is `done`,
-`outcome.graded` is not `fail` and `vacuous_verify` is false. The verdict is
+stopping. Otherwise, a worker *passed* when its run is `done`, a completion
+was ACCEPTED (stop reason `verified` when the worker declared a verify gate,
+else `verified`/`sentinel`/`until`; a turn or budget cap is "done" in the
+AgentRun phase but never a pass), `outcome.graded` is not `fail`, and
+`vacuous_verify` is false. The verdict is
 `pass` if every non-removed launched worker passed, `fail` if none did, else
 `partial`. Ungraded passes (no check_command) are counted and shown as
 "ungraded", never silently promoted.
@@ -455,6 +458,10 @@ changes are eyeballed in `make live-snapshots`.
   report shows the total, and a total cap is a follow-up.
 - **Add needs a live launcher.** Add and pending-worker launch depend on the
   launching process being alive. Stop and kill do not.
+- **Local-model workers cannot deliver yet.** Unattended `local` turns are
+  chat-only, so a free ollama swarm runs but cannot write files (measured by
+  S17's live run). S18 closes it. codex/gemini workers execute under their
+  native sandboxes today.
 - **Local surface only in v1.** Node workers need `EnqueueRemote` to return a
   run id (a node API change). The `Surface` field and additive JSON are
   ready.
@@ -564,6 +571,41 @@ tasks".
   subsequent unit must keep it green.
 - Depends on: S2. Every unit from S3 on lists S17 green as part of its
   acceptance.
+- **Result (2026-10-13).** The hermetic harness passes: status finished,
+  verdict partial, w1-w3 `verified` in 1 turn, w4 rejected for all 6 turns,
+  w5 killed after 1 turn, and totals equal the receipts. It goes red with a
+  vacuous `--verify true`. It also found a verdict hole, fixed in
+  `swarm.WorkerPassed`: a run that hit its turn cap is "done" in the
+  AgentRun phase, so without a check_command a gate-rejected worker would
+  have counted as a pass. The live local run (`scripts/swarm-smoke-live.sh`,
+  qwen3:8b, 2 workers) ran, but **no worker could deliver**: unattended
+  `local` turns are chat-only, so nothing wrote `answer.txt` and no branch
+  was produced. That is S18.
+
+**S18. Unattended tool execution for the `local` agent (prerequisite for a
+free live swarm).** Owner: claude, because it is a security-relevant design.
+
+- **Evidence.** `internal/agents/localagent.go` ("Unwatched and plan turns
+  remain chat-only") and `localchat.RunTurn` (unwatched callers advertise no
+  tools). The S17 live run produced no file and no branch.
+- **Recommended default.** Reuse the phase-413 `localtools` executor (where
+  Commandem, not the model, executes every call) for unattended turns:
+  - read, search, exact-edit and write, confined to the worker's
+    run directory;
+  - NO shell;
+  - ask-tier folds to deny (no human is watching);
+  - disclosed at spawn, the way codex's `workspace-write` is.
+- **Owner decision required.** Whether unattended local workers may run
+  shell commands at all, or only an allowlisted gate command. The
+  recommendation is no shell in v1.
+- Files: `internal/agents/localagent.go`, `internal/localchat/*`,
+  `internal/agents/localtools*.go` + tests.
+- Tests:
+  - `TestUnattendedLocalTurnWritesConfinedFile`
+  - `TestUnattendedLocalTurnRefusesPathEscape`
+  - `TestUnattendedLocalTurnHasNoShell`
+  - the S17 live script turns w1 to PASS on qwen3:8b
+- Depends on: none (parallel with S3+).
 
 ### Phase 2: Go surfaces (parallel after S2)
 

@@ -16719,6 +16719,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-741831e7"
     title = "S17 [claude, CRITICAL PATH after S2] Swarm smoke harness = acceptance gate for S3+: scratch git project under isolated COMMANDEM_HOME; 5 workers each 'write 17*23 to answer.txt and commit', gate grep -qx 391 answer.txt (asserts the deliverable). CONTROLS: (a) wrong-answer gate -> failed, (b) one worker stopped mid-run -> killed, others unaffected, (c) report totals == sum of worker receipts. Modes: hermetic fake agent in test/e2e (no tokens) + live opt-in on local ollama (--agent local; fan-out workers are already agent-agnostic via roleWorkerTurn -> UnattendedTurnWithAccount, no prerequisite unit). Files: test/e2e/swarm_smoke_test.go, scripts/swarm-smoke-live.sh. Deps: S2."
+    done = true
+
+  [[mission.task]]
+    id = "t-6bd8780b"
+    title = "S18 [claude, security design] Unattended tool execution for the local agent (prerequisite for a FREE live swarm): reuse the phase-413 localtools executor for unattended turns -- read/search/exact-edit/write confined to the worker run dir, NO shell, ask folds to deny, disclosed at spawn. OWNER DECISION: shell for unattended local workers (recommend none in v1). Evidence: localagent.go 'Unwatched and plan turns remain chat-only'; S17 live run on qwen3:8b produced no answer.txt and no branch. Tests: UnattendedLocalTurnWritesConfinedFile, UnattendedLocalTurnRefusesPathEscape, UnattendedLocalTurnHasNoShell; S17 live script turns w1 PASS. Deps: none."
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -16727,4 +16732,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "S2 (claude-swarmlead): swarm id stamped at every fan-out seam (runAcrossProjects for conduct/broadcast/recipe; per-project orchestrate); record created after confirmation, fail-closed; outcome snapshot + synthesis persisted; --name, hidden --swarm-id forwarded as an ARG by --detach (JSON reply carries swarm_id); kill --swarm; Defect A (fleet workers get the Steer hook via the shared operatorNoteBlock formatter) and Defect B (no SIGTERM on a targeted kill of a recipe/stamped worker) fixed. RED: compile-red before; reverting each defect fix turns its test red. GREEN: 11 S2 tests; whole cmd/commandem package ok (125s), internal/swarm + internal/orchestrate ok. Owner request added S17 smoke harness on the critical path."
     at = "2026-10-13T10:25:51Z"
+
+  [[mission.comment]]
+    text = "S17 done (claude-swarmlead): test/e2e/swarm_smoke_test.go runs the REAL binary -- 5-worker orchestrate swarm on a scratch repo under an isolated COMMANDEM_HOME, a fake agent that does the arithmetic honestly, gate grep -qx 391 answer.txt. RESULT: status finished, verdict partial; w1-w3 verified in 1 turn with 391 on their branches; control (a) w4 wrote an honest 408, rejected for all 6 turns, graded fail; control (b) w5 killed after 1 turn via kill --run, the others unaffected; control (c) outcome totals equal the 5 swarm-stamped receipts. DISCRIMINATION: a vacuous --verify true turns the harness red on control (a). FOUND AND FIXED a verdict hole: a turn-capped run is 'done' in AgentRun phase, so with no check_command a gate-rejected worker counted as a pass; swarm.WorkerPassed now requires an accepted completion (TestWorkerPassedRequiresAcceptedCompletion red then green). LIVE: scripts/swarm-smoke-live.sh on local qwen3:8b (2 workers, 1 turn, free) ran end to end, but no worker could write answer.txt (unattended local turns are chat-only), so verdict fail and no branches. That is S18."
+    at = "2026-10-13T10:32:55Z"
 # <<< commandem roadmap <<<

@@ -103,3 +103,32 @@ func TestVerdict(t *testing.T) {
 		}
 	}
 }
+
+// A run that hit its turn or budget cap is "done" in the AgentRun phase
+// (finishFleetRun's mapping), but it never had a completion accepted. Found by
+// the S17 smoke harness: without a check_command to grade the branch, a worker
+// whose verify gate rejected every claim would have counted as a pass.
+func TestWorkerPassedRequiresAcceptedCompletion(t *testing.T) {
+	cases := []struct {
+		name    string
+		verify  string
+		outcome Outcome
+		want    bool
+	}{
+		{"gate declared, verified", "grep -qx 391 answer.txt", Outcome{Phase: "done", Reason: "verified"}, true},
+		{"gate declared, never accepted (turn cap)", "grep -qx 391 answer.txt", Outcome{Phase: "done", Reason: "max-turns"}, false},
+		{"gate declared, budget cap", "grep -qx 391 answer.txt", Outcome{Phase: "done", Reason: "budget"}, false},
+		{"gate declared, bare sentinel cannot bypass it", "grep -qx 391 answer.txt", Outcome{Phase: "done", Reason: "sentinel"}, false},
+		{"no gate, sentinel", "", Outcome{Phase: "done", Reason: "sentinel"}, true},
+		{"no gate, --until met", "", Outcome{Phase: "done", Reason: "until"}, true},
+		{"no gate, turn cap", "", Outcome{Phase: "done", Reason: "max-turns"}, false},
+		{"no gate, reason unknown (legacy snapshot)", "", Outcome{Phase: "done"}, true},
+	}
+	for _, c := range cases {
+		o := c.outcome
+		w := Worker{ID: "w1", State: WorkerLaunched, Verify: c.verify, Outcome: &o}
+		if got := WorkerPassed(w, "done"); got != c.want {
+			t.Errorf("%s: WorkerPassed = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

@@ -1,6 +1,10 @@
 package swarm
 
-import "github.com/Scarcrux/commandem/internal/agents"
+import (
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
 
 // Lookup returns the live phase of a run id (agents.Phase as a string) and
 // whether the run is known. Injected so Derive/ComputeVerdict stay pure: the
@@ -75,16 +79,36 @@ func Derive(s *Swarm, lookup Lookup, launcherAlive bool) Status {
 }
 
 // WorkerPassed reports whether a launched worker delivered: its run is done,
-// its branch did not grade fail, and its verify gate did not accept a no-op.
-// An ungraded done (no check_command) passes; the report labels it ungraded.
+// a completion was ACCEPTED, its branch did not grade fail, and its verify gate
+// did not accept a no-op. An ungraded done (no check_command) passes; the
+// report labels it ungraded.
+//
+// "Done" alone is not delivery: a run that hit its turn or budget cap is moved
+// to the done phase too (finishFleetRun), yet nothing accepted its work. So a
+// known stop reason must be an accepted completion -- "verified" when the
+// worker declared a verify gate (a bare sentinel cannot bypass the gate), else
+// "sentinel"/"verified"/"until". Found by the S17 smoke harness: without a
+// check_command grading the branch, a worker whose gate rejected every claim
+// would otherwise have counted as a pass. An empty reason (a legacy snapshot
+// with nothing recorded) is not penalized.
 func WorkerPassed(w Worker, phase string) bool {
 	if w.State != WorkerLaunched || phase != string(agents.Done) {
 		return false
 	}
-	if w.Outcome != nil && (w.Outcome.Graded == "fail" || w.Outcome.VacuousVerify) {
+	if w.Outcome == nil {
+		return true
+	}
+	if w.Outcome.Graded == "fail" || w.Outcome.VacuousVerify {
 		return false
 	}
-	return true
+	switch r := w.Outcome.Reason; {
+	case r == "":
+		return true
+	case strings.TrimSpace(w.Verify) != "":
+		return r == "verified" || r == "until"
+	default:
+		return r == "verified" || r == "sentinel" || r == "until"
+	}
 }
 
 // ComputeVerdict grades a swarm. Incomplete while the lifecycle is not
