@@ -58,15 +58,37 @@ func sharedPattern(actions []policy.GrantAction) string {
 
 // Explicit user denies remain authoritative. Grants never rewrite floor mode,
 // sandbox policy, or native rule files as a side effect of clicking Allow.
+//
+// Every command-kind action is tested against its FULL candidate set
+// (codexDenyCandidates: the literal string, one sh/bash/zsh -c|-lc shell
+// unwrap, and that body's &&/||/;/|/newline segments), not just the literal
+// resource string. This generalizes a fix that was codex-only in `1f4585db`
+// (codex's own wire transport wraps every command in `/bin/zsh -lc '...'`,
+// which defeated a literal-string deny match until codexapproval.go started
+// expanding candidates before calling this function): claude-hook,
+// gemini-acp, and local route through this SAME check, and an agent on any
+// of them can equally wrap its own command (`sh -c "..."`) or chain it
+// (`cmd1 && cmd2`) with no transport forcing it, so the gap was never
+// codex-specific -- only codex's call site had been patched. Centralizing
+// the expansion here (rather than at each of the four call sites) is what
+// makes it apply uniformly instead of needing four synchronized fixes; see
+// docs/guardrail-parity.md for the measured before/after per adapter.
+// Splitting only adds candidates, so it can make a deny match more often,
+// never less -- the fail-closed direction for an explicit deny. Still
+// best-effort against deliberate evasion (nested wrappers, eval, variable
+// indirection, env/exec prefixes) -- the same documented class as the
+// claude --disallowedTools floor.
 func sharedDenied(root string, actions []policy.GrantAction) bool {
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
 	for _, a := range actions {
 		if a.Kind != "command" {
 			continue
 		}
-		verdict, rule := eff.Test(a.Resource)
-		if verdict == "deny" && rule.Source != "floor" {
-			return true
+		for _, candidate := range codexDenyCandidates(a.Resource) {
+			verdict, rule := eff.Test(candidate)
+			if verdict == "deny" && rule.Source != "floor" {
+				return true
+			}
 		}
 	}
 	return false
