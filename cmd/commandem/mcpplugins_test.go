@@ -5,21 +5,35 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// The plugins -> MCP bridge (phase 294): default-on listing, the manifest
-// opt-out honored at BOTH the listing and the call, and execution through
-// the hardened runPlugin path with captured output.
+// The plugins -> MCP bridge (phase 294, hardened by the 2026-10-13 MCP
+// audit): marketplace plugins default-on with the manifest opt-out honored at
+// BOTH the listing and the call; hand-dropped plugins default-OFF unless named
+// in the mcp_plugins pref (also binding the call); execution through the
+// hardened runPlugin path with captured, capped, redacted output.
 func TestMCPPluginBridge(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	t.Setenv("COMMANDEM_NO_REDACT", "")
 	dir := filepath.Join(home, ".config", "commandem", "plugins")
 	if err := os.MkdirAll(filepath.Join(dir, "manifests"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// A hand-dropped plugin: default-on, labeled unmanaged.
+	// A hand-dropped plugin: default-OFF until opted in.
 	hello := filepath.Join(dir, "commandem-hello")
 	if err := os.WriteFile(hello, []byte("#!/bin/sh\necho hi $1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A hand-dropped plugin that leaks a secret and floods stdout.
+	loud := filepath.Join(dir, "commandem-loud")
+	// Assembled at runtime so this source never trips the secret-scan hook.
+	fakeToken := "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	loudScript := "#!/bin/sh\necho 'key " + fakeToken + "'\nhead -c 200000 /dev/zero | tr '\\0' x\n"
+	if err := os.WriteFile(loud, []byte(loudScript), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// A plugin whose sidecar opts out of the bridge.
@@ -32,13 +46,30 @@ func TestMCPPluginBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defs := mcpPluginToolDefs()
-	names := map[string]string{}
-	for _, d := range defs {
-		names[d.Name] = d.Description
+	listed := func() map[string]string {
+		names := map[string]string{}
+		for _, d := range mcpPluginToolDefs() {
+			names[d.Name] = d.Description
+		}
+		return names
 	}
+
+	// Default: NO hand-dropped plugin is a tool, and calling one is refused.
+	if names := listed(); len(names) != 0 {
+		t.Fatalf("hand-dropped plugins exposed without opt-in: %v", names)
+	}
+	if res, ok := mcpDispatchPluginTool("plugin_hello", []string{"world"}); !ok || !res.IsError ||
+		!strings.Contains(mcpResultText(res), "mcp_plugins") {
+		t.Fatalf("calling a non-opted-in hand-dropped plugin must be refused: ok=%v res=%+v", ok, res)
+	}
+
+	// Opt in explicitly via the pref.
+	if err := support.SavePreferences(support.Preferences{MCPPlugins: "hello, loud"}); err != nil {
+		t.Fatal(err)
+	}
+	names := listed()
 	if _, ok := names["plugin_hello"]; !ok {
-		t.Fatalf("hand-dropped plugin not listed: %v", names)
+		t.Fatalf("opted-in hand-dropped plugin not listed: %v", names)
 	}
 	if !strings.Contains(names["plugin_hello"], "unmanaged") {
 		t.Errorf("hand-dropped description must disclose provenance: %q", names["plugin_hello"])
@@ -60,6 +91,19 @@ func TestMCPPluginBridge(t *testing.T) {
 	}
 	if got := mcpResultText(res); !strings.Contains(got, "hi world") {
 		t.Errorf("captured output wrong: %q", got)
+	}
+
+	// Output is redacted and bounded before it reaches the client.
+	res, ok = mcpDispatchPluginTool("plugin_loud", nil)
+	if !ok || res.IsError {
+		t.Fatalf("loud plugin call failed: %+v", res)
+	}
+	got := mcpResultText(res)
+	if strings.Contains(got, fakeToken) {
+		t.Error("plugin stdout secret reached the MCP client unredacted")
+	}
+	if len(got) > mcpPluginOutputCap+256 || !strings.Contains(got, "truncated") {
+		t.Errorf("plugin stdout not capped: %d bytes", len(got))
 	}
 
 	// Unknown plugin: clean error, not a fallthrough.

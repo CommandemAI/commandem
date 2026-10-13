@@ -44,7 +44,7 @@ func pluginDir() string {
 // if not found. name must already be stripped of the "commandem-" prefix.
 func findPlugin(name string) string {
 	dir := pluginDir()
-	if dir == "" {
+	if dir == "" || !validPluginName(name) {
 		return ""
 	}
 	// Prefer the canonical commandem-<name>; accept a legacy polaris-<name>
@@ -61,6 +61,21 @@ func findPlugin(name string) string {
 		return path
 	}
 	return ""
+}
+
+// validPluginName reports whether name can only ever name a file DIRECTLY in
+// the plugins directory. filepath.Join cleans lexically, so an unchecked
+// "x/../../../bin/sh" escaped the directory and ran any executable on disk
+// (MCP audit 2026-10-13: reachable via a plugin_<name> MCP tool call and the
+// CLI's unknown-verb plugin dispatch).
+func validPluginName(name string) bool {
+	if name == "" || name == "." || name == ".." || strings.Contains(name, "..") {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, filepath.Separator) {
+		return false
+	}
+	return filepath.Base(name) == name
 }
 
 // Plugin filename prefixes: the canonical brand + the pre-rename legacy that
@@ -341,6 +356,9 @@ func execPlugin(path string, args []string) int {
 // installedManifest reads a marketplace plugin's sidecar manifest; nil for a
 // hand-dropped plugin (no sidecar) or an unreadable one.
 func installedManifest(name string) *recipehub.PluginManifest {
+	if !validPluginName(name) {
+		return nil
+	}
 	p := filepath.Join(pluginDir(), "manifests", name+".toml")
 	var m recipehub.PluginManifest
 	if _, err := toml.DecodeFile(p, &m); err != nil {
@@ -476,7 +494,7 @@ func tryPluginDispatch(args []string) (bool, int) {
 	// The first arg might be a flag (--version, --help) - only try
 	// plugin dispatch for bare words (no leading dash).
 	name := args[0]
-	if strings.HasPrefix(name, "-") {
+	if strings.HasPrefix(name, "-") || !validPluginName(name) {
 		return false, 0
 	}
 	path := findPlugin(name)

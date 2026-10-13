@@ -95,6 +95,12 @@ type Preferences struct {
 	// an explicit env var still wins.
 	ChatResumePick string `json:"chat_resume_pick,omitempty" toml:"chat_resume_pick,omitempty"`
 	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	// MCPPlugins names the HAND-DROPPED plugins (comma-separated) the owner
+	// opts into the `commandem mcp` plugin bridge. Empty (the default) exposes
+	// none: a manifest-less plugin is a private executable, so MCP exposure is
+	// explicit consent, never a default (MCP audit 2026-10-13). Marketplace
+	// plugins are governed by their manifest's mcp_tool instead.
+	MCPPlugins string `json:"mcp_plugins,omitempty" toml:"mcp_plugins,omitempty"`
 	// Lang is the preferred UI locale (language subtag, e.g. "es"). Empty
 	// means "detect from the environment". The COMMANDEM_LANG env var overrides
 	// this for a single invocation. See internal/i18n.
@@ -578,6 +584,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
+	setStr("mcp_plugins", p.MCPPlugins, cur.MCPPlugins)
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)

@@ -4,15 +4,23 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// The plugins -> MCP bridge (phase 294, DEFAULT-ON by owner decision
-// 2026-08-27): every installed plugin is auto-exposed as an MCP tool named
-// plugin_<name>; an author opts OUT with `mcp_tool = false` in the manifest
-// (a deliberately CLI-only plugin). Route-never-rebuild: a plugin that can
-// talk to the fleet via COMMANDEM_BIN becomes agent-discoverable through the
-// same MCP surface the observation tools use, instead of each domain tool
-// growing its own server.
+// The plugins -> MCP bridge (phase 294). MARKETPLACE plugins are exposed as
+// MCP tools named plugin_<name> by default; an author opts OUT with
+// `mcp_tool = false` in the manifest (a deliberately CLI-only plugin).
+// HAND-DROPPED plugins are exposed ONLY when the owner names them in the
+// `mcp_plugins` settings pref (default: none). Route-never-rebuild: a plugin
+// that can talk to the fleet via COMMANDEM_BIN becomes agent-discoverable
+// through the same MCP surface the observation tools use.
+//
+// Why hand-dropped is opt-in (MCP audit 2026-10-13): a hand-dropped plugin has
+// no manifest, so it had no way to opt out, and every private script in the
+// plugins dir became a tool any MCP client could run with caller-chosen args,
+// full user env, and no sandbox. The owner's explicit list is the consent.
 //
 // SAFETY MODEL, stated because MCP handlers are called DIRECTLY by external
 // clients (Claude Desktop, any MCP client) with NO commandem PreToolUse gate:
@@ -21,22 +29,58 @@ import (
 // minimal-env allowlist, fail-closed deny-network sandbox, lost-lockfile
 // refusal -- and its install-time capability grant IS the disclosure point
 // (greppable via `plugins`/`mcp ls`, restated in the tool description). A
-// HAND-DROPPED plugin is the user's own executable running as the user for
-// the user's own MCP client -- trust-the-user, labeled unmanaged in the
-// description so a client (and its human) sees the provenance.
+// call must name a plugin that is BOTH listed by listPlugins() and exposed,
+// and captured stdout is size-capped and secret-redacted before it reaches
+// the client's context.
 
 const mcpPluginToolPrefix = "plugin_"
 
+// mcpPluginOutputCap bounds the plugin stdout/stderr returned over MCP, so one
+// chatty plugin can't flood the client's context window.
+const mcpPluginOutputCap = 64 << 10
+
+// mcpHandDroppedOptIn returns the hand-dropped plugin names the owner opted
+// into the MCP bridge via the `mcp_plugins` pref (comma/space separated).
+func mcpHandDroppedOptIn() map[string]bool {
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, f := range strings.FieldsFunc(prefs.MCPPlugins, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n'
+	}) {
+		set[f] = true
+	}
+	return set
+}
+
+// mcpPluginExposed decides whether an installed plugin is an MCP tool, with a
+// human-readable reason when it is not.
+func mcpPluginExposed(name string, optIn map[string]bool) (bool, string) {
+	if m := installedManifest(name); m != nil {
+		if m.MCPTool != nil && !*m.MCPTool {
+			return false, fmt.Sprintf("plugin %q is CLI-only (mcp_tool = false in its manifest)", name)
+		}
+		return true, ""
+	}
+	if optIn[name] {
+		return true, ""
+	}
+	return false, fmt.Sprintf("plugin %q is a hand-dropped plugin not opted into MCP (add it to the mcp_plugins pref: commandem prefs mcp_plugins %s)", name, name)
+}
+
 // mcpPluginToolDefs enumerates installed plugins as MCP tool definitions,
-// honoring the manifest opt-out. Called on every tools/list, so a newly
-// installed plugin appears without a server restart.
+// honoring the manifest opt-out and the hand-dropped opt-in. Called on every
+// tools/list, so a newly installed plugin appears without a server restart.
 func mcpPluginToolDefs() []mcpToolDef {
 	var defs []mcpToolDef
+	optIn := mcpHandDroppedOptIn()
 	for _, name := range listPlugins() {
-		m := installedManifest(name)
-		if m != nil && m.MCPTool != nil && !*m.MCPTool {
-			continue // deliberately CLI-only
+		if ok, _ := mcpPluginExposed(name, optIn); !ok {
+			continue
 		}
+		m := installedManifest(name)
 		desc := ""
 		if m != nil {
 			caps := []string{}
@@ -51,7 +95,7 @@ func mcpPluginToolDefs() []mcpToolDef {
 			desc = fmt.Sprintf("%s [marketplace plugin v%s; capabilities: %s]",
 				m.Description, m.Version, strings.Join(caps, "; "))
 		} else {
-			desc = fmt.Sprintf("Hand-dropped commandem plugin %q (unmanaged: your own executable, runs with your full user privileges).", name)
+			desc = fmt.Sprintf("Hand-dropped commandem plugin %q (unmanaged: your own executable, runs with your full user privileges; exposed because it is listed in the mcp_plugins pref).", name)
 		}
 		defs = append(defs, mcpToolDef{
 			Name:        mcpPluginToolPrefix + name,
@@ -71,6 +115,38 @@ func mcpPluginToolDefs() []mcpToolDef {
 	return defs
 }
 
+// cappedBuffer keeps at most mcpPluginOutputCap+1 bytes (the +1 lets
+// mcpPluginOutput detect truncation) and silently drops the rest, so the
+// server's memory stays bounded however much a plugin writes.
+type cappedBuffer struct{ buf bytes.Buffer }
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if room := mcpPluginOutputCap + 1 - c.buf.Len(); room > 0 {
+		if len(p) > room {
+			c.buf.Write(p[:room])
+		} else {
+			c.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (c *cappedBuffer) String() string { return c.buf.String() }
+
+// mcpPluginOutput caps and redacts captured plugin output for MCP egress.
+func mcpPluginOutput(s string) string {
+	truncated := false
+	if len(s) > mcpPluginOutputCap {
+		s = strings.ToValidUTF8(s[:mcpPluginOutputCap], "")
+		truncated = true
+	}
+	s = secrets.Apply(s)
+	if truncated {
+		s += fmt.Sprintf("\n[commandem: plugin output truncated at %d bytes]", mcpPluginOutputCap)
+	}
+	return s
+}
+
 // mcpDispatchPluginTool runs plugin_<name> through the SAME hardened
 // runPlugin path the CLI uses, with captured streams. ok=false when the name
 // is not a plugin tool (the caller falls through to the builtin dispatch).
@@ -79,16 +155,28 @@ func mcpDispatchPluginTool(name string, args []string) (mcpToolResult, bool) {
 		return mcpToolResult{}, false
 	}
 	pname := strings.TrimPrefix(name, mcpPluginToolPrefix)
+	// Only a name listPlugins() returns can be called: the client's tool name
+	// is never trusted as a path (the audit's plugin_x/../../bin/sh traversal).
+	listed := false
+	for _, n := range listPlugins() {
+		if n == pname {
+			listed = true
+			break
+		}
+	}
+	if !listed || !validPluginName(pname) {
+		return mcpErrorResult(fmt.Sprintf("plugin %q is not installed", pname)), true
+	}
 	path := findPlugin(pname)
 	if path == "" {
 		return mcpErrorResult(fmt.Sprintf("plugin %q is not installed", pname)), true
 	}
-	// The manifest opt-out binds the CALL too, not just the listing -- a
-	// client that remembers an old tool name must not bypass a later opt-out.
-	if m := installedManifest(pname); m != nil && m.MCPTool != nil && !*m.MCPTool {
-		return mcpErrorResult(fmt.Sprintf("plugin %q is CLI-only (mcp_tool = false in its manifest)", pname)), true
+	// Exposure binds the CALL too, not just the listing -- a client that
+	// remembers an old tool name must not bypass an opt-out or a missing opt-in.
+	if ok, why := mcpPluginExposed(pname, mcpHandDroppedOptIn()); !ok {
+		return mcpErrorResult(why), true
 	}
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr cappedBuffer
 	code := runPlugin(path, args, strings.NewReader(""), &stdout, &stderr)
 	out := stdout.String()
 	if code != 0 {
@@ -96,10 +184,10 @@ func mcpDispatchPluginTool(name string, args []string) (mcpToolResult, bool) {
 		if msg == "" {
 			msg = strings.TrimSpace(out)
 		}
-		return mcpErrorResult(fmt.Sprintf("plugin %q exited %d: %s", pname, code, msg)), true
+		return mcpErrorResult(fmt.Sprintf("plugin %q exited %d: %s", pname, code, mcpPluginOutput(msg))), true
 	}
 	if strings.TrimSpace(out) == "" {
 		out = "(plugin produced no output)"
 	}
-	return mcpTextResult(out), true
+	return mcpTextResult(mcpPluginOutput(out)), true
 }
