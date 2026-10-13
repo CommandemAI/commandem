@@ -3,6 +3,7 @@ package codex
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -121,5 +122,157 @@ func TestCwdActivity_UnparseableFileCachedToo(t *testing.T) {
 	c.scan(dir, filepath.WalkDir, countingRead)
 	if reads != 1 {
 		t.Errorf("reads = %d across two scans, want 1 (unparseable file cached as a miss)", reads)
+	}
+}
+
+// --- Disk persistence (coordinator follow-up, 2026-10-13): a one-shot CLI
+// invocation outside the 5s snapshot cache -- `commandem status`, or any
+// verb that calls snapshot.Fetch -- paid the FULL cold-scan cost on every
+// single invocation, because the in-memory-only cache died with the
+// process. That is a real regression against the sub-10ms cold-start
+// goal. These tests cover the persisted codex_activity_cache.json. ---
+
+// TestLoadCwdActivity_PersistedCacheSurvivesAcrossProcesses is the
+// regression this feature exists for: a FRESH CwdActivity (simulating a
+// brand-new `commandem status` process) seeded from the persisted cache
+// a PRIOR process wrote must not re-read a file it already knows the cwd
+// of -- it should cost a stat(), not a reopen.
+func TestLoadCwdActivity_PersistedCacheSurvivesAcrossProcesses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd := filepath.Join(home, "Code", "proj")
+	content := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"x","cwd":"` + wd + `"}}` + "\n"
+	path := filepath.Join(dir, "rollout.jsonl")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// "Process 1": scans, learns the cwd, persists it.
+	first := LoadCwdActivity()
+	got1 := first.Scan(dir)
+	if got1[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("process 1 scan missing cwd entry: %+v", got1)
+	}
+	if err := first.SaveIfDirty(); err != nil {
+		t.Fatalf("SaveIfDirty: %v", err)
+	}
+	if _, err := os.Stat(cachePath()); err != nil {
+		t.Fatalf("cache file not written after SaveIfDirty: %v", err)
+	}
+
+	// "Process 2": a BRAND NEW CwdActivity, loaded fresh from disk -- must
+	// not call readFirst for the path it already knows.
+	reads := 0
+	countingRead := func(p string) string {
+		reads++
+		return readCwd(p)
+	}
+	second := LoadCwdActivity()
+	got2 := second.scan(dir, filepath.WalkDir, countingRead)
+	if reads != 0 {
+		t.Errorf("process 2 performed %d reads, want 0 (seeded entirely from the persisted cache)", reads)
+	}
+	if got2[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("process 2 scan missing cwd entry: %+v", got2)
+	}
+}
+
+// TestLoadCwdActivity_CorruptCacheIsQuarantinedAndRebuilt: a corrupt
+// codex_activity_cache.json must be quarantined to a `.corrupt` sibling
+// (store.QuarantineCorrupt), never silently discarded-then-overwritten,
+// and LoadCwdActivity must still return a usable (empty) scanner that can
+// re-learn and re-persist normally afterward.
+func TestLoadCwdActivity_CorruptCacheIsQuarantinedAndRebuilt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	p := cachePath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("not json{{{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := LoadCwdActivity() // must not panic/error on a corrupt file
+
+	if _, err := os.Stat(p + ".corrupt"); err != nil {
+		t.Errorf(".corrupt quarantine file missing: %v", err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("corrupt file should have been renamed away by quarantine, stat err = %v", err)
+	}
+
+	// Rebuilt: a normal scan + save must work from here, proving the
+	// corrupt file didn't wedge the cache permanently.
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd := filepath.Join(home, "Code", "proj")
+	content := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"x","cwd":"` + wd + `"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout.jsonl"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Scan(dir)
+	if got[filepath.Clean(wd)].IsZero() {
+		t.Fatalf("scan after quarantine missing cwd entry: %+v", got)
+	}
+	if err := c.SaveIfDirty(); err != nil {
+		t.Fatalf("SaveIfDirty after quarantine: %v", err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("rebuilt cache file missing after SaveIfDirty: %v", err)
+	}
+}
+
+// TestCwdActivity_RecreatedPathWithDifferentIdentityIsReread: a path whose
+// file is deleted and replaced by a DIFFERENT, SMALLER file (a different
+// session somehow landing at the exact same name) must be re-read, not
+// served the stale cached cwd -- the one case the "cwd never changes"
+// optimization would otherwise get wrong.
+func TestCwdActivity_RecreatedPathWithDifferentIdentityIsReread(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wdOld := filepath.Join(home, "Code", "old-project")
+	wdNew := filepath.Join(home, "Code", "new-project")
+	path := filepath.Join(dir, "rollout.jsonl")
+
+	oldContent := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"x","cwd":"` + wdOld + `"}}` + "\n" +
+		strings.Repeat("padding padding padding\n", 50)
+	if err := os.WriteFile(path, []byte(oldContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := NewCwdActivity()
+	first := c.Scan(dir)
+	if first[filepath.Clean(wdOld)].IsZero() {
+		t.Fatalf("first scan missing old cwd: %+v", first)
+	}
+
+	// Delete + recreate at the SAME path with a SMALLER file carrying a
+	// DIFFERENT cwd. An append-only rollout can never shrink while it's
+	// the same session, so a smaller size at the same path is the signal
+	// that this is a different file.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	newContent := `{"timestamp":"2026-06-20T11:00:00Z","type":"session_meta","payload":{"id":"y","cwd":"` + wdNew + `"}}` + "\n"
+	if len(newContent) >= len(oldContent) {
+		t.Fatalf("test fixture bug: new content (%d bytes) must be smaller than old (%d bytes)", len(newContent), len(oldContent))
+	}
+	if err := os.WriteFile(path, []byte(newContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	second := c.Scan(dir)
+	if second[filepath.Clean(wdNew)].IsZero() {
+		t.Errorf("second scan did not re-read the recreated path: missing new cwd %q, got %+v", wdNew, second)
 	}
 }

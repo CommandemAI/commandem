@@ -19,6 +19,7 @@ import (
 // a codex rollout whose cwd matches the project, stamped with that file's
 // mtime, newer than a simulated stale last-commit time.
 func TestMergeAgentActivity_CodexSessionMatchesProject(t *testing.T) {
+	resetAgentActivityCachesForTest()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CODEX_HOME", "")
@@ -72,6 +73,7 @@ func TestMergeAgentActivity_CodexSessionMatchesProject(t *testing.T) {
 // session anywhere must keep a zero AgentActivity (the omitempty contract),
 // never a false match.
 func TestMergeAgentActivity_NoMatchLeavesZero(t *testing.T) {
+	resetAgentActivityCachesForTest()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CODEX_HOME", "")
@@ -91,6 +93,7 @@ func TestMergeAgentActivity_NoMatchLeavesZero(t *testing.T) {
 // clobber each other when run over the same project list, each populating
 // its own field correctly.
 func TestMergeAgentActivity_WithPendingApprovals(t *testing.T) {
+	resetAgentActivityCachesForTest()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CODEX_HOME", "")
