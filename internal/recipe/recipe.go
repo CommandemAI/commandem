@@ -273,6 +273,11 @@ type Vars struct {
 	CWD     string
 	Input   string            // free-text from the command line
 	Custom  map[string]string // --var key=value
+	// GitFilter, when set, post-processes each git-derived variable
+	// (diff/staged/status/files) before substitution. The MCP prompts surface
+	// uses it to redact, bound and frame repository text; nil keeps the raw
+	// value (the CLI `recipe run` path).
+	GitFilter func(key, val string) string
 }
 
 var placeholderRe = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_]+)\s*\}\}`)
@@ -298,6 +303,9 @@ func Render(tmpl string, v Vars) string {
 				return val
 			}
 			val := gitVar(key, v.CWD)
+			if v.GitFilter != nil {
+				val = v.GitFilter(key, val)
+			}
 			cache[key] = val
 			return val
 		}
