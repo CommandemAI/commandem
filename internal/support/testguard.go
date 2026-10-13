@@ -3,18 +3,59 @@ package support
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
 // startupHome is $HOME as the process saw it at package init, before any
 // test's t.Setenv("HOME", ...) could replace it. For a `go test` binary that
-// is the real user's home (inherited from the shell that ran `go test`).
+// is the real user's home (inherited from the shell that ran `go test`). It
+// is a var, not a const, so TestGuardRefusesUnisolatedTestWrite can swap it
+// to simulate "the real home" with a temp dir while still exercising the
+// real guard logic -- never the owner's actual settings.
 var startupHome = os.Getenv("HOME")
+
+// startupSupportDir is what Dir() would resolve to under startupHome's
+// darwin/XDG rule, recomputed on every call (not cached) so a test that
+// swaps startupHome sees it reflected immediately.
+//
+// Deliberately IGNORES COMMANDEM_HOME/POLARIS_HOME entirely, even though
+// Dir() itself checks them first -- those are exactly the variables a
+// properly isolated test (or a test that spawns a CHILD process with them
+// pre-set via cmd.Env, e.g. TestAccountSaltFirstUseIsCrossProcessCreateOnce)
+// uses to redirect its own writes. A child process's own "startup" already
+// has the override baked in from birth, so treating a live COMMANDEM_HOME as
+// part of the REFERENCE point would compare an isolated write's path against
+// itself and always "match". startupHome has no such problem: a legitimately
+// isolated test's tempdir is never a prefix match for the real
+// ~/Library/Application Support/commandem, with or without an override in
+// play, so anchoring on HOME alone is the one comparison that is safe in
+// both the plain-test and the spawns-a-child-with-COMMANDEM_HOME-set shapes.
+// "" if no home could be resolved at startup.
+func startupSupportDir() string {
+	if startupHome == "" {
+		return ""
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(startupHome, "Library", "Application Support", dirName)
+	}
+	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
+		return filepath.Join(xdg, dirName)
+	}
+	return filepath.Join(startupHome, ".local", "share", dirName)
+}
 
 // ErrTestWritesRealSettings is returned when a test binary tries to write the
 // settings file of the home it was launched from, i.e. the owner's real
-// settings.toml.
+// settings.toml. Kept as a distinct, named error (rather than folding into
+// ErrTestWritesRealSupportDir) because SavePreferences's callers/tests
+// already match on it.
 var ErrTestWritesRealSettings = errors.New("refusing to write the real settings.toml from a test binary: isolate the test with t.Setenv(\"COMMANDEM_HOME\", t.TempDir()) or t.Setenv(\"HOME\", t.TempDir())")
+
+// ErrTestWritesRealSupportDir is GuardTestWrite's general-purpose refusal.
+var ErrTestWritesRealSupportDir = errors.New("refusing a test write under the real commandem support dir: isolate the test with t.Setenv(\"COMMANDEM_HOME\", t.TempDir())")
 
 // guardTestSettingsWrite refuses a settings write from a test binary that has
 // isolated neither COMMANDEM_HOME nor HOME.
@@ -35,14 +76,60 @@ var ErrTestWritesRealSettings = errors.New("refusing to write the real settings.
 // The production binary is unaffected: testing.Testing() is false outside a
 // test binary.
 func guardTestSettingsWrite() error {
-	if !testing.Testing() {
-		return nil
-	}
-	if homeOverride() != "" {
-		return nil
-	}
-	if startupHome != "" && os.Getenv("HOME") == startupHome {
+	if GuardTestWrite(SettingsPath()) != nil {
 		return ErrTestWritesRealSettings
 	}
 	return nil
+}
+
+// GuardTestWrite is the general form (Mission 770): it refuses ANY write
+// whose target lies under the REAL support dir -- the one this process
+// would have resolved at startup, before any test touched the environment --
+// when running inside a test binary. Every settings.toml write already went
+// through guardTestSettingsWrite; that fix stopped the one convicted test but
+// not the next one, so the same fake-HOME sweep that re-verified it also
+// found half a dozen OTHER tests quietly writing caches and scaffolds into
+// the real support dir (transcript parse cache, gemini_quota_observation,
+// directives.md, the codex session-graph feature cache, the interaction-
+// event pseudonymization salt, the agents-run lock). Each of those got its
+// own isolation fix; this is the backstop so the NEXT one fails loudly
+// instead of landing silently.
+//
+// internal/store.WriteAtomic / AppendLine (the two primitives almost every
+// support-dir writer in the tree goes through) call this before touching
+// disk, so wiring it in there -- rather than at every individual call site --
+// covers the diskcache sidecars, sessiongraph caches, gemini quota
+// observation, the interaction-events journal, and directives.md's scaffold
+// in one place. The interaction-event salt file and SavePreferences's own
+// inline writer (both predate / avoid the store-package dependency) call it
+// directly.
+//
+// Deliberately NOT applied to the agents.lock.lck / settings.toml.lck lock
+// SENTINEL files: those are flock-only bookkeeping (opened, never written
+// meaningful content, never removed) that the project's own test harnesses
+// already special-case as harmless plumbing -- see
+// cmd/commandem/worker_pool_preferences_test.go's and
+// internal/support/worker_pool_preferences_test.go's explicit ".lck" skip in
+// their unchanged-tree assertions. Guarding lock ACQUISITION itself would
+// also block legitimate same-process concurrency tests that have no reason
+// to isolate HOME. The data files those locks protect (agents.lock,
+// settings.toml, ...) are still fully guarded.
+//
+// Returns nil (never blocks) outside a test binary (testing.Testing() is
+// false) or when path does not fall under the REAL support dir resolved at
+// startup -- a test writing its OWN t.TempDir() project fixture is unaffected
+// no matter what HOME currently is.
+func GuardTestWrite(path string) error {
+	if !testing.Testing() {
+		return nil
+	}
+	dir := startupSupportDir()
+	if dir == "" || path == "" {
+		return nil
+	}
+	clean := filepath.Clean(path)
+	if clean != dir && !strings.HasPrefix(clean, dir+string(filepath.Separator)) {
+		return nil
+	}
+	return ErrTestWritesRealSupportDir
 }

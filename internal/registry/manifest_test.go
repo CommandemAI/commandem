@@ -168,8 +168,11 @@ func TestLoadManifest(t *testing.T) {
 }
 
 func TestRegisterRoundTrip(t *testing.T) {
-	// Register writes into Dir() (the real support dir). Use a uniquely
-	// named project and clean it up so we don't pollute the registry.
+	// Register writes into Dir(). Isolate it to a temp support dir rather
+	// than relying on a unique name + deferred cleanup of the REAL registry
+	// -- a Fatal before the defer runs (or a kill) would otherwise leave a
+	// stray polaris-spec-test-xyz.toml in the owner's actual project list.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	cfg := ProjectConfig{
 		Name:         "polaris-spec-test-xyz",
 		WorkingDir:   "/tmp/polaris-spec-test-xyz",
@@ -210,6 +213,9 @@ func TestRegisterRoundTrip(t *testing.T) {
 }
 
 func TestRemove(t *testing.T) {
+	// Same isolation as TestRegisterRoundTrip -- Register/Remove write into
+	// Dir(), which must not be the owner's real registry.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	cfg := ProjectConfig{
 		Name:         "polaris-remove-test-xyz",
 		WorkingDir:   "/tmp/polaris-remove-test-xyz",
@@ -255,6 +261,11 @@ func TestRemove(t *testing.T) {
 // a file kept from before a rename). The slug-only Remove silently
 // missed those; the name-match fallback must still delete them.
 func TestRemoveDriftedFilename(t *testing.T) {
+	// Writes a raw registry file directly (not through store.WriteAtomic, so
+	// the general test-write guard can't see it) -- isolate explicitly
+	// rather than relying on a unique basename + deferred cleanup of the
+	// REAL registry dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := Dir()
 	if dir == "" {
 		t.Skip("no registry dir resolvable")
