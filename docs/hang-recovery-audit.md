@@ -281,8 +281,8 @@ The new detection/restart snapshots disclose the actual policy.
 The parallel sampling-budget patch remains owned by its capture lane.
 The operator released the Mission 663 hold after its sample landed as
 `dcd823ee`; any further heavy Swift test/build runs use the project's
-board claims and a process check to serialize execution. Beyond
-that patch, `captureSelfSample` currently logs success on every process
+board claims and a process check to serialize execution. At that source-review
+checkpoint, `captureSelfSample` logged success on every process
 termination without checking exit status or output-file existence.
 This is a confirmed reporting gap, not evidence that a particular
 capture failed. HANG capture is also inside its one-shot report branch:
@@ -365,3 +365,46 @@ not inferred from focused success. Its child-exit waits are bounded;
 Foundation process startup itself is not. This still ends owned proxies,
 and Mission 768 stays open for true reconnect and same-active-turn adoption.
 No historical victim or field hang mechanism is established by these tests.
+
+### Capture outcome validation and cleanup delivery (2026-10-13)
+
+The interim cleanup subsequently passed its normal full Swift commit gate
+and landed as `37ca0e6d1e37fec342934398f45e5b7a6fe9d329`. Exact committed
+source and the clarified message were checked. Its primary release worker
+finished; a separate receipt verified that exact commit in the installed
+bundle and hook stamp with strict deep codesign and no remaining worker,
+pending or failure marker. The running application was left alive. The
+original root cleanup workbench was privately backed up and returned clean
+to main; the original Claude candidates were not edited. Mission 768 still
+requires true adoption, because this interim helper ends owned proxies.
+
+The separate capture helper addresses the previously confirmed unconditional
+success report. A normal zero exit must produce a fresh nonempty regular
+file before the optional trailer. Disabled/unavailable sampling and setup,
+launch, exit and artifact failures have distinct outcomes. Failed captures
+may retain partial bytes; an append that partially writes and then throws
+reports trailer=not-confirmed. The verified line gives the request filename
+and observed pre-trailer byte count. Fresh UUID paths distinguish requests,
+and the default Process is retained through its terminal callback.
+
+All 17 focused controls passed, with zero failures or skips. The production
+classifier distinguished explicit absence from unknown or contradictory
+permission/I/O causes. A real file behind a traversal-denied parent first
+witnessed the denied metadata read, then exercised unreadable reporting and
+permission restoration; this treatment was delivered and did not skip.
+Two private executable fixtures exercised the production default launcher:
+actual child PID, controlled target PID 4242, duration 2, file argument and
+output path, normal exit 0 and partial-output exit 7, weak observer lifetime
+and joined teardown. Other file controls discriminated missing, empty,
+symlink and directory output, stale preexisting artifacts, distinct request
+paths, exact bytes before the trailer, and partial append uncertainty.
+
+The three reviewed source files were preserved byte-for-byte when adopting
+main `b31e830a`; its incoming changes contained no Swift. The RenderWatch
+change is confined to its private sampler wrapper. Capture budgets,
+recovery predicates/thresholds, existing decision telemetry, AX attribution,
+scoped cleanup and relaunch wiring are unchanged. The normal full commit
+gate, landing and install are separate pending steps for this staged unit.
+These controls validate local lifecycle and artifact reporting, not live
+sampler stack contents, symbolication completeness, historical causation,
+a particular cleanup victim, or same-active-turn continuity across restart.

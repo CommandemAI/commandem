@@ -16617,7 +16617,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-dafbae7d"
   title = "Audit hang recovery and record the actual decision inputs"
-  status = "now"
+  status = "done"
   note = "Trigger: reported Roadmap HANG/auto-restart and conflicting starvation claims. Source and exact Swift controls prove production never applied the documented suppressor; process/episode CPU plus sticky load cannot distinguish blocking from contention. Landed 0c2556a1: durable recovery snapshots and host-completed-lifetime AX scope label, with thresholds and capture decisions preserved. Local debug build, 26 focused tests and all 8 transport controls passed. First full Swift run: 3172 tests, 42 skipped, one PID receipt race; atomic publication fixes the confirmed empty-file window. Full Swift pre-commit gate then passed, along with secret/roadmap/workbench gates. No Go source changed or Go tests run. Historical correction, failed run, and refuted buffered-log hang inference are recorded in docs/hang-recovery-audit.md. Audit/instrument complete; tonight's field cause and live restart emission remain unproven."
   issue = 0
 
@@ -16629,6 +16629,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-a9fc2859"
     title = "Report capture completion only after verifying fresh sample output"
+    done = true
 
   [[mission.comment]]
     text = "Parallel follow-up recorded in docs/hang-recovery-audit.md: raw UTC records prove load above the app cutoff at onset but an intermediate dip (8.97/16) before the 19:36 EDT recovery; no matching stack. Confirmed recovery uses broad pkill without ownership, while existing ledger has app/proxy birth identities. Lost Claude session remains operator-reported. Cleanup scope awaits owner decision; sampling lane owns the budget patch. Capture completion logs and skip-to-retry behavior need coordinated follow-up. At the dated 23:53 EDT check, telemetry was not installed; worker was compiling 0c2556a1."
@@ -16666,6 +16667,10 @@ unit_kind = "task"
     text = "Sampling prerequisite completed: normal full Swift pre-commit retry passed all required hooks, then landed as c6b9e7ae24c3566518ed1ff3f1edcb6837d16a0a. Final focused31 tests passed with zero failures/skips under corrected private support/commandem routing. First full gate failure remains recorded above and source unchanged. Primary hook worker finished; separate verification observed exact c6b9e7ae in installed bundle and hook stamp, no worker lock/pending/failure markers, and strict deep codesign exit0. This verifies installed artifacts, not a relaunch or live watchdog emission. Capture completion reporting is still pending; Mission768 live adoption remains open."
     at = "2026-10-13T11:52:31Z"
 
+  [[mission.comment]]
+    text = "Capture reporting locally verified17/17 focused controls,0failures/skips: actual permission-denied metadata treatment, default launcher child/argv/exit receipts and teardown, fresh regular output before trailer, partial failures and error cause precedence. C3 source remains byte-exact after adopting b31e830a with no incoming Swift; only the private wrapper changes, all recovery policy/telemetry/budgets/cleanup unchanged. This staged completion still requires the normal full gate, land and separate install receipt, without live sampling or field-cause/adoption claims. Samplingc6b and interim cleanup37ca are independently verified installed. Mission768 remains open."
+    at = "2026-10-13T12:30:11Z"
+
 [[mission]]
   id = "m-60289f3a"
   title = "Keep chats alive across forced app recovery"
@@ -16702,6 +16707,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Interim local validation2026-10-13:39 ledger plus8 notice tests passed,0 failures/skips, under isolated private support routing. Real stand-ins proved owned-only signaling, foreign survival, ignored-TERM/lookup uncertainty retention, ready fixtures and joined teardown. Classifier negative1 intentionally failed only the dead-vs-lookupFailed assertion with raw exit7 treatment intact, restored1 passed and source bytes matched. Earlier banner failures and one overloaded AXValue compile failure were retained; owned AX tree convicted duplicated parent sentence on both buttons. Text label plus contained actions and selector-based fixture value lookup then passed named AX presses and callbacks. Bare chat fixture proves callback/action behavior, not an actual provider request or continuity. Normal full gate and primary install are separate pending steps; no recovery policy/threshold/telemetry change and no app relaunch/provider/live-freeze run."
     at = "2026-10-13T11:53:03Z"
+
+  [[mission.comment]]
+    text = "Interim corrective cleanup completed:47 focused tests0failures/skips and a valid classifier red1/byte-exact restoredgreen1, then normal full Swift commit gate passed. Landed37ca0e6d1e37fec342934398f45e5b7a6fe9d329, exact committed source/message checked. Primary release worker finished; installed bundle+hook stamp exact37ca and strict deep codesign0 independently verified, with worker/pending/failure markers absent. Running app left alive, so new live behavior is not witnessed. Original root cleanup copy backed up and cleaned; Claude candidate workbenches untouched. This ends owned proxies and does not satisfy real survival: reconnectable transport, provider EOF behavior, event/checkpoint handoff and same-active-turn adoption remain pending."
+    at = "2026-10-13T12:30:11Z"
 
 [[mission]]
   id = "m-ad8c4e8e"

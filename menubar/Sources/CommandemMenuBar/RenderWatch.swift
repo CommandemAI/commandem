@@ -1726,31 +1726,14 @@ enum RenderWatch {
     /// fires). Best-effort throughout: a missing `sample` binary or a spawn
     /// failure must never itself wedge or crash the watchdog.
     private static func captureSelfSample(context: String) {
-        guard ProcessInfo.processInfo.commandemEnv("HANG_NO_SAMPLE") != "1" else { return }
-        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/sample") else { return }
-        let fm = FileManager.default
-        try? fm.createDirectory(at: hangSampleDir, withIntermediateDirectories: true)
-        pruneHangSamples(fm)
-
-        // Fold the breadcrumb into the filename so the capture is self-labeling
-        // ("hang_<time>_chat.txt"). Sanitize to keep it path-safe.
-        let safeCtx = context.replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: " ", with: "_")
-            .prefix(24)
-        let stamp = ISO8601DateFormatter().string(from: Date())
-            .replacingOccurrences(of: ":", with: "-")
-        let out = hangSampleDir.appendingPathComponent("hang_\(stamp)_\(safeCtx).txt")
-        let pid = ProcessInfo.processInfo.processIdentifier
-
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        // 2s of samples at the default interval -- enough to show the wedge
-        // stack, short enough to land while it's still frozen.
-        p.arguments = ["\(pid)", "2", "-file", out.path]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        p.terminationHandler = { _ in
-            log("captured freeze stack to \(out.lastPathComponent)")
+        let requestID = UUID()
+        HangSampleCapture.request(
+            context: context, targetPID: ProcessInfo.processInfo.processIdentifier,
+            outputDirectory: hangSampleDir,
+            disabled: ProcessInfo.processInfo.commandemEnv("HANG_NO_SAMPLE") == "1",
+            requestID: requestID,
+            prune: { pruneHangSamples(FileManager.default) },
+            trailer: {
             // SYMBOLICATION TRAILER (the atos fallback for release builds,
             // 2026-08-13): the sample's own Binary Images section already
             // carries the app's load address + UUID + path, but turning a
@@ -1765,7 +1748,7 @@ enum RenderWatch {
             #else
             let cfg = "release (inlined; use atos below for leaf addresses)"
             #endif
-            let trailer = """
+            return """
 
             --- commandem symbolication trailer ---
             build: \(build)  config: \(cfg)
@@ -1775,13 +1758,11 @@ enum RenderWatch {
             (the load address is the first hex on the +com.scarcrux.commandem
             line in Binary Images at the end of this file)
             """
-            if let h = FileHandle(forWritingAtPath: out.path) {
-                defer { try? h.close() }
-                _ = try? h.seekToEnd()
-                try? h.write(contentsOf: Data(trailer.utf8))
-            }
-        }
-        try? p.run()
+            }, report: { outcome in
+                let line = "sample request=\(requestID.uuidString) " + outcome.logLine
+                log(line)
+                persist(line)
+            })
     }
 
     /// pruneHangSamples keeps only the newest `hangSampleKeep` capture files.
