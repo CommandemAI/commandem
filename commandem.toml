@@ -11347,6 +11347,11 @@ unit_kind = "task"
     title = "Make shipped local Git, managed-WebDAV and durable Obsidian setup CLI workflows repeatably verifiable with hermetic real-binary regression controls."
     done = true
 
+  [[mission.task]]
+    id = "t-0febb892"
+    title = "Qualify an existing portable Git Comment through real CLI reply/edit/react/resolve/delete, reviewed replay and typed Pull in an isolated local bare repository; distinguish current tombstone scrub from retained historical Git/outbox content."
+    done = true
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
