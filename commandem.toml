@@ -11576,6 +11576,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d86c042d"
     title = "Publish the adapter authoring/conformance guide, capability matrix, privacy/security model, provider limitations, support policy, and exact evidence behind each supported/beta/experimental badge."
+    done = true
 
   [[mission.task]]
     id = "t-a46368cf"
@@ -12008,6 +12009,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-12 native Note reader desktop UI (task 36, visual-only split) landed via workbench claude-notereader as 90f4d254: NativeNoteReader.swift + NativeNoteReaderSheet.swift wired into NotesPaneContent above the existing scratchpad, eight value-only snapshot fixtures (loading/empty/error/incognito/tombstone/captured/two long-page states), SavedDeliveryJSON scanner widened to internal visibility for reuse. Focused NativeNoteReaderTests (24) + NativeNoteReaderWiringTests (7, one skipped pending an explicit evidence dir) PASS, 0 failures; full normal unfiltered Swift commit gate PASS before land. This slice deliberately excludes audio/speech: the stale workbench codex-615-saved-delivery still holds a separate bundled NativeNoteReader+SpeechVoiceCatalog unit held by the native-gate hang in AVSpeechSynthesisVoice.speechVoices() (see the 2026-10-12 HOLD comment above; Mission 676). That workbench and the audio/speech capture slice remain open/held; do not conflate this landing with that one."
     at = "2026-10-12T17:38:25Z"
+
+  [[mission.comment]]
+    text = "2026-10-13 task 7 (615.7) done: published docs/notes-comments-adapter-guide.md. Trigger: no single doc covered the conformance contract + capability matrix across ALL five conversation kinds (the four sync adapters plus Board Message and Agent Chat, which contract.go:25-26 and taxonomy.go explicitly exclude from the sync-adapter seam) -- the existing docs/collaboration-adapter-authoring.md (t-cae00ba3, already done) covers only the sync-adapter side in depth. New guide cites real file:line (CapabilityOperationsAdapter capability_operations.go:218, ConformanceAdapter/ConformanceDriver conformance.go:21-35, RunConformance conformance.go:300, destination.go's three DestinationMode values, privacy.go's ReviewOutbound/VerifyOutboundApproval, board.go's local-only Store, chat.go's incognito/doc-comment) and real test names (TestAdversarialFakePassesReusableCollaborationConformance, TestBidirectionalConcurrentNoteDescendantsCreateVisibleConflict, TestForgeMirrorPrivateRepoAuthFailureKeepsLocalCommentAndNamesAccess, TestWebDAVManagedFilesInvalidBindingsMakeNoCredentialLookupOrHTTP, etc.) rather than vendor-doc inference. Verified gaps, not assumed: forge_github is absent from the static CollaborationContractSnapshot catalog (surface.go) though its CLI preview/apply flags work; its Pull is a deliberate permanent no-op (forge_comment.go:578); there is no coded AdapterSupported/Beta/Experimental enum, only reference/test_only (surface.go:35-40) -- the supported/beta/experimental vocabulary is prose-only, from the authoring guide's own acceptance-record section. Mobile write parity for Local Comment marked Unknown/open, sourced from Mission 615's own task 4 (t-04977047) carrying no done=true, not independently diagnosed in Swift. All eight broad Mission 615 tasks, including this one before today, had no done=true; this closes task 7 only -- tasks 1/2/3/4/5/6/8 remain open. go test was not run this session (machine load average 33 from concurrent agent lanes); every behavioral claim cites an existing test name verified present by direct source read (58112689, rebased onto a726aa4c), not a fresh run. No code change, no install, no provider call."
+    at = "2026-10-13T08:04:05Z"
 
 [[mission]]
   id = "m-fdfba2a1"
