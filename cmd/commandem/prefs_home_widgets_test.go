@@ -9,7 +9,16 @@ import (
 )
 
 func TestPrefsHomeWidgetsValidation(t *testing.T) {
-	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	// COMMANDEM_SUPPORT_DIR is not a settings-dir override (it's an
+	// informational env var plugin.go hands to plugin subprocesses);
+	// support.Dir() only honors COMMANDEM_HOME/POLARIS_HOME. Setting the
+	// wrong name here left this test's SavePreferences calls landing on
+	// the REAL ~/Library/Application Support/commandem/settings.toml --
+	// the same isolation mistake behind the 2026-10-13 roles-vanishing
+	// incident (fixed on main in 7a587c54 for internal/support's
+	// TestSavePreferences_ValidModes; guardTestSettingsWrite now also
+	// catches this one, but the right name is the right fix).
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	if !isKnownPref("home_widgets") {
 		t.Fatal("home_widgets missing from knownPrefs")
 	}

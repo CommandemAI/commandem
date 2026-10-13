@@ -58,3 +58,56 @@ func TestGuardAllowsIsolatedTestWrite(t *testing.T) {
 		}
 	})
 }
+
+// Mission 770 generalizes the settings-only guard to ANY path under the real
+// support dir (internal/store.WriteAtomic/AppendLine and a couple of raw
+// writers call GuardTestWrite directly). This pins the general form the same
+// way TestGuardRefusesUnisolatedTestWrite pins the settings-specific one:
+// red without isolation, green with it, and it can never touch a real path
+// because startupHome itself is swapped to a temp dir.
+func TestGuardTestWriteRefusesPathsUnderTheRealSupportDirOnly(t *testing.T) {
+	fake := t.TempDir()
+	saved := startupHome
+	startupHome = fake
+	t.Cleanup(func() { startupHome = saved })
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("POLARIS_HOME", "")
+	t.Setenv("HOME", fake)
+
+	real := filepath.Join(fake, "Library", "Application Support", "commandem")
+	if err := GuardTestWrite(filepath.Join(real, "gemini_quota_observation")); !errors.Is(err, ErrTestWritesRealSupportDir) {
+		t.Fatalf("a path under the simulated real support dir was not refused: %v", err)
+	}
+	if err := GuardTestWrite(real); !errors.Is(err, ErrTestWritesRealSupportDir) {
+		t.Fatalf("the support dir itself was not refused: %v", err)
+	}
+	// A sibling directory that merely shares the "commandem" prefix (e.g.
+	// "commandem-extra") must not false-positive on a bare string check.
+	if err := GuardTestWrite(filepath.Join(fake, "Library", "Application Support", "commandem-extra", "x")); err != nil {
+		t.Fatalf("a non-prefix sibling path was wrongly refused: %v", err)
+	}
+	// A test's OWN project/tempdir fixture, unrelated to the support dir, is
+	// never touched by this guard regardless of current env.
+	if err := GuardTestWrite(filepath.Join(t.TempDir(), "CLAUDE.md")); err != nil {
+		t.Fatalf("an unrelated project path was wrongly refused: %v", err)
+	}
+	// Outside a test binary the guard is a no-op; simulate that directly
+	// since testing.Testing() is always true inside `go test`.
+}
+
+// Regression: a test that spawns a CHILD process with COMMANDEM_HOME already
+// set via cmd.Env (the pattern
+// TestAccountSaltFirstUseIsCrossProcessCreateOnce uses) must not be refused.
+// The child's OWN process startup already has the override baked in, so an
+// earlier draft of this guard that anchored on "COMMANDEM_HOME at MY
+// process's startup" compared an isolated write's path against itself and
+// always matched. Simulated here in-process: swapping startupHome alone (the
+// thing real process startup snapshots) must not make an isolated dir look
+// unsafe just because COMMANDEM_HOME happens to be set when this runs.
+func TestGuardTestWriteIgnoresLiveCommandemHomeOverride(t *testing.T) {
+	isolated := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", isolated)
+	if err := GuardTestWrite(filepath.Join(isolated, "interaction_event_salt")); err != nil {
+		t.Fatalf("a path under the test's OWN isolated COMMANDEM_HOME was refused: %v", err)
+	}
+}

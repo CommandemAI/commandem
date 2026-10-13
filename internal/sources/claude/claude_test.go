@@ -10,6 +10,7 @@ import (
 )
 
 func TestAggregateFrom(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // AggregateFrom/Window/Ranges hit the disk-cache sidecar under support.Path("cache","transcripts")
 	dir := t.TempDir()
 
 	// Session 1: 1 user + 1 assistant (with usage).
@@ -61,6 +62,7 @@ not json
 }
 
 func TestAggregateWithWindowAtKeepsProfileHistorySeparate(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // AggregateFrom/Window/Ranges hit the disk-cache sidecar under support.Path("cache","transcripts")
 	workingDir := filepath.Join(t.TempDir(), "project")
 	defaultRoot, namedRoot := t.TempDir(), t.TempDir()
 	write := func(root string, output int) {
@@ -94,6 +96,7 @@ func TestAggregateWithWindowAtKeepsProfileHistorySeparate(t *testing.T) {
 // the window; a session counts in-window only if it had in-window
 // activity.
 func TestAggregateWindowFrom(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // AggregateFrom/Window/Ranges hit the disk-cache sidecar under support.Path("cache","transcripts")
 	dir := t.TempDir()
 	// old.jsonl: all before the cutoff.
 	old := `{"type":"user","message":{"role":"user","content":"a"},"timestamp":"2026-05-16T08:00:00Z"}
@@ -185,6 +188,10 @@ func TestEncodePath(t *testing.T) {
 }
 
 func TestSessionsAtKeepsAccountRootsSeparate(t *testing.T) {
+	// SessionsAt's two explicit account roots isolate the DATA it reads, but
+	// summarizeCached's sidecar WRITE still lands under the global
+	// support.Path("cache","transcripts") -- isolate that too.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	workingDir := "/fake/account-project"
 	write := func(root, id, text string) {
 		t.Helper()
@@ -370,6 +377,7 @@ func TestVisibleTranscriptOmitsProtocolThinkingAndToolBlocks(t *testing.T) {
 // range. Only assistant output tokens count; user / no-timestamp /
 // non-jsonl lines are ignored.
 func TestAggregateRangesFrom(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // AggregateFrom/Window/Ranges hit the disk-cache sidecar under support.Path("cache","transcripts")
 	dir := t.TempDir()
 	s1 := `{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":10}},"timestamp":"2026-05-16T10:00:00Z"}
 {"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":20}},"timestamp":"2026-05-16T11:00:00Z"}

@@ -12,6 +12,12 @@ import (
 // folding must produce byte-identical results to a full scan, or the picker
 // shows wrong message counts / titles.
 func TestSummarizeFromMatchesFullScan(t *testing.T) {
+	// summarize()/summarizeFrom() go through the disk-backed transcript-parse
+	// cache (diskcache.go), which writes a .sum sidecar under
+	// support.Path("cache","transcripts") on every call. With no isolation
+	// here, that landed in the REAL (or probe) support dir on every
+	// `go test ./...` -- part of Mission 770's sweep.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := t.TempDir()
 	path := filepath.Join(dir, "grow.jsonl")
 
@@ -62,6 +68,7 @@ func TestSummarizeFromMatchesFullScan(t *testing.T) {
 // A `from` offset that is NOT a line boundary (a mid-write stat) must fall back
 // to a full scan rather than seek into the middle of a line and miscount.
 func TestSummarizeFromFallsBackOffLineBoundary(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")
 	content := `{"type":"user","message":{"role":"user","content":"hi"},"timestamp":"2026-07-24T10:00:00Z"}

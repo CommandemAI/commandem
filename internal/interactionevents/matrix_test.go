@@ -68,6 +68,8 @@ func TestMatrixFeedbackEventAcceptsEachSignalsOwnVocabulary(t *testing.T) {
 }
 
 func TestAppendMatrixFeedbackPersistsAndReportsBothSignalsIndependently(t *testing.T) {
+	// Account pseudonymization reads/creates the salt under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	home := t.TempDir()
 	path := filepath.Join(home, "interaction_go.jsonl")
 	journal := Journal{Path: path, MaxLines: 100, Now: func() time.Time { return time.Unix(1000, 0) }}
@@ -115,6 +117,8 @@ func TestAppendMatrixFeedbackPersistsAndReportsBothSignalsIndependently(t *testi
 // first place -- this test pins that contract so a future field addition
 // cannot quietly reopen it.
 func TestMatrixFamilyEventsAreContentFree(t *testing.T) {
+	// Account pseudonymization reads/creates the salt under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	envelope := MatrixFeedbackEnvelope{
 		TransitionID: "transition:1", RunID: "run-1", SessionID: "session-1",
 		ProjectID: "Commandem", Provider: "codex", Account: "work", Producer: "transition_feedback_cli",

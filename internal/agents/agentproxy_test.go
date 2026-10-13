@@ -476,6 +476,9 @@ func TestLookupTurnAgent(t *testing.T) {
 // (init/message/tool_use/tool_result/result), incl. the two lines really
 // captured from gemini-cli 0.44 (init + user message).
 func TestGeminiMapEvent(t *testing.T) {
+	// A "result"/status:success event unconditionally calls
+	// RecordGeminiQuotaObservation, which writes under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Date(2026, 7, 10, 0, 0, 0, 0, time.UTC)
 	a := geminiAgent{}
 
@@ -666,6 +669,9 @@ func TestGeminiToolResultCapped(t *testing.T) {
 // starts sending a final message, TestGeminiTurnIsAllDeltas fails and the
 // result-time salvage in CommandemChat must be revisited for double-posting.
 func TestGeminiLiveContract058(t *testing.T) {
+	// A "result"/status:success case below unconditionally calls
+	// RecordGeminiQuotaObservation, which writes under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Now()
 	cases := []struct {
 		name string
@@ -719,6 +725,9 @@ func TestGeminiLiveContract058(t *testing.T) {
 // consolidated assistant message. This is the premise the transcript's
 // result-time stream salvage depends on.
 func TestGeminiTurnIsAllDeltas(t *testing.T) {
+	// The terminal "result"/status:success line unconditionally calls
+	// RecordGeminiQuotaObservation, which writes under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	turn := []string{
 		`{"type":"init","session_id":"s","model":"auto"}`,
 		`{"type":"message","role":"user","content":"Count from 1 to 12"}`,

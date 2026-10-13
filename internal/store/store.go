@@ -28,6 +28,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/filelock"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // WithLock runs fn while holding an exclusive cross-process advisory
@@ -125,6 +126,9 @@ func WithLock(path string, fn func() error) error {
 // state files here are small and written infrequently, so it's paid
 // where durability matters and is negligible in the hot path.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
+	if err := support.GuardTestWrite(path); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}
@@ -209,6 +213,9 @@ func SplitLines(b []byte) [][]byte {
 // practice; if a multi-writer scenario appears, switch to O_APPEND
 // + per-write fcntl locking here, not at the call sites.
 func AppendLine(path string, b []byte, perm os.FileMode) error {
+	if err := support.GuardTestWrite(path); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}

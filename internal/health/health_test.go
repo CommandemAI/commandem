@@ -1052,6 +1052,10 @@ func TestCheckCLAUDEMDBrief_NoCLAUDEMD(t *testing.T) {
 }
 
 func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
+	// A CLAUDE.md exists here, so checkAgentBrief proceeds past its
+	// early-skip and calls brief.LoadOrScaffoldDirectives(), which SCAFFOLDS
+	// (writes) directives.md under the support dir when absent.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := t.TempDir()
 	// A CLAUDE.md that has no commandem managed block.
 	content := "# My Project\n\nSome instructions here.\n"

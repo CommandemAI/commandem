@@ -24,6 +24,8 @@ func suggestionFixture(impression, suggestion, family, path string, rank int) Su
 }
 
 func TestSuggestionEnvelopeIsContentFreeAndStageBound(t *testing.T) {
+	// Account pseudonymization reads/creates the salt under the support dir.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	forbidden := map[string]bool{
 		"Text": true, "Prompt": true, "Draft": true, "Response": true,
 		"Transcript": true, "Body": true, "Path": true, "Arguments": true,
