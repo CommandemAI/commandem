@@ -17161,4 +17161,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-1f4d49eb"
     title = "M5 (gated on D4 + audit): remote MCP endpoint for cloud agents"
+
+[[mission]]
+  id = "m-e5f4c9f7"
+  title = "Per-check acknowledge for known failing health checks"
+  status = "next"
+  note = "Trigger: owner request relayed from the Cardem session, 2026-10-13: 'why can't I dismiss those messages?' Cardem's hourly check_command (scripts/patch-status) deliberately reports Standard/BG patches ok:false until a human reviews upstream HearthstoneJSON data and runs patch-watch --accept, so a known, triaged failure resurfaces every hour. Evidence: project-level 'commandem ack' exists, but rules.Hash (internal/rules/rules.go:738) folds only check name:ok, not the failure message, so an ack holds across reruns yet a NEW patch (same check, different msg) stays hidden -- the opposite of what triage needs -- and it mutes the whole project, not one check. Design: ack/snooze a single failing check keyed by project + check name + sha256(msg); state.json additive field (schema ceiling honored); rules.Bucket skips an acked failing check only while its msg hash matches; the project row shows 'acknowledged' (never silent) with the count; optional --for expiry. CLI: 'commandem ack <pattern> --check <name> [--for D]' and '--clear'; app: Acknowledge on a failing check result. Tests: red-first -- a changed msg resurfaces, an unchanged msg across reruns stays acked, another check failing still raises attention, expiry resurfaces. Check output untouched (attention state only)."
+  issue = 0
 # <<< commandem roadmap <<<
