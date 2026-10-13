@@ -105,6 +105,45 @@ func TestTellFromWorkbenchAttributesToBaseProject(t *testing.T) {
 	}
 }
 
+// TestTellFromWorkbenchShowsAsUnreadForBase is the end-to-end regression for
+// the Opus audit finding on 02d4f03b, matching its hermetic repro exactly: a
+// workbench's `tell` to its own base project normalizes From to the base
+// (the fix above), but inbound()/UnreadCountsFor compared only the
+// normalized From, so From=="Base" and To=="Base" made the message look
+// like the base talking to itself -- it never showed as unread and never
+// badged. That is precisely the dominant real pattern (86.6% of measured
+// board traffic): agents would miss handoffs from their own lanes.
+func TestTellFromWorkbenchShowsAsUnreadForBase(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	_, wbDir := registerBaseAndWorkbench(t, home, "Base", "codex")
+	chdir(t, wbDir)
+
+	if code, out := execVerb(t, "tell", "Base", "handoff: please review"); code != 0 {
+		t.Fatalf("tell failed (code %d): %s", code, out)
+	}
+
+	code, out := execVerb(t, "board", "Base", "--unread", "--json")
+	if code != 0 {
+		t.Fatalf("board --unread --json failed (code %d): %s", code, out)
+	}
+	var decoded struct {
+		Messages []struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("decode board --json: %v\n%s", err, out)
+	}
+	if len(decoded.Messages) != 1 {
+		t.Fatalf("Base's unread messages = %d, want 1 (a workbench's send to its own base must show as unread): %s", len(decoded.Messages), out)
+	}
+}
+
 // TestTellExplicitFromIsNotNormalized proves the normalization only applies
 // to AMBIENT cwd-inference, never to an explicit --from the caller typed --
 // an explicit address is the "only when explicitly asked" exception.

@@ -54,7 +54,12 @@ func BaseOf(name string, tags []string, baseNames []string) string {
 // NormalizeProject resolves name to its base project among all (the full
 // registered project list), via BaseOf. A non-workbench project, or a
 // workbench whose base is not registered (an orphan -- never silently
-// dropped, per the SidebarTree doctrine), normalizes to itself.
+// dropped, per the SidebarTree doctrine), normalizes to itself. Only a
+// NON-workbench project may serve as a candidate base -- the same rule
+// snapshot.mergeWorkbenchState and SidebarTree.swift's parent(of:) already
+// apply -- so with both "Base-codex" and "Base-codex-sub" registered,
+// "Base-codex-sub" never normalizes to the workbench "Base-codex" (the
+// longest dash-prefix match) instead of the real base "Base".
 func NormalizeProject(name string, all []Tagged) string {
 	var tags []string
 	baseNames := make([]string, 0, len(all))
@@ -62,6 +67,9 @@ func NormalizeProject(name string, all []Tagged) string {
 		if p.Name == name {
 			tags = p.Tags
 			continue
+		}
+		if IsTagged(p.Tags) {
+			continue // a workbench is never another workbench's base
 		}
 		baseNames = append(baseNames, p.Name)
 	}

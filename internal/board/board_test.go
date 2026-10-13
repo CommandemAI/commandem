@@ -173,3 +173,118 @@ func TestListCapAndPersistence(t *testing.T) {
 		t.Fatalf("persistence: reopened board has %d, want 5", len(got))
 	}
 }
+
+// mustPostWorkbench posts a message the way cmd/commandem's cmdTell does for
+// an AMBIENT cwd-inferred workbench sender after normalization: the
+// functional From is the base project, FromWorkbench carries the raw
+// originating lane. Mirrors normalizeWorkbenchSender's output shape.
+func mustPostWorkbench(t *testing.T, s *Store, fromBase, fromWorkbench, to, body string) Message {
+	t.Helper()
+	m, err := s.Post(Message{From: fromBase, FromWorkbench: fromWorkbench, To: to, Body: body})
+	if err != nil {
+		t.Fatalf("post: %v", err)
+	}
+	return m
+}
+
+// TestUnreadIncludesWorkbenchSendToItsOwnBase is the direct regression for
+// the Opus audit finding on 02d4f03b: a workbench's `tell` to its own base
+// project stores From==To=="Base" after normalization (FromWorkbench carries
+// the raw lane). inbound()/Unread() must treat that as a message from a
+// DIFFERENT sender (the workbench lane), not as the base talking to itself,
+// or the dominant real-world pattern (86.6% of measured board traffic) never
+// badges or shows as unread.
+func TestUnreadIncludesWorkbenchSendToItsOwnBase(t *testing.T) {
+	withClock(t)
+	s, _ := OpenIn(t.TempDir())
+
+	mustPostWorkbench(t, s, "Base", "Base-codex", "Base", "status: landed the fix")
+
+	un, err := s.Unread("Base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(un) != 1 {
+		t.Fatalf("Base unread = %d, want 1 (a workbench send to its own base must show as unread)", len(un))
+	}
+
+	counts, err := s.UnreadCountsFor([]string{"Base"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts["Base"] != 1 {
+		t.Fatalf("UnreadCountsFor[Base] = %d, want 1 (the badge must reflect a workbench's send to its base)", counts["Base"])
+	}
+
+	// A workbench still never un-reads ITS OWN post when queried by its own
+	// (raw) identity -- normalization must not create a self-unread loop.
+	un, err = s.Unread("Base-codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(un) != 0 {
+		t.Fatalf("Base-codex (the raw sender) unread = %d, want 0 (must not un-read its own post)", len(un))
+	}
+}
+
+// TestUnreadCountsForIncludesWorkbenchBroadcastToOwnBase is the broadcast
+// half of the same finding: a workbench's `tell all` must still count toward
+// its own base project's badge, since the base's own checkout never saw it.
+func TestUnreadCountsForIncludesWorkbenchBroadcastToOwnBase(t *testing.T) {
+	withClock(t)
+	s, _ := OpenIn(t.TempDir())
+	projects := []string{"Base", "Other"}
+
+	mustPostWorkbench(t, s, "Base", "Base-codex", ToAll, "fleet-wide notice")
+
+	counts, err := s.UnreadCountsFor(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts["Base"] != 1 {
+		t.Errorf("Base unread (broadcast from its own workbench) = %d, want 1", counts["Base"])
+	}
+	if counts["Other"] != 1 {
+		t.Errorf("Other unread (broadcast) = %d, want 1", counts["Other"])
+	}
+}
+
+// TestAcknowledgeAcrossLanesOfTheSameBase proves two different workbenches of
+// the SAME base project (or a workbench and its own base checkout) are
+// DISTINCT senders for acknowledge-reciprocity purposes, even though both
+// normalize to the identical displayed/functional From. Pre-fix, comparing
+// the normalized From made every lane of a base indistinguishable from every
+// other, so an ack between two of a base's own lanes was wrongly refused as
+// a self-acknowledgement.
+func TestAcknowledgeAcrossLanesOfTheSameBase(t *testing.T) {
+	withClock(t)
+	s, _ := OpenIn(t.TempDir())
+
+	// Base-codex posts a status update to its own base's shared thread
+	// (the dominant pattern).
+	original := mustPostWorkbench(t, s, "Base", "Base-codex", "Base", "status: landed the fix")
+
+	// A DIFFERENT lane of the SAME base (here, the primary checkout itself,
+	// FromWorkbench=="") acknowledges it. Addressed back to the sender's
+	// displayed identity ("Base"), since that's what the normalized From
+	// shows and replies route to the base's main chat.
+	ack, err := s.Post(Message{
+		From: "Base", To: "Base", Body: "reviewed, thanks",
+		ReplyTo: original.ID, Acknowledgement: true,
+	})
+	if err != nil {
+		t.Fatalf("a different lane of the same base must be able to acknowledge it: %v", err)
+	}
+	if !ack.Acknowledgement {
+		t.Fatal("acknowledgement flag not persisted")
+	}
+
+	// The EXACT same lane acknowledging its own post is still refused.
+	selfAck := mustPostWorkbench(t, s, "Base", "Base-codex", "Base", "another update")
+	if _, err := s.Post(Message{
+		From: "Base", FromWorkbench: "Base-codex", To: "Base", Body: "self-ack",
+		ReplyTo: selfAck.ID, Acknowledgement: true,
+	}); err == nil {
+		t.Fatal("the SAME lane acknowledging its own post must still be refused as a self-acknowledgement")
+	}
+}

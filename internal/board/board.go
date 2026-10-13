@@ -149,7 +149,7 @@ func (s *Store) Post(m Message) (Message, error) {
 		if matches != 1 {
 			return Message{}, fmt.Errorf("reply reference must identify exactly one retained board message")
 		}
-		if m.Acknowledgement && (m.From == "" || strings.EqualFold(m.From, parent.From) || !strings.EqualFold(m.To, parent.From) || (!strings.EqualFold(parent.To, m.From) && parent.To != ToAll)) {
+		if m.Acknowledgement && (m.From == "" || strings.EqualFold(effectiveFrom(m), effectiveFrom(parent)) || !strings.EqualFold(m.To, parent.From) || (!strings.EqualFold(parent.To, m.From) && parent.To != ToAll)) {
 			return Message{}, fmt.Errorf("acknowledgement must be a reciprocal reply from another sender")
 		}
 	}
@@ -283,10 +283,31 @@ func (s *Store) For(project string, n int) ([]Message, error) {
 	return capN(out, n), nil
 }
 
+// effectiveFrom is the identity to compare for "is this message FROM the
+// same sender" purposes -- self-post/self-acknowledge detection, inbound and
+// unread filtering: the raw originating LANE (FromWorkbench) when the
+// sender was normalized from a workbench to its base project (see
+// cmd/commandem's normalizeWorkbenchSender), else the stored From as-is.
+//
+// This exists because From alone is ambiguous after normalization: a
+// workbench's send to its OWN base stores From==To==the base name (the
+// display-correct, dominant real pattern -- see the FromWorkbench doc
+// comment on Message), which would make "is this my own post" checks that
+// compare only From treat it as the base talking to itself. Two different
+// lanes of the SAME base (or a workbench and its own base checkout) are
+// DIFFERENT senders for this purpose, even though both display under the
+// identical base project name; effectiveFrom recovers that distinction.
+func effectiveFrom(m Message) string {
+	if m.FromWorkbench != "" {
+		return m.FromWorkbench
+	}
+	return m.From
+}
+
 // inbound reports whether a message is something project should READ: addressed
 // to it or broadcast, and NOT sent by it (you don't unread your own posts).
 func inbound(m Message, project string) bool {
-	if strings.EqualFold(m.From, project) {
+	if strings.EqualFold(effectiveFrom(m), project) {
 		return false
 	}
 	return strings.EqualFold(m.To, project) || strings.EqualFold(m.To, ToAll)
@@ -332,16 +353,17 @@ func (s *Store) UnreadCountsFor(projects []string) (map[string]int, error) {
 		if m.Read {
 			continue
 		}
+		sender := effectiveFrom(m)
 		if strings.EqualFold(m.To, ToAll) {
 			for _, p := range projects {
-				if strings.EqualFold(p, m.From) {
+				if strings.EqualFold(p, sender) {
 					continue
 				}
 				counts[p]++
 			}
 			continue
 		}
-		if strings.EqualFold(m.To, m.From) {
+		if strings.EqualFold(m.To, sender) {
 			continue
 		}
 		if canon, ok := known[strings.ToLower(m.To)]; ok {
