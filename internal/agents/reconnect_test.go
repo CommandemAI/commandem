@@ -10,6 +10,44 @@ import (
 	"time"
 )
 
+// TestReconnectDefaultsCoverTheIncidentThatTriggeredThisFix is the audit's
+// finding #4, pinned: the committed doc comment on reconnectPolicy claims the
+// DEFAULT schedule's cumulative wait exceeds the 2026-10-13 ~80-minute outage
+// with real margin on both the worst case and the jittered average. This
+// recomputes both from the REAL reconnectBackoff function (not a restated
+// constant), so a future default change that quietly shrinks the bound back
+// below the incident it was sized against fails loudly here instead of only
+// in a stale comment. Red against the original shipped defaults (8 attempts,
+// 2s base, 90s cap -- a ~2.5-5 minute bound): this test fails at those values.
+func TestReconnectDefaultsCoverTheIncidentThatTriggeredThisFix(t *testing.T) {
+	const incident = 80 * time.Minute
+	p := reconnectPolicy{MaxAttempts: defaultReconnectMaxAttempts, BaseDelay: defaultReconnectBaseDelay, MaxDelay: defaultReconnectMaxDelay}
+
+	var worst, avgSum time.Duration
+	for attempt := 1; attempt <= p.MaxAttempts; attempt++ {
+		// Worst case: no jitter reduction (the ceiling of the window).
+		worst += reconnectBackoff(attempt, p, func(span int64) int64 { return span - 1 })
+		// Jittered average: reconnectBackoff's window is [delay/2, delay),
+		// uniform, so its expectation is 0.75 * the un-jittered delay. Avoid
+		// recomputing the un-jittered delay by hand (that duplicates the
+		// function under test); instead average many real draws.
+		const draws = 200
+		var sum time.Duration
+		for i := 0; i < draws; i++ {
+			sum += reconnectBackoff(attempt, p, nil)
+		}
+		avgSum += sum / draws
+	}
+	if worst < incident {
+		t.Errorf("worst-case cumulative wait %v is LESS than the %v incident this was sized against", worst, incident)
+	}
+	if avgSum < incident {
+		t.Errorf("average cumulative wait %v is LESS than the %v incident this was sized against", avgSum, incident)
+	}
+	t.Logf("MaxAttempts=%d BaseDelay=%v MaxDelay=%v: worst-case=%v average=%v (incident=%v)",
+		p.MaxAttempts, p.BaseDelay, p.MaxDelay, worst, avgSum, incident)
+}
+
 func TestReconnectPolicyFromEnvDefaultsAndOverrides(t *testing.T) {
 	p := reconnectPolicyFromEnv()
 	if p.MaxAttempts != defaultReconnectMaxAttempts || p.BaseDelay != defaultReconnectBaseDelay || p.MaxDelay != defaultReconnectMaxDelay {

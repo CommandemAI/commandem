@@ -14,11 +14,24 @@ import (
 
 // reconnectPolicy bounds the chat proxy's response to a Transient failure:
 // how many respawn attempts it will make and how long it waits between them.
-// Defaults are deliberately generous (a real outage like the one that
-// triggered this -- 2026-10-13, ~80 minutes of DNS failure -- should be
-// survivable), but ALWAYS bounded: an outage that never clears must end in
-// an honest terminal error, never a silent infinite retry loop that could
-// spin claude subprocesses forever.
+// ALWAYS bounded: an outage that never clears must end in an honest terminal
+// error, never a silent infinite retry loop that could spin claude
+// subprocesses forever.
+//
+// The defaults are sized against the incident that triggered this fix
+// (2026-10-13, ~80 minutes of DNS failure), with the arithmetic checked
+// rather than asserted -- an earlier version of this comment claimed the
+// un-computed original defaults (8 attempts, 2s base, 90s cap -- a ~2.5-5
+// minute bound) "should be survivable" against an 80-minute outage, which an
+// audit correctly called out as false. With the CURRENT defaults (90
+// attempts, 2s base, 90s cap) and this package's full-jitter schedule
+// (reconnectBackoff: each wait is uniform in [delay/2, delay)), the
+// cumulative wait is a worst case of ~128 minutes (no jitter reduction on any
+// attempt) and an average of ~96 minutes (jitter's expected 0.75x per
+// attempt) -- both exceed 80 minutes with real margin. TestReconnectDefaults
+// recomputes this from the real reconnectBackoff function (not a restated
+// constant) so a future default change can't silently drift this claim back
+// out of truth.
 type reconnectPolicy struct {
 	MaxAttempts int
 	BaseDelay   time.Duration
@@ -26,7 +39,7 @@ type reconnectPolicy struct {
 }
 
 const (
-	defaultReconnectMaxAttempts = 8
+	defaultReconnectMaxAttempts = 90
 	defaultReconnectBaseDelay   = 2 * time.Second
 	defaultReconnectMaxDelay    = 90 * time.Second
 )
