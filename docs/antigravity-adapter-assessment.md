@@ -118,7 +118,11 @@ credentials are not copied into shell commands.
 
 `model --agent claude|codex --check-account` runs native status checks. It returns
 only sign-in confirmation and selected Claude method/plan fields, suppressing
-raw native output that may contain API-key fragments. The same dialog refreshes
+raw native output that may contain API-key fragments. For Claude it also
+derives `billing_kind` (`subscription` when a plan is set, `api_credits` when
+there is no plan but an API key source such as `/login managed key`, else
+`unknown`) and passes through `org_name`; the account email and organization
+id are never decoded, so they cannot appear in the output. The same dialog refreshes
 Codex's local catalog (explicitly labeled cached), lists Claude's existing chat
 choices, and reuses the existing Codex quota indicator / Claude usage view.
 These checks do not claim a fresh model request succeeded and do not restart

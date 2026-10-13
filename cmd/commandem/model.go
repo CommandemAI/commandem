@@ -566,10 +566,15 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		report["account"] = accountName
 	}
 	if agent == "claude" {
+		// Only these non-identifying fields are decoded. The native output
+		// also carries the account email and organization id; they are never
+		// parsed, so they cannot reach the report.
 		var status struct {
 			LoggedIn         bool   `json:"loggedIn"`
 			AuthMethod       string `json:"authMethod"`
+			APIKeySource     string `json:"apiKeySource"`
 			SubscriptionType string `json:"subscriptionType"`
+			OrgName          string `json:"orgName"`
 		}
 		if json.Unmarshal(output, &status) != nil || !status.LoggedIn {
 			fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
@@ -577,6 +582,25 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		}
 		report["method"] = status.AuthMethod
 		report["plan"] = status.SubscriptionType
+		report["billing_kind"] = claudeBillingKind(status.SubscriptionType, status.APIKeySource)
+		report["org_name"] = status.OrgName
 	}
 	return emitJSON(report)
+}
+
+// claudeBillingKind says which Anthropic meter a signed-in Claude profile
+// spends: a subscription plan (subscriptionType set) or prepaid Console API
+// credits (no plan, but an API key -- an environment key, a key helper, or
+// the "/login managed key" a `claude auth login --console` sign-in mints).
+// Anything else is reported as unknown rather than guessed.
+func claudeBillingKind(subscriptionType, apiKeySource string) string {
+	if strings.TrimSpace(subscriptionType) != "" {
+		return "subscription"
+	}
+	switch source := strings.TrimSpace(apiKeySource); {
+	case source == "", strings.EqualFold(source, "none"):
+		return "unknown"
+	default:
+		return "api_credits"
+	}
 }
