@@ -16516,6 +16516,15 @@ unit_kind = "task"
   status = "done"
   issue = 0
 
+  [[mission.task]]
+    id = "t-ebd07a2b"
+    title = "Qualify exact preferences coordination-lock tolerance in real CLI refusal witnesses while preserving settings bytes, metadata and unexpected-file detection."
+    done = true
+
+  [[mission.comment]]
+    text = "Bounded real-CLI refusal witness repair: original -1 raw assertion RED and supplemental SAME-child lock/clock cause RED retained; exact empty regular settings.toml.lck plus only its containing clock are normalized.12 mutation controls,3 witness methods/14leaves and all10 worker-poolCLI methods/39leaves PASS. Full unfiltered CLI+e2e4611 test-node PASS/6existingSKIP/0FAIL, vet/build0, privateHOME/support, exactea70 source restored. Production/shared/Cobra/race files unchanged relative wholeaccepted0bff; final mandatory hooks/normalDRYRUN land receipt scopedboard. See design-765-prefs-cli-witness.md."
+    at = "2026-10-13T08:48:13Z"
+
 [[mission]]
   id = "m-8701ab75"
   title = "Native iPhone presence: push, time-sensitive approvals, widgets, Live Activity, universal links, Siri"

@@ -241,26 +241,195 @@ func TestWorkerPoolPreferencesCLIInvalidSavedCapacityDoesNotSeed(t *testing.T) {
 	}
 }
 
+// refusalTree preserves the shared observer and narrows only this refusal
+// witness's coordination exception. MutatePreferences may create its exact
+// empty regular lock sentinel before deciding to refuse. That creation changes
+// the existing support directory's mtime, but does not change settings bytes.
+// Every other file/lock and directory remains observed; malformed lock-named
+// artifacts are observed too. This is not a production filesystem policy.
+func (f *workerPoolPreferencesCLI) refusalTree(t *testing.T) map[string]collaborationFileModesEntry {
+	t.Helper()
+	entries := collaborationFileModesTree(t, f.home)
+	lock, err := filepath.Rel(f.home, filepath.Join(f.support, "settings.toml.lck"))
+	if err != nil || lock == "." || filepath.IsAbs(lock) || lock == ".." || strings.HasPrefix(lock, ".."+string(filepath.Separator)) {
+		t.Fatal("preferences refusal witness has an invalid fixture boundary")
+	}
+	if entry, present := entries[lock]; present && entry.Mode.IsRegular() && entry.Content == "" {
+		delete(entries, lock)
+	}
+	parent := filepath.Dir(lock)
+	entry, present := entries[parent]
+	if !present || !entry.Mode.IsDir() {
+		t.Fatal("preferences refusal witness requires its existing support directory")
+	}
+	entry.ModTime = 0
+	entries[parent] = entry
+	return entries
+}
+
 func TestWorkerPoolPreferencesCLIRefusalsDoNotWriteSettings(t *testing.T) {
 	f := newWorkerPoolPreferencesCLI(t)
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\n# refusal fixture\nmax_fanout = 16\n")
 	for _, value := range []string{"-1", "0", "17", "1.5", "invalid", "99999999999999999999999999999999999999999999"} {
 		t.Run(value, func(t *testing.T) {
-			before := collaborationFileModesTree(t, f.home)
+			before := f.refusalTree(t)
 			out, stderr, code := f.run(nil, "prefs", "--set", "--", "max_fanout", value)
-			if code != 1 || out != "" || !strings.HasPrefix(stderr, "commandem: ") || !strings.Contains(stderr, "max_fanout") || !reflect.DeepEqual(before, collaborationFileModesTree(t, f.home)) {
-				t.Fatalf("invalid capacity changed settings or did not cleanly refuse: value=%q exit=%d stderr=%q stdout=%q", value, code, stderr, out)
+			refused := strings.HasPrefix(stderr, "commandem: ") && strings.Contains(stderr, "max_fanout")
+			changed := !reflect.DeepEqual(before, f.refusalTree(t))
+			if code != 1 || out != "" || !refused || changed {
+				t.Fatalf("invalid capacity refusal failed: exit=%d stdout_empty=%t refusal_matches=%t settings_witness_changed=%t", code, out == "", refused, changed)
 			}
 		})
 	}
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 99\nmax_fanout = 16\nfuture_capacity_note = \"do not downgrade\"\n")
 	for _, args := range [][]string{{"prefs", "--set", "max_fanout", "4"}, {"prefs", "--clear", "max_fanout"}} {
-		before := collaborationFileModesTree(t, f.home)
+		before := f.refusalTree(t)
 		out, stderr, code := f.run(nil, args...)
-		if code != 1 || out != "" || !strings.Contains(stderr, "settings.toml was written by a newer commandem") || !reflect.DeepEqual(before, collaborationFileModesTree(t, f.home)) {
-			t.Fatalf("future-schema capacity write was not refused read-only: exit=%d stderr=%q stdout=%q", code, stderr, out)
+		refused := strings.Contains(stderr, "settings.toml was written by a newer commandem")
+		changed := !reflect.DeepEqual(before, f.refusalTree(t))
+		if code != 1 || out != "" || !refused || changed {
+			t.Fatalf("future-schema capacity refusal failed: exit=%d stdout_empty=%t refusal_matches=%t settings_witness_changed=%t", code, out == "", refused, changed)
 		}
 	}
+}
+
+func TestWorkerPoolPreferencesCLIRefusalWitnessLockCreation(t *testing.T) {
+	f := newWorkerPoolPreferencesCLI(t)
+	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\nmax_fanout = 16\n")
+	beforeRaw := collaborationFileModesTree(t, f.home)
+	before := f.refusalTree(t)
+	if !reflect.DeepEqual(before, f.refusalTree(t)) {
+		t.Fatal("unchanged preferences refusal snapshots differ")
+	}
+	lock := filepath.Join("support", "settings.toml.lck")
+	if _, present := beforeRaw[lock]; present {
+		t.Fatal("lock-creation control did not start with an absent coordination sentinel")
+	}
+	// Pin the containing directory clock so the real creation event has a
+	// deterministic mtime discriminator without timing sleeps.
+	old := time.Unix(1_600_000_000, 0)
+	if err := os.Chtimes(f.support, old, old); err != nil {
+		t.Fatal("lock-creation control could not set its directory clock")
+	}
+	beforeRaw = collaborationFileModesTree(t, f.home)
+	before = f.refusalTree(t)
+	out, stderr, code := f.run(nil, "prefs", "--set", "--", "max_fanout", "-1")
+	if code != 1 || out != "" || stderr != "commandem: invalid value \"-1\" for max_fanout (must be an integer from 1 to 16)\n" {
+		t.Fatalf("actual coordination control did not cleanly refuse: exit=%d stdout_empty=%t", code, out == "")
+	}
+	afterRaw := collaborationFileModesTree(t, f.home)
+	entry, present := afterRaw[lock]
+	if !present || !entry.Mode.IsRegular() || entry.Content != "" ||
+		beforeRaw["support"].ModTime == afterRaw["support"].ModTime || reflect.DeepEqual(beforeRaw, afterRaw) {
+		t.Fatal("actual CLI did not deliver the expected empty regular sentinel and support directory event")
+	}
+	if !reflect.DeepEqual(before, f.refusalTree(t)) {
+		t.Fatal("exact coordination event changed the normalized preferences refusal witness")
+	}
+	t.Log("delivery: actual refused CLI created only the exact coordination sentinel and support directory event; protected settings/file observations stayed equal")
+}
+
+func TestWorkerPoolPreferencesCLIRefusalWitnessMutationControls(t *testing.T) {
+	for _, mutation := range []string{
+		"settings_bytes", "settings_mode", "settings_mtime", "settings_deleted",
+		"unexpected_file", "unrelated_lock", "wrong_directory_lock", "nonempty_lock",
+		"symlink_lock", "directory_lock", "unrelated_directory_mtime", "support_directory_mode",
+	} {
+		t.Run(mutation, func(t *testing.T) {
+			// Local witness fixtures need no CLI registration or provider call.
+			// The actual-child positive control above calibrates the allowed event.
+			home := t.TempDir()
+			f := &workerPoolPreferencesCLI{t: t, home: home, support: filepath.Join(home, "support"), project: filepath.Join(home, "project")}
+			for _, dir := range []string{f.support, f.project} {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal("mutation control could not create its fixture directory")
+				}
+			}
+			settings := filepath.Join(f.support, "settings.toml")
+			f.write(settings, "schema_version = 1\nmax_fanout = 16\n")
+			before := f.refusalTree(t)
+			var err error
+			switch mutation {
+			case "settings_bytes":
+				info, statErr := os.Stat(settings)
+				if statErr != nil {
+					t.Fatal("settings bytes control could not read its fixture metadata")
+				}
+				f.write(settings, "schema_version = 1\nmax_fanout = 15\n")
+				// Hold mode/size/mtime equal so a blind content observer cannot
+				// pass this control by detecting a different metadata field.
+				err = os.Chtimes(settings, info.ModTime(), info.ModTime())
+				after, statErr := os.Stat(settings)
+				if statErr != nil || after.Mode() != info.Mode() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+					t.Fatal("settings bytes control did not isolate its content mutation")
+				}
+			case "settings_mode":
+				err = os.Chmod(settings, 0o400)
+			case "settings_mtime":
+				info, statErr := os.Stat(settings)
+				if statErr != nil {
+					t.Fatal("settings mtime control could not read its fixture metadata")
+				}
+				err = os.Chtimes(settings, info.ModTime().Add(time.Second), info.ModTime().Add(time.Second))
+			case "settings_deleted":
+				err = os.Remove(settings)
+			case "unexpected_file":
+				f.write(filepath.Join(f.support, "unexpected-file"), "synthetic mutation\n")
+			case "unrelated_lock":
+				f.write(filepath.Join(f.support, "unrelated.lck"), "")
+			case "wrong_directory_lock":
+				f.write(filepath.Join(f.project, "settings.toml.lck"), "")
+				// Isolate the wrongly located entry from its parent clock, so
+				// a filename-only exclusion cannot pass from directory mtime.
+				clock := time.Unix(0, before["project"].ModTime)
+				err = os.Chtimes(f.project, clock, clock)
+			case "nonempty_lock":
+				f.write(filepath.Join(f.support, "settings.toml.lck"), "unexpected lock-named content\n")
+			case "symlink_lock":
+				err = os.Symlink("settings.toml", filepath.Join(f.support, "settings.toml.lck"))
+			case "directory_lock":
+				err = os.Mkdir(filepath.Join(f.support, "settings.toml.lck"), 0o700)
+			case "unrelated_directory_mtime":
+				info, statErr := os.Stat(f.project)
+				if statErr != nil {
+					t.Fatal("directory mtime control could not read its fixture metadata")
+				}
+				err = os.Chtimes(f.project, info.ModTime().Add(time.Second), info.ModTime().Add(time.Second))
+			case "support_directory_mode":
+				err = os.Chmod(f.support, 0o750)
+			}
+			if err != nil {
+				t.Fatal("named filesystem mutation was not delivered")
+			}
+			if reflect.DeepEqual(before, f.refusalTree(t)) {
+				t.Fatal("preferences refusal witness concealed the named filesystem mutation")
+			}
+		})
+	}
+}
+
+func TestWorkerPoolPreferencesCLIRefusalWitnessProviderTripwire(t *testing.T) {
+	f := newWorkerPoolPreferencesCLI(t)
+	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\nmax_fanout = 16\n")
+	before := f.refusalTree(t)
+	cmd := exec.Command(filepath.Join(f.tools, "codex"))
+	cmd.Env = f.env(nil)
+	err := cmd.Run()
+	ee, ok := err.(*exec.ExitError)
+	raw, readErr := os.ReadFile(filepath.Join(f.home, "provider-called"))
+	if !ok || ee.ExitCode() != 97 || readErr != nil || string(raw) != "invoked\n" {
+		t.Fatal("available synthetic provider tripwire did not record its controlled dispatch")
+	}
+	// Hold the sentinel's containing directory clock equal: this witnesses
+	// its actual new entry, not only the incidental parent mtime event.
+	clock := time.Unix(0, before["."].ModTime)
+	if err := os.Chtimes(f.home, clock, clock); err != nil {
+		t.Fatal("synthetic provider control could not isolate its sentinel entry")
+	}
+	if reflect.DeepEqual(before, f.refusalTree(t)) {
+		t.Fatal("preferences refusal witness concealed the synthetic provider dispatch")
+	}
+	t.Log("delivery: only the synthetic script ran; its existing sentinel and the normalized filesystem witness both discriminate dispatch")
 }
 
 func TestWorkerPoolPreferencesCLITripwireAndFilesystemWitnessControls(t *testing.T) {
