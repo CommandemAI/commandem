@@ -119,6 +119,12 @@ func TestCodexAppServerFixture(t *testing.T) {
 				// empty-actions/out-of-project question "out-of-project" covers.
 				params["command"] = "ssh user@example.com"
 			}
+			if p.Input[0].Text == "wrapped-deny" {
+				// Codex reports commands as its executor runs them: wrapped
+				// in a login shell. An explicit deny for the inner command
+				// must still match.
+				params["command"] = "/bin/zsh -lc 'touch denied-marker x'"
+			}
 			if p.Input[0].Text == "file" || p.Input[0].Text == "file-updated" || p.Input[0].Text == "file-grantroot" {
 				method = "item/fileChange/requestApproval"
 				delete(params, "command")
@@ -779,5 +785,75 @@ func TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals(t *testing.T
 				t.Fatalf("%s: codex was started with the wrong sandbox/approval policy (fixture rejected it): sid=%q err=%v", tc.name, sid, err)
 			}
 		})
+	}
+}
+
+// TestCodexApprovalDeniesShellWrappedCommandUnderFull pins the 2026-10-13
+// live finding: under Full a real codex sent `/bin/zsh -lc 'touch
+// denied-marker x'`, the deny rule "touch denied-marker" was tested against
+// that literal string only, and the command ran. The wrapped command must be
+// declined under Full and Guarded alike, with no card.
+func TestCodexApprovalDeniesShellWrappedCommandUnderFull(t *testing.T) {
+	codexApprovalFixture(t)
+	if err := os.MkdirAll(os.Getenv("COMMANDEM_HOME"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "policy.toml"), []byte("deny = [\"Bash(touch denied-marker:*)\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		autonomy AutonomyTier
+	}{
+		{"full", AutonomyFull},
+		{"guarded", AutonomyGuarded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.autonomy == AutonomyFull {
+				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
+			var joined string
+			if _, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "wrapped-deny", func(e ChatEvent) {
+				joined += e.Event + " " + e.Text + "\n"
+			}); err != nil {
+				t.Fatalf("turn failed: %v\n%s", err, joined)
+			}
+			if strings.Contains(joined, "confirm ") {
+				t.Fatalf("a denied command produced an approval card:\n%s", joined)
+			}
+			if !strings.Contains(joined, "decision=decline") || !strings.Contains(joined, "explicit project/global policy rule") {
+				t.Fatalf("wrapped deny-rule command was not declined by policy:\n%s", joined)
+			}
+		})
+	}
+}
+
+func TestCodexDenyCandidatesUnwrapsShells(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []string
+	}{
+		{`/bin/zsh -lc 'touch denied-marker x'`, []string{"touch denied-marker x"}},
+		{`bash -c "git push origin main"`, []string{"git push origin main"}},
+		{`sh -c 'cd sub && curl https://x'`, []string{"cd sub", "curl https://x"}},
+		{`/bin/zsh -lc 'echo '\''hi'\'''`, []string{"echo 'hi'"}},
+		{"ls -la", []string{"ls -la"}},
+	} {
+		got := codexDenyCandidates(tc.in)
+		found := map[string]bool{}
+		for _, g := range got {
+			found[g] = true
+		}
+		for _, w := range tc.want {
+			if !found[w] {
+				t.Errorf("codexDenyCandidates(%q) = %q, missing %q", tc.in, got, w)
+			}
+		}
+	}
+	if _, ok := unwrapShellCommand("python3 -c 'print(1)'"); ok {
+		t.Error("only sh/bash/zsh wrappers are unwrapped")
 	}
 }

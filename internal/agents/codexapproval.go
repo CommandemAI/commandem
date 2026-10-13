@@ -618,7 +618,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			evidenceID := "codex-" + interactionevents.NewID()
 			evidence := newApprovalEvidence(evidenceID, opts.Project, sid, "codex", opts.Account, card.Tool, opts.Incognito)
 			recordApproval(evidence, "requested", "", "provider", "", "provider")
-			if sharedDenied(opts.WorkingDir, append(actions, policy.GrantAction{Kind: "command", Resource: p.Command})) {
+			denyCheck := actions
+			for _, c := range codexDenyCandidates(p.Command) {
+				denyCheck = append(denyCheck, policy.GrantAction{Kind: "command", Resource: c})
+			}
+			if sharedDenied(opts.WorkingDir, denyCheck) {
 				if err := reply(msg.ID, "decline"); err != nil {
 					return sid, err
 				}
