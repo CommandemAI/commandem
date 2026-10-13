@@ -122,9 +122,9 @@ again with the artifact's real shipped text prepended, scored by deterministic
 checkers (string/regex — no LLM judge). Results accumulate in a local log;
 this table is regenerated from it, unflattering rows included:
 
-<!-- regenerate: commandem measure --history --md  (388 calls on file) -->
+<!-- regenerate: commandem measure --history --md  (974 calls on file) -->
 
-**apple** (256 calls):
+**apple** (592 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
@@ -133,11 +133,11 @@ this table is regenerated from it, unflattering rows included:
 | finish-honestly module | directive | 14/16 | 13/16 | +6pt | ~78 | INERT |
 | find-bugs recipe | recipe | 3/16 | 7/16 | -25pt | ~113 | INERT |
 | cross-project memory seed | memory-seed | 16/16 | 0/16 | +100pt | ~86 | HELPS |
-| skill:commandem-fleet |  | 30/30 | 0/29 | +100pt | ~0 | HELPS |
-| skill:causal-debugging |  | 7/9 | 2/9 | +56pt | ~0 | INERT |
-| skill:swiftui-render-doctrine |  | 9/9 | 3/9 | +67pt | ~0 | HELPS |
+| skill:commandem-fleet | skill | 30/30 | 0/29 | +100pt | ~495 | HELPS |
+| skill:causal-debugging | skill | 7/9 | 2/9 | +56pt | ~526 | INERT |
+| skill:swiftui-render-doctrine | skill | 9/9 | 3/9 | +67pt | ~540 | HELPS |
 
-**claude** (132 calls):
+**claude** (180 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
