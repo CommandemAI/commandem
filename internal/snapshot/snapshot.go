@@ -37,6 +37,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/smartgroup"
+	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/sources/gh"
 	"github.com/Scarcrux/commandem/internal/sources/git"
@@ -115,6 +116,22 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 	return FetchFresh(ctx)
 }
 
+// LastPersisted returns the most recently PERSISTED snapshot regardless of
+// age (cache.ReadLast ignores the normal 5s TTL), for a stale-but-honest
+// first paint on a cold `commandem stream` connect -- see
+// cache.ReadLast's doc comment for why this exists. ok is false when no
+// snapshot has ever been written, or the file was corrupt/oversized (both
+// quarantined by cache.ReadLast, never silently discarded). Scoped to the
+// active workspace like every other read path, so a stale paint can't leak
+// an out-of-workspace project either.
+func LastPersisted() (projects []project.Project, asOf time.Time, ok bool) {
+	e, ok := cache.ReadLast()
+	if !ok {
+		return nil, time.Time{}, false
+	}
+	return scopeToWorkspace(e.Projects), e.Timestamp, true
+}
+
 // mergeSourceData folds the working_dir-keyed per-source maps onto each
 // project (git/gh/claude as pointers, vscode as a bool). A project with
 // no data from a source keeps that field nil/false -- degraded, never a
@@ -179,8 +196,31 @@ func fanoutTimeout() time.Duration {
 	return defaultFanoutTimeout
 }
 
+// snapshotTimingEnabled gates the FetchFresh per-source/per-merge timing
+// diagnostic below, mirroring POLARIS_CHAT_TIMING. Added while diagnosing
+// the 2026-10-13 "startup time was hella slow" trigger (CLAUDE.md's "How
+// commandem status works"; see the matching roadmap Mission): a cold
+// `commandem stream` connect ran the full ~80-project fan-out with no
+// per-phase visibility, so "which source dominates" had to be guessed.
+// Cheap when off (one env lookup per FetchFresh call).
+func snapshotTimingEnabled() bool {
+	return os.Getenv("COMMANDEM_SNAPSHOT_TIMING") == "1"
+}
+
+// snapshotTiming prints one `commandem-snapshot-timing: <ms> <phase>` line
+// to stderr when the diagnostic is armed. Pure side-effecting helper so
+// every phase below reads the same one-liner.
+func snapshotTiming(phase string, start time.Time) {
+	if !snapshotTimingEnabled() {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "commandem-snapshot-timing: %dms %s\n", time.Since(start).Milliseconds(), phase)
+}
+
 func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	log.Debugf("FetchFresh: full source fan-out")
+	fetchStart := time.Now()
+	defer snapshotTiming("fetchfresh-total", fetchStart)
 
 	// Beacon-source retirement (steps 2-4): the commandem registry is the
 	// sole project source. Beacon the app / its history / the `commandem
@@ -189,7 +229,9 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	var projects []project.Project
 	var configs []registry.ProjectConfig
 	if registrySrc.Available() {
+		t := time.Now()
 		ps, cfgs, err := registrySrc.FetchWithConfigs(ctx)
+		snapshotTiming("registry-load", t)
 		if err != nil {
 			return nil, err
 		}
@@ -227,27 +269,37 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// deadline simply merges as empty data.
 	fctx, fcancel := context.WithTimeout(ctx, fanoutTimeout())
 	defer fcancel()
+	fanoutStart := time.Now()
 	g, gctx := errgroup.WithContext(fctx)
 	g.Go(func() error {
+		t := time.Now()
 		snap.GitData = git.Fetch(gctx, workingDirs)
+		snapshotTiming("source-git", t)
 		return nil
 	})
 	g.Go(func() error {
+		t := time.Now()
 		snap.ClaudeData = claude.Fetch(gctx, workingDirs)
+		snapshotTiming("source-claude", t)
 		return nil
 	})
 	g.Go(func() error {
+		t := time.Now()
 		snap.VSCodeData = vscode.Fetch(gctx, workingDirs)
+		snapshotTiming("source-vscode", t)
 		return nil
 	})
 	g.Go(func() error {
 		// Snapshot is cache-first and cheap when gh is absent (fast
 		// LookPath, no network), so it joins the fan-out
 		// unconditionally; an empty map merges as "no gh data".
+		t := time.Now()
 		snap.GHData = gh.Snapshot(gctx, workingDirs)
+		snapshotTiming("source-gh", t)
 		return nil
 	})
 	_ = g.Wait()
+	snapshotTiming("fanout-join", fanoutStart)
 
 	// Offline detection: if gh is installed but returned zero results
 	// for a non-trivial project set, we are likely offline. The gh
@@ -266,7 +318,9 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		}
 	}
 
+	t := time.Now()
 	snap.mergeSourceData()
+	snapshotTiming("merge-source-data", t)
 
 	// Merge monitor state from the persisted monitor.json. The
 	// health_url comes from the registry config, the current status from
@@ -275,48 +329,66 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// FetchWithConfigs already parsed -- no second registry.Load() per
 	// snapshot.
 	if configs != nil {
+		t = time.Now()
 		mergeMonitorState(snap.Projects, configs)
 		mergeLinksState(snap.Projects, configs)
+		snapshotTiming("merge-monitor-links", t)
 	}
 	// Merge dependency-vulnerability scan state from vulnscan.json. Unlike
 	// monitor/links there is no config gate -- any project that has been
 	// scanned (`commandem vulns`) has state; one never scanned stays nil (no
 	// attention). Cheap read (no scanner spawn); a critical/high finding
 	// elevates to attention via rules.vulnCritical.
+	t = time.Now()
 	mergeVulnState(snap.Projects)
+	snapshotTiming("merge-vuln", t)
 	// Merge pending interactive tool-approvals (chat/agent Allow/Deny gates)
 	// from the approvals registry. A positive count elevates a project to
 	// attention (rules.Bucket): the gate blocks the turn until you answer.
 	// Cheap dir scan; approvals.List prunes gates whose owning proxy has died.
+	t = time.Now()
 	mergeApprovalCounts(snap.Projects)
+	snapshotTiming("merge-approvals", t)
 
 	// Stamp each project's unread cross-project board count (sidebar badge).
 	// Board awareness is NOT an attention trigger -- a note never blocks work --
 	// so unlike approvals this only decorates; a read error stays zero.
+	t = time.Now()
 	mergeBoardCounts(snap.Projects)
+	snapshotTiming("merge-board", t)
+	t = time.Now()
 	mergeWorkbenchState(snap.Projects)
+	snapshotTiming("merge-workbench", t)
 
 	// Stamp stall-detection inputs (owned-wait timing + a recently-quiet
 	// session's parsed last turn). POST-merge for the same reason as
 	// mergeApprovalCounts: mergeSourceData replaces the Claude pointer
 	// wholesale, so an upstream stamp would be clobbered.
+	t = time.Now()
 	mergeStallInputs(snap.Projects)
+	snapshotTiming("merge-stall-inputs", t)
 
 	// Stamp the "last performed action" (commit / finished agent run) for the
 	// sidebar status line + Activity sort. POST-merge (needs the merged Git).
+	t = time.Now()
 	mergeLastAction(snap.Projects)
+	snapshotTiming("merge-last-action", t)
 
 	// Token budgets are opt-in. The expensive transcript fold runs only when a
 	// project configured a ceiling, and a durable five-minute cache keeps the
 	// stream tick from rescanning archives. The attached scope remains explicit:
 	// Claude transcripts plus token-reporting non-Claude run receipts.
+	t = time.Now()
 	mergeTokenBudgets(snap.Projects, configs, time.Now())
+	snapshotTiming("merge-token-budgets", t)
 
 	// Warm the cache so subsequent callers within the TTL skip the full
 	// fan-out. Only the merged Projects are stored; the per-source maps
 	// are reconstructible from them (sourceMapsFromProjects). Write
 	// errors are non-fatal.
+	t = time.Now()
 	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
+	snapshotTiming("cache-write", t)
 
 	// Cache holds the FULL set (above); scope the returned view to the active
 	// workspace so every Fetch consumer inherits the filter from this one seam.
@@ -778,6 +850,22 @@ func latencyFromHistory(ps monitor.ProjectState) int64 {
 // and offline-tolerant: any git error skips that workbench silently, and the
 // whole pass is a cheap no-op when no workbenches are registered (the common
 // case) because it only spawns git for tagged worktree projects.
+//
+// Bounded fan-out (phase: 2026-10-13 cold-start timing investigation,
+// CLAUDE.md "How commandem status works"): this pass spawns two `git`
+// subprocesses per workbench (Observe: status + rev-list) plus two more per
+// DISTINCT base repo (PrimaryDir + TrunkBranch, cached once per base). Every
+// other source in the fan-out above (git/gh/vscode) already bounds its
+// per-project subprocess spawning at sources.FanoutLimit; this one ran fully
+// SERIAL -- measured dominating FetchFresh on a machine with 281
+// workbench-tagged projects (12.6-17.7s of a ~26-31s total, matching or
+// exceeding the parallel git+gh fan-out itself; see the matching roadmap
+// Mission). Parallelized to the SAME bound so it can never spike past the
+// other sources' cost; a run with the common case (zero or few workbenches)
+// is unaffected (still a near-instant no-op). No context.Context is
+// threaded through: internal/workbench's git helpers predate any ctx-aware
+// exec.CommandContext plumbing, so there is nothing for a context to
+// cancel yet; errgroup.Group is used purely for the bounded concurrency.
 func mergeWorkbenchState(projects []project.Project) {
 	isWB := func(p project.Project) bool {
 		for _, t := range p.Tags {
@@ -800,15 +888,24 @@ func mergeWorkbenchState(projects []project.Project) {
 	if !haveWB || len(bases) == 0 {
 		return
 	}
-	trunkCache := make(map[string]string) // base working dir -> trunk branch
+
+	// Pass 1 (pure, no I/O): resolve each workbench's parent + agent by the
+	// longest dash-prefix match, exactly as before. Kept serial -- it's
+	// string comparison only, cheap even at hundreds of projects.
+	type candidate struct {
+		parentIdx int
+		baseDir   string
+		agent     string
+		workDir   string
+	}
+	var candidates []candidate
+	baseDirIndex := make(map[string]int) // baseDir -> index into distinct-base slices below
+	var baseDirs []string
 	for i := range projects {
 		w := projects[i]
 		if !isWB(w) || w.WorkingDir == "" {
 			continue
 		}
-		// Longest registered base name that is a strict dash-prefix of the
-		// workbench name; the remainder is the agent (the SidebarTree rule,
-		// Go-side).
 		parent, parentIdx, agent := "", -1, ""
 		for name, bi := range bases {
 			if strings.HasPrefix(w.Name, name+"-") && len(name) > len(parent) {
@@ -819,28 +916,70 @@ func mergeWorkbenchState(projects []project.Project) {
 			continue
 		}
 		baseDir := projects[parentIdx].WorkingDir
-		trunk, ok := trunkCache[baseDir]
-		if !ok {
-			primary, err := workbench.PrimaryDir(baseDir)
-			if err != nil {
-				trunkCache[baseDir] = "" // negative-cache so we don't retry every workbench
+		if _, ok := baseDirIndex[baseDir]; !ok {
+			baseDirIndex[baseDir] = len(baseDirs)
+			baseDirs = append(baseDirs, baseDir)
+		}
+		candidates = append(candidates, candidate{parentIdx: parentIdx, baseDir: baseDir, agent: agent, workDir: w.WorkingDir})
+	}
+	if len(candidates) == 0 {
+		return
+	}
+
+	// Pass 2: resolve trunk branch per DISTINCT base repo, bounded and
+	// concurrent (each goroutine owns its own slice slot, so no lock is
+	// needed). A resolution error negative-caches "" for that base, matching
+	// the prior cache's behavior of never retrying it within this pass.
+	trunks := make([]string, len(baseDirs))
+	{
+		var g errgroup.Group
+		g.SetLimit(sources.FanoutLimit)
+		for i, dir := range baseDirs {
+			i, dir := i, dir
+			g.Go(func() error {
+				primary, err := workbench.PrimaryDir(dir)
+				if err != nil {
+					return nil // trunks[i] stays "" (negative cache)
+				}
+				t, err := workbench.TrunkBranch(primary)
+				if err != nil {
+					return nil
+				}
+				trunks[i] = t
+				return nil
+			})
+		}
+		_ = g.Wait()
+	}
+
+	// Pass 3: Observe each candidate workbench, bounded and concurrent. Each
+	// goroutine writes its own result slot (index-aligned with candidates),
+	// so applying UnlandedWorkbenches afterward stays single-threaded and
+	// preserves the original projects-order iteration.
+	unlanded := make([]bool, len(candidates))
+	{
+		var g errgroup.Group
+		g.SetLimit(sources.FanoutLimit)
+		for i, c := range candidates {
+			i, c := i, c
+			trunk := trunks[baseDirIndex[c.baseDir]]
+			if trunk == "" {
 				continue
 			}
-			t, err := workbench.TrunkBranch(primary)
-			if err != nil {
-				trunkCache[baseDir] = ""
-				continue
-			}
-			trunk = t
-			trunkCache[baseDir] = t
+			g.Go(func() error {
+				st, err := workbench.Observe(c.workDir, workbench.BranchFor(c.agent), trunk)
+				if err == nil && st.Ahead > 0 {
+					unlanded[i] = true
+				}
+				return nil
+			})
 		}
-		if trunk == "" {
-			continue
+		_ = g.Wait()
+	}
+
+	for i, c := range candidates {
+		if unlanded[i] {
+			projects[c.parentIdx].UnlandedWorkbenches = append(projects[c.parentIdx].UnlandedWorkbenches, c.agent)
 		}
-		st, err := workbench.Observe(w.WorkingDir, workbench.BranchFor(agent), trunk)
-		if err != nil || st.Ahead == 0 {
-			continue
-		}
-		projects[parentIdx].UnlandedWorkbenches = append(projects[parentIdx].UnlandedWorkbenches, agent)
 	}
 }
