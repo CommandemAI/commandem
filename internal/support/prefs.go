@@ -380,27 +380,22 @@ const MaxFanoutLimit = 16
 // than this binary understands. We refuse the write instead of clobbering it.
 var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
 
-// SavePreferences validates and writes settings.toml atomically, editing ONLY
-// the keys that actually changed.
+// validatePreferences rejects a Preferences value whose fields don't meet
+// their documented contract (a bad duration, an out-of-range int, a
+// multi-line display name that would corrupt a TOML line edit, ...).
 //
-// It used to do a canonical struct re-encode, which was a silent data-loss
-// machine in three separate ways, all of them real:
-//
-//  1. It DESTROYED the user's comments -- in the one file we advertise as
-//     hand-editable, whose entire reason for being TOML instead of JSON is that
-//     it takes comments. Write a note next to a setting, toggle anything in the
-//     app, and the note was gone.
-//  2. It STRIPPED any key the writing binary's struct didn't know. So an older
-//     binary doing a read-modify-write quietly ate a newer binary's fields. This
-//     is not theoretical: it ate a saved local-model choice.
-//  3. It reordered keys, so every write produced a noisy diff in a file people
-//     hand-edit and might keep in version control.
-//
-// The surgical line-edit (internal/tomledit) fixes all three at once: unknown
-// keys, comments, blank lines and ordering are preserved byte-for-byte, because
-// we never touch the lines we didn't mean to change. The schema ceiling is the
-// belt-and-braces guard for a genuinely breaking future change.
-func SavePreferences(p Preferences) error {
+// Extracted from SavePreferences (2026-10-13, an audit finding): until this
+// fix, these checks lived ONLY inline at the top of SavePreferences, so when
+// the 297c172d lost-update-race fix added MutatePreferences -- which calls
+// savePreferencesLocked DIRECTLY, never SavePreferences -- every prefs write
+// routed through it (every prefsSet/prefsClear in cmd/commandem/prefs.go,
+// plus roles/limits/model) silently stopped being validated.
+// `commandem prefs snooze_duration banana` (or a negative duration, or an
+// agent_name containing a newline -- the exact case the comment below warns
+// about) persisted uncaught. Both SavePreferences and MutatePreferences now
+// call this, so there is one validation path regardless of which write
+// route a caller takes.
+func validatePreferences(p Preferences) error {
 	if p.RolesSuperFloor != "" && p.RolesSuperFloor != "hard" && p.RolesSuperFloor != "moderate" && p.RolesSuperFloor != "off" {
 		return fmt.Errorf("roles.super_floor must be hard|moderate|off")
 	}
@@ -465,6 +460,33 @@ func SavePreferences(p Preferences) error {
 		if len([]rune(n)) > MaxAgentNameLen {
 			return fmt.Errorf("invalid agent_name (max %d characters)", MaxAgentNameLen)
 		}
+	}
+	return nil
+}
+
+// SavePreferences validates and writes settings.toml atomically, editing ONLY
+// the keys that actually changed.
+//
+// It used to do a canonical struct re-encode, which was a silent data-loss
+// machine in three separate ways, all of them real:
+//
+//  1. It DESTROYED the user's comments -- in the one file we advertise as
+//     hand-editable, whose entire reason for being TOML instead of JSON is that
+//     it takes comments. Write a note next to a setting, toggle anything in the
+//     app, and the note was gone.
+//  2. It STRIPPED any key the writing binary's struct didn't know. So an older
+//     binary doing a read-modify-write quietly ate a newer binary's fields. This
+//     is not theoretical: it ate a saved local-model choice.
+//  3. It reordered keys, so every write produced a noisy diff in a file people
+//     hand-edit and might keep in version control.
+//
+// The surgical line-edit (internal/tomledit) fixes all three at once: unknown
+// keys, comments, blank lines and ordering are preserved byte-for-byte, because
+// we never touch the lines we didn't mean to change. The schema ceiling is the
+// belt-and-braces guard for a genuinely breaking future change.
+func SavePreferences(p Preferences) error {
+	if err := validatePreferences(p); err != nil {
+		return err
 	}
 	path := SettingsPath()
 	if path == "" {

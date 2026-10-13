@@ -97,6 +97,16 @@ func MutatePreferences(fn func(*Preferences) error) error {
 		if err := fn(&p); err != nil {
 			return err
 		}
+		// Audit finding (2026-10-13): this call used to go straight to
+		// savePreferencesLocked, which -- unlike SavePreferences -- has never
+		// validated a Preferences value. Every prefsSet/prefsClear write
+		// routes through MutatePreferences, so a bad snooze_duration,
+		// focus_window, roadmap_sync_poll_interval, or a newline-containing
+		// agent_name persisted uncaught. See validatePreferences's doc
+		// comment for the mechanism.
+		if err := validatePreferences(p); err != nil {
+			return err
+		}
 		return savePreferencesLocked(path, p)
 	})
 }
