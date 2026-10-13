@@ -17,9 +17,11 @@ struct PairInfo: Decodable {
     let code: String
     let payload: String
     let expiresAt: String?
+    let ttlSeconds: Int?
     enum CodingKeys: String, CodingKey {
         case url, code, payload
         case expiresAt = "expires_at"
+        case ttlSeconds = "ttl_seconds"
     }
 }
 
@@ -37,6 +39,7 @@ struct PairedDevice: Decodable, Identifiable {
 struct PairingSection: View {
     let model: CommandemModel
     @State private var pairing: PairInfo?
+    @State private var countdown: PairingCountdownPolicy.State?
     @State private var devices: [PairedDevice] = []
     @State private var status = ""
     @State private var busy = false
@@ -53,26 +56,30 @@ struct PairingSection: View {
                         Button("Pair a device…") { armPairing() }.disabled(busy)
                         if busy { ProgressView().controlSize(.small) }
                     }
-                    Text("Generates a single-use code (valid 2 min). Open the Commandem iOS app and scan the QR, or type the URL + code by hand.")
+                    Text("Generates a single-use code (valid 5 min). Open the Commandem iOS app and scan the QR, or type the URL + code by hand. Left open, Commandem refreshes it automatically.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let p = pairing {
                         Divider()
                         Text("URL:  \(p.url)").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                         Text("Code: \(p.code)").font(.system(.callout, design: .monospaced)).bold().textSelection(.enabled)
-                        if let exp = p.expiresAt {
-                            Text("Expires \(exp)").font(.caption2).foregroundStyle(.secondary)
-                        }
                     }
                 }
-                if let p = pairing, let img = Self.qrImage(from: p.payload) {
-                    Image(nsImage: img)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 132, height: 132)
-                        .background(Color.white)
-                        .cornerRadius(6)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                if let countdown {
+                    // The ticking leaf: countdown text, QR (dimmed once
+                    // inactive), and the cap-reached "Generate new code"
+                    // button. Everything time-dependent lives IN this leaf
+                    // (PairingCountdownView owns its own per-second .task
+                    // loop) so this pane's body never re-renders on the
+                    // clock -- CLAUDE.md's render-performance doctrine.
+                    PairingCountdownView(
+                        state: countdown,
+                        deviceNames: devices.map(\.name),
+                        qrImage: pairing.flatMap { Self.qrImage(from: $0.payload) },
+                        onAutoRearmDue: { await autoRearmCode() },
+                        onPaired: { name in status = "Paired \(name)." },
+                        onGenerateNewCode: { armPairing() }
+                    )
                 }
             }
 
@@ -111,6 +118,25 @@ struct PairingSection: View {
         // Snapshot fixtures must stay deterministic and must never read the
         // owner's paired-device ledger into an image artifact.
         .task { if !isSnapshotting { await reloadDevices() } }
+        // While a pairing session is armed, poll the device list at a modest
+        // 3s cadence so PairingCountdownView notices a newly-paired device
+        // promptly (it compares against devices.map(\.name) every tick).
+        // Keyed on "is a session active" rather than the countdown VALUE, so
+        // this loop keeps running across an auto-rearm instead of
+        // restarting every 5 minutes. Snapshot fixtures never poll live
+        // state.
+        .task(id: countdown != nil) {
+            guard countdown != nil, !isSnapshotting else { return }
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 3_000_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                await reloadDevices()
+            }
+        }
     }
 
     // qrImage renders the pairing payload to a crisp black/white QR (CoreImage,
@@ -126,6 +152,10 @@ struct PairingSection: View {
         return NSImage(cgImage: cg, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
     }
 
+    /// armPairing is the MANUAL path: "Pair a device…" and "Generate new
+    /// code" both call it, and both mean "start a fresh pairing session" --
+    /// a fresh baseline (so an already-paired device from a PRIOR session
+    /// can't falsely trigger success again) and a reset auto-refresh cap.
     private func armPairing() {
         Task {
             busy = true; status = ""
@@ -134,12 +164,38 @@ struct PairingSection: View {
             if r.ok, let data = r.output.data(using: .utf8),
                let info = try? JSONDecoder().decode(PairInfo.self, from: data) {
                 pairing = info
+                countdown = .initial(
+                    expiresAt: Date().addingTimeInterval(TimeInterval(info.ttlSeconds ?? 300)),
+                    currentDeviceNames: devices.map(\.name))
                 status = "Scan the QR with the Commandem app. The web server must be running (`commandem web --token-file … --allow-dispatch`)."
             } else {
                 status = "Couldn't arm pairing: \(r.output.trimmingCharacters(in: .whitespacesAndNewlines))"
             }
             busy = false
         }
+    }
+
+    /// autoRearmCode is the AUTOMATIC path PairingCountdownView calls when a
+    /// code expires and the auto-refresh cap hasn't been reached. Unlike
+    /// armPairing(), it ADVANCES the existing countdown state
+    /// (afterAutoRearm) rather than resetting it -- the whole point of the
+    /// cap is that it must not reset on every refresh, and the baseline
+    /// must stay "devices present when this SESSION started", not "devices
+    /// present at the last refresh".
+    private func autoRearmCode() async {
+        guard let current = countdown else { return }
+        busy = true
+        let args = ["pair", "--json"] + (deviceName.isEmpty ? [] : ["--name", deviceName])
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        if r.ok, let data = r.output.data(using: .utf8),
+           let info = try? JSONDecoder().decode(PairInfo.self, from: data) {
+            pairing = info
+            countdown = current.afterAutoRearm(
+                expiresAt: Date().addingTimeInterval(TimeInterval(info.ttlSeconds ?? 300)))
+        } else {
+            status = "Couldn't refresh the pairing code automatically: \(r.output.trimmingCharacters(in: .whitespacesAndNewlines))"
+        }
+        busy = false
     }
 
     private func revoke(_ name: String) {
