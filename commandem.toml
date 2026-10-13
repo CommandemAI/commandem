@@ -17009,6 +17009,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9fea7b6b"
     title = "Q1 QUICK WIN: land claude-acctquick (account --agent claude login <n> --console + billing_kind/org_name in status --json; cbaeeeb9, 86fe59d1)"
+    done = true
 
   [[mission.task]]
     id = "t-891322f0"
@@ -17017,6 +17018,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9ec90bdf"
     title = "Q3 QUICK WIN: fix nonexistent prefs hints in slack.go:37 + linear.go:35,58; stop writing the Slack webhook into the launchd plist in plaintext"
+    done = true
 
   [[mission.task]]
     id = "t-756d090e"
@@ -17093,6 +17095,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-613e681d"
     title = "OWNER: decide D1-D8 (doc section 7): verb name, Keychain convention, attention vs banner, capacity fallback, Keychain ACL, tccutil offer, canary default, default-account home"
+
+  [[mission.comment]]
+    text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
+    at = "2026-10-13T19:53:35Z"
 
 [[mission]]
   id = "m-ad137ec2"
