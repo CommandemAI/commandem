@@ -79,9 +79,20 @@ func TestTimelineGroupsLanesBySwarmThenKind(t *testing.T) {
 	if code != 0 {
 		t.Fatal(out)
 	}
-	for _, label := range []string{"first (conduct) lanes:", "second (conduct) lanes:", missing + " lanes:", "conduct lanes:"} {
-		if strings.Count(out, "\n"+label) != 1 {
-			t.Errorf("missing/duplicate lane %q: %s", label, out)
+	// A named lane reads "<name> <short id> (<origin>)": the name and origin
+	// are the contract; the short id only disambiguates same-named swarms.
+	laneCount := func(prefix, suffix string) int {
+		n := 0
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, prefix) && strings.HasSuffix(line, suffix) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, want := range [][2]string{{"first ", "(conduct) lanes:"}, {"second ", "(conduct) lanes:"}, {missing, " lanes:"}, {"conduct", " lanes:"}} {
+		if laneCount(want[0], want[1]) != 1 {
+			t.Errorf("missing/duplicate lane %q...%q: %s", want[0], want[1], out)
 		}
 	}
 	if strings.Count(out, " lanes:") != 4 {
