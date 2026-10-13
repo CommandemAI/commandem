@@ -20,6 +20,13 @@
 # run), so register a device once (Xcode does it when a phone is connected,
 # or the App Store Connect API) and keep automatic signing.
 #
+# Export signs MANUALLY with the local Apple Distribution certificate and
+# the "Commandem App Store" profile: automatic export uses Apple's cloud-
+# managed signing, which an App Manager API key may not use ("Cloud signing
+# permission error", 2026-10-13). The profile was created once through the
+# App Store Connect API for that certificate; recreate it the same way if it
+# expires or the certificate is renewed.
+#
 # The build number is a UTC timestamp (YYYYMMDDHHMM), so every upload is
 # strictly greater than the last without a committed counter. The marketing
 # version stays MARKETING_VERSION in ios/project.yml.
@@ -91,7 +98,10 @@ cat > "$plist" <<PLIST
     <key>method</key><string>app-store-connect</string>
     <key>destination</key><string>upload</string>
     <key>teamID</key><string>$IOS_DEVELOPMENT_TEAM</string>
-    <key>signingStyle</key><string>automatic</string>
+    <key>signingStyle</key><string>manual</string>
+    <key>signingCertificate</key><string>Apple Distribution</string>
+    <key>provisioningProfiles</key>
+    <dict><key>app.commandem.ios</key><string>Commandem App Store</string></dict>
     <key>uploadSymbols</key><true/>
     <key>manageAppVersionAndBuildNumber</key><false/>
 </dict>
@@ -100,7 +110,9 @@ PLIST
 
 echo "ios_testflight: uploading build $build_number to App Store Connect"
 xcodebuild -exportArchive -archivePath "$archive" \
-    -exportOptionsPlist "$plist" -exportPath "$out/export" "${auth[@]}" \
+    -exportOptionsPlist "$plist" -exportPath "$out/export" \
+    -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
+    -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
     > "$out/upload.log" 2>&1 || {
         echo "ios_testflight: upload failed; last lines of $out/upload.log:" >&2
         grep -E 'error|Error|\*\* EXPORT' "$out/upload.log" | tail -20 >&2
