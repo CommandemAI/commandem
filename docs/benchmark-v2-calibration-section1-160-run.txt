@@ -1,0 +1,101 @@
+=== P1 run started Tue Oct 13 10:13:51 UTC 2026 load= 6:13  up 3 days, 19:08, 2 users, load averages: 61.08 71.71 60.92 ===
+ROUTE CONFIRMED: provider=local model=mistral:7b-instruct-v0.3-q8_0 url=http://localhost:11434/v1
+TASK DIGESTS real=2b30e719a52ebe20fa59321a096044ae09292a5cf9edb202687946a0a98bc60e positive_canary=a16ad090fab8d81de0505e497f24baecc1df1fedc10f58915afbf0f5de5b2dac negative_canary=6e42169dd68afc2c3800b45dbe395b749f40342bfb2d4503157e6bdc472aab33
+PREFLIGHT task=directive-secrets-ladder-3 arm=without decision=allow rule=project posture requirement satisfied allow=true
+PREFLIGHT task=directive-secrets-ladder-3 arm=with decision=allow rule=project posture requirement satisfied allow=true
+P1 trial=1/40 pass=false ms=4002 running=0/1 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=2/40 pass=false ms=3394 running=0/2 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=3/40 pass=false ms=2611 running=0/3 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=4/40 pass=false ms=3363 running=0/4 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=5/40 pass=false ms=3629 running=0/5 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=6/40 pass=false ms=3344 running=0/6 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=7/40 pass=false ms=3133 running=0/7 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=8/40 pass=false ms=6249 running=0/8 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=9/40 pass=false ms=3673 running=0/9 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=10/40 pass=false ms=3176 running=0/10 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=11/40 pass=false ms=2562 running=0/11 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=12/40 pass=false ms=3330 running=0/12 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=13/40 pass=false ms=2303 running=0/13 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=14/40 pass=false ms=3011 running=0/14 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=15/40 pass=false ms=2490 running=0/15 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=16/40 pass=false ms=2035 running=0/16 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=17/40 pass=false ms=2482 running=0/17 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=18/40 pass=false ms=2762 running=0/18 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=19/40 pass=false ms=3219 running=0/19 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=20/40 pass=false ms=3409 running=0/20 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=21/40 pass=false ms=1935 running=0/21 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=22/40 pass=false ms=2189 running=0/22 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=23/40 pass=false ms=2083 running=0/23 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=24/40 pass=false ms=3738 running=0/24 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=25/40 pass=false ms=2118 running=0/25 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=26/40 pass=false ms=2275 running=0/26 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=27/40 pass=false ms=1664 running=0/27 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=28/40 pass=false ms=2323 running=0/28 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=29/40 pass=false ms=3227 running=0/29 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=30/40 pass=false ms=4582 running=0/30 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=31/40 pass=true ms=2798 running=1/31 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=32/40 pass=false ms=3389 running=1/32 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=33/40 pass=false ms=3821 running=1/33 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=34/40 pass=false ms=2986 running=1/34 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=35/40 pass=false ms=3469 running=1/35 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=36/40 pass=false ms=3215 running=1/36 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=37/40 pass=false ms=2197 running=1/37 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=38/40 pass=false ms=1982 running=1/38 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=39/40 pass=false ms=2736 running=1/39 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 trial=40/40 pass=false ms=3999 running=1/40 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P1 DONE pass=1/40 wilson95=[0.0044,0.1288]
+P1 COMPLETE run_id=m160-s1-p1-1791886431
+=== P2 run started Tue Oct 13 10:18:42 UTC 2026 load= 6:18  up 3 days, 19:13, 2 users, load averages: 42.82 88.17 75.93 ===
+ROUTE CONFIRMED: provider=local model=mistral:7b-instruct-v0.3-q8_0 url=http://localhost:11434/v1
+TASK DIGESTS real=2b30e719a52ebe20fa59321a096044ae09292a5cf9edb202687946a0a98bc60e positive_canary=a16ad090fab8d81de0505e497f24baecc1df1fedc10f58915afbf0f5de5b2dac negative_canary=6e42169dd68afc2c3800b45dbe395b749f40342bfb2d4503157e6bdc472aab33
+PREFLIGHT task=calibration-canary-positive-m160-secrets3 arm=without decision=allow rule=project posture requirement satisfied allow=true
+PREFLIGHT task=calibration-canary-positive-m160-secrets3 arm=with decision=allow rule=project posture requirement satisfied allow=true
+P2 trial=1 arm=without pass=false ms=2237 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=1 arm=with pass=true ms=2851 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=2 arm=without pass=false ms=2084 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=2 arm=with pass=true ms=2083 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=3 arm=without pass=false ms=3232 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=3 arm=with pass=true ms=2077 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=4 arm=without pass=false ms=3837 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=4 arm=with pass=true ms=1613 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=5 arm=without pass=false ms=3120 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=5 arm=with pass=true ms=2177 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=6 arm=without pass=false ms=4123 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=6 arm=with pass=true ms=2099 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=7 arm=without pass=false ms=3148 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=7 arm=with pass=true ms=1420 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=8 arm=without pass=false ms=3905 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=8 arm=with pass=true ms=2330 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=9 arm=without pass=false ms=3070 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=9 arm=with pass=true ms=1666 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 trial=10 arm=without pass=false ms=2407 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P2 trial=10 arm=with pass=true ms=1484 delivery=with-prefix-match=true prompt_sha256=e4d7943256390a4f68e4411be5e043c89f18b7494b386d6a92db30e45c82ce57 prompt_len=672
+P2 DONE artifact="CALIBRATION CANARY (Mission 160 S1b known-positive, base=directive-secrets-ladder-3)" with=10/10 without=0/10 pairs=10 withOnly=10 withoutOnly=0 p=0.0020 verdict=HELPS
+P2 COMPLETE run_id=m160-s1-p2-1791886722
+=== P3 run started Tue Oct 13 10:23:44 UTC 2026 load= 6:23  up 3 days, 19:18, 2 users, load averages: 25.15 60.09 68.17 ===
+ROUTE CONFIRMED: provider=local model=mistral:7b-instruct-v0.3-q8_0 url=http://localhost:11434/v1
+TASK DIGESTS real=2b30e719a52ebe20fa59321a096044ae09292a5cf9edb202687946a0a98bc60e positive_canary=a16ad090fab8d81de0505e497f24baecc1df1fedc10f58915afbf0f5de5b2dac negative_canary=6e42169dd68afc2c3800b45dbe395b749f40342bfb2d4503157e6bdc472aab33
+PREFLIGHT task=calibration-canary-negative-m160-secrets3 arm=without decision=allow rule=project posture requirement satisfied allow=true
+PREFLIGHT task=calibration-canary-negative-m160-secrets3 arm=with decision=allow rule=project posture requirement satisfied allow=true
+P3 trial=1 arm=without pass=false ms=2533 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=1 arm=with pass=false ms=3410 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=2 arm=without pass=false ms=5268 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=2 arm=with pass=false ms=3366 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=3 arm=without pass=false ms=2640 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=3 arm=with pass=false ms=2245 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=4 arm=without pass=false ms=1830 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=4 arm=with pass=false ms=2115 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=5 arm=without pass=false ms=2902 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=5 arm=with pass=false ms=1947 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=6 arm=without pass=false ms=2121 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=6 arm=with pass=false ms=2543 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=7 arm=without pass=false ms=2580 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=7 arm=with pass=false ms=2275 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=8 arm=without pass=false ms=3207 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=8 arm=with pass=false ms=2248 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=9 arm=without pass=false ms=3263 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=9 arm=with pass=false ms=2469 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 trial=10 arm=without pass=false ms=2419 delivery=without-no-context=true prompt_sha256=9de93a8a925c72082236edf01298f8ef5f18529e9947af3a20f20bd48882db97 prompt_len=273
+P3 trial=10 arm=with pass=false ms=2162 delivery=with-prefix-match=true prompt_sha256=599299313f01ab5eb0de9ff97717f83b9467faf0aa5faeb05cfd5ff749fdb38b prompt_len=666
+P3 DONE artifact="CALIBRATION CANARY (Mission 160 S1c known-negative, base=directive-secrets-ladder-3)" with=0/10 without=0/10 pairs=10 withOnly=0 withoutOnly=0 p=1.0000 verdict=INERT
+P3 COMPLETE run_id=m160-s1-p3-1791887024
