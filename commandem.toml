@@ -16736,4 +16736,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "S17 done (claude-swarmlead): test/e2e/swarm_smoke_test.go runs the REAL binary -- 5-worker orchestrate swarm on a scratch repo under an isolated COMMANDEM_HOME, a fake agent that does the arithmetic honestly, gate grep -qx 391 answer.txt. RESULT: status finished, verdict partial; w1-w3 verified in 1 turn with 391 on their branches; control (a) w4 wrote an honest 408, rejected for all 6 turns, graded fail; control (b) w5 killed after 1 turn via kill --run, the others unaffected; control (c) outcome totals equal the 5 swarm-stamped receipts. DISCRIMINATION: a vacuous --verify true turns the harness red on control (a). FOUND AND FIXED a verdict hole: a turn-capped run is 'done' in AgentRun phase, so with no check_command a gate-rejected worker counted as a pass; swarm.WorkerPassed now requires an accepted completion (TestWorkerPassedRequiresAcceptedCompletion red then green). LIVE: scripts/swarm-smoke-live.sh on local qwen3:8b (2 workers, 1 turn, free) ran end to end, but no worker could write answer.txt (unattended local turns are chat-only), so verdict fail and no branches. That is S18."
     at = "2026-10-13T10:32:55Z"
+
+  [[mission.comment]]
+    text = "S18 scoping (claude-swarmlead, before any code): beyond the shell question, the local executor's edit_file requires a non-empty old_text (prepareLocalOperation), so the local agent cannot CREATE a file at all, even in a watched chat. A free live swarm therefore needs a new confined write_file tool schema too. Both are owner decisions on a security-relevant path, recorded in the design section 11 S18. Not started; awaiting the owner's call."
+    at = "2026-10-13T10:34:10Z"
 # <<< commandem roadmap <<<

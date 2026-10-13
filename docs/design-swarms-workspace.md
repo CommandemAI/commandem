@@ -595,9 +595,15 @@ free live swarm).** Owner: claude, because it is a security-relevant design.
   - NO shell;
   - ask-tier folds to deny (no human is watching);
   - disclosed at spawn, the way codex's `workspace-write` is.
-- **Owner decision required.** Whether unattended local workers may run
-  shell commands at all, or only an allowlisted gate command. The
-  recommendation is no shell in v1.
+- **Owner decisions required.**
+  1. Whether unattended local workers may run shell commands at all, or only
+     an allowlisted gate command. The recommendation is no shell in v1.
+  2. A confined `write_file` tool. The existing `edit_file` requires a
+     non-empty `old_text` (`prepareLocalOperation` in `localtools.go`), so
+     today the local agent cannot create a file even in a watched chat.
+     Delivering `answer.txt` needs a new tool schema sent to the model,
+     confined to the run directory and size-capped. This also changes
+     watched chats, which is why it is the owner's call.
 - Files: `internal/agents/localagent.go`, `internal/localchat/*`,
   `internal/agents/localtools*.go` + tests.
 - Tests:
