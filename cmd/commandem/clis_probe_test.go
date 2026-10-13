@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func TestClassifyClaudeProbe(t *testing.T) {
@@ -26,5 +29,37 @@ func TestClassifyClaudeProbe(t *testing.T) {
 		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want containing %q", c.name, got, c.want)
 		}
+	}
+}
+
+// TestCliCanaryGeminiReportsIneligibleTierOverQuota pins two things about
+// `commandem clis`'s gemini canary: a cached IneligibleTierError observation
+// (a non-transient account-tier rejection, seen live 2026-10-13) is
+// detected cheaply from the store -- no live gemini call, no quota spent --
+// and it is reported ahead of, and distinctly from, plain quota exhaustion,
+// since "retry later" is the wrong fix for this error class.
+func TestCliCanaryGeminiReportsIneligibleTierOverQuota(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("GEMINI_API_KEY", "fixture-key") // keep the "no API key" branch out of the way
+
+	if got := cliCanary("gemini"); got != "" {
+		t.Fatalf("no observation yet, canary = %q, want empty", got)
+	}
+
+	agents.RecordGeminiQuotaObservation("429 Too Many Requests", false, time.Now())
+	if got := cliCanary("gemini"); !strings.Contains(got, "429 exhaustion") {
+		t.Fatalf("quota-only observation: canary = %q, want it to mention 429 exhaustion", got)
+	}
+
+	agents.RecordGeminiIneligibleObservation("IneligibleTierError: account not eligible for the free tier", time.Now())
+	got := cliCanary("gemini")
+	if !strings.Contains(got, "IneligibleTierError") {
+		t.Fatalf("canary = %q, want it to name IneligibleTierError", got)
+	}
+	if strings.Contains(got, "429") {
+		t.Fatalf("canary = %q, should report the non-transient tier error, not the transient quota one, when both are observed", got)
+	}
+	if !strings.Contains(got, "Antigravity") {
+		t.Fatalf("canary = %q, want it to name the workaround", got)
 	}
 }
