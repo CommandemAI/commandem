@@ -22,13 +22,30 @@ import (
 func cmdAccount(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	agent, _ := cmd.Flags().GetString("agent")
+	console, _ := cmd.Flags().GetBool("console")
+	if console {
+		// Refuse up front rather than silently opening the subscription flow:
+		// --console changes WHICH account bills the work.
+		if cmd.Flags().Changed("agent") && strings.ToLower(agent) != "claude" {
+			fmt.Fprintf(os.Stderr, "commandem: --console is only available for --agent claude (Anthropic Console sign-in), not %s\n", agent)
+			return 2
+		}
+		if len(args) == 0 || args[0] != "login" {
+			fmt.Fprintln(os.Stderr, "commandem: --console applies only to `account login`")
+			return 2
+		}
+	}
 	if !cmd.Flags().Changed("agent") {
-		return cmdLegacyClaudeAccount(args, asJSON)
+		return cmdLegacyClaudeAccount(args, asJSON, console)
 	}
 	return cmdAgentAccount(cmd, strings.ToLower(agent), args, asJSON)
 }
 
-func cmdLegacyClaudeAccount(args []string, asJSON bool) int {
+// openProviderSignIn is the Terminal hand-off seam; tests replace it so the
+// exact native argv can be asserted without driving osascript.
+var openProviderSignIn = actions.OpenProviderSignInWith
+
+func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 	sub := "status"
 	if len(args) > 0 {
 		sub = args[0]
@@ -39,6 +56,9 @@ func cmdLegacyClaudeAccount(args []string, asJSON bool) int {
 	case "logout":
 		return claudeAuthAt("logout", false, "")
 	case "login":
+		if console {
+			return openProviderSignIn("claude", "", actions.SignInOptions{Console: true})
+		}
 		return actions.ClaudeAuthLogin()
 	default:
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem account [--json] [status|login|logout]")
@@ -162,7 +182,8 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			return 1
 		}
 		if sub == "login" {
-			return actions.OpenProviderSignInAt(agent, p.RuntimeHome(agent))
+			console, _ := cmd.Flags().GetBool("console")
+			return openProviderSignIn(agent, p.RuntimeHome(agent), actions.SignInOptions{Console: console})
 		}
 		if sub == "status" {
 			if agent == "gemini" {
