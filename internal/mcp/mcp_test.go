@@ -7,13 +7,21 @@ import (
 	"testing"
 )
 
+// The fallback is asserted as a LITERAL on purpose. It changed deliberately
+// (MCP audit, 2026-10-13) from the oldest supported version (2024-11-05) to the
+// latest (2025-06-18), because the spec says an unsupported request SHOULD be
+// answered with the server's latest version. A symbolic DefaultProtocolVersion
+// assertion would follow any future regression back to the oldest silently.
+// 2025-03-26 is no longer echoed: it requires batch support we don't have.
 func TestNegotiateProtocol(t *testing.T) {
 	cases := []struct{ params, want string }{
 		{`{"protocolVersion":"2025-06-18"}`, "2025-06-18"}, // supported -> echoed
 		{`{"protocolVersion":"2024-11-05"}`, "2024-11-05"},
-		{`{"protocolVersion":"1999-01-01"}`, DefaultProtocolVersion}, // unknown -> default
-		{`{}`, DefaultProtocolVersion},
-		{`not json`, DefaultProtocolVersion},
+		{`{"protocolVersion":"2025-03-26"}`, "2025-06-18"}, // batch revision -> latest
+		{`{"protocolVersion":"2025-11-25"}`, "2025-06-18"}, // unknown newer -> latest
+		{`{"protocolVersion":"1999-01-01"}`, "2025-06-18"}, // unknown -> latest
+		{`{}`, "2025-06-18"},
+		{`not json`, "2025-06-18"},
 	}
 	for _, c := range cases {
 		if got := NegotiateProtocol(json.RawMessage(c.params)); got != c.want {

@@ -546,9 +546,12 @@ func TestNegotiateMCPProtocol(t *testing.T) {
 	}{
 		{"echoes supported newer", `{"protocolVersion":"2025-06-18"}`, "2025-06-18"},
 		{"echoes the default itself", `{"protocolVersion":"2024-11-05"}`, "2024-11-05"},
-		{"falls back on unknown", `{"protocolVersion":"1999-01-01"}`, mcp.DefaultProtocolVersion},
-		{"defaults on empty params", `{}`, mcp.DefaultProtocolVersion},
-		{"defaults on invalid json", `not json`, mcp.DefaultProtocolVersion},
+		// Unsupported requests get the LATEST supported version, per the spec
+		// (changed deliberately from the oldest after the 2026-10-13 MCP audit).
+		{"falls back to latest on unknown", `{"protocolVersion":"1999-01-01"}`, "2025-06-18"},
+		{"does not echo the batch revision", `{"protocolVersion":"2025-03-26"}`, "2025-06-18"},
+		{"defaults on empty params", `{}`, "2025-06-18"},
+		{"defaults on invalid json", `not json`, "2025-06-18"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

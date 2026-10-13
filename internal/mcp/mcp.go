@@ -12,6 +12,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,20 +53,29 @@ type Capabilities struct {
 	Resources *struct{} `json:"resources,omitempty"`
 }
 
-// DefaultProtocolVersion is what we answer when the client requests a version we
-// don't recognize. supportedProtocols are the MCP revisions commandem's
-// read-only surface is compatible with -- we echo the client's requested
-// version when it's one of these.
-const DefaultProtocolVersion = "2024-11-05"
+// LatestProtocolVersion is the newest MCP revision this server implements.
+// When a client requests a version we don't support, the spec (2025-06-18,
+// "Version Negotiation") says the server SHOULD answer the LATEST version it
+// supports. It used to answer the OLDEST (2024-11-05), which a client that had
+// dropped 2024-11-05 would then refuse (MCP audit, 2026-10-13).
+const LatestProtocolVersion = "2025-06-18"
 
+// DefaultProtocolVersion is the stable name callers already use for the
+// fallback answer; it is the latest supported version.
+const DefaultProtocolVersion = LatestProtocolVersion
+
+// supportedProtocols are the MCP revisions this server is compatible with; we
+// echo the client's requested version when it's one of these. 2025-03-26 is
+// deliberately ABSENT: that revision REQUIRES receiving JSON-RPC batches, which
+// this server does not implement (2025-06-18 removed batching), so a
+// 2025-03-26 client is answered the latest version instead.
 var supportedProtocols = map[string]bool{
 	"2024-11-05": true,
-	"2025-03-26": true,
 	"2025-06-18": true,
 }
 
 // NegotiateProtocol echoes the client's requested protocolVersion when it's one
-// commandem supports, else returns the default.
+// commandem supports, else returns the latest supported version.
 func NegotiateProtocol(rawParams json.RawMessage) string {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
@@ -198,97 +208,166 @@ type Handlers struct {
 	ReadResource  func(uri string) (ResourceReadResult, *RPCError)
 }
 
+// MaxLineBytes bounds one request line. A longer line is answered -32600 and
+// skipped, and the server keeps serving. It used to be a bufio.Scanner cap
+// whose ErrTooLong ENDED the server, losing every later request (MCP audit,
+// 2026-10-13).
+var MaxLineBytes = 1024 * 1024
+
+// readLine returns the next newline-terminated line without the newline. A
+// line longer than max is consumed to its end and reported tooLong with no
+// bytes retained, so an oversized request costs bounded memory.
+func readLine(r *bufio.Reader, max int) (line []byte, tooLong bool, err error) {
+	for {
+		chunk, isPrefix, rerr := r.ReadLine()
+		if rerr != nil {
+			if len(line) > 0 || tooLong {
+				return line, tooLong, nil
+			}
+			return nil, false, rerr
+		}
+		if !tooLong {
+			if len(line)+len(chunk) > max {
+				tooLong = true
+				line = nil
+			} else {
+				line = append(line, chunk...)
+			}
+		}
+		if !isPrefix {
+			return line, tooLong, nil
+		}
+	}
+}
+
 // Serve runs the stdio JSON-RPC loop: one request per line on in, one response
 // per line on out, until in is exhausted. Notifications (no id) are ack'd
-// silently. version resolves the initialize serverInfo. Returns a read/write
-// error, else nil at EOF.
+// silently. A malformed or oversized line is answered with an error and the
+// loop continues; a panicking handler is answered -32603 instead of taking the
+// server down. Returns a read/write error, else nil at EOF.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, h Handlers) error {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
+	reader := bufio.NewReaderSize(in, 64*1024)
 	enc := json.NewEncoder(out)
 
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
+	for {
+		line, tooLong, rerr := readLine(reader, MaxLineBytes)
+		if rerr != nil {
+			if rerr == io.EOF {
+				return nil
+			}
+			return fmt.Errorf("mcp read: %w", rerr)
 		}
-		var req Request
-		if err := json.Unmarshal(line, &req); err != nil {
-			_ = enc.Encode(Response{
-				JSONRPC: "2.0",
-				ID:      json.RawMessage("null"),
-				Error:   &RPCError{Code: -32700, Message: "parse error"},
-			})
+		var resp *Response
+		switch {
+		case tooLong:
+			resp = &Response{JSONRPC: "2.0", ID: json.RawMessage("null"),
+				Error: &RPCError{Code: -32600, Message: fmt.Sprintf("invalid request: line exceeds %d bytes", MaxLineBytes)}}
+		case len(bytes.TrimSpace(line)) == 0:
 			continue
-		}
-		// Notifications have no id and need no response.
-		if req.ID == nil || string(req.ID) == "" {
-			continue
-		}
-
-		hasResources := h.ListResources != nil && h.ReadResource != nil
-
-		resp := Response{JSONRPC: "2.0", ID: req.ID}
-		switch req.Method {
-		case "initialize":
-			caps := Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}}
-			if hasResources {
-				caps.Resources = &struct{}{}
-			}
-			resp.Result = InitializeResult{
-				ProtocolVersion: NegotiateProtocol(req.Params),
-				Capabilities:    caps,
-				ServerInfo:      ServerInfo{Name: h.Name, Version: h.Version},
-			}
-		case "tools/list":
-			resp.Result = ToolsListResult{Tools: h.ListTools()}
-		case "prompts/list":
-			resp.Result = PromptsListResult{Prompts: h.ListPrompts()}
-		case "resources/list":
-			if !hasResources {
-				resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/list"}
-			} else {
-				resp.Result = ResourcesListResult{Resources: h.ListResources()}
-			}
-		case "resources/read":
-			if !hasResources {
-				resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/read"}
-			} else {
-				var params ResourceReadParams
-				if err := json.Unmarshal(req.Params, &params); err != nil {
-					resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
-				} else if result, rerr := h.ReadResource(params.URI); rerr != nil {
-					resp.Error = rerr
-				} else {
-					resp.Result = result
-				}
-			}
-		case "prompts/get":
-			var params PromptGetParams
-			if err := json.Unmarshal(req.Params, &params); err != nil {
-				resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
-			} else if result, rerr := h.GetPrompt(params.Name, params.Arguments); rerr != nil {
-				resp.Error = rerr
-			} else {
-				resp.Result = result
-			}
-		case "tools/call":
-			var params ToolCallParams
-			if err := json.Unmarshal(req.Params, &params); err != nil {
-				resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
-			} else {
-				resp.Result = h.CallTool(ctx, params.Name, params.Arguments)
-			}
 		default:
-			resp.Error = &RPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+			resp = handleLine(ctx, line, h)
 		}
-
+		if resp == nil {
+			continue
+		}
 		if err := enc.Encode(resp); err != nil {
 			return fmt.Errorf("mcp write: %w", err)
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("mcp read: %w", err)
+}
+
+// handleLine decodes and dispatches one request line. nil means no response
+// (a notification).
+func handleLine(ctx context.Context, line []byte, h Handlers) *Response {
+	trimmed := bytes.TrimSpace(line)
+	if trimmed[0] == '[' && json.Valid(trimmed) {
+		// Batches are not supported (2025-06-18 removed them and 2025-03-26 is
+		// no longer negotiated). A well-formed array is an Invalid Request, not
+		// a parse error.
+		return &Response{JSONRPC: "2.0", ID: json.RawMessage("null"),
+			Error: &RPCError{Code: -32600, Message: "invalid request: JSON-RPC batches are not supported"}}
 	}
-	return nil
+	var req Request
+	if err := json.Unmarshal(trimmed, &req); err != nil {
+		return &Response{JSONRPC: "2.0", ID: json.RawMessage("null"),
+			Error: &RPCError{Code: -32700, Message: "parse error"}}
+	}
+	// Notifications have no id and need no response.
+	if req.ID == nil || string(req.ID) == "" {
+		return nil
+	}
+	resp := &Response{JSONRPC: "2.0", ID: req.ID}
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				resp.Result = nil
+				resp.Error = &RPCError{Code: -32603, Message: fmt.Sprintf("internal error: %v", r)}
+			}
+		}()
+		dispatch(ctx, req, h, resp)
+	}()
+	return resp
+}
+
+// dispatch routes one request to its handler, filling resp.
+func dispatch(ctx context.Context, req Request, h Handlers, resp *Response) {
+	hasResources := h.ListResources != nil && h.ReadResource != nil
+	switch req.Method {
+	case "initialize":
+		caps := Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}}
+		if hasResources {
+			caps.Resources = &struct{}{}
+		}
+		resp.Result = InitializeResult{
+			ProtocolVersion: NegotiateProtocol(req.Params),
+			Capabilities:    caps,
+			ServerInfo:      ServerInfo{Name: h.Name, Version: h.Version},
+		}
+	case "ping":
+		// The spec says the receiver MUST answer promptly with an empty result.
+		resp.Result = struct{}{}
+	case "tools/list":
+		resp.Result = ToolsListResult{Tools: h.ListTools()}
+	case "prompts/list":
+		resp.Result = PromptsListResult{Prompts: h.ListPrompts()}
+	case "resources/list":
+		if !hasResources {
+			resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/list"}
+		} else {
+			resp.Result = ResourcesListResult{Resources: h.ListResources()}
+		}
+	case "resources/read":
+		if !hasResources {
+			resp.Error = &RPCError{Code: -32601, Message: "method not found: resources/read"}
+		} else {
+			var params ResourceReadParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+			} else if result, rerr := h.ReadResource(params.URI); rerr != nil {
+				resp.Error = rerr
+			} else {
+				resp.Result = result
+			}
+		}
+	case "prompts/get":
+		var params PromptGetParams
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+		} else if result, rerr := h.GetPrompt(params.Name, params.Arguments); rerr != nil {
+			resp.Error = rerr
+		} else {
+			resp.Result = result
+		}
+	case "tools/call":
+		var params ToolCallParams
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+		} else {
+			resp.Result = h.CallTool(ctx, params.Name, params.Arguments)
+		}
+	case "":
+		resp.Error = &RPCError{Code: -32600, Message: "invalid request: missing method"}
+	default:
+		resp.Error = &RPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+	}
 }
