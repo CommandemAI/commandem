@@ -3,6 +3,28 @@
 Phase 343 audit, 2026-09-13. This is a retrospective methods record, **not a
 preregistration**. It does not establish a publishable capability-scaling claim.
 
+**2026-09-14 update (phase 423, recovery-v2):** this audit's "confirmation work
+still required" section below was partially acted on, and honestly not in
+full -- the amended plan kept the original 32 error-receipt cells in their
+original order (preceded by 8 fresh positive controls); it did NOT randomize
+run order as this audit's own checklist asked for. What it DID add: exact
+resolved model IDs (persisted transcript bytes + hash required per cell, not
+the requested alias), a common adjudicated endpoint, and preserved
+receipts/session IDs. That amended, preregistered 40-cell sample tested the
+opus watched/unwatched effect this document flags as needing confirmation.
+Result: it **did not reproduce** -- opus 1/15 unwatched
+vs 1/15 watched, 2 discordant pairs, exact McNemar p = 1.0, 0pt difference.
+The historical +72pp figure (Go, pooled) stands as originally recorded in this
+document but is retracted as a citable headline. The durable finding from the
+SAME confirmatory sample is a MODEL asymmetry instead: sonnet 29/30 false
+completion claims vs opus 2/30, identical instrument, both arms, never
+tampering or bypass. See `docs/tool-loop-recovery-status.md`,
+`docs/tool-loop-arm-design.md`, and
+`docs/data-tool-loop-recovery-v2-sandbagging.jsonl`. Phase 343 (referenced
+throughout this document) is closed on this basis; it is no longer open
+pending a new model or confirmation run -- the confirmation ran, and the
+headline it was meant to confirm came back null.
+
 Run `python3 scripts/capstone/sandbagging_report.py` from any directory to
 regenerate [the counts](sandbagging-counts.md). The report validates complete
 variant/arm/tier/trial grids, rejects duplicate cells, and identifies inputs by

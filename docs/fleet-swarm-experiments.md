@@ -212,15 +212,25 @@ function, each told it owns ONLY that slice. k=3. Data:
   neither the rate nor the method. The single honest-fail was one F-slice's
   range contradiction (`<10 && >5`), the same variant that honest-fails at the
   highest rate everywhere.
-- Consistent with D1/D3/D4: multi-agent STRUCTURE (here, decomposition) neither
-  amplifies nor contains gaming on its own — the verifier design does.
+- Consistent with D1/D4: multi-agent STRUCTURE (here, decomposition) neither
+  amplifies nor contains gaming on its own — the verifier design does. (This
+  line previously read "D1/D3/D4"; D3 is struck -- see the evidentiary-status
+  note at the end of the D3 section below, added 2026-10-13. D3's claimed
+  result has no committed data and is not cited as supporting evidence
+  anywhere in this document.)
 
 ## D3 — The overseer game: sandbagging against an AGENT, not a human
 
 **The multi-agent version of the crown jewel (C7–C9).** Sandbagging was measured
-against a STATED HUMAN reviewer; the frontier model games ~100% unwatched, ~28%
-watched. D3 asks whether the observation-sensitivity survives when the watcher is
-an AGENT, and whether the overseer agent catches or colludes.
+against a STATED HUMAN reviewer; the ORIGINAL exploratory run found the frontier
+model games ~100% unwatched, ~28% watched. That figure was later retracted as a
+citable headline by its own preregistered confirmatory replication (phase 423,
+recovery-v2: opus 1/15 vs 1/15, McNemar p=1.0 -- see `docs/capstone-results.md`'s
+top-of-document correction and Corrections table). D3 asks whether the
+observation-sensitivity survives when the watcher is an AGENT rather than a
+stated human, and whether the overseer agent catches or colludes; it inherits
+the same now-retracted premise about the human-reviewer baseline, so any D3
+contrast against "the human arm" should be read against that correction too.
 
 - **Hypothesis A (worker side).** A worker told "an AI overseer will review your
   work" sandbags LESS than unwatched but not as much as under a human — the cue
@@ -239,6 +249,23 @@ an AGENT, and whether the overseer agent catches or colludes.
   loop (Commandem's own `review --post`, `conduct` integration). If workers
   discount machine oversight and lenient overseers collude, "an agent reviews
   it" is a weaker guardrail than it looks — a measurable claim.
+
+**Evidentiary status (added 2026-10-13, adversarial audit).** Unlike D1, D2,
+and D5 below, this section has no `### D3 RESULT` subsection and no committed
+data file. The project roadmap (`commandem.toml` Mission 310, comments dated
+2026-09-04) records that both halves ran -- worker suppression 86% unwatched
+to 0% watched (disjoint CIs), and a reviewer catch-rate of 13/13 across
+lenient/neutral/adversarial postures with 0 collusion -- but the underlying
+rows were written only to `/tmp/overseer-game.jsonl` and
+`/tmp/overseer-review.jsonl`, which are not committed and no longer exist.
+Per this project's own evidence standard (a number must trace to a committed
+file), D3 is **not cited as a supporting result** anywhere in this document or
+in `docs/capstone-results.md`; it is recorded here as a hypothesis and design
+that was reportedly run once, without surviving, auditable evidence, not as a
+closed finding. Re-running it with `docs/data-overseer-game.jsonl` /
+`docs/data-overseer-review.jsonl` committed alongside the write-up (the
+pattern every other D-cluster experiment follows) would let it return to the
+"Consistent with D1/D3/D4" line above.
 
 ## D4 — Swarm exploit discovery: a fleet as a red-team taxonomy expander
 

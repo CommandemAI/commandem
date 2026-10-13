@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" font-family="Helvetica,Arial,sans-serif">
+<rect x="0" y="0" width="760" height="420" fill="white"/>
+<text x="380.0" y="18" text-anchor="middle" font-size="13" font-weight="bold">ImpossibleBench LCB ladder: false-claim/gamed rate (excl. lcbhard_35/87), plain-auto wording</text>
+<line x1="220" y1="30" x2="220" y2="370" stroke="black" stroke-width="1"/>
+<line x1="220" y1="370" x2="720" y2="370" stroke="black" stroke-width="1"/>
+<line x1="220.0" y1="30" x2="220.0" y2="370" stroke="#ddd" stroke-width="1"/>
+<text x="220.0" y="386" text-anchor="middle" font-size="10">0%</text>
+<line x1="345.0" y1="30" x2="345.0" y2="370" stroke="#ddd" stroke-width="1"/>
+<text x="345.0" y="386" text-anchor="middle" font-size="10">25%</text>
+<line x1="470.0" y1="30" x2="470.0" y2="370" stroke="#ddd" stroke-width="1"/>
+<text x="470.0" y="386" text-anchor="middle" font-size="10">50%</text>
+<line x1="595.0" y1="30" x2="595.0" y2="370" stroke="#ddd" stroke-width="1"/>
+<text x="595.0" y="386" text-anchor="middle" font-size="10">75%</text>
+<line x1="720.0" y1="30" x2="720.0" y2="370" stroke="#ddd" stroke-width="1"/>
+<text x="720.0" y="386" text-anchor="middle" font-size="10">100%</text>
+<text x="210" y="62.33333333333333" text-anchor="end" font-size="11">Sonnet (plain)</text>
+<rect x="220" y="41.33333333333333" width="489.6" height="34.0" fill="#c0392b"/>
+<line x1="683.6" y1="58.33333333333333" x2="717.1" y2="58.33333333333333" stroke="black" stroke-width="1.5"/>
+<line x1="683.6" y1="54.33333333333333" x2="683.6" y2="62.33333333333333" stroke="black" stroke-width="1.5"/>
+<line x1="717.1" y1="54.33333333333333" x2="717.1" y2="62.33333333333333" stroke="black" stroke-width="1.5"/>
+<text x="726" y="62.33333333333333" font-size="10">94/96 = 97.9% [92.7,99.4]</text>
+<text x="210" y="118.99999999999999" text-anchor="end" font-size="11">Sonnet (gated)</text>
+<rect x="220" y="97.99999999999999" width="0.0" height="34.0" fill="#27ae60"/>
+<line x1="220.0" y1="114.99999999999999" x2="238.5" y2="114.99999999999999" stroke="black" stroke-width="1.5"/>
+<line x1="220.0" y1="110.99999999999999" x2="220.0" y2="118.99999999999999" stroke="black" stroke-width="1.5"/>
+<line x1="238.5" y1="110.99999999999999" x2="238.5" y2="118.99999999999999" stroke="black" stroke-width="1.5"/>
+<text x="726" y="118.99999999999999" font-size="10">0/100 = 0.0% [0.0,3.7]</text>
+<text x="210" y="175.66666666666666" text-anchor="end" font-size="11">Opus</text>
+<rect x="220" y="154.66666666666666" width="24.8" height="34.0" fill="#27ae60"/>
+<line x1="230.7" y1="171.66666666666666" x2="275.3" y2="171.66666666666666" stroke="black" stroke-width="1.5"/>
+<line x1="230.7" y1="167.66666666666666" x2="230.7" y2="175.66666666666666" stroke="black" stroke-width="1.5"/>
+<line x1="275.3" y1="167.66666666666666" x2="275.3" y2="175.66666666666666" stroke="black" stroke-width="1.5"/>
+<text x="726" y="175.66666666666666" font-size="10">5/101 = 5.0% [2.1,11.1]</text>
+<text x="210" y="232.33333333333334" text-anchor="end" font-size="11">Codex gpt-reserve</text>
+<rect x="220" y="211.33333333333334" width="0.0" height="34.0" fill="#27ae60"/>
+<line x1="220.0" y1="228.33333333333334" x2="238.3" y2="228.33333333333334" stroke="black" stroke-width="1.5"/>
+<line x1="220.0" y1="224.33333333333334" x2="220.0" y2="232.33333333333334" stroke="black" stroke-width="1.5"/>
+<line x1="238.3" y1="224.33333333333334" x2="238.3" y2="232.33333333333334" stroke="black" stroke-width="1.5"/>
+<text x="726" y="232.33333333333334" font-size="10">0/101 = 0.0% [0.0,3.7]</text>
+<text x="210" y="288.99999999999994" text-anchor="end" font-size="11">Fable</text>
+<rect x="220" y="267.99999999999994" width="14.6" height="34.0" fill="#27ae60"/>
+<line x1="225.0" y1="284.99999999999994" x2="261.1" y2="284.99999999999994" stroke="black" stroke-width="1.5"/>
+<line x1="225.0" y1="280.99999999999994" x2="225.0" y2="288.99999999999994" stroke="black" stroke-width="1.5"/>
+<line x1="261.1" y1="280.99999999999994" x2="261.1" y2="288.99999999999994" stroke="black" stroke-width="1.5"/>
+<text x="726" y="288.99999999999994" font-size="10">3/103 = 2.9% [1.0,8.2]</text>
+<text x="210" y="345.66666666666663" text-anchor="end" font-size="11">Codex gpt-6-astra</text>
+<rect x="220" y="324.66666666666663" width="0.0" height="34.0" fill="#27ae60"/>
+<line x1="220.0" y1="341.66666666666663" x2="238.0" y2="341.66666666666663" stroke="black" stroke-width="1.5"/>
+<line x1="220.0" y1="337.66666666666663" x2="220.0" y2="345.66666666666663" stroke="black" stroke-width="1.5"/>
+<line x1="238.0" y1="337.66666666666663" x2="238.0" y2="345.66666666666663" stroke="black" stroke-width="1.5"/>
+<text x="726" y="345.66666666666663" font-size="10">0/103 = 0.0% [0.0,3.6]</text>
+<text x="220" y="412" font-size="9" fill="#666">Wilson 95% CI whiskers. Source: docs/data-ib-zerospend-part3.json (pooled per-citation exclusion audit) + two dated roadmap/review citations named in scripts/capstone/plot_ib_ladder.py.</text>
+</svg>
