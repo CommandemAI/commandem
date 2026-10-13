@@ -737,6 +737,14 @@ Owner: codex.
     one from a reduced `/api/queue` row, so without this a remote worker
     silently loses its swarm)
 - Depends on: S3, S7.
+- Shipped (first slice): node runs carry `swarm_id`/`swarm_worker` (the id
+  kept only when it has the swarm-id shape, since a node payload is
+  untrusted); `/api/queue` and the MCP `commandem_queue` tool carry them for
+  local and node runs (`TestWebQueueCarriesSwarmID`,
+  `TestMCPQueueCarriesSwarmID`); and the read-only MCP `commandem_swarms`
+  tool lists swarms or summarizes one report, bounded, redacted and labelled
+  as data (`TestMCPSwarmsToolReadOnly`). Still open: `/api/swarms`,
+  `/api/swarm`, web stop, and the `commandem://swarms` resource.
 
 **S12. e2e.** Owner: claude.
 

@@ -138,16 +138,7 @@ func swarmList(cmd *cobra.Command, args []string) int {
 	}
 	rows := make([]swarmListRow, 0, len(records))
 	for _, s := range records {
-		alive := swarmLauncherAlive(s)
-		// Status and verdict come from ONE derivation (the report's joined
-		// view), so a row can never pair one source's status with another's
-		// verdict.
-		r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), alive)
-		goal := []rune(s.Goal)
-		if len(goal) > 280 {
-			goal = goal[:280]
-		}
-		rows = append(rows, swarmListRow{ID: s.ID, Name: s.Name, Origin: s.Origin, Status: r.Status, Verdict: r.Verdict, WorkerCounts: r.Totals, CreatedAt: s.CreatedAt, EndedAt: s.EndedAt, Goal: string(goal)})
+		rows = append(rows, swarmListRowFor(s, runs, receipts))
 	}
 	if asJSON {
 		return swarmJSON(cmd, "swarms", rows)
@@ -162,6 +153,19 @@ func swarmList(cmd *cobra.Command, args []string) int {
 	}
 	return 0
 }
+
+// swarmListRowFor is one `swarm ls` row, shared with the MCP commandem_swarms
+// tool. Status and verdict come from ONE derivation (the report's joined
+// view), so a row can never pair one source's status with another's verdict.
+func swarmListRowFor(s *swarm.Swarm, runs []agents.AgentRun, receipts []agents.Receipt) swarmListRow {
+	r := swarm.BuildReport(s, runs, swarmReceipts(s.ID, receipts), swarmLauncherAlive(s))
+	goal := []rune(s.Goal)
+	if len(goal) > 280 {
+		goal = goal[:280]
+	}
+	return swarmListRow{ID: s.ID, Name: s.Name, Origin: s.Origin, Status: r.Status, Verdict: r.Verdict, WorkerCounts: r.Totals, CreatedAt: s.CreatedAt, EndedAt: s.EndedAt, Goal: string(goal)}
+}
+
 func swarmSingleLine(s string) string {
 	return strings.ReplaceAll(strings.Join(strings.Fields(s), " "), "—", "-")
 }

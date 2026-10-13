@@ -558,6 +558,10 @@ type webRunJSON struct {
 	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
 	Live      string `json:"live,omitempty"`       // one-line current activity; in-flight runs only
 	Node      string `json:"node,omitempty"`       // remote Outpost node this run came from (phase 3); empty = local
+	// SwarmID / SwarmWorker link a run to the swarm that launched it (S11),
+	// for local and node-hosted workers alike; absent on unstamped runs.
+	SwarmID     string `json:"swarm_id,omitempty"`
+	SwarmWorker string `json:"swarm_worker,omitempty"`
 }
 
 type webQueueResponse struct {
@@ -579,6 +583,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 				RunID: run.RunID, Project: run.Project,
 				Task: shorten(run.Task, 80), Phase: string(run.Phase),
 				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
+				SwarmID: run.SwarmID, SwarmWorker: run.SwarmWorker,
 			}
 			if !run.StartedAt.IsZero() {
 				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
@@ -604,6 +609,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
 				StartedAt: rfc3339OrEmpty(run.StartedAt),
 				Live:      live[run.RunID], Node: run.Node,
+				SwarmID: run.SwarmID, SwarmWorker: run.SwarmWorker,
 			})
 		}
 	}
