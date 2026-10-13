@@ -237,6 +237,7 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 					p.CheckResults = append(p.CheckResults, project.CheckResult{
 						Name: r.Name,
 						OK:   r.OK,
+						Msg:  r.Msg,
 					})
 				}
 			}

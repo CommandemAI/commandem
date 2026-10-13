@@ -139,6 +139,19 @@ type Project struct {
 	// badge. Additive/omitempty (board awareness is not an attention trigger --
 	// a note never blocks work, unlike an approval).
 	BoardUnread int `json:"board_unread,omitempty"`
+
+	// AcknowledgedCount / AcknowledgedChecks name this periodic project's
+	// currently-failing checks covered by a valid PER-CHECK acknowledge
+	// (`commandem ack <pattern> --check <name>`, see CheckResult.
+	// Acknowledged below) -- distinct from the whole-project ack, which
+	// mutes everything and can't tell a known, triaged failure from a new
+	// one on the same check. Stamped by cmd/commandem during attention
+	// bucketing (never by internal/project or internal/rules, which stay
+	// state-free); "acknowledged, not silent" -- the project can clear
+	// attention for this reason while the dismissed check(s) stay named
+	// here. Both additive/omitempty; nil/0 when nothing is acknowledged.
+	AcknowledgedCount  int      `json:"acknowledged_count,omitempty"`
+	AcknowledgedChecks []string `json:"acknowledged_checks,omitempty"`
 }
 
 type TokenBudgetStatus struct {
@@ -204,6 +217,21 @@ type VulnInfo struct {
 type CheckResult struct {
 	Name string `json:"name"`
 	OK   bool   `json:"ok"`
+	// Msg is the check's reported detail (matches internal/checks.Result.
+	// Msg), usually the failure reason. Empty when the check_command's
+	// per-check breakdown doesn't report one. Additive/omitempty.
+	Msg string `json:"msg,omitempty"`
+	// Acknowledged is true when this check is currently failing (OK is
+	// false) but covered by a VALID per-check acknowledge: the same check
+	// name, a failure message whose sha256 still matches what was acked,
+	// and (if the ack set one) an expiry that hasn't passed. Stamped by
+	// cmd/commandem (internal/project and internal/rules stay state-free)
+	// during attention bucketing; rules.Bucket/Suggest skip an
+	// acknowledged check's failure while a DIFFERENT, unacknowledged
+	// failing check still raises attention -- the gap project-level ack
+	// (rules.Hash, which folds only name:ok) can't close. Additive/
+	// omitempty; always false for an OK check.
+	Acknowledged bool `json:"acknowledged,omitempty"`
 }
 
 // GitStatus is the per-project view contributed by the git source.

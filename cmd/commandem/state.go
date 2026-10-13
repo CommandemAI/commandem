@@ -1,11 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
@@ -25,11 +28,32 @@ type State struct {
 	Acked               map[string]AckEntry       `json:"acked"`
 	Snoozed             map[string]SnoozeEntry    `json:"snoozed"`
 	AttentionTimestamps map[string]AttentionEntry `json:"attention_timestamps,omitempty"`
+	// CheckAcked is project name -> check name -> CheckAckEntry: PER-CHECK
+	// acknowledgements (`commandem ack <pattern> --check <name>`), distinct
+	// from the whole-project Acked above (unchanged). Additive field added
+	// 2026-10 (omitempty keeps state.json unchanged for anyone not using
+	// it); older binaries ignore the key per the contract-resilience
+	// doctrine (state-file evolution is additive-only).
+	CheckAcked map[string]map[string]CheckAckEntry `json:"check_acked,omitempty"`
 }
 
 type AckEntry struct {
 	TS   time.Time `json:"ts"`
 	Hash string    `json:"hash"`
+}
+
+// CheckAckEntry is one per-check acknowledge: Hash is the sha256 hex of the
+// failing check's message AT ACK TIME (hashCheckMsg), so a NEW failure
+// message on the SAME check (name unchanged, ok still false) auto-
+// invalidates the ack and resurfaces -- the gap whole-project AckEntry
+// can't close, since rules.Hash folds only check name:ok, never the
+// message. Expiry is optional (`--for`); nil means the ack holds until the
+// message changes, mirroring whole-project ack's "holds until state
+// changes" model rather than snooze's always-expiring one.
+type CheckAckEntry struct {
+	TS     time.Time  `json:"ts"`
+	Hash   string     `json:"hash"`
+	Expiry *time.Time `json:"expiry,omitempty"`
 }
 
 type SnoozeEntry struct {
@@ -60,6 +84,7 @@ func loadState() (*State, error) {
 		Acked:               map[string]AckEntry{},
 		Snoozed:             map[string]SnoozeEntry{},
 		AttentionTimestamps: map[string]AttentionEntry{},
+		CheckAcked:          map[string]map[string]CheckAckEntry{},
 	}
 	data, err := os.ReadFile(statePath())
 	if err != nil {
@@ -93,6 +118,9 @@ func loadState() (*State, error) {
 	}
 	if s.AttentionTimestamps == nil {
 		s.AttentionTimestamps = map[string]AttentionEntry{}
+	}
+	if s.CheckAcked == nil {
+		s.CheckAcked = map[string]map[string]CheckAckEntry{}
 	}
 	return s, nil
 }
@@ -153,4 +181,76 @@ func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason str
 		}
 	}
 	return false, ""
+}
+
+// ----- per-check ack --------------------------------------------------
+
+// hashCheckMsg is the sha256 hex of a check's failure message -- the value
+// a CheckAckEntry.Hash records at ack time, compared by equality against
+// the CURRENT message on every bucketing pass. A changed message (a NEW
+// failure on the same check, same name, still ok=false) produces a
+// different hash and the check resurfaces; an unchanged message keeps
+// hashing identically across reruns, so the ack holds.
+func hashCheckMsg(msg string) string {
+	sum := sha256.Sum256([]byte(msg))
+	return hex.EncodeToString(sum[:])
+}
+
+// applyCheckAcks returns a project.Project value with each of p's
+// CURRENTLY FAILING checks that are covered by a VALID per-check ack (same
+// check name in s.CheckAcked[p.Name], its stored Hash matching
+// hashCheckMsg(the check's CURRENT Msg), and -- if an expiry was set --
+// that expiry not yet passed) stamped project.CheckResult.Acknowledged.
+// p.AcknowledgedCount/AcknowledgedChecks are set from the same pass, so a
+// consumer of the returned value (status --json, the stream snapshot) can
+// see WHAT was dismissed without re-deriving it. rules.Bucket/Suggest/
+// Urgency read CheckResults directly (like every other augmentation
+// source) and already skip an Acknowledged failure while a DIFFERENT,
+// unacknowledged one still raises attention -- see internal/rules'
+// failingChecks. p.CheckResults is never mutated in place: a fresh slice
+// is allocated only when something is actually acknowledged, so passing
+// the SAME p to rules.Hash elsewhere (whole-project ack, unaffected by
+// this feature) still sees the raw, unadjusted check state. Idempotent
+// (safe to call more than once on the same project) and a no-op when s has
+// no per-check acks for p.Name or p has no CheckResults to filter.
+func applyCheckAcks(p project.Project, s *State, now time.Time) project.Project {
+	if s == nil || len(p.CheckResults) == 0 {
+		return p
+	}
+	byCheck := s.CheckAcked[p.Name]
+	if len(byCheck) == 0 {
+		return p
+	}
+	var acked []string
+	results := p.CheckResults
+	copied := false
+	for i, c := range results {
+		if c.OK {
+			continue
+		}
+		entry, ok := byCheck[c.Name]
+		if !ok {
+			continue
+		}
+		if entry.Expiry != nil && !now.Before(*entry.Expiry) {
+			continue // expired: resurfaces
+		}
+		if entry.Hash != hashCheckMsg(c.Msg) {
+			continue // message changed since the ack: resurfaces
+		}
+		if !copied {
+			results = append([]project.CheckResult(nil), p.CheckResults...)
+			copied = true
+		}
+		results[i].Acknowledged = true
+		acked = append(acked, c.Name)
+	}
+	if !copied {
+		return p
+	}
+	sort.Strings(acked)
+	p.CheckResults = results
+	p.AcknowledgedChecks = acked
+	p.AcknowledgedCount = len(acked)
+	return p
 }

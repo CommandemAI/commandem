@@ -251,6 +251,9 @@ func printAgents() int {
 
 func cmdAck(cmd *cobra.Command, args []string) int {
 	clear, _ := cmd.Flags().GetBool("clear")
+	checkName, _ := cmd.Flags().GetString("check")
+	forStr, _ := cmd.Flags().GetString("for")
+	forChanged := cmd.Flags().Changed("for")
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem ack` requires a single project pattern.")
@@ -279,6 +282,10 @@ func cmdAck(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	match = current
+
+	if checkName != "" {
+		return cmdAckCheck(match, checkName, forStr, forChanged, clear)
+	}
 
 	if clear {
 		var existed bool
@@ -326,6 +333,104 @@ func projectForAck(name string, projects []project.Project) (*project.Project, b
 		}
 	}
 	return nil, false
+}
+
+// cmdAckCheck handles `commandem ack <pattern> --check <name> [--for D]`
+// and `--check <name> --clear`: a PER-CHECK acknowledge keyed by project +
+// check name + sha256(the check's CURRENT failure message), distinct from
+// (and never affecting) the whole-project ack above. Trigger: a project
+// whose check_command deliberately reports a known, triaged failure on a
+// fixed cadence (Cardem's hourly patch-status check, pending a human
+// reviewing upstream data) couldn't be dismissed without muting the WHOLE
+// project -- which would also hide a genuinely NEW failure. match carries
+// the fully merged snapshot's CheckResults (the same source cmdAck already
+// fetches), so the ack is keyed to the REAL current message, not a stale
+// or reconstructed one.
+func cmdAckCheck(match *project.Project, checkName, forStr string, forChanged, clear bool) int {
+	var current *project.CheckResult
+	for i := range match.CheckResults {
+		if match.CheckResults[i].Name == checkName {
+			current = &match.CheckResults[i]
+			break
+		}
+	}
+	if current == nil {
+		fmt.Fprintf(os.Stderr, "commandem: %s has no check named %q (run `commandem check %s` to see its current checks).\n",
+			match.Name, checkName, match.Name)
+		return 2
+	}
+
+	if clear {
+		var existed bool
+		if err := mutateState(func(s *State) error {
+			byCheck := s.CheckAcked[match.Name]
+			if _, ok := byCheck[checkName]; !ok {
+				return errStateNoChange
+			}
+			existed = true
+			delete(byCheck, checkName)
+			if len(byCheck) == 0 {
+				delete(s.CheckAcked, match.Name)
+			} else {
+				s.CheckAcked[match.Name] = byCheck
+			}
+			return nil
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if !existed {
+			fmt.Printf("commandem: %s/%s was not acked.\n", match.Name, checkName)
+		} else {
+			fmt.Printf("commandem: cleared ack for %s/%s.\n", match.Name, checkName)
+		}
+		return 0
+	}
+
+	// --for is optional here (unlike snooze's always-on default): an unset
+	// expiry means the ack holds until the message changes, mirroring
+	// whole-project ack's "holds across reruns until state changes" model.
+	var expiry *time.Time
+	if forChanged {
+		dur, err := time.ParseDuration(forStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: invalid duration '%s': %v\n", forStr, err)
+			return 2
+		}
+		until := time.Now().Add(dur).UTC()
+		expiry = &until
+	}
+
+	entry := CheckAckEntry{
+		TS:     time.Now().UTC(),
+		Hash:   hashCheckMsg(current.Msg),
+		Expiry: expiry,
+	}
+	if err := mutateState(func(s *State) error {
+		if s.CheckAcked == nil {
+			s.CheckAcked = map[string]map[string]CheckAckEntry{}
+		}
+		byCheck := s.CheckAcked[match.Name]
+		if byCheck == nil {
+			byCheck = map[string]CheckAckEntry{}
+		}
+		byCheck[checkName] = entry
+		s.CheckAcked[match.Name] = byCheck
+		return nil
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	status := "ok"
+	if !current.OK {
+		status = "failing"
+	}
+	suffix := ""
+	if expiry != nil {
+		suffix = fmt.Sprintf(" until %s", expiry.Local().Format(time.RFC1123))
+	}
+	fmt.Printf("commandem: acked %s/%s (currently %s)%s.\n", match.Name, checkName, status, suffix)
+	return 0
 }
 
 // ----- snooze -------------------------------------------------------

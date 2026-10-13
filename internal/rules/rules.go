@@ -524,9 +524,25 @@ func reviewRequested(p project.Project) bool {
 	return p.GH != nil && p.GH.AwaitingMyReview > 0
 }
 
-// failingChecks: a periodic project whose last check run failed.
+// failingChecks: a periodic project whose last check run failed. A check
+// currently stamped Acknowledged (cmd/commandem's per-check ack, see
+// project.CheckResult.Acknowledged) doesn't count toward this -- but only
+// when there is per-check detail to filter by; a project with no
+// CheckResults breakdown keeps the old all-or-nothing behavior, and a
+// DIFFERENT, unacknowledged failing check still raises attention.
 func failingChecks(p project.Project) bool {
-	return p.IsPeriodic && p.CheckOK != nil && !*p.CheckOK
+	if !p.IsPeriodic || p.CheckOK == nil || *p.CheckOK {
+		return false
+	}
+	if len(p.CheckResults) == 0 {
+		return true
+	}
+	for _, c := range p.CheckResults {
+		if !c.OK && !c.Acknowledged {
+			return true
+		}
+	}
+	return false
 }
 
 func baseBucket(p project.Project) string {
@@ -592,7 +608,7 @@ func baseBucket(p project.Project) string {
 		return BucketActive
 	}
 	if p.IsPeriodic {
-		if p.CheckOK != nil && !*p.CheckOK {
+		if failingChecks(p) {
 			return BucketAttention
 		}
 		return BucketQuiet
@@ -684,7 +700,7 @@ func Suggest(p project.Project) string {
 	if failingChecks(p) {
 		var failed []string
 		for _, c := range p.CheckResults {
-			if !c.OK {
+			if !c.OK && !c.Acknowledged {
 				failed = append(failed, c.Name)
 			}
 		}
