@@ -3,9 +3,30 @@ status: frozen
 mission_id: m-b4e341f6
 task_id: t-79422491
 freeze_date: 2026-10-12
+corrected_date: 2026-10-13
 ---
 
-# Agent capability matrix (frozen 2026-10-12)
+# Agent capability matrix (frozen 2026-10-12, corrected 2026-10-13)
+
+**Correction (2026-10-13), two parts:**
+
+1. The claude `stream-json` scope's `ActiveSteering` claim below was
+   originally `Unavailable`. A real-account sample (Mission 663, task
+   `t-ccb193e2`) showed claude incorporating a mid-turn correction into the
+   SAME turn when it arrives before the model has started streaming that
+   turn's final text (verified for a correction sent while a tool call is
+   still pending). The claim is now `Degraded`, stating both the positive
+   and negative condition explicitly; see "The headline finding, corrected"
+   below and `internal/agentcapabilities/matrix.go`'s `claudeDeclaration()`
+   for the full Detail/Evidence text.
+2. A SEPARATE, codex-only bug (an owner report while investigating #1:
+   "mid-turn steering isn't working for codex") meant codex's OWN watched,
+   steerable `app-server-stdio` scope was unreachable under `AutonomyFull`
+   (true full-auto) at `bypassPermissions` mode -- exactly the app's real
+   configuration. Fixed in `internal/agents/codexapproval.go` +
+   `codexguarded.go`; see "A second bug, found investigating the first"
+   below. The `codexAppServerDeclaration` claim's Detail/Evidence were
+   updated to state the corrected condition.
 
 Mission 753, task t-79422491: "Freeze a vendor-version capability matrix for
 streaming/approval/cancel/steer/history/resume/Profiles/privacy/usage."
@@ -62,7 +83,7 @@ Legend: S = Supported, D = Degraded, U = Unavailable.
 
 | Scope | Streaming | Approvals | Cancel | Steer | History (list/view) | Resume | Profiles | Incognito | Strict privacy | Usage |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| claude / stream-json (2.1.281) | S | S | S | **U** | S / S | S | S | S | S | S |
+| claude / stream-json (2.1.281) | S | S | S | **D (corrected 2026-10-13, condition below)** | S / S | S | S | S | S | S |
 | codex / exec-json (0.160.0, unwatched) | D | U | S | U | S / S | S | S | U | S | D |
 | codex / app-server-stdio (0.160.0, `--approve`) | S | S | S | **S** | S / S | S | S | U | S | D |
 | gemini / headless-stream-json (0.59.0, unwatched) | S | U | S | U | S / S | S | S | U | S | D |
@@ -75,27 +96,65 @@ Full detail (why each cell is what it is, with code citations) lives in
 `Evidence.Reference` fields -- this table is a summary, not the source of
 truth.
 
-## The headline finding this freeze surfaces
+## The headline finding, corrected (2026-10-13)
 
-**Only one scope in the entire matrix has real same-turn active steering:
-codex's watched `app-server-stdio` transport (`turn/steer`, shipped
-2026-10-10, commit `945da091`).** Every other scope -- including claude's
-persistent stream-json proxy, which one might assume could steer since it
-holds an always-open stdin -- only *queues* a busy-time follow-up as the next
-turn. This is a real, code-verified asymmetry, not an oversight:
+The original freeze claimed only one scope in the entire matrix has real
+same-turn active steering (codex's watched `app-server-stdio` transport,
+`turn/steer`, shipped 2026-10-10, commit `945da091`), and that claude's
+persistent stream-json proxy -- despite holding an always-open stdin --
+only *queues* a busy-time follow-up as the next turn. **That second half is
+wrong, and a real-account sample found it wrong, not a re-reading of the
+same prior evidence:**
 
-- `internal/agents/agentproxy.go`'s steering flag is
+- `internal/agents/agentproxy.go`'s steering flag is still
   `agent.Name() == "codex" && !opts.Unattended && CodexApprovalEnabled(opts)`
   -- codex-only, by construction, on both its own transports (the unwatched
   one fails the `CodexApprovalEnabled` check) and on gemini's watched ACP
   transport (which has an equally open stdin and even a protocol-level
-  `session/cancel`, but no steer wiring at all).
-- Claude's mid-turn stdin write is forwarded to the provider before the
-  current turn's result returns, but it lands as the model's *next* turn,
-  not inside the active one. This matches the project's own prior research
-  (`docs/design-codex-steering-investigation.md`'s "Claude comparison" row
-  and the `reference_claude_midturn_stdin_autoqueue.md` project memory) --
-  re-verified here as part of freezing the matrix, not re-litigated.
+  `session/cancel`, but no steer wiring at all). This part of the original
+  finding stands: codex's `turn/steer` is still the only *explicit, wire-
+  level* same-turn correction primitive in this matrix.
+- Claude's mid-turn stdin write (`classifyInput`, `internal/agents/chat.go`)
+  is forwarded to the provider immediately and unconditionally, before the
+  current turn's result returns -- commandem's own code makes no decision
+  about whether that lands in the active turn or the next one. **Which one
+  happens is decided entirely by claude's own turn state at the moment it
+  reads the line, and the two cases are now each independently verified:**
+  - If the follow-up arrives *after* the model has already started
+    streaming the active turn's final assistant text, it auto-queues as a
+    separate next turn (the original 2026-07-05 finding: `TestProbeMidTurnStdin`,
+    `COMMANDEM_PROBE_MIDTURN=1`, claude 2.1.165 -- two `result` events, the
+    correction answered only in the second). This is what
+    `docs/design-codex-steering-investigation.md`'s "Claude comparison" row
+    and the `reference_claude_midturn_stdin_autoqueue.md` project memory
+    describe, and it still holds for that condition.
+  - If the follow-up arrives *before* that streaming starts -- verified for
+    the case of a correction sent while a tool call issued by the same turn
+    is still awaiting its result -- it lands in that SAME single turn:
+    Mission 663 task `t-ccb193e2`'s 2026-10-12/13 real-account sample
+    (claude 2.1.281) ran this exact scenario twice (`arm2c_trial1`,
+    `arm2c_trial2`) and both trials produced exactly one `result` event
+    whose final text *is* the correction, with no second `result` inside a
+    120-second post-result observation window (ruling out "it was just a
+    fast second turn"). The codex unwatched negative control run in the
+    same sample (`arm1c_trial1`) reproduced the classic delayed pattern in
+    the identical harness for contrast: `BASELINE` in one `result`, then
+    `OVERRIDE` in a distinct, later `result`.
+  - `TestClassifyInputAcceptedMidTurn` (`internal/agents/chat_sidecar_test.go`)
+    only proves the proxy writes both lines through and emits
+    `accepted_mid_turn` -- a delivery receipt, not evidence of which of the
+    two conditions above a given write lands in. The original freeze cited
+    it (indirectly, via the project memory) as if the *question* were
+    settled; it only ever settled the *delivery* half.
+
+So claude's `ActiveSteering` claim is now `Degraded`, not `Unavailable`:
+real same-turn correction exists on claude's persistent proxy, but only
+under a specific, now-named timing condition -- a materially different
+mechanism from codex's explicit `turn/steer` RPC (no turn-id correlation,
+no exactly-once guarantee, no failure signal if the timing window is
+missed), and the comparative framing in
+`docs/design-codex-steering-investigation.md` that treated claude as a
+non-steering baseline is noted there as superseded, not deleted.
 
 A second, smaller but real asymmetry: **gemini's watched ACP transport has a
 strictly better usage meter than its own unwatched transport** (mid-turn
@@ -108,6 +167,45 @@ message bodies per step (no token-level delta event exists on that
 transport), while its watched `app-server` transport streams true token
 deltas -- Degraded vs. Supported for the identical engine depending only on
 which transport reached it.
+
+## A second bug, found investigating the first: codex's OWN steering was gated by autonomy tier (2026-10-13)
+
+While confirming claude's corrected claim above, a live owner report --
+"mid-turn steering isn't working for codex" -- surfaced a SEPARATE,
+codex-only bug in the condition that selects the `app-server-stdio` scope at
+all. `CodexApprovalEnabled` (`internal/agents/codexapproval.go`) decides
+BOTH "should an approval card ever show" AND "should this session use the
+watched, steerable transport" with one boolean, and it used to exclude
+`AutonomyFull` (true full-auto, no gate) from the watched transport exactly
+the same way it correctly excludes `AutonomyStandard` -- conflating "no
+cards" with "no transport", when those are different questions. Reproduced
+live (isolated throwaway project + support dir, zero cost -- `hello` fires
+before any codex process spawns): `--mode bypassPermissions` with
+`COMMANDEM_CHAT_AUTONOMY=full` (the exact app-side config a `commandem.
+chatAutonomy=full` UserDefaults value plus any per-project `bypassPermissions`
+codex mode produces) advertised `["interrupt"]` only; the identical
+invocation with `autonomy=guarded`, or with `--mode default`, advertised
+`["interrupt","approvals","steer"]`.
+
+Fix (`internal/agents/codexapproval.go` + `internal/agents/codexguarded.go`,
+2026-10-13): `CodexApprovalEnabled` now also admits `AutonomyFull` into the
+watched transport (Standard is deliberately left excluded -- it has no
+scoped auto-approve path, so turning the transport on for it would add a
+wave of brand-new prompts). To keep Full's existing zero-prompt contract
+true on the NEW transport, `codexGuardedAllows` (shared with gemini's ACP
+approval flow) gained a `fullAuto` branch that silently auto-accepts every
+request under `Mode=="bypassPermissions" && Autonomy==AutonomyFull` --
+including hard-floor-shaped commands and native sandbox/network expansions,
+matching `localtools.go`'s identical, pre-existing `AutonomyFull` fast path
+for local models -- while still deferring to an explicit policy "ask" or
+"deny" rule first. `TestCodexApprovalModeBoundary` and the new
+`TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting`
+(`internal/agents/codexapproval_test.go`) pin both halves: Full reaches the
+transport, and reaching it adds zero new prompts. `GeminiApprovalEnabled`
+has the identical pre-fix formula and was deliberately left unchanged here
+(gemini has no `ActiveSteering` capability on either transport regardless,
+so this fix's trigger does not apply to it) -- a known, recorded gap, not a
+silent inconsistency.
 
 ## Capabilities out of scope for this freeze
 
@@ -162,16 +260,23 @@ was not separately worth a claim here.
   scope into a default/named pair; a named-Profile-specific capability
   freeze is future work, not a gap in this one (noted, not silently
   dropped).
-- **Evidence is fixture-qualified, not live-account-qualified.** Per
+- **Evidence was fixture-qualified at the original 2026-10-12 freeze, not
+  live-account-qualified -- one claim is now the exception.** Per
   `Evidence.validate()`'s own contract, `Documentation` basis can never
   satisfy a `Supported`/`Degraded` claim -- but "Fixture" here means a
   pinned, hermetic `go test` exercising the real adapter code against a
   fake/offline peer (the same "two exact offline peers" pattern
   `internal/agenttransport` used for task t-7a551b4f), not a real vendor
-  account/model run. No claim in this freeze is `Live` basis. That is
-  consistent with this task's explicit no-provider-spend scope, and it is
-  the reason `Scope.Platform`/`Scope.Profile` pin "what was tested" rather
-  than implying "what a specific paid account will do."
+  account/model run. At the original freeze, no claim was `Live` basis,
+  consistent with that task's explicit no-provider-spend scope. The
+  2026-10-13 correction to claude's `ActiveSteering` claim is the first
+  `Live`-basis claim in this matrix: the contract has supported `Live`
+  evidence since task t-a4876a19 (`Evidence.validate`'s `Fixture, Live`
+  case), this freeze simply had none until a real-account sample (Mission
+  663) produced the evidence a hermetic fixture cannot -- actual model
+  behavior on a real account, not a fake/offline peer's scripted response.
+  Every other claim in this matrix is still Fixture (or Documentation for a
+  negative) basis.
 
 ## Drift test
 
@@ -184,9 +289,16 @@ t-a4876a19):
 2. `TestFrozenMatrixResolvesEveryDeclaredClaim` -- `Resolve` returns exactly
    the frozen claim for every (scope, capability) pair.
 3. `TestFrozenMatrixFixtureEvidenceNamesRealTests` -- drift direction one:
-   every `Fixture`-backed claim's `Evidence.Reference` names a
+   every `Fixture`- or `Live`-backed claim's `Evidence.Reference` names a
    `file.go:TestName` token, and that exact `func TestName(` must still
    exist in that file. A renamed or deleted test fails this immediately.
+   Widened to `Live` on 2026-10-13 alongside this freeze's first `Live`
+   claim (claude's corrected `ActiveSteering` cell): its Reference cites two
+   real go tests (the probe that established the negative/queued condition,
+   and the unit test proving the proxy's write-through) even though the
+   claim's positive condition is evidenced by a real-account session, not a
+   go test -- the same test-name drift protection still applies to whatever
+   test names a `Live` Reference happens to cite.
 4. `TestFrozenMatrixAnchorsMatchRoutingSource` -- drift direction two: a
    short table of hand-picked, EXACT source literals (the codex-only
    steering predicate, the watched-interactive predicate, antigravity's
@@ -214,6 +326,17 @@ simulated test rename (`TestCodexSteeringAcceptedInActiveTurn` ->
 reverted and the test passed again. Both directions of "the matrix and the
 code it describes cannot silently diverge" are proven to actually fire, not
 just asserted to exist.
+
+**Validated red/green again for the 2026-10-13 correction:** after widening
+`TestFrozenMatrixFixtureEvidenceNamesRealTests` to also check `Live`-basis
+claims and correcting claude's `ActiveSteering` cell, `TestProbeMidTurnStdin`
+(cited in the new claim's Evidence.Reference) was renamed to
+`TestProbeMidTurnStdinRenamed` in `internal/agents/probe_midturn_test.go`;
+the test failed with `claude/active_steering: Fixture evidence cites
+internal/agents/probe_midturn_test.go:TestProbeMidTurnStdin, but no "func
+TestProbeMidTurnStdin(" exists in that file`. The rename was reverted
+byte-for-byte (confirmed via `git status` showing no diff) and the test
+passed again, now verifying 64 citations (62 before the correction).
 
 ## Explicitly deferred (next Mission 753 tasks, not done here)
 

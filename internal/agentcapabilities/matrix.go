@@ -47,6 +47,19 @@ import "github.com/Scarcrux/commandem/internal/providerparity"
 // would be exactly the "reopening or relabeling" the design doc (CLAUDE.md's
 // agent-portability note) says not to do.
 //
+// CORRECTION (2026-10-13, Mission 663 / Mission 753 reconciliation): the
+// claude ActiveSteering claim below was originally Unavailable, grounded
+// only in the 2026-07-05 TestProbeMidTurnStdin probe. A later real-account
+// sample (Mission 663, task t-ccb193e2) showed claude incorporating a
+// mid-turn correction into the SAME turn when it arrives BEFORE the model
+// has started streaming that turn's final text (verified for the case of a
+// tool call still pending). The claim is now Degraded and states both
+// conditions explicitly; the original probe's finding (queued once
+// streaming has started) still holds and is cited alongside the new
+// sample as the negative half of the same condition. No other claim in
+// this freeze changed, and this is a correction of a wrong claim under the
+// SAME frozen Scope (claude 2.1.281 did not change) -- not a re-freeze.
+//
 // local and api:<name> providers are NOT frozen here. Scope.Validate requires
 // an exact, pinned vendor_version, and both are server/model-configurable at
 // runtime with no fixed vendor release to pin -- forcing a placeholder value
@@ -78,6 +91,18 @@ const (
 	digestIncognito        = "c3f1ffdba6fa4f67fdb63fa75df97fbcdf95d720b6fa7b9b05b25c40029ed7a8"
 	digestPrivacygate      = "0964fe6f0b3466e214b6fd661c8b1056f2f402cbc2ac4d866e2052d60eeef25a"
 	digestProviderparity   = "4c466e8cacde48053e96669a1158652afb26d2c9f6ea5df741a3f4641156d700"
+
+	// digestClaudeSteerLive663 is NOT a go-test digest like the others above --
+	// it is the sha256 of a real-account LIVE evidence artifact: the two raw
+	// ChatEvent JSONL session transcripts from Mission 663 task t-ccb193e2's
+	// 2026-10-12/13 sample (arm2c_trial1.jsonl then arm2c_trial2.jsonl,
+	// concatenated in that order), retained local-only at
+	// /tmp/m663_run/arm2c_trial{1,2}.jsonl per that Mission's own retention
+	// note (not committed; content is two trivial BASELINE/OVERRIDE exchanges,
+	// no secrets). This is the first Live-basis claim in this freeze; the
+	// contract has supported Live evidence since t-a4876a19 (see
+	// contract.go's EvidenceBasis), this freeze simply had none until now.
+	digestClaudeSteerLive663 = "cd7fa082e347773fe9a21d351131ec979528f4ae9884ef75d196d5f680834985"
 )
 
 func matrixScope(engine, vendorVersion, transport, protocolVersion string) Scope {
@@ -94,6 +119,15 @@ func fixtureEvidence(reference, digest string) Evidence {
 
 func docEvidence(reference string) Evidence {
 	return Evidence{Basis: Documentation, Reference: reference, Delivered: false}
+}
+
+// liveEvidence backs a claim with a real-account run rather than a hermetic
+// go test (EvidenceBasis Live, already part of the contract since
+// t-a4876a19; see contract.go). Delivered is always true here -- a Live
+// citation that did not actually exercise the capability has no reason to
+// exist in this matrix.
+func liveEvidence(reference, digest string) Evidence {
+	return Evidence{Basis: Live, Reference: reference, ArtifactSHA256: digest, Delivered: true}
 }
 
 func mc(capability Capability, level providerparity.Level, detail string, evidence Evidence) Claim {
@@ -142,9 +176,10 @@ func claudeDeclaration() Declaration {
 			mc(Cancellation, providerparity.Supported,
 				"An out-of-band {\"interrupt\":true} control line cancels the active turn (internal/agents/chat.go classifyInput).",
 				fixtureEvidence("internal/agents/chat_test.go:TestClassifyInputInterrupt", digestClaude)),
-			mc(ActiveSteering, providerparity.Unavailable,
-				"A second stdin write mid-turn is forwarded to the provider before the current result returns, but it is QUEUED as the next turn, not delivered into the active one -- the same delayed pattern as codex's unwatched exec path. docs/design-codex-steering-investigation.md's 'Claude comparison' row and project memory reference_claude_midturn_stdin_autoqueue.md both document this as the established, re-verified finding; it is not an omission to fix here.",
-				docEvidence("docs/design-codex-steering-investigation.md#actual-routing-and-lifecycle (Claude comparison row); internal/agents/chat.go classifyInput mid-turn write path")),
+			mc(ActiveSteering, providerparity.Degraded,
+				"CORRECTED 2026-10-13 (was Unavailable). classifyInput (chat.go) writes every follow-up to claude's stdin immediately and unconditionally -- steer-vs-queue is decided entirely by claude's own turn state when it reads the line, not by any proxy-side branch. Verified both ways on a real account: a follow-up arriving AFTER the model has begun streaming the active turn's final text auto-queues as a separate NEXT turn (two result events, the correction answered only in the second). A follow-up arriving BEFORE that streaming starts -- verified while a tool call issued by the same turn is still pending -- lands in that SAME single turn (exactly one result event, whose final text is the correction). See Evidence.Reference for the exact tests/session and what each proves.",
+				liveEvidence("internal/agents/chat_sidecar_test.go:TestClassifyInputAcceptedMidTurn (proves only the proxy's write-through + accepted_mid_turn event, not model-side uptake); internal/agents/probe_midturn_test.go:TestProbeMidTurnStdin (COMMANDEM_PROBE_MIDTURN=1, gated/not run in plain `go test`, claude 2.1.165, 2026-07-05 -- verifies the AFTER-streaming-started negative: 2 result events, queued); Mission 663 task t-ccb193e2 real-account sample, claude 2.1.281, 2026-10-12/13, trials arm2c_trial1+arm2c_trial2 -- verifies the BEFORE-streaming-started positive: 1 result event each, final text is the correction, no second result within a 120s post-result window; raw JSONL at /tmp/m663_run/arm2c_trial{1,2}.jsonl (local-only per that Mission's retention note; digest covers both files concatenated in that order)",
+					digestClaudeSteerLive663)),
 			mc(HistoryList, providerparity.Supported,
 				"Reused from providerparity.Baseline(): claude sessions can be listed without relabeling.",
 				fixtureEvidence("internal/providerparity/contract_test.go:TestBaselineCoversEveryProviderProfileSurface (claude/HistoryList claim, evidence cmd/commandem/sessions_accounts_test.go)", digestProviderparity)),
@@ -239,8 +274,8 @@ func codexAppServerDeclaration() Declaration {
 				"ctx.Done() is observed inside the RPC wait loop; Stop/disconnect cancels the pending RPC and the active turn.",
 				fixtureEvidence("internal/agents/codexapproval_test.go:TestCodexApprovalCancelAndDisconnect", digestCodex)),
 			mc(ActiveSteering, providerparity.Supported,
-				"turn/steer (shipped 2026-10-10, commit 945da091) delivers an identified correction into the ACTIVE turn via the open RPC stdin, with exactly-once fallback to the queue on rejection/disconnect/stale turn id. This is the ONE scope in this matrix with real same-turn steering; every other scope queues.",
-				fixtureEvidence("internal/agents/codexsteering_test.go:TestCodexSteeringAcceptedInActiveTurn; TestCodexSteeringCapabilityBoundary; TestCodexSteeringEligibility; TestCodexSteeringProviderFixture", digestCodex)),
+				"turn/steer (shipped 2026-10-10, commit 945da091) delivers an identified correction into the ACTIVE turn via the open RPC stdin, with exactly-once fallback to the queue on rejection/disconnect/stale turn id. This is the only scope with an EXPLICIT, wire-level, turn-id-correlated same-turn correction primitive; claude's persistent proxy also reaches same-turn uptake, but via an unrelated, timing-dependent write-through condition (see claudeDeclaration, corrected 2026-10-13) -- every other scope queues unconditionally. CORRECTED 2026-10-13: reaching this watched transport under bypassPermissions mode specifically requires Guarded/GuardedWeb OR Full autonomy (CodexApprovalEnabled); Full was wrongly excluded until this fix (owner report: full-auto had no steer). Standard stays on the unwatched exec transport (codexExecDeclaration) on purpose, to avoid a wave of new approval prompts under bypassPermissions.",
+				fixtureEvidence("internal/agents/codexsteering_test.go:TestCodexSteeringAcceptedInActiveTurn; TestCodexSteeringCapabilityBoundary; TestCodexSteeringEligibility; TestCodexSteeringProviderFixture; internal/agents/codexapproval_test.go:TestCodexApprovalModeBoundary; TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting", digestCodex)),
 			mc(HistoryList, providerparity.Supported,
 				"Reused from providerparity.Baseline(); transport-independent (see codexExecDeclaration).",
 				fixtureEvidence("internal/providerparity/contract_test.go:TestBaselineCoversEveryProviderProfileSurface (codex/HistoryList claim)", digestProviderparity)),

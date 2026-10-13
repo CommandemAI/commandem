@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/policy"
 )
 
 // The test executable is the vendor: no network, model, or user credentials.
@@ -504,12 +505,56 @@ func TestCodexApprovalModeBoundary(t *testing.T) {
 	if !CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyGuarded}) {
 		t.Fatal("guarded disabled")
 	}
-	if CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}) {
-		t.Fatal("full auto gained prompts")
+	// CORRECTED 2026-10-13 (owner report: "mid-turn steering isn't working for
+	// codex"): CodexApprovalEnabled gates BOTH whether a card can show AND
+	// whether the watched/steerable transport is used at all -- those are
+	// different questions, and full auto answering "no cards" does not mean
+	// "no watched transport". Full now reaches the watched transport (so
+	// ActiveSteering works), same as Guarded; codexGuardedAllows' fullAuto
+	// branch is the separate, finer-grained guarantee that doing so adds zero
+	// new prompts (TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting).
+	if !CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyFull}) {
+		t.Fatal("full auto lost the watched transport (and therefore ActiveSteering)")
+	}
+	// Standard is the one tier that correctly stays on the unwatched
+	// transport under bypassPermissions: it has no scoped auto-approve path
+	// at all (codexGuardedAllows requires isBypassTier() or fullAuto), so
+	// turning the watched transport on for it would show a wave of brand-new
+	// prompts that never existed on the native danger-full-access sandbox.
+	if CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "bypassPermissions", Autonomy: AutonomyStandard}) {
+		t.Fatal("standard bypass gained the watched transport (would add new prompts)")
 	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "1")
 	if CodexApprovalEnabled(ChatOpts{InteractiveApproval: true, Mode: "default"}) {
 		t.Fatal("unattended gained permission gate")
+	}
+}
+
+// TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting is the companion
+// guarantee TestCodexApprovalModeBoundary's full-auto case depends on: now
+// that AutonomyFull reaches the watched transport, this proves it still adds
+// ZERO new prompts -- every request class (plain, hard-floor-shaped, and a
+// native sandbox expansion) auto-accepts, exactly like the pre-fix unwatched
+// exec transport's danger-full-access sandbox did. An explicit policy "ask"
+// rule, by contrast, must still win even under full auto (never a silent
+// escalation past the user's own standing rule).
+func TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, WorkingDir: t.TempDir()}
+	actions := []policy.GrantAction{{Kind: "command", Resource: "rm -rf /tmp/whatever"}}
+	if !codexGuardedAllows(opts, "Bash", "rm -rf /tmp/whatever", actions, false) {
+		t.Fatal("full auto did not auto-approve a hard-floor-shaped command")
+	}
+	if !codexGuardedAllows(opts, "Bash", "curl https://example.com", actions, true /* expanded: native network amendment */) {
+		t.Fatal("full auto did not auto-approve a native sandbox/network expansion")
+	}
+	// Guarded (not Full) must still deny the same expansion -- proves the
+	// fullAuto branch didn't accidentally loosen the existing tier.
+	guarded := opts
+	guarded.Autonomy = AutonomyGuarded
+	if codexGuardedAllows(guarded, "Bash", "curl https://example.com", actions, true) {
+		t.Fatal("guarded auto-approved a native sandbox/network expansion; fullAuto leaked into the guarded path")
 	}
 }
 

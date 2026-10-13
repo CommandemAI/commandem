@@ -11,8 +11,24 @@ import (
 // hard-floor commands return false there because Claude walls them earlier.
 // Unknown/compound shell shapes and native network/root requests remain human
 // decisions. Auto approval is for this request only, never a policy amendment.
+//
+// Shared with gemini's ACP approval flow too (geminiacp.go calls this same
+// function) -- the fullAuto branch below is therefore inert for gemini until
+// GeminiApprovalEnabled is updated to admit AutonomyFull the way
+// CodexApprovalEnabled now does (not done here; gemini has no ActiveSteering
+// capability on either transport, so this fix's trigger -- Mission 753/663's
+// codex steering gap -- does not apply to it; left as a known, recorded gap).
 func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool) bool {
-	if opts.Mode != "bypassPermissions" || !opts.Autonomy.isBypassTier() || expanded || len(actions) == 0 {
+	// fullAuto mirrors localtools.go's identical AutonomyFull fast path:
+	// "Everything auto-approves, including the hard floor... No gate is
+	// installed" (autonomy.go). Added 2026-10-13 alongside CodexApprovalEnabled
+	// admitting Full into the watched transport (the fix for codex's missing
+	// mid-turn steering under Full autonomy): without this branch, turning the
+	// transport on for Full would introduce a wave of NEW approval cards that
+	// never existed on the unwatched exec transport's danger-full-access
+	// sandbox -- a regression this branch exists to prevent.
+	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
+	if opts.Mode != "bypassPermissions" || (!opts.Autonomy.isBypassTier() && !fullAuto) || len(actions) == 0 {
 		return false
 	}
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
@@ -20,6 +36,20 @@ func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.Gr
 		return false
 	}
 	if sharedDenied(opts.WorkingDir, actions) {
+		return false
+	}
+	if fullAuto {
+		// expanded (native sandbox root/env/network amendments) is included on
+		// purpose: Full's own promise is "everything", and the unwatched exec
+		// transport's danger-full-access sandbox already grants this class of
+		// access unconditionally, so gating it only here would be a NEW,
+		// narrower restriction Full never had before. An explicit policy
+		// "ask" rule or an explicit "deny" (checked above) still wins -- Full
+		// auto-approves the GATE's own decisions, it does not override the
+		// user's own standing rules.
+		return true
+	}
+	if expanded {
 		return false
 	}
 	if tool == "Edit" {

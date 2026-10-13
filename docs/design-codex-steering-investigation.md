@@ -953,3 +953,42 @@ graded against C1-C6. If the owner wants the larger run instead of the small
 sample, that needs its own separate go-ahead after this sample's C2/C3 are
 graded, per the standing directive's two-step structure: validate the small
 sample first, then ask before scaling.
+
+## Addendum 2026-10-13: Control B's framing is falsified by a real-account sample
+
+The sample this document designed above ran (Mission 663 task `t-ccb193e2`,
+commandem.toml roadmap comment on Mission 663, 2026-10-12/13). Arm 1 (codex
+unwatched) and Arm 3 (codex watched, explicit `turn/steer`) behaved exactly
+as this document's "Known expected answer" column predicted. **Arm 2
+(claude default) did not: it reproducibly showed same-turn `OVERRIDE`
+(`arm2c_trial1`, `arm2c_trial2`; exactly one `result` event each, final text
+is the correction, no second `result` within a 120-second post-result
+window) instead of the delayed `BASELINE`-then-`OVERRIDE` pattern this
+document's "Control B" section (above) predicted as the known answer.**
+
+This is not a harness defect -- the identical pattern reproduced before and
+after an unrelated environment-isolation fix mid-sample, ruling out
+contamination, and `TestClassifyInputAcceptedMidTurn`
+(`internal/agents/chat_sidecar_test.go`) already pins the proxy's
+unconditional write-through as deliberate, shipped behavior (Mission 83). It
+is this document's own "Control B" framing that was wrong: "the historical
+July probe recorded next-turn auto-queue" is true, but only for the specific
+condition that probe tested (a follow-up arriving *after* the model had
+already started streaming the turn's final text -- see
+`internal/agents/probe_midturn_test.go:TestProbeMidTurnStdin`). This
+sample's correction instead arrived *before* that streaming started, while a
+tool call issued by the same turn was still pending -- a condition the July
+probe never exercised. Under that condition, claude folds the follow-up into
+the SAME turn's eventual answer. Claude is therefore not a same-turn-
+steering negative control at all; it is a second POSITIVE case with a
+narrower, timing-dependent window than codex's explicit `turn/steer`.
+
+The corrected, condition-qualified claim now lives in
+`internal/agentcapabilities/matrix.go`'s `claudeDeclaration()`
+(`ActiveSteering`, `Degraded`) and `docs/agent-capability-matrix.md`'s "The
+headline finding, corrected" section -- read those for the full evidence
+citation. The "Claude comparison" row and "Control B" section above are left
+as originally written (the record of what this document assumed going in,
+and why the sample was designed the way it was), not rewritten, per this
+project's practice of appending corrections rather than erasing the
+reasoning that led to them.

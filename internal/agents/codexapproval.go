@@ -15,11 +15,31 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 )
 
-// CodexApprovalEnabled requires a watching client. Plan and explicit full auto
-// retain their noninteractive semantics; unattended runs never gain a gate.
+// CodexApprovalEnabled requires a watching client. Plan retains its
+// noninteractive semantics; unattended runs never gain a gate.
+//
+// CORRECTED 2026-10-13 (owner report: "mid-turn steering isn't working for
+// codex"). AutonomyFull used to be excluded here alongside AutonomyStandard,
+// on the theory that "explicit full auto retains noninteractive semantics"
+// -- true for Standard (which has no scoped auto-approve path at all and
+// must stay on the plain unwatched exec transport to avoid a wave of new
+// prompts), but WRONG for Full: this same boolean also gates the watched
+// app-server transport selection (runAgentTurnPreflighted) AND the
+// ActiveSteering capability (agentproxy.go's `steering` flag), which have
+// nothing to do with whether a card is ever shown. Reproduced live (isolated
+// throwaway project, zero cost -- hello fires before any codex spawn):
+// mode=bypassPermissions + COMMANDEM_CHAT_AUTONOMY=full -> hello capabilities
+// ["interrupt"] only; the identical invocation with autonomy=guarded, or
+// with mode=default, -> ["interrupt","approvals","steer"]. The owner's real
+// app state (commandem.chatAutonomy=full, a single GLOBAL UserDefaults key
+// applying to every project) hits this on every codex chat. Fix: admit
+// AutonomyFull into the watched transport too (unlike Standard, Full already
+// has a scoped "auto-approve, no card, ever" contract -- see autonomy.go's
+// doc comment and codexGuardedAllows' new fullAuto branch -- so turning the
+// transport on does not add a single new prompt; it only adds steering).
 func CodexApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
-		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier())
+		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier() || opts.Autonomy == AutonomyFull)
 }
 
 type codexRPC struct {

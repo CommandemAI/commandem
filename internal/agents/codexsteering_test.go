@@ -374,7 +374,16 @@ func TestCodexSteeringCapabilityBoundary(t *testing.T) {
 		{name: "watched", opts: ChatOpts{Mode: "default", InteractiveApproval: true}, want: true},
 		{name: "old-client", opts: ChatOpts{Mode: "default"}},
 		{name: "plan", opts: ChatOpts{Mode: "plan", InteractiveApproval: true}},
-		{name: "full-auto", opts: ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}},
+		// CORRECTED 2026-10-13 (owner report: "mid-turn steering isn't working
+		// for codex"): full-auto now DOES get the watched transport + steer --
+		// this case used to assert the bug (full-auto silently lost steering as
+		// a side effect of CodexApprovalEnabled also gating "should a card ever
+		// show", which AutonomyFull answers "no" to for an unrelated reason).
+		// codexGuardedAllows' fullAuto branch (codexguarded.go) is what keeps
+		// this from also reintroducing prompts; see TestCodexApprovalModeBoundary
+		// and TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting.
+		{name: "full-auto", opts: ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}, want: true},
+		{name: "bypass-standard-stays-unwatched", opts: ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyStandard, InteractiveApproval: true}},
 		{name: "unattended", opts: ChatOpts{Mode: "default", InteractiveApproval: true, Unattended: true}},
 		{name: "agent-marker", opts: ChatOpts{Mode: "default", InteractiveApproval: true}, marker: "1"},
 	} {
