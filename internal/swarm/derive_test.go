@@ -86,17 +86,25 @@ func TestVerdict(t *testing.T) {
 		{"all done", []string{"done", "done"}, nil, StatusFinished, VerdictPass},
 		{"one failed", []string{"done", "failed"}, nil, StatusFinished, VerdictPartial},
 		{"none passed", []string{"failed", "killed"}, nil, StatusFinished, VerdictFail},
-		{"graded fail is not a pass", []string{"done", "done"}, map[int]Outcome{1: {Phase: "done", Graded: "fail"}}, StatusFinished, VerdictPartial},
-		{"vacuous verify is not a pass", []string{"done"}, map[int]Outcome{0: {Phase: "done", VacuousVerify: true}}, StatusFinished, VerdictFail},
-		{"ungraded done still passes", []string{"done"}, map[int]Outcome{0: {Phase: "done", Graded: ""}}, StatusFinished, VerdictPass},
+		{"graded fail is not a pass", []string{"done", "done"}, map[int]Outcome{1: {Phase: "done", Reason: "sentinel", Graded: "fail"}}, StatusFinished, VerdictPartial},
+		{"vacuous verify is not a pass", []string{"done"}, map[int]Outcome{0: {Phase: "done", Reason: "sentinel", VacuousVerify: true}}, StatusFinished, VerdictFail},
+		{"ungraded done still passes", []string{"done"}, map[int]Outcome{0: {Phase: "done", Reason: "sentinel", Graded: ""}}, StatusFinished, VerdictPass},
 		{"never-launched pending makes it partial", []string{"done", "p"}, nil, StatusAbandoned, VerdictPartial},
 		{"removed workers do not count", []string{"done", "r"}, nil, StatusFinished, VerdictPass},
+		{"done with no reason is unverified, not a pass", []string{"done"}, map[int]Outcome{0: {Phase: "done"}}, StatusFinished, VerdictFail},
 		{"stopped before anything launched", []string{"p"}, nil, StatusStopped, VerdictFail},
 	}
 	for _, c := range cases {
 		s, look := fixture(c.states...)
 		for i, o := range c.outcomes {
 			_ = s.RecordOutcome(s.Workers[i].ID, o, "launcher", t0)
+		}
+		// A worker meant to pass needs evidence of an accepted completion:
+		// every done worker without an explicit outcome gets a sentinel one.
+		for i, st := range c.states {
+			if _, explicit := c.outcomes[i]; st == "done" && !explicit {
+				_ = s.RecordOutcome(s.Workers[i].ID, Outcome{Phase: "done", Reason: "sentinel"}, "launcher", t0)
+			}
 		}
 		if got := ComputeVerdict(s, c.status, look); got != c.want {
 			t.Errorf("%s: verdict = %q, want %q", c.name, got, c.want)
@@ -122,7 +130,7 @@ func TestWorkerPassedRequiresAcceptedCompletion(t *testing.T) {
 		{"no gate, sentinel", "", Outcome{Phase: "done", Reason: "sentinel"}, true},
 		{"no gate, --until met", "", Outcome{Phase: "done", Reason: "until"}, true},
 		{"no gate, turn cap", "", Outcome{Phase: "done", Reason: "max-turns"}, false},
-		{"no gate, reason unknown (legacy snapshot)", "", Outcome{Phase: "done"}, true},
+		{"no gate, no recorded reason is no evidence of acceptance", "", Outcome{Phase: "done"}, false},
 	}
 	for _, c := range cases {
 		o := c.outcome
