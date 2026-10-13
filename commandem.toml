@@ -16623,6 +16623,7 @@ unit_kind = "task"
   title = "Tests must never write the owner's real support dir"
   status = "done"
   note = "Trigger: owner's roles.demotion_mode=never / super_floor=off kept reverting (Opus answers demoted). Evidence: watcher caught the 04:08:18 settings.toml rewrite 2s after support.test started; fake-HOME run + per-test bisect convicted TestSavePreferences_ValidModes (unisolated SavePreferences of a near-zero struct on every go test ./..., incl. pre-push). Fixed in 7a587c54: test isolated + test-binary write guard on settings (red without guard). Remaining: a full fake-HOME go test ./... still writes into the real support dir: cache/transcripts/*, gemini_quota_observation, directives.md, session_graph_codex_features.json, interaction_event_salt, agents.lock.lck. Generalize the guard (store.WriteAtomic / support.Path under a test binary) and isolate those tests."
+  issue = 0
 
 [[mission]]
   id = "m-b3ae7f89"
@@ -16652,6 +16653,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ca59cba6"
     title = "S2 [claude-swarmlead] Stamp every launch seam + fix Defects A/B: new cmd/commandem/swarmlaunch.go + swarmhooks.go; orchestrate.go, conduct.go, recipe.go, detach.go, detach_unix.go, agentkill.go (Defect B + kill --swarm selector), cobracmd.go (--name, hidden --swarm-id, kill --swarm). Tests: KillShouldSignalSparesSharedPIDWorkers (red today), KillSwarmSelectorTargetsMembersOnly, FleetWorkerHooksDeliverRunSteer (red today), RegisterFleetRunStampsSwarm, BeginSwarmRecordsRosterAndPlanRevision, FinishFleetRunSnapshotsOutcome, DetachForwardsSwarmIDArgNotEnv, DetachJSONIncludesSwarmID, ConductPersistsSynthesis. Deps: S1."
+    done = true
 
   [[mission.task]]
     id = "t-6d7629cc"
@@ -16709,7 +16711,15 @@ unit_kind = "task"
     id = "t-e1ce7205"
     title = "S16 [claude, Swift slot] Templates UI: TOML editor (CommandemSourceEditor), param form -> preview -> confirm, Loadout expanded to explicit routing on save: SwarmTemplatesView.swift. Deps: S8,S13."
 
+  [[mission.task]]
+    id = "t-741831e7"
+    title = "S17 [claude, CRITICAL PATH after S2] Swarm smoke harness = acceptance gate for S3+: scratch git project under isolated COMMANDEM_HOME; 5 workers each 'write 17*23 to answer.txt and commit', gate grep -qx 391 answer.txt (asserts the deliverable). CONTROLS: (a) wrong-answer gate -> failed, (b) one worker stopped mid-run -> killed, others unaffected, (c) report totals == sum of worker receipts. Modes: hermetic fake agent in test/e2e (no tokens) + live opt-in on local ollama (--agent local; fan-out workers are already agent-agnostic via roleWorkerTurn -> UnattendedTurnWithAccount, no prerequisite unit). Files: test/e2e/swarm_smoke_test.go, scripts/swarm-smoke-live.sh. Deps: S2."
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
+
+  [[mission.comment]]
+    text = "S2 (claude-swarmlead): swarm id stamped at every fan-out seam (runAcrossProjects for conduct/broadcast/recipe; per-project orchestrate); record created after confirmation, fail-closed; outcome snapshot + synthesis persisted; --name, hidden --swarm-id forwarded as an ARG by --detach (JSON reply carries swarm_id); kill --swarm; Defect A (fleet workers get the Steer hook via the shared operatorNoteBlock formatter) and Defect B (no SIGTERM on a targeted kill of a recipe/stamped worker) fixed. RED: compile-red before; reverting each defect fix turns its test red. GREEN: 11 S2 tests; whole cmd/commandem package ok (125s), internal/swarm + internal/orchestrate ok. Owner request added S17 smoke harness on the critical path."
+    at = "2026-10-13T10:25:51Z"
 # <<< commandem roadmap <<<
