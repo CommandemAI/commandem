@@ -281,6 +281,7 @@ struct ChatSessionView: View {
     @State private var streamText = ""       // the assistant turn accumulating live
     @State private var streamTurn = MobileTurnAccumulator(provider: "claude")
     @State private var loadError: String?
+    @State private var loadingTranscript = false
     @State private var sendError: String?
     @State private var streamTask: Task<Void, Never>?
     @State private var streamID: UUID?
@@ -327,6 +328,16 @@ struct ChatSessionView: View {
                 .accessibilityIdentifier("chat.transcript")
                 .onChange(of: messages.count) { _, _ in scrollToEnd(proxy) }
                 .onChange(of: streamText) { _, _ in scrollToEnd(proxy) }
+            }
+            // The initial transcript fetch can legitimately take a few
+            // seconds on a slow link even with the server-side cache (a
+            // large or just-changed session still pays a real parse once);
+            // show a loading state instead of a silently blank transcript
+            // (the mobile-chat-timeout fix, 2026-10-13).
+            .overlay {
+                if loadingTranscript && messages.isEmpty {
+                    ProgressView("Loading conversation…")
+                }
             }
             if let sendError {
                 Text(sendError).font(.caption).foregroundStyle(.red).padding(.horizontal)
@@ -487,6 +498,8 @@ struct ChatSessionView: View {
 
     private func loadTranscript() async {
         guard !sessionID.isEmpty else { return } // new chat: empty transcript
+        loadingTranscript = true
+        defer { loadingTranscript = false }
         do {
             let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
                                                          provider: provider)
