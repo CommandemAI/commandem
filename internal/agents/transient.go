@@ -67,3 +67,29 @@ func IsTransientChatError(msg string) bool {
 	}
 	return false
 }
+
+// ChatFailureClassificationText narrows a possibly-multi-line failure
+// diagnostic (claude's captured stderr, which can carry noise from MCP
+// servers or other subprocesses ahead of claude's own final message) down to
+// the text that should actually be classified. claude exits immediately
+// after printing its own fatal diagnostic, so it is reliably the LAST
+// non-empty line; biasing classification toward it narrows -- though does
+// not eliminate -- the false-positive window an audit named (2026-10-13): an
+// MCP server logging an unrelated "connection refused" earlier in the same
+// stderr capture must not make a genuinely terminal failure (an auth error,
+// say) read as transient and retry for minutes before surfacing the real
+// cause. The full, unfiltered text is still what reaches the user -- this
+// only narrows what decides retry vs. give-up.
+func ChatFailureClassificationText(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return trimmed
+	}
+	lines := strings.Split(trimmed, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			return line
+		}
+	}
+	return trimmed
+}

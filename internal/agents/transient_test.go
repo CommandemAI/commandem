@@ -2,6 +2,38 @@ package agents
 
 import "testing"
 
+// TestChatFailureClassificationTextPrefersTheTail pins the audit's finding
+// #6: classification must not be fooled by unrelated noise (an MCP server's
+// own "connection refused" logging, say) ahead of claude's real, final, and
+// possibly terminal diagnostic. Red before the fix: IsTransientChatError on
+// the FULL multi-line blob matched "connection refused" and misclassified a
+// genuinely terminal auth failure as transient.
+func TestChatFailureClassificationTextPrefersTheTail(t *testing.T) {
+	noisy := "some-mcp-server: connection refused to its own backend\n" +
+		"API Error: 401 Unauthorized. Invalid API key."
+	got := ChatFailureClassificationText(noisy)
+	if got != "API Error: 401 Unauthorized. Invalid API key." {
+		t.Fatalf("ChatFailureClassificationText = %q, want the last line only", got)
+	}
+	if IsTransientChatError(got) {
+		t.Fatalf("the tail-classified text misclassified a terminal auth error as transient: %q", got)
+	}
+	// The reverse must still work: a transient error as the tail of noisy
+	// stderr is still caught.
+	alsoNoisy := "some unrelated startup banner\nAPI Error: Can't reach the API server -- check your internet or DNS (ENOTFOUND)"
+	if !IsTransientChatError(ChatFailureClassificationText(alsoNoisy)) {
+		t.Fatalf("a real transient error on the last line should still classify transient")
+	}
+	// Single-line input (the common case) is unaffected.
+	if ChatFailureClassificationText("fetch failed") != "fetch failed" {
+		t.Fatalf("single-line input should pass through unchanged")
+	}
+	// Trailing blank lines must not swallow the real last line.
+	if got := ChatFailureClassificationText("fetch failed\n\n\n"); got != "fetch failed" {
+		t.Fatalf("trailing blank lines should be skipped, got %q", got)
+	}
+}
+
 // TestIsTransientChatError pins the transient-vs-terminal boundary: a real
 // DNS/connection/timeout/5xx diagnostic must retry; an auth, invalid-request,
 // refusal, quota, or context-overflow one must not (those stay on their own

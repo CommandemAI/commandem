@@ -2275,7 +2275,40 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	retryNow := make(chan struct{}, 1)
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow)
 
-	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
+	// senderCtx/senderCancel own the CURRENTLY-LIVE sendTurns goroutine's
+	// lifetime. A reconnect respawn starts a NEW sendTurns bound to the new
+	// stdin, and MUST stop the old one first: the old one only exits on a
+	// write error, `turns` closing, or ctx cancel -- none of which a dead
+	// process sitting idle in its `select` triggers on its own, so without
+	// an explicit stop TWO senders race to read the same `turns` channel.
+	// The loser of that race either writes to an already-closed stdin (a
+	// tagged turn surfaces as steer_failed; an untagged one is silently
+	// dropped) or, worse, wins and delivers correctly while the other still
+	// thinks it owns the channel. Cancelling via ctx reuses sendTurns'
+	// EXISTING `case <-ctx.Done(): return` path -- zero new plumbing in
+	// sendTurns itself. (Bug found by an Opus audit of the first version of
+	// this fix, 2026-10-13: the old sender was never stopped at all.)
+	// senderCancel holds whichever sender is CURRENT, so an early, explicit
+	// call (on reconnect, before anything else touches `turns`) can stop it
+	// right away; each `context.WithCancel` call site below ALSO defers its
+	// own freshly-returned cancel func immediately (satisfies go vet's
+	// lostcancel check, which cannot trace a cancel func reassigned into a
+	// shared variable and deferred only once, elsewhere) as a safety net so
+	// nothing leaks even on a path that returns without an explicit call.
+	var senderCancel context.CancelFunc
+	senderCtx, cancel := context.WithCancel(ctx)
+	senderCancel = cancel
+	defer cancel()
+	// Each sendTurns gets its OWN senderDone: it unconditionally
+	// `defer close()`s whatever it's given on every exit path, so reusing
+	// one channel across the initial launch and every respawn (an earlier
+	// draft of this fix did exactly that) panics with "close of closed
+	// channel" the moment a SECOND sendTurns also exits. classifyInput
+	// still takes the original `senderDone` param for its signature, but no
+	// longer reads it (see the ctx.Done() fix above), so which channel
+	// reaches classifyInput is immaterial -- only sendTurns' own channel per
+	// call matters.
+	go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
 
 	var handoff *sessionHandoffRecorder
 	if !opts.Incognito {
@@ -2379,7 +2412,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			return nil // clean exit: the user ended the chat normally
 		}
 
-		transient := IsTransientChatError(failureDetail)
+		// Classify the TAIL of a possibly-noisy multi-line stderr capture
+		// (claude's own fatal diagnostic is reliably last), not the whole
+		// blob -- see ChatFailureClassificationText's doc comment. The
+		// user-facing message below still carries the FULL failureDetail.
+		transient := IsTransientChatError(ChatFailureClassificationText(failureDetail))
 		// OWNERSHIP SAFETY (the Kinemeter-incident guard, verifyResumeOwnership
 		// above): resumeTarget never needs its own ownership check. The common
 		// case, liveSessionID, is claude's OWN system/init report from THIS
@@ -2415,47 +2452,111 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			return fmt.Errorf("chat: claude: %s", failureDetail)
 		}
 
-		// Transient, resumable, attempts remain: back off and reconnect.
-		reconnectAttempt++
-		delay := reconnectBackoff(reconnectAttempt, reconnPolicy, nil)
-		emit(ChatEvent{
-			Event:          "reconnecting",
-			Ts:             time.Now().UTC().Format(time.RFC3339),
-			Message:        failureDetail,
-			Attempt:        reconnectAttempt,
-			MaxAttempts:    reconnPolicy.MaxAttempts,
-			RetryInSeconds: int((delay + time.Second/2) / time.Second),
-		})
-		if !reconnectWait(ctx, delay, retryNow) {
-			return nil // ctx ended the chat while waiting
-		}
-		_ = reconnectProbe(ctx) // best-effort; a probe failure doesn't block the attempt -- the respawn itself is the real test
-
+		// Transient, resumable, attempts remain: stop the dead process's
+		// sendTurns before anything else can touch `turns` again (see the
+		// senderCtx comment above -- this is the fix for the audited "two
+		// senders race the channel" bug), then retry. An INNER cycle loop
+		// so a respawn that fails to START (TierSpawn errors, the claude
+		// binary vanished) retries the SPAWN itself: falling through to
+		// re-run pumpOutput/cmd.Wait() on the stale, already-waited cmd/
+		// stdoutReader from the dead attempt (the first version of this fix)
+		// returns an opaque "file already closed" / "Wait was already
+		// called" error that no transient pattern matches, ending the chat
+		// after one attempt with a confusing message instead of actually
+		// retrying up to the bound.
+		senderCancel()
 		opts.ResumeID = resumeTarget
-		newCmd, newStdin, newStdoutReader, _, serr := spawnClaudeAttempt(
-			ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
-		if serr != nil {
-			// Spawning itself failed (not claude's own run -- e.g. the binary
-			// vanished). Treat it as one more failed attempt rather than a
-			// different code path: loop back so the SAME bound + the SAME
-			// give-up message apply.
-			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
-				Message: "chat: reconnect: " + serr.Error(), Transient: true})
-			continue
+		var fellBack bool
+		for {
+			reconnectAttempt++
+			delay := reconnectBackoff(reconnectAttempt, reconnPolicy, nil)
+			// Drop a stale buffered "Retry now" click from BEFORE this wait
+			// began: retryNow is a 1-slot channel classifyInput can write to
+			// at any time (even while nothing is reconnecting), so an old
+			// click sitting there would otherwise skip a LATER, unrelated
+			// wait's backoff entirely instead of only the one it was meant
+			// for.
+			select {
+			case <-retryNow:
+			default:
+			}
+			// Past the nominal ceiling the give-up check below is still the
+			// real, enforced bound (reconnectAttempt >= MaxAttempts) -- this
+			// only avoids showing a confusing "attempt 91 of 90" once the
+			// default's generous ceiling (see reconnect.go) is in its final
+			// stretch.
+			maxAttemptsForEvent := reconnPolicy.MaxAttempts
+			if reconnectAttempt > reconnPolicy.MaxAttempts {
+				maxAttemptsForEvent = 0
+			}
+			emit(ChatEvent{
+				Event:          "reconnecting",
+				Ts:             time.Now().UTC().Format(time.RFC3339),
+				Message:        failureDetail,
+				Attempt:        reconnectAttempt,
+				MaxAttempts:    maxAttemptsForEvent,
+				RetryInSeconds: int((delay + time.Second/2) / time.Second),
+			})
+			if !reconnectWait(ctx, delay, retryNow) {
+				return nil // ctx ended the chat while waiting
+			}
+			_ = reconnectProbe(ctx) // best-effort; a probe failure doesn't block the attempt -- the respawn itself is the real test
+
+			var newCmd *exec.Cmd
+			var newStdin io.WriteCloser
+			var newStdoutReader io.Reader
+			var serr error
+			newCmd, newStdin, newStdoutReader, fellBack, serr = spawnClaudeAttempt(
+				ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
+			if serr != nil {
+				if reconnectAttempt >= reconnPolicy.MaxAttempts {
+					emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+						Message:   fmt.Sprintf("chat: reconnect: %s (gave up after %d reconnect attempts)", serr.Error(), reconnectAttempt),
+						Transient: true})
+					return fmt.Errorf("chat: reconnect: %w", serr)
+				}
+				// Spawning itself failed (not claude's own run -- e.g. the
+				// binary vanished, or a tiering error). Loop back for
+				// ANOTHER backoff + spawn attempt -- never fall through to
+				// pumpOutput/cmd.Wait() on the dead attempt's stale state.
+				continue
+			}
+			cmd, stdin, stdoutReader = newCmd, newStdin, newStdoutReader
+			break
 		}
-		cmd, stdin, stdoutReader = newCmd, newStdin, newStdoutReader
 		claudeWriter.swap(stdin)
 		if opts.MemLimitMB > 0 {
 			go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
 		}
 
-		// A fresh sendTurns bound to the new stdin, draining the SAME `turns`
-		// channel classifyInput has been feeding the whole time (any turn
-		// queued during the gap, buffered there, is delivered now). Its own
-		// senderDone is throwaway: classifyInput no longer keys its bail-out
-		// off it (see the ctx.Done() fix above), so nothing needs to observe
-		// this one closing.
-		go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
+		// A fresh sendTurns bound to the new stdin, draining the SAME
+		// `turns` channel classifyInput has been feeding the whole time
+		// (any turn queued during the gap, buffered there, is delivered
+		// now). A fresh local cancel func, deferred immediately (same
+		// go-vet-satisfying reason as the first launch above), and also
+		// recorded as the CURRENT senderCancel so a LATER reconnect can stop
+		// this one early.
+		var localCancel context.CancelFunc
+		senderCtx, localCancel = context.WithCancel(ctx)
+		senderCancel = localCancel
+		defer localCancel()
+		// A FRESH senderDone per call -- see the comment on the first
+		// sendTurns launch above (reusing one across calls double-closes it
+		// the moment a second sendTurns also exits).
+		go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
+
+		if fellBack {
+			// The session id we tried to resume no longer loads (claude
+			// reported "No conversation found" -- most likely nothing was
+			// flushed to disk before the network dropped). spawnClaudeAttempt
+			// already fell back to a FRESH session, so there is no prior
+			// context for claude to continue: no continuation turn, and an
+			// honest notice instead of claiming a resume that didn't happen.
+			pending.Store(0)
+			emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
+				Text: "Connection restored, but the previous session could not be resumed (nothing was saved before the connection dropped); started a new chat instead."})
+			continue
+		}
 
 		// Never resend the user's original message -- the resumed session's
 		// own history already has it (that's what --resume restores). Ask
@@ -2468,8 +2569,19 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			stdinMu.Unlock()
 			if cwerr == nil {
 				sentUserTurn.Store(true)
-				pending.Add(1)
+				// Exactly ONE turn is outstanding now: the continuation.
+				// Never Add(1) here -- any turn that was in flight when the
+				// connection died is ABANDONED (it will never get its own
+				// result/error; the continuation stands in for it), so
+				// adding to whatever `pending` already held left it
+				// permanently one too high once the continuation's own
+				// result decremented it back down (the audited bug).
+				pending.Store(1)
+			} else {
+				pending.Store(0)
 			}
+		} else {
+			pending.Store(0)
 		}
 		emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
 			Text: "Connection restored. Resuming where the last reply left off."})
