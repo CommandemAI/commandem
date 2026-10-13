@@ -2,10 +2,26 @@ package execsurface
 
 import (
 	"context"
+	"unicode/utf8"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/swarm"
 )
+
+// maxSwarmWorkerLen bounds a node-supplied worker label (local ids are "w<N>").
+const maxSwarmWorkerLen = 64
+
+// boundLabel cuts s to at most n bytes on a rune boundary.
+func boundLabel(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
 
 // NodeSurface is the ExecutionSurface for a remote Outpost node (a `commandem
 // node` on a box you own). It wraps a fleet.Node and pulls that node's runs +
@@ -63,6 +79,14 @@ func (s NodeSurface) Runs(ctx context.Context) ([]Run, error) {
 			OutTokens:  r.OutTokens,
 			StartedAt:  r.StartedAt,
 			EnqueuedAt: r.StartedAt,
+		}
+		// The swarm stamp is copied explicitly (S11): this mapping is field by
+		// field, so an omitted field silently detaches a remote worker from its
+		// swarm. A node's payload is untrusted, so the id must have the swarm
+		// id shape, and the worker label travels only alongside a valid id.
+		if swarm.IsID(r.SwarmID) {
+			ar.SwarmID = r.SwarmID
+			ar.SwarmWorker = boundLabel(stripControl(r.SwarmWorker), maxSwarmWorkerLen)
 		}
 		out = append(out, Run{AgentRun: ar, Live: stripControl(r.Live)})
 	}

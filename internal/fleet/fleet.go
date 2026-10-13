@@ -254,6 +254,10 @@ type wireRun struct {
 	OutTokens int64  `json:"out_tokens"`
 	StartedAt string `json:"started_at"`
 	Live      string `json:"live"`
+	// SwarmID / SwarmWorker join a node-hosted worker to its swarm (S11).
+	// Additive on the wire: an older node omits them and they decode empty.
+	SwarmID     string `json:"swarm_id"`
+	SwarmWorker string `json:"swarm_worker"`
 }
 
 // wireReceipt mirrors the node's /api/queue "receipts" entries (agents.Receipt
@@ -289,6 +293,10 @@ type RemoteRun struct {
 	Live      string
 	OutTokens int64
 	StartedAt time.Time
+	// SwarmID / SwarmWorker are the node's raw stamp linking this run to a
+	// swarm; the execsurface fold-in validates them before use.
+	SwarmID     string
+	SwarmWorker string
 }
 
 // RemoteReceipt is one FINISHED-run receipt pulled from a node, ready to fold
@@ -424,6 +432,7 @@ func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
 		rr := RemoteRun{
 			Node: n.Name, RunID: r.RunID, Account: r.Account, Project: r.Project, Task: r.Task,
 			Phase: r.Phase, Kind: r.Kind, Err: r.Err, Live: r.Live, OutTokens: r.OutTokens,
+			SwarmID: r.SwarmID, SwarmWorker: r.SwarmWorker,
 		}
 		if r.StartedAt != "" {
 			if t, e := time.Parse(time.RFC3339, r.StartedAt); e == nil {

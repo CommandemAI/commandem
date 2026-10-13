@@ -230,3 +230,42 @@ func TestIterateSurfacesReproducesNodeAdaptation(t *testing.T) {
 		}
 	}
 }
+
+// TestNodeRunsCarrySwarmID pins S11: NodeSurface.Runs copies fields one by one
+// from the node's reduced /api/queue row, so without explicit plumbing a
+// remote swarm worker silently loses its swarm. It also pins the untrusted-
+// payload rules: a malformed swarm id is dropped (with its worker label), and
+// the label is control-stripped.
+func TestNodeRunsCarrySwarmID(t *testing.T) {
+	const tok = "node-bearer-token-1234567890abcdef"
+	const sid = "sw-1700000000-0123456789ab"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"runs": []map[string]any{
+			{"run_id": "1-a", "project": "api", "phase": "executing", "swarm_id": sid, "swarm_worker": "w2\x1b[31m"},
+			{"run_id": "1-b", "project": "api", "phase": "executing", "swarm_id": "not a swarm\x1b]0;x", "swarm_worker": "w9"},
+			{"run_id": "1-c", "project": "api", "phase": "queued"},
+		}})
+	}))
+	t.Cleanup(srv.Close)
+	runs, err := FromNode(fleet.Node{Name: "box", BaseURL: srv.URL, Token: tok}).Runs(context.Background())
+	if err != nil {
+		t.Fatalf("Runs: %v", err)
+	}
+	got := map[string]*agents.AgentRun{}
+	for _, r := range runs {
+		got[r.RunID] = r.AgentRun
+	}
+	if r := got["box:1-a"]; r == nil || r.SwarmID != sid || r.SwarmWorker != "w2[31m" {
+		t.Errorf("stamped node run = %+v, want swarm_id %s + control-stripped worker w2[31m", r, sid)
+	}
+	if r := got["box:1-b"]; r == nil || r.SwarmID != "" || r.SwarmWorker != "" {
+		t.Errorf("malformed swarm id must be dropped with its worker label, got %+v", r)
+	}
+	if r := got["box:1-c"]; r == nil || r.SwarmID != "" {
+		t.Errorf("unstamped node run gained a swarm id: %+v", r)
+	}
+}
