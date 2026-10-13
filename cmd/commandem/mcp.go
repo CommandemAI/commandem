@@ -889,14 +889,42 @@ func mcpToolApprovals() mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("list approvals: %v", err))
 	}
-	if list == nil {
-		list = []approvals.Entry{} // [] not null
-	}
-	b, err := json.MarshalIndent(map[string]any{"approvals": list, "count": len(list)}, "", "  ")
+	b, err := json.MarshalIndent(map[string]any{"approvals": mcpApprovalsView(list), "count": len(list)}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal approvals: %v", err))
 	}
 	return mcpTextResult(string(b))
+}
+
+// mcpApprovalSecretKeys are the Entry fields that together AUTHORIZE a
+// decision: the proxy's rendezvous socket and the nonce it checks (audit H1).
+// They stay in the 0600 registry for the human surfaces; an MCP client gets
+// the card's content but never the means to answer it. Before the 2026-10-13
+// MCP audit this tool returned both, so any MCP client able to dial a unix
+// socket could approve another session's pending override/elevated card.
+var mcpApprovalSecretKeys = []string{"socket", "nonce"}
+
+// mcpApprovalsView returns the approvals as JSON objects with the
+// authorizing fields removed. Going through a map (not a hand-copied struct)
+// keeps every other field, including ones added later, while the deny-list
+// stays explicit.
+func mcpApprovalsView(list []approvals.Entry) []map[string]any {
+	out := make([]map[string]any, 0, len(list)) // [] not null
+	for _, e := range list {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			continue
+		}
+		var m map[string]any
+		if json.Unmarshal(raw, &m) != nil {
+			continue
+		}
+		for _, k := range mcpApprovalSecretKeys {
+			delete(m, k)
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // mcpToolRepos is the cross-project git-state rollup: dirty / ahead / behind /
