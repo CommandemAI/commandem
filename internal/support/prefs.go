@@ -473,6 +473,9 @@ func SavePreferences(p Preferences) error {
 // savePreferencesLocked performs SavePreferences's on-disk read-modify-write.
 // Callers must hold withPrefsLock(path, ...) around this call.
 func savePreferencesLocked(path string, p Preferences) error {
+	if err := guardTestSettingsWrite(); err != nil {
+		return err
+	}
 	raw, rerr := os.ReadFile(path)
 	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
 		return fmt.Errorf("read settings: %w", rerr)
