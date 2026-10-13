@@ -427,3 +427,55 @@ Acceptance must discriminate continuity from a quick replacement:
   the pre-kill revalidation and the `kill(2)` call itself is not proven
   impossible. Per-signal revalidation reduces the stale-identity window;
   it does not make the lookup and signal an atomic operation.
+
+## Launch reconciliation prerequisite (2026-10-13, local controls verified)
+
+A source review after the delivered recovery cleanup found that the launch
+reconciler still called the ambiguous, unbounded `realLstart` helper and
+removed every examined ledger entry. Lookup failure could therefore be
+mistaken for a dead owner, and even a failed signal or surviving proxy lost
+its retry record. This defeats the recovery helper's retained-identity
+mechanism on the next launch. The launch defect is source-confirmed;
+a particular historical victim and the field hang's cause remain unknown.
+
+The correction uses the existing three process lookup outcomes and finite
+child-exit wait for selection, owner/proxy revalidation and polling.
+Matching live owners, uncertain reads, failed termination and survivors
+remain recorded. A fresh exact ledger receipt is required before each
+signal. Only independently confirmed death or a different nonblank proxy
+birth makes the old exact receipt prune-eligible; a replacement owner or
+birth is preserved. Stored blank/mixed identities cannot authorize cleanup,
+and blank lookup births remain uncertain. A failed final ledger read/decode
+cannot become an empty overwrite; unsuccessful writes are logged as
+unresolved. Attempts and outcomes describe observed state. The qualified
+interruption marker requires the final pre-signal live verification.
+
+Legacy entries with both owner fields absent retain the old primary-launch
+compatibility assumption after proxy birth revalidation. Partial/malformed
+owner fields remain unresolved. Lookup/membership and signal are separate
+operations, and the ledger lock is process-local. The polling window and
+per-lookup timeout are separate: Foundation startup and total multi-entry
+startup duration remain unbounded by those waits. Proxy-owned lease
+arbitration is still required for adoption.
+
+Two independent source reviews cleared the ledger and 21 new production
+write-back controls. All 68 focused controls passed locally with zero
+failures and zero skips: 21 new launch controls, 39 existing ledger controls
+and eight mounted-notice controls. Real ready fixtures witnessed actual
+owner births, ignored-TERM survival, foreign live ownership and joined
+children before receipt removal. The mounted banner snapshot is legible;
+its qualified copy and both named delivered actions passed.
+
+A deliberate mutation removed the production pruning filter and discarded
+all examined receipts. The selected retention case produced three expected
+persistence failures, including its primary unresolved-target assertion;
+lookup, signaling, disposition and marker assertions had no failures.
+Restoring exact source bytes made the identical case pass. The full Swift
+commit gate, normal land and primary artifact verification remain pending
+at this checkpoint. No broader runtime or installed-app claim is made here.
+
+This cleanup still terminates confirmed legacy orphans. A separate durable
+workbench contains a source-only reconnect transport candidate and tests;
+it is uncompiled, unexecuted and unwired. Continuous state checkpoint or
+snapshot, proxy-authoritative handoff, CLI and Swift integration, and
+acceptance for the same active turn remain open on Mission 768.

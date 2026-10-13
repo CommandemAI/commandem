@@ -19,18 +19,15 @@ import Darwin
 /// (internal/agents/runs.go) is this exact pattern for durable AgentRuns;
 /// chat proxies had no equivalent because they had no durable ledger at all.
 ///
-/// Design mirrors ReconcileStaleRuns deliberately, including the injectable-
-/// liveness split (reconcilePlan is pure and unit-tested; reconcile* below
-/// supplies the real `ps`-shelling lookup, the same relationship
-/// reconcileStale has to ReconcileStaleRuns): record pid + start time on
-/// spawn (the start time defends against PID reuse -- an unrelated process
-/// could reclaim a dead child's pid before the ledger is pruned), remove the
-/// entry on a normal stop(), and reconcile once at app launch (before any
-/// chat is created, so every ledger entry can only be a leftover from a
-/// PREVIOUS, now-dead instance of this app): anything alive gets SIGTERM'd
-/// (an app-launch orphan has nothing attached to its stdin/stdout, so there
-/// is nothing to preserve -- terminating it is strictly a cleanup, never a
-/// user-visible interruption), anything already dead is just pruned.
+/// Record proxy and owner birth identities at spawn, remove on normal stop,
+/// and reconcile before the primary app creates any new chat. Production
+/// launch cleanup uses typed ProcessLookupResult/OrphanReconciliationOutcome
+/// decisions; the legacy reconcilePlan string selector is not its authority.
+/// Matching live owners and unresolved identities remain; only a verified
+/// orphan is signaled. A signal attempt is not an exit receipt. Exact records
+/// are pruned only after confirmed death or a different process birth at the
+/// same pid. This remains cleanup of the current stdio transport, not adoption
+/// or proof that a provider response was interrupted.
 enum ChatProcessLedger {
     struct Entry: Codable, Equatable {
         let pid: Int32
@@ -61,8 +58,8 @@ enum ChatProcessLedger {
     // RUNNING app's ledger, found its live chat proxies alive with matching
     // start times, and SIGTERMed them -- every open chat "stalled" whenever
     // any agent committed Swift. Tests now get a private per-process file,
-    // and reconcilePlan additionally refuses to touch a proxy whose owner is
-    // still alive.
+    // and production launch decisions additionally retain proxies with a
+    // matching live owner or an unresolved owner/identity lookup.
     private static var path: URL {
         if NSClassFromString("XCTestCase") != nil
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
@@ -137,18 +134,12 @@ enum ChatProcessLedger {
         if entries.count != before { save(entries) }
     }
 
-    /// The pure decision: which ledger entries are genuine orphans that must
-    /// be killed. An entry is a leftover from a crashed previous launch only
-    /// when its pid is CURRENTLY alive AND that live process's own start
-    /// time still matches what was recorded -- a mismatch (or an empty
-    /// lookup, meaning the pid is dead) means either the process already
-    /// exited on its own or an unrelated process has since reused the pid;
-    /// either way it is not ours to touch, only to prune from the ledger.
-    /// Injectable lookup (mirrors internal/agents.reconcileStale's alive/
-    /// lstart parameters) so this is unit-tested without spawning processes.
-    /// An entry whose recorded OWNER (the app that spawned it) is still alive
-    /// with the same start time is not an orphan -- it belongs to a running
-    /// instance and is never killed, whoever calls this.
+    /// Compatibility-only pure selector with the original string-lookup
+    /// contract. A matching live owner excludes a proxy; missing/different
+    /// proxy births also exclude it. This API cannot distinguish an empty
+    /// lookup caused by death from one caused by failure, and does no signaling
+    /// or pruning itself. Production launch cleanup uses the typed results
+    /// below, rather than this selector or realLstart, for those decisions.
     static func reconcilePlan(entries: [Entry], lstartLookup: (Int32) -> String) -> [Entry] {
         entries.filter { entry in
             let current = lstartLookup(entry.pid)
@@ -486,41 +477,185 @@ enum ChatProcessLedger {
         return mine.map { $0.pid }
     }
 
-    /// Reconciles orphaned chat proxies left by a crashed PREVIOUS instance
-    /// of this app. Call exactly once, at launch, before any chat is
-    /// created (so every remaining entry is necessarily a leftover, never
-    /// something this instance itself just spawned). Best-effort and silent
-    /// on success; logs only what it actually kills, via ChatTrace so it is
-    /// visible in chat_events.log alongside the rest of the lifecycle trace.
-    /// Every examined entry is pruned from the ledger regardless of outcome
-    /// -- there is no "leave it for next time" case, since a future
-    /// record() call only ever adds entries for THIS instance's own spawns.
-    static func reconcileOrphansFromPreviousLaunch() {
+    enum OrphanReconciliationDisposition: String, Equatable {
+        case invalidIdentity
+        case liveOwner
+        case lookupUncertain
+        case receiptUnresolved
+        case confirmedDead
+        case obsoleteProxyIdentity
+        case signalFailed
+        case survivedSignal
+        case exitUncertain
+    }
+
+    struct OrphanReconciliationOutcome: Equatable {
+        let entry: Entry
+        let disposition: OrphanReconciliationDisposition
+        let verifiedAliveBeforeSignal: Bool
+        let signalSent: Bool
+
+        var shouldPrune: Bool {
+            disposition == .confirmedDead || disposition == .obsoleteProxyIdentity
+        }
+        // A verified-live orphan can justify a qualified notice, never proof
+        // of an active response or of a successful termination.
+        var possiblyInterrupted: Bool { verifiedAliveBeforeSignal }
+    }
+
+    /// nil means the birth still matches. Empty/failed reads are uncertainty,
+    /// whereas a nonempty different birth makes this old receipt obsolete.
+    private static func launchProxyDisposition(_ entry: Entry,
+                                               status: ProcessLookupResult) -> OrphanReconciliationDisposition? {
+        switch status {
+        case .dead: return .confirmedDead
+        case .lookupFailed: return .lookupUncertain
+        case .alive(let birth):
+            guard !birth.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .lookupUncertain }
+            return birth == entry.lstart ? nil : .obsoleteProxyIdentity
+        }
+    }
+
+    /// nil means an eligible orphan. Older entries with BOTH owner fields
+    /// absent retain the primary-launch-before-spawn compatibility contract.
+    /// Partial or malformed owner metadata is unresolved, never legacy proof.
+    private static func launchOwnerDisposition(_ entry: Entry,
+                                               lookup: (Int32) -> ProcessLookupResult) -> OrphanReconciliationDisposition? {
+        if entry.ownerPid == nil, entry.ownerLstart == nil { return nil }
+        guard let owner = entry.ownerPid, owner > 0,
+              let ownerBirth = entry.ownerLstart,
+              !ownerBirth.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .invalidIdentity }
+        switch lookup(owner) {
+        case .dead: return nil
+        case .lookupFailed: return .lookupUncertain
+        case .alive(let birth):
+            guard !birth.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .lookupUncertain }
+            return birth == ownerBirth ? .liveOwner : nil
+        }
+    }
+
+    /// Production write-back matches the full receipt, including birth and
+    /// owner. A replacement appended during a lookup/signal must survive.
+    static func pruningReconciledEntries(_ entries: [Entry],
+                                        outcomes: [OrphanReconciliationOutcome]) -> [Entry] {
+        let obsolete = outcomes.filter { $0.shouldPrune }.map { $0.entry }
+        return entries.filter { !obsolete.contains($0) }
+    }
+
+    /// Launch must not turn a failed receipt read/decode into an empty ledger
+    /// and then overwrite it. Missing/unreadable state is unresolved here.
+    private static func loadLaunchEntries() -> [Entry]? {
+        guard let data = try? Data(contentsOf: path) else { return nil }
+        return try? JSONDecoder().decode([Entry].self, from: data)
+    }
+
+    private static func saveLaunchEntries(_ entries: [Entry]) -> Bool {
+        guard let data = try? JSONEncoder().encode(entries) else { return false }
+        do {
+            try data.write(to: path, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Launch cleanup, still NOT adoption. Call only for the primary instance
+    /// before any new proxy can spawn. Matching live owners, uncertain reads,
+    /// unsuccessful signals and surviving proxies remain for a later retry.
+    /// The shared monotonic polling window is separate from each lookup's
+    /// timeout; target count and synchronous Process.run startup mean this is
+    /// not a total startup-time bound. The bounded runner additionally allows
+    /// up to 0.1s for cleanup of its own timed-out ps child.
+    @discardableResult
+    static func reconcileOrphansFromPreviousLaunch(
+        boundedWaitSeconds: TimeInterval = 0.3,
+        lookupTimeout: TimeInterval = 1.0,
+        statusLookup: (Int32, TimeInterval) -> ProcessLookupResult = {
+            ChatProcessLedger.lookupStatus($0, timeout: $1)
+        },
+        signal: (Int32) -> Bool = { $0 > 0 && kill($0, SIGTERM) == 0 }
+    ) -> [OrphanReconciliationOutcome] {
+        guard boundedWaitSeconds.isFinite, boundedWaitSeconds >= 0,
+              lookupTimeout.isFinite, lookupTimeout > 0 else { return [] }
         lock.lock()
-        let entries = load()
+        let loaded = loadLaunchEntries()
         lock.unlock()
-        guard !entries.isEmpty else { return }
-        let toKill = reconcilePlan(entries: entries, lstartLookup: realLstart)
-        for e in toKill {
-            kill(e.pid, SIGTERM)
-            ChatTrace.note("ORPHAN-RECONCILED pid=\(e.pid) project=\(e.project) agent=\(e.agent) "
-                           + "(leftover from a crashed previous launch, terminated)")
-            // The ledger only ever tracks pid LIVENESS, never turn state, so a
-            // genuine orphan found still running is read conservatively as
-            // "this lane's turn was plausibly in flight when the previous
-            // instance died" -- marked once per (pane, agent) lane so the
-            // next time that exact tab reconnects it can say so, rather than
-            // silently replaying history as if nothing happened. An entry
-            // from a pre-this-field ledger (preferenceKey == nil) is still
-            // killed above; it just cannot be attributed to one tab.
-            if let pref = e.preferenceKey, !pref.isEmpty {
-                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: e.agent))
+        guard let entries = loaded, !entries.isEmpty else { return [] }
+        let selections = entries.map { entry -> (entry: Entry, disposition: OrphanReconciliationDisposition?) in
+            guard entry.pid > 0,
+                  !entry.lstart.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return (entry, .invalidIdentity) }
+            if let disposition = launchProxyDisposition(entry, status: statusLookup(entry.pid, lookupTimeout)) {
+                return (entry, disposition)
+            }
+            return (entry, launchOwnerDisposition(entry, lookup: { statusLookup($0, lookupTimeout) }))
+        }
+        let deadline = DispatchTime.now() + boundedWaitSeconds
+        let outcomes = selections.map { selection -> OrphanReconciliationOutcome in
+            let entry = selection.entry
+            let retained: (OrphanReconciliationDisposition) -> OrphanReconciliationOutcome = {
+                OrphanReconciliationOutcome(entry: entry, disposition: $0,
+                                            verifiedAliveBeforeSignal: false, signalSent: false)
+            }
+            if let disposition = selection.disposition { return retained(disposition) }
+            // Re-check owner eligibility, then the proxy birth as the last
+            // lookup immediately before signaling. Lookups and kill are not
+            // atomic; this reduces the race window rather than eliminating it.
+            if let disposition = launchOwnerDisposition(entry, lookup: { statusLookup($0, lookupTimeout) }) {
+                return retained(disposition)
+            }
+            if let disposition = launchProxyDisposition(entry, status: statusLookup(entry.pid, lookupTimeout)) {
+                return retained(disposition)
+            }
+            // The process may still have the same birth while its ledger
+            // ownership changed during a lookup. A missing/replaced/unreadable
+            // exact receipt blocks this old selection without touching it.
+            lock.lock()
+            let receiptIsCurrent = loadLaunchEntries()?.contains(entry) == true
+            lock.unlock()
+            guard receiptIsCurrent else { return retained(.receiptUnresolved) }
+            let sent = signal(entry.pid)
+            ChatTrace.note("ORPHAN-RECONCILE-ATTEMPT pid=\(entry.pid) project=\(entry.project) "
+                           + "agent=\(entry.agent) signal=\(sent ? "sent" : "failed") "
+                           + "(verified-live orphan; termination requested, exit not yet confirmed)")
+            var finalStatus = statusLookup(entry.pid, lookupTimeout)
+            while (launchProxyDisposition(entry, status: finalStatus) == nil
+                   || launchProxyDisposition(entry, status: finalStatus) == .lookupUncertain),
+                  DispatchTime.now() < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+                finalStatus = statusLookup(entry.pid, lookupTimeout)
+            }
+            let disposition: OrphanReconciliationDisposition
+            switch launchProxyDisposition(entry, status: finalStatus) {
+            case .some(.confirmedDead): disposition = .confirmedDead
+            case .some(.obsoleteProxyIdentity): disposition = .obsoleteProxyIdentity
+            case .some: disposition = .exitUncertain
+            case .none: disposition = sent ? .survivedSignal : .signalFailed
+            }
+            return OrphanReconciliationOutcome(entry: entry, disposition: disposition,
+                                                verifiedAliveBeforeSignal: true, signalSent: sent)
+        }
+
+        for outcome in outcomes {
+            let entry = outcome.entry
+            ChatTrace.note("ORPHAN-RECONCILE-OUTCOME pid=\(entry.pid) project=\(entry.project) "
+                           + "agent=\(entry.agent) status=\(outcome.disposition.rawValue) "
+                           + "attempted=\(outcome.verifiedAliveBeforeSignal) signal=\(outcome.signalSent ? "sent" : "not-sent") "
+                           + "receipt=\(outcome.shouldPrune ? "prune-eligible" : "keep-requested")")
+            if outcome.possiblyInterrupted, let pref = entry.preferenceKey, !pref.isEmpty {
+                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: entry.agent))
             }
         }
-        lock.lock()
-        var remaining = load()
-        remaining.removeAll { entry in entries.contains(entry) }
-        save(remaining)
-        lock.unlock()
+        if outcomes.contains(where: { $0.shouldPrune }) {
+            lock.lock()
+            if let current = loadLaunchEntries() {
+                if !saveLaunchEntries(pruningReconciledEntries(current, outcomes: outcomes)) {
+                    ChatTrace.note("ORPHAN-RECONCILE-WRITEBACK-UNRESOLVED (ledger write failed; pruning not confirmed)")
+                }
+            } else {
+                ChatTrace.note("ORPHAN-RECONCILE-WRITEBACK-UNRESOLVED (ledger read/decode failed; receipts left unchanged)")
+            }
+            lock.unlock()
+        }
+        return outcomes
     }
 }
