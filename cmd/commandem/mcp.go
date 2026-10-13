@@ -122,8 +122,11 @@ func mcpDispatchPrompt(name string, args map[string]string) (mcpPromptGetResult,
 		return mcpPromptGetResult{}, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown prompt: %s", name)}
 	}
 	projName, cwd := resolveForPrompt(args["project"])
+	// Git-derived vars are repository text pasted into a USER-role message, so
+	// they are redacted, bounded and framed as data (MCP audit, 2026-10-13).
 	rendered := recipe.Render(r.Template, recipe.Vars{
 		Project: projName, CWD: cwd, Input: args["input"],
+		GitFilter: mcpPromptGitFilter,
 	})
 	return mcpPromptGetResult{
 		Description: r.Description,
@@ -565,7 +568,9 @@ func mcpToolStatus(ctx context.Context) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal status: %v", err))
 	}
-	return mcpTextResult(string(out))
+	// PR titles, commit subjects and agent summaries are not commandem's own
+	// words: label them as data (additive content_notice key).
+	return mcpTextResult(string(mcpWithNotice(out)))
 }
 
 // mcpToolRecall exposes the cross-project memory (P4) to any MCP client: an
@@ -586,6 +591,9 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	if limit <= 0 {
 		limit = 10
 	}
+	if limit > mcpMaxRecallLimit {
+		limit = mcpMaxRecallLimit
+	}
 	results, err := memory.Search(args.Query, "", limit)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("recall: %v", err))
@@ -593,7 +601,12 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	if results == nil {
 		results = []memory.Scored{} // an MCP agent must get [] not null (audit M5)
 	}
-	b, err := json.Marshal(map[string]any{"query": args.Query, "results": results})
+	// Never ship the embedding vector; redact + cap lesson text, and label it
+	// as data (lessons are captured from agent-written commits and sessions).
+	for i := range results {
+		results[i].Entry = mcpLesson(results[i].Entry)
+	}
+	b, err := json.Marshal(map[string]any{"query": args.Query, "results": results, "content_notice": mcpUntrustedNotice})
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal: %v", err))
 	}
@@ -622,16 +635,34 @@ func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 
 	var results []searchResult
 	var skipped []string
+	budget := mcpMaxSearchBytes
+	totalTruncated := false
 	for _, p := range projects {
 		if !isGitRepo(p.WorkingDir) {
 			skipped = append(skipped, p.Name)
 			continue
 		}
+		if budget <= 0 {
+			totalTruncated = true
+			continue
+		}
 		matches, trunc := gitGrep(searchCtx, p.WorkingDir, args.Query, args.Ext, 50, false)
-		if len(matches) > 0 {
+		// Redact + cap each matched line like the CLI `search` redacts it, and
+		// bound the whole response (MCP audit, 2026-10-13).
+		kept := matches[:0]
+		for _, m := range matches {
+			m.Text = mcpSanitizeLine(m.Text)
+			if budget-len(m.Text) < 0 {
+				totalTruncated, trunc = true, true
+				break
+			}
+			budget -= len(m.Text)
+			kept = append(kept, m)
+		}
+		if len(kept) > 0 {
 			results = append(results, searchResult{
 				Project: p.Name, WorkingDir: p.WorkingDir,
-				Matches: matches, Truncated: trunc,
+				Matches: kept, Truncated: trunc,
 			})
 		}
 	}
@@ -640,6 +671,8 @@ func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		"query":           args.Query,
 		"results":         results,
 		"skipped_non_git": skipped,
+		"total_truncated": totalTruncated,
+		"content_notice":  mcpUntrustedNotice,
 	}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal search: %v", err))
@@ -808,7 +841,7 @@ func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 		configs = []registry.ProjectConfig{*cfg}
 	}
 	events := activity.Gather(configs, args.Limit)
-	out, err := json.MarshalIndent(map[string]any{"events": events, "count": len(events)}, "", "  ")
+	out, err := json.MarshalIndent(map[string]any{"events": events, "count": len(events), "content_notice": mcpUntrustedNotice}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal activity: %v", err))
 	}
@@ -1000,6 +1033,9 @@ func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult 
 	if memory.EmbedAvailable() {
 		embed = memory.Embed
 	}
+	if args.K > mcpMaxContextK {
+		args.K = mcpMaxContextK
+	}
 	results, st, err := coderag.Search(ctx, cfg.Name, cfg.WorkingDir, args.Query, args.K, embed, false)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("context: %v", err))
@@ -1007,10 +1043,14 @@ func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult 
 	if results == nil {
 		results = []coderag.Result{} // [] not null
 	}
+	// Excerpts are raw tracked-file text: redact + bound them (MCP audit).
+	for i := range results {
+		results[i].Excerpt = mcpSanitizeBlock(results[i].Excerpt, mcpMaxExcerptBytes)
+	}
 	b, err := json.MarshalIndent(map[string]any{
 		"project": cfg.Name, "query": args.Query, "semantic": st.Semantic,
 		"files_indexed": st.Files, "chunks": st.Chunks, "truncated": st.Truncated,
-		"results": results,
+		"results": results, "content_notice": mcpUntrustedNotice,
 	}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal context: %v", err))
@@ -1344,6 +1384,7 @@ func mcpToolInbox(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 	}
 	b, err := json.MarshalIndent(map[string]any{
 		"items": items, "total": len(items), "by_kind": inboxByKind(items),
+		"content_notice": mcpUntrustedNotice,
 	}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal inbox: %v", err))
@@ -1573,7 +1614,7 @@ func mcpStatusResource() any {
 		return map[string]any{"error": err.Error()}
 	}
 	var m any
-	if json.Unmarshal(out, &m) == nil {
+	if json.Unmarshal(mcpWithNotice(out), &m) == nil {
 		return m
 	}
 	return map[string]any{"error": "status marshal"}
@@ -1603,7 +1644,19 @@ func mcpMemoryResource() any {
 	if entries == nil {
 		entries = []memory.Entry{}
 	}
-	return map[string]any{"count": len(entries), "entries": entries}
+	// Bounded, embedding-free, redacted and labelled (MCP audit, 2026-10-13):
+	// count is the number of entries returned, total the store's active size.
+	total := len(entries)
+	if len(entries) > mcpMaxMemoryEntries {
+		entries = entries[:mcpMaxMemoryEntries]
+	}
+	for i := range entries {
+		entries[i] = mcpLesson(entries[i])
+	}
+	return map[string]any{
+		"count": len(entries), "entries": entries, "total": total,
+		"truncated": total > len(entries), "content_notice": mcpUntrustedNotice,
+	}
 }
 
 func mcpRoadmapRollupResource() any {
