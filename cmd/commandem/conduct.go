@@ -31,6 +31,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 
@@ -64,6 +65,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	swarmName, _ := cmd.Flags().GetString("name")
+	swarmIDFlag, _ := cmd.Flags().GetString("swarm-id")
 	assigns, _ := cmd.Flags().GetStringArray("assign")
 
 	goal := strings.TrimSpace(strings.Join(args, " "))
@@ -268,7 +271,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	if !jsonOut {
 		fmt.Printf("\n%s\n", i18n.T("conduct.dispatching", len(assignments), fanout))
 	}
+	spec := newSwarmSpec(swarm.OriginConduct, swarmName, swarmIDFlag, goal)
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
+		swarm:  spec,
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
 		agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
 		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly,
@@ -310,11 +315,16 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 
 	postSynthesisToBoard(goal, len(outcomes), review)
+	spec.setSynthesis(review)
 
 	if jsonOut {
-		return emitJSON(map[string]any{
+		env := map[string]any{
 			"goal": goal, "plan": plans, "outcomes": outcomes, "review": review,
-		})
+		}
+		if id := spec.swarmIDOf(); id != "" {
+			env["swarm_id"] = id
+		}
+		return emitJSON(env)
 	}
 
 	var totalCost float64

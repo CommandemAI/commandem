@@ -1,0 +1,280 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/swarm"
+)
+
+// swarmSpec is what a launch verb (conduct, orchestrate, recipe broadcast,
+// swarm run) knows about the swarm it is starting. It is passed down to the
+// shared fan-out core, which creates the record once worker routing has been
+// resolved, and links the resulting launch back here so the caller can attach
+// the integrate synthesis afterwards. A nil *swarmSpec means "not a swarm"
+// (unstamped), which keeps every existing caller and test unchanged.
+type swarmSpec struct {
+	origin swarm.Origin
+	name   string
+	goal   string
+	id     string // from the hidden --swarm-id (a detached child reusing its parent's id); "" mints
+	launch *swarmLaunch
+}
+
+// swarmLaunch is one live launch's handle on its record. Record updates
+// after creation are best-effort: the durable link is the swarm_id stamped on
+// every AgentRun, so a failed record write warns and never stops a worker.
+type swarmLaunch struct {
+	st      *swarm.Store
+	id      string
+	workers []string // assignment index -> roster worker id
+}
+
+// newSwarmSpec builds the spec from a launch verb's --name and hidden
+// --swarm-id flags. goal is the swarm's stated goal (the conduct goal, the
+// broadcast goal, or a "recipe: <name>" label).
+func newSwarmSpec(origin swarm.Origin, name, id, goal string) *swarmSpec {
+	return &swarmSpec{origin: origin, name: strings.TrimSpace(name), id: strings.TrimSpace(id), goal: goal}
+}
+
+// beginSwarm creates the record (status launching, every worker pending, plan
+// revision over the confirmed roster, launcher = this process) and links it to
+// spec. It is called AFTER confirmation and never on a dry-run. A failure is
+// returned so the caller FAILS CLOSED: an unattended fan-out whose swarm-wide
+// brake (`kill --swarm`) cannot find it must not start.
+func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify string) (*swarmLaunch, error) {
+	if spec == nil {
+		return nil, nil
+	}
+	now := time.Now().UTC()
+	s := swarm.New(spec.origin, spec.goal, now)
+	if spec.id != "" {
+		if !swarm.IsID(spec.id) {
+			return nil, fmt.Errorf("--swarm-id %q is not a swarm id", spec.id)
+		}
+		s.ID = spec.id
+	}
+	s.Name = spec.name
+	s.Caps = caps
+	s.Verify = verify
+	pid := os.Getpid()
+	s.Launcher = &swarm.Proc{PID: pid, ProcStarted: agents.ProcLstart(pid)}
+	l := &swarmLaunch{st: swarm.Open(), id: s.ID}
+	for _, w := range roster {
+		if w.Verify == "" {
+			w.Verify = verify
+		}
+		added, err := s.AddWorker(w, "launcher", now)
+		if err != nil {
+			return nil, fmt.Errorf("swarm roster: %w", err)
+		}
+		l.workers = append(l.workers, added.ID)
+	}
+	s.PlanRevision = swarm.PlanRevision(s.Workers)
+	if err := l.st.Create(s); err != nil {
+		return nil, fmt.Errorf("create swarm record: %w", err)
+	}
+	spec.launch = l
+	fmt.Fprintf(os.Stderr, "commandem: swarm %s (%d worker(s)) -- stop it with `commandem kill --swarm %s`\n", s.ID, len(s.Workers), s.ID)
+	return l, nil
+}
+
+// swarmID is the launch's id, or "" for an unstamped launch.
+func (l *swarmLaunch) swarmID() string {
+	if l == nil {
+		return ""
+	}
+	return l.id
+}
+
+// workerFor maps an assignment index to its roster worker id ("" if none).
+func (l *swarmLaunch) workerFor(i int) string {
+	if l == nil || i < 0 || i >= len(l.workers) {
+		return ""
+	}
+	return l.workers[i]
+}
+
+// shouldLaunch reports whether assignment i may still start: false once the
+// swarm stop was requested (`kill --swarm`) or the worker was removed. An
+// unreadable record never blocks work (fail-open here is safe: kill --run and
+// the global brake still apply, and the record is observability).
+func (l *swarmLaunch) shouldLaunch(i int) bool {
+	if l == nil {
+		return true
+	}
+	s, err := l.st.Load(l.id)
+	if err != nil {
+		return true
+	}
+	if s.StopRequested != nil {
+		return false
+	}
+	w := s.Worker(l.workerFor(i))
+	return w == nil || w.State == swarm.WorkerPending
+}
+
+func (l *swarmLaunch) update(what string, fn func(*swarm.Swarm) error) {
+	if l == nil {
+		return
+	}
+	if err := l.st.Update(l.id, fn); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s: %s not recorded (%v)\n", l.id, what, err)
+	}
+}
+
+// launched links assignment i's worker to its run.
+func (l *swarmLaunch) launched(i int, runID string) {
+	wid := l.workerFor(i)
+	if wid == "" {
+		return
+	}
+	l.update("worker launch", func(s *swarm.Swarm) error {
+		return s.MarkLaunched(wid, runID, "", time.Now())
+	})
+}
+
+// finished snapshots assignment i's outcome (receipts roll over at 500 lines,
+// so the swarm keeps what its workers produced) and its branch.
+func (l *swarmLaunch) finished(i int, r orchestrate.SubResult, phase string, now time.Time) {
+	wid := l.workerFor(i)
+	if wid == "" {
+		return
+	}
+	l.update("worker outcome", func(s *swarm.Swarm) error {
+		w := s.Worker(wid)
+		if w == nil {
+			return swarm.ErrNoWorker
+		}
+		if w.State == swarm.WorkerPending && r.RunID != "" {
+			// The launch link write was lost; the run id still identifies it.
+			_ = s.MarkLaunched(wid, r.RunID, "", now)
+		}
+		if w.State != swarm.WorkerLaunched {
+			return nil // never launched (stopped/removed first): nothing to snapshot
+		}
+		if r.Branch != "" {
+			w.Branch = r.Branch
+		}
+		return s.RecordOutcome(wid, swarm.Outcome{
+			Phase: phase, Reason: r.Reason, Err: r.Err, CostUSD: r.CostUSD, Turns: r.Turns,
+			Graded: r.Graded, GradeDetail: r.GradeDetail, DiffStat: r.DiffStat,
+		}, "launcher", now)
+	})
+}
+
+// close records the derived status once the launcher is done launching (the
+// launcher counts as gone: any still-pending worker can never start now) and
+// stamps EndedAt when that status is terminal.
+func (l *swarmLaunch) close(lookup swarm.Lookup) {
+	l.update("final status", func(s *swarm.Swarm) error {
+		s.Status = swarm.Derive(s, lookup, false)
+		if s.Status.Terminal() && s.EndedAt == nil {
+			at := time.Now().UTC()
+			s.EndedAt = &at
+		}
+		return nil
+	})
+}
+
+// setSynthesis attaches the integrate synthesis to the swarm the spec
+// launched. A nil spec or an unlaunched spec is a no-op.
+func (spec *swarmSpec) setSynthesis(text string) {
+	if spec == nil || spec.launch == nil || strings.TrimSpace(text) == "" {
+		return
+	}
+	spec.launch.update("synthesis", func(s *swarm.Swarm) error {
+		s.SetSynthesis(text, "launcher", time.Now())
+		return nil
+	})
+}
+
+// swarmIDOf is the spec's launched swarm id ("" when unstamped or not yet
+// launched), for --json results.
+func (spec *swarmSpec) swarmIDOf() string {
+	if spec == nil {
+		return ""
+	}
+	return spec.launch.swarmID()
+}
+
+// runPhaseLookup backs swarm.Derive/ComputeVerdict with the agent store.
+func runPhaseLookup(store *agents.Store) swarm.Lookup {
+	return func(id string) (string, bool) {
+		if store == nil || id == "" {
+			return "", false
+		}
+		r := store.GetRun(id)
+		if r == nil {
+			return "", false
+		}
+		return string(r.Phase), true
+	}
+}
+
+// killSwarmMembers is `kill --swarm <ref>`: request the swarm stop (so its
+// launcher stops starting pending workers), then mark every in-flight member
+// run Killed through the SAME targeted path as `kill --run` -- no SIGTERM to
+// the shared launcher pid; each worker halts at its next turn boundary.
+// Returns the swarm and how many runs it killed.
+func killSwarmMembers(store *agents.Store, ref string, now time.Time) (*swarm.Swarm, int, error) {
+	st := swarm.Open()
+	s, err := st.Resolve(ref)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := st.Update(s.ID, func(sw *swarm.Swarm) error { sw.RequestStop("owner", now); return nil }); err != nil {
+		// The brake must still engage on the runs even if the record write
+		// fails (e.g. a newer-schema record): report, then keep going.
+		fmt.Fprintf(os.Stderr, "commandem: warning: swarm %s stop not recorded (%v); killing its runs anyway\n", s.ID, err)
+	}
+	killed := 0
+	var killedWorkers []string
+	for _, r := range store.ListRuns() {
+		if r.SwarmID != s.ID || !killInFlight(r.Phase) {
+			continue
+		}
+		r.Phase = agents.Killed
+		r.Err = "killed via commandem kill --swarm"
+		r.EndedAt = now
+		if err := store.PutRun(r); err != nil {
+			if errors.Is(err, agents.ErrTerminalRun) {
+				continue
+			}
+			return s, killed, fmt.Errorf("persist kill of %s: %w", r.RunID, err)
+		}
+		killed++
+		killedWorkers = append(killedWorkers, r.SwarmWorker)
+	}
+	if len(killedWorkers) > 0 {
+		_ = st.Update(s.ID, func(sw *swarm.Swarm) error {
+			for _, w := range killedWorkers {
+				sw.AppendEvent(swarm.Event{At: now, Kind: swarm.EventWorkerKilled, Worker: w, Actor: "owner"})
+			}
+			return nil
+		})
+	}
+	return s, killed, nil
+}
+
+// fleetRunPhase is a finished worker's phase: the run record's when present
+// (it already reflects a kill that won the race), else the same mapping
+// finishFleetRun applies to the result reason.
+func fleetRunPhase(store *agents.Store, r orchestrate.SubResult) string {
+	if store != nil && r.RunID != "" {
+		if rec := store.GetRun(r.RunID); rec != nil {
+			return string(rec.Phase)
+		}
+	}
+	switch r.Reason {
+	case "error", "quota_exhausted", "read-only-diverged", "read-only-check-error", "stopped":
+		return string(agents.Failed)
+	default:
+		return string(agents.Done)
+	}
+}

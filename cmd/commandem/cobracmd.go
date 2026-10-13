@@ -773,6 +773,9 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks/projects (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
+				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
+				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Per-sub-task cumulative cost cap (0 = no cap).")
 				fs.String("model", "", "Model override (empty = role binding).")
@@ -806,6 +809,9 @@ func subcommands() []*cobra.Command {
 				fs.String("projects", "", "Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent project runs (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
+				fs.String("name", "", "Name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
+				_ = fs.MarkHidden("swarm-id")
 				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Per-project cumulative cost cap (0 = no cap).")
 				fs.String("model", "", "Model override for every run (empty = role binding).")
@@ -861,6 +867,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Stop everything (default when no pattern given).")
 				fs.String("run", "", "Kill exactly this run id.")
 				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
+				fs.String("swarm", "", "Stop one swarm: request its stop and kill its in-flight workers (id, id prefix, or name).")
 			}, cmdKill)),
 		leafCobra("node", "Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.",
 			func(fs *pflag.FlagSet) {
@@ -1507,6 +1514,9 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "With run: broadcast across projects carrying the tag.")
 				fs.String("projects", "", "With run: broadcast across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Bool("execute", false, "With run --all/--group/--tag/--projects: actually dispatch (default dry-run).")
+				fs.String("name", "", "With run --execute across projects: name this swarm (shown by queue/kill --swarm; default derives from the goal).")
+				fs.String("swarm-id", "", "Internal: reuse a swarm id minted by a --detach parent.")
+				_ = fs.MarkHidden("swarm-id")
 				fs.Int("fanout", 3, "With run --all/--group/--tag: max concurrent project runs.")
 				fs.Int("max-turns", 25, "With run --all/--group/--tag: per-project turn cap.")
 				fs.Float64("max-budget-usd", 10, "With run --all/--group/--tag: per-project budget cap.")

@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 
@@ -38,7 +40,20 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 		fmt.Fprintln(os.Stderr, "commandem: --detach needs --yes (a backgrounded run can't show a confirmation prompt).")
 		return true, 2
 	}
-	pid, logPath, err := detachSelf()
+	// A detached fan-out is a swarm: mint its id HERE, in the parent, so the
+	// caller (the app's live page, a script) learns it immediately instead of
+	// fishing it out of the child's log. The child receives it as an argument
+	// (never an env var -- see detachChildArgs) and creates the record with it.
+	swarmID := ""
+	if detachIsSwarmVerb(verb) {
+		if f := cmd.Flags().Lookup("swarm-id"); f != nil {
+			swarmID = f.Value.String()
+		}
+		if swarmID == "" {
+			swarmID = swarm.NewID()
+		}
+	}
+	pid, logPath, err := detachSelf(detachChildArgs(os.Args[1:], swarmID))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: detach failed: %v\n", err)
 		return true, 1
@@ -47,14 +62,54 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 	// object (the app decodes it to switch to a "running in background" state)
 	// instead of the final result envelope, which now lands in the log/queue.
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
-			"detached": true, "verb": verb, "pid": pid, "log": logPath,
-		})
+		_ = json.NewEncoder(os.Stdout).Encode(detachReply(verb, pid, logPath, swarmID))
 		return true, 0
 	}
 	fmt.Printf("commandem: %s detached (pid %d) -- it survives this terminal and the menubar app quitting.\n", verb, pid)
 	fmt.Printf("  log:     %s\n", logPath)
 	fmt.Printf("  monitor: commandem queue --watch   (or tail the log)\n")
-	fmt.Printf("  stop:    commandem kill --all\n")
+	if swarmID != "" {
+		fmt.Printf("  swarm:   %s\n", swarmID)
+		fmt.Printf("  stop:    commandem kill --swarm %s\n", swarmID)
+	} else {
+		fmt.Printf("  stop:    commandem kill --all\n")
+	}
 	return true, 0
+}
+
+// detachIsSwarmVerb reports whether a detached verb launches a swarm (a
+// bounded fan-out with a record), as opposed to a single run or the runner.
+func detachIsSwarmVerb(verb string) bool { return verb == "conduct" || verb == "orchestrate" }
+
+// detachChildArgs is the child's argv: the parent's, plus --swarm-id when the
+// parent minted one. The id travels as an ARGUMENT on purpose: environment
+// variables are inherited by every worker agent the child spawns, so an
+// env-borne id would stamp any nested commandem invocation into the swarm.
+// Idempotent (an argv already carrying the flag is returned unchanged).
+func detachChildArgs(args []string, swarmID string) []string {
+	out := append([]string(nil), args...)
+	if swarmID == "" {
+		return out
+	}
+	for _, a := range out {
+		if a == "--swarm-id" || strings.HasPrefix(a, "--swarm-id=") {
+			return out
+		}
+	}
+	return append(out, "--swarm-id", swarmID)
+}
+
+// detachChildEnv is the child's environment: the parent's plus the re-detach
+// guard, and nothing swarm-specific.
+func detachChildEnv(environ []string) []string {
+	return append(append([]string(nil), environ...), detachedEnv+"=1")
+}
+
+// detachReply is the --json confirmation a detached launch prints.
+func detachReply(verb string, pid int, logPath, swarmID string) map[string]any {
+	m := map[string]any{"detached": true, "verb": verb, "pid": pid, "log": logPath}
+	if swarmID != "" {
+		m["swarm_id"] = swarmID
+	}
+	return m
 }

@@ -325,7 +325,7 @@ All controls are user-invoked, bounded and disclosed. Each appends an
 | Control | Mechanism (reused) | Effect boundary |
 |---|---|---|
 | Worker kill | Same path as `kill --run <id>`: mark `Killed`, no SIGTERM for shared-PID workers (Defect B fixed: any `swarm_id`-stamped or recipe run is spared the signal) | Worker halts at its next turn boundary (`runHalted`) |
-| Swarm stop | `kill --swarm <id>` is a new selector on the existing kill path, the same targeted mark-Killed logic as `--run`, applied to every member. `swarm stop` does the same and also sets `StopRequested`, so the launcher stops launching pending workers. Remote members kill through `fleet.KillRemote` by their namespaced id. | Status goes `stopping`, then `stopped`. The global `kill --all` stays the machine-wide brake. |
+| Swarm stop | `kill --swarm <id>` (built in S2) sets `StopRequested`, so the launcher starts no pending worker, then marks every in-flight member Killed through the same targeted path as `--run`, with no SIGTERM to the shared launcher PID. `swarm stop` is its alias. Remote members are reported and need `kill --run <node>:<id>` until S11. | Status goes `stopping`, then `stopped`. The global `kill --all` stays the machine-wide brake. |
 | Steer worker / all | `steer.Write` with a `RunID` per live worker. The fleet worker hook gains `Steer` (Defect A fixed). | Delivered on the worker's next turn, marked `[operator]`; expires in 2h like steer |
 | Budget raise/lower | NEW per-run caps override (`<support>/caps/<run_id>.json`) polled by a new `autopilot.Hooks.Caps` at the loop top, the same boundary the budget check already uses. It also updates `Caps` for pending workers. | Next turn boundary. Lowering below spend stops the worker with reason `budget`. An in-flight turn can still overshoot, as today. |
 | Add worker | Append a `pending` worker. The roster-driven launcher pulls it between launches, within `fanout`. | Only while the launcher is alive and the swarm is not stopping or terminal. Otherwise refused with the reason. |
@@ -528,6 +528,42 @@ Owner types:
   - `TestDetachJSONIncludesSwarmID`
   - `TestConductPersistsSynthesis`
 - Depends on: S1.
+
+**S17. Swarm smoke harness (the acceptance gate for every later unit).**
+Owner: claude. Owner request 2026-10-13: "test the swarm with very simple
+tasks".
+
+- A throwaway scratch project: a temp git repo with `commandem.toml`,
+  registered under an isolated `COMMANDEM_HOME`, never a real repo.
+- A swarm of 5 workers, each told "write the answer to 17*23 into
+  answer.txt and commit". The per-worker gate asserts the DELIVERABLE
+  (`grep -qx 391 answer.txt`), never "the repo builds".
+- **Controls**, required by the validate-before-scaling directive, because a
+  harness that can only say PASS validates nothing:
+  - (a) one worker's gate expects a WRONG answer and must come out failed;
+  - (b) one worker stopped mid-run must come out killed, with the others
+    unaffected;
+  - (c) the report totals must equal the sum of the worker receipts.
+- **Two modes:**
+  - **Hermetic** (`test/e2e`, in `go test`, no tokens): the real binary,
+    with a fake agent pinned via `COMMANDEM_CLAUDE_BIN` that does the
+    arithmetic task and emits stream-json.
+  - **Live** (opt-in, never in `go test`): a free real run on the local
+    ollama model (`--agent local`). Fan-out workers are already
+    agent-agnostic at the spawn seam (`roleWorkerTurn` routes non-claude
+    agents through `agents.UnattendedTurnWithAccount`), so no prerequisite
+    unit is needed. Claude haiku on the API-credits profile is optional
+    once that profile lands.
+- Files: `test/e2e/swarm_smoke_test.go`, `test/e2e/testdata/fake-agent`
+  (or an in-test generated script), `scripts/swarm-smoke-live.sh`.
+- Output: the swarm record and report for the run, showing the verdict,
+  per-worker gate and grade, totals, and the three controls behaving as
+  specified.
+- Until S3 lands, the harness asserts on the swarm record and receipts
+  directly. After S3 it asserts on `swarm report --json`, and each
+  subsequent unit must keep it green.
+- Depends on: S2. Every unit from S3 on lists S17 green as part of its
+  acceptance.
 
 ### Phase 2: Go surfaces (parallel after S2)
 

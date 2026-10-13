@@ -500,7 +500,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// marker, not the untrusted envelope. Drains project-wide notes
 			// plus any scoped to THIS run (steerRunID set at registration).
 			for _, r := range steer.Drain(cfg.Name, steerRunID(), time.Now().UTC()) {
-				blocks = append(blocks, "--- OPERATOR NOTE (sent mid-run via `commandem steer`) ---\n[operator] "+r.Message)
+				blocks = append(blocks, operatorNoteBlock(r.Message))
 			}
 			// A2A peer messages arrive already wrapped in the battery-validated
 			// envelope (a2a.Drain), and only when the bus is armed (default off).

@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/process"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/spf13/cobra"
 )
 
@@ -38,6 +39,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	runID, _ := cmd.Flags().GetString("run")
 	clear, _ := cmd.Flags().GetBool("clear")
+	swarmRef, _ := cmd.Flags().GetString("swarm")
 
 	if clear {
 		if err := agents.ClearStop(); err != nil {
@@ -70,6 +72,41 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			fmt.Printf("commandem: sent kill for run %s to fleet node %q.\n", localID, nodeName)
 			return 0
 		}
+	}
+
+	// Swarm-wide brake (Mission 771): `kill --swarm <id|prefix|name>` stops one
+	// swarm -- it requests the swarm stop (its launcher starts no more pending
+	// workers) and marks every in-flight member Killed through the same
+	// targeted path as --run. Surgical, so it never sets the global sentinel.
+	if swarmRef != "" {
+		if runID != "" || len(args) > 0 || all {
+			fmt.Fprintln(os.Stderr, "commandem: --swarm cannot be combined with --run, --all or a project pattern.")
+			return 2
+		}
+		store, err := agents.LoadStore()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
+		}
+		sw, killed, err := killSwarmMembers(store, swarmRef, time.Now().UTC())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: kill --swarm: %v\n", err)
+			return 1
+		}
+		fmt.Printf("commandem: swarm %s: stop requested; killed %d run(s). Workers halt at their next turn boundary.\n", sw.ID, killed)
+		remote := 0
+		for _, w := range sw.Workers {
+			if w.Surface != "" && w.Surface != "local" && w.State == swarm.WorkerLaunched {
+				remote++
+			}
+		}
+		if remote > 0 {
+			fmt.Printf("commandem: note: %d worker(s) run on fleet nodes and are NOT stopped here -- use `commandem kill --run <node>:<id>`.\n", remote)
+		}
+		return 0
 	}
 
 	targeted := runID != "" || len(args) == 1
@@ -125,12 +162,9 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 		sel = func(r *agents.AgentRun) bool { return true }
 	}
 
-	inFlight := func(p agents.Phase) bool {
-		return p == agents.Queued || p == agents.Planning || p == agents.Executing || p == agents.WaitingQuota || p == agents.AwaitingContextReview
-	}
 	killed := 0
 	for _, r := range store.ListRuns() {
-		if !inFlight(r.Phase) || !sel(r) {
+		if !killInFlight(r.Phase) || !sel(r) {
 			continue
 		}
 		if killShouldSignal(r, targeted) {
@@ -186,12 +220,22 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 // that worker at its next turn boundary. The untargeted emergency brake
 // (bare kill / --all) still signals everything, fleet parent included --
 // that IS the intent there.
+//
+// Recipe broadcast workers ("recipe") share the parent pid exactly like
+// conduct/orchestrate ones, and so does every swarm-stamped worker; before
+// Mission 771 a targeted kill of ONE recipe worker SIGTERMed the whole fan-out
+// (Defect B).
 func killShouldSignal(r *agents.AgentRun, targeted bool) bool {
 	if r.PID <= 0 {
 		return false
 	}
-	if targeted && (r.Kind == "conduct" || r.Kind == "orchestrate") {
+	if targeted && (r.SwarmID != "" || r.Kind == "conduct" || r.Kind == "orchestrate" || r.Kind == "recipe") {
 		return false
 	}
 	return true
+}
+
+// killInFlight is the phase set a kill may stop.
+func killInFlight(p agents.Phase) bool {
+	return p == agents.Queued || p == agents.Planning || p == agents.Executing || p == agents.WaitingQuota || p == agents.AwaitingContextReview
 }

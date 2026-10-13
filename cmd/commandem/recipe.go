@@ -12,6 +12,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
 // cmdRecipe is commandem's reusable prompt library (a registry-noun verb, so it
@@ -322,6 +323,8 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag s
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	swarmName, _ := cmd.Flags().GetString("name")
+	swarmIDFlag, _ := cmd.Flags().GetString("swarm-id")
 
 	taskFor := func(p registry.ProjectConfig) string {
 		return recipe.Render(r.Template, recipe.Vars{
@@ -338,6 +341,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag s
 		yes: yes, force: force, jsonOut: jsonOut,
 		taskFor: taskFor, label: "recipe: " + r.Name,
 		kind: "recipe", branchTag: "rcp",
+		swarm: newSwarmSpec(swarm.OriginRecipe, swarmName, swarmIDFlag, "recipe: "+r.Name),
 	})
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/verifygate"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
@@ -95,6 +96,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	swarmName, _ := cmd.Flags().GetString("name")
+	swarmIDFlag, _ := cmd.Flags().GetString("swarm-id")
 
 	// Cross-project mode: broadcast ONE --goal to a selected set of projects
 	// (--all/--group/--tag), each an isolated autopilot run in its own worktree.
@@ -131,6 +134,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
 			yes: yes, force: force, jsonOut: jsonOut, readOnly: readOnly,
+			swarm: newSwarmSpec(swarm.OriginBroadcast, swarmName, swarmIDFlag, goal),
 		})
 	}
 
@@ -359,6 +363,35 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		orderedByTask[id] = fallbacks
 	}
 
+	// Swarm record (Mission 771), created after confirmation and the store
+	// check, fail-closed like the cross-project core. Sub-task ids can skip a
+	// blank --task, so the roster is indexed explicitly by sub-task id.
+	rosterIndex := make(map[int]int, len(subtasks))
+	roster := make([]swarm.Worker, 0, len(subtasks))
+	for _, st := range subtasks {
+		b := taskBindings[st.ID]
+		eff := requestedEffort
+		if eff == "" {
+			eff = b.Effort
+		}
+		rosterIndex[st.ID] = len(roster)
+		roster = append(roster, swarm.Worker{Project: cfg.Name, Task: st.Task, Role: string(b.Role),
+			Agent: b.Agent, Model: b.Model, Effort: eff, Account: b.Account})
+	}
+	launch, lerr := beginSwarm(newSwarmSpec(swarm.OriginOrchestrate, swarmName, swarmIDFlag,
+		fmt.Sprintf("orchestrate %s: %d sub-tasks", cfg.Name, len(subtasks))),
+		roster, swarm.Caps{MaxTurns: maxTurns, MaxBudgetUSD: maxBudget, Fanout: fanout}, verifyCmd)
+	if lerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: refusing to dispatch orchestrate workers without a swarm record: %v\n", lerr)
+		return 1
+	}
+	slot := func(id int) int {
+		if i, ok := rosterIndex[id]; ok {
+			return i
+		}
+		return -1
+	}
+
 	memLimit := resolveMemLimit(cfg)
 	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
 	uniq := time.Now().Format("20060102-150405")
@@ -369,13 +402,18 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if effort == "" {
 			effort = binding.Effort
 		}
+		if !launch.shouldLaunch(slot(st.ID)) {
+			return orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}
+		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
 			kind: "orchestrate", agent: binding.Agent, account: binding.Account,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
+			swarmID: launch.swarmID(), swarmWorker: launch.workerFor(slot(st.ID)),
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
 		}
+		launch.launched(slot(st.ID), rec.RunID)
 		rec.LimitRuleRevision, rec.LimitRuleSource = limitRule.Revision, limitRule.Sources["on_exhausted"]
 		rec.LimitFailover = append([]string(nil), limitRule.Failover...)
 		if err := runStore.PutRun(rec); err != nil {
@@ -449,9 +487,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			},
 			Log: logFailover,
 		})
-		hooks := autopilot.Hooks{ShouldStop: func() bool {
+		hooks := fleetWorkerHooks(cfg.Name, func() string { return rec.RunID }, func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
-		}}
+		})
 		if fallbacks := orderedByTask[st.ID]; limitRule.Near.Action != limitpolicy.NearIgnore &&
 			(limitRule.Near.Action == limitpolicy.NearNotify || len(fallbacks) > 0) {
 			hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
@@ -568,15 +606,25 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
 			Lifted: strings.Join(allowLifted, ", "),
 			RunID:  r.RunID, SessionID: r.SessionID,
+			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(slot(r.ID)),
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
 		}
+		launch.finished(slot(r.ID), r, fleetRunPhase(runStore, r), time.Now().UTC())
+	}
+	if launch != nil {
+		fresh, _ := agents.LoadStore()
+		launch.close(runPhaseLookup(fresh))
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{
+		out := map[string]any{
 			"project": cfg.Name, "fanout": fanout, "total_cost_usd": totalCost, "results": results,
-		})
+		}
+		if id := launch.swarmID(); id != "" {
+			out["swarm_id"] = id
+		}
+		return emitJSON(out)
 	}
 
 	fmt.Printf("\ncommandem: orchestration complete -- %d sub-tasks, ~$%.2f total.\n", len(results), totalCost)
@@ -723,6 +771,8 @@ type orchestrateAcrossOpts struct {
 	taskFor         func(registry.ProjectConfig) string
 	label           string
 	kind, branchTag string
+	// swarm makes the broadcast a swarm (Mission 771); nil = unstamped.
+	swarm *swarmSpec
 }
 
 // orchestrateAcross broadcasts ONE goal to a selected set of projects
@@ -876,6 +926,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
+		swarm: o.swarm,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
@@ -896,10 +947,14 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		for _, r := range results {
 			out = append(out, acrossResult{SubResult: r, Project: targets[r.ID-1].Name})
 		}
-		return emitJSON(map[string]any{
+		env := map[string]any{
 			"goal": goal, "label": label, "kind": kind,
 			"fanout": fanout, "total_cost_usd": totalCost, "results": out,
-		})
+		}
+		if id := o.swarm.swarmIDOf(); id != "" {
+			env["swarm_id"] = id
+		}
+		return emitJSON(env)
 	}
 
 	fmt.Printf("\ncommandem: %s complete -- %d project(s), ~$%.2f total.\n", kind, len(results), totalCost)
@@ -927,25 +982,31 @@ type projectAssignment struct {
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
-	role            string
-	fanout          int
-	maxTurns        int
-	maxBudget       float64
-	agent           string
-	account         string
-	accountSource   string // flag|role|stored|env|default (attribution, not selection)
-	fallbackAccount string
-	model, effort   string
-	verifyCmd       string
-	verifyGuard     bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
-	allowWeb        bool
-	allow           []string // per-run --allow escape hatch (lifted denylist entries)
-	kind            string   // receipt kind + progress label ("orchestrate" | "conduct")
-	branchTag       string   // worktree branch prefix ("orch" | "conduct")
-	readOnly        bool
-	onLimit         string
-	waitQuota       time.Duration
-	waitQuotaSet    bool
+	// swarm, when set, makes this fan-out a SWARM (Mission 771): the record is
+	// created once routing is resolved, every worker run is stamped, and
+	// outcomes are snapshotted. nil = an unstamped fan-out.
+	swarm *swarmSpec
+	// swarmID/swarmWorker are the PER-WORKER stamp registerFleetRun writes.
+	swarmID, swarmWorker string
+	role                 string
+	fanout               int
+	maxTurns             int
+	maxBudget            float64
+	agent                string
+	account              string
+	accountSource        string // flag|role|stored|env|default (attribution, not selection)
+	fallbackAccount      string
+	model, effort        string
+	verifyCmd            string
+	verifyGuard          bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
+	allowWeb             bool
+	allow                []string // per-run --allow escape hatch (lifted denylist entries)
+	kind                 string   // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag            string   // worktree branch prefix ("orch" | "conduct")
+	readOnly             bool
+	onLimit              string
+	waitQuota            time.Duration
+	waitQuotaSet         bool
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -1027,11 +1088,39 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		return nil, fmt.Errorf("agent store unavailable; refusing to dispatch unattended %s workers without queue visibility + kill --run targetability: %w", o.kind, serr)
 	}
 
+	// The swarm record (Mission 771) is created here, after routing resolved
+	// and the run store is known good, so the roster records each worker's
+	// real binding. FAIL CLOSED like the store: a swarm whose `kill --swarm`
+	// brake cannot find it must not start.
+	var launch *swarmLaunch
+	if o.swarm != nil {
+		roster := make([]swarm.Worker, len(assignments))
+		for i, a := range assignments {
+			b := bindings[i+1]
+			effort := o.effort
+			if effort == "" {
+				effort = b.Effort
+			}
+			roster[i] = swarm.Worker{Project: a.proj.Name, Task: a.task, Role: string(b.Role),
+				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account}
+		}
+		l, err := beginSwarm(o.swarm, roster, swarm.Caps{MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget, Fanout: o.fanout}, o.verifyCmd)
+		if err != nil {
+			return nil, fmt.Errorf("refusing to dispatch %s workers without a swarm record: %w", o.kind, err)
+		}
+		launch = l
+	}
+
 	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
 	uniq := time.Now().Format("20060102-150405")
 
 	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
 		p := projByID[st.ID]
+		// A swarm stop (`kill --swarm`) or a removed worker means this
+		// assignment never starts: no run record, no spend.
+		if !launch.shouldLaunch(st.ID - 1) {
+			return orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}
+		}
 		// Commit the queue-visible record BEFORE anything runs. A refused
 		// write (e.g. the newer-binary schema ceiling) fails the assignment
 		// without spawning -- no silent execution.
@@ -1039,10 +1128,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		workerOpts := o
 		workerOpts.model, workerOpts.agent, workerOpts.account = binding.Model, binding.Agent, binding.Account
 		workerOpts.fallbackAccount = binding.FallbackAccount
+		workerOpts.swarmID, workerOpts.swarmWorker = launch.swarmID(), launch.workerFor(st.ID-1)
 		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, workerOpts)
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
 		}
+		launch.launched(st.ID-1, rec.RunID)
 		limitRule := limitRules[st.ID]
 		rec.LimitRuleRevision = limitRule.Revision
 		rec.LimitRuleSource = limitRule.Sources["on_exhausted"]
@@ -1126,7 +1217,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			// when THIS worker's own run was moved terminal by another process
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
 			// per-run brake.
-			hooks := autopilot.Hooks{ShouldStop: shouldStop}
+			hooks := fleetWorkerHooks(p.Name, func() string { return rec.RunID }, shouldStop)
 			if fallbacks := limitFallbacks[st.ID]; limitRule.Near.Action != limitpolicy.NearIgnore &&
 				(limitRule.Near.Action == limitpolicy.NearNotify || len(fallbacks) > 0) {
 				hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
@@ -1263,9 +1354,15 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
 			Lifted: liftedStr,
 			RunID:  r.RunID, SessionID: r.SessionID,
+			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(r.ID - 1),
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
 		}
+		launch.finished(r.ID-1, r, fleetRunPhase(runStore, r), time.Now().UTC())
+	}
+	if launch != nil {
+		fresh, _ := agents.LoadStore()
+		launch.close(runPhaseLookup(fresh))
 	}
 	return results, nil
 }
@@ -1294,6 +1391,8 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		Project:         project,
 		Task:            task,
 		Kind:            o.kind,
+		SwarmID:         o.swarmID,
+		SwarmWorker:     o.swarmWorker,
 		Mode:            "bypassPermissions",
 		Model:           o.model,
 		Effort:          o.effort,
