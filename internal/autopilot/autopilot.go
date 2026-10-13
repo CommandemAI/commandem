@@ -151,6 +151,10 @@ type Hooks struct {
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
+	// Caps polls per-run overrides once at the loop top, before comparing
+	// either cap. Positive fields replace the effective cap; zero leaves it
+	// unchanged. nil or ok=false means no update. In-flight turns finish.
+	Caps func() (maxTurns int, maxBudgetUSD float64, ok bool)
 	// StableBoundary observes an unfinished run immediately before its next
 	// provider turn. It is never called during a turn, before turn one, or
 	// after a terminal/verified result. Quota preparation uses this seam so a
@@ -237,7 +241,28 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	// When a Verify gate rejects a premature "done", the failure detail
 	// becomes the next turn's prompt (overriding the normal continuation).
 	verifyFailPrompt := ""
-	for out.Turns < cfg.MaxTurns {
+	for {
+		// Poll before the turn comparison so a raise at the old cap can
+		// extend the run, including after a rejected verification.
+		if h.Caps != nil {
+			if turns, budget, ok := h.Caps(); ok {
+				if turns > 0 && turns != cfg.MaxTurns {
+					if h.Log != nil {
+						h.Log(fmt.Sprintf("caps changed: max_turns %d -> %d", cfg.MaxTurns, turns))
+					}
+					cfg.MaxTurns = turns
+				}
+				if budget > 0 && budget != cfg.MaxBudgetUSD {
+					if h.Log != nil {
+						h.Log(fmt.Sprintf("caps changed: max_budget_usd %g -> %g", cfg.MaxBudgetUSD, budget))
+					}
+					cfg.MaxBudgetUSD = budget
+				}
+			}
+		}
+		if out.Turns >= cfg.MaxTurns {
+			break
+		}
 		// Pre-turn stop checks (cheap; avoid spending a turn we'd discard).
 		if ctx.Err() != nil {
 			out.Reason = "stopped"
