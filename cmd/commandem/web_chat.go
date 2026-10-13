@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
@@ -53,7 +56,7 @@ func (s *webServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
-	sessions, err := webSessionsFor(provider, p.WorkingDir)
+	sessions, err := cachedWebSessionsFor(provider, p.WorkingDir)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
@@ -129,6 +132,66 @@ func webSessionsFor(provider, workingDir string) ([]webChatSession, error) {
 	}
 }
 
+// webSessionsListCacheTTL bounds how long a /api/sessions listing is served
+// from memory before webSessionsFor runs again. Measured trigger (phase
+// mobile-session-timeout, 2026-10-13): the coordinator's own evidence showed
+// GET /api/sessions taking 6.1s over the tailnet against a project with 68
+// transcripts (some 300MB+ on disk) while the Mac was under load (~20/16
+// cores). The claude provider already amortizes its OWN per-file cost via
+// claude.SessionsAt's disk-backed sidecar (summarizeCached, internal/sources/
+// claude/diskcache.go) -- confirmed by direct profiling to run in low-single-
+// digit milliseconds on a warm cache and an idle machine. codex/gemini/local
+// have no such cache (codex's ListSessions walks the ENTIRE ~/.codex/sessions
+// tree on every call). This short, signature-free TTL cache sits ABOVE all
+// four providers uniformly: it protects every one of them from a retry storm
+// (a phone that timed out and immediately retries) and from concurrent
+// requests piling up work during a load spike, which is exactly the failure
+// mode the evidence describes -- without needing a per-provider notion of
+// "the directory to watch" (codex has none; it scans a global root filtered
+// by cwd per file). webNowFn is a seam so tests can advance time without
+// sleeping.
+const webSessionsListCacheTTL = 3 * time.Second
+
+var webNowFn = time.Now
+
+type webSessionsListEntry struct {
+	expires  time.Time
+	sessions []webChatSession
+}
+
+var webSessionsListCache = struct {
+	mu    sync.Mutex
+	byKey map[string]webSessionsListEntry
+}{byKey: map[string]webSessionsListEntry{}}
+
+// webSessionsListCalls counts actual (uncached) invocations of
+// webSessionsFor. Test-only instrumentation: it is how
+// TestCachedWebSessionsForDoesNotRereadWithinTTL proves the cache, not the
+// provider, served a repeat request.
+var webSessionsListCalls atomic.Int64
+
+func cachedWebSessionsFor(provider, workingDir string) ([]webChatSession, error) {
+	key := provider + "\x00" + workingDir
+	now := webNowFn()
+	webSessionsListCache.mu.Lock()
+	if entry, ok := webSessionsListCache.byKey[key]; ok && now.Before(entry.expires) {
+		sessions := entry.sessions
+		webSessionsListCache.mu.Unlock()
+		return sessions, nil
+	}
+	webSessionsListCache.mu.Unlock()
+
+	webSessionsListCalls.Add(1)
+	sessions, err := webSessionsFor(provider, workingDir)
+	if err != nil {
+		return nil, err
+	}
+	webSessionsListCache.mu.Lock()
+	webSessionsListCache.byKey[key] = webSessionsListEntry{expires: now.Add(webSessionsListCacheTTL), sessions: sessions}
+	webSessionsListCache.mu.Unlock()
+	return sessions, nil
+}
+
 // mergeWebChatSessions makes provider-qualified history read like one project
 // history. Unknown activity sorts last; deterministic provider/id ties keep the
 // list stable between refreshes instead of making rows jump around.
@@ -179,6 +242,12 @@ type webChatSnapshot struct {
 	Messages []webChatMessage
 	Model    string
 	Effort   string
+	// Truncated is true when the underlying transcript held more history
+	// than the server was willing to scan for one request (the claude tail
+	// cap below) -- i.e. there is earlier history that paging cannot reach
+	// yet. Always false for codex/gemini/local, whose ReadHistory already
+	// returns everything.
+	Truncated bool
 }
 
 func visibleWebHistoryText(role, text string) (string, bool) {
@@ -189,6 +258,23 @@ func visibleWebHistoryText(role, text string) (string, bool) {
 		}
 	}
 	return text, true
+}
+
+// webSessionMessagesResponse is the /api/session wire shape. The original
+// six fields (project/provider/id/model/effort/messages) are preserved
+// byte-for-byte for an old client that sends no paging params; has_more/
+// next_before/truncated are additive (contract resilience: an old iOS build
+// ignores unknown keys, a new one decodes them as optional).
+type webSessionMessagesResponse struct {
+	Project    string           `json:"project"`
+	Provider   string           `json:"provider"`
+	ID         string           `json:"id"`
+	Model      string           `json:"model"`
+	Effort     string           `json:"effort"`
+	Messages   []webChatMessage `json:"messages"`
+	HasMore    bool             `json:"has_more"`
+	NextBefore *int             `json:"next_before,omitempty"`
+	Truncated  bool             `json:"truncated,omitempty"`
 }
 
 func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request) {
@@ -203,23 +289,132 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 		return
 	}
 	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
-	if revision, err := webSessionRevision(provider, p.WorkingDir, id); err == nil {
+	before, limit, perr := parseWebSessionPaging(r.URL.Query())
+	if perr != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, perr.Error()), http.StatusBadRequest)
+		return
+	}
+	revision, revErr := webSessionRevision(provider, p.WorkingDir, id)
+	if revErr == nil {
 		w.Header().Set("ETag", revision)
 		if r.Header.Get("If-None-Match") == revision {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 	}
-	snapshot, err := webSnapshotFor(provider, p.WorkingDir, id)
+	snapshot, err := cachedWebSnapshotFor(provider, p.WorkingDir, id, revision)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
 		return
 	}
-	writeJSON(w, map[string]any{
-		"project": p.Name, "provider": provider, "id": id,
-		"model": snapshot.Model, "effort": snapshot.Effort,
-		"messages": snapshot.Messages,
+	page, hasMore, nextBefore := pageWebChatMessages(snapshot.Messages, before, limit)
+	page = foldWebChatMessages(page)
+	writeJSON(w, webSessionMessagesResponse{
+		Project: p.Name, Provider: provider, ID: id,
+		Model: snapshot.Model, Effort: snapshot.Effort,
+		Messages:   page,
+		HasMore:    hasMore || (before == nil && snapshot.Truncated),
+		NextBefore: nextBefore,
+		Truncated:  snapshot.Truncated,
 	})
+}
+
+// parseWebSessionPaging reads the additive before/limit query params. Both
+// are optional -- an old client that sends neither gets limit=webTranscriptRows
+// and before=nil (the newest page), matching the previous unconditional
+// behavior byte-for-byte. before is a 0-based index into the oldest-first
+// message list for this (provider, workingDir, id); it stays valid across
+// appends because transcripts are append-only and indices are only ever
+// measured from the oldest end.
+func parseWebSessionPaging(q url.Values) (before *int, limit int, err error) {
+	limit = webTranscriptRows
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		n, perr := strconv.Atoi(raw)
+		if perr != nil || n <= 0 {
+			return nil, 0, fmt.Errorf("invalid limit %q", raw)
+		}
+		if n > webSessionPageMax {
+			n = webSessionPageMax
+		}
+		limit = n
+	}
+	if raw := strings.TrimSpace(q.Get("before")); raw != "" {
+		n, perr := strconv.Atoi(raw)
+		if perr != nil || n < 0 {
+			return nil, 0, fmt.Errorf("invalid before %q", raw)
+		}
+		before = &n
+	}
+	return before, limit, nil
+}
+
+// webSnapshotCacheEntry caches one provider session's FULL (unpaged,
+// unfolded) parsed message list, valid only while the underlying
+// transcript's revision (webSessionRevision: mtime+size) is unchanged.
+type webSnapshotCacheEntry struct {
+	revision string
+	snapshot webChatSnapshot
+}
+
+var webSnapshotCache = struct {
+	mu    sync.Mutex
+	byKey map[string]webSnapshotCacheEntry
+}{byKey: map[string]webSnapshotCacheEntry{}}
+
+// webSnapshotCacheMax bounds the cache's memory: a long-running `commandem
+// web` process can be asked about many distinct sessions over its lifetime,
+// and each entry can hold a session's full in-memory history. Map iteration
+// order is randomized by Go on purpose, which is an adequate crude eviction
+// policy for an internal, best-effort cache (never a correctness dependency).
+const webSnapshotCacheMax = 32
+
+// webSnapshotParses counts actual (uncached) parses -- i.e. cache misses.
+// Test-only instrumentation, the /api/session analog of
+// webSessionsListCalls: proves a repeat request for an UNCHANGED transcript
+// is served from memory instead of re-reading + re-redacting the file.
+var webSnapshotParses atomic.Int64
+
+// cachedWebSnapshotFor is webSnapshotFor behind a revision-gated cache. The
+// measured problem (profiled against the real ~/.claude data, 2026-10-13):
+// webSnapshotFor had NO caching at all -- claudeTranscriptContent decodes
+// every content block and redacts every thinking/tool_use/tool_result text,
+// and that full cost was paid again on every single /api/session request
+// for the SAME unchanged session (e.g. a phone reopening a chat it already
+// fetched, or the client's own background poll). Profiled at ~335ms of real
+// work for one 50MB/9000-message session on an otherwise idle machine; the
+// coordinator's evidence (4.9s over the tailnet under machine load) is that
+// same uncached cost paid repeatedly and amplified by contention. revision
+// is the caller's already-computed webSessionRevision (empty when it
+// could not be determined, in which case caching is skipped and the
+// snapshot is always freshly parsed -- correctness over speed when the
+// revision can't be trusted).
+func cachedWebSnapshotFor(provider, workingDir, id, revision string) (webChatSnapshot, error) {
+	key := provider + "\x00" + workingDir + "\x00" + id
+	if revision != "" {
+		webSnapshotCache.mu.Lock()
+		if entry, ok := webSnapshotCache.byKey[key]; ok && entry.revision == revision {
+			webSnapshotCache.mu.Unlock()
+			return entry.snapshot, nil
+		}
+		webSnapshotCache.mu.Unlock()
+	}
+	webSnapshotParses.Add(1)
+	snapshot, err := webSnapshotFor(provider, workingDir, id)
+	if err != nil {
+		return webChatSnapshot{}, err
+	}
+	if revision != "" {
+		webSnapshotCache.mu.Lock()
+		if len(webSnapshotCache.byKey) >= webSnapshotCacheMax {
+			for evict := range webSnapshotCache.byKey {
+				delete(webSnapshotCache.byKey, evict)
+				break
+			}
+		}
+		webSnapshotCache.byKey[key] = webSnapshotCacheEntry{revision: revision, snapshot: snapshot}
+		webSnapshotCache.mu.Unlock()
+	}
+	return snapshot, nil
 }
 
 // webSessionRevision is deliberately metadata-only for the common Claude and
@@ -311,7 +506,7 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 			}
 			out = append(out, webChatMessage{Role: m.Role, Text: text, Details: details})
 		}
-		return webChatSnapshot{Messages: boundWebChatMessages(out), Model: h.Model, Effort: h.Effort}, nil
+		return webChatSnapshot{Messages: out, Model: h.Model, Effort: h.Effort}, nil
 	case "gemini":
 		h, err := geminisrc.ReadHistory(workingDir, id)
 		if err != nil {
@@ -341,7 +536,7 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 	default:
 		return webChatSnapshot{}, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
 	}
-	return webChatSnapshot{Messages: boundWebChatMessages(out)}, nil
+	return webChatSnapshot{Messages: out}, nil
 }
 
 type webChatProviderOption struct {
@@ -621,21 +816,67 @@ func readClaudeTranscriptSnapshot(path string) (webChatSnapshot, error) {
 	if err := sc.Err(); err != nil {
 		return webChatSnapshot{}, err
 	}
-	snapshot.Messages = boundWebChatMessages(out)
+	snapshot.Messages = out
+	snapshot.Truncated = start > 0
 	return snapshot, nil
 }
 
 const (
-	webTranscriptRows  = 120
+	// webTranscriptRows is the default /api/session page size. Raised from
+	// 120 to 200 (2026-10-13, the mobile-chat-timeout fix) alongside the
+	// before/limit paging params: a client that sends neither still gets a
+	// single bounded page, now a little deeper, with no other change.
+	webTranscriptRows = 200
+	// webSessionPageMax caps an explicit ?limit= so a paging client can't
+	// turn "bounded by default" back into "the whole file" by asking for a
+	// huge page.
+	webSessionPageMax  = 500
 	webActivityRows    = 160
 	webActivityPerTurn = 32
 	webMessageRunes    = 16000
 )
 
-func boundWebChatMessages(messages []webChatMessage) []webChatMessage {
-	if len(messages) > webTranscriptRows {
-		messages = append([]webChatMessage(nil), messages[len(messages)-webTranscriptRows:]...)
+// pageWebChatMessages selects one bounded window from `all` (oldest-first)
+// plus pagination metadata. before == nil asks for the newest page; a
+// non-nil before asks for up to `limit` messages immediately preceding that
+// 0-based index. Pure and index-stable: because transcripts are append-only
+// and indices are measured from the oldest end, a `next_before` handed to an
+// older request still names the same message after later turns are
+// appended (claude's active session keeps growing under exactly this path).
+func pageWebChatMessages(all []webChatMessage, before *int, limit int) (page []webChatMessage, hasMore bool, nextBefore *int) {
+	if limit <= 0 {
+		limit = webTranscriptRows
 	}
+	end := len(all)
+	if before != nil {
+		end = *before
+		if end < 0 {
+			end = 0
+		}
+		if end > len(all) {
+			end = len(all)
+		}
+	}
+	start := end - limit
+	if start < 0 {
+		start = 0
+	}
+	hasMore = start > 0
+	if hasMore {
+		s := start
+		nextBefore = &s
+	}
+	page = append([]webChatMessage(nil), all[start:end]...)
+	return page, hasMore, nextBefore
+}
+
+// foldWebChatMessages applies the existing per-message display caps (rune
+// limit + a global, newest-first activity-row budget) to exactly the page
+// being returned. Split out of the old boundWebChatMessages so paging and
+// folding are two separate, composable steps; boundWebChatMessages is kept
+// as the "default page, then fold" convenience the existing tests and the
+// non-HTTP (string) callers use.
+func foldWebChatMessages(messages []webChatMessage) []webChatMessage {
 	remaining := webActivityRows
 	for index := len(messages) - 1; index >= 0; index-- {
 		messages[index].Text = capWebRunes(messages[index].Text, webMessageRunes,
@@ -645,6 +886,11 @@ func boundWebChatMessages(messages []webChatMessage) []webChatMessage {
 		remaining -= len(messages[index].Details)
 	}
 	return messages
+}
+
+func boundWebChatMessages(messages []webChatMessage) []webChatMessage {
+	page, _, _ := pageWebChatMessages(messages, nil, webTranscriptRows)
+	return foldWebChatMessages(page)
 }
 
 func preferredWebDetails(details []webChatDetail, limit int) []webChatDetail {

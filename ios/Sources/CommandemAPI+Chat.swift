@@ -152,7 +152,14 @@ extension CommandemAPI {
                 ? DemoData.sessions
                 : DemoData.sessions.filter { ($0.provider ?? "claude") == provider }
         }
-        let r: SessionsResponse = try await getChat("/api/sessions?project=\(urlEscape(project))&provider=\(urlEscape(provider))")
+        // 30s: a phone over Tailscale/cellular hitting a project with many
+        // transcripts (the mobile-chat-timeout fix, 2026-10-13 -- the Mac-side
+        // measured evidence was a 6.1s listing under load against 68
+        // transcripts). The server now also caches this for a few seconds, so
+        // the raised timeout is a backstop for a genuinely slow link, not a
+        // mask for repeated uncached work.
+        let r: SessionsResponse = try await getChat(
+            "/api/sessions?project=\(urlEscape(project))&provider=\(urlEscape(provider))", timeout: 30)
         return r.sessions ?? []
     }
 
@@ -161,16 +168,25 @@ extension CommandemAPI {
     }
 
     func sessionSnapshot(project: String, id: String, provider: String = "claude",
-                         revision: String? = nil) async throws -> ChatSessionSnapshot {
+                         revision: String? = nil, before: Int? = nil, limit: Int? = nil) async throws -> ChatSessionSnapshot {
         if demo {
             return ChatSessionSnapshot(messages: DemoData.transcript,
                                        model: nil, effort: nil,
                                        revision: "demo", notModified: revision == "demo")
         }
-        let path = "/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))"
+        var path = "/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))&provider=\(urlEscape(provider))"
+        if let before { path += "&before=\(before)" }
+        if let limit { path += "&limit=\(limit)" }
         guard let url = URL(string: base + path) else { throw APIError.badURL }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        // 45s: raised from 15s (the mobile-chat-timeout fix, 2026-10-13). The
+        // coordinator's tailnet evidence measured 4.9s for a single session
+        // fetch under machine load with the old, uncached server path; a
+        // phone on a slower link than the Mac's own LAN test needs more
+        // headroom than 15s even with the server-side cache this fix adds
+        // (the FIRST request for a changed transcript still pays the real
+        // parse cost -- the cache only protects repeats of the SAME revision).
+        request.timeoutInterval = 45
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let revision, !revision.isEmpty {
             request.setValue(revision, forHTTPHeaderField: "If-None-Match")
@@ -190,7 +206,9 @@ extension CommandemAPI {
         return ChatSessionSnapshot(messages: decoded.messages ?? [],
                                    model: decoded.model, effort: decoded.effort,
                                    revision: http.value(forHTTPHeaderField: "ETag"),
-                                   notModified: false)
+                                   notModified: false,
+                                   hasMore: decoded.hasMore ?? false,
+                                   nextBefore: decoded.nextBefore)
     }
 
     func approvals() async throws -> [RemoteApproval] {
@@ -511,10 +529,12 @@ extension CommandemAPI {
 
     // getChat is a JSON GET that decodes the mobile-parity read endpoints; a
     // dedicated JSONDecoder with ISO8601 dates (the transcript timestamps).
-    private func getChat<T: Decodable>(_ path: String) async throws -> T {
+    // `timeout` defaults to 15s for the cheap endpoints (options/approvals/
+    // inbox); sessions() passes a longer one explicitly.
+    private func getChat<T: Decodable>(_ path: String, timeout: TimeInterval = 15) async throws -> T {
         guard let url = URL(string: base + path) else { throw APIError.badURL }
         var req = URLRequest(url: url)
-        req.timeoutInterval = 15
+        req.timeoutInterval = timeout
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }

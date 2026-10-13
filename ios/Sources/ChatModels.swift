@@ -126,6 +126,12 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var id: String { localID ?? "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }
 }
 
+// has_more/next_before/truncated are additive (2026-10-13, the mobile-chat-
+// timeout fix): the server now returns one bounded page by default plus a
+// cursor to page older history. An older build that doesn't declare these
+// fields decodes the same response fine (unknown keys are ignored); this
+// build decodes them as optional so a server that hasn't shipped the fix
+// yet (nil has_more/next_before) still works.
 struct SessionMessagesResponse: Codable {
     let project: String
     let provider: String?
@@ -133,6 +139,15 @@ struct SessionMessagesResponse: Codable {
     let model: String?
     let effort: String?
     let messages: [ChatMessage]?
+    let hasMore: Bool?
+    let nextBefore: Int?
+    let truncated: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case project, provider, id, model, effort, messages, truncated
+        case hasMore = "has_more"
+        case nextBefore = "next_before"
+    }
 }
 
 struct ChatSessionSnapshot: Equatable {
@@ -141,6 +156,12 @@ struct ChatSessionSnapshot: Equatable {
     let effort: String?
     let revision: String?
     let notModified: Bool
+    // Paging cursor (see SessionMessagesResponse above). Not yet wired to a
+    // "load older messages" gesture in ChatView -- there was no existing
+    // paging UI to extend, and this fix is scoped to the timeout. The data
+    // is here for that follow-up.
+    var hasMore: Bool = false
+    var nextBefore: Int? = nil
 }
 
 // Redacted projection of the Mac's shared approval registry. Transport
