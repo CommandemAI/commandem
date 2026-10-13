@@ -1434,6 +1434,10 @@ unit_kind = "task"
   note = "last action + recency), customizable + activity-sorted. Idle rows showed only raw git (ahead/behind/dirty) or blank; now read '3h ago · committed <subject>' (recency-first, conventional-prefix stripped). Row status USER-CUSTOMIZABLE (Last action/Recency/Git/Branch); 'Activity' sort keyed on freshest of commit+claude (not claude-only). Backbone: git source carries last_commit_subject (one git log). V2: NL-summarize the action via on-device NLP (cached per sha) + fold in agent runs/deploys/checks. Root: user wants the sidebar to read like a prime-screen notification area."
   issue = 0
 
+  [[mission.comment]]
+    text = "Follow-up fix (2026-10-12, owner bug reports): (1) sidebar Activity sort (sortRaw==\"recent\") used activityDate alone (freshest of commit/finished-run/claude-transcript-mtime) with no notion of a LIVE chat waiting on the user, so a project genuinely bucket==\"active\" via claude.WaitingInput could lose the sort to another project's merely-fresher routine commit -- exactly the owner's \"only 1 chat session was active and it wasn't shown at the top of the list\". Fixed with activitySortDate (CommandemApp.swift): waitingInput==true sorts as now, matching rules.Bucket's own unbounded WaitingInput promotion; the displayed recency text stays the honest unmodified timestamp. (2) Renamed the \"Row status\" menu's \"Recency\" label to \"Last active\" (owner: \"what is recency? that sounds awkward\") -- display text only, the stored pref value stays \"recency\" for back-compat. Tests: ActivitySortTests.swift. Separate, NOT fixed here (flagged for a follow-up): codex/gemini chat turns (internal/agents/agentproxy.go) never call agents.SetWaitingInput at all, so a live non-claude chat with no recent claude-engine history and no VS Code focus would not even reach bucket==\"active\" -- a cross-engine parity gap, not an ordering bug."
+    at = "2026-10-12T23:53:27Z"
+
 [[mission]]
   id = "m-f8ec4982"
   title = "Token analytics"

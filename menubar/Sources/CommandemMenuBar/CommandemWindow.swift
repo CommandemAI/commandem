@@ -783,9 +783,11 @@ struct CommandemWindowView: View {
         if sortRaw == "recent" {
             // Sort by ACTIVITY: the freshest of last commit / last Claude
             // session (activityDate), not just Claude mtime -- so a project you
-            // committed to floats up even with no recent chat. Key computed once
-            // per project (not per comparison) to keep the sort cheap.
-            let keyed = out.map { (p: $0, d: activityDate($0) ?? .distantPast) }
+            // committed to floats up even with no recent chat -- OR "now" when a
+            // live chat is waiting on you (activitySortDate; see its doc comment
+            // for why a stale transcript mtime must not outrank that). Key
+            // computed once per project (not per comparison) to keep the sort cheap.
+            let keyed = out.map { (p: $0, d: activitySortDate($0)) }
             out = keyed.sorted { $0.d > $1.d }.map { $0.p }
         } else {
             out.sort {
@@ -2442,7 +2444,14 @@ struct CommandemWindowView: View {
                         Text(sidebarStatusRaw == "action" ? "✓ Last action" : "   Last action")
                     }
                     Button { sidebarStatusRaw = "recency" } label: {
-                        Text(sidebarStatusRaw == "recency" ? "✓ Recency" : "   Recency")
+                        // Display label only -- "Last active" reads plainly (owner
+                        // report, 2026-10-12: "what is recency? that sounds
+                        // awkward"). The stored pref value stays "recency" for
+                        // back-compat (contract-resilience doctrine): existing
+                        // UserDefaults, the comment above documenting the raw
+                        // mode string, and sidebarRowDetail's `case "recency":`
+                        // switch all keep matching unchanged.
+                        Text(sidebarStatusRaw == "recency" ? "✓ Last active" : "   Last active")
                     }
                     Button { sidebarStatusRaw = "git" } label: {
                         Text(sidebarStatusRaw == "git" ? "✓ Git state" : "   Git state")
