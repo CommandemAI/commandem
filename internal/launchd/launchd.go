@@ -70,6 +70,9 @@ var (
 	AutomationsLabel = LabelPrefix() + ".automations"
 	// VulnsLabel is the periodic dependency-vulnerability scan routine.
 	VulnsLabel = LabelPrefix() + ".vulns"
+	// RoadmapPollLabel is the periodic roadmap<->GitHub-Issue sync poll (the
+	// background trigger behind the field-level merge + conflict cards).
+	RoadmapPollLabel = LabelPrefix() + ".roadmap-poll"
 )
 
 // agentSpec parameterizes one service job. The daemon and the runner
@@ -248,6 +251,41 @@ func VulnsInstall(binPath string, intervalSeconds int, extra []string) error {
 
 // VulnsUninstall stops + removes the dependency-scan routine.
 func VulnsUninstall() error { return uninstallFor(VulnsLabel) }
+
+// DefaultRoadmapPollInterval is the scheduled roadmap-poll cadence when the
+// user names none. 45 minutes is the midpoint of the design memo's conservative
+// 30-60m range: responsive enough to catch a "both sides changed" divergence
+// the same work session, yet well within GitHub's shared 5,000/hr token budget
+// at any realistic binding count (the rate-limit guard still refuses a cadence
+// that would overrun it -- see roadmapsyncstate.Verdict).
+const DefaultRoadmapPollInterval = 45 * 60 // seconds
+
+// roadmapPollSpec is the periodic roadmap-sync poll: a one-shot
+// `commandem roadmap --poll` re-run every intervalSeconds (RunAtLoad fires it
+// once at install too). One-shot (KeepAlive=false), like linksSpec/vulnsSpec;
+// StartInterval drives cadence. extra carries any user flags.
+func roadmapPollSpec(intervalSeconds int, extra []string) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = DefaultRoadmapPollInterval
+	}
+	return agentSpec{Label: RoadmapPollLabel,
+		Args:          append([]string{"roadmap", "--poll"}, extra...),
+		LogBase:       "commandem-roadmap-poll.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// RoadmapPollPlistPath returns the roadmap-poll service-unit location.
+func RoadmapPollPlistPath() (string, error) { return servicePathFor(RoadmapPollLabel) }
+
+// RoadmapPollInstall installs the periodic roadmap-sync poll at the given
+// interval (seconds). extra carries the user's flags.
+func RoadmapPollInstall(binPath string, intervalSeconds int, extra []string) error {
+	return installSpec(roadmapPollSpec(intervalSeconds, extra), binPath)
+}
+
+// RoadmapPollUninstall stops + removes the roadmap-sync poll routine.
+func RoadmapPollUninstall() error { return uninstallFor(RoadmapPollLabel) }
 
 // SlackPlistPath returns the Slack service-unit location.
 func SlackPlistPath() (string, error) { return servicePathFor(SlackLabel) }
