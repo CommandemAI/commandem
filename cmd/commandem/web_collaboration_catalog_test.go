@@ -58,7 +58,7 @@ func TestWebCollaborationCatalogPairedBearerReadsSameEnvelope(t *testing.T) {
 	if static.Code != http.StatusOK || device.Code != http.StatusOK || static.Body.String() != device.Body.String() {
 		t.Fatalf("static=%d paired=%d envelope parity differs", static.Code, device.Code)
 	}
-	webCollaborationAssertTree(t, home, before)
+	webCollaborationAssertTreeAllowingLastSeen(t, home, before)
 }
 
 func TestWebCollaborationCatalogCorruptDeviceAuthIsInheritedQuarantine(t *testing.T) {
@@ -336,5 +336,41 @@ func webCollaborationAssertTree(t *testing.T, root string, expected map[string]w
 	t.Helper()
 	if actual := webCollaborationTree(t, root); !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("read changed fixture bytes/mode/mtime/tree: before=%v after=%v", expected, actual)
+	}
+}
+
+// webCollaborationAssertTreeAllowingLastSeen is webCollaborationAssertTree,
+// but additionally tolerates device_lastseen.json (and its .lck) appearing
+// or changing. A device-bearer-authenticated request now triggers an
+// out-of-band, throttled last-seen flush (devices.go, 2026-10-13) that is
+// unrelated to collaboration-catalog state -- this lets the paired-bearer
+// parity tests keep asserting that the COLLABORATION data itself is
+// untouched, without also asserting against a side effect that belongs to
+// device auth generally, not to this endpoint. It first waits for any flush
+// the test's own request triggered, so the comparison can't race the
+// background write.
+func webCollaborationAssertTreeAllowingLastSeen(t *testing.T, root string, expected map[string]webCollaborationTreeEntry) {
+	t.Helper()
+	waitForLastSeenFlushes()
+	actual := webCollaborationTree(t, root)
+	filtered := map[string]webCollaborationTreeEntry{}
+	for k, v := range actual {
+		if k == "device_lastseen.json" || k == "device_lastseen.json.lck" {
+			continue
+		}
+		filtered[k] = v
+	}
+	// The home directory's own size/mtime legitimately changed when the
+	// sibling device_lastseen.json(.lck) files were created -- that is the
+	// allowed side effect, not evidence of an unwanted write, so (like the
+	// corrupt-device-auth quarantine test above) don't compare the "."
+	// entry's own metadata.
+	want := map[string]webCollaborationTreeEntry{}
+	for k, v := range expected {
+		want[k] = v
+	}
+	want["."] = filtered["."]
+	if !reflect.DeepEqual(filtered, want) {
+		t.Fatalf("read changed fixture bytes/mode/mtime/tree (excluding the expected device_lastseen.json side effect): before=%v after=%v", want, filtered)
 	}
 }

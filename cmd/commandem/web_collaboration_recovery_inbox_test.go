@@ -87,7 +87,7 @@ func TestWebCollaborationRecoveryInboxPairedBearerParity(t *testing.T) {
 	}
 	webRecoveryInboxHeaders(t, static.Header())
 	webRecoveryInboxHeaders(t, device.Header())
-	webCollaborationAssertTree(t, home, before)
+	webCollaborationAssertTreeAllowingLastSeen(t, home, before)
 }
 
 func TestWebCollaborationRecoveryInboxPopulatedExactContractAndContentFree(t *testing.T) {
