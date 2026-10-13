@@ -674,7 +674,7 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns, nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil)
+		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns, nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil, nil)
 		close(done)
 	}()
 	for range turns { // drain until classifyInput's defer closes it
@@ -784,7 +784,7 @@ func TestClassifyInputInterrupt(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		classifyInput(context.Background(), strings.NewReader(line), nil, func(ChatEvent) {}, &pending, turns,
-			nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), &buf, &stdinMu, nil, nil, nil, nil, nil)
+			nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), &buf, &stdinMu, nil, nil, nil, nil, nil, nil)
 		close(done)
 	}()
 	var enqueued int
