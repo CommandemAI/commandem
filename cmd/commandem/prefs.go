@@ -140,6 +140,10 @@ var knownPrefs = []struct {
 			"notifications. Display copy only -- never a persona prompt, never renames engine attribution.",
 	},
 	{
+		Key:  "mcp_plugins",
+		Desc: "comma-separated HAND-DROPPED plugin names exposed as `commandem mcp` tools (default: none; marketplace plugins use their manifest's mcp_tool)",
+	},
+	{
 		Key:  "ntfy_topic",
 		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by COMMANDEM_NTFY_TOPIC env)",
 	},
@@ -425,6 +429,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.AgentName
 	case "ntfy_topic":
 		return prefs.NtfyTopic
+	case "mcp_plugins":
+		return prefs.MCPPlugins
 	case "lang":
 		return prefs.Lang
 	case "autonomy":
@@ -592,6 +598,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.AgentName = value // SavePreferences validates length + single-line
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
+	case "mcp_plugins":
+		prefs.MCPPlugins = value
 	case "lang":
 		prefs.Lang = value
 	case "autonomy":
@@ -682,6 +690,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.AgentName = ""
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
+	case "mcp_plugins":
+		prefs.MCPPlugins = ""
 	case "lang":
 		prefs.Lang = ""
 	case "autonomy":
