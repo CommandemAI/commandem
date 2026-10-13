@@ -883,6 +883,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Atomically write the JSON bundle to this path with mode 0600 (default: stdout).")
+				fs.String("swarm", "", "Export one swarm instead of a run: its record, report and per-worker run bundles (id, id prefix or name).")
 			}, cmdEvidence),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
