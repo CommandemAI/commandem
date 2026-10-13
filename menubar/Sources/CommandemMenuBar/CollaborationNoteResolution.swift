@@ -15,39 +15,64 @@ struct CollaborationNoteResolutionPlan: Identifiable {
     let effect: String
 
     init(response: String) throws {
-        guard let data = response.data(using: .utf8),
-              let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              envelope["schema_version"] as? Int == 1,
-              envelope["action"] as? String == "preview",
-              let plan = envelope["note_resolution_plan"] as? [String: Any],
-              plan["schema_version"] as? Int == 1,
-              let request = plan["request"] as? [String: Any],
-              let choice = request["choice"] as? String,
-              let conflictID = request["conflict_id"] as? String, !conflictID.isEmpty,
-              ["keep_local", "use_remote"].contains(choice),
-              let digest = plan["digest"] as? String, digest.count == 64,
-              digest.allSatisfy({ "0123456789abcdef".contains($0) }),
-              let documentID = plan["document_id"] as? String, !documentID.isEmpty,
-              let localRevision = plan["local_revision"] as? String, !localRevision.isEmpty,
-              let remoteRevision = plan["remote_revision"] as? String, !remoteRevision.isEmpty,
-              let localText = plan["local_text"] as? String,
-              let remoteText = plan["remote_text"] as? String,
-              localText.utf8.count <= 64000, remoteText.utf8.count <= 64000,
-              let truncated = plan["display_truncated"] as? Bool,
-              let effect = plan["effect"] as? String,
-              let raw = String(data: try JSONSerialization.data(withJSONObject: plan, options: [.sortedKeys]), encoding: .utf8)
+        let document = try DestinationSetupJSON(response, payloadKey: "note_resolution_plan", action: "preview")
+        try DestinationSetupJSON.members(document.payload, required: ["schema_version", "request", "binding_id", "document_id", "local_revision", "remote_revision", "evidence_digest", "local_text", "remote_text", "display_truncated", "effect", "digest"])
+        let request = try DestinationSetupJSON.object(document.payload["request"])
+        try DestinationSetupJSON.members(request, required: ["schema_version", "conflict_id", "choice"], optional: ["privacy_mode"])
+        let wire = try JSONDecoder().decode(Wire.self, from: Data(document.rawPayload.utf8))
+        guard wire.schemaVersion == 1, wire.request.schemaVersion == 1,
+              ["keep_local", "use_remote"].contains(wire.request.choice),
+              !wire.request.conflictID.isEmpty, !wire.bindingID.isEmpty,
+              !wire.documentID.isEmpty, !wire.localRevision.isEmpty, !wire.remoteRevision.isEmpty,
+              Self.validDigest(wire.digest), Self.validDigest(wire.evidenceDigest),
+              wire.localText.utf8.count <= 64000, wire.remoteText.utf8.count <= 64000
         else { throw ResolutionError.invalidPreview }
-        self.id = digest
-        rawJSON = raw
-        self.choice = choice
-        self.conflictID = conflictID
-        self.documentID = documentID
-        self.localRevision = localRevision
-        self.remoteRevision = remoteRevision
-        self.localText = localText
-        self.remoteText = remoteText
-        self.truncated = truncated
-        self.effect = effect
+        id = wire.digest
+        rawJSON = document.rawPayload
+        choice = wire.request.choice
+        conflictID = wire.request.conflictID
+        documentID = wire.documentID
+        localRevision = wire.localRevision
+        remoteRevision = wire.remoteRevision
+        localText = wire.localText
+        remoteText = wire.remoteText
+        truncated = wire.displayTruncated
+        effect = wire.effect
+    }
+
+    private static func validDigest(_ value: String) -> Bool {
+        value.count == 64 && value.allSatisfy { "0123456789abcdef".contains($0) }
+    }
+
+    private struct Request: Decodable {
+        let schemaVersion: Int
+        let conflictID: String
+        let choice: String
+        let privacyMode: String?
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion = "schema_version", conflictID = "conflict_id", choice
+            case privacyMode = "privacy_mode"
+        }
+    }
+
+    private struct Wire: Decodable {
+        let schemaVersion: Int
+        let request: Request
+        let bindingID: String
+        let documentID: String
+        let localRevision: String
+        let remoteRevision: String
+        let evidenceDigest: String
+        let localText: String
+        let remoteText: String
+        let displayTruncated: Bool
+        let effect: String
+        let digest: String
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion = "schema_version", request, bindingID = "binding_id", documentID = "document_id"
+            case localRevision = "local_revision", remoteRevision = "remote_revision", evidenceDigest = "evidence_digest"
+            case localText = "local_text", remoteText = "remote_text", displayTruncated = "display_truncated", effect, digest
+        }
     }
 
     enum ResolutionError: Error { case invalidPreview }
@@ -99,19 +124,33 @@ final class CollaborationNoteResolutionModel: ObservableObject {
         defer { working = false }
         let result = await runner(["sync", "collaboration", "--apply-note-resolution", "-",
                                    "--approve-digest", reviewed.id, "--json"], reviewed.rawJSON)
-        guard result.ok, let data = result.output.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              root["schema_version"] as? Int == 1, root["action"] as? String == "apply",
-              let receipt = root["note_resolution"] as? [String: Any],
-              receipt["review_digest"] as? String == reviewed.id,
-              receipt["choice"] as? String == reviewed.choice,
-              let revision = receipt["result_revision"] as? String, !revision.isEmpty,
-              receipt["resolved_at"] as? String != nil else {
+        guard result.ok, Self.confirms(result.output, reviewed: reviewed) else {
             error = "Resolution was not confirmed. Both branches remain in the durable evidence; refresh before retrying. No external delivery was requested."
             return false
         }
         plan = nil
         return true
+    }
+
+    private static func confirms(_ response: String, reviewed: CollaborationNoteResolutionPlan) -> Bool {
+        do {
+            let document = try DestinationSetupJSON(response, payloadKey: "note_resolution", action: "apply")
+            try DestinationSetupJSON.members(document.payload, required: ["review_digest", "choice", "result_revision", "resolved_at"])
+            let receipt = try JSONDecoder().decode(Receipt.self, from: Data(document.rawPayload.utf8))
+            return receipt.reviewDigest == reviewed.id && receipt.choice == reviewed.choice && !receipt.resultRevision.isEmpty
+                && (reviewed.choice != "keep_local" || receipt.resultRevision.utf8.elementsEqual(reviewed.localRevision.utf8))
+        }
+        catch { return false }
+    }
+
+    private struct Receipt: Decodable {
+        let reviewDigest: String
+        let choice: String
+        let resultRevision: String
+        let resolvedAt: String
+        enum CodingKeys: String, CodingKey {
+            case reviewDigest = "review_digest", choice, resultRevision = "result_revision", resolvedAt = "resolved_at"
+        }
     }
 }
 
