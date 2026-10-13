@@ -68,6 +68,14 @@ import (
 // stream SchemaVersion doctrine (old consumers ignore unknown events and
 // unknown keys), so the version stays 7.
 //
+// NO BUMP (2026-10-13, the transient-network-resume fix): the `Transient`
+// field on `error`, and the new `reconnecting` event (Attempt/MaxAttempts/
+// RetryInSeconds) emitted while the proxy backs off and respawns claude to
+// resume a session a transient infrastructure failure (DNS/connection/5xx)
+// interrupted, are additive. An old client ignores the unknown event and the
+// unknown field and sees exactly what it saw before: a terminal `error` row
+// once the whole chat actually ends (now only when reconnection truly fails).
+//
 // Additive: consumers ignore unknown events/fields and don't gate on the
 // hello version.
 const ChatSchemaVersion = 7
@@ -385,6 +393,21 @@ type ChatEvent struct {
 	// case adds no bytes to the wire -- a consumer that cares checks for a
 	// non-empty value. Additive/omitempty; an older client ignores it.
 	ContinuityReason ContinuityReason `json:"continuity_reason,omitempty"`
+	// Transient marks an `error` event as an INFRASTRUCTURE failure (DNS,
+	// connection refused/reset, timeout, 5xx/overloaded, a stream drop) rather
+	// than anything about the request itself (auth, invalid request, refusal,
+	// quota exhaustion, context overflow all stay false). See
+	// IsTransientChatError. Additive/omitempty; an older client ignores it and
+	// renders the same plain error row it always did.
+	Transient bool `json:"transient,omitempty"`
+	// reconnecting: the proxy is backing off after a Transient failure before
+	// respawning claude to resume this same session. Attempt is 1-based;
+	// RetryInSeconds is how long THIS wait is (the client may render a
+	// countdown); Message is the human-readable reason + attempt count.
+	// MaxAttempts additive/omitempty names the bound a give-up will cite.
+	Attempt        int `json:"attempt,omitempty"`
+	MaxAttempts    int `json:"max_attempts,omitempty"`
+	RetryInSeconds int `json:"retry_in_seconds,omitempty"`
 }
 
 // ChatImageReference is the provider-neutral, bounded handoff for an image
@@ -1561,6 +1584,97 @@ func verifyResumeOwnership(opts *ChatOpts) (note string, clearedID string) {
 	return note, id
 }
 
+// spawnClaudeAttempt starts one claude subprocess for a Chat() session,
+// peeking its first stdout line when resuming so a dead --resume target
+// ("No conversation found with session ID", e.g. the user's live Claude Code
+// session, or a session this very spawn is about to replace) degrades to a
+// fresh session instead of surfacing as a startup crash. Factored out of
+// Chat()'s body so the SAME spawn logic (resume-peek, fresh-session
+// fallback, tiering, the safety floor) serves both the session's initial
+// spawn and a later reconnect respawn after a Transient failure (see the
+// retry loop in Chat()) -- one spawn path, used twice, rather than a second
+// one that could drift from the first's hard-won edge cases.
+//
+// *resumeID is read AND, on a failed-resume fallback, cleared to "" so the
+// caller's own copy reflects what was actually resumed (exactly as the
+// inline loop this replaced did to opts.ResumeID).
+func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, stderr *strings.Builder, claudeBin string, eff policy.Effective, settingsJSON string, allowElevated, allowOverride bool, tlog func(string)) (cmd *exec.Cmd, stdin io.WriteCloser, stdoutReader io.Reader, resumeFellBack bool, err error) {
+	for peekAttempt := 0; ; peekAttempt++ {
+		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
+		if tierErr != nil {
+			return nil, nil, nil, false, tierErr
+		}
+		argv := chatArgs(eff, opts.Mode, *resumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)
+		if opts.Incognito {
+			argv = append(argv, "--no-session-persistence")
+		}
+		c := exec.CommandContext(ctx, claudeBin, TierHookArgs(argv, tierCommand)...)
+		c.Dir = opts.WorkingDir
+		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
+		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
+		stderr.Reset()
+		c.Stderr = stderr
+		si, serr := c.StdinPipe()
+		if serr != nil {
+			return nil, nil, nil, false, fmt.Errorf("chat: stdin pipe: %w", serr)
+		}
+		so, oerr := c.StdoutPipe()
+		if oerr != nil {
+			si.Close()
+			return nil, nil, nil, false, fmt.Errorf("chat: stdout pipe: %w", oerr)
+		}
+		if serr := c.Start(); serr != nil {
+			si.Close()
+			so.Close()
+			return nil, nil, nil, false, fmt.Errorf("chat: start claude: %w", serr)
+		}
+		if tlog != nil {
+			tlog("claude spawned")
+		}
+
+		// Peek the first stdout line ONLY when resuming, with a deadline:
+		// a failed --resume reports "No conversation found" here at
+		// startup, ahead of any stdin; a healthy resume stays silent until
+		// it gets the first turn, so the deadline (not a line) is the
+		// normal exit and we proceed with an empty firstLine. A fresh
+		// session is skipped entirely -- it is silent until stdin, so there
+		// is nothing to peek and block-reading it would deadlock. The same
+		// goroutine does the peek and then hands `br` to the pump, so there
+		// is no concurrent-reader race on the deadline path.
+		br := bufio.NewReaderSize(so, 64*1024)
+		firstLine := ""
+		// Peek ONLY when we can BOUND the read. block-reading a healthy
+		// resume here would deadlock (the bug ea35b4c fixed), so the
+		// ReadString must run only after a read deadline is actually
+		// armed. If the stdout pipe isn't an *os.File (so no deadline) or
+		// SetReadDeadline errors (e.g. the fd isn't registered with the
+		// poller), skip the peek entirely -- a bad resume then degrades to
+		// surfacing its error via the pump, never a hang. Doing the peek
+		// unconditionally on a nil/failed deadline was a latent re-entry
+		// of that same deadlock.
+		if *resumeID != "" {
+			if sf, ok := so.(*os.File); ok &&
+				sf.SetReadDeadline(time.Now().Add(resumePeekTimeout)) == nil {
+				firstLine, _ = br.ReadString('\n')  // deadline -> ("", err); buffered bytes preserved
+				_ = sf.SetReadDeadline(time.Time{}) // clear: the pump needs blocking reads
+			}
+		}
+		if *resumeID != "" && peekAttempt == 0 && strings.Contains(firstLine, "No conversation found") {
+			log.Debugf("chat: resume %s not loadable (%s); restarting fresh",
+				*resumeID, strings.TrimSpace(firstLine))
+			_ = c.Process.Kill()
+			_ = c.Wait()
+			si.Close()
+			*resumeID = ""
+			resumeFellBack = true
+			continue
+		}
+		// Hand the pump the full stream: the peeked first line plus
+		// whatever br already buffered after it.
+		return c, si, io.MultiReader(strings.NewReader(firstLine), br), resumeFellBack, nil
+	}
+}
+
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
@@ -1977,85 +2091,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// deadlock (the chat hangs with no hello/ready -- looks like a crash).
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
-	var cmd *exec.Cmd
-	var stdin io.WriteCloser
-	var stdoutReader io.Reader
 	var stderr strings.Builder
-	resumeFellBack := false
-	for attempt := 0; ; attempt++ {
-		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
-		if tierErr != nil {
-			return tierErr
-		}
-		argv := chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)
-		if opts.Incognito {
-			argv = append(argv, "--no-session-persistence")
-		}
-		c := exec.CommandContext(ctx, claudeBin, TierHookArgs(argv, tierCommand)...)
-		c.Dir = opts.WorkingDir
-		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
-		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
-		stderr.Reset()
-		c.Stderr = &stderr
-		si, serr := c.StdinPipe()
-		if serr != nil {
-			return fmt.Errorf("chat: stdin pipe: %w", serr)
-		}
-		so, oerr := c.StdoutPipe()
-		if oerr != nil {
-			si.Close()
-			return fmt.Errorf("chat: stdout pipe: %w", oerr)
-		}
-		if serr := c.Start(); serr != nil {
-			si.Close()
-			so.Close()
-			return fmt.Errorf("chat: start claude: %w", serr)
-		}
-		tlog("claude spawned")
-
-		// Peek the first stdout line ONLY when resuming, with a deadline:
-		// a failed --resume reports "No conversation found" here at
-		// startup, ahead of any stdin; a healthy resume stays silent until
-		// it gets the first turn, so the deadline (not a line) is the
-		// normal exit and we proceed with an empty firstLine. A fresh
-		// session is skipped entirely -- it is silent until stdin, so there
-		// is nothing to peek and block-reading it would deadlock. The same
-		// goroutine does the peek and then hands `br` to the pump, so there
-		// is no concurrent-reader race on the deadline path.
-		br := bufio.NewReaderSize(so, 64*1024)
-		firstLine := ""
-		// Peek ONLY when we can BOUND the read. block-reading a healthy
-		// resume here would deadlock (the bug ea35b4c fixed), so the
-		// ReadString must run only after a read deadline is actually
-		// armed. If the stdout pipe isn't an *os.File (so no deadline) or
-		// SetReadDeadline errors (e.g. the fd isn't registered with the
-		// poller), skip the peek entirely -- a bad resume then degrades to
-		// surfacing its error via the pump, never a hang. Doing the peek
-		// unconditionally on a nil/failed deadline was a latent re-entry
-		// of that same deadlock.
-		if opts.ResumeID != "" {
-			if sf, ok := so.(*os.File); ok &&
-				sf.SetReadDeadline(time.Now().Add(resumePeekTimeout)) == nil {
-				firstLine, _ = br.ReadString('\n')  // deadline -> ("", err); buffered bytes preserved
-				_ = sf.SetReadDeadline(time.Time{}) // clear: the pump needs blocking reads
-			}
-		}
-		if opts.ResumeID != "" && attempt == 0 && strings.Contains(firstLine, "No conversation found") {
-			log.Debugf("chat: resume %s not loadable (%s); restarting fresh",
-				opts.ResumeID, strings.TrimSpace(firstLine))
-			_ = c.Process.Kill()
-			_ = c.Wait()
-			si.Close()
-			opts.ResumeID = ""
-			resumeFellBack = true
-			continue
-		}
-		cmd = c
-		stdin = si
-		// Hand the pump the full stream: the peeked first line plus
-		// whatever br already buffered after it.
-		stdoutReader = io.MultiReader(strings.NewReader(firstLine), br)
-		break
+	cmd, stdin, stdoutReader, resumeFellBack, serr := spawnClaudeAttempt(
+		ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
+	if serr != nil {
+		return serr
 	}
 
 	// Start the memory watchdog if a limit is configured.
@@ -2226,7 +2266,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	if !opts.Incognito {
 		roadmap = newSessionRoadmapRecorder(opts.Project, "claude", opts.Account)
 	}
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
+	// claudeWriter indirects classifyInput's out-of-band interrupt write
+	// target so it survives a reconnect respawn (see spawnClaudeAttempt and
+	// the retry loop below): classifyInput and the `turns` channel it feeds
+	// are started ONCE for the whole Chat() call, but `stdin` is a NEW pipe
+	// each time claude is respawned.
+	claudeWriter := &swappableWriter{w: stdin}
+	retryNow := make(chan struct{}, 1)
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
@@ -2254,66 +2301,168 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			inner(event)
 		}
 	}
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, approvalAwareEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
+	// reconnLoop runs the claude subprocess to completion, and -- when it
+	// ends in a Transient infrastructure failure (DNS/connection/timeout/5xx,
+	// see IsTransientChatError) with a session worth resuming -- backs off,
+	// optionally probes reachability, respawns claude resuming that SAME
+	// session, and sends a continuation turn instead of ending the whole
+	// chat. Trigger: a real ~80-minute DNS outage (2026-10-13) stranded every
+	// live session this way, each ending in a dead proxy process that never
+	// recovered even after connectivity returned. Bounded by
+	// reconnectPolicy.MaxAttempts and by ctx (the user closing the chat, or
+	// `commandem kill`, ends the wait immediately) -- an outage that never
+	// clears still ends in the SAME honest terminal error this replaced.
+	reconnPolicy := reconnectPolicyFromEnv()
+	var liveSessionID string
+	var scanErr error
+	reconnectAttempt := 0
+	for {
+		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, approvalAwareEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
 
-	// Drain any in-flight sidecar so a late sidecar_result/error isn't
-	// written to a torn-down stdout after the main loop returns.
-	if sidecar != nil {
-		sidecar.wait()
-	}
-
-	werr := cmd.Wait()
-
-	// Chat session ending: clear the waiting-for-input flag so the
-	// sidebar dot doesn't stick yellow after the chat is closed.
-	if agentStore != nil {
-		_ = agentStore.SetWaitingInput(opts.Project, false)
-	}
-
-	// Record this session as the project's @latest target so the next
-	// "Most recent" open resumes THIS conversation (Commandem's own),
-	// never the user's live IDE session. Only when a real user turn was
-	// sent: an abandoned spawn has nothing worth resuming and is pruned
-	// below. liveSessionID is whatever claude actually ran as (it may
-	// fork to a new id on resume), so we always chase the real
-	// continuation.
-	if sentUserTurn.Load() && liveSessionID != "" && agentStore != nil {
-		storeProject := opts.Project
-		if opts.Account != "" && opts.Account != "default" {
-			storeProject += "#claude-account:" + opts.Account
+		// Drain any in-flight sidecar so a late sidecar_result/error isn't
+		// written to a torn-down stdout after the main loop returns.
+		if sidecar != nil {
+			sidecar.wait()
 		}
-		_ = agentStore.SetLastChatSession(storeProject, liveSessionID)
-	}
 
-	// Prune the transcript claude just created if no user turn was ever
-	// sent. Done after Wait so the process is fully reaped and its
-	// session file (a separate FD from stdout) is flushed and closed —
-	// no writer race. PruneIfEmpty re-parses the file and only unlinks
-	// one with zero user/assistant turns, so real history is never at
-	// risk even if the bookkeeping above were wrong. The ResumeID
-	// guard is intentionally absent: a failed resume spawns a NEW empty
-	// session (a fresh id, distinct from the resumed transcript), and
-	// pruning that zero-turn litter is correct cleanup.
-	if liveSessionID != "" && !sentUserTurn.Load() {
-		claude.PruneIfEmptyAt(opts.AgentHome, opts.WorkingDir, liveSessionID)
-	}
-	if ctx.Err() == nil {
-		if scanErr != nil {
-			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
-				Message: "chat: reading claude output: " + scanErr.Error()})
-			return fmt.Errorf("chat: read claude output: %w", scanErr)
+		werr := cmd.Wait()
+
+		// Chat session ending (THIS attempt, which may still reconnect): clear
+		// the waiting-for-input flag so the sidebar dot doesn't stick yellow.
+		if agentStore != nil {
+			_ = agentStore.SetWaitingInput(opts.Project, false)
 		}
-		if werr != nil {
-			detail := strings.TrimSpace(stderr.String())
-			if detail == "" {
-				detail = werr.Error()
+
+		// Record this session as the project's @latest target so the next
+		// "Most recent" open resumes THIS conversation (Commandem's own),
+		// never the user's live IDE session. Only when a real user turn was
+		// sent: an abandoned spawn has nothing worth resuming and is pruned
+		// below. liveSessionID is whatever claude actually ran as (it may
+		// fork to a new id on resume), so we always chase the real
+		// continuation.
+		if sentUserTurn.Load() && liveSessionID != "" && agentStore != nil {
+			storeProject := opts.Project
+			if opts.Account != "" && opts.Account != "default" {
+				storeProject += "#claude-account:" + opts.Account
+			}
+			_ = agentStore.SetLastChatSession(storeProject, liveSessionID)
+		}
+
+		// Prune the transcript claude just created if no user turn was ever
+		// sent. Done after Wait so the process is fully reaped and its
+		// session file (a separate FD from stdout) is flushed and closed —
+		// no writer race. PruneIfEmpty re-parses the file and only unlinks
+		// one with zero user/assistant turns, so real history is never at
+		// risk even if the bookkeeping above were wrong. The ResumeID
+		// guard is intentionally absent: a failed resume spawns a NEW empty
+		// session (a fresh id, distinct from the resumed transcript), and
+		// pruning that zero-turn litter is correct cleanup.
+		if liveSessionID != "" && !sentUserTurn.Load() {
+			claude.PruneIfEmptyAt(opts.AgentHome, opts.WorkingDir, liveSessionID)
+		}
+
+		if ctx.Err() != nil {
+			return nil
+		}
+
+		var failureDetail string
+		readFailure := scanErr != nil
+		switch {
+		case readFailure:
+			failureDetail = scanErr.Error()
+		case werr != nil:
+			failureDetail = strings.TrimSpace(stderr.String())
+			if failureDetail == "" {
+				failureDetail = werr.Error()
+			}
+		default:
+			return nil // clean exit: the user ended the chat normally
+		}
+
+		transient := IsTransientChatError(failureDetail)
+		resumeTarget := liveSessionID
+		if resumeTarget == "" {
+			resumeTarget = opts.ResumeID
+		}
+		if !transient || resumeTarget == "" || reconnectAttempt >= reconnPolicy.MaxAttempts {
+			prefix := "claude exited: "
+			if readFailure {
+				prefix = "chat: reading claude output: "
+			}
+			msg := prefix + failureDetail
+			switch {
+			case transient && resumeTarget == "":
+				msg += " (no session to resume)"
+			case transient:
+				msg += fmt.Sprintf(" (gave up after %d reconnect attempts)", reconnectAttempt)
 			}
 			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
-				Message: "claude exited: " + detail})
-			return fmt.Errorf("chat: claude: %s", detail)
+				Message: msg, Transient: transient})
+			if readFailure {
+				return fmt.Errorf("chat: read claude output: %w", scanErr)
+			}
+			return fmt.Errorf("chat: claude: %s", failureDetail)
 		}
+
+		// Transient, resumable, attempts remain: back off and reconnect.
+		reconnectAttempt++
+		delay := reconnectBackoff(reconnectAttempt, reconnPolicy, nil)
+		emit(ChatEvent{
+			Event:          "reconnecting",
+			Ts:             time.Now().UTC().Format(time.RFC3339),
+			Message:        failureDetail,
+			Attempt:        reconnectAttempt,
+			MaxAttempts:    reconnPolicy.MaxAttempts,
+			RetryInSeconds: int((delay + time.Second/2) / time.Second),
+		})
+		if !reconnectWait(ctx, delay, retryNow) {
+			return nil // ctx ended the chat while waiting
+		}
+		_ = reconnectProbe(ctx) // best-effort; a probe failure doesn't block the attempt -- the respawn itself is the real test
+
+		opts.ResumeID = resumeTarget
+		newCmd, newStdin, newStdoutReader, _, serr := spawnClaudeAttempt(
+			ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
+		if serr != nil {
+			// Spawning itself failed (not claude's own run -- e.g. the binary
+			// vanished). Treat it as one more failed attempt rather than a
+			// different code path: loop back so the SAME bound + the SAME
+			// give-up message apply.
+			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+				Message: "chat: reconnect: " + serr.Error(), Transient: true})
+			continue
+		}
+		cmd, stdin, stdoutReader = newCmd, newStdin, newStdoutReader
+		claudeWriter.swap(stdin)
+		if opts.MemLimitMB > 0 {
+			go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
+		}
+
+		// A fresh sendTurns bound to the new stdin, draining the SAME `turns`
+		// channel classifyInput has been feeding the whole time (any turn
+		// queued during the gap, buffered there, is delivered now). Its own
+		// senderDone is throwaway: classifyInput no longer keys its bail-out
+		// off it (see the ctx.Done() fix above), so nothing needs to observe
+		// this one closing.
+		go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
+
+		// Never resend the user's original message -- the resumed session's
+		// own history already has it (that's what --resume restores). Ask
+		// claude to continue instead, exactly as the Swift quota-hold resume
+		// (CommandemChat.autoContinuePrompt) and the CLI autopilot quota-wait
+		// resume (quotaResumePrompt) already do for the same reason.
+		if continuationMsg, cerr := claudeUserMessage(reconnectContinuationPrompt, nil); cerr == nil {
+			stdinMu.Lock()
+			_, cwerr := stdin.Write(append(continuationMsg, '\n'))
+			stdinMu.Unlock()
+			if cwerr == nil {
+				sentUserTurn.Store(true)
+				pending.Add(1)
+			}
+		}
+		emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
+			Text: "Connection restored. Resuming where the last reply left off."})
 	}
-	return nil
 }
 
 // classifyInput reads commandem control/user lines from in and routes each:
@@ -2321,7 +2470,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder, retryNow chan<- struct{}) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -2364,6 +2513,24 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			stdinMu.Lock()
 			_, _ = claudeIn.Write([]byte("{\"type\":\"interrupt\"}\n"))
 			stdinMu.Unlock()
+			continue
+		}
+		// Out-of-band "Retry now": the user clicked through a reconnect
+		// backoff (see the `reconnecting` event + the retry loop in Chat()).
+		// Non-blocking send on a 1-buffered channel -- a click that lands
+		// while not actually reconnecting (or a second click before the
+		// first is consumed) is a harmless no-op, never a block of this
+		// reader.
+		var rn struct {
+			RetryNow bool `json:"retry_now"`
+		}
+		if json.Unmarshal([]byte(line), &rn) == nil && rn.RetryNow {
+			if retryNow != nil {
+				select {
+				case retryNow <- struct{}{}:
+				default:
+				}
+			}
 			continue
 		}
 		// Sidecar request: answer a side question without touching the live
@@ -2461,12 +2628,24 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 				UserMessageID: t.ID,
 			})
 		}
-		// Don't park forever if the sender already exited (claude died,
-		// ctx cancel): senderDone unblocks the enqueue so this goroutine
-		// can't leak on a full `turns` until the process tears down.
+		// Bail only on true session end (ctx cancel), not merely because
+		// THIS attempt's sendTurns exited: a transient-failure reconnect (see
+		// the retry loop in Chat()) tears down and restarts sendTurns around
+		// a claude respawn while classifyInput keeps running for the whole
+		// Chat() call -- it is the one reader of the external `in` and can't
+		// safely be restarted per attempt. `turns` is buffered and never
+		// closed mid-session, so this blocks (harmless backpressure) rather
+		// than drops when no sendTurns is draining it between attempts; a
+		// new one picks the backlog up as soon as it starts. senderDone is
+		// still accepted as a parameter for sendTurns' own lifecycle (it
+		// closes it on every exit) but no longer gates this enqueue -- using
+		// it here raced with the channel-close "always ready" case (select
+		// picks randomly among ready cases), so a single message arriving in
+		// the instant after ANY sendTurns exit had a coin-flip chance of
+		// permanently ending input handling for the rest of the session.
 		select {
 		case turns <- msg:
-		case <-senderDone:
+		case <-ctx.Done():
 			return
 		}
 	}
@@ -2551,7 +2730,14 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 		select {
 		case m, ok := <-turns:
 			if !ok {
+				// Locked like every other write to this stdin (a reconnect
+				// respawn's direct continuation write races this close
+				// otherwise -- `turns` can already be closed, from `in`
+				// reaching true EOF, by the time a POST-RECONNECT sendTurns
+				// starts, since classifyInput now outlives any one attempt).
+				stdinMu.Lock()
 				_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
+				stdinMu.Unlock()
 				return
 			}
 			msg = m

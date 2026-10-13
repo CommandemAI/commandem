@@ -754,7 +754,20 @@ struct ChatPaneView: View {
                     onDiscard: { chat.pendingAnnounceNote = nil })
             }
 
-            if let hold = chat.quotaHold {
+            if let reconnect = chat.reconnectStatus {
+                // A Transient network failure (DNS/connection/timeout/5xx) is
+                // being recovered without tearing down this pane's process --
+                // see ChatReconnectingBanner's doc comment. Checked before
+                // quotaHold/lastError: a network blip and a provider quota
+                // limit are different failure classes with different
+                // recoveries, and this one is actively in progress, not an
+                // error to dismiss.
+                ChatReconnectingBanner(
+                    status: reconnect,
+                    onRetryNow: { chat.retryReconnectNow() },
+                    onCancel: { chat.stop() })
+                    .equatable()
+            } else if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(
                     hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,

@@ -752,6 +752,22 @@ final class CommandemChat {
     // the "result" case) so a later, unrelated overflow gets its own budget.
     var contextOverflowRetries = 0
     static let maxContextOverflowRetries = 1
+
+    // RECONNECTING: a Transient infrastructure failure (DNS/connection/
+    // timeout/5xx -- see the `reconnecting` event) is being recovered WITHOUT
+    // tearing down this pane's proxy process. Unlike quotaHold, nothing here
+    // needs to stop()/respawn: the Go proxy backs off and respawns the
+    // INNER claude subprocess itself, resuming the same session and sending
+    // a continuation -- this struct only drives the banner. Cleared the
+    // moment any OTHER event arrives (see handle(_:)'s guard above), which is
+    // exactly when the Go side has something new to report.
+    struct ReconnectStatus: Equatable {
+        var reason: String       // the transient diagnostic, verbatim
+        var attempt: Int
+        var maxAttempts: Int
+        var retryAt: Date        // startedAt + retryInSeconds, for a live countdown
+    }
+    var reconnectStatus: ReconnectStatus? = nil
     // Messages sent while held: kept HERE (never in the proxy's stdin, which
     // would drain them straight into the limit) until release dispatches them
     // in order. Each still has its queued bubble in `messages`.
@@ -3409,6 +3425,19 @@ final class CommandemChat {
         stdinQueue.async { try? fh.write(contentsOf: line) }
     }
 
+    // "Retry now" on the reconnecting banner: short-circuits the Go proxy's
+    // remaining backoff wait (reconnectWait's skipAhead channel) rather than
+    // tearing anything down here -- the proxy process never died, so there
+    // is nothing to respawn on this side. A no-op if the process already
+    // exited (the bounded give-up already happened; an ordinary `error`
+    // event will have cleared reconnectStatus).
+    func retryReconnectNow() {
+        guard let stdin, process?.isRunning == true else { return }
+        let line = Data("{\"retry_now\":true}\n".utf8)
+        let fh = stdin
+        stdinQueue.async { try? fh.write(contentsOf: line) }
+    }
+
     private func scheduleRender() {
         guard !renderScheduled else { return }
         let nanos = ChatAppearancePrefs.renderNanos(
@@ -3625,6 +3654,7 @@ final class CommandemChat {
         pendingPlan = nil
         rateLimit = nil
         flaggedTurn = nil
+        reconnectStatus = nil // the proxy process is gone -- nothing left reconnecting
         clearSmartReplies()
         // pendingResend is intentionally NOT cleared here: the model-switch
         // flow sets it and then triggers a stop()+restart, and it must
@@ -4174,6 +4204,14 @@ final class CommandemChat {
             return
         }
         defer { mentionEvent?(ev.event) }
+        // Any event other than another `reconnecting` means the proxy is
+        // alive and making progress again (the Go side only emits one once
+        // it has actually respawned claude and written the continuation) --
+        // clear the banner here rather than special-casing every event type
+        // that could follow a successful reconnect.
+        if reconnectStatus != nil, ev.event != "reconnecting" {
+            reconnectStatus = nil
+        }
         switch ev.event {
         case "hello":
             adapterCapabilities = ev.capabilities
@@ -4672,6 +4710,23 @@ final class CommandemChat {
                     }
                 }
             }
+        case "reconnecting":
+            // A Transient failure (DNS/connection/timeout/5xx) is being
+            // recovered -- the Go proxy is backing off before it respawns
+            // claude to resume THIS session. No process/session teardown
+            // here (contrast quotaHold): nothing to stop(), nothing queued
+            // to freeze. Just show an honest, non-alarming state; the
+            // Go side either reconnects (any later event clears this, see
+            // handle(_:)'s guard) or gives up after its own bound (an
+            // ordinary `error` event, Transient=true, with the attempt
+            // count named in its text).
+            let attempt = ev.attempt ?? 1
+            lastError = nil
+            reconnectStatus = ReconnectStatus(
+                reason: ev.message ?? "Connection lost",
+                attempt: attempt,
+                maxAttempts: ev.maxAttempts ?? attempt,
+                retryAt: Date().addingTimeInterval(Double(ev.retryInSeconds ?? 0)))
         case "refusal":
             // Claude declined the turn. Their message is deliberately
             // generic, so the proxy recorded what commandem actually sent;
@@ -5255,6 +5310,19 @@ struct ChatEvent: Decodable {
     let sidecarID: String?   // sidecar_start/result/error: correlation id
     let incognito: Bool?     // hello: provider accepted ephemeral retention
     let continuityReason: String? // hello/message: confirmed cache-prefix reset cause
+    // error: an INFRASTRUCTURE failure (DNS/connection/timeout/5xx) vs
+    // anything about the request itself (auth, refusal, quota, context
+    // overflow -- all false). See agents.IsTransientChatError. A terminal
+    // error that reaches the UI with this true means reconnection was
+    // attempted and genuinely exhausted, not that nothing was tried.
+    let transient: Bool?
+    // reconnecting: the proxy is backing off after a Transient failure
+    // before respawning claude to resume this same session. attempt is
+    // 1-based; retryInSeconds is this wait's length (render a countdown);
+    // maxAttempts names the bound a give-up will cite.
+    let attempt: Int?
+    let maxAttempts: Int?
+    let retryInSeconds: Int?
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
@@ -5291,6 +5359,10 @@ struct ChatEvent: Decodable {
         // sidecar correlation id. The event's own "id" key (distinct from
         // session_id / tool_id / confirm_id), so it gets its own case.
         case sidecarID = "id"
+        case transient
+        case attempt
+        case maxAttempts = "max_attempts"
+        case retryInSeconds = "retry_in_seconds"
     }
 }
 
