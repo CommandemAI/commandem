@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -205,6 +206,32 @@ func footerLineIndex(body string) int {
 	return -1
 }
 
+// dueFooterRe extracts the due date out of a status footer line, the inverse of
+// RenderStatusFooter's ", due %s)." suffix. Only the DUE round-trips through the
+// footer (the "earlier date wins" rule needs GitHub's view of it, which
+// IssueSide doesn't otherwise carry); the STATUS word in the footer is
+// machine-written DISPLAY, never read back as authoritative -- status stays
+// app-owned (see the status rule in mergeMission).
+var dueFooterRe = regexp.MustCompile(`, due (\d{4}-\d{2}-\d{2})\)\.?\s*$`)
+
+// ParseStatusFooterDue returns the due date encoded in an issue body's status
+// footer, or "" when there is no footer or it carries no due. Mirrors
+// footerLineIndex's footer detection, then reads only the date.
+func ParseStatusFooterDue(body string) string {
+	i := footerLineIndex(body)
+	if i < 0 {
+		return ""
+	}
+	line := body[i:]
+	if nl := strings.IndexByte(line, '\n'); nl >= 0 {
+		line = line[:nl]
+	}
+	if m := dueFooterRe.FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // joinPara joins two markdown fragments with a blank line, tolerating empty
 // halves.
 func joinPara(a, b string) string {
@@ -270,86 +297,462 @@ type IssueSide struct {
 	Closed bool
 	Title  string
 	Body   string
+	// Due is GitHub's view of the mission's due date, parsed from the body's
+	// status footer (ParseStatusFooterDue). The caller (ghIssueView) fills it;
+	// it is the only field that round-trips THROUGH the footer, for the due
+	// "earlier date wins" rule. "" = no due visible on GitHub.
+	Due string
 }
 
-// SyncAction is Reconcile's decision for one linked mission.
+// Conflict field-kind tokens. task_state is the ONLY kind that yields a true
+// conflict today (the SAME task moved to two DIFFERENT non-done states on both
+// sides -- see mergeTasks); title/due/status are auto-resolved by rule
+// (app-wins / earlier-wins / closed-wins) and never card. The remaining tokens
+// are reserved so a future conflict class slots into RememberedRules + the
+// store + the inbox card without a wire change.
+const (
+	ConflictTaskState = "task_state"
+	ConflictTitle     = "title"  // reserved; title auto-resolves app-wins + preserve
+	ConflictDue       = "due"    // reserved; due auto-resolves earlier-wins
+	ConflictStatus    = "status" // reserved; status is app-owned
+)
+
+// Conflict resolution sides.
+const (
+	ConflictSideApp    = "app"
+	ConflictSideGitHub = "github"
+)
+
+// FieldConflict is one unresolved TRUE conflict: the SAME field changed on both
+// sides since the baseline, to genuinely different values that no deterministic
+// rule resolves. The merge collects these instead of silently picking a side;
+// the engine aggregates every mission's conflicts into ONE batched inbox card
+// per sync pass (the owner decision: "auto-merge with rules + one batched card
+// for true conflicts"). Value summaries are short and human-readable, never
+// secrets.
+type FieldConflict struct {
+	// Field is a conflict field-kind token (ConflictTaskState today).
+	Field string
+	// Key is a stable per-conflict identity (mission-scoped) a one-shot
+	// resolution can target; also the inbox card's stable ref.
+	Key string
+	// MissionID / MissionTitle / Issue identify the mission for the card.
+	MissionID    string
+	MissionTitle string
+	Issue        int
+	// TaskTitle names the task in conflict (task_state kind).
+	TaskTitle string
+	// Local / GitHub are the two conflicting value summaries.
+	Local  string
+	GitHub string
+}
+
+// RememberedRules resolves a conflict WITHOUT asking the human again -- the
+// owner's stated concern, verbatim, is "users do not want to manually resolve
+// repeatedly". ByKind is a PERSISTENT per-field-kind decision (a field kind is
+// asked at most once ever); ByConflict is a ONE-SHOT decision keyed to a
+// specific conflict, cleared after the next sync applies it. Reconcile stays
+// PURE: the caller loads these from the rules store and passes them in; the
+// roadmap package never reads a file.
+type RememberedRules struct {
+	ByKind     map[string]string // field kind -> app|github (persistent)
+	ByConflict map[string]string // conflict key -> app|github (one-shot)
+}
+
+// resolve returns the remembered side for a conflict, preferring a one-shot
+// (per-conflict) decision over the persistent per-kind one. oneShot reports
+// whether a ByConflict entry was the source (so the caller can clear it).
+func (r RememberedRules) resolve(kind, key string) (side string, ok, oneShot bool) {
+	if s := r.ByConflict[key]; s == ConflictSideApp || s == ConflictSideGitHub {
+		return s, true, true
+	}
+	if s := r.ByKind[kind]; s == ConflictSideApp || s == ConflictSideGitHub {
+		return s, true, false
+	}
+	return "", false, false
+}
+
+// SyncAction is Reconcile's decision for one linked mission under the
+// FIELD-LEVEL three-way merge (local vs GitHub vs the SyncBaseline). Both
+// directions can land in one pass: a GitHub checkbox toggle and a local due
+// edit both apply, no conflict, no card.
 type SyncAction struct {
-	// Push: rewrite the OPEN issue from local state (title + managed checklist
-	// + status footer) -- the app-wins half.
+	// Push: rewrite the OPEN issue from the MERGED state (title + checklist +
+	// footer). False when the issue is CLOSED (sync never pushes to or reopens a
+	// closed issue) and false when an unresolved true conflict exists (don't
+	// clobber GitHub's conflicting side).
 	Push bool
-	// Close: the mission is locally done and the issue open -- close it after
-	// the edit.
+	// Close: the merged mission is done and the issue is open -> close it.
 	Close bool
-	// Pull half (only when !Push): Tasks is the merged local task list to
-	// store (nil = leave tasks untouched); MarkDone moves the mission to done
-	// because the issue closed.
-	Tasks    []registry.MissionTask
+	// Changed: the local manifest must be rewritten (a merged field changed,
+	// a GitHub title was preserved as a comment, or the stamp/baseline advanced).
+	Changed bool
+	// MarkDone: the merge moved status to done because the issue closed (drives
+	// the "-> done" sync message; informational).
 	MarkDone bool
-	// Changed: sync must write the manifest (task states, status, or the
-	// stamp itself changed). NewStamp is the sync_hash to store on success
-	// ("" = leave the stamp alone).
-	Changed  bool
-	NewStamp string
+	// Merged is the mission AFTER applying every resolvable field rule, with
+	// SyncHash + SyncBaseline REFRESHED to the merged state -- but ONLY on a
+	// conflict-free pass. On a conflict (or a closed+reactivated divergence) the
+	// safe auto-merges still land in Merged while SyncHash/SyncBaseline stay at
+	// the mission's prior values, so the conflict/divergence re-surfaces until
+	// resolved. The caller writes Merged's syncable fields back wholesale.
+	Merged registry.Mission
+	// Conflicts are THIS mission's unresolved true conflicts. The engine folds
+	// every mission's conflicts into one inbox card per pass.
+	Conflicts []FieldConflict
+	// ResolvedConflictKeys names the one-shot ByConflict keys consumed this pass,
+	// so the caller clears them from the rules store after a successful write.
+	ResolvedConflictKeys []string
+	// GitHubTitlePreserved, when non-empty, is a GitHub-side title the merge kept
+	// as a Mission comment (already appended into Merged.Comments) -- surfaced
+	// for the sync message only.
+	GitHubTitlePreserved string
 }
 
 // Reconcile decides, for one linked mission against its fetched issue, what the
-// sync does. The conflict policy, in full:
+// sync does -- a FIELD-LEVEL three-way merge against the mission's SyncBaseline.
+// The policy, in full (the owner decision 2026-10-13, "auto-merge with rules +
+// one batched card for true conflicts"):
 //
-//   - THE APP WINS. A mission whose fingerprint differs from its SyncHash stamp
-//     was edited locally since the last sync, so its state PUSHES to the open
-//     issue (body checklist + footer rewritten, title updated, closed when
-//     locally done). A never-synced mission (empty stamp) seeds the same way.
-//   - GitHub-side edits apply back only while the mission is UNTOUCHED since the
-//     stamp: checkbox toggles merge into task states, and a closed issue moves
-//     the mission to done (the long-standing --pull semantics; an unstamped
-//     mission also honors closed->done, preserving pre-sync behavior).
-//   - Outward writes never target a CLOSED issue, and sync never reopens one:
-//     a mission re-activated locally while its issue is closed simply diverges
-//     (nothing pulled, stamp untouched, the app keeps its state) until you
-//     reopen the issue on GitHub or mark the mission done. Reopening is the one
-//     surprising outward write, so it stays a human decision.
+//   - Different fields changed by different sides in the same pass BOTH apply
+//     automatically (a local due edit and a GitHub checkbox toggle both land).
+//   - TASK CHECKBOX: done wins, from EITHER side, full stop -- even if the other
+//     side moved the task elsewhere. Two DIFFERENT non-done states on both sides
+//     is the one true conflict -> batched card (unless a remembered rule
+//     resolves it first).
+//   - ISSUE CLOSED -> mission done, replacing the old silent no-op. The ONE
+//     exception, preserved: a mission the app independently REACTIVATED away
+//     from done while the issue stays closed is NOT reverted (a local-only
+//     divergence); sync still never reopens or pushes to a closed issue. Crucially,
+//     a closed pass no longer DROPS every other field -- task/due/title still
+//     reconcile.
+//   - STATUS (now/next/later): the app wins (GitHub's only real status signal is
+//     open/closed, fully owned by the closed rule; the footer status word is
+//     display, never read back as authoritative). Mostly a completeness no-op.
+//   - TITLE/BODY: the app wins; when BOTH sides changed the title since baseline,
+//     GitHub's title is PRESERVED as a Mission comment (nothing silently lost).
+//     (Body prose outside the managed checklist is already preserved by
+//     UpsertTaskBlock/UpsertStatusFooter; this rule is specifically the TITLE.)
+//   - DUE: the EARLIER of the two dates wins when both changed (a concrete date
+//     is earlier than an empty/no-due).
 //
-// Granularity is PER PHASE (one stamp), not per task: any local edit to the
-// mission makes the whole mission app-wins for that sync round.
-func Reconcile(mission registry.Mission, gh IssueSide) SyncAction {
-	local := MissionFingerprint(mission)
-	touched := mission.SyncHash != "" && local != mission.SyncHash
+// A nil SyncBaseline means the mission was synced only under the OLD one-hash
+// scheme (migration): we cannot ATTRIBUTE a per-field change, so for that one
+// pass we do NOT detect conflicts (treat GitHub as unknown-but-not-conflicting)
+// and fall to app-wins for the attributed fields, while the baseline-free rules
+// (done-wins, closed-wins) still apply; a clean pass then SEEDS the baseline.
+// This mirrors the "an older binary dropping the stamp merely re-pushes -- benign
+// by construction" doctrine (registry.Mission.SyncHash).
+//
+// Reconcile is PURE: remembered rules are passed in, never read from a file.
+func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRules) SyncAction {
+	baseline := mission.SyncBaseline
+	baselineKnown := baseline != nil
+	firstSync := baseline == nil && mission.SyncHash == ""
+	// Migration "touched" proxy: synced under the one-hash scheme, local now
+	// differs from that stamp. Carries the pre-baseline "local changed" signal.
+	migratedTouched := baseline == nil && mission.SyncHash != "" && MissionFingerprint(mission) != mission.SyncHash
+
+	githubTasks := ParseTaskList(gh.Body)
+
+	// --- field merges (each pure, each resilient to a nil baseline) ---
+	mergedTasks, taskConflicts, resolvedKeys := mergeTasks(mission, githubTasks, baseline, baselineKnown, remembered)
+	mergedDue := mergeDue(mission.Due, gh.Due, baselineDue(baseline), baselineKnown)
+	mergedTitle, preservedTitle := mergeTitle(mission.Title, gh.Title, baselineTitle(baseline), baselineKnown)
+
+	merged := mission
+	merged.Title = mergedTitle
+	merged.Due = mergedDue
+	merged.Tasks = mergedTasks
+	if preservedTitle != "" {
+		merged.Comments = append(append([]registry.MissionComment(nil), mission.Comments...),
+			registry.MissionComment{Text: "GitHub edit preserved: " + preservedTitle, At: nowStamp()})
+	}
+
+	hasConflict := len(taskConflicts) > 0
+
+	// Whether the LOCAL side changed any field since the baseline (drives push:
+	// app-wins means a local edit rewrites the open issue). firstSync and the
+	// migration proxy both count as "touched".
+	localTouched := firstSync || migratedTouched || localChangedSinceBaseline(mission, baseline)
 
 	if gh.Closed {
-		if touched {
-			return SyncAction{} // diverged; the app keeps its state, the closed issue keeps its
+		// Closed issues: never push, never reopen. Reactivation (the app moved
+		// status away from a done baseline) is a preserved local-only divergence.
+		reactivated := (baselineKnown && baseline.Status == "done" && mission.Status != "done") || migratedTouched
+		act := SyncAction{Conflicts: taskConflicts, ResolvedConflictKeys: resolvedKeys, GitHubTitlePreserved: preservedTitle}
+		if reactivated {
+			// Keep local status; still apply the safe task/due/title merges
+			// (the fix: a closed pass no longer drops every other field). Do NOT
+			// advance the stamp/baseline, so the divergence stays visible until
+			// the human reopens the issue or marks the mission done.
+			merged.SyncHash = mission.SyncHash
+			merged.SyncBaseline = mission.SyncBaseline
+			act.Merged = merged
+			act.Changed = mergedDiffersLocally(mission, merged)
+			return act
 		}
-		act := SyncAction{}
-		tasks := mission.Tasks
-		if merged, chg := MergeGitHubTasks(mission.Tasks, ParseTaskList(gh.Body)); chg {
-			act.Tasks, tasks = merged, merged
-			act.Changed = true
-		}
-		status := mission.Status
-		if status != "done" {
+		// Not reactivated: closed wins -> done.
+		if merged.Status != "done" {
+			merged.Status = "done"
 			act.MarkDone = true
-			act.Changed = true
-			status = "done"
 		}
-		act.NewStamp = Fingerprint(mission.Title, status, mission.Due, tasks)
-		if act.NewStamp != mission.SyncHash {
-			act.Changed = true // stamp seed/refresh alone still writes
+		if hasConflict {
+			// A task conflict blocks advancing the baseline (it must re-surface),
+			// but closed-wins status + the safe merges still land locally.
+			merged.SyncHash = mission.SyncHash
+			merged.SyncBaseline = mission.SyncBaseline
+			act.Merged = merged
+			act.Changed = act.MarkDone || mergedDiffersLocally(mission, merged)
+			return act
 		}
+		advanceBaseline(&merged)
+		act.Merged = merged
+		act.Changed = act.MarkDone || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != ""
 		return act
 	}
 
-	if touched || mission.SyncHash == "" {
-		return SyncAction{Push: true, Close: mission.Status == "done", Changed: true, NewStamp: local}
+	// --- open issue ---
+	act := SyncAction{Conflicts: taskConflicts, ResolvedConflictKeys: resolvedKeys, GitHubTitlePreserved: preservedTitle}
+	if hasConflict {
+		// Auto-merge the resolvable fields locally; DON'T push (would clobber
+		// GitHub's conflicting side) and DON'T advance the baseline (so the
+		// conflict re-surfaces until resolved). The card carries the conflict.
+		merged.SyncHash = mission.SyncHash
+		merged.SyncBaseline = mission.SyncBaseline
+		act.Merged = merged
+		act.Changed = mergedDiffersLocally(mission, merged)
+		return act
 	}
+	advanceBaseline(&merged)
+	act.Merged = merged
+	act.Push = localTouched
+	act.Close = localTouched && merged.Status == "done"
+	act.Changed = act.Push || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != ""
+	return act
+}
 
-	// Local untouched since the stamp: GitHub-side checkbox edits apply.
-	merged, chg := MergeGitHubTasks(mission.Tasks, ParseTaskList(gh.Body))
-	if !chg {
-		return SyncAction{} // both sides quiet; stamp already == local fingerprint
+// mergeTasks applies the task-checkbox rule per title-matched task (done wins
+// from either side; same-non-done-both-changed is a true conflict unless a
+// remembered rule resolves it). Matching mirrors MergeGitHubTasks: first
+// unconsumed GitHub occurrence by title. A local task with no GitHub match keeps
+// its state (app owns it; a title drift just means the next push rewrites it).
+func mergeTasks(mission registry.Mission, github []registry.MissionTask, baseline *registry.MissionSyncBaseline, baselineKnown bool, remembered RememberedRules) (merged []registry.MissionTask, conflicts []FieldConflict, resolvedKeys []string) {
+	local := mission.Tasks
+	out := make([]registry.MissionTask, len(local))
+	copy(out, local)
+	used := make([]bool, len(github))
+	for i := range out {
+		ls := out[i].TaskState()
+		gj := -1
+		for j := range github {
+			if !used[j] && github[j].Title == out[i].Title {
+				gj = j
+				break
+			}
+		}
+		if gj < 0 {
+			continue // no GitHub counterpart: app keeps local
+		}
+		used[gj] = true
+		gs := github[gj].TaskState()
+		if ls == gs {
+			continue
+		}
+		if ls == registry.TaskStateDone || gs == registry.TaskStateDone {
+			registry.SetTaskState(&out[i], registry.TaskStateDone) // done wins, either side
+			continue
+		}
+		// Both non-done and differ.
+		if !baselineKnown {
+			continue // can't attribute -> app wins (keep local), no conflict
+		}
+		bs := baselineTaskState(baseline, out[i].Title)
+		localChanged := ls != bs
+		githubChanged := gs != bs
+		switch {
+		case localChanged && !githubChanged:
+			// only local changed -> take local (already in out)
+		case githubChanged && !localChanged:
+			registry.SetTaskState(&out[i], gs)
+		case localChanged && githubChanged:
+			key := conflictKey(mission, ConflictTaskState, out[i].Title)
+			if side, ok, oneShot := remembered.resolve(ConflictTaskState, key); ok {
+				if side == ConflictSideGitHub {
+					registry.SetTaskState(&out[i], gs)
+				} // app -> keep local
+				if oneShot {
+					resolvedKeys = append(resolvedKeys, key)
+				}
+			} else {
+				conflicts = append(conflicts, FieldConflict{
+					Field: ConflictTaskState, Key: key,
+					MissionID: mission.Id, MissionTitle: mission.Title, Issue: mission.Issue,
+					TaskTitle: out[i].Title, Local: ls, GitHub: gs,
+				})
+			}
+		}
 	}
-	return SyncAction{
-		Tasks:    merged,
-		Changed:  true,
-		NewStamp: Fingerprint(mission.Title, mission.Status, mission.Due, merged),
+	return out, conflicts, resolvedKeys
+}
+
+// mergeDue applies the due rule: earlier wins when both sides changed; otherwise
+// the side that changed wins; a nil/unknown baseline means app wins (migration).
+func mergeDue(local, github, base string, baselineKnown bool) string {
+	if !baselineKnown {
+		return local
+	}
+	localChanged := local != base
+	githubChanged := github != base
+	switch {
+	case localChanged && githubChanged:
+		return earlierDate(local, github)
+	case githubChanged && !localChanged:
+		return github
+	default:
+		return local
 	}
 }
+
+// mergeTitle applies the title rule: the app ALWAYS wins; when BOTH sides
+// changed the title since baseline (and GitHub's differs from local), GitHub's
+// title is returned for preservation as a Mission comment. A nil baseline means
+// app wins with no comment (migration).
+func mergeTitle(local, github, base string, baselineKnown bool) (title, preserve string) {
+	if baselineKnown && local != base && github != base && github != local {
+		return local, github
+	}
+	return local, ""
+}
+
+// earlierDate returns the earlier of two YYYY-MM-DD dates; an empty date is "no
+// deadline" and loses to any concrete date. ISO dates sort lexicographically.
+func earlierDate(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	case a <= b:
+		return a
+	default:
+		return b
+	}
+}
+
+// advanceBaseline refreshes a merged mission's SyncHash + SyncBaseline to its
+// own current syncable state -- called only on a conflict-free, non-diverged
+// pass, so the recorded baseline is the newly-agreed state.
+func advanceBaseline(m *registry.Mission) {
+	m.SyncBaseline = &registry.MissionSyncBaseline{
+		Title: m.Title, Status: m.Status, Due: m.Due, Tasks: baselineTasksOf(m.Tasks),
+	}
+	m.SyncHash = MissionFingerprint(*m)
+}
+
+// baselineTasksOf snapshots a task slice into the baseline's title+state form.
+func baselineTasksOf(tasks []registry.MissionTask) []registry.MissionTaskBaseline {
+	if len(tasks) == 0 {
+		return nil
+	}
+	out := make([]registry.MissionTaskBaseline, len(tasks))
+	for i, t := range tasks {
+		out[i] = registry.MissionTaskBaseline{Title: t.Title, State: t.TaskState()}
+	}
+	return out
+}
+
+func baselineTitle(b *registry.MissionSyncBaseline) string {
+	if b == nil {
+		return ""
+	}
+	return b.Title
+}
+
+func baselineDue(b *registry.MissionSyncBaseline) string {
+	if b == nil {
+		return ""
+	}
+	return b.Due
+}
+
+// baselineTaskState returns the baseline's effective state for a task title
+// (first match), or pending when the baseline has no entry for it.
+func baselineTaskState(b *registry.MissionSyncBaseline, title string) string {
+	if b == nil {
+		return registry.TaskStatePending
+	}
+	for _, t := range b.Tasks {
+		if t.Title == title {
+			if t.State == "" {
+				return registry.TaskStatePending
+			}
+			return t.State
+		}
+	}
+	return registry.TaskStatePending
+}
+
+// localChangedSinceBaseline reports whether any syncable field differs from the
+// known baseline. Only meaningful when baseline != nil (callers gate firstSync /
+// migration separately).
+func localChangedSinceBaseline(m registry.Mission, b *registry.MissionSyncBaseline) bool {
+	if b == nil {
+		return false
+	}
+	if m.Title != b.Title || m.Status != b.Status || m.Due != b.Due {
+		return true
+	}
+	if len(m.Tasks) != len(b.Tasks) {
+		return true
+	}
+	for i := range m.Tasks {
+		if m.Tasks[i].Title != b.Tasks[i].Title || m.Tasks[i].TaskState() != baseStateOrPending(b.Tasks[i].State) {
+			return true
+		}
+	}
+	return false
+}
+
+func baseStateOrPending(s string) string {
+	if s == "" {
+		return registry.TaskStatePending
+	}
+	return s
+}
+
+// mergedDiffersLocally reports whether the merged mission's syncable content (or
+// its comment thread) differs from the current local mission -- i.e. whether the
+// local manifest actually needs rewriting.
+func mergedDiffersLocally(local, merged registry.Mission) bool {
+	if local.Title != merged.Title || local.Status != merged.Status || local.Due != merged.Due {
+		return true
+	}
+	if len(local.Comments) != len(merged.Comments) {
+		return true
+	}
+	if len(local.Tasks) != len(merged.Tasks) {
+		return true
+	}
+	for i := range local.Tasks {
+		if local.Tasks[i].TaskState() != merged.Tasks[i].TaskState() {
+			return true
+		}
+	}
+	return false
+}
+
+// conflictKey is a stable per-conflict identity, mission-scoped so it survives
+// across passes (the store keys resolutions by it). Prefers the durable mission
+// Id, falling back to the issue number.
+func conflictKey(m registry.Mission, kind, taskTitle string) string {
+	id := m.Id
+	if id == "" {
+		id = fmt.Sprintf("issue-%d", m.Issue)
+	}
+	return id + ":" + kind + ":" + taskTitle
+}
+
+// nowStamp is the RFC3339 time for a preserved-title comment. Indirected so a
+// test can pin it.
+var nowStamp = func() string { return time.Now().UTC().Format(time.RFC3339) }

@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -44,29 +45,49 @@ const (
 // noAutoSyncEnv disables the opportunistic auto-spawn (tests, scripts).
 const noAutoSyncEnv = "COMMANDEM_NO_ROADMAP_AUTOSYNC"
 
+// roadmapSyncSummary is the structured outcome of one project's sync pass -- the
+// signal the SCHEDULED poll (`roadmap --poll`) classifies into health
+// (ok/unreachable/error). The interactive `--sync`/`--pull` ignore it.
+type roadmapSyncSummary struct {
+	GHMissing bool
+	Linked    int // Missions linked to an Issue
+	Synced    int // Missions that produced a write-back outcome (push/pull/merge)
+	Skipped   int // linked Missions whose Issue was unreachable this pass
+	Conflicts int // true conflicts recorded
+}
+
 // runRoadmapSync is the engine behind `roadmap --sync` and `roadmap --pull`
 // (and, via the detached auto-spawn, the app's opportunistic sync). It
 // serializes against concurrent syncs of the same project with a flock, then
-// reconciles each linked mission per the app-wins policy. Per-issue failures
-// (offline, unauthenticated, missing remote) are noted and SKIPPED -- a sync
-// can degrade to a no-op but not to an error, so it exits 0 unless gh itself
-// is missing (the explicit-invocation honesty line, matching --promote).
+// reconciles each linked mission per the field-level merge policy. Per-issue
+// failures (offline, unauthenticated, missing remote) are noted and SKIPPED --
+// a sync can degrade to a no-op but not to an error, so it exits 0 unless gh
+// itself is missing (the explicit-invocation honesty line, matching --promote).
 func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
+	code, _ := runRoadmapSyncSummary(wd, project, mode)
+	return code
+}
+
+// runRoadmapSyncSummary is runRoadmapSync with its structured outcome exposed
+// for the scheduled poll's health classification.
+func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadmapSyncSummary) {
+	var summary roadmapSyncSummary
 	if _, err := exec.LookPath("gh"); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: `gh` (GitHub CLI) is required. Install it: https://cli.github.com/")
-		return 1
+		summary.GHMissing = true
+		return 1, summary
 	}
 	unlock, lockErr := lockRoadmapSyncChecked(project)
 	if lockErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: roadmap sync: %v\n", lockErr)
-		return 1
+		return 1, summary
 	}
 	defer unlock()
 
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return 1, summary
 	}
 	missions := cfg.Missions
 
@@ -76,26 +97,38 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 			linked++
 		}
 	}
+	summary.Linked = linked
 	if linked == 0 {
 		fmt.Println("No Missions linked to GitHub issues (link one with `roadmap --promote N`).")
-		return 0
+		return 0, summary
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
+	// Remembered conflict resolutions ("users do not want to manually resolve
+	// repeatedly") are loaded ONCE and passed into the PURE Reconcile; one-shot
+	// resolutions consumed this pass are cleared after a successful write-back.
+	remembered := roadmapsyncstate.LoadRules(project)
+
 	// Reconcile + outward writes against a snapshot; local write-back happens
 	// against FRESH state afterwards, so a mutation landing mid-sync (the app
-	// is live) is never clobbered.
+	// is live) is never clobbered. The merge is field-level (local vs GitHub vs
+	// the SyncBaseline): both directions can land in one pass.
 	type outcome struct {
-		issue int
-		act   roadmap.SyncAction
-		// pushedAgainst is the mission fingerprint the push represented; the
-		// stamp applies only while the fresh mission still matches it.
-		pushedAgainst string
+		issue  int
+		merged registry.Mission
+		// reconciledAgainst is the snapshot mission's fingerprint; the merged
+		// write-back applies only while the FRESH mission still matches it (one
+		// unified mid-sync-edit guard for both push and pull directions).
+		reconciledAgainst string
+		markDone          bool
+		pushed            bool
+		resolvedKeys      []string
 	}
 	var outcomes []outcome
 	skipped := 0
+	conflictsFound := 0
 	for i := range missions {
 		mission := missions[i]
 		if mission.Issue <= 0 {
@@ -107,14 +140,21 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 			skipped++
 			continue
 		}
-		act := roadmap.Reconcile(mission, gh)
+		act := roadmap.Reconcile(mission, gh, remembered)
+
+		// Record THIS mission's true conflicts (observational; independent of
+		// write-back). Replaces only this mission's entries, so a mission
+		// skipped above keeps its prior conflicts (no whole-project clear).
+		recordMissionConflicts(project, mission.Id, act.Conflicts)
+		conflictsFound += len(act.Conflicts)
+
 		if act.Push {
 			if mode == roadmapSyncPullOnly {
 				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, mission.Title)
 				continue // app wins; pushing is --sync's job, --pull stays read-only
 			}
-			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, mission.Tasks), mission.Status, mission.Due)
-			if err := ghIssueEdit(ctx, wd, mission.Issue, mission.Title, body); err != nil {
+			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, act.Merged.Tasks), act.Merged.Status, act.Merged.Due)
+			if err := ghIssueEdit(ctx, wd, mission.Issue, act.Merged.Title, body); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", mission.Issue, err)
 				continue
 			}
@@ -127,73 +167,71 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 			} else {
 				fmt.Printf("  Mission %d %q -> pushed to #%d\n", i+1, mission.Title, mission.Issue)
 			}
-			outcomes = append(outcomes, outcome{issue: mission.Issue, act: act, pushedAgainst: roadmap.MissionFingerprint(mission)})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, pushed: true, resolvedKeys: act.ResolvedConflictKeys})
 			continue
 		}
 		if act.Changed {
 			if act.MarkDone {
 				fmt.Printf("  Mission %d %q -> done (issue #%d closed)\n", i+1, mission.Title, mission.Issue)
+			} else {
+				fmt.Printf("  Mission %d %q <- merged GitHub-side edits from #%d\n", i+1, mission.Title, mission.Issue)
 			}
-			if act.Tasks != nil {
-				fmt.Printf("  Mission %d %q <- task states from #%d\n", i+1, mission.Title, mission.Issue)
+			if act.GitHubTitlePreserved != "" {
+				fmt.Printf("  Mission %d %q: GitHub title preserved as a comment (%q)\n", i+1, mission.Title, act.GitHubTitlePreserved)
 			}
-			outcomes = append(outcomes, outcome{issue: mission.Issue, act: act})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, resolvedKeys: act.ResolvedConflictKeys})
 		}
+	}
+	summary.Skipped = skipped
+	summary.Conflicts = conflictsFound
+	summary.Synced = len(outcomes)
+	if conflictsFound > 0 {
+		fmt.Printf("  %d field conflict(s) need you -- review with `commandem inbox` (resolve with `commandem roadmap %s --resolve-conflict ...`)\n", conflictsFound, project)
 	}
 	if len(outcomes) == 0 {
 		if skipped > 0 {
 			fmt.Println("Nothing synced (linked issues unreachable).")
+		} else if conflictsFound > 0 {
+			fmt.Println("Conflicts recorded; nothing auto-merged this pass.")
 		} else {
 			fmt.Println("Roadmap and linked issues already agree.")
 		}
-		return 0
+		return 0, summary
 	}
 
-	// Fresh-state write-back: apply pulls + stamps onto the manifest as it is
-	// NOW, keyed by issue number. A mission edited since our snapshot skips its
-	// write-back (that edit's own auto-sync re-runs the reconcile).
+	// Fresh-state write-back: apply the MERGED mission onto the manifest as it
+	// is NOW, keyed by issue number. A mission edited since our snapshot (its
+	// fresh fingerprint differs from what we reconciled against) skips its
+	// write-back -- that edit's own auto-sync re-runs the reconcile.
 	fresh, err := registry.LoadManifest(wd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: re-read for write-back: %v\n", err)
-		return 1
+		return 1, summary
 	}
 	fp := fresh.Missions
 	wrote := false
 	var accepted []registry.Mission
+	var consumedKeys []string
 	now := time.Now().Format(time.RFC3339)
 	for _, oc := range outcomes {
 		for i := range fp {
 			if fp[i].Issue != oc.issue {
 				continue
 			}
-			cur := roadmap.MissionFingerprint(fp[i])
-			switch {
-			case oc.pushedAgainst != "":
-				if cur != oc.pushedAgainst {
-					break // edited mid-sync; the next sync re-pushes
-				}
-				fp[i].SyncHash, fp[i].SyncedAt = oc.act.NewStamp, now
-				wrote = true
+			if roadmap.MissionFingerprint(fp[i]) != oc.reconciledAgainst {
+				break // edited mid-sync; the next sync re-reconciles against fresh state
+			}
+			prevHash := fp[i].SyncHash
+			applyMergedMission(&fp[i], oc.merged, now)
+			wrote = true
+			// Only a mission whose STAMP advanced counts as an accepted sync for
+			// the downstream planning-sync baseline capture (a conflict- or
+			// reactivation-divergence outcome writes its safe field merges but
+			// deliberately keeps its old stamp, so it is not "accepted"). One-shot
+			// resolutions ride the same stamp-advance gate.
+			if fp[i].SyncHash != prevHash {
 				accepted = append(accepted, fp[i])
-			default:
-				// A pull applies only while the mission is STILL untouched
-				// since its stamp (or unstamped) -- app wins to the last
-				// millisecond.
-				if fp[i].SyncHash != "" && cur != fp[i].SyncHash {
-					break
-				}
-				if oc.act.Tasks != nil {
-					fp[i].Tasks = oc.act.Tasks
-				}
-				if oc.act.MarkDone {
-					fp[i].Status = "done"
-				}
-				if oc.act.NewStamp != "" {
-					fp[i].SyncHash = oc.act.NewStamp
-				}
-				fp[i].SyncedAt = now
-				wrote = true
-				accepted = append(accepted, fp[i])
+				consumedKeys = append(consumedKeys, oc.resolvedKeys...)
 			}
 			break
 		}
@@ -201,14 +239,48 @@ func runRoadmapSync(wd, project string, mode roadmapSyncMode) int {
 	if wrote {
 		if err := registry.WriteMissions(wd, fp); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-			return 1
+			return 1, summary
+		}
+		// One-shot resolutions consumed by an accepted write-back are cleared so
+		// they fire exactly once; a persistent by-kind rule is untouched.
+		if len(consumedKeys) > 0 {
+			if err := roadmapsyncstate.ClearOneShotRules(project, consumedKeys); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: clear one-shot conflict resolutions: %v\n", err)
+			}
 		}
 		store := collabsync.NewOperationsStore(support.InspectionPath("collaboration-operations.json"), nil)
 		if err := recordAcceptedRoadmapMissionStamps(ctx, wd, project, accepted, store, roadmapSyncCLIExecutor{workingDir: wd}); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: accepted Mission field baseline was not recorded; verification failed or source/binding evidence changed")
 		}
 	}
-	return 0
+	return 0, summary
+}
+
+// applyMergedMission copies the merged mission's SYNCABLE content + stamp onto a
+// fresh manifest mission in place, preserving every field the sync doesn't own.
+func applyMergedMission(dst *registry.Mission, merged registry.Mission, now string) {
+	dst.Title = merged.Title
+	dst.Status = merged.Status
+	dst.Due = merged.Due
+	dst.Tasks = merged.Tasks
+	dst.Comments = merged.Comments
+	dst.SyncHash = merged.SyncHash
+	dst.SyncBaseline = merged.SyncBaseline
+	dst.SyncedAt = now
+}
+
+// recordMissionConflicts persists one mission's detected true conflicts into the
+// durable pending-conflicts ledger (the inbox reads them back in a later
+// invocation). Best-effort: a store error is logged, never fatal to the sync.
+func recordMissionConflicts(project, missionID string, conflicts []roadmap.FieldConflict) {
+	at := time.Now().UTC()
+	recs := make([]roadmapsyncstate.PendingConflict, 0, len(conflicts))
+	for _, c := range conflicts {
+		recs = append(recs, roadmapsyncstate.FromFieldConflict(project, c, at))
+	}
+	if err := roadmapsyncstate.ReplaceMissionConflicts(project, missionID, recs); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: record roadmap-sync conflicts: %v\n", err)
+	}
 }
 
 // roadmapSyncDebounceOK rate-limits read-triggered auto-syncs to one attempt
@@ -275,10 +347,15 @@ func ghIssueView(ctx context.Context, workingDir string, number int) (roadmap.Is
 	if err := json.Unmarshal(out, &v); err != nil {
 		return roadmap.IssueSide{}, fmt.Errorf("parse gh issue view: %w", err)
 	}
+	body := strings.ReplaceAll(v.Body, "\r\n", "\n")
 	return roadmap.IssueSide{
 		Closed: strings.EqualFold(v.State, "CLOSED"),
 		Title:  v.Title,
-		Body:   strings.ReplaceAll(v.Body, "\r\n", "\n"),
+		Body:   body,
+		// GitHub's view of the due date, read back out of the status footer for
+		// the "earlier date wins" rule (the only field that round-trips through
+		// the footer; status stays app-owned, never read back as authoritative).
+		Due: roadmap.ParseStatusFooterDue(body),
 	}, nil
 }
 
