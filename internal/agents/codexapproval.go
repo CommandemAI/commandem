@@ -37,6 +37,18 @@ import (
 // has a scoped "auto-approve, no card, ever" contract -- see autonomy.go's
 // doc comment and codexGuardedAllows' new fullAuto branch -- so turning the
 // transport on does not add a single new prompt; it only adds steering).
+//
+// CAVEAT CLOSED 2026-10-13 (Opus audit of this same commit): the "zero new
+// prompts" claim above was true of codexGuardedAllows' OWN logic but not yet
+// of its two callers -- an out-of-project command/file left actions empty
+// and a GrantRoot file change was declined before codexGuardedAllows was
+// ever reached, so Full DID gain new cards (and silently lost out-of-
+// workspace edits the prior unsandboxed exec transport allowed). Fixed in
+// codexguarded.go (codexFullAuto, the len(actions)==0 exemption) and
+// codexapproval.go (the GrantRoot decline now falls through for fullAuto);
+// see TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard /
+// ...GrantRootFileChangeWithoutACard for the closing evidence. The claim
+// above is accurate again as of that fix, not before it.
 func CodexApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
 		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier() || opts.Autonomy == AutonomyFull)
@@ -362,6 +374,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if opts.approvalTimeout > 0 {
 		approvalTimeout = opts.approvalTimeout
 	}
+	// fullAuto: see codexFullAuto's doc comment (codexguarded.go). Computed
+	// once here so the two request-shape handlers below (command and file
+	// change) can let a Full-autonomy request reach codexGuardedAllows
+	// instead of hard-declining before the guard is ever consulted.
+	fullAuto := codexFullAuto(opts)
 	inputTokens, outputTokens := 0, 0
 	usageReported := false
 	for {
@@ -526,11 +543,30 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: "Bash", ToolInput: cappedToolText(p.Command + "\nWorking directory: " + p.Cwd + "\n" + p.Reason)}
 			if msg.Method == "item/fileChange/requestApproval" {
 				item, ok := items[p.ItemID]
-				if !ok || len(item.Changes) == 0 || p.GrantRoot != "" {
+				if !ok || len(item.Changes) == 0 {
 					if err := reply(msg.ID, "decline"); err != nil {
 						return sid, err
 					}
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex file approval lacked a concrete diff or requested a lasting root grant; denied."})
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex file approval lacked a concrete diff; denied."})
+					continue
+				}
+				// A GrantRoot request (a LASTING root grant, not this one
+				// change) is refused outright for every tier except Full:
+				// nothing in the shared grant store can safely represent a
+				// standing root grant, and auto-accepting it blind would be
+				// a real escalation, not a scoped bypass. Full is different
+				// -- its whole contract is "everything, this call only, no
+				// standing grant written" (codexGuardedAllows' fullAuto
+				// comment) -- so it falls through to that gate instead of
+				// being declined here before ever reaching it. Fixes the
+				// 2026-10-13 audit finding: Full users had silently lost
+				// out-of-workspace edits that worked before the watched
+				// transport (16f77165) replaced the unsandboxed exec path.
+				if p.GrantRoot != "" && !fullAuto {
+					if err := reply(msg.ID, "decline"); err != nil {
+						return sid, err
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex file approval requested a lasting root grant; denied."})
 					continue
 				}
 				card.Tool = "Edit"
@@ -589,8 +625,27 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
-				recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
-				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + sharedPattern(actions)})
+				// Labeled distinctly from the narrower tiers' "Guarded auto"
+				// (2026-10-13 audit finding): a Full-autonomy accept can be a
+				// hard-floor command or an out-of-workspace/GrantRoot change
+				// that no other tier would ever reach this branch for.
+				// Recording it as plain "policy"/"Guarded auto" would hide
+				// WHICH tier lifted the gate -- the exact silent-escalation
+				// shape the "no silent escalation" invariant exists to
+				// catch. source stays "policy" (recordApproval's closed
+				// vocabulary has no Full-specific value), but surface and the
+				// visible notice both name Full explicitly.
+				described := sharedPattern(actions)
+				if described == "" {
+					described = card.Tool + ": " + p.Command
+				}
+				if fullAuto {
+					recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Full autonomy: " + described})
+				} else {
+					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + described})
+				}
 				continue
 			}
 			card.ConfirmID = evidenceID

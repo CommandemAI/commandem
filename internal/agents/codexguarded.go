@@ -27,8 +27,21 @@ func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.Gr
 	// transport on for Full would introduce a wave of NEW approval cards that
 	// never existed on the unwatched exec transport's danger-full-access
 	// sandbox -- a regression this branch exists to prevent.
-	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
-	if opts.Mode != "bypassPermissions" || (!opts.Autonomy.isBypassTier() && !fullAuto) || len(actions) == 0 {
+	fullAuto := codexFullAuto(opts)
+	if opts.Mode != "bypassPermissions" || (!opts.Autonomy.isBypassTier() && !fullAuto) {
+		return false
+	}
+	// len(actions)==0 is a REAL case under fullAuto, not a malformed call: it
+	// is what policy.GrantCommand/GrantFiles return (actions discarded, err
+	// non-nil) when the target is outside opts.WorkingDir -- LocalResource's
+	// "outside-project access requires a one-time approval". Every OTHER
+	// tier legitimately requires a concrete action to scope its narrower
+	// allowlist against, so the gate still applies there (confirmed
+	// 2026-10-13, Opus audit of 16f77165: an out-of-project command/file
+	// change left actions empty, this check returned false unconditionally,
+	// and codex's own app-server fell back to showing an approval card --
+	// a silent new prompt under the tier that promises none).
+	if !fullAuto && len(actions) == 0 {
 		return false
 	}
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
@@ -89,4 +102,15 @@ func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.Gr
 		return true
 	}
 	return false
+}
+
+// codexFullAuto is the ONE place that defines "this turn is running under
+// Full autonomy's blanket bypass" for the codex watched transport, shared by
+// codexGuardedAllows and runCodexApprovalTurn's request handlers so the two
+// can never drift (the 2026-10-13 audit finding: two call sites in
+// codexapproval.go short-circuited to a decline/approval-card BEFORE ever
+// consulting codexGuardedAllows, so its own fullAuto bypass was correct but
+// unreachable for those two request shapes).
+func codexFullAuto(opts ChatOpts) bool {
+	return opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
 }

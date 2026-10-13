@@ -104,7 +104,14 @@ func TestCodexAppServerFixture(t *testing.T) {
 			note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "reasoning", "id": "reasoning", "summary": []string{"fixture reasoning summary"}}})
 			method := "item/commandExecution/requestApproval"
 			params := map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "command": "git push origin main", "cwd": "/fixture", "reason": "Publish changes"}
-			if p.Input[0].Text == "file" || p.Input[0].Text == "file-updated" {
+			if p.Input[0].Text == "hard-floor" {
+				// A real HardFloor entry ("Bash(ssh:*)"), inside opts.WorkingDir
+				// (COMMANDEM_SHARED_FIXTURE_ROOT below) so actions is non-empty --
+				// isolates the hard-floor-bypass question from the separate
+				// empty-actions/out-of-project question "out-of-project" covers.
+				params["command"] = "ssh user@example.com"
+			}
+			if p.Input[0].Text == "file" || p.Input[0].Text == "file-updated" || p.Input[0].Text == "file-grantroot" {
 				method = "item/fileChange/requestApproval"
 				delete(params, "command")
 				note("item/started", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "fileChange", "id": "item", "changes": []any{map[string]any{"path": "/fixture/file", "diff": "-old\n+new"}}}})
@@ -112,9 +119,19 @@ func TestCodexAppServerFixture(t *testing.T) {
 			if p.Input[0].Text == "file-updated" {
 				note("item/fileChange/patchUpdated", map[string]any{"threadId": "owned-thread", "turnId": "turn", "itemId": "item", "changes": []any{map[string]any{"path": "/fixture/file", "diff": "-old\n+updated"}}})
 			}
+			if p.Input[0].Text == "file-grantroot" {
+				// A lasting-root-grant file-change request. The 2026-10-13
+				// audit's second finding: codexapproval.go used to decline
+				// this outright for every tier, Full included.
+				params["grantRoot"] = "/fixture"
+			}
 			if root := os.Getenv("COMMANDEM_SHARED_FIXTURE_ROOT"); root != "" {
 				params["cwd"] = root
-				params["command"] = "go test ./..."
+				if p.Input[0].Text == "hard-floor" {
+					params["command"] = "ssh user@example.com"
+				} else if method == "item/commandExecution/requestApproval" {
+					params["command"] = "go test ./..."
+				}
 			}
 			send(map[string]any{"id": 17, "method": method, "params": params})
 		case "thread/increment_elicitation":
@@ -555,6 +572,146 @@ func TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting(t *testing.T) {
 	guarded.Autonomy = AutonomyGuarded
 	if codexGuardedAllows(guarded, "Bash", "curl https://example.com", actions, true) {
 		t.Fatal("guarded auto-approved a native sandbox/network expansion; fullAuto leaked into the guarded path")
+	}
+}
+
+// TestCodexGuardedAllowsFullAutoApprovesARealHardFloorCommand closes the
+// 2026-10-13 audit's finding 3: the companion test above only ever proved
+// "rm -rf" auto-approves, and rm is NOT a HardFloor entry (see
+// agentpolicy.HardFloor) -- so it never actually exercised Full's promise to
+// bypass the hard floor itself. This drives a real entry ("Bash(ssh:*)").
+func TestCodexGuardedAllowsFullAutoApprovesARealHardFloorCommand(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, WorkingDir: t.TempDir()}
+	actions := []policy.GrantAction{{Kind: "command", Resource: "ssh user@example.com"}}
+	if !codexGuardedAllows(opts, "Bash", "ssh user@example.com", actions, false) {
+		t.Fatal("full auto did not auto-approve a real HardFloor command (ssh)")
+	}
+	guarded := opts
+	guarded.Autonomy = AutonomyGuarded
+	if codexGuardedAllows(guarded, "Bash", "ssh user@example.com", actions, false) {
+		t.Fatal("guarded auto-approved a HardFloor command; fullAuto leaked into the guarded path")
+	}
+}
+
+// TestCodexGuardedAllowsFullAutoApprovesEmptyActionsOutOfProject is the unit
+// half of audit finding 1: policy.GrantCommand/GrantFiles return (nil, err)
+// -- actions discarded to empty by the call site -- for ANY path outside
+// opts.WorkingDir (policy.LocalResource's "outside-project access requires a
+// one-time approval"). Before the fix, codexGuardedAllows returned false
+// unconditionally on len(actions)==0, even under fullAuto, so an
+// out-of-project command fell through to an approval card -- a silent new
+// prompt under the one tier that promises none.
+func TestCodexGuardedAllowsFullAutoApprovesEmptyActionsOutOfProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, WorkingDir: t.TempDir()}
+	if !codexGuardedAllows(opts, "Bash", "git push origin main", nil, false) {
+		t.Fatal("full auto did not auto-approve an out-of-project command (empty actions)")
+	}
+	// Guarded (not Full) must still refuse: it has nothing concrete to scope
+	// its narrower allowlist against.
+	guarded := opts
+	guarded.Autonomy = AutonomyGuarded
+	if codexGuardedAllows(guarded, "Bash", "git push origin main", nil, false) {
+		t.Fatal("guarded auto-approved with empty actions; fullAuto's empty-actions exemption leaked into the guarded path")
+	}
+}
+
+// TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard is the
+// end-to-end half of finding 1, through the REAL runCodexApprovalTurn call
+// site rather than codexGuardedAllows in isolation (the pre-fix test's own
+// blind spot, per the audit: "None of the tests covers an out-of-project
+// path"). The fixture's default command approval already uses cwd=/fixture,
+// which is never inside a t.TempDir() WorkingDir.
+func TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
+	var events []ChatEvent
+	sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "allow", func(e ChatEvent) {
+		events = append(events, e)
+	})
+	if err != nil || sid != "owned-thread" {
+		t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+	}
+	joined := ""
+	noticed := false
+	for _, e := range events {
+		joined += e.Text + " " + e.Event + "\n"
+		if e.Event == "confirm" {
+			t.Fatalf("Full autonomy showed an approval card for an out-of-project command: %+v", events)
+		}
+		if e.Event == "notice" && strings.Contains(e.Text, "Full autonomy") {
+			noticed = true
+		}
+	}
+	if !strings.Contains(joined, "decision=accept") {
+		t.Fatalf("turn did not auto-accept: %s", joined)
+	}
+	if !noticed {
+		t.Fatalf("no notice labeled the accept as Full autonomy (audit-trail finding 2): %s", joined)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, _ := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	foundFullAutonomy := false
+	for _, e := range evidence {
+		if e.Stage == "resolved" && e.Outcome == "allow" {
+			foundFullAutonomy = true
+		}
+	}
+	if !foundFullAutonomy {
+		t.Fatalf("no resolved/allow evidence recorded: %+v", evidence)
+	}
+}
+
+// TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard is the
+// end-to-end half of finding 1's GrantRoot sibling: before the fix, a file
+// change requesting a lasting root grant was declined outright at
+// codexapproval.go:527 (now the p.GrantRoot != "" && !fullAuto branch),
+// before codexGuardedAllows was ever consulted -- so Full users had lost
+// out-of-workspace edits that worked on the pre-16f77165 unsandboxed
+// transport. Guarded must still refuse it (unchanged behavior).
+func TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard(t *testing.T) {
+	codexApprovalFixture(t)
+	for _, tc := range []struct {
+		name       string
+		autonomy   AutonomyTier
+		wantAccept bool
+	}{
+		{"full", AutonomyFull, true},
+		{"guarded", AutonomyGuarded, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
+			var events []ChatEvent
+			sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "file-grantroot", func(e ChatEvent) {
+				events = append(events, e)
+			})
+			if err != nil || sid != "owned-thread" {
+				t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+			}
+			joined := ""
+			for _, e := range events {
+				joined += e.Text + " " + e.Event + "\n"
+			}
+			if tc.wantAccept {
+				if strings.Contains(joined, "confirm ") {
+					t.Fatalf("Full autonomy showed an approval card for a GrantRoot file change: %s", joined)
+				}
+				if !strings.Contains(joined, "decision=accept") || !strings.Contains(joined, "Full autonomy") {
+					t.Fatalf("Full autonomy did not auto-accept the GrantRoot file change: %s", joined)
+				}
+			} else {
+				if !strings.Contains(joined, "decision=decline") || !strings.Contains(joined, "lasting root grant") {
+					t.Fatalf("guarded did not refuse the GrantRoot file change as before: %s", joined)
+				}
+			}
+		})
 	}
 }
 
