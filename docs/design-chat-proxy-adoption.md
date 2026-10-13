@@ -33,15 +33,11 @@ because launch-time orphan reconciliation
 proxy whose owner is dead, which a restarted app always is relative to its
 own previous instance's orphans.
 
-This doc does two things: (1) states, from source, exactly what IPC the
-app and a chat proxy use today and why that makes "adopt the live
-process" impossible without a protocol change, and (2) lists precisely
-what such a protocol would need. It is a design document for the
-*unbuilt* half, not a changelog for the landed half -- the landed half
-(owner-scoped reap of this app's own proxies, replacing the blind
-`pkill`) is recorded on Mission `m-60289f3a`'s roadmap comment and in the
-commit that ships it. Nothing in this doc should be read as claiming
-adoption is implemented; it is not.
+This doc records the current app/proxy IPC, the delivered conservative
+cleanup, an isolated reconnect transport prerequisite, and the remaining
+CLI/Swift adoption work. The transport package is currently unimported and
+unwired. Its local controls do not make the app's chats survive a restart;
+adoption is not implemented.
 
 ## What ships with this doc (interim scoped cleanup)
 
@@ -214,8 +210,8 @@ both EOF-reaction call sites. The code does not establish which provider
 would finish or stop first after a real owner crash; the new app may
 arrive after an active turn has already been cancelled.
 
-**There is no socket in this path today.** The only Unix domain socket
-in the whole chat lifecycle is `internal/agents/chatperm.go`'s
+**The app-backed main stream still has no reconnect socket.** Its
+existing approval socket is `internal/agents/chatperm.go`'s
 `newPermGate`: each `commandem chat` invocation creates its own
 `os.MkdirTemp("", "polchat")` directory holding `s.sock`, listens on it
 (`net.Listen("unix", sock)`), and embeds the socket path into the
@@ -330,10 +326,10 @@ by *something other than the pipes the dead app used to hold*.
    paths produce the identical "old owner gone, new owner starting"
    shape the reconciler already generalizes over.
 
-None of the above is implemented by this landing. Items 1-5 are a real
-protocol and lifecycle change to both `internal/agents/chat.go` (Go) and
-`CommandemChat`/`ChatProcessLedger`/`ChatRegistry` (Swift), each needing
-its own tests before any claim that a chat "survived" a restart rather
+The cleanup and standalone transport kernel do not satisfy the adoption
+requirements above. The CLI provider-I/O adapter and
+`CommandemChat`/`ChatProcessLedger`/`ChatRegistry` lifecycle still need
+integration tests before any claim that a chat "survived" a restart rather
 than "was replayed quickly" -- and per the project's validation
 directive, that claim is not earned by code that compiles; it needs a
 real-subprocess test that spawns a proxy, ends the owner, starts a new
@@ -341,15 +337,15 @@ owner, and observes the same active provider turn continuing. Existing
 ledger fixtures exercise subprocess selection and notice attribution;
 they do not establish provider continuity.
 
-## Staged delivery plan (NOT IMPLEMENTED)
+## Remaining CLI and Swift delivery plan (NOT IMPLEMENTED)
 
-These are proposed delivery units for Mission `m-60289f3a`. None is
-implemented by the interim cleanup patch, and no acceptance result below
-has been earned by this design document.
+These are the next delivery units for Mission `m-60289f3a`. The standalone
+kernel's local package controls are recorded below; actual CLI/provider and
+app-owner continuity acceptance remains unearned.
 
-1. **Opt-in Go transport first.** `cmdChat` already dispatches through
-   `io.Reader`/`io.Writer` to `agents.Chat` or `ChatViaAgent`. A new
-   transport at that boundary could keep one stable session input open
+1. **Opt-in Go CLI adapter first.** `cmdChat` already dispatches through
+   `io.Reader`/`io.Writer` to `agents.Chat` or `ChatViaAgent`. Integrating
+   the standalone transport at that boundary could keep one stable input open
    across client disconnects and journal bounded outbound NDJSON while
    detached. Ordinary stdio behavior stays unchanged; explicit Stop or
    lease expiry closes session input/cancels the session. The protocol
@@ -474,11 +470,12 @@ Restoring exact source bytes made the identical case pass. The full Swift
 commit gate, normal land and primary artifact verification remain pending
 at this checkpoint. No broader runtime or installed-app claim is made here.
 
-This cleanup still terminates confirmed legacy orphans. A separate durable
-workbench contains a source-only reconnect transport candidate and tests;
-it is uncompiled, unexecuted and unwired. Continuous state checkpoint or
-snapshot, proxy-authoritative handoff, CLI and Swift integration, and
-acceptance for the same active turn remain open on Mission 768.
+This cleanup still terminates confirmed legacy orphans. A separate
+standalone reconnect transport package now has isolated local runtime
+controls, recorded below, but is unimported and unwired. Continuous state
+checkpoint or snapshot, CLI and Swift integration, lease-to-ledger
+protection, and acceptance for the same active provider turn remain open
+on Mission 768.
 
 ### Launch prerequisite delivery receipt
 
@@ -494,3 +491,46 @@ changes; the entire Swift tree and protected installer inputs remained
 identical to the installed build. This verifies the artifact, without
 asserting that the running process reloaded it. Mission 768's launch
 retention prerequisite is complete; its adoption task remains pending.
+
+## Standalone transport prerequisite (2026-10-13, local package controls verified)
+
+The source-confirmed stdio EOF/cancellation mechanism calls for a
+reconnectable provider-I/O boundary. Fifteen new `internal/chattransport`
+files implement and test a standalone kernel: private socket/credential
+identity checks before bearer disclosure, exact scope and proxy epoch,
+three process-lookup outcomes, proxy-authoritative owner/generation CAS,
+a fixed attachment high-watermark before synchronized input, bounded
+ordered NDJSON and ordinal/digest admission with explicit gaps. Detach
+keeps its stable Reader open; explicit Stop or expiry cancels it. The
+kernel currently has no importer or CLI opt-in path.
+
+Criteria were written before execution. The bounded sample passed all five
+selected test nodes with no failures or skips, distinguishing actual
+kernel/ps authentication from uncertain-birth zero-bearer and wrong-PID
+refusal, plus a held callback across modeled owner replacement. A single
+production mutation omitted forwarding compaction while leaving admission
+validation and digest intact. The actual stable Reader produced the sole
+intended `commands_test.go:203` failure. Exact source bytes and modes were
+restored, and the identical target passed. The subsequent full package
+run passed all 39 parent methods and 68 test nodes, with zero failures or
+skips and exact source/module/input pins preserved. This is a package
+result; the normal repository commit gate and land remain separate steps.
+
+The procedural error is retained: Root compared the discovered-parent
+list with scalar `4`; that pre-pair check failed before its census file
+was written, but orchestration still launched the negative pair. The
+initial chain census at 16:13 UTC was empty; it does not substitute for
+the missed fresh pre-pair census. The pair's direct leaders were joined,
+while a post-pair census observed an unrelated Go process. Root obtained
+a new empty census before the full run at 16:15:57 UTC. These facts do
+not establish continuous machine quiescence or descendant joins.
+
+Real sockets, file identity and callback joins were exercised. Lease-owner
+death was modeled; no owner or provider subprocess continuity was proved.
+`Done` is a terminal decision and `CallbackDone` a callback receipt;
+neither establishes that every transport handler has joined. No actual
+`cmdChat`/provider stream, app restart, UI checkpoint/privacy policy or
+lease-to-ledger mirror was exercised. Normal Go installation may stamp a
+CLI artifact with the future landed commit, but an unimported package
+exposes no reconnect capability. Mission 768 remains `now`, and its true
+adoption task remains pending.
