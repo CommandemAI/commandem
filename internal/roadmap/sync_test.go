@@ -210,89 +210,107 @@ func TestGitHubChecklistRoundTripKeepsTaskIdentityLocal(t *testing.T) {
 	}
 }
 
-// The conflict policy: THE APP WINS; GitHub-side edits apply only while the
-// mission is untouched since its stamp.
+// TestReconcileConflictPolicy pins the MIGRATION + firstSync + closed-invariant
+// behavior of the field-level merge for missions carrying only the OLD one-hash
+// stamp (SyncBaseline == nil). Rewritten 2026-10-13 for the field-level merge
+// (owner decision "auto-merge with rules + one batched card for true
+// conflicts"); the field-level rules themselves are TestReconcileFieldLevelMerge.
+//
+// Deliberate assertion change from the pre-merge policy: the old "diverged
+// closed issue must be a no-op" case (which silently DROPPED every other
+// field's reconciliation) is replaced below by "closed + reactivated preserves
+// status but STILL merges tasks" -- the reopen/never-push-to-a-closed-issue
+// invariant is unchanged, but a closed pass no longer blocks task/due/title
+// reconciliation (the bug the memo's decision addendum names).
 func TestReconcileConflictPolicy(t *testing.T) {
 	mk := func(status, stamp string, tasks ...registry.MissionTask) registry.Mission {
-		return registry.Mission{Title: "T", Status: status, Issue: 7, SyncHash: stamp, Tasks: tasks}
+		return registry.Mission{Id: "m-00000001", Title: "T", Status: status, Issue: 7, SyncHash: stamp, Tasks: tasks}
 	}
-	openBody := func(tasks ...registry.MissionTask) string {
-		return UpsertTaskBlock("note", tasks)
-	}
+	openBody := func(tasks ...registry.MissionTask) string { return UpsertTaskBlock("note", tasks) }
 
-	t.Run("touched local pushes (app wins) even when GitHub also edited", func(t *testing.T) {
-		// Stamp was taken when the task was pending; locally it became ask
-		// (touched), and on GitHub someone checked it. App wins -> push.
-		stamp := Fingerprint("T", "now", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
-		mission := mk("now", stamp, task("one", registry.TaskStateAsk))
-		gh := IssueSide{Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(mission, gh)
-		if !act.Push || act.Tasks != nil {
-			t.Errorf("want push with no pull, got %+v", act)
+	t.Run("never-synced seeds the baseline by pushing", func(t *testing.T) {
+		act := Reconcile(mk("now", "", task("one", registry.TaskStatePending)), IssueSide{Body: "old body"}, RememberedRules{})
+		if !act.Push || act.Close {
+			t.Fatalf("want seed push without close, got %+v", act)
 		}
-		if act.NewStamp != MissionFingerprint(mission) {
-			t.Errorf("push stamp = %q, want local fingerprint", act.NewStamp)
+		if act.Merged.SyncBaseline == nil {
+			t.Errorf("first sync must seed a baseline, got nil: %+v", act.Merged)
 		}
 	})
 
-	t.Run("untouched local pulls GitHub checkbox edits", func(t *testing.T) {
+	t.Run("locally done closes the open issue (migration touched)", func(t *testing.T) {
+		act := Reconcile(mk("done", "stale-stamp"), IssueSide{Body: "b"}, RememberedRules{})
+		if !act.Push || !act.Close {
+			t.Errorf("want push+close, got %+v", act)
+		}
+	})
+
+	t.Run("migration touched pushes app state; GitHub done still wins the box", func(t *testing.T) {
+		// Old-scheme stamp taken when the task was pending; locally it became ask
+		// (migration-touched), and on GitHub the box was checked. App wins the
+		// push, but DONE WINS the task from either side.
+		stamp := Fingerprint("T", "now", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
+		mission := mk("now", stamp, task("one", registry.TaskStateAsk))
+		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
+		if !act.Push {
+			t.Fatalf("migration-touched mission must push: %+v", act)
+		}
+		if len(act.Conflicts) != 0 {
+			t.Errorf("nil baseline must not conflict (cannot attribute): %+v", act.Conflicts)
+		}
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Errorf("done must win the box, got %q", act.Merged.Tasks[0].TaskState())
+		}
+	})
+
+	t.Run("untouched migration pulls a GitHub checkbox (done wins)", func(t *testing.T) {
 		mission := mk("now", "", task("one", registry.TaskStatePending))
-		mission.SyncHash = MissionFingerprint(mission) // untouched since last sync
-		gh := IssueSide{Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(mission, gh)
+		mission.SyncHash = MissionFingerprint(mission) // untouched since the old stamp
+		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
 		if act.Push {
-			t.Fatalf("untouched phase must not push: %+v", act)
+			t.Fatalf("untouched migration must not push: %+v", act)
 		}
-		if !act.Changed || len(act.Tasks) != 1 || act.Tasks[0].TaskState() != registry.TaskStateDone {
+		if !act.Changed || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
 			t.Errorf("checkbox edit not pulled: %+v", act)
-		}
-		if act.NewStamp != Fingerprint("T", "now", "", act.Tasks) {
-			t.Errorf("pull stamp = %q, want merged fingerprint", act.NewStamp)
 		}
 	})
 
 	t.Run("both sides quiet is a no-op", func(t *testing.T) {
 		mission := mk("now", "", task("one", registry.TaskStateDone))
 		mission.SyncHash = MissionFingerprint(mission)
-		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))})
+		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
 		if act.Push || act.Changed {
 			t.Errorf("want no-op, got %+v", act)
 		}
 	})
 
-	t.Run("never-synced seeds by pushing", func(t *testing.T) {
-		act := Reconcile(mk("now", "", task("one", registry.TaskStatePending)), IssueSide{Body: "old body"})
-		if !act.Push || act.Close {
-			t.Errorf("want seed push without close, got %+v", act)
+	t.Run("closed issue marks an unsynced phase done (pull back-compat)", func(t *testing.T) {
+		act := Reconcile(mk("now", ""), IssueSide{Closed: true}, RememberedRules{}) // never synced
+		if act.Push || !act.MarkDone || !act.Changed || act.Merged.Status != "done" {
+			t.Errorf("want markdone pull to done, got %+v", act)
 		}
 	})
 
-	t.Run("locally done closes the open issue", func(t *testing.T) {
-		act := Reconcile(mk("done", "stale-stamp"), IssueSide{Body: "b"})
-		if !act.Push || !act.Close {
-			t.Errorf("want push+close, got %+v", act)
+	t.Run("closed + reactivated preserves status but still merges tasks (the fix)", func(t *testing.T) {
+		// Migration-touched reactivation (old stamp was a done state; local is
+		// now "now") while the issue is closed. The invariant holds: no reopen,
+		// no push, status NOT reverted to done. The FIX: a GitHub checkbox edit
+		// still merges in -- a closed pass no longer drops every other field.
+		stamp := Fingerprint("T", "done", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
+		mission := mk("now", stamp, task("one", registry.TaskStatePending))
+		gh := IssueSide{Closed: true, Body: openBody(task("one", registry.TaskStateDone))}
+		act := Reconcile(mission, gh, RememberedRules{})
+		if act.Push || act.MarkDone {
+			t.Fatalf("closed reactivation must not push or mark done: %+v", act)
 		}
-	})
-
-	t.Run("closed issue marks an untouched phase done (pull back-compat)", func(t *testing.T) {
-		mission := mk("now", "") // never synced: closed->done still applies (old --pull)
-		act := Reconcile(mission, IssueSide{Closed: true})
-		if act.Push || !act.MarkDone || !act.Changed {
-			t.Errorf("want markdone pull, got %+v", act)
+		if act.Merged.Status != "now" {
+			t.Errorf("reactivated status reverted: %q, want now", act.Merged.Status)
 		}
-		if act.NewStamp != Fingerprint("T", "done", "", nil) {
-			t.Errorf("stamp must reflect the post-pull state, got %q", act.NewStamp)
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Errorf("closed pass dropped the task merge: %q, want done", act.Merged.Tasks[0].TaskState())
 		}
-	})
-
-	t.Run("closed issue never reopens and never overrides a touched phase", func(t *testing.T) {
-		// The mission was re-activated locally (touched) while the issue is
-		// closed: sync does NOTHING -- no reopen, no pull, stamp untouched.
-		stamp := Fingerprint("T", "done", "", nil)
-		mission := mk("now", stamp)
-		act := Reconcile(mission, IssueSide{Closed: true})
-		if act.Push || act.Changed || act.MarkDone || act.NewStamp != "" {
-			t.Errorf("diverged closed issue must be a no-op, got %+v", act)
+		if act.Merged.SyncHash != stamp {
+			t.Errorf("diverged mission must NOT advance its stamp: %q != %q", act.Merged.SyncHash, stamp)
 		}
 	})
 
@@ -300,9 +318,213 @@ func TestReconcileConflictPolicy(t *testing.T) {
 		mission := mk("done", "", task("one", registry.TaskStatePending))
 		mission.SyncHash = MissionFingerprint(mission)
 		gh := IssueSide{Closed: true, Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(mission, gh)
-		if act.Push || !act.Changed || len(act.Tasks) != 1 || !act.Tasks[0].Done {
+		act := Reconcile(mission, gh, RememberedRules{})
+		if act.Push || !act.Changed || !act.Merged.Tasks[0].Done {
 			t.Errorf("closed-issue checkbox merge missing: %+v", act)
+		}
+	})
+}
+
+// TestReconcileFieldLevelMerge exercises each of the five owner-specified field
+// rules against a REAL per-field baseline (the three-way merge), including both
+// "only one side changed" and "both changed to the same resolved value", plus
+// the cross-field auto-merge, the one true-conflict class, and remembered-rule
+// resolution.
+func TestReconcileFieldLevelMerge(t *testing.T) {
+	// base builds a synced mission + its matching baseline (SyncHash set so the
+	// mission is neither firstSync nor migration).
+	base := func(m registry.Mission) registry.Mission {
+		b := &registry.MissionSyncBaseline{Title: m.Title, Status: m.Status, Due: m.Due}
+		for _, t := range m.Tasks {
+			b.Tasks = append(b.Tasks, registry.MissionTaskBaseline{Title: t.Title, State: t.TaskState()})
+		}
+		m.Id = "m-aaaa0001"
+		m.Issue = 7
+		m.SyncBaseline = b
+		m.SyncHash = MissionFingerprint(m)
+		return m
+	}
+	// edit returns a copy of m with f applied (the LOCAL post-baseline edit).
+	withTasks := func(tasks ...registry.MissionTask) []registry.MissionTask { return tasks }
+	openBody := func(tasks ...registry.MissionTask) string { return UpsertTaskBlock("note", tasks) }
+	bodyWithFooter := func(status, due string, tasks ...registry.MissionTask) string {
+		return UpsertStatusFooter(UpsertTaskBlock("note", tasks), status, due)
+	}
+
+	t.Run("task done-wins: only local done", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateDone) // local changed to done
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStatePending))}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone || !act.Push {
+			t.Fatalf("local-done should push done, no conflict: %+v", act)
+		}
+	})
+
+	t.Run("task done-wins: only GitHub done pulls, no push", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateDone))}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone || act.Push {
+			t.Fatalf("github-done should pull done without push: %+v", act)
+		}
+	})
+
+	t.Run("task done-wins: both done (same resolved value)", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateDone)
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateDone))}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Fatalf("both-done must resolve done, no conflict: %+v", act)
+		}
+	})
+
+	t.Run("task done-wins even when the other side moved it to ask", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateAsk) // local -> ask
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateDone))}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Fatalf("done must win over ask, no conflict: %+v", act)
+		}
+	})
+
+	t.Run("task TRUE conflict: two different non-done states", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateAsk)                      // local -> ask
+		gh := IssueSide{Body: openBody(task("x", registry.TaskStateSkip))} // github -> skip
+		act := Reconcile(m, gh, RememberedRules{})
+		if len(act.Conflicts) != 1 {
+			t.Fatalf("want exactly one conflict, got %d: %+v", len(act.Conflicts), act.Conflicts)
+		}
+		c := act.Conflicts[0]
+		if c.Field != ConflictTaskState || c.TaskTitle != "x" || c.Local != registry.TaskStateAsk || c.GitHub != registry.TaskStateSkip {
+			t.Errorf("conflict summary wrong: %+v", c)
+		}
+		if act.Push {
+			t.Errorf("must not push with an unresolved conflict: %+v", act)
+		}
+		if act.Merged.SyncHash != m.SyncHash {
+			t.Errorf("conflict must NOT advance the baseline: %q != %q", act.Merged.SyncHash, m.SyncHash)
+		}
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStateAsk {
+			t.Errorf("conflicted task must be left at local, got %q", act.Merged.Tasks[0].TaskState())
+		}
+	})
+
+	t.Run("remembered rule resolves the task conflict (asked once)", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateAsk)
+		gh := IssueSide{Body: openBody(task("x", registry.TaskStateSkip))}
+		// Run 1: no rule -> conflict.
+		if act := Reconcile(m, gh, RememberedRules{}); len(act.Conflicts) != 1 {
+			t.Fatalf("run 1 expected a conflict, got %+v", act.Conflicts)
+		}
+		// Run 2: ByKind app -> no conflict, keep local ask.
+		act := Reconcile(m, gh, RememberedRules{ByKind: map[string]string{ConflictTaskState: ConflictSideApp}})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateAsk {
+			t.Fatalf("remembered app should resolve to local ask, no conflict: %+v", act)
+		}
+		// github side resolves to skip.
+		act = Reconcile(m, gh, RememberedRules{ByKind: map[string]string{ConflictTaskState: ConflictSideGitHub}})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateSkip {
+			t.Fatalf("remembered github should resolve to skip: %+v", act)
+		}
+		// one-shot ByConflict reports the consumed key.
+		key := conflictKey(m, ConflictTaskState, "x")
+		act = Reconcile(m, gh, RememberedRules{ByConflict: map[string]string{key: ConflictSideApp}})
+		if len(act.Conflicts) != 0 || len(act.ResolvedConflictKeys) != 1 || act.ResolvedConflictKeys[0] != key {
+			t.Fatalf("one-shot resolution not reported: %+v", act)
+		}
+	})
+
+	t.Run("status app-wins on an open issue", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "next"})
+		m.Status = "now" // local status change
+		act := Reconcile(m, IssueSide{Body: bodyWithFooter("next", "")}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Status != "now" || !act.Push {
+			t.Fatalf("status must stay app-owned and push: %+v", act)
+		}
+	})
+
+	t.Run("title app-wins; both changed preserves GitHub title as a comment", func(t *testing.T) {
+		m := base(registry.Mission{Title: "Old", Status: "now"})
+		m.Title = "LocalNew" // local changed
+		gh := IssueSide{Title: "GitHubNew", Body: openBody()}
+		act := Reconcile(m, gh, RememberedRules{})
+		if act.Merged.Title != "LocalNew" {
+			t.Errorf("app must win the title, got %q", act.Merged.Title)
+		}
+		if act.GitHubTitlePreserved != "GitHubNew" {
+			t.Errorf("GitHub title not preserved: %q", act.GitHubTitlePreserved)
+		}
+		found := false
+		for _, c := range act.Merged.Comments {
+			if c.Text == "GitHub edit preserved: GitHubNew" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("preservation comment missing: %+v", act.Merged.Comments)
+		}
+	})
+
+	t.Run("title only-github-changed: app wins, no comment", func(t *testing.T) {
+		m := base(registry.Mission{Title: "Old", Status: "now"}) // local unchanged
+		gh := IssueSide{Title: "GitHubNew", Body: openBody()}
+		act := Reconcile(m, gh, RememberedRules{})
+		if act.Merged.Title != "Old" || act.GitHubTitlePreserved != "" || len(act.Merged.Comments) != 0 {
+			t.Fatalf("only-github title must be app-wins with no comment: %+v", act)
+		}
+	})
+
+	t.Run("due earlier-wins when both changed (local earlier)", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Due: "2026-12-01"})
+		m.Due = "2026-11-01"
+		gh := IssueSide{Body: bodyWithFooter("now", "2026-11-15"), Due: "2026-11-15"}
+		act := Reconcile(m, gh, RememberedRules{})
+		if act.Merged.Due != "2026-11-01" {
+			t.Fatalf("earlier local due must win: %q", act.Merged.Due)
+		}
+	})
+
+	t.Run("due earlier-wins when both changed (github earlier)", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Due: "2026-12-01"})
+		m.Due = "2026-12-15"
+		gh := IssueSide{Body: bodyWithFooter("now", "2026-11-01"), Due: "2026-11-01"}
+		act := Reconcile(m, gh, RememberedRules{})
+		if act.Merged.Due != "2026-11-01" {
+			t.Fatalf("earlier github due must win: %q", act.Merged.Due)
+		}
+	})
+
+	t.Run("due only-github-changed is pulled in", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Due: "2026-12-01"})
+		gh := IssueSide{Body: bodyWithFooter("now", "2026-11-01"), Due: "2026-11-01"}
+		act := Reconcile(m, gh, RememberedRules{})
+		if act.Merged.Due != "2026-11-01" || act.Push {
+			t.Fatalf("only-github due should pull without push: %+v", act)
+		}
+	})
+
+	t.Run("due both changed to the same value (no conflict)", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Due: "2026-12-01"})
+		m.Due = "2026-11-01"
+		gh := IssueSide{Body: bodyWithFooter("now", "2026-11-01"), Due: "2026-11-01"}
+		act := Reconcile(m, gh, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Due != "2026-11-01" {
+			t.Fatalf("same due must resolve cleanly: %+v", act)
+		}
+	})
+
+	t.Run("different fields, different sides: both auto-merge, no conflict", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Due: "2026-12-01", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Due = "2026-11-01" // local changed due
+		// github checked the box (github changed the task) but left due alone.
+		gh := IssueSide{Body: bodyWithFooter("now", "2026-12-01", task("x", registry.TaskStateDone)), Due: "2026-12-01"}
+		act := Reconcile(m, gh, RememberedRules{})
+		if len(act.Conflicts) != 0 {
+			t.Fatalf("different-field edits must not conflict: %+v", act.Conflicts)
+		}
+		if act.Merged.Due != "2026-11-01" || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Fatalf("both edits must land: due=%q task=%q", act.Merged.Due, act.Merged.Tasks[0].TaskState())
 		}
 	})
 }
