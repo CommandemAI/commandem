@@ -111,3 +111,37 @@ func TestGuardTestWriteIgnoresLiveCommandemHomeOverride(t *testing.T) {
 		t.Fatalf("a path under the test's OWN isolated COMMANDEM_HOME was refused: %v", err)
 	}
 }
+
+// WriteSlackWebhookSecret has its own tmp+rename (internal/store imports this
+// package), so it must call GuardTestWrite itself. An unisolated test write
+// is refused and the existing secret file, under a simulated real home, is
+// left byte-identical with no temp file beside it.
+func TestWriteSlackWebhookSecretRefusesUnisolatedTestWrite(t *testing.T) {
+	fake := t.TempDir()
+	saved := startupHome
+	startupHome = fake
+	t.Cleanup(func() { startupHome = saved })
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("POLARIS_HOME", "")
+	t.Setenv("HOME", fake)
+
+	path := SlackWebhookSecretPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := "https://hooks.slack.com/services/OWNER/REAL/SECRET\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := WriteSlackWebhookSecret("https://hooks.slack.com/services/TEST/FAKE/VALUE")
+	if !errors.Is(err, ErrTestWritesRealSupportDir) {
+		t.Fatalf("unisolated webhook secret write was not refused: %v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != body {
+		t.Fatalf("refused write still changed the secret file:\n%s", got)
+	}
+	if strays, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".slack_webhook-*.tmp")); len(strays) != 0 {
+		t.Fatalf("refused write left temp files: %v", strays)
+	}
+}

@@ -84,6 +84,12 @@ func WriteSlackWebhookSecret(raw string) (string, error) {
 	if path == "" {
 		return "", errors.New("cannot resolve the commandem support directory")
 	}
+	// This writer bypasses internal/store (which imports this package), so it
+	// must call the test-write guard itself: a test that forgets to isolate
+	// COMMANDEM_HOME would otherwise overwrite the owner's real webhook file.
+	if err := GuardTestWrite(path); err != nil {
+		return "", err
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create support dir: %w", err)
