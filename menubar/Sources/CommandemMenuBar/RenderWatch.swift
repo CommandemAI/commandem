@@ -155,10 +155,9 @@ enum RenderWatch {
     /// switch stalled 3-6s EVERY time; without a cooldown each one would
     /// burn a capture slot and churn disk.
     private static let stallSampleCooldown: TimeInterval = 180
-    /// True once THIS episode has captured a sample (stall- or hang-side);
-    /// one capture per wedge, the two tiers share it.
-    private static var episodeSampled = false
-    private static var lastStallSampleAt: Date?
+    /// One capture request per outstanding heartbeat, shared by both tiers.
+    /// A request is best-effort; it does not prove a sample file exists.
+    private static var sampleBudget = SampleBudget()
 
     /// Seconds of CONTINUOUS main-thread wedge after which the app auto-restarts
     /// itself onto the current build, instead of leaving you staring at a frozen
@@ -443,6 +442,66 @@ enum RenderWatch {
         guard threshold > 0, since >= threshold, !alreadySampled else { return false }
         if let last = lastSample, now.timeIntervalSince(last) < cooldown { return false }
         return true
+    }
+
+    enum SampleTier: Equatable { case stall, hang }
+
+    enum SampleRequest: Equatable {
+        case requested, alreadyRequested, skippedLowCPU, ineligible, episodeEnded
+
+        var notificationNote: String {
+            switch self {
+            case .requested: return " Stack capture requested (hang_samples/)."
+            case .alreadyRequested: return " Stack capture already requested for this episode."
+            case .skippedLowCPU: return " Stack capture skipped by the low-CPU/load heuristic; cause unresolved."
+            case .ineligible: return " Stack capture not eligible at request time."
+            case .episodeEnded: return " Heartbeat episode ended before the stack capture request."
+            }
+        }
+    }
+
+    /// Production budget transition, evaluated under `lock` at each request
+    /// site. Eligibility alone must not consume an episode or STALL cooldown:
+    /// the low-CPU/load guard skips the request entirely. That heuristic does
+    /// not distinguish a blocked main thread from scheduler contention.
+    /// Expected/current beat identity also rejects a stale sampler snapshot
+    /// after main services the beat or another heartbeat is armed.
+    struct SampleBudget {
+        var episodeSampled = false
+        var lastStallSampleAt: Date?
+
+        mutating func completeEpisode() { episodeSampled = false }
+
+        mutating func claimRequest(tier: SampleTier, expectedBeat: Date?,
+                                   currentBeat: Date?, starved: Bool,
+                                   threshold: TimeInterval, cooldown: TimeInterval,
+                                   now: Date) -> SampleRequest {
+            guard let expectedBeat, currentBeat == expectedBeat else { return .episodeEnded }
+            guard !episodeSampled else { return .alreadyRequested }
+            let since = now.timeIntervalSince(expectedBeat)
+            let eligible = tier == .stall
+                ? RenderWatch.shouldSampleStall(since: since, threshold: threshold,
+                                               alreadySampled: false, lastSample: lastStallSampleAt,
+                                               cooldown: cooldown, now: now)
+                : RenderWatch.shouldReportHang(since: since, threshold: threshold, alreadyReported: false)
+            guard eligible else { return .ineligible }
+            guard !starved else { return .skippedLowCPU }
+            episodeSampled = true
+            if tier == .stall { lastStallSampleAt = now }
+            return .requested
+        }
+    }
+
+    private static func requestSelfSample(tier: SampleTier, expectedBeat: Date?,
+                                          starved: Bool, context: String) -> SampleRequest {
+        lock.lock()
+        let request = sampleBudget.claimRequest(tier: tier, expectedBeat: expectedBeat,
+                                               currentBeat: beatSentAt, starved: starved,
+                                               threshold: tier == .stall ? stallThreshold : hangThreshold,
+                                               cooldown: stallSampleCooldown, now: Date())
+        lock.unlock()
+        if request == .requested { captureSelfSample(context: context) }
+        return request
     }
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
@@ -801,7 +860,8 @@ enum RenderWatch {
         lock.lock()
         // A stall exists only while a beat is still outstanding. No pending
         // beat => main serviced the last one => zero stall.
-        let since = beatSentAt.map { now.timeIntervalSince($0) } ?? 0
+        let samplingBeat = beatSentAt
+        let since = samplingBeat.map { now.timeIntervalSince($0) } ?? 0
         let report = shouldReportHang(since: since, threshold: hangThreshold,
                                       alreadyReported: hangReported)
         if report { hangReported = true }
@@ -809,30 +869,31 @@ enum RenderWatch {
         // HANG bar still gets its stack recorded -- the stall is unsampleable
         // once it's over. One capture per episode (shared with HANG).
         let stallSample = shouldSampleStall(since: since, threshold: stallThreshold,
-                                            alreadySampled: episodeSampled,
-                                            lastSample: lastStallSampleAt,
+                                            alreadySampled: sampleBudget.episodeSampled,
+                                            lastSample: sampleBudget.lastStallSampleAt,
                                             cooldown: stallSampleCooldown, now: now)
-        if stallSample { episodeSampled = true; lastStallSampleAt = now }
-        // Saturation defers the restart (see saturatedRecoverMultiplier): a
-        // starved-not-stuck app must not lose its session state to a cause a
-        // restart cannot fix. EPISODE-scoped (see episodeSaturated): while a
-        // beat is outstanding, any saturated tick marks the whole episode --
-        // a mid-wedge load dip must not drop the elevated bar right as
-        // starvation lifts (the 08:10Z defect). The deferral is logged once
-        // per episode so a suppressed restart is visible, never silent.
+        // Any saturated tick raises this episode's restart bar (see
+        // saturatedRecoverMultiplier). The sticky flag records pressure
+        // during the episode; it does not prove continuous host saturation
+        // or that contention caused the pending heartbeat. Log the deferral
+        // once per episode so the policy decision remains visible.
         let tickSaturated = machineSaturated()
         episodeSaturated = foldEpisodeSaturation(current: episodeSaturated,
                                                  armingNow: false,
                                                  beatOutstanding: beatSentAt != nil,
                                                  tickSaturated: tickSaturated)
         let saturated = episodeSaturated
-        // STARVED vs WEDGED, from our own CPU rather than the machine's load.
+        // Low-process-CPU heuristic, with blocking/contention unresolved.
         let cpuDelta = beatSentAt.map { _ in processCPUSeconds() - beatCPUAt }
         let starved = cpuDelta.map {
             isStarved(cpuDelta: $0, wallDelta: since,
                       saturated: episodeSaturated || tickSaturated)
         } ?? false
         let wasRecovering = recovering
+        // Budget/cooldown are claimed only at the request site, with this
+        // outstanding beat revalidated. The confirmed pre-fix bug consumed
+        // both before a heuristic skip without ever calling the sampler;
+        // it does not establish the cause of any particular field freeze.
         let recover = !recoveryDisabledThisSession &&
             shouldRecover(since: since, threshold: recoverThreshold,
                           alreadyRecovering: recovering, saturated: saturated)
@@ -868,7 +929,7 @@ enum RenderWatch {
         if stallSample {
             lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
             let s = String(format: "%.1f", since)
-            log("STALL main thread busy \(s)s in pane '\(ctx)' -- capturing stack mid-stall")
+            log("STALL main thread busy \(s)s in pane '\(ctx)' -- evaluating stack capture request")
             // PERSIST AT DETECTION, not only on recovery. The recovery-side
             // STALL line runs from a block on MAIN, so it exists only if main
             // eventually frees -- and a user staring at a beachball force-quits
@@ -893,16 +954,15 @@ enum RenderWatch {
             // the thing that's wedged). Survives the auto-restart.
             lock.lock(); let shape = lastShape; lock.unlock()
             if !shape.isEmpty { persist("WEDGE shape(pre): " + shape) }
-            // Capture only if we were actually BURNING CPU. A starved process
-            // yields a stack of main parked in mach_msg -- four consecutive
-            // field captures on 2026-08-21 were precisely that -- and running
-            // `sample` steals CPU from an already-oversubscribed machine,
-            // worsening the real problem while learning nothing.
-            if episodeStarved {
-                persist("STARVED skipping stall capture (main descheduled, not wedged)"
+            // Preserve the existing sampling guard, while tying both budgets
+            // to an actual request for this still-outstanding heartbeat.
+            let request = requestSelfSample(tier: .stall, expectedBeat: samplingBeat,
+                                            starved: episodeStarved, context: "stall-" + ctx)
+            if request == .requested {
+                log("STALL stack capture requested")
+            } else if request == .skippedLowCPU {
+                persist("STARVED skipping stall capture (low process CPU with episode load pressure; cause unresolved)"
                         + loadNote())
-            } else {
-                captureSelfSample(context: "stall-" + ctx)
             }
         }
 
@@ -910,7 +970,7 @@ enum RenderWatch {
             let s = String(format: "%.1f", since)
             lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
             let why = top.isEmpty
-                ? "no body evals this window => a layout or blocking wedge, not a render storm"
+                ? "no body evals recorded this window; layout, blocking or contention remain possible"
                 : "busiest views this window: " + top
             log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
             persist("HANG main unresponsive \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
@@ -919,33 +979,31 @@ enum RenderWatch {
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote()
                 + " " + recoveryObservation.note)
-            // Capture the wedged main-thread stack AUTOMATICALLY. The whole
+            // Request the unresponsive main-thread stack automatically. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
             // to still be frozen. `sample` runs in a SEPARATE process reading
             // OUR threads, so it works precisely because our main thread is
             // wedged -- and it names the SwiftUI layout machinery
             // (GeometryReader / StackLayout / _FlexFrameLayout) even in a
-            // release build where our own view frames are inlined away. Now the
-            // freeze records its own stack the instant it starts.
-            // Skip the capture if the STALL tier already sampled this same
-            // wedge on an earlier tick -- one stack per episode.
-            lock.lock()
-            let alreadySampled = episodeSampled
-            episodeSampled = true
-            lock.unlock()
-            if !alreadySampled {
-                if episodeStarved {
-                    persist("STARVED skipping hang capture (main descheduled, not wedged)"
-                            + loadNote())
-                } else {
-                    captureSelfSample(context: ctx)
-                }
+            // release build where our own view frames are inlined away. The
+            // request is best-effort; it does not establish file completion.
+            // Both tiers share one request budget. A low-CPU/load skip leaves
+            // it available; later STALL ticks may retry if that tier's
+            // threshold and cross-episode cooldown permit. HANG reports only
+            // once, so this does not promise a later HANG-side retry.
+            let request = requestSelfSample(tier: .hang, expectedBeat: samplingBeat,
+                                            starved: episodeStarved, context: ctx)
+            if request == .requested {
+                log("HANG stack capture requested")
+            } else if request == .skippedLowCPU {
+                persist("STARVED skipping hang capture (low process CPU with episode load pressure; cause unresolved)"
+                        + loadNote())
             }
             // Attribute the CALLER while we are still wedged -- a client waiting
             // on us is parked in its own AX call right now, and that window
             // closes the moment main frees. Deliberately NOT gated on
-            // `alreadySampled`: the STALL tier usually samples first, which
+            // the stack request budget: the STALL tier usually requests first, which
             // silently skipped attribution on every wedge that stalled before it
             // hung (i.e. nearly all of them). Own episode flag instead.
             if !axCallersSampledThisEpisode {
@@ -956,19 +1014,21 @@ enum RenderWatch {
             // stack. See noteWedgeForAXReport.
             let culprits = noteWedgeForAXReport(now: now)
             if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
-                var body = "Main thread unresponsive for \(s)s. Stack captured to hang_samples/."
+                // A request can no-op or fail; completion/file verification
+                // belongs to captureSelfSample's separate async follow-up.
+                var body = "Main thread unresponsive for \(s)s." + request.notificationNote
                 if let culprits { body += " \(culprits)" }
                 postNotification(title: "Commandem: app frozen", body: body)
             }
         }
 
-        // Deferral disclosure: the restart bar was crossed but the machine is
-        // saturated, so the restart waits (starved, not stuck). Logged once
+        // Deferral disclosure: the restart bar was crossed, but the episode
+        // had a saturated tick, so the restart waits. Logged once
         // per episode; the elevated bar still fires if the wedge outlives it.
         if deferRestart {
             let s = String(format: "%.0f", since)
             let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
-            log("restart DEFERRED at \(s)s: episode saturated (starved, not stuck); elevated bar \(bar)s")
+            log("restart DEFERRED at \(s)s: episode had load pressure; elevated bar \(bar)s")
             persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (episode-saturated; elevated bar \(bar)s)"
                     + loadNote() + " " + recoveryObservation.note)
         }
@@ -993,7 +1053,7 @@ enum RenderWatch {
             beatSentAt = nil
             hangReported = false
             recovering = false
-            episodeSampled = false
+            sampleBudget.completeEpisode()
             axCallersSampledThisEpisode = false
             restartDeferLogged = false
             episodeSaturated = false

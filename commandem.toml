@@ -16572,9 +16572,18 @@ unit_kind = "task"
 [[mission]]
   id = "m-dafbae7d"
   title = "Audit hang recovery and record the actual decision inputs"
-  status = "done"
+  status = "now"
   note = "Trigger: reported Roadmap HANG/auto-restart and conflicting starvation claims. Source and exact Swift controls prove production never applied the documented suppressor; process/episode CPU plus sticky load cannot distinguish blocking from contention. Landed 0c2556a1: durable recovery snapshots and host-completed-lifetime AX scope label, with thresholds and capture decisions preserved. Local debug build, 26 focused tests and all 8 transport controls passed. First full Swift run: 3172 tests, 42 skipped, one PID receipt race; atomic publication fixes the confirmed empty-file window. Full Swift pre-commit gate then passed, along with secret/roadmap/workbench gates. No Go source changed or Go tests run. Historical correction, failed run, and refuted buffered-log hang inference are recorded in docs/hang-recovery-audit.md. Audit/instrument complete; tonight's field cause and live restart emission remain unproven."
   issue = 0
+
+  [[mission.task]]
+    id = "t-3ed26dd5"
+    title = "Preserve sampling budgets on skipped requests and reject stale heartbeat snapshots"
+    done = true
+
+  [[mission.task]]
+    id = "t-a9fc2859"
+    title = "Report capture completion only after verifying fresh sample output"
 
   [[mission.comment]]
     text = "Parallel follow-up recorded in docs/hang-recovery-audit.md: raw UTC records prove load above the app cutoff at onset but an intermediate dip (8.97/16) before the 19:36 EDT recovery; no matching stack. Confirmed recovery uses broad pkill without ownership, while existing ledger has app/proxy birth identities. Lost Claude session remains operator-reported. Cleanup scope awaits owner decision; sampling lane owns the budget patch. Capture completion logs and skip-to-retry behavior need coordinated follow-up. At the dated 23:53 EDT check, telemetry was not installed; worker was compiling 0c2556a1."
@@ -16587,6 +16596,26 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Audit follow-up 2026-10-13: Mission 663 hold released after sample dcd823ee. Owner chose KEEP CHATS ALIVE/adopt-on-relaunch; implementation remains with claude-chatsurvive on existing Mission 768 (m-60289f3a), not a duplicate. An interim scoped-cleanup patch does not complete survival. Bounded metadata finds replay=72 at 23:38:09Z via CommandemChat.swift:2917, finishTierDecision in running build ad62198e; it does not identify a 23:36:47Z pkill victim or ownership. Two source reviews flagged unresolved-entry pruning, identity revalidation/removal, lookup uncertainty/unbounded ps, and missing failed/ignored-TERM controls in the interim candidate. Live adoption also requires reconnectable transport and EOF/disconnect behavior changes; provider resume/replay does not prove continuity of an active turn. Evidence and confidence updated in docs/hang-recovery-audit.md. Source review only; no new tests, builds, signals, or app relaunches from this audit follow-up."
     at = "2026-10-13T04:33:40Z"
+
+  [[mission.comment]]
+    text = "2026-10-13 sampling implementation follow-up reopens the audit Mission: source proves both capture tiers spent the one-request episode budget before a low-CPU/load skip, and STALL also spent its 180-second cooldown without requesting a sample. A copied fix had a stale-heartbeat race across lock release. The production locked SampleBudget transition now validates the current beat, spends budgets only for a capture request, and retains HANG cooldown behavior. Five controls cover skip/resume, both tier orders, cross-episode cooldown, stale completed/rearmed beats, and disabled tiers. Two independent source reviews cleared RenderWatch SHA256 prefix b0c0a77cd326 and hang tests 34c640bf9149. Recovery predicates, thresholds and observation fields remain unchanged; causal and notification wording is qualified. Runtime validation and commit/land are pending the serialized native slot. Original claude-relaunch workbench remains untouched; implementation is in codex-hang-sampling."
+    at = "2026-10-13T08:21:11Z"
+
+  [[mission.comment]]
+    text = "Separate source-confirmed reporting follow-up: captureSelfSample currently logs success on every subprocess termination without checking exit reason/status/output, and may append a trailer to empty output. codex-hang-capture is preparing a separate helper/private-wrapper unit and isolated lifecycle/file controls. A verified capture will require a normal zero exit and fresh nonempty regular file before trailer append; disabled, unavailable, setup, launch, exit and artifact failures will be disclosed. Sampling budget and recovery policy sites are excluded from this separate unit. Source work only, no live sample or runtime validation yet."
+    at = "2026-10-13T08:36:58Z"
+
+  [[mission.comment]]
+    text = "Source readiness update: three isolated units are now independently reviewed: sampling budget transition (31 planned focused controls), conservative interim cleanup and mounted banner (47), and capture completion reporting (15). The separate capture helper verifies normal exit plus a fresh nonempty regular artifact before trailer insertion; actual private executable controls cover default lifecycle/argv/terminal receipts, and partial trailer writes remain not-confirmed. No runtime acceptance yet. All three RenderWatch patches compose without conflicts onto main 0e240f3c; 21 protected source comparisons preserve recovery policy, telemetry and restart wiring. Updated installed hooks skip agent-branch installs and build the landed primary range. Verified installed primary artifact at 0e240f3c with strict deep codesign; reconciled only its stale 5048 install watermark, with no artifact change or app relaunch. Native validation remains held for the posted queue, including disclosed foreign commit-hook collisions."
+    at = "2026-10-13T09:19:04Z"
+
+  [[mission.comment]]
+    text = "Sampling prerequisite locally verified: 31 focused Swift controls passed with zero failures (19 hang,4 recovery observation,8 starvation), including the5 production budget transitions. Skips preserve both episode allowance and STALL cooldown; completed/rearmed beat snapshots cannot claim a later episode. Exact authored source bytes and protected recovery predicates remained unchanged across sync. Capture outcome reporting and conservative cleanup remain separate pending units (17 and47 focused controls). Normal full Swift commit gate and primary land/install receipts are still pending this staged completion record; no live freeze, provider sampling or adoption proof."
+    at = "2026-10-13T10:27:01Z"
+
+  [[mission.comment]]
+    text = "Recorded negative validation: first normal full Swift gate executed3188 tests,42skipped,1failure in existing testKillSentinelPathContract because the private support root ended support rather than commandem. Production source was unchanged. All private lane roots now end support/commandem with equal Go/Swift overrides; the exact sentinel test passed locally (1/0) after18.34s incremental build. Original failed gate log/receipt retained. Full gate retry and primary install remain pending this staged record."
+    at = "2026-10-13T10:43:42Z"
 
 [[mission]]
   id = "m-60289f3a"
