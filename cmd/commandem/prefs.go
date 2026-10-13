@@ -148,6 +148,16 @@ var knownPrefs = []struct {
 		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by COMMANDEM_NTFY_TOPIC env)",
 	},
 	{
+		Key: "slack_webhook_url",
+		Desc: "Slack Incoming Webhook for `commandem slack`, as a reference: give an https URL and it is stored " +
+			"in a 0600 file (the setting records file:<path>), or set file:<path> / keychain:<item> directly. " +
+			"--webhook-url, --webhook-file and COMMANDEM_SLACK_WEBHOOK_URL win.",
+	},
+	{
+		Key:  "linear_team_id",
+		Desc: "Linear team for `commandem sync linear` (overridden by COMMANDEM_LINEAR_TEAM_ID env)",
+	},
+	{
 		Key:   "lang",
 		Desc:  "preferred UI locale (overridden by COMMANDEM_LANG env; default: detect from LC_ALL/LANG)",
 		Valid: i18n.Locales(),
@@ -296,6 +306,17 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: too many arguments (expected: commandem prefs <key> <value>).")
 		return 2
 	}
+	// A raw webhook URL is a secret: store it in its 0600 file and persist only
+	// the file: reference, so settings.toml (0644) and the echo below never
+	// carry it.
+	if key == "slack_webhook_url" && support.LooksLikeURL(value) {
+		path, err := support.WriteSlackWebhookSecret(value)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		value = "file:" + path
+	}
 	// Routed through MutatePreferences -- see the --clear branch's comment.
 	if err := support.MutatePreferences(func(p *support.Preferences) error {
 		return prefsSet(p, key, value)
@@ -429,6 +450,10 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.AgentName
 	case "ntfy_topic":
 		return prefs.NtfyTopic
+	case "slack_webhook_url":
+		return prefs.SlackWebhookURL
+	case "linear_team_id":
+		return prefs.LinearTeamID
 	case "mcp_plugins":
 		return prefs.MCPPlugins
 	case "lang":
@@ -598,6 +623,10 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.AgentName = value // SavePreferences validates length + single-line
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
+	case "slack_webhook_url":
+		prefs.SlackWebhookURL = value // a reference; cmdPrefs already moved a raw URL to its 0600 file
+	case "linear_team_id":
+		prefs.LinearTeamID = value // SavePreferences validates the token
 	case "mcp_plugins":
 		prefs.MCPPlugins = value
 	case "lang":
@@ -690,6 +719,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.AgentName = ""
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
+	case "slack_webhook_url":
+		prefs.SlackWebhookURL = ""
+	case "linear_team_id":
+		prefs.LinearTeamID = ""
 	case "mcp_plugins":
 		prefs.MCPPlugins = ""
 	case "lang":

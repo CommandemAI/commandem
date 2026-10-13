@@ -4,8 +4,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // TestSlackFormatMessage verifies the message text for attention events.
@@ -86,28 +90,101 @@ func TestSlackPost_InvalidURL(t *testing.T) {
 
 // TestResolveSlackWebhookURL_FlagPrecedence verifies flag beats env.
 func TestResolveSlackWebhookURL_FlagPrecedence(t *testing.T) {
-	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env-url")
-	got := resolveSlackWebhookURL("https://flag-url")
-	if got != "https://flag-url" {
-		t.Errorf("expected flag value, got %q", got)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env.example/hook")
+	got, err := resolveSlackWebhookURL("https://flag.example/hook", "")
+	if err != nil || got != "https://flag.example/hook" {
+		t.Errorf("expected flag value, got %q, %v", got, err)
 	}
 }
 
 // TestResolveSlackWebhookURL_EnvFallback verifies env is used when
 // flag is empty.
 func TestResolveSlackWebhookURL_EnvFallback(t *testing.T) {
-	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env-url")
-	got := resolveSlackWebhookURL("")
-	if got != "https://env-url" {
-		t.Errorf("expected env value, got %q", got)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env.example/hook")
+	got, err := resolveSlackWebhookURL("", "")
+	if err != nil || got != "https://env.example/hook" {
+		t.Errorf("expected env value, got %q, %v", got, err)
 	}
 }
 
-// TestResolveSlackWebhookURL_Empty verifies empty when neither set.
+// TestResolveSlackWebhookURL_Empty verifies empty when nothing is set.
 func TestResolveSlackWebhookURL_Empty(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "")
-	got := resolveSlackWebhookURL("")
-	if got != "" {
-		t.Errorf("expected empty, got %q", got)
+	got, err := resolveSlackWebhookURL("", "")
+	if err != nil || got != "" {
+		t.Errorf("expected empty, got %q, %v", got, err)
+	}
+}
+
+// TestResolveSlackWebhookURL_RejectsHTTP pins the https requirement: a
+// plaintext http webhook would send the bearer secret in the clear. The
+// error must not echo the URL.
+func TestResolveSlackWebhookURL_RejectsHTTP(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	_, err := resolveSlackWebhookURL("http://hooks.example/T000/SECRETPART", "")
+	if err == nil {
+		t.Fatal("http webhook URL accepted")
+	}
+	if strings.Contains(err.Error(), "SECRETPART") {
+		t.Errorf("error echoes the secret URL: %v", err)
+	}
+}
+
+// TestResolveSlackWebhookURL_FileFlagAndPref covers the two non-argv
+// sources: --webhook-file, and the slack_webhook_url preference holding a
+// file: reference (what `prefs slack_webhook_url <URL>` records).
+func TestResolveSlackWebhookURL_FileFlagAndPref(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "")
+	const url = "https://hooks.example/T000/B000/XYZ"
+	path, err := support.WriteSlackWebhookSecret(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveSlackWebhookURL("", path); err != nil || got != url {
+		t.Fatalf("--webhook-file: got %q, %v", got, err)
+	}
+	if err := support.MutatePreferences(func(p *support.Preferences) error {
+		p.SlackWebhookURL = "file:" + path
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveSlackWebhookURL("", ""); err != nil || got != url {
+		t.Fatalf("pref file ref: got %q, %v", got, err)
+	}
+}
+
+// TestSlackInstallArgs_NoURLAndSecretFile0600 pins the P2 fix: the installed
+// job's argv (which becomes the 0644 plist and shows in `ps`) must carry a
+// file path, never the webhook URL, and that file must be owner-only.
+func TestSlackInstallArgs_NoURLAndSecretFile0600(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	const url = "https://hooks.example/T000/B000/SECRETTOKEN"
+	args, path, err := slackInstallArgs(url, "", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "SECRETTOKEN") || strings.Contains(joined, "hooks.example") {
+		t.Fatalf("install args contain the webhook URL: %v", args)
+	}
+	if !strings.Contains(joined, "--webhook-file "+path) {
+		t.Fatalf("install args lack --webhook-file %s: %v", path, args)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("secret file mode = %v, want 0600", fi.Mode().Perm())
+	}
+	data, _ := os.ReadFile(path)
+	if strings.TrimSpace(string(data)) != url {
+		t.Errorf("secret file content = %q", data)
 	}
 }

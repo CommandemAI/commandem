@@ -348,7 +348,8 @@ func subcommands() []*cobra.Command {
 			}, cmdSync),
 		leafCobra("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
 			func(fs *pflag.FlagSet) {
-				fs.String("webhook-url", "", "Slack Incoming Webhook URL.")
+				fs.String("webhook-url", "", "Slack Incoming Webhook URL (https; interactive use).")
+				fs.String("webhook-file", "", "Read the webhook URL from this file (what --install's agent uses; keep it 0600).")
 				fs.Bool("watch", false, "Continuous: post on attention state changes.")
 				fs.String("interval", "30s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("install", false, "Install a launchd agent for persistent Slack delivery.")

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const linearAPIURL = "https://api.linear.app/graphql"
@@ -32,7 +33,7 @@ func cmdLinearSync(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Creates issues for projects in attention; marks done when resolved.")
 		fmt.Fprintln(flagSet.Output(),
-			"  Team ID from COMMANDEM_LINEAR_TEAM_ID env or `commandem prefs set linear_team_id`.")
+			"  Team ID from COMMANDEM_LINEAR_TEAM_ID env or `commandem prefs linear_team_id <id>`.")
 		flagSet.PrintDefaults()
 	}
 	apiKeyFile := flagSet.String("api-key-file", "",
@@ -55,7 +56,7 @@ func cmdLinearSync(args []string) int {
 	if teamID == "" && !*dryRun {
 		fmt.Fprintln(os.Stderr,
 			"commandem: Linear team ID required. Set COMMANDEM_LINEAR_TEAM_ID or"+
-				" `commandem prefs set linear_team_id <id>`.")
+				" `commandem prefs linear_team_id <id>`.")
 		return 1
 	}
 
@@ -166,7 +167,13 @@ func resolveLinearAPIKey(filePath string) (string, error) {
 
 // resolveLinearTeamID reads the team ID from environment.
 func resolveLinearTeamID() string {
-	return os.Getenv("COMMANDEM_LINEAR_TEAM_ID")
+	if id := os.Getenv("COMMANDEM_LINEAR_TEAM_ID"); id != "" {
+		return id
+	}
+	if prefs, err := support.LoadPreferences(); err == nil {
+		return prefs.LinearTeamID
+	}
+	return ""
 }
 
 // linearIssueTitle builds the canonical issue title for dedup.

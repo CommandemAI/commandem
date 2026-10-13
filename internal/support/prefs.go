@@ -95,6 +95,17 @@ type Preferences struct {
 	// an explicit env var still wins.
 	ChatResumePick string `json:"chat_resume_pick,omitempty" toml:"chat_resume_pick,omitempty"`
 	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	// SlackWebhookURL is a REFERENCE to the Slack Incoming Webhook URL, never
+	// the URL itself: `file:<absolute path>` or `keychain:<item>`. A webhook
+	// URL is a bearer secret (anyone holding it can post to the channel), and
+	// settings.toml is a 0644, hand-edited, `prefs --json`-printed file, so a
+	// raw URL is refused by validatePreferences. `commandem prefs
+	// slack_webhook_url <https URL>` stores the URL in a 0600 file
+	// (SlackWebhookSecretPath) and records the file: reference here.
+	SlackWebhookURL string `json:"slack_webhook_url,omitempty" toml:"slack_webhook_url,omitempty"`
+	// LinearTeamID is the Linear team `commandem sync linear` files issues
+	// under. Not a secret. COMMANDEM_LINEAR_TEAM_ID still wins.
+	LinearTeamID string `json:"linear_team_id,omitempty" toml:"linear_team_id,omitempty"`
 	// MCPPlugins names the HAND-DROPPED plugins (comma-separated) the owner
 	// opts into the `commandem mcp` plugin bridge. Empty (the default) exposes
 	// none: a manifest-less plugin is a private executable, so MCP exposure is
@@ -454,6 +465,12 @@ func validatePreferences(p Preferences) error {
 			return fmt.Errorf("invalid snooze_duration %q (want a positive Go duration like 24h or 4h)", p.SnoozeDuration)
 		}
 	}
+	if err := ValidateSecretRef("slack_webhook_url", p.SlackWebhookURL); err != nil {
+		return err
+	}
+	if id := p.LinearTeamID; id != "" && strings.ContainsAny(id, " \t\r\n\"'") {
+		return fmt.Errorf("invalid linear_team_id (must be a single token: no whitespace or quotes)")
+	}
 	if f := strings.ToLower(strings.TrimSpace(p.Forge)); f != "" && f != "github" && f != "none" {
 		return fmt.Errorf("invalid forge %q (want \"github\" or \"none\")", p.Forge)
 	}
@@ -584,6 +601,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
+	setStr("slack_webhook_url", p.SlackWebhookURL, cur.SlackWebhookURL)
+	setStr("linear_team_id", p.LinearTeamID, cur.LinearTeamID)
 	setStr("mcp_plugins", p.MCPPlugins, cur.MCPPlugins)
 	setStr("lang", p.Lang, cur.Lang)
 	setStr("autonomy", p.Autonomy, cur.Autonomy)

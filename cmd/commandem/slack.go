@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/provider"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // cmdSlack posts attention-bucket state changes to a Slack channel via
@@ -20,6 +23,7 @@ import (
 // manage a launchd agent for persistent delivery.
 func cmdSlack(cmd *cobra.Command, _ []string) int {
 	webhookURL, _ := cmd.Flags().GetString("webhook-url")
+	webhookFile, _ := cmd.Flags().GetString("webhook-file")
 	watch, _ := cmd.Flags().GetBool("watch")
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	install, _ := cmd.Flags().GetBool("install")
@@ -30,14 +34,6 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 	if err != nil {
 		interval = 30 * time.Second
 	}
-
-	url := resolveSlackWebhookURL(webhookURL)
-	if url == "" && !uninstall {
-		fmt.Fprintln(os.Stderr,
-			"commandem: --webhook-url is required (or set via `commandem prefs set slack_webhook_url <URL>`).")
-		return 2
-	}
-
 	if interval < 5*time.Second {
 		interval = 5 * time.Second
 	}
@@ -50,19 +46,37 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 		fmt.Println("commandem: slack launchd agent removed.")
 		return 0
 	}
+
+	url, err := resolveSlackWebhookURL(webhookURL, webhookFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if url == "" {
+		fmt.Fprintln(os.Stderr,
+			"commandem: a Slack webhook is required: --webhook-url, --webhook-file, "+
+				"COMMANDEM_SLACK_WEBHOOK_URL, or `commandem prefs slack_webhook_url <https URL>`.")
+		return 2
+	}
+
 	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: cannot resolve own path: %v\n", err)
 			return 1
 		}
-		extra := []string{"--webhook-url", url, "--watch", "--interval", interval.String()}
+		extra, secretPath, err := slackInstallArgs(url, webhookFile, interval)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
 		if err := launchd.SlackInstall(bin, extra); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: slack launchd install failed: %v\n", err)
 			return 1
 		}
 		plist, _ := launchd.SlackPlistPath()
 		fmt.Printf("commandem: slack launchd agent installed (%s).\n", plist)
+		fmt.Printf("commandem: the agent reads the webhook URL from %s; the URL is not in the agent definition.\n", secretPath)
 		fmt.Println("commandem: it starts at login and restarts if it exits.")
 		fmt.Println("commandem: undo with `commandem slack --uninstall`.")
 		return 0
@@ -117,13 +131,75 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 	return 0
 }
 
-// resolveSlackWebhookURL returns the webhook URL from the flag or from
-// preferences. Flag takes precedence.
-func resolveSlackWebhookURL(flagValue string) string {
-	if flagValue != "" {
-		return flagValue
+// slackInstallArgs builds the installed job's arguments. The webhook URL is a
+// bearer secret, and the plist / systemd unit is a 0644 file whose argv also
+// shows in `ps`, so the job gets only a FILE PATH: the caller's own
+// --webhook-file when given, else the URL written to the support dir's 0600
+// secret file. Returns the args and that path.
+func slackInstallArgs(url, webhookFile string, interval time.Duration) ([]string, string, error) {
+	var path string
+	if webhookFile != "" {
+		abs, err := filepath.Abs(webhookFile)
+		if err != nil {
+			return nil, "", fmt.Errorf("resolve --webhook-file: %w", err)
+		}
+		path = abs
+	} else {
+		written, err := support.WriteSlackWebhookSecret(url)
+		if err != nil {
+			return nil, "", err
+		}
+		path = written
 	}
-	return os.Getenv("COMMANDEM_SLACK_WEBHOOK_URL")
+	return []string{"--webhook-file", path, "--watch", "--interval", interval.String()}, path, nil
+}
+
+// resolveSlackWebhookURL returns the webhook URL from, in order:
+// --webhook-url, --webhook-file, COMMANDEM_SLACK_WEBHOOK_URL, then the
+// slack_webhook_url preference (a file:/keychain: reference). "" with a nil
+// error means nothing is configured. Every source must yield an https URL,
+// and no error message echoes the URL.
+func resolveSlackWebhookURL(flagValue, fileFlag string) (string, error) {
+	var raw string
+	switch {
+	case flagValue != "":
+		raw = strings.TrimSpace(flagValue)
+	case fileFlag != "":
+		return support.ReadSlackWebhookFile(fileFlag)
+	case os.Getenv("COMMANDEM_SLACK_WEBHOOK_URL") != "":
+		raw = strings.TrimSpace(os.Getenv("COMMANDEM_SLACK_WEBHOOK_URL"))
+	default:
+		prefs, err := support.LoadPreferences()
+		if err != nil || prefs.SlackWebhookURL == "" {
+			return "", nil
+		}
+		return resolveSlackWebhookRef(prefs.SlackWebhookURL)
+	}
+	if err := support.ValidateSlackWebhookURL(raw); err != nil {
+		return "", err
+	}
+	return raw, nil
+}
+
+// resolveSlackWebhookRef dereferences the slack_webhook_url preference.
+func resolveSlackWebhookRef(ref string) (string, error) {
+	if err := support.ValidateSecretRef("slack_webhook_url", ref); err != nil {
+		return "", err
+	}
+	if path, ok := strings.CutPrefix(ref, "file:"); ok {
+		return support.ReadSlackWebhookFile(path)
+	}
+	// keychain:<item>, read at request time by the provider registry's
+	// credential resolver (never persisted; its errors never carry the secret).
+	raw, err := provider.Credential(provider.Profile{CredentialRef: ref})
+	if err != nil {
+		return "", fmt.Errorf("slack_webhook_url: %w", err)
+	}
+	raw = strings.TrimSpace(raw)
+	if err := support.ValidateSlackWebhookURL(raw); err != nil {
+		return "", fmt.Errorf("slack_webhook_url: %w", err)
+	}
+	return raw, nil
 }
 
 // slackFormatMessage builds the Slack message text for an attention

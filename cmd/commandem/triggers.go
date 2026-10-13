@@ -293,7 +293,10 @@ func fireTrigger(f triggers.Firing) (string, error) {
 			return "", err
 		}
 	case triggers.ActionSlack:
-		url := resolveSlackWebhookURL("")
+		url, err := resolveSlackWebhookURL("", "")
+		if err != nil {
+			return "", err
+		}
 		if url == "" {
 			return "", fmt.Errorf("no Slack webhook configured")
 		}
