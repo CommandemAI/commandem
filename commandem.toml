@@ -16740,4 +16740,51 @@ unit_kind = "task"
   [[mission.comment]]
     text = "S18 scoping (claude-swarmlead, before any code): beyond the shell question, the local executor's edit_file requires a non-empty old_text (prepareLocalOperation), so the local agent cannot CREATE a file at all, even in a watched chat. A free live swarm therefore needs a new confined write_file tool schema too. Both are owner decisions on a security-relevant path, recorded in the design section 11 S18. Not started; awaiting the owner's call."
     at = "2026-10-13T10:34:10Z"
+
+[[mission]]
+  id = "m-58d35481"
+  title = "Spend the $300 API credit allocation (+ $170 cloud-session credit)"
+  status = "next"
+  note = "Trigger: owner decision 2026-10-13 to spend $300 Anthropic API credits on experiments/post-land audits/background agents (sibling lane claude-apicredits owns the account profile + billing ledger), plus a same-day addendum covering a separate $170 Claude Code cloud-session credit. Full plan with cited evidence, cost math, and go-ahead gates: docs/plan-api-credits-2026-10.md. Headline findings: most inventoried experiment Missions (486 LCB arm, 479, 527, 592) are currently $0-actionable against this pool -- either already saturated, blocked on non-spend validation work, or metered on a different account (VAKRA's ready Codex sample draws $0 from this pool). The two cheapest, best-specified, highest-EV first spends are Mission 160's <=$2 Section-1 cloud confirmatory sample (gated on its own free local pass/fail criteria) and a $15 post-land-audit validation sample (5 real audits, required before committing to an ongoing nightly cadence). Gap found: the claude provider shells the CLI and cannot reach Message Batches' 50% discount; a minimal stdlib HTTP Anthropic Messages+Batches provider (M-scope, internal/llm/apibatch) is recommended but not built. The $170 cloud-session pool is blocked on one owner action (GitHub App push access -- Mission 599's 12-session pilot produced zero PRs for lack of it) before any of its lines can run."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-2d0b4fec"
+    title = "Benchmark v2 (160): run messages.count_tokens on the real frozen Section-1 prompts, then the free local-Mistral Section-1 sample; GATE for the <=$2 Sonnet-5 cloud confirmatory spend: sample must pass its pre-registered P1-P5 discrimination criteria (docs/design-160-calibration-gate.md)"
+
+  [[mission.task]]
+    id = "t-dada7908"
+    title = "Post-land audit: run the $15 validation sample (5 real audits, Sonnet 5 + 1 Opus 5 spot-check) via the sibling lane's API key once it exists; GATE: none beyond the API key/billing ledger existing -- this IS the validation step"
+
+  [[mission.task]]
+    id = "t-63d6756b"
+    title = "Scope+build the M-size internal/llm/apibatch Batches provider (stdlib HTTP, Messages+Batches, prompt caching); GATE: the 5-audit validation sample (task 2) lands first so the provider is proven against a real use case before the ongoing cadence depends on it"
+
+  [[mission.task]]
+    id = "t-4fe56712"
+    title = "Post-land audit: approve the $85-capped ongoing nightly cadence ($2/audit cap, Sonnet 5 default); GATE: owner reviews task 2's validation report (real $/audit, real defect yield) and signs off on cadence + cap"
+
+  [[mission.task]]
+    id = "t-56e92611"
+    title = "Reserve $95 for general background-agent fleet work (router-selected model); GATE: none per-spend, reviewed monthly against the sibling lane's per-run cap once it ships"
+
+  [[mission.task]]
+    id = "t-706c3a8d"
+    title = "Reserve $60 for the claude-apicredits sibling lane's own account-profile/billing-ledger validation and testing; GATE: coordinate with that lane before spending from it"
+
+  [[mission.task]]
+    id = "t-3b386f8e"
+    title = "Hold $43 contingency against this plan's labelled estimates being wrong; GATE: owner discretion"
+
+  [[mission.task]]
+    id = "t-4c864e50"
+    title = "Cloud-session pool ($170, separate from the $300): fix Claude GitHub App push access to the repo (or run /web-setup); GATE: owner action, blocking -- Mission 599's 12-session pilot produced zero PRs for lack of this, and nothing else in the cloud-session pool can proceed until it is confirmed fixed"
+
+  [[mission.task]]
+    id = "t-83bc1d87"
+    title = "Cloud-session pool: run a 1-session push-access smoke test (~$10 placeholder), then a 3-5 session validation batch (~$20-30 placeholder) on one well-scoped docs/website slice, checking the claude.ai usage page before/after for a REAL $/session figure (none is recorded anywhere in this repo); GATE: push-access fix (task 8) confirmed working"
+
+  [[mission.task]]
+    id = "t-77f388d1"
+    title = "Cloud-session pool: allocate the remainder (~$130-140) to well-scoped feature-slice/build-offload sessions that free the local Swift build slot; GATE: task 9's real $/session figure is known and push access is confirmed"
 # <<< commandem roadmap <<<
