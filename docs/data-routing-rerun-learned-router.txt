@@ -1,0 +1,22 @@
+Learned-router baseline (n=21 tasks, leave-one-out CV, pure stdlib)
+
+  POLICY                     PASS-RATE  AVG-COST
+  always-free (apple|local)        76%     0.000
+  complexity-router*               62%     0.000
+  LEARNED (LOO-CV)                 86%     0.571
+  ORACLE (upper bound)            100%     0.714
+  always-strongest                100%     3.000
+
+  always-free = route to the best FREE tier (both apple & local cost $0, so
+  running both and taking either is free). * complexity-router is the Go
+  EstimateComplexity policy: it never escalates to claude, and it picks ONE
+  free tier per task -- so it sits BELOW always-free (it sometimes picks the
+  free tier that fails). The LEARNED router is the only policy that ESCALATES
+  hard tasks to claude, breaking past the free ceiling.
+
+  Learned router: 86% pass at $0.57/task (oracle 100% @ $0.71; always-claude 100% @ $3.00).
+  Route decisions vs oracle: correct-free 14, correct-claude 2, underspend-miss 3, overspend 2.
+
+  Honest caveat: n=21 is a PILOT. LOO-CV controls leakage but the model is
+  low-variance by necessity; the value is the METHOD + the reachable headroom,
+  not a final effect size. Scale with more tasks / LiveCodeBench.

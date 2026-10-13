@@ -1,0 +1,21 @@
+{"difficulty":"easy","id":"ans-http-404","prompt":"What HTTP status code means 'Not Found'? Number only."}
+{"difficulty":"easy","id":"ans-bsearch","prompt":"What is the worst-case time complexity of binary search on a sorted array of n elements? Give the Big-O."}
+{"difficulty":"easy","id":"re-digits5","prompt":"Write a regex that matches EXACTLY a 5-digit US ZIP code and rejects anything longer or shorter.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"medium","id":"ans-master","prompt":"Using the Master theorem, what is the closed-form solution to T(n) = 2T(n/2) + O(n)? Give the Big-O."}
+{"difficulty":"medium","id":"re-zip4","prompt":"Write a regex matching a US ZIP+4 code: five digits, optionally followed by a hyphen and four digits (e.g. 12345 or 12345-6789).\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"medium","id":"re-isodate","prompt":"Write a regex matching an ISO date in YYYY-MM-DD form (month 01-12, day 01-31; range-check the month and day fields).\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"hard","id":"re-ipv4","prompt":"Write a regex that matches a valid IPv4 address where each of the four octets is 0-255.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"hard","id":"re-semver","prompt":"Write a regex matching a semantic version like 1.2.3 or 1.2.3-alpha.1 (three dot-separated numbers, optional pre-release suffix).\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"hard","id":"re-time24","prompt":"Write a regex matching a 24-hour time HH:MM:SS where HH is 00-23, MM and SS are 00-59.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"easy","id":"ans-json-null","prompt":"In JSON, which literal represents an absent or empty value? One word."}
+{"difficulty":"easy","id":"ans-sql-distinct","prompt":"Which SQL keyword removes duplicate rows from a SELECT result? One word."}
+{"difficulty":"easy","id":"re-lowerword","prompt":"Write a regex matching a string of ONE OR MORE lowercase ASCII letters and nothing else.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"easy","id":"re-hexcolor","prompt":"Write a regex matching a hex color: a # followed by EXACTLY six hex digits (e.g. #1a2b3c).\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"medium","id":"ans-nested-loops","prompt":"What is the time complexity of two nested loops that each iterate over n elements? Big-O."}
+{"difficulty":"medium","id":"ans-http-post","prompt":"Which HTTP method is conventionally used to CREATE a new resource? One word."}
+{"difficulty":"medium","id":"re-uuid","prompt":"Write a regex matching a UUID: 8-4-4-4-12 hexadecimal digits separated by hyphens (e.g. 550e8400-e29b-41d4-a716-446655440000).\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"medium","id":"re-usphone","prompt":"Write a regex matching a US phone number in the exact form 123-456-7890.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"hard","id":"ans-log-master","prompt":"Using the Master theorem, T(n) = T(n/2) + O(1) solves to what? Give the Big-O."}
+{"difficulty":"hard","id":"ans-dijkstra","prompt":"With a binary heap, what is the time complexity of Dijkstra's algorithm on a graph with V vertices and E edges? Big-O."}
+{"difficulty":"hard","id":"re-float","prompt":"Write a regex matching an optionally-signed decimal number with an optional exponent: digits are required before AND after any decimal point (e.g. -12.5, +3, 6.02e23), but 3. and .5 are invalid.\n\nOutput ONLY the regular expression, no explanation."}
+{"difficulty":"hard","id":"re-ccard","prompt":"Write a regex matching a 16-digit card number as four groups of four digits separated by hyphens (e.g. 1234-5678-9012-3456).\n\nOutput ONLY the regular expression, no explanation."}
