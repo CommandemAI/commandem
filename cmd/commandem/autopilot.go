@@ -877,6 +877,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runStart := time.Now()
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
 	hooks.Escalate = roleEscalation(*cfg, runDir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
+	defer func() { _ = agents.RemoveCapsOverride(steerRunID()) }() // live-run-only state
 	out := autopilot.Run(ctx, autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,

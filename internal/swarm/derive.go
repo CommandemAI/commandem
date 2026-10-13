@@ -89,8 +89,9 @@ func Derive(s *Swarm, lookup Lookup, launcherAlive bool) Status {
 // worker declared a verify gate (a bare sentinel cannot bypass the gate), else
 // "sentinel"/"verified"/"until". Found by the S17 smoke harness: without a
 // check_command grading the branch, a worker whose gate rejected every claim
-// would otherwise have counted as a pass. An empty reason (a legacy snapshot
-// with nothing recorded) is not penalized.
+// would otherwise have counted as a pass. A done run with no outcome
+// snapshot, or with no recorded stop reason, carries no evidence of an
+// accepted completion and is NOT a pass (the report counts it unverified).
 func WorkerPassed(w Worker, phase string) bool {
 	if w.State != WorkerLaunched || phase != string(agents.Done) {
 		return false

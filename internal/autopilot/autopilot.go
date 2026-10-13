@@ -245,6 +245,14 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	// runs at the loop top AND immediately before the post-turn budget check:
 	// an owner who raises the budget while the turn that crosses the old cap
 	// is in flight must not be stopped by the stale value at that turn's end.
+	// The caps in effect when the run was AUTHORIZED (the human's flags or the
+	// launch) are pinned here, in process memory, which the agent cannot
+	// write. The override file under the support dir CAN be written by a
+	// bypass-mode agent with ordinary write tools, so it may lower a cap or
+	// restore one up to this ceiling, never raise past it -- the same
+	// pin-at-authorization answer release gate H2 gave policy.toml.
+	authTurns, authBudget := cfg.MaxTurns, cfg.MaxBudgetUSD
+	ignored := ""
 	applyCaps := func() {
 		if h.Caps == nil {
 			return
@@ -253,6 +261,19 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		if !ok {
 			return
 		}
+		note := ""
+		if turns > authTurns {
+			note += fmt.Sprintf(" max_turns %d", turns)
+			turns = authTurns
+		}
+		if authBudget > 0 && budget > authBudget {
+			note += fmt.Sprintf(" max_budget_usd %g", budget)
+			budget = authBudget
+		}
+		if note != "" && note != ignored && h.Log != nil {
+			h.Log(fmt.Sprintf("caps override ignored above the authorized caps (max_turns %d, max_budget_usd %g):%s", authTurns, authBudget, note))
+		}
+		ignored = note
 		if turns > 0 && turns != cfg.MaxTurns {
 			if h.Log != nil {
 				h.Log(fmt.Sprintf("caps changed: max_turns %d -> %d", cfg.MaxTurns, turns))
