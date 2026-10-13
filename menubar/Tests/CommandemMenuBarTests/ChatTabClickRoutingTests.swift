@@ -233,4 +233,64 @@ final class ChatTabClickRoutingTests: XCTestCase {
         XCTAssertTrue(strip.moveAvailableForTesting(2, offset: 1), "room to swap with Gemini")
         XCTAssertTrue(strip.moveAvailableForTesting(3, offset: -1), "Gemini can move left past Codex")
     }
+
+    // MARK: Pill drag-vs-drop MODIFIER ORDER (owner bug report 2026-10-12,
+    // filed against a Mission 760 that had already shipped "done")
+
+    /// Mission 760's data-layer fix (`reordering`'s self-reference guard,
+    /// tested above and in ChatTabTransferTests) was real, but it shipped
+    /// with `.draggable(...)` applied BEFORE `.dropDestination(...)` on the
+    /// same pill -- and in that order, a real pointer drag in the ASSEMBLED,
+    /// RUNNING app never starts: not a misplaced drop, not even a fallback
+    /// tap, nothing. Live verification (a `CGEventPost(tap: .cghidEventTap)`
+    /// mouseDown/mouseDragged/mouseUp sequence against the real, code-signed
+    /// debug app, isolated via a distinct CFBundleIdentifier + COMMANDEM_HOME
+    /// so it could never touch real registry/UserDefaults state) reproduced
+    /// the owner's "doesn't work" complaint with ground truth: with
+    /// `.draggable` first, `ChatTabStore`'s persisted tab order never
+    /// changed across a dozen drag attempts. Swapping the order -- exactly
+    /// what `pillView` does now -- was the ONE change that made the
+    /// identical synthetic drag land at the exact dropped position,
+    /// repeatedly, matching the pure `reordering` function's prediction.
+    /// `.onTapGesture` vs `.draggable` was the first (plausible, and WRONG)
+    /// hypothesis: swapping `onTapGesture` for `.simultaneousGesture`
+    /// changed nothing live, so it is deliberately NOT what this guards.
+    ///
+    /// A synthetic HID-level drag cannot run as a hermetic, permission-
+    /// independent `swift test` gate (CGEventPost needs no Accessibility
+    /// grant on the machine this was verified on, but that is not a
+    /// portable guarantee across every dev machine or CI runner, and a
+    /// drag's full completion additionally needs AppKit's real hardware-
+    /// state polling that NO in-process `sendEvent` can drive -- the
+    /// documented limit every prior tab-transfer Mission already disclosed).
+    /// So this pins the REGRESSION the way the codebase already pins other
+    /// structural source facts (CommandCenterRoleCaptionTests,
+    /// DiffRenderCapTests, ...): reading the real source and asserting the
+    /// ORDER directly, rather than reimplementing or guessing at it. A
+    /// revert of the fix (putting `.draggable` back first) fails this test
+    /// immediately, with a message naming exactly why.
+    func testDragSourceModifierAppliesOutsideDropDestinationOnEachPill() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/ChatTabStrip.swift")
+        let source = try String(contentsOf: path, encoding: .utf8)
+        guard let funcRange = source.range(of: "private func pillView(_ item: Item) -> some View {"),
+              let branchRange = source.range(of: "if !paneKey.isEmpty {", range: funcRange.upperBound..<source.endIndex),
+              let closeRange = source.range(of: "} else {", range: branchRange.upperBound..<source.endIndex) else {
+            XCTFail("pillView's drag-enabled branch moved or was renamed; update this test's anchors")
+            return
+        }
+        let branch = String(source[branchRange.upperBound..<closeRange.lowerBound])
+        guard let dropIdx = branch.range(of: ".dropDestination(for: ChatTabDragPayload.self)"),
+              let dragIdx = branch.range(of: ".draggable(ChatTabDragPayload(") else {
+            XCTFail("expected both .dropDestination and .draggable on the pane-key pill branch")
+            return
+        }
+        XCTAssertLessThan(dropIdx.lowerBound, dragIdx.lowerBound,
+            ".draggable must be the OUTERMOST modifier (applied AFTER .dropDestination) on a chat tab "
+            + "pill -- the opposite order swallows a real pointer drag entirely in the assembled app "
+            + "(verified live via CGEventPost; see pillView's doc comment and "
+            + "docs/design-pane-tab-transfer.md's Mission 760 follow-up). If this fails, someone put "
+            + ".draggable back before .dropDestination -- do not 'fix' this test, fix the order.")
+    }
 }

@@ -219,6 +219,37 @@ struct ChatTabStrip: View {
     /// see ChatTabDragPayload. A plain conditional, not a separate
     /// ViewModifier type -- SwiftUI's ViewBuilder already swaps branches
     /// cleanly, and the two paths differ only in which modifiers apply.
+    ///
+    /// MODIFIER ORDER IS LOAD-BEARING (owner bug report 2026-10-12, after
+    /// Mission 760 shipped "done"): `.draggable` MUST be the outermost/last
+    /// modifier, applied ON TOP of `.dropDestination`, never the other way
+    /// around. Mission 760's data-layer fix (the `reordering`/`dropInsertionPoint`
+    /// self-reference guard) was real and correct, but it shipped with
+    /// `.draggable(...).dropDestination(...)` -- draggable FIRST, dropDestination
+    /// SECOND -- and in that order a real pointer drag in the assembled,
+    /// running app never starts at all: not a misplaced drop, not a fallback
+    /// tap, NOTHING. `onSelect` never fires either, so the gesture is
+    /// swallowed entirely, which is exactly "dragging to reorder doesn't
+    /// work" as a generic, whole-feature complaint rather than a specific
+    /// placement bug. Flipping the order -- `.dropDestination` first,
+    /// `.draggable` last, as below -- makes the SAME pointer drag land at
+    /// the exact dropped position. Verified LIVE against the real, running,
+    /// code-signed app (not a mounted/off-screen harness): a synthetic
+    /// `CGEventPost(tap: .cghidEventTap)` mouseDown/mouseDragged/mouseUp
+    /// sequence -- genuine HID-layer events, unlike `NSApp.sendEvent`, which
+    /// is why this drives a REAL `NSDraggingSession` where prior Missions'
+    /// `sendEvent`-based probes could not -- reordered a live three-tab strip
+    /// exactly as the pure `reordering` function predicts, confirmed via the
+    /// persisted `ChatTabStore` state (ground truth, not a screenshot
+    /// reading), with a RoadmapBoardView card drag as the discriminating
+    /// control (same CGEventPost technique, independently known-working,
+    /// also verified live) proving the null result on the ORIGINAL order was
+    /// the real bug and not a limit of the test method. `.onTapGesture` vs
+    /// `.draggable` conflict was the first hypothesis and was REFUTED the
+    /// same way (swapping `onTapGesture` for `.simultaneousGesture` changed
+    /// nothing); the modifier-ORDER swap is the one change that flipped the
+    /// live result from null to exact. docs/design-pane-tab-transfer.md
+    /// records the full trace.
     @ViewBuilder
     private func pillView(_ item: Item) -> some View {
         let base = ChatTabPill(item: item, selected: item.id == selected, paneKey: paneKey,
@@ -230,16 +261,20 @@ struct ChatTabStrip: View {
             .id(item.id)
         if onMove != nil {
             if !paneKey.isEmpty {
-                base.draggable(ChatTabDragPayload(pane: paneKey, id: item.id))
+                base
+                    .dropDestination(for: ChatTabDragPayload.self) { items, _ in
+                        accept(items, before: dropInsertionPoint(for: item))
+                    } isTargeted: { targetedPill(item.id, $0) }
+                    .draggable(ChatTabDragPayload(pane: paneKey, id: item.id)) {
+                        ChatTabDragPreview(item: item)
+                    }
+                    .overlay(alignment: .leading) { insertionCaret(for: item.id) }
+            } else {
+                base
                     .dropDestination(for: ChatTabDragPayload.self) { items, _ in
                         accept(items, before: dropInsertionPoint(for: item))
                     } isTargeted: { targetedPill(item.id, $0) }
                     .overlay(alignment: .leading) { insertionCaret(for: item.id) }
-            } else {
-                base.dropDestination(for: ChatTabDragPayload.self) { items, _ in
-                    accept(items, before: dropInsertionPoint(for: item))
-                } isTargeted: { targetedPill(item.id, $0) }
-                .overlay(alignment: .leading) { insertionCaret(for: item.id) }
             }
         } else {
             base
@@ -344,6 +379,40 @@ struct ChatTabStrip: View {
             let fallback = "Chat \(chatNumber)"
             return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id))
         }
+    }
+}
+
+/// The explicit `.draggable(_:preview:)` image (owner screenshot, 2026-10-12
+/// 19:37: "a tiny, almost invisible washed-out Claude pill" mid-drag,
+/// expected "like normal tab reordering in any app"). Without a `preview:`
+/// closure, `.draggable` auto-generates one from a snapshot of the SOURCE
+/// view -- here `ChatTabPill`, a small capsule -- and macOS applies its own
+/// system drag-image translucency/scaling on top of that snapshot. The two
+/// compound: a tab pill is already compact, so the system's dimming leaves
+/// almost nothing legible, unlike `RoadmapBoardView`'s full-size `BoardCard`
+/// (which also relies on the system default and reads fine precisely because
+/// it's large). Rather than fight the system's own alpha, this hands the
+/// drag image deliberately MORE opaque and higher-contrast than the resting
+/// pill -- a solid accent-tinted capsule, full title (no 20-char truncation;
+/// a drag preview is a one-off label, not a strip that has to fit several),
+/// and a visible border -- so it stays readable through whatever dimming the
+/// OS still applies. Purely cosmetic: the SAME `ChatTabDragPayload` still
+/// carries placement identity, nothing else changes.
+private struct ChatTabDragPreview: View {
+    let item: ChatTabStrip.Item
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: item.filePath != nil ? "doc.text"
+                  : item.busy ? "circle.fill" : "bubble.left")
+                .font(.caption)
+            Text(item.title).font(.callout).fontWeight(.medium).lineLimit(1)
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+        .background(Color.accentColor.opacity(0.92), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+        .fixedSize()
     }
 }
 

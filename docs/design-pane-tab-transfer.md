@@ -1162,3 +1162,201 @@ reason stated above. This is the SAME honest limit every prior sub-Mission
 Mirrored-editor coordination across multiple WINDOWS (design doc Task
 "Coordinate simultaneous mirrored editors") is explicitly out of scope for
 this task and untouched here.
+
+## Mission 760 follow-up (Claude, 2026-10-12): the owner reported it still didn't work
+
+Trigger: Mission 760 shipped "done" (all 4 tasks checked, including a
+mounted-test + `make live-snapshots` verification task) earlier the same
+day, and within hours the owner filed a live bug report: "the tab
+reordering fix doesn't seem to be working... it should simply be like
+normal tab reordering in any app and support going from pane to pane and
+exact placement too." This is the project's own documented failure class
+(CLAUDE.md "THE RULE": a scrolled region, a mounted test, or an off-screen
+harness is not evidence for how the ASSEMBLED, layer-hosted window
+behaves) landing on its own feature, one Mission after the doc above
+explicitly disclosed the gap ("the gesture leg cannot be driven from the
+agent's process... the owner's hand is the gesture test").
+
+### The capability every prior sub-Mission was missing
+
+Every prior tab-transfer Mission (709/714/715/716/717/760) tried to drive a
+real drag via `NSEvent` synthesized and delivered through
+`NSApplication.sendEvent`/`postEvent` or `window.sendEvent` (the same
+technique `ChatTabClickRoutingTests.mousePress` uses for clicks) and
+correctly concluded it cannot complete a real `NSDraggingSession`, because
+AppKit's drag tracking loop polls actual HID button state that an
+in-process posted event never touches. That conclusion is still correct
+for THAT technique. It is not the only technique available: posting a
+`CGEvent` to `.cghidEventTap` (Quartz Event Services, not the Accessibility
+API) injects at the HID layer itself -- indistinguishable from real
+hardware to the exact polling loop that defeated `sendEvent`. On this
+machine it needed NO Accessibility grant (`AXIsProcessTrusted()` stayed
+`false` throughout; only automation-style Apple Events, e.g. `osascript
+tell application "System Events"`, need that permission -- raw mouse
+`CGEventPost` does not). This is a genuinely new capability for this
+project's live-verification doctrine, not a rehash of the AX-gated probes
+Missions 714-760 already tried and disclosed as blocked.
+
+### Methodology: an isolated, disposable second instance
+
+Driving real input against the OWNER'S live, running `/Applications/
+Commandem.app` would be unsafe on two counts discovered empirically while
+setting this up: (1) `ChatTabStore` persists through ONE global
+`UserDefaults.standard` key (`commandem.chatTabs`, the whole per-pane-state
+dictionary read once at launch and read-modify-written back whole), which
+is keyed by `CFBundleIdentifier`, not by any `COMMANDEM_HOME`/`COMMANDEM_
+SUPPORT_DIR` override -- a second instance sharing the bundle id would
+race the live app's own writes and could clobber another project's tab
+state; (2) opening ANY project's Chat tab -- even a brand-new, never-before
+-seen test project -- auto-resumes/auto-sends a turn (observed: "auto
+-continue: continue (N left)"), spending real Claude quota immediately on
+mount, confirmed twice and killed both times (a `commandem chat --mode
+bypassPermissions` child plus its `claude -p` process) the instant it
+appeared; both sessions self-reported honestly ("without a task I won't
+guess and make changes") and made no changes, but the quota spend was
+real (~$0.13 each).
+
+The safe construction: copy the just-built debug `.build/Commandem.app` to
+a throwaway path, edit ONLY its `Info.plist` `CFBundleIdentifier` to a
+distinct value (`com.scarcrux.commandem.dragtest`), ad-hoc re-sign
+(`codesign --force --deep --sign -`), and launch it via `open -n -a
+<copy> --env COMMANDEM_HOME=<throwaway> --env COMMANDEM_SUPPORT_DIR=
+<throwaway> --env COMMANDEM_NO_DOTENV=1`. The distinct bundle id gives it
+its OWN `UserDefaults` domain (closing gap 1 structurally, not by
+convention), and the throwaway `COMMANDEM_HOME` gives it its own registry/
+state dir so it can never read or write the owner's real projects. A
+disposable git repo registered as project "proj" supplied the chat/file
+tabs to drag. Every spawned live chat child was identified by its exact
+pid (via `ps` matching the test project's name/session id) and killed the
+moment it appeared, each time this surfaced.
+
+### Reproducing the complaint, with ground truth
+
+A plain `CGEventPost` click on a chat-tab pill worked correctly
+(`ChatTabStore`'s persisted `selected` field changed exactly as expected --
+read directly via `defaults read com.scarcrux.commandem.dragtest
+commandem.chatTabs`, never a screenshot guess). A full drag -- mouseDown,
+~20-25 `leftMouseDragged` steps, mouseUp, all via `CGEventPost(tap:
+.cghidEventTap)` -- from one pill onto another, repeated with several
+timing/path variants (immediate movement, a held mouseDown before moving,
+a perpendicular "jog" meant to break any enclosing horizontal `ScrollView`
+pan-gesture priority), produced ZERO effect on a live, three-tab strip:
+the persisted `ids` array never changed, and -- tellingly -- `selected`
+didn't even fall back to a plain click/tap outcome. The gesture was
+swallowed entirely, which is exactly "doesn't seem to be working" as a
+whole-feature complaint rather than a specific misplacement.
+
+A discriminating control was required before concluding anything (the
+causal-design directive: validate the instrument before trusting a null
+result). `RoadmapBoardView`'s `BoardCard` drag -- independently field
+-confirmed working by the owner's own hand (Mission 714's "roadmap board's
+working precedent") -- was driven with the IDENTICAL `CGEventPost`
+technique and SUCCEEDED: a mission's status column changed exactly as
+dropped, verified via `commandem roadmap <project> --json`. This proves
+the null result on chat tabs was real, not a limit of the test method.
+
+### Root cause: modifier ORDER, not gesture conflict
+
+The first hypothesis -- `ChatTabPill`'s `.onTapGesture { onSelect(...) }`
+competing with the pill's own `.draggable()` for the initial mouseDown --
+was plausible (no other `.draggable` view in this codebase, i.e.
+`BoardCard`, carries a competing tap gesture) and WRONG: swapping
+`.onTapGesture` for `.simultaneousGesture(TapGesture().onEnded { ... })`
+and re-running the identical live drag changed nothing (still zero
+effect). Ruling it out took one rebuild + one live test, not speculation.
+
+The real difference: `pillView` chained `.draggable(payload).dropDestination
+(for:...) { ... }` -- `.draggable` applied FIRST (innermost), `.dropDestination`
+SECOND (outermost) -- on the SAME view, because a chat tab pill is both a
+drag SOURCE (it can be picked up) and a drop TARGET (another tab can land
+on it) at once. `RoadmapBoardView` never combines the two roles on one
+view (`BoardCard` is `.draggable`-only; the enclosing `BoardColumn` is
+`.dropDestination`-only) and was never exposed to this. Reversing the
+order -- `.dropDestination` first, `.draggable` last, so `.draggable` is
+the OUTERMOST modifier -- was the ONE change that flipped the live result:
+the identical `CGEventPost` drag sequence then reordered the live strip
+to the EXACT position dropped, matching the pure `ChatTabState.reordering`
+function's prediction, across multiple drops (a mid-strip insert, and a
+drop on the trailing "append at end" catcher). Mission 760's data-layer
+fix (the `beforeID == id` self-reference guard) was real and necessary but
+not sufficient -- it fixed what the reorder computes, not whether the
+reorder ever RUNS, and no mounted test exercises the latter (see below).
+
+### Why this shipped as "done" with tests green
+
+`ChatTabClickRoutingTests`'s `mousePress` helper (and every other test
+Mission 760 added) calls the production functions directly
+(`moveAvailableForTesting`, the stored `onMove` callback) or drives a
+simple click -- never a real multi-step pointer drag, because (until this
+follow-up) nothing in this codebase's harnesses could drive one. The
+`#if DEBUG` fixture-seam pattern this project uses throughout ("exercise
+the real production method, not a reimplementation, when driving it
+through literal OS input is structurally unavailable") is sound for pure
+logic, but a SwiftUI modifier CHAIN ORDER is not expressible through that
+seam at all -- there is no function to call that stands in for "is
+`.draggable` nested inside or outside `.dropDestination`." That gap is
+exactly what let the regression ship green.
+
+### The new regression test, and why it is a source-structure pin
+
+`ChatTabClickRoutingTests.testDragSourceModifierAppliesOutsideDropDestinationOnEachPill`
+reads `ChatTabStrip.swift`'s real source and asserts `.dropDestination`'s
+text offset precedes `.draggable`'s within `pillView`'s pane-key branch --
+the same technique this codebase already uses for other structural facts
+a pure function can't capture (`CommandCenterRoleCaptionTests`,
+`DiffRenderCapTests`, ...). It is deliberately NOT a mounted gesture test:
+proven red against the reverted order and green against the fix (both
+checked before trusting either), so it is a real discriminator, not a
+tautology -- but a true end-to-end gesture test would need the same
+`CGEventPost`-at-HID-tap technique this follow-up used by hand, which
+cannot be a MANDATORY, hermetic `swift test` gate (no Accessibility grant
+was needed on this machine, but that is not a portable guarantee across
+every dev machine or CI runner, and completing a full drag session still
+needs AppKit's real hardware-state polling that no in-process `sendEvent`
+can drive -- the exact limit every prior Mission here already disclosed).
+The source-structure pin is the honest middle ground: deterministic,
+permission-independent, and it names the EXACT mechanism, so a future
+revert fails immediately with a message explaining why, rather than
+silently shipping "done" a second time.
+
+### Verified
+
+`swift build` clean. `ChatTabClickRoutingTests` 7/7 (6 prior + the new
+pin), including the new test proven RED against the reverted order and
+GREEN against the fix. Full `swift test` run green (see the Mission's own
+roadmap comment for the exact count). Live: a disposable, isolated second
+app instance (distinct bundle id + `COMMANDEM_HOME`, never touching the
+owner's real state) reproduced the complaint with ground truth, then
+confirmed the fix with ground truth, for both same-strip exact-position
+reorder and the trailing append-at-end drop. Cross-pane dragging shares
+the identical `pillView`/`onMove` code path and the bug was in the DRAG
+-SOURCE side (before any same-pane-vs-cross-pane branch in `handleTabMove`
+is even reached), so the same fix applies there by construction; a live
+cross-pane drag was not separately re-driven in this follow-up (time
+-boxed), which is disclosed here rather than silently assumed.
+
+### Addendum: the drag preview itself was nearly invisible (owner screenshot, same evening)
+
+After the modifier-order fix above landed, the owner sent a screenshot taken
+mid-drag: a tiny, washed-out, barely-legible "Claude" pill as the only drag
+feedback, with the explicit expectation "like normal tab reordering in any
+app." This is a real, separate defect, not a duplicate of the gesture-firing
+bug: the drag now STARTS and LANDS correctly, but what the person doing the
+dragging actually SEES while it is in flight was never addressed, because
+neither `ChatTabStrip`'s pills nor `RoadmapBoardView`'s cards supply a custom
+`.draggable(_:preview:)` image -- both rely on SwiftUI's auto-generated
+preview (a snapshot of the source view) plus whatever translucency/scaling
+macOS applies to a system drag image. `RoadmapBoardView`'s `BoardCard` is a
+full-size card and reads fine under that dimming; `ChatTabPill` is a small
+capsule, and the same system treatment left it nearly imperceptible.
+
+Fix: `ChatTabDragPreview`, a dedicated preview view passed to
+`.draggable(payload) { ChatTabDragPreview(item: item) }` -- a solid
+accent-tinted capsule (92% opacity, not the resting pill's ~10-20%), a
+white border for contrast against any background, a drop shadow, and the
+FULL tab title (no 20-char strip-width truncation; a one-off drag label has
+no strip to fit into). Purely cosmetic: the same `ChatTabDragPayload`
+carries placement identity unchanged, so none of the reorder logic above is
+touched. Build-verified (`swift build` clean); not yet re-verified live via
+CGEventPost at the time of this entry (machine held quiet for a Mission 663
+timing sample) -- recorded honestly rather than claimed.
