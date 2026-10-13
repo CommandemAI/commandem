@@ -2051,20 +2051,32 @@ struct CommandemCommands: Commands {
                 .disabled(focusedProject == nil)
             // Option+Tab / Option+Shift+Tab: previous/next chat tab (owner
             // request, 2026-10-10, superseding the initial Cmd+Shift+[ / ]
-            // chord). Plain Shift+Tab was rejected -- it's AppKit's reverse
-            // key-view (focus) navigation, used throughout this app's own
-            // forms/sheets and left unclaimed in the composer's NSTextView,
-            // so claiming it app-wide risked breaking ordinary Tab-order
-            // navigation everywhere else. Option+Tab has no such claim and
-            // pairs with the existing Ctrl+Tab recent-PROJECT switcher:
-            // Ctrl+Tab moves between projects, Option+Tab between a
-            // project's own chat tabs. Same primary-pane targeting as New
+            // chord). Pairs with the existing Ctrl+Tab recent-PROJECT
+            // switcher: Ctrl+Tab moves between projects, Option+Tab between
+            // a project's own chat tabs. Same primary-pane targeting as New
             // Chat Tab.
+            //
+            // NOT bound here via `.keyboardShortcut` (2026-10-13 fix): the
+            // owner reported Option+Tab CREATED A NEW tab instead of
+            // cycling. Verified live (ChatTabCycleController's doc comment
+            // has the full root-cause chain) that when this CommandGroup's
+            // key-equivalent match doesn't intercept the key -- the same
+            // unreliability DesktopGestures/FindShortcut/ProjectSwitcher/
+            // QuickOpenSheet already hit for a non-trivial modifier/key
+            // combo -- the keystroke falls through to the chat composer's
+            // NSTextView, where AppKit's OWN standard key binding resolves
+            // Option+Tab to `insertTabIgnoringFieldEditor:`, a text-editing
+            // command. (The premise "Option+Tab has no such claim," which
+            // used to justify binding it here, was wrong: AppKit does have
+            // one, inside any text view.) `ChatTabCycleController` is a raw
+            // NSEvent local monitor, the same proven pattern as Ctrl+Tab's
+            // ProjectSwitcherController, installed in CommandemWindow.swift
+            // and seeing the keyDown before any key-equivalent or menu
+            // dispatch. These Buttons stay (Quick Open / File-menu click
+            // discoverability); only the unreliable keyboard binding moved.
             Button("Previous Chat Tab") { run("chatTab:prev") }
-                .keyboardShortcut(.tab, modifiers: [.option, .shift])
                 .disabled(focusedProject == nil)
             Button("Next Chat Tab") { run("chatTab:next") }
-                .keyboardShortcut(.tab, modifiers: [.option])
                 .disabled(focusedProject == nil)
         }
         // A real menu bar: the ~25 dialogs + tab switching + project dispatch

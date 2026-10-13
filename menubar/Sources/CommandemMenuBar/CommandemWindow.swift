@@ -3560,6 +3560,7 @@ struct CommandemWindowView: View {
             // Idempotent + skipped under the snapshot harness.
             ProjectSwitcherController.shared.start(model: model)
             FindShortcutController.shared.start()
+            ChatTabCycleController.shared.start(model: model)
             if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil {
                 DesktopMiddleGestureController.shared.start()
                 DesktopExtraButtonController.shared.start()
