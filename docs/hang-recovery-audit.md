@@ -247,6 +247,30 @@ on failure. These are source-review findings shared with the implementing
 lane, not claims that a revised patch passed tests. No signals were sent
 for this review.
 
+Three subsequent source reviews used frozen copies while the implementing
+lane continued editing. The later reviewed fingerprint was
+`fa2ad717df6146990ebd276173e7be35c78aa6033c242f4b9e27f7d101fa0c8b`;
+its ledger SHA256 began `5e60334e193e`, tests `857f226c48ca`, and design
+document `f57c5ec6f80a`. This intermediate revision received no source
+clearance. It added exact-entry pruning, per-signal birth revalidation,
+and retention of explicit alive/lookup-failed outcomes. However, initial
+owner/selection reads still called unbounded `realLstart`, and
+`lookupStatus` classified every nonzero `ps` exit as death. A failed lookup
+could therefore still authorize deletion of a live proxy's record.
+
+The newer tests removed the victim claim, introduced a real foreign owner,
+and checked ignored-TERM retention through the production cleanup helper.
+Failed-signal and real lookup-failure/timeout controls remained absent;
+the exact-pruning test copied a local array filter rather than exercising
+production pruning. Fixtures still needed explicit readiness and complete
+child teardown. The unchanged banner asserted an interruption mid-response
+from proxy liveness alone. The design document also asserted Claude would
+finish an active response after stdin closed, although local source proves
+the closure without establishing provider timing. These findings were
+shared as requirements for the next revision. No tests, builds, signals,
+or candidate edits were performed by these reviewers; the verdict applies
+to the recorded snapshot, not later workbench edits.
+
 ### Remaining diagnostic gaps
 
 The intermediate deferral disclosure uses the starvation-aware
