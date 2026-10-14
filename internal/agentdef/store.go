@@ -65,16 +65,133 @@ func definitionPath(dir, slug string) (string, error) {
 	return filepath.Join(dir, slug+".toml"), nil
 }
 
-// LoadProject creates nothing. A corrupt committed source remains in place.
-func (s *ProjectStore) LoadProject(slug string) (Document, error) {
-	path, err := definitionPath(s.dir, slug)
+// resolvedPath locates slug's existing project-instance source in WHICHEVER
+// of the three encodings it is actually stored in (section 1.1: a project
+// instance may be TOML, YAML or JSON; TOML is only the library/template
+// default). It is the multi-format counterpart of definitionPath, which
+// stays TOML-only because it is also used to pick a path for a brand-new
+// save before any source exists to resolve against. A missing source (no
+// file, or no directory) is reported as the package's ErrNotFound so
+// existing callers keep one not-found sentinel regardless of encoding; a
+// slug present in two encodings (ResolveSource's "ambiguous" error) is
+// propagated as-is rather than silently resolved to either one.
+func (s *ProjectStore) resolvedPath(slug string) (string, Format, error) {
+	if !IsSlug(slug) {
+		return "", "", fmt.Errorf("invalid agent slug %q", slug)
+	}
+	path, format, err := ResolveSource(s.dir, slug)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", "", fmt.Errorf("%w: %s", ErrNotFound, slug)
+		}
+		return "", "", err
+	}
+	return path, format, nil
+}
+
+// readDocumentFormat is readDocument generalized over encoding. The TOML
+// case delegates to the exact, unchanged readDocument/parseStoredTOML path
+// (byte-identical behavior, including the ErrCorrupt-on-syntax-error and
+// quarantine-eligible contract already relied on elsewhere). YAML and JSON
+// are new: they share the same open/stat/read-with-identity-check discipline
+// as readDocument, then decode via codec.go's Decode, which already applies
+// the same strict-typing Validate() gate every encoding shares.
+func readDocumentFormat(path string, format Format) (Document, error) {
+	if format == FormatTOML {
+		return readDocument(path)
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return Document{}, fmt.Errorf("%w: %s", ErrNotFound, filepath.Base(path))
+	}
 	if err != nil {
 		return Document{}, err
 	}
+	if !info.Mode().IsRegular() {
+		return Document{}, fmt.Errorf("agent definition must be a regular file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return Document{}, err
+	}
+	opened, statErr := f.Stat()
+	if statErr != nil || !os.SameFile(info, opened) {
+		_ = f.Close()
+		return Document{}, fmt.Errorf("agent source changed while opening")
+	}
+	data, readErr := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+	closeErr := f.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return Document{}, err
+	}
+	def, err := Decode(data, format)
+	doc := Document{Definition: def, Data: data, Path: path, identity: opened}
+	if err != nil {
+		return doc, err
+	}
+	return doc, nil
+}
+
+// formatExt returns the canonical file extension this package writes for a
+// NEW definition in format. Loading tolerates both ".yaml" and ".yml"
+// (DetectFormat), but a fresh save always picks ".yaml" so there is one
+// predictable name for a format this package itself creates.
+func formatExt(format Format) (string, error) {
+	switch format {
+	case FormatTOML:
+		return ".toml", nil
+	case FormatYAML:
+		return ".yaml", nil
+	case FormatJSON:
+		return ".json", nil
+	default:
+		return "", fmt.Errorf("unsupported agent encoding %q", format)
+	}
+}
+
+func formatPath(dir, slug string, format Format) (string, error) {
+	if !IsSlug(slug) {
+		return "", fmt.Errorf("invalid agent slug %q", slug)
+	}
+	ext, err := formatExt(format)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, slug+ext), nil
+}
+
+// refuseForeignFormat enforces section 1.1's "one definition, one file": it
+// is the write-time guard alongside ResolveSource's read-time detection.
+// Creating a NEW source in a different encoding than an already-existing one
+// for the same slug would otherwise leave two files behind -- exactly the
+// ambiguous pair ResolveSource refuses to pick between on the next read. A
+// save in the SAME encoding as an existing source (an ordinary overwrite) is
+// allowed through; a genuinely new slug is allowed through; an ALREADY
+// ambiguous slug surfaces that error rather than being silently resolved.
+func (s *ProjectStore) refuseForeignFormat(slug string, format Format) error {
+	path, existing, err := ResolveSource(s.dir, slug)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if existing != format {
+		return fmt.Errorf("agent %q already exists as %s (%s); use Convert to change its encoding, not a new %s source", slug, existing, path, format)
+	}
+	return nil
+}
+
+// LoadProject creates nothing. A corrupt committed source remains in place.
+func (s *ProjectStore) LoadProject(slug string) (Document, error) {
 	if err := validateDirectoryPath(s.dir); err != nil {
 		return Document{}, err
 	}
-	doc, err := readDocument(path)
+	path, format, err := s.resolvedPath(slug)
+	if err != nil {
+		return Document{}, err
+	}
+	doc, err := readDocumentFormat(path, format)
 	if err != nil {
 		return Document{}, err
 	}
@@ -124,6 +241,72 @@ func (s *ProjectStore) SaveProject(slug string, data []byte) error {
 	return writeOwnedAtomic(path, data)
 }
 
+// SaveProjectFormat is SaveProject generalized to the format a NEW
+// definition picks (section 1.1: "only a new definition picks a format").
+// SaveProject itself stays the TOML-only legacy path (byte-identical, so
+// every existing TOML caller and test is unaffected); the TOML case here
+// delegates straight to it after the same one-file-per-slug guard the
+// YAML/JSON cases apply, so there is exactly one write path per encoding.
+func (s *ProjectStore) SaveProjectFormat(slug string, data []byte, format Format) error {
+	data = bytes.Clone(data)
+	if format == FormatTOML {
+		if err := s.refuseForeignFormat(slug, format); err != nil {
+			return err
+		}
+		return s.SaveProject(slug, data)
+	}
+	// Resolve the ACTUAL existing path first, same reasoning as PatchProject:
+	// an existing YAML source may be "<slug>.yml", not this package's own
+	// ".yaml" save convention. Overwriting it must target that real file, not
+	// a freshly computed ".yaml" path that would create an ambiguous sibling
+	// alongside it. Only a genuinely new slug picks formatPath's canonical
+	// extension.
+	path, existing, err := ResolveSource(s.dir, slug)
+	switch {
+	case err == nil:
+		if existing != format {
+			return fmt.Errorf("agent %q already exists as %s (%s); use Convert to change its encoding, not a new %s source", slug, existing, path, format)
+		}
+	case errors.Is(err, os.ErrNotExist):
+		path, err = formatPath(s.dir, slug, format)
+		if err != nil {
+			return err
+		}
+	default:
+		return err // ambiguous slug, or a directory read failure
+	}
+	def, err := Decode(data, format)
+	if err != nil {
+		return err
+	}
+	if def.Slug != slug {
+		return fmt.Errorf("agent slug %q does not match save slug %q", def.Slug, slug)
+	}
+	if err := writableVersion(def); err != nil {
+		return err
+	}
+	if err := prepareDir(s.dir, path); err != nil {
+		return err
+	}
+	unlock, err := strictRecordLock(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := readDocumentFormat(path, format)
+	if err == nil {
+		if err := writableVersion(current.Definition); err != nil {
+			return err
+		}
+		if bytes.Equal(current.Data, data) {
+			return nil
+		}
+	} else if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return writeOwnedAtomic(path, data)
+}
+
 // ScalarPatch supports root strings and simple model/routing/permission/
 // provenance fields. Structural, multiline and hash-bearing bindings require F2's
 // source-preserving format editor and are refused rather than reserialized.
@@ -137,7 +320,34 @@ var patchKinds = map[string]reflect.Kind{
 	"provenance.imported_from": reflect.String, "provenance.source_sha256": reflect.String,
 }
 
+// PatchProject applies patch in whatever encoding slug's source currently
+// uses, never converting it (F2: "store edits write back in the source
+// encoding"). TOML keeps the exact pre-F2 tomledit-based editor below,
+// unchanged; YAML and JSON dispatch to the node-API / generic-object editors
+// in edit.go. A slug with no source yet, or an ambiguous (two-format) one,
+// is handled by resolving against TOML's own definitionPath: the TOML path
+// below already produces the correct ErrNotFound (via its LoadProject call,
+// now format-aware) and correctly surfaces ResolveSource's ambiguous error,
+// so there is no separate not-found/ambiguous handling to duplicate here.
 func (s *ProjectStore) PatchProject(slug string, patch ScalarPatch) error {
+	if !IsSlug(slug) {
+		return fmt.Errorf("invalid agent slug %q", slug)
+	}
+	// The ACTUAL resolved path is used below, not a recomputed formatPath:
+	// a YAML source may be named "<slug>.yml" rather than this package's own
+	// ".yaml" save convention (DetectFormat accepts both), and recomputing
+	// the path from the format alone would silently target the wrong file.
+	path, format, err := ResolveSource(s.dir, slug)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err // ambiguous slug, or a directory read failure
+	}
+	if err == nil && format != FormatTOML {
+		return s.patchProjectStructured(slug, path, format, patch)
+	}
+	return s.patchProjectTOML(slug, patch)
+}
+
+func (s *ProjectStore) patchProjectTOML(slug string, patch ScalarPatch) error {
 	path, err := definitionPath(s.dir, slug)
 	if err != nil {
 		return err
