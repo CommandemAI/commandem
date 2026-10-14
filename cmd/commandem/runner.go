@@ -561,6 +561,17 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	// registered project -- projectByName below would just fail it).
 	// Intercept before any of that local-run machinery runs.
 	if run.Node != "" {
+		if !autoExec {
+			run.Phase = agents.AwaitingApproval
+			run.Reason = "hosted session spends credits: needs explicit approve --run " + run.RunID + " (or runner --auto-execute for newly queued tasks)"
+			run.Plan = run.Reason
+			if err := store.PutRun(run); err != nil {
+				logf("run %s: persist hosted approval failed: %v", run.RunID, err)
+				return false
+			}
+			logf("run %s: %s", run.RunID, run.Reason)
+			return true
+		}
 		return runnerExecuteManaged(ctx, store, run, logf)
 	}
 	if recovered, changed, err := recoverDeliveredRelayHistory(run.Project, run.FailoverHistory); err != nil {

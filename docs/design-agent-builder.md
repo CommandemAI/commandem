@@ -1220,3 +1220,24 @@ user-facing strings, not to imported content.
 - MCP audit and fixes: `/tmp/cm-mcpaudit/out-{0,1,2}.json`,
   `fix{A,B}.json`; main commits `f560520a`..`87c1cf77`.
 - Bug hunter source pattern: `/tmp/cm-audit/run.sh`.
+
+### M3 plan-only spend boundary correction
+
+The integrated M3 real fake-API test originally ran default `runner` and
+expected a session POST. The source intercepted a Managed node before the
+existing `autoExec` branch, bypassing the documented plan-only boundary.
+A new real-CLI negative observed one hosted request and a dispatched task
+where zero requests and a preserved pending task were required. This is a
+convicted spend boundary defect, independently confirmed by the coordinator.
+
+Default runner now records a visible credit-spend disclosure and leaves the
+claimed task awaiting approval without touching the hosted API. Explicit
+`approve --run` uses the existing atomic approval claim then the same budgeted
+Managed dispatch helper. Bulk, plugin and unattended hosted approvals refuse
+before claiming; duplicate approval cannot post again. `runner --auto-execute`
+continues dispatching newly queued tasks with the required configured budget.
+An already approval-pending task uses its exact `approve --run` action; simply
+starting the auto runner does not re-queue that task. This is session-start
+approval only: responding to a live hosted tool confirmation and locally
+originated deployment remain separate open tasks. Acceptance uses local fake
+API fixtures, not real credits or hosted permission certification.

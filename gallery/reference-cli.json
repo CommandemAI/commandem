@@ -367,7 +367,7 @@
     },
     {
       "name": "fleet",
-      "short": "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
+      "short": "Register remote Outpost nodes or Managed Agents surfaces and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false

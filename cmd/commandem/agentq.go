@@ -107,6 +107,13 @@ func approveRuns(all bool, runID string, inPlace bool, contextDecision string) i
 
 	ok, failed := 0, 0
 	for _, r := range targets {
+		// Hosted credits require this owner's exact run approval. Bulk,
+		// unattended and plugin invocations cannot authorize that spend.
+		if r.Node != "" && (all || os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
+			fmt.Fprintf(os.Stderr, "commandem: hosted run %s needs an exact owner approve --run; bulk, unattended and plugin approval refused.\n", r.RunID)
+			failed++
+			continue
+		}
 		if ctx.Err() != nil {
 			fmt.Fprintln(os.Stderr, "commandem: interrupted - remaining runs left awaiting-approval.")
 			break
@@ -157,6 +164,17 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	// hold onto their own r and expect it mutated in place.
 	r.Phase, r.PID, r.ProcStarted, r.StartedAt =
 		claimed.Phase, claimed.PID, claimed.ProcStarted, claimed.StartedAt
+	if r.Node != "" {
+		// Reuse the atomic approval claim before any API call, so duplicate
+		// approvals cannot create multiple budgeted hosted sessions.
+		runnerExecuteManaged(ctx, store, r, func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", args...)
+		})
+		if r.Phase != agents.Done {
+			return fmt.Errorf("execute failed: %s", r.Err)
+		}
+		return nil
+	}
 	cfg := projectByName(r.Project)
 	if cfg == nil {
 		r.Phase = agents.Failed
