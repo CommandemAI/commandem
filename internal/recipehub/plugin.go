@@ -7,8 +7,12 @@ package recipehub
 //
 //   - SOURCE-VISIBLE single-file scripts only. No binaries: a moderator cannot
 //     responsibly approve bytes they cannot read. The artifact is one file --
-//     `+++ TOML +++` manifest frontmatter + the script body -- so what the
-//     moderator reviews is byte-identical to what installs and runs.
+//     `+++ TOML +++` (or `--- YAML ---`, owner decision D1 2026-10-13;
+//     docs/design-agent-builder.md section 1.1) manifest frontmatter + the
+//     script body -- so what the moderator reviews is byte-identical to what
+//     installs and runs. Both encodings decode into the same PluginManifest;
+//     moving no security rail (the lint/lockfile still hash the source bytes
+//     as submitted, not a normalized form).
 //   - PER-VERSION IMMUTABILITY. Unlike recipes (overwrite-on-resubmit), a
 //     plugin entry holds Versions[]: an update lands as a NEW pending version
 //     while the approved one STAYS installable. Resubmission can neither
@@ -43,6 +47,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/commandem/internal/frontmatter"
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
@@ -51,33 +56,35 @@ import (
 // (deny-network seatbelt, minimal-env allowlist); everything else is
 // DISCLOSURE for the moderator + installer, not an enforced wall.
 type PluginCapabilities struct {
-	Network      bool     `json:"network" toml:"network"`
-	ReadProject  bool     `json:"read_project,omitempty" toml:"read_project"`
-	WriteProject bool     `json:"write_project,omitempty" toml:"write_project"`
-	ReadSupport  bool     `json:"read_support,omitempty" toml:"read_support"`
-	WriteSupport bool     `json:"write_support,omitempty" toml:"write_support"`
-	ReadHome     bool     `json:"read_home,omitempty" toml:"read_home"`
-	WriteHome    bool     `json:"write_home,omitempty" toml:"write_home"`
-	Exec         []string `json:"exec,omitempty" toml:"exec"`
-	Env          []string `json:"env,omitempty" toml:"env"`
+	Network      bool     `json:"network" toml:"network" yaml:"network"`
+	ReadProject  bool     `json:"read_project,omitempty" toml:"read_project" yaml:"read_project,omitempty"`
+	WriteProject bool     `json:"write_project,omitempty" toml:"write_project" yaml:"write_project,omitempty"`
+	ReadSupport  bool     `json:"read_support,omitempty" toml:"read_support" yaml:"read_support,omitempty"`
+	WriteSupport bool     `json:"write_support,omitempty" toml:"write_support" yaml:"write_support,omitempty"`
+	ReadHome     bool     `json:"read_home,omitempty" toml:"read_home" yaml:"read_home,omitempty"`
+	WriteHome    bool     `json:"write_home,omitempty" toml:"write_home" yaml:"write_home,omitempty"`
+	Exec         []string `json:"exec,omitempty" toml:"exec" yaml:"exec,omitempty"`
+	Env          []string `json:"env,omitempty" toml:"env" yaml:"env,omitempty"`
 }
 
-// PluginManifest is the TOML frontmatter of a .plugin artifact.
+// PluginManifest is the frontmatter manifest of a .plugin artifact, decoded
+// from either a `+++ TOML +++` or a `--- YAML ---` block (owner decision D1,
+// 2026-10-13) into this one struct.
 type PluginManifest struct {
-	Schema      int                `json:"schema" toml:"schema"`
-	Name        string             `json:"name" toml:"name"`
-	Version     string             `json:"version" toml:"version"`
-	Description string             `json:"description" toml:"description"`
-	Interpreter string             `json:"interpreter" toml:"interpreter"`
-	Platforms   []string           `json:"platforms" toml:"platforms"`
-	Homepage    string             `json:"homepage,omitempty" toml:"homepage"`
-	License     string             `json:"license,omitempty" toml:"license"`
-	Changelog   string             `json:"changelog,omitempty" toml:"changelog"`
-	Caps        PluginCapabilities `json:"capabilities" toml:"capabilities"`
+	Schema      int                `json:"schema" toml:"schema" yaml:"schema"`
+	Name        string             `json:"name" toml:"name" yaml:"name"`
+	Version     string             `json:"version" toml:"version" yaml:"version"`
+	Description string             `json:"description" toml:"description" yaml:"description"`
+	Interpreter string             `json:"interpreter" toml:"interpreter" yaml:"interpreter"`
+	Platforms   []string           `json:"platforms" toml:"platforms" yaml:"platforms"`
+	Homepage    string             `json:"homepage,omitempty" toml:"homepage" yaml:"homepage,omitempty"`
+	License     string             `json:"license,omitempty" toml:"license" yaml:"license,omitempty"`
+	Changelog   string             `json:"changelog,omitempty" toml:"changelog" yaml:"changelog,omitempty"`
+	Caps        PluginCapabilities `json:"capabilities" toml:"capabilities" yaml:"capabilities"`
 	// MCPTool opts a plugin OUT of the default-on MCP bridge (phase 294):
 	// nil/true = auto-exposed as an MCP tool; false = deliberately CLI-only.
 	// Additive/optional so every existing manifest keeps the default.
-	MCPTool *bool `json:"mcp_tool,omitempty" toml:"mcp_tool"`
+	MCPTool *bool `json:"mcp_tool,omitempty" toml:"mcp_tool" yaml:"mcp_tool,omitempty"`
 }
 
 // LintFinding is one advisory lint hit on a submitted script.
@@ -132,10 +139,6 @@ func (e PluginEntry) LatestApproved() (PluginVersion, bool) {
 
 // --- artifact parsing --------------------------------------------------
 
-// pluginFrontmatterRe mirrors the recipe frontmatter convention: a leading
-// `+++ TOML +++` block, then the body (the script).
-var pluginFrontmatterRe = regexp.MustCompile(`(?s)\A\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n`)
-
 // interpreterAllowlist is the CLOSED set of v1 interpreters. Deliberately
 // small and deliberately excluding osascript (Apple Events reach is a
 // capability this vocabulary cannot express).
@@ -151,22 +154,32 @@ var interpreterAllowlist = map[string]bool{
 // a security control.
 const MaxPluginArtifactBytes = 512 * 1024
 
-// ParsePluginArtifact validates a .plugin artifact: TOML frontmatter manifest
-// + script body whose shebang matches the manifest interpreter, which must be
-// on the allowlist. Returns the manifest and the script body.
+// ParsePluginArtifact validates a .plugin artifact: TOML or YAML frontmatter
+// manifest (owner decision D1, 2026-10-13: both decode into the same
+// PluginManifest) + script body whose shebang matches the manifest
+// interpreter, which must be on the allowlist. Returns the manifest and the
+// script body. Unlike a recipe's facets, a plugin manifest is REQUIRED and a
+// decode failure is fatal in either encoding: the manifest is the security
+// surface (capabilities, interpreter, platforms), not a cosmetic facet.
 func ParsePluginArtifact(raw string) (PluginManifest, string, error) {
 	var m PluginManifest
 	if len(raw) > MaxPluginArtifactBytes {
 		return m, "", fmt.Errorf("artifact exceeds %d KB; a reviewable plugin fits well under the cap", MaxPluginArtifactBytes/1024)
 	}
-	fm := pluginFrontmatterRe.FindStringSubmatch(raw)
-	if fm == nil {
-		return m, "", errors.New("missing `+++ TOML +++` manifest frontmatter")
+	format, block, script, ok := frontmatter.Peel(raw)
+	if !ok {
+		return m, "", errors.New("missing `+++ TOML +++` or `--- YAML ---` manifest frontmatter")
 	}
-	if err := toml.Unmarshal([]byte(fm[1]), &m); err != nil {
-		return m, "", fmt.Errorf("manifest TOML: %w", err)
+	switch format {
+	case frontmatter.TOML:
+		if err := toml.Unmarshal([]byte(block), &m); err != nil {
+			return m, "", fmt.Errorf("manifest TOML: %w", err)
+		}
+	case frontmatter.YAML:
+		if err := frontmatter.DecodeYAML([]byte(block), &m); err != nil {
+			return m, "", fmt.Errorf("manifest YAML: %w", err)
+		}
 	}
-	script := raw[len(fm[0]):]
 
 	if m.Schema != 1 {
 		return m, "", fmt.Errorf("unsupported manifest schema %d (want 1)", m.Schema)

@@ -20,6 +20,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/commandem/internal/frontmatter"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -82,12 +83,20 @@ func Category(name string) string {
 
 var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 
-// frontmatterRe matches an optional leading `+++ ... +++` TOML block (Hugo
-// style; reuses the TOML dep we already have, no YAML). It must be at the very
-// top of the file, before the `<!-- description -->` comment.
-var frontmatterRe = regexp.MustCompile(`(?s)\A\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n`)
+// recipeFacets is the frontmatter manifest shape, decoded from either a
+// `+++ TOML +++` block (Hugo style, commandem's own export format) or a
+// `--- YAML ---` block (the Claude skill / agent convention; owner decision
+// D1, 2026-10-13, docs/design-agent-builder.md section 1.1) -- the SAME
+// struct either way, so a recipe authored for a different marketplace's
+// skill/agent convention is accepted as written.
+type recipeFacets struct {
+	Tags    []string `toml:"tags" yaml:"tags"`
+	Stack   string   `toml:"stack" yaml:"stack"`
+	Level   string   `toml:"level" yaml:"level"`
+	Version string   `toml:"version" yaml:"version"`
+}
 
-// parse peels an optional `+++ TOML +++` frontmatter block, then an optional
+// parse peels an optional frontmatter block, then an optional
 // `<!-- description -->` comment, off the front; the remainder is the template.
 // Both are optional and order-fixed (frontmatter, then description, then body),
 // so a recipe with neither is just its body -- the original contract.
@@ -102,24 +111,32 @@ func parse(name, raw string, builtin bool) Recipe {
 	return r
 }
 
-// parseFrontmatter strips a leading `+++ TOML +++` block and fills the recipe's
-// facets. Malformed TOML is non-fatal: the block is still stripped (so it never
-// leaks into the rendered prompt) and the recipe simply carries no facets.
+// parseFrontmatter strips a leading `+++ TOML +++` or `--- YAML ---` block
+// and fills the recipe's facets. Malformed content is non-fatal in EITHER
+// encoding: the block is still stripped (so it never leaks into the
+// rendered prompt) and the recipe simply carries no facets -- unchanged
+// behavior for TOML, and the same contract extended to YAML. A YAML block
+// with an unquoted yes/no/on/off/true/false/null or a bare number in a
+// string field (the Norway problem) is refused by frontmatter.DecodeYAML,
+// which this function also treats as "malformed, strip and carry no
+// facets" rather than silently setting the field from the coerced value.
 func parseFrontmatter(raw string, r *Recipe) string {
-	m := frontmatterRe.FindStringSubmatch(raw)
-	if m == nil {
+	format, block, rest, ok := frontmatter.Peel(raw)
+	if !ok {
 		return raw
 	}
-	var fm struct {
-		Tags    []string `toml:"tags"`
-		Stack   string   `toml:"stack"`
-		Level   string   `toml:"level"`
-		Version string   `toml:"version"`
+	var fm recipeFacets
+	var err error
+	switch format {
+	case frontmatter.TOML:
+		_, err = toml.Decode(block, &fm)
+	case frontmatter.YAML:
+		err = frontmatter.DecodeYAML([]byte(block), &fm)
 	}
-	if _, err := toml.Decode(m[1], &fm); err == nil {
+	if err == nil {
 		r.Tags, r.Stack, r.Level, r.Version = fm.Tags, fm.Stack, fm.Level, fm.Version
 	}
-	return raw[len(m[0]):]
+	return rest
 }
 
 // userDir is ~/Library/Application Support/commandem/recipes.

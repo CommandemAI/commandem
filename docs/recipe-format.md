@@ -34,15 +34,49 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 - **`+++ … +++` (optional) — TOML frontmatter**, the facets. All fields
   optional: `tags` (string array), `stack` (primary tech), `level`
   (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency commandem
-  already has — no YAML.
+  already has.
+- **`--- … ---` (optional, equivalent) — YAML frontmatter**, the same
+  facets. Added by owner decision D1 (2026-10-13,
+  [design-agent-builder.md](design-agent-builder.md) section 1.1): recipes
+  and plugins accept the Claude skill / agent convention's `---` delimiter
+  alongside the original Hugo-style `+++`, decoding into the exact same
+  fields -- so a recipe authored for a different marketplace's skill/agent
+  convention is accepted as written, and a recipe that wants Dotprompt-style
+  frontmatter (see [Interop](#interop)) no longer needs an adapter to get
+  past the header. `commandem recipe export`'s PRF bundle keeps writing
+  `+++` TOML for commandem's own output -- this is an IMPORT-side widening,
+  not a format change to what commandem produces. Decoding is strict
+  (`internal/frontmatter`, mirroring `internal/agentdef/codec.go`'s scalar
+  typing): an unquoted `yes`/`no`/`on`/`off`/`true`/`false`/`null` or a bare
+  number where a string is expected (the "Norway problem" -- YAML's
+  `no` silently parses as boolean `false`) is refused rather than coerced;
+  quote the value (`stack: "no"`) to use it literally.
 - **`<!-- … -->` (optional) — the one-line description.**
 - **Body** — markdown with `{{placeholders}}` (see [Variables](#variables)).
 
 Both headers are optional and order-fixed (frontmatter, then description, then
 body). Absent = a plain body, the original pre-PRF contract, so every old
-recipe still loads. Malformed frontmatter is non-fatal: the block is stripped
-(so it never leaks into the rendered prompt) and the recipe just carries no
-facets.
+recipe still loads. Malformed frontmatter is non-fatal IN EITHER ENCODING:
+the block is stripped (so it never leaks into the rendered prompt) and the
+recipe just carries no facets -- including a YAML block refused for the
+Norway problem above, which reads as "malformed" the same way invalid TOML
+does.
+
+**Delimiter rule, exactly.** Only the VERY FIRST bytes of the file are ever
+checked for a frontmatter opener (`+++` or `---`, each alone on its own
+line), and the match (if any) is made exactly once, against the whole raw
+file, before the body is known. A recipe body or a plugin script that itself
+opens a later line with `---` (a shell heredoc marker, a markdown horizontal
+rule used mid-document) is therefore never mistaken for a second frontmatter
+block -- nothing re-scans the body once the one leading block is stripped.
+The inherent limit this does NOT remove: a document that legitimately OPENS
+with a markdown thematic break (`---` as literally its first line) and later
+repeats a standalone `---` elsewhere is the same ambiguity Jekyll and Hugo
+accept with this exact convention. A document that opens with a single,
+unmatched `---` (no second standalone `---` line anywhere) is safe -- the
+regex simply does not match, and the whole file passes through unchanged.
+When in doubt, use `+++` for a recipe whose body needs to open with a literal
+horizontal rule.
 
 `Category` (`starter` for a `site-*`/`app-*` name, else `analysis`) is
 **derived from the name**, never stored in the file.
