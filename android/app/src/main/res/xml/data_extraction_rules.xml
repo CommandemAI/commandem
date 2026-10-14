@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ cloud-backup / device-transfer rules. Same reasoning as
+  backup_rules.xml: nothing sensitive is persisted yet in P0, so both rule
+  sets are empty (not "allow everything" by omission). Tighten this
+  deliberately - not by default - once a paired-Mac credential needs
+  explicit exclusion.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+    </cloud-backup>
+    <device-transfer>
+    </device-transfer>
+</data-extraction-rules>

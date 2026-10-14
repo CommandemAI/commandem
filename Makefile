@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -597,3 +597,21 @@ changelog:
 
 changelog-all:
 	@./scripts/gen-changelog.sh --all
+
+# Android client (android/). Toolchain env is set FOR THIS TARGET ONLY
+# (shell-local to each recipe line's command), never exported globally --
+# it must not leak into any Go/Swift target that happens to run after it in
+# the same `make` invocation. JAVA_HOME/ANDROID_SDK_ROOT are overridable so
+# a machine with its own install still works; the defaults match the
+# command-line-tools layout documented in android/README.md.
+ANDROID_JAVA_HOME ?= $(shell brew --prefix openjdk@21 2>/dev/null)/libexec/openjdk.jdk/Contents/Home
+ANDROID_SDK_ROOT ?= /opt/homebrew/share/android-commandlinetools
+android-test:
+	cd android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" ANDROID_HOME="$(ANDROID_SDK_ROOT)" \
+		./gradlew testDebugUnitTest --no-daemon
+	@if "$(ANDROID_SDK_ROOT)/platform-tools/adb" devices 2>/dev/null | grep -qE '\tdevice$$'; then \
+		cd android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" ANDROID_HOME="$(ANDROID_SDK_ROOT)" \
+			./gradlew connectedDebugAndroidTest --no-daemon; \
+	else \
+		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
+	fi

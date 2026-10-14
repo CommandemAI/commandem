@@ -70,3 +70,16 @@ sweep-matrix.jsonl
 # + account name, never meant to be committed (caught 2026-10-09 audit:
 # 0c0843dfd tracked it for ~6 weeks).
 .wrangler/
+
+# Android client (android/) build outputs, per-machine SDK path, and keys
+android/.gradle/
+android/build/
+android/*/build/
+android/*/.cxx/
+android/local.properties
+android/*.keystore
+android/*.jks
+android/*/*.keystore
+android/*/*.jks
+android/captures/
+android/.kotlin/
