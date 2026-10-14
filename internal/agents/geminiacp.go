@@ -548,7 +548,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 					return sid, err
 				}
 				if !approved {
-					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission denied", ToolError: true})
+					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission denied", ToolError: true, FailureKind: classifyToolFailure("Permission denied", nil)})
 				}
 				continue
 			case <-ticker.C:
@@ -558,7 +558,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 					if err := resolve(0, optionID, optionID == "", "expired", "timeout", "timeout", ""); err != nil {
 						return sid, err
 					}
-					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission timed out", ToolError: true})
+					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission timed out", ToolError: true, FailureKind: classifyToolFailure("Permission timed out", nil)})
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini approval timed out and was denied."})
 				}
 				continue
@@ -596,7 +596,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 				}
 				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini request denied by an explicit project/global policy rule."})
-				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true})
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true, FailureKind: classifyToolFailure("Permission denied by project policy", nil)})
 				continue
 			}
 			allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, actions, grantsRestricted(actions))
@@ -688,7 +688,13 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 				}
 				toolState[call.ToolCallID] = call
 				if call.Status == "completed" || call.Status == "failed" {
-					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: cappedToolText(geminiACPResultText(call)), ToolError: call.Status == "failed"})
+					resultText := cappedToolText(geminiACPResultText(call))
+					resultErr := call.Status == "failed"
+					resultFK := ""
+					if resultErr {
+						resultFK = classifyToolFailure(resultText, nil)
+					}
+					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: resultText, ToolError: resultErr, FailureKind: resultFK})
 				}
 			case "usage_update":
 				if header.Size > 0 {
