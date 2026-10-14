@@ -17489,8 +17489,8 @@ unit_kind = "task"
 [[mission]]
   id = "m-0ba886d0"
   title = "Decide Android reach: PWA parity or a native client"
-  status = "later"
-  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Weakness: Paseo, Cursor and Replit ship Android; Commandem has iOS plus a status-only PWA. Scope: owner decision, written up with costs: keep PWA status-only, extend the PWA for Android users, or a native client. Acceptance: a decision record in the design docs; no build until decided."
+  status = "done"
+  note = "DECIDED 2026-10-14 (owner): no native Android client; Android is covered by the mobile-first web client (installable PWA with the existing web push). iOS stays native SwiftUI. See the web client Mission and docs/design-web-client.md."
   campaign = "Mobile remote access"
   issue = 0
   priority = 16
@@ -17622,8 +17622,8 @@ unit_kind = "task"
 [[mission]]
   id = "m-a74357c0"
   title = "Scoped pairing tokens: read-only vs dispatch per device"
-  status = "next"
-  note = "Trigger: Paseo source analysis 2026-10-13 (docs/paseo-analysis-2026-10-13.md). Paseo separates principal, credential and grant per paired device. Commandem's pair mints per-device revocable tokens, but mutation is gated by one server-wide --allow-dispatch. Scope: pair --scope read|dispatch, enforced server-side per token on every /api route, with a devices list showing scope. Acceptance: a read-only token gets 403 on every mutating route (table test over the route list), dispatch tokens unchanged."
+  status = "now"
+  note = "Promoted 2026-10-14: prerequisite for dispatch in the new web client (Mission: Mobile-first web client). Original note: Paseo separates principal, credential and grant per paired device; Commandem gates mutation with one server-wide --allow-dispatch."
   campaign = "Mobile remote access"
   issue = 0
   priority = 18
@@ -17637,4 +17637,14 @@ unit_kind = "task"
   issue = 0
   priority = 19
   estimate = "S"
+
+[[mission]]
+  id = "m-ce3d2612"
+  title = "Mobile-first web client at iOS parity (covers Android and any browser)"
+  status = "now"
+  note = "Trigger: owner decision 2026-10-14 after comparing Paseo's web client. Evidence: headless capture of the current web page over real data (~25s first paint from overlapping 5s polls with no in-flight guard; /api/queue 305KB, 4-9s per call in-browser; CLI strings and backtick shell commands as row text; unlabeled emoji buttons; all 227 runs dumped inline, some showing agent prompt text; 244 idle rows, mostly workbenches). The server already serves chat, sessions, approvals, inbox, diff and conduct endpoints the iOS app uses; only the page lags. Scope: design doc first (stack choice with a bundle budget, embedded in the binary via go:embed, no CDN, XSS-safe rendering and a strict CSP), then phases: P1 shell + Needs-you inbox + approvals + status; P2 chat read/send with streaming + queue with kill + diff; P3 roadmap, pairing, push, install. Security: same --allow-dispatch gate; depends on scoped pairing tokens (read-only vs dispatch) before dispatch ships to the web. Acceptance per phase: headless-Chrome captures at phone and desktop sizes over real data, a first-paint budget, and e2e tests over the real endpoints."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 1
+  estimate = "XL"
 # <<< commandem roadmap <<<
