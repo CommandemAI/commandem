@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -482,6 +482,33 @@ soak-ax:
 	else \
 		echo "commandem: soak-ax PASS (no STALL/HANG/STORM under an attached AX client)"; \
 	fi
+
+# Mission 805 (mobile-first web client, docs/design-web-client.md). Builds
+# web/dist/app.js + app.css via the esbuild Go API (web/gen) -- NOT the npm
+# esbuild CLI, so this step itself needs no Node, only the already-committed
+# `web/package-lock.json`'s packages on disk once (`cd web && npm install`,
+# a one-time dev step; go install/make install never run this). Run after
+# changing anything under web/src and commit the regenerated web/dist/ --
+# TestWebClientDistInSync (package web) fails CI/review if it drifts.
+web-client-build:
+	go generate ./web/...
+	@echo "commandem: rebuilt web/dist/ -- review the diff and commit it"
+
+# TypeScript's structural checker (esbuild only strips types, never checks
+# them). Dev-only Node gate, deliberately NOT part of the pre-commit/pre-push
+# hook chain or `ci-local` (docs/design-web-client.md section 1.4) -- Node
+# stays an optional, disclosed toolchain dependency (see `commandem doctor
+# --deps`), never a requirement to build or test the Go core.
+web-client-typecheck:
+	cd web && npm run typecheck
+
+# The TS-side unit tests (Poller guard/backoff, label formatting -- docs/
+# design-web-client.md section 6.4): node:test, zero test-framework
+# dependency. `go run ./web/gen -tests-out` transpiles each *.test.ts via
+# esbuild's Go API first (pretest in web/package.json), so this also needs
+# `cd web && npm install` once for react/react-dom/@types/* to resolve.
+web-client-test:
+	cd web && npm test
 
 vet:
 	go vet ./...
