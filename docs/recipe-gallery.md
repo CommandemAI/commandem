@@ -26,11 +26,27 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 ```
 
 - **`+++ … +++` (optional) — TOML frontmatter**, the gallery facets. Reuses the
-  TOML dependency commandem already has (no YAML). All fields optional:
+  TOML dependency commandem already has. All fields optional:
   - `tags` — free-form string array for search/filter.
   - `stack` — the primary tech (`go`, `astro`, `nextjs`, `html-css`, …);
     omitted for language-agnostic analysis recipes.
   - `level` — `beginner` | `intermediate` | `advanced`.
+- **`--- … ---` (optional, equivalent) — YAML frontmatter**, the same
+  facets (owner decision D1, 2026-10-13 -- see
+  [recipe-format.md](recipe-format.md) for the full delimiter rule and the
+  Norway-problem refusal). On the Go side (`internal/recipe`, the CLI's own
+  parser) this is a full, strict YAML decode. The **gallery build's Python
+  mirror** (`scripts/build-gallery.py`, used only for
+  `gallery/community/*.md`) understands a narrower subset -- flat `key:
+  value` scalars plus a flow or block `tags` list -- because this repo's
+  Python tooling has no dependency-install step and pulling in a non-stdlib
+  YAML library was rejected for that reason (see the module docstring at the
+  top of `build-gallery.py` for the full reasoning). A community submission
+  whose YAML stays inside that subset renders identically to the Go side; one
+  that uses richer YAML (anchors, nested maps, folded scalars) still gets its
+  frontmatter block correctly stripped (never leaked into the card), but the
+  facets silently come back empty -- use `+++` TOML for anything beyond flat
+  scalars and a simple tag list.
 - **`<!-- … -->` (optional) — the one-line description.**
 - **Body** — plain markdown with `{{placeholders}}`: `{{project}}` `{{cwd}}`
   `{{input}}`, the lazy git vars `{{diff}}` `{{staged}}` `{{status}}`
@@ -39,8 +55,8 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 Both headers are optional and order-fixed (frontmatter, then description, then
 body). A recipe with neither is just its body — the original, unchanged
 contract, so every pre-frontmatter recipe still loads. Malformed frontmatter is
-non-fatal: the block is stripped (it never leaks into the rendered prompt) and
-the recipe simply carries no facets.
+non-fatal in either encoding: the block is stripped (it never leaks into the
+rendered prompt) and the recipe simply carries no facets.
 
 **Category is derived, not stored:** a `site-*` / `app-*` name is a `starter`
 blueprint; everything else is an `analysis` recipe. That prefix rule lives in
@@ -137,9 +153,10 @@ remain separate.
 The gallery is a growing database, not just the shipped library. A contributor
 drops a recipe file at `gallery/community/<name>.md` (the same PRF recipe format
 as builtins) and opens a PR; `build-gallery.py` parses it — its `.md` parser
-mirrors `internal/recipe/recipe.go` (frontmatter, then an optional
-`<!-- description -->`, then the template) — tags it `source: "community"`, and
-merges it into the index. The gallery shows a **community** badge; because
+mirrors `internal/recipe/recipe.go` (frontmatter in either `+++` TOML or `---`
+YAML -- the latter via a narrow stdlib-only subset, see above -- then an
+optional `<!-- description -->`, then the template) — tags it
+`source: "community"`, and merges it into the index. The gallery shows a **community** badge; because
 `recipe import` is file-only (no URL fetch), a community card's command is the
 import form (`commandem recipe import <name>.md`) with a hint to save the template
 first. A community name can't shadow a builtin (the build skips it), and

@@ -18,6 +18,30 @@ leak into a published index). This script then:
 
 The .md parser mirrors internal/recipe/recipe.go (frontmatter, then an optional
 <!-- description --> comment, then the template body); keep the two in sync.
+
+Frontmatter accepts `+++ TOML +++` (tomllib, a full/correct parser) OR
+`--- YAML ---` (owner decision D1, 2026-10-13: docs/design-agent-builder.md
+section 1.1). The YAML side is DELIBERATELY NARROW: Python has no stdlib YAML
+parser, and this repo's Python tooling has no dependency-install step (no
+requirements.txt, nothing pip-installed before `make gallery` runs), so a
+PyYAML import would silently break on any machine that hasn't happened to
+install it -- unlike the Go side (internal/frontmatter), which can lean on
+go.yaml.in/yaml/v3, already a committed module dependency. The chosen option
+is: implement only the flat key:value + simple list subset recipes actually
+use (tags/stack/level/version), the same narrow-regex approach parse_skill()
+below already takes for a skill's name/description frontmatter -- NOT "make
+the Go side refuse anything outside the subset", because there is no Go
+validation step in this pipeline to refuse through: gallery/community/*.md
+is parsed ONLY by this script, never by the commandem binary. The safety net
+is structural instead: the front-matter SPAN is found by a literal delimiter
+regex (YAML_FM_RE), independent of whether the content between the
+delimiters is understood, so a community recipe using YAML features this
+narrow parser cannot read (anchors, nested maps, folded scalars for these
+fields) still gets its block correctly stripped and its facets simply come
+back empty -- the exact "malformed is non-fatal, still stripped" contract
+already in place for TOML, never a crash and never leaked frontmatter text.
+A contributor who needs richer YAML should use `+++ TOML +++` instead; this
+is documented in docs/recipe-format.md.
 """
 import json
 import os
@@ -32,7 +56,72 @@ root = pathlib.Path(__file__).resolve().parent.parent
 
 # --- .md recipe parser (mirrors internal/recipe/recipe.go) -----------------
 FM_RE = re.compile(r"\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n", re.S)
+YAML_FM_RE = re.compile(r"---[ \t]*\n(.*?)\n---[ \t]*\n", re.S)
 DESC_RE = re.compile(r"<!--\s*(.*?)\s*-->\s*\n")
+
+# The narrow YAML scalar subset: a bare unquoted yes/no/on/off/true/false/null
+# or a bare number is treated as NOT a recognized string value (the Norway
+# problem the Go side's frontmatter.DecodeYAML refuses outright) -- here that
+# just means the field is left unset rather than wrongly set to the literal
+# "no"/"yes"/etc, matching the non-fatal/no-facet outcome a refusal produces
+# on the Go side.
+_YAML_SCALAR_AMBIGUOUS = {"y", "yes", "n", "no", "on", "off", "true", "false", "null", "~"}
+_YAML_NUMERIC = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+
+
+def _yaml_scalar(raw):
+    """Best-effort decode of one bare or quoted YAML scalar into a str, or
+    None when it is ambiguous/unrecognized. Quoting always disambiguates."""
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return raw[1:-1]
+    if not raw or raw.lower() in _YAML_SCALAR_AMBIGUOUS or _YAML_NUMERIC.match(raw):
+        return None
+    return raw
+
+
+def _parse_yaml_frontmatter(block):
+    """Best-effort extraction of tags/stack/level/version from the narrow
+    YAML front-matter subset recipes use: flat `key: value` scalar lines, and
+    `tags` as either a `[a, b]` flow sequence or a `- item` block sequence.
+    Returns a dict holding only the keys it understood -- anything else
+    (anchors, nested maps, multi-line folded scalars) is silently skipped,
+    never raising, matching the "malformed is non-fatal" contract."""
+    fm = {}
+    lines = block.splitlines()
+    i = 0
+    while i < len(lines):
+        m = re.match(r"([A-Za-z0-9_]+):[ \t]*(.*)$", lines[i])
+        if not m:
+            i += 1
+            continue
+        key, rest = m.group(1), m.group(2).strip()
+        if key not in ("tags", "stack", "level", "version"):
+            i += 1
+            continue
+        if key == "tags":
+            items = []
+            if rest.startswith("[") and rest.endswith("]"):
+                items = [v.strip().strip("\"'") for v in rest[1:-1].split(",") if v.strip()]
+                i += 1
+            elif rest == "":
+                i += 1
+                while i < len(lines):
+                    bm = re.match(r"[ \t]*-\s*(.+)$", lines[i])
+                    if not bm:
+                        break
+                    items.append(bm.group(1).strip().strip("\"'"))
+                    i += 1
+            else:
+                i += 1  # not a sequence this narrow parser understands
+            if items:
+                fm["tags"] = items
+            continue
+        val = _yaml_scalar(rest)
+        if val is not None:
+            fm[key] = val
+        i += 1
+    return fm
 
 
 def category(name):
@@ -43,19 +132,26 @@ def category(name):
 
 def parse_recipe_md(name, raw):
     r = {"name": name, "category": category(name), "source": "community"}
+    fm = None
     m = FM_RE.match(raw)
     if m:
         try:  # malformed TOML is non-fatal -- still strip it, carry no facets
             fm = tomllib.loads(m.group(1))
-            if fm.get("tags"):
-                r["tags"] = fm["tags"]
-            if fm.get("stack"):
-                r["stack"] = fm["stack"]
-            if fm.get("level"):
-                r["level"] = fm["level"]
         except Exception:
-            pass
+            fm = None
         raw = raw[m.end():]
+    else:
+        ym = YAML_FM_RE.match(raw)
+        if ym:
+            fm = _parse_yaml_frontmatter(ym.group(1))  # never raises
+            raw = raw[ym.end():]
+    if fm:
+        if fm.get("tags"):
+            r["tags"] = fm["tags"]
+        if fm.get("stack"):
+            r["stack"] = fm["stack"]
+        if fm.get("level"):
+            r["level"] = fm["level"]
     dm = DESC_RE.match(raw)
     if dm:
         r["description"] = dm.group(1)
