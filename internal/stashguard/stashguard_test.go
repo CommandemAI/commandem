@@ -11,12 +11,25 @@ import (
 
 // fakeGit writes a tiny shell "git" that records its own argv (one line per
 // arg, argc first) to outFile, so a test can assert exact passthrough
-// without depending on a real git install.
+// without depending on a real git install. It also answers
+// `config --get alias.<name>` (any name) with $FAKE_GIT_ALIAS_VALUE when
+// that env var is set, so a test can exercise the shim's repo-configured-
+// alias lookup without a real .git/config -- and fails the lookup
+// (exit 1, no output) otherwise, matching how real git behaves for an
+// unconfigured alias.
 func fakeGit(t *testing.T, outFile string) string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fake-git")
 	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = config ] && [ \"$2\" = --get ]; then\n" +
+		"  case \"$3\" in\n" +
+		"    alias.*)\n" +
+		"      if [ -n \"${FAKE_GIT_ALIAS_VALUE:-}\" ]; then printf '%s\\n' \"$FAKE_GIT_ALIAS_VALUE\"; exit 0; fi\n" +
+		"      exit 1 ;;\n" +
+		"  esac\n" +
+		"  exit 1\n" +
+		"fi\n" +
 		"{ printf '%s\\n' \"$#\"; for a in \"$@\"; do printf '%s\\n' \"$a\"; done; } > " + shQuote(outFile) + "\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -260,5 +273,195 @@ func TestResolveRealGitNeverReturnsTheShimItself(t *testing.T) {
 	t.Setenv(realGitEnvOverride, impostor)
 	if got := resolveRealGit(dir); got == impostor {
 		t.Fatalf("resolveRealGit returned the shim's own candidate path %q", got)
+	}
+}
+
+// --- Global-option grammar: the subcommand reached through -C/-c/
+// --git-dir/etc. (coordinator follow-up: `git -C <dir> ...` is the
+// DOMINANT form agents use, so argv[1]-only detection missed most real
+// traffic). Each case below is one of the five forms named in that
+// follow-up, plus the "list/show still passes through the same global
+// flags" counter-case.
+
+func TestGlobalOptionDashCDirStashPop(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-C", "/some/repo", "stash", "pop")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for `-C <dir> stash pop`; it must be refused")
+	}
+}
+
+func TestGlobalOptionGitDirEqualsStash(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "--git-dir=/some/repo/.git", "stash")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for `--git-dir=x stash`; it must be refused")
+	}
+}
+
+func TestGlobalOptionUnrelatedDashCDoesNotBreakDetection(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-c", "a=b", "stash", "push")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for `-c a=b stash push`; it must be refused")
+	}
+}
+
+func TestGlobalOptionNoPagerStashApply(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "--no-pager", "stash", "apply")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for `--no-pager stash apply`; it must be refused")
+	}
+}
+
+func TestGlobalOptionCommandLineAliasToStash(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-c", "alias.s=stash", "s", "pop")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for `-c alias.s=stash s pop`; it must be refused")
+	}
+}
+
+// TestGlobalOptionListShowStillAllowedThroughGlobalFlags is the
+// counter-case: the global-option scan must not turn into a blanket
+// refusal of every stash invocation reached through -C -- list/show stay
+// allowed exactly like a bare `git stash list` would.
+func TestGlobalOptionListShowStillAllowedThroughGlobalFlags(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-C", "/some/repo", "stash", "list")
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	got := readArgv(t, outFile)
+	want := []string{"-C", "/some/repo", "stash", "list"}
+	if len(got) != len(want) {
+		t.Fatalf("real git argv = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("real git argv = %v, want %v", got, want)
+		}
+	}
+}
+
+// TestGlobalOptionCommandLineAliasToStashListIsAllowed exercises the alias
+// path's OWN action resolution: the alias body is bare "stash" (no
+// action), so the real action comes from argv (the token after the
+// alias's invoked name) -- here "list", which must still be allowed.
+func TestGlobalOptionCommandLineAliasToStashListIsAllowed(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-c", "alias.s=stash", "s", "list")
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	got := readArgv(t, outFile)
+	want := []string{"-c", "alias.s=stash", "s", "list"}
+	if len(got) != len(want) {
+		t.Fatalf("real git argv = %v, want %v", got, want)
+	}
+}
+
+// TestRepoConfiguredAliasResolvesToStash exercises the OTHER alias path:
+// no -c on the command line at all, just a subcommand name that a repo's
+// (or global) git config defines as an alias for "stash". The shim must
+// look it up via a read-only `git config --get` through the REAL git and
+// refuse exactly like it would for the literal word "stash".
+func TestRepoConfiguredAliasResolvesToStash(t *testing.T) {
+	dir, outFile := setup(t)
+	t.Setenv("FAKE_GIT_ALIAS_VALUE", "stash")
+	_, stderr, code := runShim(t, dir, "s", "pop")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for a repo-aliased stash subcommand; it must be refused")
+	}
+}
+
+// TestRepoConfiguredAliasToStashListIsAllowed mirrors the command-line
+// alias list/show counter-case for the config-resolved path.
+func TestRepoConfiguredAliasToStashListIsAllowed(t *testing.T) {
+	dir, outFile := setup(t)
+	t.Setenv("FAKE_GIT_ALIAS_VALUE", "stash")
+	_, stderr, code := runShim(t, dir, "s", "list")
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	got := readArgv(t, outFile)
+	want := []string{"s", "list"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("real git argv = %v, want %v", got, want)
+	}
+}
+
+// TestShellAliasAlwaysRefusedEvenForList documents the deliberate
+// conservative behavior: a shell ("!"-prefixed) alias body mentioning
+// "stash" is refused UNCONDITIONALLY, even one that would only ever run
+// `stash list` -- reliably parsing an arbitrary shell snippet is out of
+// scope, so the shim fails toward refusing.
+func TestShellAliasAlwaysRefusedEvenForList(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "-c", "alias.s=!git stash list", "s")
+	if code == 0 {
+		t.Fatalf("exit code = 0, want nonzero (stderr=%q)", stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("stderr = %q, want a refusal message", stderr)
+	}
+	if _, err := os.ReadFile(outFile); err == nil {
+		t.Fatal("real git ran for a shell-alias stash invocation; it must be refused")
+	}
+}
+
+// TestUnrecognizedGlobalFlagIsAnHonestGapNotAFalsePositive documents the
+// disclosed scope limit: an option outside the recognized set makes the
+// scanner give up rather than guess, so the call passes through
+// unguarded. This is deliberately a pass-through test, not a refusal
+// test -- it proves the scanner degrades to "ordinary command" instead of
+// e.g. panicking or misparsing when it meets something it doesn't know.
+func TestUnrecognizedGlobalFlagIsAnHonestGapNotAFalsePositive(t *testing.T) {
+	dir, outFile := setup(t)
+	_, stderr, code := runShim(t, dir, "--totally-unknown-flag", "stash", "pop")
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q, want passthrough (documented gap)", code, stderr)
+	}
+	got := readArgv(t, outFile)
+	want := []string{"--totally-unknown-flag", "stash", "pop"}
+	if len(got) != len(want) {
+		t.Fatalf("real git argv = %v, want %v", got, want)
 	}
 }
