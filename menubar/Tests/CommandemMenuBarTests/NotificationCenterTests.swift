@@ -24,10 +24,12 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     static func inboxItem(kind: String, urgency: Int, project: String,
-                          ref: String) -> CommandemInbox.Item {
+                          ref: String, notify: Bool = true,
+                          episode: String = "") -> CommandemInbox.Item {
         .init(kind: kind, urgency: urgency, project: project,
               title: "\(kind) in \(project)", detail: nil, ref: ref,
-              action: "x", url: nil, age: nil, node: nil)
+              action: "x", url: nil, age: nil, node: nil,
+              notify: notify, episode: episode)
     }
 
     static func approval(_ id: String, project: String,
@@ -273,6 +275,129 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(items.first?.ref, "m1")
     }
 
+    // MARK: notification-center redesign (docs/design-notification-center.md)
+
+    // The merge-level half of the redesign: a killed run and status-kind
+    // board chatter must arrive marked notify=false (an actionable plan and
+    // an addressed note must not). This is what the owner reported as noise
+    // (40 of 43 live inbox items were killed runs; 1,200+ board rows were
+    // status chatter) -- pinned at the pure `merge` boundary so the
+    // classification can never silently drift back to "notify everything".
+    func testMergeMarksKilledRunsAndStatusBoardChatterNonNotifying() {
+        let killed = Self.inboxItem(kind: "killed", urgency: 65, project: "demo",
+                                    ref: "run-1", notify: false, episode: "ep-killed")
+        let plan = Self.inboxItem(kind: "plan", urgency: 70, project: "demo2",
+                                  ref: "plan-1", notify: true, episode: "ep-plan")
+        let status = CommandemBoard.Message(id: "b1", from: "lane", to: "Commandem",
+                                            kind: "status", body: "building...",
+                                            at: "2026-10-13T00:00:00Z")
+        let note = CommandemBoard.Message(id: "b2", from: "api", to: "Commandem",
+                                          kind: "note", body: "ready for review",
+                                          at: "2026-10-13T00:05:00Z")
+
+        let items = NotificationCenterView.merge(
+            inbox: [killed, plan], approvals: [], attention: [], fleet: [],
+            board: [status, note], denials: [], updateAvailable: false)
+
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        XCTAssertEqual(byID["killed:demo:run-1"]?.notify, false,
+                       "a killed run must never be notification-worthy")
+        XCTAssertEqual(byID["plan:demo2:plan-1"]?.notify, true,
+                       "an actionable plan keeps notifying")
+        XCTAssertEqual(byID["message:b1"]?.notify, false,
+                       "status board chatter (agent-to-agent progress narration) must never notify")
+        XCTAssertEqual(byID["message:b2"]?.notify, true,
+                       "a note addressed to the owner keeps notifying")
+    }
+
+    // The store-level half: a non-notifying killed run and status board
+    // message must not count toward the shared badge/pane projection, even
+    // though they still arrive in the raw merge (so Activity surfaces can
+    // still see them -- this is a filtering fix, not a source removal).
+    @MainActor
+    func testCountExcludesNonActionableKilledRunsAndStatusChatter() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel(notificationCenter: store)
+        store.inboxItems = [
+            Self.inboxItem(kind: "killed", urgency: 65, project: "demo",
+                           ref: "run-1", notify: false, episode: "ep-killed"),
+            Self.inboxItem(kind: "plan", urgency: 70, project: "demo2",
+                           ref: "plan-1", notify: true, episode: "ep-plan"),
+        ]
+        store.boardMessages = [
+            CommandemBoard.Message(id: "b1", from: "lane", to: "Commandem",
+                                   kind: "status", body: "building...",
+                                   at: "2026-10-13T00:00:00Z"),
+        ]
+
+        XCTAssertEqual(store.count(model: model), 1,
+                       "killed runs and status board chatter must never count toward the badge")
+        XCTAssertEqual(store.rawItems(model: model).count, 3,
+                       "the raw merge still carries all three -- only the badge/pane projection filters")
+    }
+
+    // The episode-dedupe half (deferred item 2): the server-computed
+    // `episode` string, not presentation copy, decides whether two polls
+    // describe the SAME observation. A reworded/re-detailed re-poll with the
+    // identical episode must dedupe; a genuinely different episode must not.
+    func testEpisodeDrivenRevisionDedupesAcrossPresentationChanges() {
+        let original = CommandemInbox.Item(
+            kind: "killed", urgency: 65, project: "demo", title: "killed in demo",
+            detail: nil, ref: "run-1", action: "x", url: nil, age: nil, node: nil,
+            notify: false, episode: "ep-1")
+        let reworded = CommandemInbox.Item(
+            kind: "killed", urgency: 65, project: "demo", title: "a different wording",
+            detail: "new detail", ref: "run-1", action: "x", url: nil, age: "9m", node: nil,
+            notify: false, episode: "ep-1")
+        let newEpisode = CommandemInbox.Item(
+            kind: "killed", urgency: 65, project: "demo", title: "killed in demo",
+            detail: nil, ref: "run-1", action: "x", url: nil, age: nil, node: nil,
+            notify: false, episode: "ep-2")
+
+        func key(_ item: CommandemInbox.Item) -> String {
+            let merged = NotificationCenterView.merge(
+                inbox: [item], approvals: [], attention: [], fleet: [],
+                denials: [], updateAvailable: false)
+            return NotificationCenterStore.observationKey(merged[0])
+        }
+
+        XCTAssertEqual(key(original), key(reworded),
+                       "the same server episode must dedupe even when title/detail/age change")
+        XCTAssertNotEqual(key(original), key(newEpisode),
+                          "a different episode must be treated as a new observation")
+    }
+
+    // Decided which notifications are discoverable at all: a non-notifying
+    // killed run must never get a native OS banner, even though killed is
+    // not independently delivered (the same `notify` gate `items()` uses).
+    @MainActor
+    func testNativeAnnouncementCandidatesExcludeNonNotifyingItems() {
+        let killed = NotifItem(id: "killed:demo:run-1", kind: .killed, urgency: 65,
+                               project: "demo", title: "t", detail: "", age: "",
+                               ref: "run-1", url: nil, node: nil, pattern: nil,
+                               notify: false)
+        let plan = NotifItem(id: "plan:demo:plan-1", kind: .plan, urgency: 70,
+                             project: "demo", title: "t", detail: "", age: "",
+                             ref: "plan-1", url: nil, node: nil, pattern: nil)
+        XCTAssertEqual(NotificationCenterStore.nativeAnnouncementCandidates(
+            [killed, plan], known: []).map(\.id), ["plan:demo:plan-1"])
+    }
+
+    // directive_sync (deferred item 5): the pure item constructor and its
+    // place in the sort -- below every actionable kind (pure housekeeping,
+    // never urgent).
+    func testDirectiveSyncItemAppearsOnlyWhenOutOfDate() {
+        XCTAssertNil(NotificationCenterView.directiveSyncItem(outOfDateCount: 0))
+        let item = NotificationCenterView.directiveSyncItem(outOfDateCount: 3)
+        XCTAssertEqual(item?.kind, .directiveSync)
+        XCTAssertTrue(item?.title.contains("3") ?? false, "\(item?.title ?? "")")
+        XCTAssertEqual(item?.urgency, NotificationCenterView.urgencyDirectiveSync)
+        XCTAssertLessThan(NotificationCenterView.urgencyDirectiveSync,
+                          NotificationCenterView.urgencyBlocked,
+                          "directive sync must sort below every actionable kind")
+    }
+
     @MainActor
     func testBoardReadIDsPublishThroughTheSharedStore() {
         let (store, defaults, suite) = isolatedStore()
@@ -317,8 +442,13 @@ final class NotificationCenterTests: XCTestCase {
         let model = CommandemModel()
         model.notificationCenter.forgetAllSeen()
         defer { model.notificationCenter.forgetAllSeen() }
+        // kind "plan" (not "killed" -- killed defaults OFF since the
+        // 2026-10-13 notification-center redesign, see
+        // testKilledAndSystemDefaultOff / testMergeMarksKilledRunsAndStatus
+        // BoardChatterNonNotifying; this test's own concern is the seen-
+        // ledger/badge projection mechanics, independent of kind).
         model.notificationCenter.inboxItems = [
-            Self.inboxItem(kind: "killed", urgency: 45, project: "demo", ref: "run-1")
+            Self.inboxItem(kind: "plan", urgency: 45, project: "demo", ref: "run-1")
         ]
         model.refreshNotificationCount()
         XCTAssertEqual(model.notificationCount, 1)
