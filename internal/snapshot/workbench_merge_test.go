@@ -93,6 +93,67 @@ func TestMergeWorkbenchStateFlagsUnlandedWork(t *testing.T) {
 	if len(projects[3].UnlandedWorkbenches) != 0 {
 		t.Fatalf("unrelated project got flagged: %v", projects[3].UnlandedWorkbenches)
 	}
+
+	// Mobile workbench-clutter report (2026-10-13): every lane must carry
+	// WorkbenchOf pointing at its real base, and the base/unrelated entries
+	// must NOT carry one (they are not lanes).
+	if projects[1].WorkbenchOf != "repo" {
+		t.Fatalf("repo-codex.WorkbenchOf = %q, want %q", projects[1].WorkbenchOf, "repo")
+	}
+	if projects[2].WorkbenchOf != "repo" {
+		t.Fatalf("repo-synced.WorkbenchOf = %q, want %q", projects[2].WorkbenchOf, "repo")
+	}
+	if base.WorkbenchOf != "" {
+		t.Fatalf("base project got a WorkbenchOf: %q", base.WorkbenchOf)
+	}
+	if projects[3].WorkbenchOf != "" {
+		t.Fatalf("unrelated (non-workbench) project got a WorkbenchOf: %q", projects[3].WorkbenchOf)
+	}
+}
+
+// TestMergeWorkbenchStateStampsWorkbenchOfWithoutGitOrWorkingDir proves the
+// base/lane relationship (WorkbenchOf) is a PURE NAMING fact, independent of
+// the git-backed "unlanded commits" signal: a lane with no WorkingDir at all
+// (so none of PrimaryDir/TrunkBranch/Observe can ever run for it) still
+// resolves to its base. This is the field the iOS Chat/Status surfaces
+// fold workbench lanes under their base project -- it must work even when
+// the lane's working tree is missing/unreadable, exactly the "shell owns no
+// logic, Go decides" fix for the mobile workbench-clutter report.
+func TestMergeWorkbenchStateStampsWorkbenchOfWithoutGitOrWorkingDir(t *testing.T) {
+	projects := []project.Project{
+		{Name: "Commandem", WorkingDir: "/does/not/matter"},
+		{Name: "Commandem-claude-acctquick", Tags: []string{workbench.Tag}}, // no WorkingDir
+		{Name: "orphan-codex", Tags: []string{workbench.Tag}},               // base "orphan" never registered
+	}
+	mergeWorkbenchState(projects)
+
+	if got := projects[1].WorkbenchOf; got != "Commandem" {
+		t.Fatalf("Commandem-claude-acctquick.WorkbenchOf = %q, want %q", got, "Commandem")
+	}
+	if got := projects[2].WorkbenchOf; got != "" {
+		t.Fatalf("orphan-codex.WorkbenchOf = %q, want empty (its base isn't registered, never silently resolved)", got)
+	}
+	// No WorkingDir on the lane means no git subprocess could have run for
+	// it; it must not be flagged unlanded just because it was skipped.
+	if len(projects[0].UnlandedWorkbenches) != 0 {
+		t.Fatalf("base flagged unlanded from a lane with no WorkingDir: %v", projects[0].UnlandedWorkbenches)
+	}
+}
+
+// TestMergeWorkbenchStateWorkbenchOfPicksLongestMatchingBase pins the SAME
+// longest-dash-prefix rule workbench.BaseOf documents (and SidebarTree.swift
+// hand-applies on the Mac): with both "a" and "a-b" registered, the lane
+// "a-b-codex" must fold under "a-b", never under "a".
+func TestMergeWorkbenchStateWorkbenchOfPicksLongestMatchingBase(t *testing.T) {
+	projects := []project.Project{
+		{Name: "a", WorkingDir: "/a"},
+		{Name: "a-b", WorkingDir: "/a-b"},
+		{Name: "a-b-codex", Tags: []string{workbench.Tag}},
+	}
+	mergeWorkbenchState(projects)
+	if got := projects[2].WorkbenchOf; got != "a-b" {
+		t.Fatalf("a-b-codex.WorkbenchOf = %q, want the longest match %q", got, "a-b")
+	}
 }
 
 // TestMergeWorkbenchStateNoWorkbenchesIsNoOp is the common-case fast path:

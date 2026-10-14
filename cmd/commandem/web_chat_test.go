@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 func TestReadTranscriptMessages(t *testing.T) {
@@ -361,6 +362,121 @@ func TestGzipAPIResponsesCompressesGetJSONAndSkipsBodylessAndStreamingResponses(
 		t.Fatalf("a POST response must never be gzip-wrapped (would defeat /api/chat's per-event flush), got %q", enc)
 	}
 }
+
+// TestWorkbenchLanesFromResolvesLongestBaseAndIgnoresNonLanes is the pure,
+// I/O-free correctness case for the registry->lane resolution
+// workbenchLanesOf wraps with a cached registry.Load(): the longest-dash-
+// prefix rule picks "a-b" over "a" for "a-b-codex", a non-tagged project is
+// never treated as a lane, and an orphan lane (base not registered) yields
+// nothing for either base.
+func TestWorkbenchLanesFromResolvesLongestBaseAndIgnoresNonLanes(t *testing.T) {
+	configs := []registry.ProjectConfig{
+		{Name: "a", WorkingDir: "/a"},
+		{Name: "a-b", WorkingDir: "/a-b"},
+		{Name: "a-b-codex", WorkingDir: "/a-b-codex", Tags: []string{workbench.Tag}},
+		{Name: "a-gemini", WorkingDir: "/a-gemini", Tags: []string{workbench.Tag}},
+		{Name: "orphan-claude", WorkingDir: "/orphan-claude", Tags: []string{workbench.Tag}},
+		{Name: "untagged-but-dash-named", WorkingDir: "/untagged"},
+	}
+
+	lanesOfAB := workbenchLanesFrom("a-b", configs)
+	if len(lanesOfAB) != 1 || lanesOfAB[0].project != "a-b-codex" || lanesOfAB[0].agent != "codex" || lanesOfAB[0].workDir != "/a-b-codex" {
+		t.Fatalf("lanes of a-b = %+v, want exactly one (a-b-codex/codex)", lanesOfAB)
+	}
+	lanesOfA := workbenchLanesFrom("a", configs)
+	if len(lanesOfA) != 1 || lanesOfA[0].project != "a-gemini" || lanesOfA[0].agent != "gemini" {
+		t.Fatalf("lanes of a = %+v, want exactly one (a-gemini/gemini); a-b-codex must resolve to a-b, not a", lanesOfA)
+	}
+	if lanes := workbenchLanesFrom("orphan", configs); len(lanes) != 0 {
+		t.Fatalf("lanes of unregistered base = %+v, want none", lanes)
+	}
+	if lanes := workbenchLanesFrom("untagged-but-dash-named", configs); len(lanes) != 0 {
+		t.Fatalf("a dash-matching but untagged project must never be treated as someone's lane: %+v", lanes)
+	}
+}
+
+// TestWebSessionsFoldsWorkbenchLaneSessionsUnderBase pins the mobile
+// workbench-clutter fix (2026-10-13 owner report: "why are workspaces
+// included with chats on the mobile app? they're taking up so much space"):
+// a workbench lane is hidden from the iOS Chat project list, so its own chat
+// sessions would otherwise become unreachable from the phone. GET
+// /api/sessions?project=<base> must fold a lane's sessions in, each stamped
+// with SourceProject (the lane's own registered name -- what the phone must
+// pass to /api/session|/api/chat to reach it, since the lane's working dir
+// differs from the base's) and WorkbenchAgent (the small lane label).
+func TestWebSessionsFoldsWorkbenchLaneSessionsUnderBase(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+
+	baseDir := filepath.Join(home, "base-repo")
+	laneDir := filepath.Join(home, "base-repo-codex-lane")
+	for _, d := range []string{baseDir, laneDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "base-repo", WorkingDir: baseDir}); err != nil {
+		t.Fatalf("register base: %v", err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{
+		Name: "base-repo-codex", WorkingDir: laneDir, Tags: []string{workbench.Tag},
+	}); err != nil {
+		t.Fatalf("register lane: %v", err)
+	}
+
+	if err := localchat.Append(baseDir, "base-session", "user", "from the base"); err != nil {
+		t.Fatal(err)
+	}
+	if err := localchat.Append(laneDir, "lane-session", "user", "from the lane"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/sessions?project=base-repo&provider=local", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("sessions = %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Sessions []webChatSession `json:"sessions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var base, lane *webChatSession
+	for i := range body.Sessions {
+		switch body.Sessions[i].ID {
+		case "base-session":
+			base = &body.Sessions[i]
+		case "lane-session":
+			lane = &body.Sessions[i]
+		}
+	}
+	if base == nil {
+		t.Fatalf("base session missing from %+v", body.Sessions)
+	}
+	if base.SourceProject != "" || base.WorkbenchAgent != "" {
+		t.Fatalf("base session got a lane stamp: %+v", base)
+	}
+	if lane == nil {
+		t.Fatalf("lane session missing (would be unreachable from the phone): %+v", body.Sessions)
+	}
+	if lane.SourceProject != "base-repo-codex" {
+		t.Fatalf("lane SourceProject = %q, want the lane's own registered name", lane.SourceProject)
+	}
+	if lane.WorkbenchAgent != "codex" {
+		t.Fatalf("lane WorkbenchAgent = %q, want %q", lane.WorkbenchAgent, "codex")
+	}
+
+	// And the lane session must actually be reachable via its SourceProject
+	// (its own working dir), proving this is a real, resumable session
+	// rather than a label on data the base project can't serve.
+	w2 := webReq(t, s, "GET", "/api/session?project=base-repo-codex&id=lane-session&provider=local", "test-web-token", "")
+	if w2.Code != http.StatusOK {
+		t.Fatalf("fetching the lane session via its SourceProject = %d: %s", w2.Code, w2.Body.String())
+	}
+}
+
 func TestWebSessionsUnknownProject(t *testing.T) {
 	s := newTestWebServer(t)
 	w := webReq(t, s, "GET", "/api/sessions?project=definitely-not-a-project", "test-web-token", "")

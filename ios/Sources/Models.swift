@@ -27,8 +27,17 @@ struct Project: Codable, Identifiable, Hashable {
     let urgency: Int? = nil
     let attentionReason: String? = nil
     let pendingApprovals: Int? = nil
+    // workbenchOf is additive (mobile workbench-clutter fix, 2026-10-13
+    // owner report: "why are workspaces included with chats on the mobile
+    // app?"). Non-nil names the BASE project this entry is an agent
+    // workbench LANE for (Go-computed, snapshot.mergeWorkbenchState --
+    // "the shell owns no logic"); nil for an ordinary project. The Status
+    // and Chat tabs hide a lane from the main list, folding it under its
+    // base instead, mirroring what the Mac sidebar already does.
+    let workbenchOf: String? = nil
 
     var id: String { name }
+    var isWorkbenchLane: Bool { !(workbenchOf ?? "").isEmpty }
 
     enum CodingKeys: String, CodingKey {
         case name, bucket, summary, tags, suggest
@@ -40,6 +49,7 @@ struct Project: Codable, Identifiable, Hashable {
         case urgency
         case attentionReason = "attention_reason"
         case pendingApprovals = "pending_approvals"
+        case workbenchOf = "workbench_of"
     }
 }
 
@@ -75,6 +85,17 @@ struct StatusResponse: Codable {
         case refreshMs = "refresh_ms"
         case fleetAttention = "fleet_attention"
     }
+
+    // visibleAttention/Active/Idle hide workbench LANES (Project.
+    // isWorkbenchLane) from every display list by default -- the mobile
+    // workbench-clutter fix: a repo with many `commandem workbench` agent
+    // lanes registered (one "project" per lane) otherwise buries real
+    // projects under ~100 lane entries in the Status and Chat tabs. The raw
+    // attention/active/idle arrays stay available unfiltered for refresh/
+    // equality comparisons that must see every server-reported change.
+    var visibleAttention: [Project] { attention.filter { !$0.isWorkbenchLane } }
+    var visibleActive: [Project] { active.filter { !$0.isWorkbenchLane } }
+    var visibleIdle: [Project] { idle.filter { !$0.isWorkbenchLane } }
 }
 
 // Fresh per-project state from GET /api/project. Status list rows are a

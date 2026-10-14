@@ -64,6 +64,17 @@ type Project struct {
 	// Populated by snapshot.mergeWorkbenchState alongside UnlandedWorkbenches;
 	// 0/omitempty when the project has none.
 	WorkbenchCount int `json:"workbench_count,omitempty"`
+	// WorkbenchOf names the BASE project this project is a workbench LANE
+	// for (e.g. "Commandem-claude-acctquick" -> "Commandem"), resolved via
+	// workbench.BaseOf's longest-dash-prefix rule and stamped by
+	// snapshot.mergeWorkbenchState. Empty for a non-workbench project, or an
+	// orphan workbench whose base isn't registered (never silently
+	// resolved to something else). Mirrors the relationship the Mac
+	// sidebar already folds client-side (SidebarTree.swift); this field
+	// lets a THIN client (the iOS app, any future JSON consumer) do the
+	// same fold WITHOUT re-implementing the matching rule itself --
+	// additive/omitempty on the wire.
+	WorkbenchOf string `json:"workbench_of,omitempty"`
 
 	// --- visual identity (internal/identity; additive 2026-07) ---
 	// Shells render, the core resolves: precedence is IconImage (a

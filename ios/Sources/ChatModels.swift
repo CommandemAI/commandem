@@ -21,10 +21,28 @@ struct ChatSession: Codable, Identifiable, Hashable {
     let title: String?
     let lastActivity: Date?
     let messages: Int
+    // sourceProject/workbenchAgent are additive (mobile workbench-clutter
+    // fix): present only when this session actually lives under a
+    // workbench LANE's own working dir, folded into the BASE project's
+    // session list because the lane itself is hidden from the Chat project
+    // list. sourceProject is what must be passed to /api/session|/api/chat
+    // to read or continue it (not the base project name); workbenchAgent
+    // (e.g. "codex") is the small lane label the session row shows.
+    let sourceProject: String? = nil
+    let workbenchAgent: String? = nil
+
+    // The project to actually request this session from -- its own lane
+    // when this came from a folded-in workbench, else the project the list
+    // was requested for.
+    func effectiveProject(fallback: String) -> String {
+        sourceProject?.isEmpty == false ? sourceProject! : fallback
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, provider, title, messages
         case lastActivity = "last_activity"
+        case sourceProject = "source_project"
+        case workbenchAgent = "workbench_agent"
     }
 }
 

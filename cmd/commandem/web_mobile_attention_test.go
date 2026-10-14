@@ -60,6 +60,36 @@ func TestProjectToWebJSONCarriesAttentionRanking(t *testing.T) {
 	}
 }
 
+// TestProjectToWebJSONCarriesWorkbenchOf pins the mobile workbench-clutter
+// fix's wire contract: project.Project.WorkbenchOf (stamped by snapshot.
+// mergeWorkbenchState) must reach the phone via webProjectJSON's
+// workbench_of key -- additive/omitempty, so an ordinary project's JSON
+// carries no new key at all.
+func TestProjectToWebJSONCarriesWorkbenchOf(t *testing.T) {
+	lane := project.Project{Name: "repo-codex", WorkbenchOf: "repo"}
+	wj := projectToWebJSON(lane, "idle")
+	if wj.WorkbenchOf != "repo" {
+		t.Fatalf("WorkbenchOf = %q, want %q", wj.WorkbenchOf, "repo")
+	}
+	raw, err := json.Marshal(wj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"workbench_of":"repo"`) {
+		t.Fatalf("JSON missing workbench_of: %s", raw)
+	}
+
+	ordinary := project.Project{Name: "repo"}
+	wj2 := projectToWebJSON(ordinary, "idle")
+	raw2, err := json.Marshal(wj2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw2), "workbench_of") {
+		t.Fatalf("ordinary project JSON should omit workbench_of entirely: %s", raw2)
+	}
+}
+
 // TestWebStatusResponseOmitsFleetAttentionWhenEmpty pins the additive,
 // back-compat-safe shape of the new top-level fleet_attention key (mirroring
 // `status --json`'s existing one): absent, not null or [], when there is

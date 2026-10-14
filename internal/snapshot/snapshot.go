@@ -1015,10 +1015,25 @@ func mergeWorkbenchState(projects []project.Project) {
 	if !haveWB || len(bases) == 0 {
 		return
 	}
+	baseNames := make([]string, 0, len(bases))
+	for name := range bases {
+		baseNames = append(baseNames, name)
+	}
 
 	// Pass 1 (pure, no I/O): resolve each workbench's parent + agent by the
-	// longest dash-prefix match, exactly as before. Kept serial -- it's
-	// string comparison only, cheap even at hundreds of projects.
+	// longest dash-prefix match -- workbench.BaseOf, the one Go-side source
+	// of that rule (also used by `commandem workbench` itself), rather than
+	// a third hand-rolled copy of it. Kept serial -- it's string comparison
+	// only, cheap even at hundreds of projects.
+	//
+	// WorkbenchOf is stamped here for EVERY tagged lane with a resolvable
+	// base, independent of WorkingDir/git observability below: it is a pure
+	// naming relationship (phase: mobile workbench-clutter report, 2026-10-13
+	// -- "why are workspaces included with chats on the mobile app"). The Mac
+	// sidebar already folds a lane under its base by hand-applying this same
+	// rule in SidebarTree.swift; this additive field lets the iOS app (and
+	// any other JSON consumer) do the same WITHOUT re-implementing the
+	// matching rule client-side -- the shell renders, Go decides.
 	type candidate struct {
 		parentIdx int
 		baseDir   string
@@ -1030,16 +1045,20 @@ func mergeWorkbenchState(projects []project.Project) {
 	var baseDirs []string
 	for i := range projects {
 		w := projects[i]
-		if !isWB(w) || w.WorkingDir == "" {
+		if !isWB(w) {
 			continue
 		}
-		parent, parentIdx, agent := "", -1, ""
-		for name, bi := range bases {
-			if strings.HasPrefix(w.Name, name+"-") && len(name) > len(parent) {
-				parent, parentIdx, agent = name, bi, w.Name[len(name)+1:]
-			}
+		parent := workbench.BaseOf(w.Name, w.Tags, baseNames)
+		if parent == "" {
+			continue
 		}
-		if parent == "" || agent == "" {
+		projects[i].WorkbenchOf = parent
+		if w.WorkingDir == "" {
+			continue
+		}
+		parentIdx := bases[parent]
+		agent := w.Name[len(parent)+1:]
+		if agent == "" {
 			continue
 		}
 		// Tally regardless of ahead/behind -- WorkbenchCount is "how many

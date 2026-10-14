@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -31,6 +32,7 @@ import (
 	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/wiretime"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // The remote chat surface: retrieve + resume provider-qualified chats over the same
@@ -62,6 +64,28 @@ func (s *webServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
+	// Fold each of this project's workbench LANES' own sessions in too,
+	// stamped with where they actually live (mobile workbench-clutter fix,
+	// 2026-10-13): the Chat project list hides a lane as its own row (it is
+	// not a project you'd pick to start a NEW chat in), so without this a
+	// lane's chat history would become unreachable from the phone entirely.
+	// Best-effort per lane -- one unreadable lane must not break the base's
+	// own session list.
+	groups := [][]webChatSession{sessions}
+	for _, lane := range workbenchLanesOf(p.Name) {
+		laneSessions, laneErr := cachedWebSessionsFor(provider, lane.workDir)
+		if laneErr != nil {
+			continue
+		}
+		for i := range laneSessions {
+			laneSessions[i].SourceProject = lane.project
+			laneSessions[i].WorkbenchAgent = lane.agent
+		}
+		groups = append(groups, laneSessions)
+	}
+	if len(groups) > 1 {
+		sessions = mergeWebChatSessions(groups...)
+	}
 	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "sessions": sessions})
 }
 
@@ -71,6 +95,111 @@ type webChatSession struct {
 	Title        string     `json:"title,omitempty"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
 	Messages     int        `json:"messages"`
+	// SourceProject/WorkbenchAgent are additive and present ONLY when this
+	// session actually lives under a workbench LANE's own working dir
+	// rather than the requested (base) project's. A lane is still a
+	// normally-registered project (just hidden from the Chat/Status lists),
+	// so the phone must pass SourceProject -- not the base project name --
+	// to /api/session and /api/chat to read or continue it; WorkbenchAgent
+	// (the lane's dash-suffix, e.g. "codex") is what the small lane label
+	// in the session row shows.
+	SourceProject  string `json:"source_project,omitempty"`
+	WorkbenchAgent string `json:"workbench_agent,omitempty"`
+}
+
+// workbenchLaneRef names one registered workbench lane folded under base.
+type workbenchLaneRef struct {
+	project string // the lane's own registered project name
+	agent   string // the dash-suffix after base, e.g. "codex"
+	workDir string
+}
+
+// workbenchRegistryCacheTTL bounds how often workbenchLanesOf re-reads the
+// FULL registry (every *.toml under the support dir's projects/ -- up to
+// hundreds of entries on a machine with many `commandem workbench` lanes;
+// see mergeWorkbenchState's doc comment for the measured 281-workbench-
+// project scale finding). Short-TTL'd for the same reason
+// webSessionsListCacheTTL exists: /api/sessions is polled, and a registry
+// re-read on every request (and every lane within it) would reintroduce
+// exactly the per-request fan-out cost that prior fix bounded. Shares
+// webNowFn (the existing test seam) with that cache.
+const workbenchRegistryCacheTTL = 3 * time.Second
+
+type workbenchRegistryCacheEntry struct {
+	expires time.Time
+	configs []registry.ProjectConfig
+}
+
+// Keyed by registry.Dir() (the resolved support-dir projects/ path), like
+// webSessionsListCache keys by workingDir -- NOT a single flat cache. A test
+// that repoints HOME/COMMANDEM_HOME therefore never sees another test's (or
+// the real installation's) stale registry snapshot; in production there is
+// exactly one key for the process lifetime.
+var workbenchRegistryCache = struct {
+	mu    sync.Mutex
+	byKey map[string]workbenchRegistryCacheEntry
+}{byKey: map[string]workbenchRegistryCacheEntry{}}
+
+func cachedRegistryConfigs() ([]registry.ProjectConfig, error) {
+	key := registry.Dir()
+	now := webNowFn()
+	workbenchRegistryCache.mu.Lock()
+	if entry, ok := workbenchRegistryCache.byKey[key]; ok && now.Before(entry.expires) {
+		configs := entry.configs
+		workbenchRegistryCache.mu.Unlock()
+		return configs, nil
+	}
+	workbenchRegistryCache.mu.Unlock()
+
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	workbenchRegistryCache.mu.Lock()
+	workbenchRegistryCache.byKey[key] = workbenchRegistryCacheEntry{expires: now.Add(workbenchRegistryCacheTTL), configs: configs}
+	workbenchRegistryCache.mu.Unlock()
+	return configs, nil
+}
+
+// workbenchLanesOf resolves every registered workbench lane whose base
+// (workbench.BaseOf's longest-dash-prefix rule, the one Go-side source of
+// this relationship) is `base`, from the (TTL-cached) registry -- cheap,
+// local TOML, no git/gh -- rather than a full snapshot.Fetch: listing a
+// project's chat sessions must not pay the status fan-out's cost just to
+// find its lanes. Best-effort: a registry read error yields no lanes, never
+// a 500 for the base project's own (still-valid) session list.
+func workbenchLanesOf(base string) []workbenchLaneRef {
+	configs, err := cachedRegistryConfigs()
+	if err != nil {
+		return nil
+	}
+	return workbenchLanesFrom(base, configs)
+}
+
+// workbenchLanesFrom is the pure computation (no I/O, no cache), split out
+// so it's directly testable against a fixture config list.
+func workbenchLanesFrom(base string, configs []registry.ProjectConfig) []workbenchLaneRef {
+	baseNames := make([]string, 0, len(configs))
+	for _, c := range configs {
+		if !workbench.IsTagged(c.Tags) {
+			baseNames = append(baseNames, c.Name)
+		}
+	}
+	var lanes []workbenchLaneRef
+	for _, c := range configs {
+		if !workbench.IsTagged(c.Tags) || c.WorkingDir == "" {
+			continue
+		}
+		if workbench.BaseOf(c.Name, c.Tags, baseNames) != base {
+			continue
+		}
+		lanes = append(lanes, workbenchLaneRef{
+			project: c.Name,
+			agent:   strings.TrimPrefix(c.Name, base+"-"),
+			workDir: c.WorkingDir,
+		})
+	}
+	return lanes
 }
 
 func normalizedWebChatProvider(raw string) string {

@@ -45,7 +45,7 @@ struct StatusView: View {
     }()
 
     private var needsYouRows: [NeedsYouRow] {
-        NeedsYouRow.merged(attention: data?.attention ?? [], approvals: reviews.approvals, inbox: reviews.visibleInbox)
+        NeedsYouRow.merged(attention: data?.visibleAttention ?? [], approvals: reviews.approvals, inbox: reviews.visibleInbox)
             .filter { !resolvedDemo.contains($0.id) }
     }
 
@@ -62,8 +62,8 @@ struct StatusView: View {
                     List {
                         needsYouSection
                         runningSection
-                        bucket("Active", data.active, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
-                        bucket("Idle", data.idle, tint: .secondary, showSuggest: false, collapsible: true)
+                        bucket("Active", data.visibleActive, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
+                        bucket("Idle", data.visibleIdle, tint: .secondary, showSuggest: false, collapsible: true)
                     }
                     .listStyle(.insetGrouped)
                     .mobileThemedScrollableBackground()
