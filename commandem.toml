@@ -17530,6 +17530,10 @@ unit_kind = "task"
     id = "t-149d5246"
     title = "Source-level facts are in docs/paseo-analysis-2026-10-13.md (Electron 44 desktop, Expo/React Native mobile, Node daemon with no common sandbox abstraction, agent-session-only attention, no published guardrail measurements); verify the remaining matrix cells hands-on"
 
+  [[mission.task]]
+    id = "t-cb246c31"
+    title = "Cite the plugin-demand finding in positioning: add a dated, cited note (this doc's section F.12, or a condensed version) to wherever Commandem's positioning docs already cite competitor evidence (the pattern `docs/paseo-analysis-2026-10-13.md` itself established) — no code change. (docs/plans/2026-10-14-plugin-demand.md)"
+
 [[mission]]
   id = "m-0ba886d0"
   title = "Decide Android reach: PWA parity or a native client"
@@ -17991,4 +17995,54 @@ unit_kind = "task"
   due = "2026-11-15"
   priority = 50
   estimate = "XS"
+
+[[mission]]
+  id = "m-f4579220"
+  title = "Core: Expand the MCP catalog with the best-evidenced missing presets (incl. Linear, GitLab)"
+  status = "now"
+  note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Playwright/browser-automation is the single strongest, most consistent demand signal found anywhere in this research (PulseMCP #1 at 76.9M visitors; CC marketplace `playwright` at 367,020 installs, the whole official \"testing\" category's entire volume; Cline Puppeteer/Browser Automation at 90,998/38,092; search volume #1 at 82,000/mo) and `mcpCatalog` has zero browser-automation entry today. Postgres/Supabase (CC marketplace `supabase` 129,065 installs; Cline SQLite/PostgreSQL Reader both ~91,100), Sentry (Cline 90,566; PulseMCP PostHog proxy-signal 10.7M; though the weakest-evidenced of the five — see section F.7), Slack (Cursor's own #1 featured integration; search volume 17,700/mo), and Linear (Raycast 404,749 installs, rivaling GitHub's 211,576) round out the five clearest gaps against real, cited usage. Scope: add 5 `mcpCatalogEntry` rows to `cmd/commandem/mcpcatalog.go` (playwright via `@modelcontextprotocol/server-playwright` or `microsoft/playwright-mcp`, postgres via a pinned reference server, sentry's official `getsentry/toolkit` MCP mode, slack's community/official server, linear's official MCP endpoint if one exists else the best-maintained community one) with the same `Category`/`NeedsToken`/ `TokenHint`/`DocsURL` shape the existing 6 entries use; no new mechanism. Also (merged): 2 more `mcpCatalogEntry` rows (`linear`, `gitlab`), same shape as the existing 6; explicitly distinct from and complementary to the existing one-way `commandem sync linear` (status push OUT) — this preset lets an AGENT read/write Linear live during a chat, which `sync linear` does not do. Why (Linear/GitLab): Linear's Raycast install count (404,749) rivals GitHub's (211,576) in the SAME store (section E1) — a concrete, individually-cited signal that Linear specifically, not just \"PM tools\" generically, is high-demand. GitLab sits in Cline's default-tier band (91,120, section E2) and is entirely absent from Commandem today (no verb, no preset) despite Commandem's GitHub coverage being deep (`pr`, `review --pr`, `issue`, `roadmap --sync`). This closes the one real gap identified under theme F.3 (\"Source control / issue tracking\") without touching the already-strong GitHub side. Acceptance: `commandem mcp catalog --json` includes all 5 new preset names; a new test alongside the existing catalog test asserts the count and that each entry resolves via `mcpCatalogLookup`. Depends: none (extends the shipped `mcpCatalogEntry`/`mcp add` mechanism, CLAUDE.md \"MCP server phase 2\" Mission m-a76bf581)"
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 40
+  estimate = "S"
+
+[[mission]]
+  id = "m-e942587e"
+  title = "Core: commandem mcp search <query>: live query against the official MCP registry"
+  status = "next"
+  note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: the official MCP registry holds 31,309 distinct servers (dev.to count, 2026-09-14) with zero built-in popularity signal (section C5), and Raycast's own standalone \"Model Context Protocol Registry\" discovery tool has 43,565 installs — MORE than Raycast's own Claude extension (38,504) — direct evidence that \"help me find the right MCP server\" is itself a demanded capability, not just a nice-to-have on top of a small curated list. Scope: a thin client over `registry.modelcontextprotocol.io/v0/servers` (stdlib `net/http`, no SDK, same doctrine as every other `internal/llm`/ `internal/sources` client) that filters by name/description substring and prints name + repo + version; `mcp catalog` stays the \"staff picks\" curated layer, `mcp search` is the long-tail fallback when nothing in the curated 6-11 entries fits. Read-only, no install side effect (mirrors `mcp add`'s existing \"paste a URL\" path for anything `search` surfaces). Acceptance: an e2e case (`test/e2e`) hits a seeded/fake registry response and asserts `mcp search playwright` prints the matching entry; fails if the official registry's JSON shape (name/description/version/repo) drifts without the parser being updated. Depends: none (new verb; reuses `mcpattach.go`'s existing `.mcp.json` writer for anything a user then `mcp add`s from a search hit)"
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 41
+  estimate = "M"
+
+[[mission]]
+  id = "m-967a10fe"
+  title = "Core: commandem mcp add <project> --bundle <name>: one-command preset groups"
+  status = "next"
+  note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Cline's marketplace shows ~11 servers (filesystem, git, SQLite, Postgres, GDrive, GitLab, time, memory, Sentry, Puppeteer, sequential- thinking) clustered at a near-identical ~91,000-install \"default tier\" (section E2) — read plainly, that is evidence users want a REASONABLE DEFAULT SET wired at once, not a one-by-one picker. Cursor's own \"Featured Plugins\" editorial choice (Google Drive/Calendar/Gmail/Slack/ Notion, section D1) is the same shape of signal from a different vendor. Scope: a `--bundle` flag on `mcp add` (or a `mcp bundle <name>` subverb) that resolves to an ordered list of existing `mcpCatalog` entries (e.g. `web-dev` -> filesystem+github+context7+playwright once Mission 1 lands) and attaches all of them in one pass, each still shown individually before confirming (no silent multi-attach). Starts with 2-3 bundles mapped to the existing `recipe` starter-prefix families (`app-api`, `site-*`) so the grouping logic is data, not new code per bundle. Acceptance: `commandem mcp add <project> --bundle web-dev --json` writes all bundle members to `.mcp.json` in one call; a test asserts partial failure (one preset needs a token the user didn't supply) does not corrupt the file and reports exactly which members attached vs were skipped. Depends: Expand the MCP catalog (needs >=4-5 presets to make a bundle meaningful)"
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 42
+  estimate = "S"
+
+[[mission]]
+  id = "m-d62e9d79"
+  title = "Core: commandem skills new <name>: scaffold a SKILL.md + eval.toml"
+  status = "now"
+  note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Anthropic's own `skill-creator` plugin is the #5-most-installed plugin in the ENTIRE official Claude Code marketplace at 440,508 installs (section B1) — more than `playwright` (367,020) or `github` (354,371). Commandem ships `commandem skills` (list/observe), `skills install` (fleet distribute), and the skill registry client (`skill_registry.go`, publish/search) but has no scaffold/\"new\" command anywhere in the skills surface (confirmed by source read: only `cmdSkills` and `cmdSkillsInstall` exist in `cmd/commandem/skills.go` / `skills_install.go`) — authoring a skill from scratch today has no Commandem-provided starting point, despite distribution and measurement (`measure --skill`) both already existing. Scope: `commandem skills new <name> [<project>]` writes a `.claude/skills/<name>/SKILL.md` with the standard YAML frontmatter (`name`/`description`) and body placeholders, plus a starter `eval.toml` (since `skill_registry.go`'s publish path already warns \"no eval.toml -- this skill can't be measured\" when absent) so a scaffolded skill is measure-ready from creation, not just publish-ready. Acceptance: a golden-output test (`test/e2e`, matching the project's existing golden-test doctrine) asserts the exact SKILL.md + eval.toml content scaffolded for a fixed `<name>`, and that `commandem skills` immediately lists the new skill. Depends: Skills pillar (m-ce42cc6d, m-71421533 — both shipped; this extends the shipped observe/distribute/measure chain with the missing author step)"
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 43
+  estimate = "XS"
+
+[[mission]]
+  id = "m-4d53e26d"
+  title = "Core: Automations starter pack: port Cursor's top-featured automations as triggers + recipe presets"
+  status = "later"
+  note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Cursor's own editorial \"Featured Automations\" (assign PR reviewers, summarize changes daily, find vulnerabilities, fix bugs reported in Slack, triage failed GitHub Actions — section D1, a vendor's own curated first-impression choice, a qualitative but directly-named signal from a major competitor) are all RECIPE-shaped tasks, not raw integrations — and Commandem already has the two primitives that compose into exactly this (`commandem triggers`, a closed notify/slack/enqueue-plan-only action set reacting to attention events, and `commandem recipe`, project-context- rendered prompt templates). Porting the IDEA (not the code — Cursor is a different architecture entirely) is a pure composition exercise over shipped primitives. Scope: 3-4 new builtin recipes (`pr-reviewer-assign`, `daily-change- summary`, `ci-failure-triage` — paralleling the existing `internal/recipe/builtin/review-diff.md`/`commit-msg.md` shape) plus a documented `triggers` recipe showing how to wire one to a schedule/event (e.g. `failing_checks` threshold -> enqueue `ci-failure-triage`). Acceptance: `commandem recipe ls --json` lists the 3-4 new recipes with correct `+++ TOML +++` facets; a rendered-output test confirms each substitutes `{{diff}}`/`{{files}}`/`{{status}}` correctly against a fixed fixture project, matching the existing recipe-render test pattern. Depends: none (composes `triggers` and `recipe`, both shipped)"
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 44
+  estimate = "M"
 # <<< commandem roadmap <<<
