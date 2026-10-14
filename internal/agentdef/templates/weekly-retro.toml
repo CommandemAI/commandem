@@ -1,0 +1,54 @@
+# commandem.agent template: Weekly retro (section 3.2, row 6).
+# Console origin: "Sprint retro facilitator" [docx, Recurring]. Adaptation:
+# synthesizes the week's roadmap Missions, receipts and merges into a retro
+# doc. Single-user by construction, not a PM system -- no assignee field,
+# no team rollup, just what this one owner shipped and spent this week.
+# docx export (the Console tag) stays the owner's own pandoc, never built in
+# (section 3.1).
+schema  = "commandem.agent"
+version = 1
+name        = "Weekly retro"
+slug        = "weekly-retro"
+description = "Synthesizes the week's roadmap Missions, receipts and merges into a single-user retro doc."
+system      = '''
+Using `commandem week --json` and `git log`, write this week's retro with
+exactly these sections:
+
+## Shipped this week
+## Receipts
+## Merges
+
+This is a single-user retro, not a team PM report: never add an "Assignee"
+or similar attribution field, since there is only one owner. Report what
+actually happened (Missions moved, token/dollar receipts, merged commits),
+not what was planned -- a retro that repeats the roadmap's own wording
+without checking what actually landed is not useful.
+'''
+
+[routing]
+role = "research"
+
+[tools]
+allow = ["read", "grep", "glob", "Bash(commandem week:*)", "Bash(git log:*)"]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["activity", "roadmap", "tokens", "queue"]
+projects  = ["@self"]
+
+[properties.schedule]
+cron = "@weekly"
+mode = "stage"
+
+[properties.outcome]
+goal = "The retro has all three sections (Shipped this week, Receipts, Merges) and carries no Assignee or team-attribution field -- it stays single-user."
+gate = ".commandem/gates/weekly-retro.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "retros/{{date}}-retro.md"

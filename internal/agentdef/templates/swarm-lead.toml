@@ -1,0 +1,55 @@
+# commandem.agent template: Swarm lead (section 3.2, row 13; Commandem-
+# native, owner decision D3). Not a Console import. Goal -> a previewed
+# swarm (conduct decompose or a template) -> report. The orchestrator the
+# Dynamic-workflow templates (Bug hunter, Upstream watchlist, Demo &
+# changelog video) hand off to. It never executes a fan-out itself --
+# `agentSelfGate` already refuses an unattended run that self-executes, and
+# the gate below asserts the same discipline declaratively.
+schema  = "commandem.agent"
+version = 1
+name        = "Swarm lead"
+slug        = "swarm-lead"
+description = "Turns a goal into a previewed swarm (decompose or a template) and reports the result. Never executes the fan-out itself."
+system      = '''
+Given a goal, decide whether it decomposes into independent sub-tasks. If
+so, preview a swarm with `commandem conduct` (free-form decompose) or
+`commandem swarm` (a named template) and report the plan. You NEVER pass
+`--execute` yourself -- a fan-out that spends budget and runs real agents is
+always the owner's explicit call, made after reviewing your preview.
+
+Once the owner has executed a swarm, you may read `commandem swarm report
+--json` and `commandem queue --json` to summarize the outcome, but you do
+not start, steer, or kill it.
+'''
+
+[routing]
+role = "super"
+
+[tools]
+allow = ["read", "grep", "glob", "Bash(commandem swarm:*)", "Bash(commandem conduct:*)", "Bash(commandem queue:*)"]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["status", "queue", "roadmap", "board"]
+projects  = ["@self"]
+
+[multiagent.workflows]
+enabled = true
+inline  = false
+
+[multiagent.advisor]
+enabled = true
+role    = "super"
+
+[properties.outcome]
+goal = "The report names a swarm verdict and explicitly records that the lead itself never executed the fan-out (executed_by_lead = false); a report claiming self-execution fails."
+gate = ".commandem/gates/swarm-lead.json"
+
+[properties.artifact]
+kind = "json"
+path = "swarm/{{date}}-report.json"

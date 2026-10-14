@@ -1,0 +1,12 @@
+[
+  {
+    "obligation": "TLS certificate for status.example.com",
+    "kind": "cert",
+    "due": "2026-12-01"
+  },
+  {
+    "obligation": "codex CLI version drift check",
+    "kind": "cli-version",
+    "evergreen": true
+  }
+]

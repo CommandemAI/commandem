@@ -29,7 +29,12 @@ func TestTemplatesValidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list templates: %v", err)
 	}
-	want := []string{"blank", "bug-hunter-auditor", "deep-researcher"}
+	want := []string{
+		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
+		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
+		"incident-responder", "spec-extractor", "stack-monitor", "swarm-lead",
+		"upstream-watchlist", "weekly-retro",
+	}
 	if len(slugs) != len(want) {
 		t.Fatalf("template slugs = %v, want %v", slugs, want)
 	}
