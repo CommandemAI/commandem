@@ -172,3 +172,76 @@ func TestServeResourcesUnavailable(t *testing.T) {
 		t.Errorf("resources/list with no handler must return -32601, got %+v", got[1].Error)
 	}
 }
+
+// TestServeAllowTool pins the T4 allowlist transport contract: when
+// Handlers.AllowTool is set, a tools/call for a name it refuses never reaches
+// CallTool and comes back as a JSON-RPC -32601 (method not found), matching
+// the error class an unlisted method already gets elsewhere in this file. A
+// nil AllowTool (every other test in this file) must behave exactly as
+// before -- every call reaches CallTool -- so the gate is strictly additive.
+func TestServeAllowTool(t *testing.T) {
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"allowed","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"blocked","arguments":{}}}`,
+	}, "\n")
+	var out strings.Builder
+	var called []string
+	h := Handlers{
+		Name: "commandem", Version: "vX",
+		ListTools:   func() []ToolDef { return nil },
+		ListPrompts: func() []PromptDef { return nil },
+		CallTool: func(_ context.Context, name string, _ json.RawMessage) ToolResult {
+			called = append(called, name)
+			return TextResult("ran:" + name)
+		},
+		GetPrompt: func(string, map[string]string) (PromptGetResult, *RPCError) { return PromptGetResult{}, nil },
+		AllowTool: func(name string) bool { return name == "allowed" },
+	}
+	if err := Serve(context.Background(), strings.NewReader(in), &out, h); err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	var got []Response
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var r Response
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("bad response line %q: %v", line, err)
+		}
+		got = append(got, r)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d responses, want 2: %s", len(got), out.String())
+	}
+	if got[0].Error != nil {
+		t.Errorf("allowed tool must not error, got %+v", got[0].Error)
+	}
+	if got[1].Error == nil || got[1].Error.Code != -32601 {
+		t.Errorf("refused tool must return -32601, got %+v", got[1].Error)
+	}
+	if len(called) != 1 || called[0] != "allowed" {
+		t.Errorf("CallTool must never run for a refused name, got calls: %v", called)
+	}
+}
+
+// TestServeAllowToolNilMeansUnrestricted pins the back-compat half: with
+// AllowTool nil (the zero value every pre-T4 Handlers literal has), every
+// call reaches CallTool exactly as before the gate existed.
+func TestServeAllowToolNilMeansUnrestricted(t *testing.T) {
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"anything","arguments":{}}}`
+	var out strings.Builder
+	h := Handlers{
+		Name: "commandem", Version: "vX",
+		ListTools:   func() []ToolDef { return nil },
+		ListPrompts: func() []PromptDef { return nil },
+		CallTool: func(_ context.Context, name string, _ json.RawMessage) ToolResult {
+			return TextResult("ran:" + name)
+		},
+		GetPrompt: func(string, map[string]string) (PromptGetResult, *RPCError) { return PromptGetResult{}, nil },
+		// AllowTool intentionally nil.
+	}
+	if err := Serve(context.Background(), strings.NewReader(in), &out, h); err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if !strings.Contains(out.String(), "ran:anything") {
+		t.Errorf("a nil AllowTool must not block any call: %s", out.String())
+	}
+}
