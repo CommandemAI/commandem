@@ -9,34 +9,100 @@ enum MobileChatDisplay {
 // stable ChatEvent vocabulary; this layer only groups those events into one
 // decision-useful turn for the phone.
 
+// MobileTranscriptBlock is a BLOCK-level markdown unit: a paragraph,
+// heading, bullet/numbered list, fenced code block, or degraded table.
+//
+// TestFlight report: a chat message rendered as one run-on block -- the
+// prior renderer split only fenced CODE out of the message and ran the
+// remaining prose through AttributedString(markdown:) with
+// `interpretedSyntax: .full`, then handed the WHOLE result to one SwiftUI
+// `Text`. `.full` parses block structure into presentationIntent
+// attributes, but `Text` only honors character-level attributes (bold,
+// links, color) -- it has no notion of a paragraph break, a list item, or
+// a heading, so block boundaries (including the blank line BETWEEN
+// paragraphs) silently collapsed with no separator at all. This parser
+// does the block splitting ourselves, so each block becomes its own
+// SwiftUI view with real spacing/indentation (MobileRichText below);
+// per-block TEXT still goes through AttributedString for inline emphasis/
+// links.
 struct MobileTranscriptBlock: Equatable {
-    enum Kind: Equatable { case markdown, code(language: String?) }
+    enum Kind: Equatable {
+        case paragraph
+        case heading(level: Int)
+        case bulletList([String])
+        case numberedList(start: Int, items: [String])
+        case code(language: String?)
+        case table(header: [String], rows: [[String]])
+    }
     let kind: Kind
-    let text: String
+    let text: String   // paragraph/heading source text; empty for list/table/code (see associated values)
+
+    // Approximate rendered character weight, used by MobileRichText's fold
+    // threshold (a read cap is not a render cap -- see contentFoldThreshold).
+    var approximateLength: Int {
+        switch kind {
+        case .paragraph, .heading, .code:
+            return text.count
+        case .bulletList(let items):
+            return items.reduce(0) { $0 + $1.count }
+        case .numberedList(_, let items):
+            return items.reduce(0) { $0 + $1.count }
+        case .table(let header, let rows):
+            return header.reduce(0) { $0 + $1.count }
+                + rows.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } }
+        }
+    }
 }
 
 enum MobileTranscriptParser {
-    // Split fenced code from prose so code keeps whitespace and horizontal
-    // scrolling while prose can use Swift's native Markdown renderer.
+    // Splits a message into block-level units: fenced code (unchanged
+    // whitespace, for horizontal-scroll rendering), ATX headings (`#`..`######`),
+    // bullet lists (`-`/`*`/`+`), numbered lists (`1.`, `2.`, ...), simple
+    // pipe tables (header + a `---`/`:--:` separator row), and paragraphs
+    // (consecutive plain lines joined by a blank line or a change of block
+    // kind -- CommonMark's soft line break collapses to a single space, so a
+    // hard-wrapped source paragraph still reads as one flowing paragraph
+    // instead of fragmenting mid-sentence).
     static func blocks(_ text: String) -> [MobileTranscriptBlock] {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var blocks: [MobileTranscriptBlock] = []
-        var prose: [String] = []
+        var paragraphLines: [String] = []
+        var bulletItems: [String] = []
+        var numberedItems: [String] = []
+        var numberedStart = 1
         var code: [String] = []
         var language: String?
         var inFence = false
 
-        func flushProse() {
-            let value = prose.joined(separator: "\n")
-            if !value.isEmpty { blocks.append(.init(kind: .markdown, text: value)) }
-            prose.removeAll(keepingCapacity: true)
+        func flushParagraph() {
+            guard !paragraphLines.isEmpty else { return }
+            let value = paragraphLines.joined(separator: " ")
+            if !value.trimmingCharacters(in: .whitespaces).isEmpty {
+                blocks.append(.init(kind: .paragraph, text: value))
+            }
+            paragraphLines.removeAll(keepingCapacity: true)
+        }
+        func flushBullets() {
+            guard !bulletItems.isEmpty else { return }
+            blocks.append(.init(kind: .bulletList(bulletItems), text: ""))
+            bulletItems.removeAll(keepingCapacity: true)
+        }
+        func flushNumbered() {
+            guard !numberedItems.isEmpty else { return }
+            blocks.append(.init(kind: .numberedList(start: numberedStart, items: numberedItems), text: ""))
+            numberedItems.removeAll(keepingCapacity: true)
+            numberedStart = 1
         }
         func flushCode() {
             blocks.append(.init(kind: .code(language: language), text: code.joined(separator: "\n")))
             code.removeAll(keepingCapacity: true)
             language = nil
         }
+        func flushProse() { flushParagraph(); flushBullets(); flushNumbered() }
 
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
             if line.hasPrefix("```") {
                 if inFence {
                     flushCode()
@@ -46,16 +112,134 @@ enum MobileTranscriptParser {
                     language = tag.isEmpty ? nil : tag
                 }
                 inFence.toggle()
-            } else if inFence {
-                code.append(line)
-            } else {
-                prose.append(line)
+                i += 1
+                continue
             }
+            if inFence {
+                code.append(line)
+                i += 1
+                continue
+            }
+
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                flushProse()
+                i += 1
+                continue
+            }
+            if let level = headingLevel(trimmed) {
+                flushProse()
+                let content = String(trimmed.dropFirst(level)).trimmingCharacters(in: .whitespaces)
+                blocks.append(.init(kind: .heading(level: level), text: content))
+                i += 1
+                continue
+            }
+            if i + 1 < lines.count, isTableRow(trimmed),
+               isTableSeparatorRow(lines[i + 1].trimmingCharacters(in: .whitespaces)) {
+                flushProse()
+                var rows: [[String]] = [tableCells(trimmed)]
+                var j = i + 2
+                while j < lines.count {
+                    let next = lines[j].trimmingCharacters(in: .whitespaces)
+                    guard isTableRow(next) else { break }
+                    rows.append(tableCells(next))
+                    j += 1
+                }
+                let header = rows.removeFirst()
+                blocks.append(.init(kind: .table(header: header, rows: rows), text: ""))
+                i = j
+                continue
+            }
+            if let item = bulletItem(trimmed) {
+                flushParagraph(); flushNumbered()
+                bulletItems.append(item)
+                i += 1
+                continue
+            }
+            if let (number, item) = numberedItem(trimmed) {
+                flushParagraph(); flushBullets()
+                if numberedItems.isEmpty { numberedStart = number }
+                numberedItems.append(item)
+                i += 1
+                continue
+            }
+            flushBullets(); flushNumbered()
+            paragraphLines.append(trimmed)
+            i += 1
         }
         // An interrupted stream can end before the closing fence. Preserve it
         // as code instead of losing the partial response or restyling it.
         if inFence { flushCode() } else { flushProse() }
         return blocks
+    }
+
+    private static func headingLevel(_ line: String) -> Int? {
+        guard line.hasPrefix("#") else { return nil }
+        var level = 0
+        for ch in line {
+            guard ch == "#" else { break }
+            level += 1
+        }
+        guard (1...6).contains(level) else { return nil }
+        let rest = line.dropFirst(level)
+        // "#" alone (bare, no trailing text) is still a valid empty heading;
+        // require a following space for "# text" to avoid treating a
+        // hashtag-like "#design" word as a heading.
+        guard rest.isEmpty || rest.hasPrefix(" ") else { return nil }
+        return level
+    }
+
+    private static func bulletItem(_ line: String) -> String? {
+        for prefix in ["- ", "* ", "+ "] where line.hasPrefix(prefix) {
+            return String(line.dropFirst(prefix.count))
+        }
+        return nil
+    }
+
+    private static func numberedItem(_ line: String) -> (Int, String)? {
+        guard let dotRange = line.range(of: ". ") else { return nil }
+        let prefix = line[line.startIndex..<dotRange.lowerBound]
+        guard !prefix.isEmpty, prefix.allSatisfy(\.isNumber), let n = Int(prefix) else { return nil }
+        return (n, String(line[dotRange.upperBound...]))
+    }
+
+    private static func isTableRow(_ line: String) -> Bool {
+        line.hasPrefix("|") && line.hasSuffix("|") && line.count > 1
+    }
+
+    private static func isTableSeparatorRow(_ line: String) -> Bool {
+        guard isTableRow(line) else { return false }
+        let cells = tableCells(line)
+        guard !cells.isEmpty else { return false }
+        return cells.allSatisfy { cell in
+            !cell.isEmpty && cell.allSatisfy { $0 == "-" || $0 == ":" }
+        }
+    }
+
+    private static func tableCells(_ line: String) -> [String] {
+        var inner = Substring(line)
+        if inner.hasPrefix("|") { inner = inner.dropFirst() }
+        if inner.hasSuffix("|") { inner = inner.dropLast() }
+        return inner.split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    // fold bounds a block list to approximately `budget` rendered characters,
+    // splitting at block boundaries only -- never mid-list, mid-table, or
+    // mid-code -- so a folded message never cuts in a way that looks broken.
+    // Mirrors the macOS menubar's content-fold doctrine ("a read cap is not
+    // a render cap"): the full message is always fetched/held; only what
+    // SwiftUI lays out by default is bounded. Always returns at least the
+    // first block, even when that block alone exceeds budget.
+    static func fold(_ blocks: [MobileTranscriptBlock], budget: Int) -> [MobileTranscriptBlock] {
+        var shown: [MobileTranscriptBlock] = []
+        var total = 0
+        for block in blocks {
+            shown.append(block)
+            total += block.approximateLength
+            if total >= budget { break }
+        }
+        return shown.isEmpty ? Array(blocks.prefix(1)) : shown
     }
 }
 

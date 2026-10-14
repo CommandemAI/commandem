@@ -24,6 +24,7 @@ package main
 //   - Graceful shutdown on SIGINT/SIGTERM.
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -173,7 +174,7 @@ func buildWebServer(listen, token, binPath string, interval time.Duration, allow
 	})
 	return &http.Server{
 		Addr:              listen,
-		Handler:           srv,
+		Handler:           gzipAPIResponses(srv),
 		ReadHeaderTimeout: 5 * time.Second,
 		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
 		// plausible on a days-up server: bound idle/read/write so one
@@ -186,6 +187,90 @@ func buildWebServer(listen, token, binPath string, interval time.Duration, allow
 		WriteTimeout: 150 * time.Second,
 		IdleTimeout:  180 * time.Second,
 	}, nil
+}
+
+// gzipAPIResponses compresses GET /api/* JSON responses when the client
+// advertises gzip support (every URLSession-based client -- including the
+// iOS app -- sends Accept-Encoding: gzip by default and decodes it
+// transparently, as does Go's http.Client and curl --compressed).
+//
+// Measured trigger (TestFlight "loads too slowly" report): GET /api/session
+// for a real, active transcript returned a 637KB UNCOMPRESSED JSON body even
+// over loopback; JSON compresses 5-10x with gzip, which is the single
+// largest lever on a real network link (Tailscale/cellular) where transfer
+// time, not local parsing, dominates perceived load time.
+//
+// Scoped tightly to avoid any interaction with the rest of the surface:
+// GET only (every mutating/dispatch call is POST) and under /api/ only (the
+// static PWA shell/icons are already small or pre-compressed, and must stay
+// byte-identical for the service worker's cache). The one streaming response
+// on this server, POST /api/chat, is never touched -- it is neither GET nor
+// would a buffering gzip.Writer be safe there: the chat proxy flushes NDJSON
+// per event (flushWriter), and gzip.Writer must not sit between that Write
+// and the wire or it defeats the flush (events would arrive in bursts
+// instead of as the model produces them).
+func gzipAPIResponses(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/api/") ||
+			!strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		gzw := &gzipResponseWriter{ResponseWriter: w}
+		defer gzw.Close()
+		next.ServeHTTP(gzw, r)
+	})
+}
+
+// gzipResponseWriter defers creating the gzip.Writer until the real status
+// code is known: a bodyless response (304 Not Modified -- the ETag fast path
+// GET /api/session already uses, or 204) must pass through UNCOMPRESSED and
+// must not claim Content-Encoding: gzip, or a client would try to gzip-
+// decode zero bytes (or a 304's absent body) and fail.
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz          *gzip.Writer
+	wroteHeader bool
+	bypass      bool
+}
+
+func (g *gzipResponseWriter) WriteHeader(status int) {
+	if g.wroteHeader {
+		return
+	}
+	g.wroteHeader = true
+	if status == http.StatusNotModified || status == http.StatusNoContent {
+		g.bypass = true
+		g.ResponseWriter.WriteHeader(status)
+		return
+	}
+	h := g.ResponseWriter.Header()
+	h.Set("Content-Encoding", "gzip")
+	h.Add("Vary", "Accept-Encoding")
+	// The original Content-Length (if the handler set one) describes the
+	// UNCOMPRESSED body; leaving it would mismatch the compressed bytes
+	// actually written. net/http falls back to chunked transfer, which
+	// every HTTP/1.1+ client (including URLSession) handles natively.
+	h.Del("Content-Length")
+	g.gz = gzip.NewWriter(g.ResponseWriter)
+	g.ResponseWriter.WriteHeader(status)
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) {
+	if !g.wroteHeader {
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.bypass {
+		return g.ResponseWriter.Write(b)
+	}
+	return g.gz.Write(b)
+}
+
+func (g *gzipResponseWriter) Close() error {
+	if g.gz != nil {
+		return g.gz.Close()
+	}
+	return nil
 }
 
 type webConfig struct {

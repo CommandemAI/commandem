@@ -167,6 +167,11 @@ struct SessionListView: View {
     @State private var error: String?
     @State private var providers = ChatProviderOption.fallbacks
     @State private var provider = "all"
+    // TestFlight report ("loads too slowly"): true while the list on screen
+    // is the ON-DEVICE CACHE and a background fetch is still confirming it.
+    // Stale-while-revalidate -- the list paints instantly instead of a blank
+    // spinner, with a subtle inline indicator rather than a loading screen.
+    @State private var refreshingFromCache = false
 
     private var historyFilters: [ChatHistoryFilter] {
         [ChatHistoryFilter(id: "all", label: "All agents")]
@@ -260,8 +265,11 @@ struct SessionListView: View {
         .navigationTitle(project)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
-            ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
-                               onRetry: { Task { await retry() } })
+            VStack(spacing: 6) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await retry() } })
+                if refreshingFromCache { UpdatingIndicator() }
+            }
         }
         .navigationDestination(for: ChatRoute.self) { route in
             ChatSessionView(project: route.project, sessionID: route.sessionID, title: route.title,
@@ -287,13 +295,28 @@ struct SessionListView: View {
     }
 
     private func load() async {
+        // Stale-while-revalidate: paint the cached list immediately (if this
+        // is the first paint -- a pull-to-refresh already has a list on
+        // screen and should show the normal `loading` state, not flash
+        // cached content over what's already visible).
+        if sessions.isEmpty, let cached = MobileChatCache.sessions(project: project, provider: provider), !cached.isEmpty {
+            sessions = cached
+            loading = false
+            refreshingFromCache = true
+        }
         do {
-            sessions = try await api.sessions(project: project, provider: provider)
+            let fresh = try await api.sessions(project: project, provider: provider)
+            sessions = fresh
+            MobileChatCache.saveSessions(fresh, project: project, provider: provider)
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            // A failed background refresh keeps showing the cached list
+            // rather than replacing it with an error; only surface the
+            // error when there was nothing to fall back to.
+            if sessions.isEmpty { self.error = error.localizedDescription }
         }
         loading = false
+        refreshingFromCache = false
     }
 
     private func loadOptions() async {
@@ -352,6 +375,24 @@ struct ChatSessionView: View {
     // can't resume a session another process is live-holding), so the phone
     // would otherwise just show a different session id with no explanation.
     @State private var continuedInNewSession = false
+    // TestFlight report ("loads too slowly"): true while the transcript on
+    // screen is the ON-DEVICE CACHE and the real fetch hasn't landed yet.
+    @State private var usingCachedTranscript = false
+    // Older-page pagination (the /api/session has_more/next_before fields
+    // this build already decodes but had never wired to a gesture -- see
+    // ChatSessionSnapshot's doc comment). before is a 0-based index into the
+    // oldest-first message list; nil once the server reports no more history.
+    @State private var hasOlderMessages = false
+    @State private var olderMessagesCursor: Int?
+    @State private var loadingOlderMessages = false
+    @State private var suppressNextAutoScroll = false
+    // How many entries at the FRONT of `messages` came from an explicit
+    // "Load earlier messages" tap rather than the live newest-page window.
+    // refreshTranscriptSilently's periodic poll only ever re-fetches the
+    // newest page (no `before`), so without this split it would silently
+    // overwrite the older pages the user just loaded on its next 2s tick --
+    // this preserves them by only replacing messages[olderHeadCount...].
+    @State private var olderHeadCount = 0
 
     // Reachability.allowsDispatch is false when the Mac's `commandem web` is
     // running status-only (no --allow-dispatch): /api/chat would 403. Disable
@@ -375,6 +416,20 @@ struct ChatSessionView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
+                        if hasOlderMessages {
+                            Button {
+                                Task { await loadOlderMessages() }
+                            } label: {
+                                if loadingOlderMessages {
+                                    ProgressView().frame(maxWidth: .infinity)
+                                } else {
+                                    Text("Load earlier messages").frame(maxWidth: .infinity)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(loadingOlderMessages)
+                            .accessibilityIdentifier("chat.loadOlder")
+                        }
                         ForEach(messages) { m in
                             MessageBubble(message: m, fallbackProvider: provider,
                                           deliveryLabel: steering.states[m.id]?.label)
@@ -393,7 +448,14 @@ struct ChatSessionView: View {
                     .padding()
                 }
                 .accessibilityIdentifier("chat.transcript")
-                .onChange(of: messages.count) { _, _ in scrollToEnd(proxy) }
+                .onChange(of: messages.count) { _, _ in
+                    // Prepending an older page (loadOlderMessages) also
+                    // changes this count; it must NOT yank the reader down
+                    // to the newest message -- the whole point of "load
+                    // earlier messages" is reading further up.
+                    if suppressNextAutoScroll { suppressNextAutoScroll = false; return }
+                    scrollToEnd(proxy)
+                }
                 .onChange(of: streamText) { _, _ in scrollToEnd(proxy) }
             }
             // The initial transcript fetch can legitimately take a few
@@ -429,12 +491,24 @@ struct ChatSessionView: View {
         .toolbar {
             if !sessionID.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
+                    // TestFlight report: this badge wrapped its label into
+                    // "L / iv" under a long navigation title (the title
+                    // truncates and takes the squeeze; the toolbar item next
+                    // to it still has to fit SOMETHING, and without a fixed
+                    // intrinsic size SwiftUI wraps the Text instead).
+                    // lineLimit(1) + fixedSize forces this badge to its own
+                    // ideal single-line width regardless of available space,
+                    // at any Dynamic Type size.
                     HStack(spacing: 4) {
                         Image(systemName: "dot.radiowaves.left.and.right")
-                        Text("Live")
+                        Text("Live").lineLimit(1)
                     }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(StatusPalette.good(theme: mobileTheme))
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(StatusPalette.good(theme: mobileTheme).opacity(0.15), in: Capsule())
+                        .fixedSize()
+                        .accessibilityElement(children: .combine)
                         .accessibilityLabel("Transcript refreshes live")
                 }
             }
@@ -443,6 +517,7 @@ struct ChatSessionView: View {
             VStack(spacing: 8) {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                    onRetry: { Task { await retryTranscript() } })
+                if usingCachedTranscript { UpdatingIndicator() }
                 if let loadError {
                     InlineErrorBanner(
                         title: "Couldn't load this transcript",
@@ -578,7 +653,18 @@ struct ChatSessionView: View {
 
     private func loadTranscript() async {
         guard !sessionID.isEmpty else { return } // new chat: empty transcript
-        loadingTranscript = true
+        // Stale-while-revalidate (TestFlight "loads too slowly" report):
+        // paint the last cached transcript immediately instead of a blank
+        // "Loading conversation…" spinner, then replace it with the live
+        // fetch below. Only on the FIRST paint for this session -- a
+        // silent background poll already has real messages on screen.
+        if messages.isEmpty, let cached = MobileChatCache.transcript(project: project, provider: provider, id: sessionID) {
+            messages = cached.messages
+            applySessionSelection(ChatSessionSnapshot(messages: cached.messages, model: cached.model,
+                                                       effort: cached.effort, revision: nil, notModified: false))
+            usingCachedTranscript = true
+        }
+        loadingTranscript = messages.isEmpty
         defer { loadingTranscript = false }
         do {
             let snapshot = try await api.sessionSnapshot(project: project, id: sessionID,
@@ -587,9 +673,40 @@ struct ChatSessionView: View {
             messages = snapshot.messages + held
             applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
+            hasOlderMessages = snapshot.hasMore
+            olderMessagesCursor = snapshot.nextBefore
+            olderHeadCount = 0 // a full (re)load starts back at just the newest page
             loadError = nil
+            usingCachedTranscript = false
+            MobileChatCache.saveTranscript(messages: snapshot.messages, model: snapshot.model, effort: snapshot.effort,
+                                           project: project, provider: provider, id: sessionID)
         } catch {
-            loadError = error.localizedDescription
+            // A failed refresh keeps showing cached content (if any) rather
+            // than blanking it; only surface the error when there was
+            // nothing to fall back to.
+            usingCachedTranscript = false
+            if messages.isEmpty { loadError = error.localizedDescription }
+        }
+    }
+
+    // loadOlderMessages pages BACKWARD using the has_more/next_before cursor
+    // GET /api/session already returns (pageWebChatMessages, server-side) --
+    // wired to an explicit "Load earlier messages" tap rather than an
+    // infinite-scroll trigger, so a slow link never fires it by accident.
+    private func loadOlderMessages() async {
+        guard !loadingOlderMessages, let before = olderMessagesCursor else { return }
+        loadingOlderMessages = true
+        defer { loadingOlderMessages = false }
+        do {
+            let older = try await api.sessionSnapshot(project: project, id: sessionID,
+                                                      provider: provider, before: before)
+            suppressNextAutoScroll = true
+            messages = older.messages + messages
+            olderHeadCount += older.messages.count
+            hasOlderMessages = older.hasMore
+            olderMessagesCursor = older.nextBefore
+        } catch {
+            // Keep the current page; the button stays visible to retry.
         }
     }
 
@@ -602,10 +719,18 @@ struct ChatSessionView: View {
             // Unknown/refused local corrections must not vanish on the first
             // history poll. They were never added to an automatic resend queue.
             let held = messages.filter { steering.states[$0.id] == .unknown || steering.states[$0.id] == .failed }
-            let refreshed = snapshot.messages + held
+            // This fetch has no `before`, so it only ever returns the newest
+            // page -- replace exactly that span (messages[olderHeadCount...]),
+            // never the "Load earlier messages" head the user already pulled in.
+            let olderHead = Array(messages.prefix(olderHeadCount))
+            let refreshed = olderHead + snapshot.messages + held
             if messages != refreshed { messages = refreshed }
             applySessionSelection(snapshot)
             transcriptRevision = snapshot.revision
+            hasOlderMessages = snapshot.hasMore
+            olderMessagesCursor = snapshot.nextBefore
+            MobileChatCache.saveTranscript(messages: snapshot.messages, model: snapshot.model, effort: snapshot.effort,
+                                           project: project, provider: provider, id: sessionID)
         } catch {
             // Preserve the last good transcript. Reachability owns the visible
             // offline state; a single foreground poll must not blank the chat.
@@ -841,37 +966,140 @@ struct MessageBubble: View {
     }
 }
 
+// MobileRichText renders a chat message's BLOCK structure (paragraphs,
+// headings, lists, code, tables) as distinct SwiftUI views instead of one
+// flattened Text -- see MobileTranscriptBlock's doc comment for why a
+// single Text(AttributedString(markdown:)) silently drops paragraph breaks,
+// list markers, and headings (TestFlight report: "giant blocks of text").
+// Long messages FOLD past contentFoldThreshold (mirrors the macOS menubar's
+// ChatMessageRow.contentFoldThreshold = 6000 chars): a read cap is not a
+// render cap, so an unbounded multi-thousand-character message must not be
+// laid out in full by default.
 struct MobileRichText: View {
     let text: String
+    @State private var expanded = false
+
+    static let contentFoldThreshold = 6000
+
+    private var blocks: [MobileTranscriptBlock] { MobileTranscriptParser.blocks(text) }
+
+    private var isLong: Bool { text.count > Self.contentFoldThreshold }
+
+    private var visibleBlocks: [MobileTranscriptBlock] {
+        let all = blocks
+        guard !expanded, isLong else { return all }
+        return MobileTranscriptParser.fold(all, budget: Self.contentFoldThreshold)
+    }
+
+    private var folded: Bool { !expanded && isLong && visibleBlocks.count < blocks.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(MobileTranscriptParser.blocks(text).enumerated()), id: \.offset) { _, block in
-                switch block.kind {
-                case .markdown:
-                    Text(markdown(block.text)).textSelection(.enabled)
-                case .code(let language):
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let language { Text(language).font(.caption2).foregroundStyle(.secondary) }
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            Text(block.text)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                    }
-                    .padding(8)
-                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(visibleBlocks.enumerated()), id: \.offset) { _, block in
+                blockView(block)
+            }
+            if folded {
+                Button {
+                    withAnimation { expanded = true }
+                } label: {
+                    Label("Show full message", systemImage: "chevron.down.circle")
+                        .font(.caption.weight(.medium))
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .accessibilityIdentifier("chat.message.showFull")
             }
         }
     }
 
-    private func markdown(_ source: String) -> AttributedString {
+    @ViewBuilder
+    private func blockView(_ block: MobileTranscriptBlock) -> some View {
+        switch block.kind {
+        case .paragraph:
+            Text(inline(block.text)).textSelection(.enabled)
+        case .heading(let level):
+            Text(inline(block.text))
+                .font(headingFont(level)).fontWeight(.semibold)
+                .textSelection(.enabled)
+        case .bulletList(let items):
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\u{2022}").foregroundStyle(.secondary)
+                        Text(inline(item)).textSelection(.enabled)
+                    }
+                }
+            }
+        case .numberedList(let start, let items):
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(start + offset).").foregroundStyle(.secondary).monospacedDigit()
+                        Text(inline(item)).textSelection(.enabled)
+                    }
+                }
+            }
+        case .code(let language):
+            VStack(alignment: .leading, spacing: 4) {
+                if let language { Text(language).font(.caption2).foregroundStyle(.secondary) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(block.text)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .padding(8)
+            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+        case .table(let header, let rows):
+            MobileTableView(header: header, rows: rows)
+        }
+    }
+
+    private func headingFont(_ level: Int) -> Font {
+        switch level {
+        case 1: return .title3
+        case 2: return .headline
+        default: return .subheadline
+        }
+    }
+
+    private func inline(_ source: String) -> AttributedString {
         (try? AttributedString(markdown: source,
-                               options: .init(interpretedSyntax: .full,
+                               options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                               failurePolicy: .returnPartiallyParsedIfPossible)))
             ?? AttributedString(source)
+    }
+}
+
+// MobileTableView degrades a markdown table for a phone-width screen: a
+// wide grid rarely fits, and truncated/scrolled columns lose their header
+// context as you scroll. Each row renders as its own "label: value" stack
+// instead -- every cell stays attached to its column header, bounded width,
+// no horizontal scroll required.
+struct MobileTableView: View {
+    let header: [String]
+    let rows: [[String]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(header.enumerated()), id: \.offset) { col, label in
+                        let value = col < row.count ? row[col] : ""
+                        if !value.isEmpty {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                                Text(value).font(.caption).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+                if index < rows.count - 1 { Divider() }
+            }
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
     }
 }
 
