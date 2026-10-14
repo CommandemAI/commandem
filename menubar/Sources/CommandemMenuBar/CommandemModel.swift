@@ -822,6 +822,15 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     var lastAction: String? = nil
     var lastActionTime: String? = nil
     var lastActionSummary: String? = nil
+    // AgentActivity: the freshest codex/Gemini session write matching this
+    // project's working_dir (Go-computed, internal/snapshot's
+    // mergeAgentActivity), independent of git/claude. Feeds activityDate the
+    // same way lastActionTime/git.lastCommitTime/claude.lastActivity do --
+    // see activityDate's doc comment. Fixes the 2026-10-13 report that a
+    // project with a same-day codex session, but an old commit and no claude
+    // activity, showed a stale "last action N days ago". Additive/omitempty
+    // -> nil from an older core or a project with no codex/gemini session.
+    var agentActivity: String? = nil
     // Filter-defined smart-group names this project matches (Go-computed
     // per tick -- rules.SmartMatch -- so every shell agrees). Additive.
     var smartGroups: [String]? = nil
@@ -830,6 +839,17 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // (Go-computed in snapshot assembly). Drives the sidebar unread badge.
     // Additive/omitempty -> nil from an older core; NOT an attention trigger.
     var boardUnread: Int? = nil
+
+    // PendingApprovals: the number of interactive tool-approval gates ("Allow
+    // bash?") this project currently has awaiting Allow/Deny (Go-computed,
+    // internal/snapshot's mergeApprovalCounts; project.PendingApprovals).
+    // Distinct from model.pendingApprovals (the cross-project inbox list) --
+    // this is the SAME count scoped to just this project, decoded directly so
+    // activitySortDate can read it without the model. Fixes the 2026-10-13
+    // report that a project stuck on a pending approval did not sort to the
+    // top of the Activity view (see activitySortDate's doc comment).
+    // Additive/omitempty -> nil from an older core or zero pending approvals.
+    var pendingApprovals: Int? = nil
 
     // The project manifest's `agent =` field (polaris.toml AgentCLI) -- the
     // CLI's per-project default coding agent. Decoded so the desktop's chat
@@ -861,6 +881,8 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case lastAction = "last_action"
         case lastActionTime = "last_action_time"
         case lastActionSummary = "last_action_summary"
+        case agentActivity = "agent_activity"
+        case pendingApprovals = "pending_approvals"
         case agentCli = "agent_cli"
         case tokenBudget = "token_budget"
     }
