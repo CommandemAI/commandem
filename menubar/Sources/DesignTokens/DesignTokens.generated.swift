@@ -1,0 +1,44 @@
+// GENERATED FILE -- DO NOT EDIT.
+// Source: contract/tokens.json
+// Regenerate: go generate ./internal/designtokens/... (from the repo root)
+// Drift gate: internal/designtokens's TestGeneratedArtifactsInSync
+
+// DesignTokens is Commandem's generated cross-medium design-token set,
+// shared by the menubar and iOS app targets as one SwiftPM product (no
+// per-target copies) -- see contract/tokens.json for the source of truth.
+public enum DesignTokens {
+    public enum Status {
+        public enum Stoplight {
+            public static let goodHex = "21BA45"
+            public static let badHex = "DB2828"
+            public static let warnHex = "FBBD08"
+            public static let infoHex = "2185D0"
+        }
+
+        public enum ColorBlind {
+            public static let goodHex = "0072B2"
+            public static let badHex = "D55E00"
+            public static let warnHex = "E69F00"
+            public static let infoHex = "56B4E9"
+        }
+
+    }
+
+    public enum Accent {
+        public static let blueHex = "0A84FF"
+        public static let indigoHex = "5E5CE6"
+        public static let purpleHex = "BF5AF2"
+        public static let pinkHex = "FF375F"
+        public static let redHex = "FF453A"
+        public static let orangeHex = "FF9F0A"
+        public static let yellowHex = "FFD60A"
+        public static let greenHex = "30D158"
+        public static let tealHex = "40C8E0"
+        public static let graphiteHex = "98989D"
+        public static let cbBlueHex = "0072B2"
+        public static let cbSkyHex = "56B4E9"
+        public static let cbGreenHex = "009E73"
+        public static let cbVermilionHex = "D55E00"
+        public static let cbPurpleHex = "CC79A7"
+    }
+}

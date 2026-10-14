@@ -13,35 +13,39 @@ const generatedNote = "GENERATED FILE -- DO NOT EDIT.\n" +
 	"Regenerate: go generate ./internal/designtokens/... (from the repo root)\n" +
 	"Drift gate: internal/designtokens's TestGeneratedArtifactsInSync"
 
-// GenerateSwift emits one Swift source usable, byte-for-byte identical, by
-// both the menubar and iOS targets. It intentionally does NOT define a
-// "standard" status case: the Swift apps keep rendering standard status via
-// native system colors (.green/.red/.orange/.blue) so the color stays
-// dynamic and Accessibility-responsive -- see contract/tokens.json's
-// _notes["status.standard"].
+// GenerateSwift emits the single Swift source for the DesignTokens SwiftPM
+// product (menubar/Sources/DesignTokens), a real shared library target
+// both the menubar and iOS app targets depend on (owner decision: the
+// CommandemKit follow-up to Mission 817, replacing the earlier two-copy
+// generated-file approach). The target has NO dependencies -- not even
+// SwiftUI -- so it exports plain hex STRINGS rather than Color values;
+// each consumer builds a Color via its own existing Color(hex:) extension
+// (defined once in AppTheme.swift, once in ios/Sources/MobileThemeViews.swift).
+// A Color-returning property here would need `import SwiftUI` plus its own
+// Color(hex:) extension, which would collide (ambiguous overload) with the
+// consumer's own extension of the same type -- so this target stays
+// deliberately data-only. It intentionally does NOT define a "standard"
+// status case: the Swift apps keep rendering standard status via native
+// system colors (.green/.red/.orange/.blue) so the color stays dynamic and
+// Accessibility-responsive -- see contract/tokens.json's
+// _notes["status.standard"]. All types/members are `public` so the
+// importing modules (CommandemMenuBar, the iOS app target) can see them.
 func (ts *TokenSet) GenerateSwift() []byte {
 	var b strings.Builder
 	writeBlockComment(&b, "//", generatedNote)
-	b.WriteString("\nimport SwiftUI\n\n")
-	b.WriteString("// DesignTokens is Commandem's generated cross-medium design-token set.\n")
-	b.WriteString("// It replaces the hex literals that used to be hand-copied separately\n")
-	b.WriteString("// between menubar/Sources/CommandemMenuBar/AppTheme.swift (macOS) and\n")
-	b.WriteString("// ios/Sources/StatusPalette.swift (iOS). This file is identical in both\n")
-	b.WriteString("// targets -- see contract/tokens.json for the source of truth.\n")
-	b.WriteString("enum DesignTokens {\n")
+	b.WriteString("\n// DesignTokens is Commandem's generated cross-medium design-token set,\n")
+	b.WriteString("// shared by the menubar and iOS app targets as one SwiftPM product (no\n")
+	b.WriteString("// per-target copies) -- see contract/tokens.json for the source of truth.\n")
+	b.WriteString("public enum DesignTokens {\n")
 
-	b.WriteString("    enum Status {\n")
+	b.WriteString("    public enum Status {\n")
 	writeSwiftStatusStyle(&b, "Stoplight", ts.Status.Stoplight)
 	writeSwiftStatusStyle(&b, "ColorBlind", ts.Status.ColorBlind)
 	b.WriteString("    }\n\n")
 
-	b.WriteString("    enum Accent {\n")
+	b.WriteString("    public enum Accent {\n")
 	for _, name := range AccentOrder {
-		b.WriteString(fmt.Sprintf("        static let %sHex = %q\n", name, ts.Accent[name]))
-	}
-	b.WriteString("\n")
-	for _, name := range AccentOrder {
-		b.WriteString(fmt.Sprintf("        static var %s: Color { Color(hex: %sHex) }\n", name, name))
+		b.WriteString(fmt.Sprintf("        public static let %sHex = %q\n", name, ts.Accent[name]))
 	}
 	b.WriteString("    }\n")
 
@@ -50,15 +54,11 @@ func (ts *TokenSet) GenerateSwift() []byte {
 }
 
 func writeSwiftStatusStyle(b *strings.Builder, name string, s StatusStyle) {
-	b.WriteString(fmt.Sprintf("        enum %s {\n", name))
-	b.WriteString(fmt.Sprintf("            static let goodHex = %q\n", s.Good))
-	b.WriteString(fmt.Sprintf("            static let badHex = %q\n", s.Bad))
-	b.WriteString(fmt.Sprintf("            static let warnHex = %q\n", s.Warn))
-	b.WriteString(fmt.Sprintf("            static let infoHex = %q\n", s.Info))
-	b.WriteString("            static var good: Color { Color(hex: goodHex) }\n")
-	b.WriteString("            static var bad: Color { Color(hex: badHex) }\n")
-	b.WriteString("            static var warn: Color { Color(hex: warnHex) }\n")
-	b.WriteString("            static var info: Color { Color(hex: infoHex) }\n")
+	b.WriteString(fmt.Sprintf("        public enum %s {\n", name))
+	b.WriteString(fmt.Sprintf("            public static let goodHex = %q\n", s.Good))
+	b.WriteString(fmt.Sprintf("            public static let badHex = %q\n", s.Bad))
+	b.WriteString(fmt.Sprintf("            public static let warnHex = %q\n", s.Warn))
+	b.WriteString(fmt.Sprintf("            public static let infoHex = %q\n", s.Info))
 	b.WriteString("        }\n\n")
 }
 
