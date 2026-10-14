@@ -46,6 +46,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -172,7 +173,7 @@ func captureCommitLesson(cwd, projectName, sha string, seen map[string]bool) err
 		shortSHA = sha
 	}
 
-	if subject == "" || isGeneratedBriefSync(subject) {
+	if subject == "" || isGeneratedBriefSync(subject) || isBriefOnlyCommit(cwd, sha) {
 		return nil
 	}
 
@@ -253,8 +254,52 @@ func gitPatchID(cwd, sha string) (string, error) {
 // isGeneratedBriefSync prevents the output of `commandem brief --apply` from
 // becoming a new input lesson. Capturing these mechanical commits creates a
 // self-referential loop: committing a current brief immediately makes it stale.
+//
+// This is deliberately narrow (one exact prefix) and is NOT the only guard --
+// see isBriefOnlyCommit, which closed the gap this one alone left open
+// (2026-10-13): a brief-apply commit made under this project's own Commit
+// Conventions `claude` scope ("docs(claude): resync the managed directive
+// block ...") never matched "docs(brief): sync ", so it was captured as a
+// fresh lesson. The next `ProjectLessons()` picked that commit up as the
+// newest entry, which changed the composed "Lessons from your own history"
+// section -- so `brief` (dry-run) reported the managed files changed again
+// immediately after an apply, even though no standing directive had
+// actually changed. Kept (not replaced) because a cheap subject check
+// short-circuits before the file-set check needs a `git show` at all.
 func isGeneratedBriefSync(subject string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(subject)), "docs(brief): sync ")
+}
+
+// isBriefOnlyCommit reports whether sha touches ONLY the brief's own managed
+// target files (CLAUDE.md / AGENTS.md / GEMINI.md). That is the robust,
+// wording-independent half of the self-referential-loop guard above: a
+// commit limited to those files IS a directive sync, whatever its subject
+// says, so it must never re-seed the memory the next compose reads from. A
+// commit that also touches real source alongside CLAUDE.md remains eligible
+// for capture (it is not a pure brief sync). Best-effort: a `git show`
+// failure returns false (the safe default is "capture", never "silently
+// drop" -- the same posture captureCommitLesson's patch-id dedup takes).
+func isBriefOnlyCommit(cwd, sha string) bool {
+	out, err := runGit(cwd, "show", "--name-only", "--format=", sha)
+	if err != nil {
+		return false
+	}
+	targets := map[string]bool{}
+	for _, name := range brief.Targets(cwd, true) {
+		targets[name] = true
+	}
+	touchedAny := false
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		touchedAny = true
+		if !targets[filepath.Base(line)] {
+			return false
+		}
+	}
+	return touchedAny
 }
 
 // runInstallPostCommitHook writes the commandem invocation into the git

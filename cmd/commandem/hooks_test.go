@@ -23,6 +23,65 @@ func TestGeneratedBriefSyncIsNotCapturedAsLesson(t *testing.T) {
 	}
 }
 
+// TestCaptureCommitLessonSkipsBriefOnlyCommits pins the fix for the
+// self-referential "brief keeps reporting the 3 managed files changed right
+// after an apply" instability: committing the result of `brief --apply`
+// under the project's OWN Commit-conventions scope for CLAUDE.md ("claude",
+// e.g. "docs(claude): resync the managed directive block ...") is not
+// matched by isGeneratedBriefSync's narrower "docs(brief): sync " prefix, so
+// it was captured as a new memory lesson. The next brief compose picks that
+// freshest lesson up as the top-1 "Lessons from your own history" entry,
+// changing the composed CLAUDE.md/AGENTS.md/GEMINI.md content again -- so
+// `brief` (dry-run) reports the managed block changed on the very next
+// invocation, even though no standing directive actually changed. A commit
+// that touches ONLY the brief's own managed target files IS a directive
+// sync regardless of its subject wording; that file-set signal must gate
+// capture independent of the message prefix.
+func TestCaptureCommitLessonSkipsBriefOnlyCommits(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := initPostCommitFixtureRepo(t)
+	sha := commitFile(t, dir, "CLAUDE.md", "# project\n\nstanding directives\n",
+		"docs(claude): resync the managed directive block under the Commandem name")
+
+	seen := map[string]bool{}
+	if err := captureCommitLesson(dir, "briefloop-proj", sha, seen); err != nil {
+		t.Fatalf("capture: %v", err)
+	}
+	all, err := memory.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(all); n != 0 {
+		t.Fatalf("after a CLAUDE.md-only directive-sync commit (non-\"docs(brief): sync \" subject): "+
+			"%d memory entries, want 0 (must not re-seed the self-referential loop)", n)
+	}
+
+	// A commit that touches CLAUDE.md ALONGSIDE real source changes is NOT a
+	// pure directive sync and must remain eligible for capture.
+	sha2 := commitFile(t, dir, "CLAUDE.md", "# project\n\nstanding directives v2\n",
+		"docs(claude): mention the new verb")
+	if err := os.WriteFile(filepath.Join(dir, "real_change.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(dir, "add", "-A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(dir, "commit", "--amend", "-q", "-m", "feat: add a verb and document it"); err != nil {
+		t.Fatal(err)
+	}
+	sha2 = strings.TrimSpace(mustRunGit(t, dir, "rev-parse", "HEAD"))
+	if err := captureCommitLesson(dir, "briefloop-proj", sha2, seen); err != nil {
+		t.Fatalf("capture mixed commit: %v", err)
+	}
+	all, err = memory.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(all); n != 1 {
+		t.Fatalf("after a mixed CLAUDE.md+source commit: %d memory entries, want 1 (must still be captured)", n)
+	}
+}
+
 // initPostCommitFixtureRepo creates a throwaway git repo with one commit
 // (a Go file, so later commits have a parent to diff against).
 func initPostCommitFixtureRepo(t *testing.T) string {
