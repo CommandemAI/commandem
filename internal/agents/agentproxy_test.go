@@ -889,6 +889,70 @@ func TestGeminiErrorOutcomes(t *testing.T) {
 	}
 }
 
+// rejectingAgent mirrors the real gemini adapter's shape for the owner-
+// reported "resume missing transcript" bug (ledger item, mission m-681d24a6):
+// the vendor CLI announces a provisional session id via an "init"-equivalent
+// line (no visible event, sid returned), then the turn's own terminal line
+// reports failure (e.g. gemini's `{"type":"result","status":"error"}`, which
+// geminiAgent.MapEvent turns into an Event:"error" with sid ""). Gemini never
+// archives a transcript for a session it rejected, so persisting that
+// provisional id as "last chat session" orphans the resume pointer -- exactly
+// the "saved Gemini ID exists in app preferences but is absent from scanned
+// Gemini transcripts" evidence recorded against that mission.
+type rejectingAgent struct{ fakeAgent }
+
+func (*rejectingAgent) Name() string { return "rejecting" }
+func (f *rejectingAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
+	f.commands++
+	f.seenResume = append(f.seenResume, resumeID)
+	return exec.CommandContext(ctx, "printf", "%s", "INIT\nFAIL\n")
+}
+func (*rejectingAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	switch string(line) {
+	case "INIT":
+		return nil, "provisional-only-id" // announced, never archived
+	case "FAIL":
+		return []ChatEvent{{Event: "error", Message: "turn rejected"}}, ""
+	}
+	return nil, ""
+}
+
+// TestChatViaAgentNeverPersistsAProvisionalSessionOnFailure pins the fix
+// behind mission m-681d24a6: a session id announced mid-turn must only become
+// the durable "last chat session" pointer when the turn's OWN terminal event
+// is a success ("result"), never on "error". Before that fix shipped, the
+// proxy persisted whatever id had most recently been announced regardless of
+// how the turn ended, which is exactly how a provisional, never-archived
+// Gemini id became the stuck resume pointer the owner hit on 2026-09-13.
+func TestChatViaAgentNeverPersistsAProvisionalSessionOnFailure(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	f := &rejectingAgent{}
+	in := strings.NewReader("{\"text\":\"hello\"}\n")
+	var out strings.Builder
+	if err := ChatViaAgent(context.Background(), f, ChatOpts{Project: "p-gemini-repro", WorkingDir: t.TempDir()}, in, &out); err != nil {
+		t.Fatalf("ChatViaAgent: %v", err)
+	}
+
+	var sawError bool
+	for _, ln := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var e ChatEvent
+		if json.Unmarshal([]byte(ln), &e) == nil && e.Event == "error" {
+			sawError = true
+		}
+	}
+	if !sawError {
+		t.Fatal("expected the rejected turn's error to reach the client")
+	}
+
+	st, err := LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := st.LastChatSession(ChatSessionStoreKey("p-gemini-repro", "rejecting", "")); ok {
+		t.Fatalf("a provisional id from a FAILED turn must never be persisted as the resume pointer; got %q", id)
+	}
+}
+
 // Codex effort and user-visible reasoning summaries ride BOTH exec branches.
 func TestCodexReasoningOptionsForwardedOnFirstTurnAndResume(t *testing.T) {
 	has := func(cmd *exec.Cmd, want string) bool {

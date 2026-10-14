@@ -3217,6 +3217,26 @@ enum Snapshot {
                 .frame(width: 520)
         }
 
+        // NARROW-WIDTH check (owner report 2026-08-22: "tool approval is
+        // going beyond the pane width and causing a bug where it gets stuck
+        // and messages can't be sent"). The companion/chat split can put the
+        // card well under the 520pt width every prior confirm-card snapshot
+        // used -- the "Always allow" picker (onAlways set + a non-empty
+        // pattern, both present here) adds a `.fixedSize()` Picker plus two
+        // Buttons to the bottom HStack, none of which shrink, so this is the
+        // narrowest realistic companion-pane width (260pt) rather than the
+        // comfortable 520pt every other confirm-card case used.
+        trace("31c-confirm-narrow")
+        shot("31c-confirm-narrow", into: dir, size: CGSize(width: 260, height: 220)) {
+            ConfirmCard(
+                pc: CommandemChat.PendingConfirm(
+                    id: "c3", tool: "Bash",
+                    preview: "find /Users/owner/Code/commandem -name '*.go' -newer HEAD",
+                    pattern: "find"),
+                onAllow: {}, onDeny: {}, onAlways: { _ in })
+                .frame(width: 260)
+        }
+
         // The home news-feed: cross-project activity (commit/run/check/deploy)
         // with a comment on one item and the composer open on another.
         trace("32-feed")

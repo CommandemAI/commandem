@@ -1991,6 +1991,35 @@ struct ConfirmCard: View {
             : "Allow \(pc.tool)?"
     }
 
+    // The full single-line action row (Deny, the optional duration picker,
+    // Allow) -- ViewThatFits's first, preferred candidate. Extracted so the
+    // narrow-width fallback below can reuse the exact same Deny/Allow buttons
+    // rather than a second, driftable copy.
+    @ViewBuilder private var actionRow: some View {
+        HStack {
+            Spacer()
+            Button("Deny", action: onDeny)
+                .keyboardShortcut(.cancelAction)
+            durationPicker
+            Button("Allow") {
+                Self.allow(scope: permissionScope, once: onAllow, remember: onAlways)
+            }
+        }
+    }
+
+    @ViewBuilder private var durationPicker: some View {
+        if onAlways != nil, !pc.pattern.isEmpty {
+            Picker("Permission duration", selection: $permissionScope) {
+                Text("Once").tag("")
+                Text("Conversation").tag("session")
+                Text("Project").tag("project")
+                Text("All projects").tag("global")
+            }
+            .labelsHidden().pickerStyle(.menu).fixedSize()
+            .accessibilityLabel("Permission duration and scope")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -2037,22 +2066,31 @@ struct ConfirmCard: View {
                 Text(pc.pattern).font(.caption2.monospaced()).lineLimit(2)
                     .help("Exact operation remembered across agents. Sandbox restrictions and explicit deny rules still apply.")
             }
-            HStack {
-                Spacer()
-                Button("Deny", action: onDeny)
-                    .keyboardShortcut(.cancelAction)
-                if onAlways != nil, !pc.pattern.isEmpty {
-                    Picker("Permission duration", selection: $permissionScope) {
-                        Text("Once").tag("")
-                        Text("Conversation").tag("session")
-                        Text("Project").tag("project")
-                        Text("All projects").tag("global")
+            // ViewThatFits over two candidates, not one HStack (owner report
+            // 2026-08-22: "tool approval is going beyond the pane width...
+            // messages can't be sent" -- a narrow companion pane squeezed this
+            // row below its natural width, and SwiftUI's own overflow
+            // response was to TRUNCATE THE BUTTON LABELS ("Deny" -> "D..."),
+            // not to wrap or shrink the Picker. A clipped Deny/Allow is worse
+            // than the long-preview-text overflow the outer
+            // `.frame(maxWidth: .infinity)` already fixed: those two buttons
+            // are the one thing on this card that must never become
+            // illegible or unreachable. Mirrors the established house
+            // pattern (`MissionApprovalRow`'s 35-approval-narrow guard:
+            // "the content column truncates, the action cluster keeps its
+            // width") by giving the DURATION PICKER -- not the actions -- a
+            // row of its own when the full single-line layout doesn't fit.
+            ViewThatFits(in: .horizontal) {
+                actionRow
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 0) { Spacer(minLength: 0); durationPicker }
+                    HStack {
+                        Spacer()
+                        Button("Deny", action: onDeny).keyboardShortcut(.cancelAction)
+                        Button("Allow") {
+                            Self.allow(scope: permissionScope, once: onAllow, remember: onAlways)
+                        }
                     }
-                    .labelsHidden().pickerStyle(.menu).fixedSize()
-                    .accessibilityLabel("Permission duration and scope")
-                }
-                Button("Allow") {
-                    Self.allow(scope: permissionScope, once: onAllow, remember: onAlways)
                 }
             }
         }
