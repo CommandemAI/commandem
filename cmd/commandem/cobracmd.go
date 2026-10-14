@@ -187,7 +187,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -879,6 +879,22 @@ func subcommands() []*cobra.Command {
 				fs.String("file", "", "Template input file.")
 				fs.Int("version", 0, "Select a template version.")
 			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), merge (branches), run (template), template (ls/show/save/rm/history).\nControls and templates are provided by their action units. Run/merge default to preview; executing them and add/budget/steer are refused inside unattended agents and plugins."),
+		withLong(leafCobra("op [plan|start|ls|show|status|report|pause|resume|stop|adjust] ...", "Propose, authorize, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
+			func(fs *pflag.FlagSet) {
+				fs.String("tag", "", "op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).")
+				fs.Float64("avg-cost", 0.5, "op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses).")
+				fs.Int("runs-per-week", 40, "op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base).")
+				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan (dispatch, once it lands in P3, bounds to this).")
+				fs.Float64("budget", 0, "op plan: operation-wide USD cap (0 = none).")
+				fs.String("window", "week", "op plan: planning horizon label -- \"week\" (the current ISO week) or a free-form window like \"2d\".")
+				fs.String("name", "", "op plan: override the proposed operation's display name.")
+				fs.Bool("stage", false, "op plan: persist the preview as a draft operation (still nothing authorized or spent).")
+				fs.Bool("yes", false, "op start: skip the confirm prompt.")
+				fs.Bool("json", false, "Emit a named JSON object.")
+				fs.Bool("md", false, "op report: render as Markdown (reserved; currently same as text).")
+				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
+				fs.Bool("all", false, "op ls: list every operation.")
+			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; P3 adds dispatch), ls (default, newest first), show, status (compact), report, pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (not yet -- P3).\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further. See docs/design-operation-runner.md."),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

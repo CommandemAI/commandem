@@ -132,6 +132,7 @@ type EventKind string
 
 const (
 	EventCreated         EventKind = "created"
+	EventAuthorized      EventKind = "authorized" // `op start`: draft -> scheduled (P2: validates + persists only, no dispatch)
 	EventStageDispatched EventKind = "stage_dispatched"
 	EventStageFinished   EventKind = "stage_finished"
 	EventStageIntegrated EventKind = "stage_integrated"
@@ -147,7 +148,7 @@ const (
 
 // EventKinds lists every EventKind.
 func EventKinds() []EventKind {
-	return []EventKind{EventCreated, EventStageDispatched, EventStageFinished, EventStageIntegrated,
+	return []EventKind{EventCreated, EventAuthorized, EventStageDispatched, EventStageFinished, EventStageIntegrated,
 		EventStageSkipped, EventStageHeldQuota, EventStageRerouted, EventLaneFailedOver,
 		EventStopped, EventPaused, EventResumed, EventBudgetNearCap}
 }
@@ -249,10 +250,16 @@ type Operation struct {
 	AutoIntegrate  bool       `json:"auto_integrate"`
 	StopRequested  *time.Time `json:"stop_requested,omitempty"`
 	KillRequested  *time.Time `json:"kill_requested,omitempty"`
-	Events         []Event    `json:"events,omitempty"`
-	DroppedEvents  int        `json:"dropped_events,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	EndedAt        *time.Time `json:"ended_at,omitempty"`
+	// PausedAt, when set, is `op pause`: graceful ("finish the active stage,
+	// dispatch nothing new"), resumable (PausedAt cleared, never a
+	// StopRequested-style terminal flag). P2 has no scheduler yet (nothing
+	// ever becomes active), so this field's only effect today is the
+	// persisted intent a P3 scheduler will read; Derive already honors it.
+	PausedAt      *time.Time `json:"paused_at,omitempty"`
+	Events        []Event    `json:"events,omitempty"`
+	DroppedEvents int        `json:"dropped_events,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	EndedAt       *time.Time `json:"ended_at,omitempty"`
 }
 
 // Sentinel errors. Callers errors.Is them to tell a refused control apart
