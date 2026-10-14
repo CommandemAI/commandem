@@ -16,6 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/conductor"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
@@ -86,13 +87,23 @@ func TestSwarmAddedWorkerAgentProcess(t *testing.T) {
 	if os.Getenv("COMMANDEM_TEST_ADDED_AGENT") != "1" {
 		return
 	}
-	// TestMain intentionally clears COMMANDEM_HOME in child test binaries.
-	// Restore only this parent's private fixture, never the real support dir.
-	t.Setenv("COMMANDEM_HOME", os.Getenv("COMMANDEM_TEST_ADDED_HOME"))
-	t.Setenv("HOME", t.TempDir())
 	fail := func(err error) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	// TestMain resets both values. Restore only the exact private parent pair;
+	// replacing HOME alone would neutralize its inherited support override.
+	parentHome := os.Getenv("COMMANDEM_TEST_ADDED_PARENT_HOME")
+	parentSupport := os.Getenv("COMMANDEM_TEST_ADDED_HOME")
+	root := filepath.Dir(parentHome)
+	rel, relErr := filepath.Rel(filepath.Clean(os.Getenv("TMPDIR")), root)
+	if !filepath.IsAbs(parentHome) || !filepath.IsAbs(parentSupport) || !filepath.IsAbs(os.Getenv("TMPDIR")) || filepath.Dir(parentSupport) != root || relErr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		fail(fmt.Errorf("INVALID_ADDED_CHILD_PRIVATE_PAIR"))
+	}
+	t.Setenv("HOME", parentHome)
+	t.Setenv("COMMANDEM_HOME", parentSupport)
+	if support.Dir() != parentSupport || os.Getenv("HOME") != parentHome {
+		fail(fmt.Errorf("INVALID_ADDED_CHILD_SUPPORT_BINDING"))
 	}
 	project, err := os.ReadFile("fixture-project")
 	if err != nil {
@@ -131,6 +142,7 @@ func runAddedWorkerFixture(t *testing.T, stop, reject bool) ([]orchestrate.SubRe
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_TEST_ADDED_HOME", os.Getenv("COMMANDEM_HOME"))
+	t.Setenv("COMMANDEM_TEST_ADDED_PARENT_HOME", os.Getenv("HOME"))
 	for _, key := range []string{"COMMANDEM_WORKSPACE", "COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "COMMANDEM_EGRESS_SANDBOX", "COMMANDEM_SANDBOX_WRITABLE"} {
 		t.Setenv(key, "")
 	}

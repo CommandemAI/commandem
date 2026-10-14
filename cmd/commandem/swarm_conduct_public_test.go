@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/conductor"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -69,6 +70,7 @@ func TestConductPublicAddedWorkerOutputsAndSynthesis(t *testing.T) {
 			f := preparePublicConductFixture(t, false, tc.reject)
 			args := publicConductArgs(true, tc.jsonMode)
 			code, out, diag := roleVerb(t, args...)
+			logPublicConductDiagnostics(t, f, code, out, diag)
 			if code != 0 {
 				t.Fatalf("INVALID_PUBLIC_HANDLER exit=%d stdout=%s stderr=%s", code, out, diag)
 			}
@@ -142,6 +144,7 @@ func TestConductPublicPlanAndConfirmationNeverDispatch(t *testing.T) {
 				}
 			}
 			code, out, diag := roleVerb(t, args...)
+			logPublicConductDiagnostics(t, f, code, out, diag)
 			if code != tc.code {
 				t.Fatalf("exit=%d stdout=%s stderr=%s", code, out, diag)
 			}
@@ -187,6 +190,7 @@ func TestConductPublicPlanAndConfirmationNeverDispatch(t *testing.T) {
 func TestConductPublicStopDoesNotInventAddedExecution(t *testing.T) {
 	f := preparePublicConductFixture(t, true, false)
 	code, out, diag := roleVerb(t, publicConductArgs(true, true)...)
+	logPublicConductDiagnostics(t, f, code, out, diag)
 	if code != 0 {
 		t.Fatalf("INVALID_STOP_HANDLER exit=%d stdout=%s stderr=%s", code, out, diag)
 	}
@@ -232,6 +236,13 @@ func preparePublicConductFixture(t *testing.T, stop, reject bool) publicFixture 
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// Numbered testing.TempDir leaves use 0777&umask in this Go toolchain.
+	// Make only these exact newly-created fixture roots explicitly private.
+	for _, dir := range []string{os.Getenv("HOME"), os.Getenv("COMMANDEM_HOME")} {
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, key := range []string{"POLARIS_HOME", "COMMANDEM_WORKSPACE", "COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "COMMANDEM_EGRESS_SANDBOX", "COMMANDEM_SANDBOX_WRITABLE"} {
 		t.Setenv(key, "")
 	}
@@ -241,6 +252,8 @@ func preparePublicConductFixture(t *testing.T, stop, reject bool) publicFixture 
 	logDir := t.TempDir()
 	t.Setenv("COMMANDEM_PUBLIC_LOG", logDir)
 	t.Setenv("COMMANDEM_PUBLIC_SUPPORT", os.Getenv("COMMANDEM_HOME"))
+	t.Setenv("COMMANDEM_PUBLIC_HOME", os.Getenv("HOME"))
+	t.Setenv("COMMANDEM_PUBLIC_ROOT", filepath.Dir(os.Getenv("HOME")))
 	t.Setenv("COMMANDEM_PUBLIC_AGENT", "1")
 	if stop {
 		t.Setenv("COMMANDEM_PUBLIC_STOP", "1")
@@ -265,6 +278,9 @@ func preparePublicConductFixture(t *testing.T, stop, reject bool) publicFixture 
 		t.Fatalf("INVALID_PINNED_FAKE_EXECUTABLE %v", err)
 	}
 	t.Setenv("COMMANDEM_CLAUDE_BIN", wrapper)
+	if claudebin.Path() != wrapper {
+		t.Fatal("INVALID_PINNED_CLAUDE_SELECTION")
+	}
 	project := func(name string) registry.ProjectConfig {
 		dir := t.TempDir()
 		git := func(args ...string) {
@@ -294,6 +310,42 @@ func preparePublicConductFixture(t *testing.T, stop, reject bool) publicFixture 
 	t.Cleanup(func() { routeRoleProvider = old })
 	routeRoleProvider = func(row roleRow) (llm.Provider, error) { f.spy.routes = append(f.spy.routes, row); return f.spy, nil }
 	return f
+}
+
+// Export synthetic handler and durable run/swarm observations before any
+// fatal witness assertion. Handler exit zero alone does not prove dispatch.
+func logPublicConductDiagnostics(t *testing.T, f publicFixture, code int, out, diag string) {
+	t.Helper()
+	t.Logf("PUBLIC_HANDLER_CAPTURE code=%d stdout=%q stderr=%q", code, out, diag)
+	t.Logf("PUBLIC_LAUNCH_CONFIG private_home=%q private_support=%q selected_binary=%q configured_binary=%q", os.Getenv("HOME"), support.Dir(), claudebin.Path(), os.Getenv("COMMANDEM_CLAUDE_BIN"))
+	entries, readErr := os.ReadDir(f.logDir)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	t.Logf("PUBLIC_DELIVERY_FILES names=%q read_error=%v", names, readErr)
+	type runEvidence struct{ RunID, Project, Task, Phase, Reason, Err, WorktreeBranch, SwarmID, SwarmWorker string }
+	var runs []runEvidence
+	store, storeErr := agents.LoadStore()
+	if storeErr == nil {
+		for _, r := range store.ListRuns() {
+			runs = append(runs, runEvidence{r.RunID, r.Project, r.Task, string(r.Phase), r.Reason, r.Err, r.WorktreeBranch, r.SwarmID, r.SwarmWorker})
+		}
+	}
+	encoded, encodeErr := json.Marshal(runs)
+	t.Logf("PUBLIC_DURABLE_RUNS json=%s load_error=%v encode_error=%v", encoded, storeErr, encodeErr)
+	type workerEvidence struct{ SwarmID, WorkerID, Project, Task, State, RunID, Branch string }
+	var workers []workerEvidence
+	records, swarmErr := swarm.Open().List()
+	if swarmErr == nil {
+		for _, record := range records {
+			for _, w := range record.Workers {
+				workers = append(workers, workerEvidence{record.ID, w.ID, w.Project, w.Task, string(w.State), w.RunID, w.Branch})
+			}
+		}
+	}
+	encoded, encodeErr = json.Marshal(workers)
+	t.Logf("PUBLIC_DURABLE_SWARM_WORKERS json=%s load_error=%v encode_error=%v", encoded, swarmErr, encodeErr)
 }
 
 func checkPublicDispatchWitnesses(t *testing.T, f publicFixture) {
@@ -363,9 +415,25 @@ func TestConductPublicFakeWorkerProcess(t *testing.T) {
 		return
 	}
 	fail := func(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
-	// Keep the already-private inherited HOME. Changing it after package init
-	// would neutralize the inherited support override under the test guard.
-	if !filepath.IsAbs(os.Getenv("HOME")) || support.Dir() != os.Getenv("COMMANDEM_PUBLIC_SUPPORT") || os.Getenv("COMMANDEM_HOME") != os.Getenv("COMMANDEM_PUBLIC_SUPPORT") {
+	// TestMain gives every subprocess a new private HOME and clears support.
+	// Restore only this parent's explicitly marked private roots together.
+	parentRoot := os.Getenv("COMMANDEM_PUBLIC_ROOT")
+	parentHome := os.Getenv("COMMANDEM_PUBLIC_HOME")
+	parentSupport := os.Getenv("COMMANDEM_PUBLIC_SUPPORT")
+	tmp := filepath.Clean(os.Getenv("TMPDIR"))
+	rel, relErr := filepath.Rel(tmp, parentRoot)
+	if !filepath.IsAbs(tmp) || !filepath.IsAbs(parentRoot) || !filepath.IsAbs(parentHome) || !filepath.IsAbs(parentSupport) || relErr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.Dir(parentHome) != parentRoot || filepath.Dir(parentSupport) != parentRoot {
+		fail(fmt.Errorf("INVALID_CHILD_PRIVATE_ROOT_SOURCE"))
+	}
+	for _, path := range []string{parentRoot, parentHome, parentSupport} {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
+			fail(fmt.Errorf("INVALID_CHILD_PRIVATE_ROOT_PERMISSION"))
+		}
+	}
+	t.Setenv("HOME", parentHome)
+	t.Setenv("COMMANDEM_HOME", parentSupport)
+	if support.Dir() != parentSupport || os.Getenv("HOME") != parentHome {
 		fail(fmt.Errorf("INVALID_CHILD_PRIVATE_SUPPORT_BINDING"))
 	}
 	executable, err := os.Executable()
