@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // BranchPrefix namespaces agent branches so `git branch --list agent/*`
@@ -140,6 +141,31 @@ func DecideRemove(s State, force bool) error {
 			s.Branch, s.Ahead, s.Trunk, s.Agent)
 	}
 	return nil
+}
+
+// DecidePrune decides whether a workbench meets every safety bar for
+// UNATTENDED removal by `workbench prune`: clean (not dirty), fully landed
+// (no commits ahead of trunk -- Behind alone is fine, same discriminator
+// DecideRemove already uses: a workbench merely behind trunk is still safe
+// to discard, Land already treats "behind" as "needs a rebase", not "has
+// work"), not the cwd of a running process, and idle for at least minIdle.
+// Pure, like DecideLand/DecideRemove, so the policy is testable without
+// git, lsof, or a filesystem. Returns the reason a workbench was SKIPPED
+// (empty when eligible) so a report can always say why, never just "no".
+func DecidePrune(s State, busy bool, idleFor, minIdle time.Duration) (eligible bool, reason string) {
+	if s.Dirty {
+		return false, "uncommitted changes"
+	}
+	if s.Ahead > 0 {
+		return false, fmt.Sprintf("%d commit(s) not landed", s.Ahead)
+	}
+	if busy {
+		return false, "cwd of a running process"
+	}
+	if idleFor < minIdle {
+		return false, fmt.Sprintf("active within the last %s", minIdle)
+	}
+	return true, ""
 }
 
 // Summary is the one-line status shown by the bare verb.
