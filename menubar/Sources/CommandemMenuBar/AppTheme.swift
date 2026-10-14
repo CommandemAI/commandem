@@ -57,25 +57,28 @@ enum AccentChoice: String, CaseIterable {
         }
     }
 
-    // nil = inherit the system accent (no .tint).
+    // nil = inherit the system accent (no .tint). Every other case reads
+    // the generated DesignTokens.Accent (contract/tokens.json) rather than
+    // a hand-copied hex literal -- see Mission 817 (one shared design-token
+    // source for Swift/CSS/Kotlin/C#). Values are unchanged.
     var color: Color? {
         switch self {
         case .system: return nil
-        case .blue: return Color(hex: "0A84FF")
-        case .indigo: return Color(hex: "5E5CE6")
-        case .purple: return Color(hex: "BF5AF2")
-        case .pink: return Color(hex: "FF375F")
-        case .red: return Color(hex: "FF453A")
-        case .orange: return Color(hex: "FF9F0A")
-        case .yellow: return Color(hex: "FFD60A")
-        case .green: return Color(hex: "30D158")
-        case .teal: return Color(hex: "40C8E0")
-        case .graphite: return Color(hex: "98989D")
-        case .cbBlue: return Color(hex: "0072B2")
-        case .cbSky: return Color(hex: "56B4E9")
-        case .cbGreen: return Color(hex: "009E73")
-        case .cbVermilion: return Color(hex: "D55E00")
-        case .cbPurple: return Color(hex: "CC79A7")
+        case .blue: return DesignTokens.Accent.blue
+        case .indigo: return DesignTokens.Accent.indigo
+        case .purple: return DesignTokens.Accent.purple
+        case .pink: return DesignTokens.Accent.pink
+        case .red: return DesignTokens.Accent.red
+        case .orange: return DesignTokens.Accent.orange
+        case .yellow: return DesignTokens.Accent.yellow
+        case .green: return DesignTokens.Accent.green
+        case .teal: return DesignTokens.Accent.teal
+        case .graphite: return DesignTokens.Accent.graphite
+        case .cbBlue: return DesignTokens.Accent.cbBlue
+        case .cbSky: return DesignTokens.Accent.cbSky
+        case .cbGreen: return DesignTokens.Accent.cbGreen
+        case .cbVermilion: return DesignTokens.Accent.cbVermilion
+        case .cbPurple: return DesignTokens.Accent.cbPurple
         }
     }
 }
@@ -172,35 +175,41 @@ enum StatusPalette {
     // (terminal ANSI, the sidebar's yellow) -- now derived from style.
     static var cbSafe: Bool { style == .colorBlind }
 
+    // stoplight/colorBlind read the generated DesignTokens.Status
+    // (contract/tokens.json) rather than a hand-copied hex literal --
+    // Mission 817, one shared design-token source for Swift/CSS/Kotlin/C#.
+    // standard keeps rendering the native system color on purpose (it
+    // stays dynamic and Accessibility-responsive, e.g. Increase Contrast);
+    // see contract/tokens.json's _notes["status.standard"].
     static var good: Color { // pass / up / done
         if style == .standard, let v = ThemeStore.current?.status?.good { return Color(hex: v) }
         switch style {
-        case .colorBlind: return Color(hex: "0072B2")
-        case .stoplight: return Color(hex: "21BA45")
+        case .colorBlind: return DesignTokens.Status.ColorBlind.good
+        case .stoplight: return DesignTokens.Status.Stoplight.good
         case .standard: return .green
         }
     }
     static var bad: Color { // fail / down
         if style == .standard, let v = ThemeStore.current?.status?.bad { return Color(hex: v) }
         switch style {
-        case .colorBlind: return Color(hex: "D55E00")
-        case .stoplight: return Color(hex: "DB2828")
+        case .colorBlind: return DesignTokens.Status.ColorBlind.bad
+        case .stoplight: return DesignTokens.Status.Stoplight.bad
         case .standard: return .red
         }
     }
     static var warn: Color { // mixed / warning
         if style == .standard, let v = ThemeStore.current?.status?.warn { return Color(hex: v) }
         switch style {
-        case .colorBlind: return Color(hex: "E69F00")
-        case .stoplight: return Color(hex: "FBBD08")
+        case .colorBlind: return DesignTokens.Status.ColorBlind.warn
+        case .stoplight: return DesignTokens.Status.Stoplight.warn
         case .standard: return .orange
         }
     }
     static var info: Color { // active / live / running
         if style == .standard, let v = ThemeStore.current?.status?.info { return Color(hex: v) }
         switch style {
-        case .colorBlind: return Color(hex: "56B4E9")
-        case .stoplight: return Color(hex: "2185D0")
+        case .colorBlind: return DesignTokens.Status.ColorBlind.info
+        case .stoplight: return DesignTokens.Status.Stoplight.info
         case .standard: return .blue
         }
     }

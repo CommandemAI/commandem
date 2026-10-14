@@ -10,9 +10,13 @@ import SwiftUI
 // vs color-blind-safe), not the Mac's 3-way enum; the choice is a single Bool
 // in UserDefaults, toggled from Settings.
 //
-// The hex values are the same Okabe-Ito CVD-safe set the Mac app uses
-// (menubar AppTheme.swift StatusPalette): good #0072B2, bad #D55E00,
-// warn #E69F00, info #56B4E9. Standard maps to the system green/red/orange/blue.
+// The color-blind-safe values come from the generated DesignTokens
+// (DesignTokens.generated.swift, from contract/tokens.json) rather than a
+// hand-copied hex literal -- this file used to duplicate the Mac's
+// AppTheme.swift StatusPalette hex by hand (good #0072B2, bad #D55E00,
+// warn #E69F00, info #56B4E9); Mission 817 (one shared design-token source
+// for Swift/CSS/Kotlin/C#) replaces that duplication. Standard still maps to
+// the native system green/red/orange/blue, unchanged.
 enum StatusPalette {
     // colorBlindKey is the UserDefaults key the Settings toggle writes and the
     // palette reads. Kept distinct from the Mac's key -- this is the phone's
@@ -21,25 +25,25 @@ enum StatusPalette {
 
     static var colorBlind: Bool { UserDefaults.standard.bool(forKey: colorBlindKey) }
 
-    static var good: Color { colorBlind ? Color(hex: "0072B2") : .green }  // pass / up / done
-    static var bad:  Color { colorBlind ? Color(hex: "D55E00") : .red }    // fail / down
-    static var warn: Color { colorBlind ? Color(hex: "E69F00") : .orange } // mixed / attention
-    static var info: Color { colorBlind ? Color(hex: "56B4E9") : .blue }   // active / live / running
+    static var good: Color { colorBlind ? DesignTokens.Status.ColorBlind.good : .green }  // pass / up / done
+    static var bad:  Color { colorBlind ? DesignTokens.Status.ColorBlind.bad : .red }    // fail / down
+    static var warn: Color { colorBlind ? DesignTokens.Status.ColorBlind.warn : .orange } // mixed / attention
+    static var info: Color { colorBlind ? DesignTokens.Status.ColorBlind.info : .blue }   // active / live / running
 
     // A full palette supplies semantic status hues. The explicit accessibility
     // preference still wins, matching the Mac rule that user-selected CVD
     // colors override theme-provided status colors.
     static func good(theme: MobileTheme?) -> Color {
-        colorBlind ? Color(hex: "0072B2") : theme.map { Color(hex: $0.status.good) } ?? .green
+        colorBlind ? DesignTokens.Status.ColorBlind.good : theme.map { Color(hex: $0.status.good) } ?? .green
     }
     static func bad(theme: MobileTheme?) -> Color {
-        colorBlind ? Color(hex: "D55E00") : theme.map { Color(hex: $0.status.bad) } ?? .red
+        colorBlind ? DesignTokens.Status.ColorBlind.bad : theme.map { Color(hex: $0.status.bad) } ?? .red
     }
     static func warn(theme: MobileTheme?) -> Color {
-        colorBlind ? Color(hex: "E69F00") : theme.map { Color(hex: $0.status.warn) } ?? .orange
+        colorBlind ? DesignTokens.Status.ColorBlind.warn : theme.map { Color(hex: $0.status.warn) } ?? .orange
     }
     static func info(theme: MobileTheme?) -> Color {
-        colorBlind ? Color(hex: "56B4E9") : theme.map { Color(hex: $0.status.info) } ?? .blue
+        colorBlind ? DesignTokens.Status.ColorBlind.info : theme.map { Color(hex: $0.status.info) } ?? .blue
     }
 
     // color maps a semantic status bucket to its palette color, so a caller
