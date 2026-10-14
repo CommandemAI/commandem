@@ -43,9 +43,15 @@ type Event struct {
 	Tool       string    `json:"tool,omitempty"`
 	ToolDetail string    `json:"tool_detail,omitempty"`
 	IsError    *bool     `json:"is_error,omitempty"`
-	DurationMS *int64    `json:"duration_ms,omitempty"`
-	CallID     string    `json:"call_id,omitempty"`
-	ResultOf   int       `json:"result_of,omitempty"`
+	// FailureKind carries the same closed vocabulary
+	// (agents.ClassifyToolFailure) sessiontrace.Event.FailureKind does, so
+	// an ordinary command exit reads differently from a real blocked/
+	// denied/sandbox/timeout failure here too. Set only when IsError is
+	// non-nil and true.
+	FailureKind string `json:"failure_kind,omitempty"`
+	DurationMS  *int64 `json:"duration_ms,omitempty"`
+	CallID      string `json:"call_id,omitempty"`
+	ResultOf    int    `json:"result_of,omitempty"`
 }
 
 // MarshalJSON omits Timestamp when zero -- the struct tag already said
@@ -180,6 +186,7 @@ func FromClaude(identity providerparity.Identity, source sessiontrace.Trace) (Tr
 			if sourceEvent.ResultObserved {
 				isError := sourceEvent.IsError
 				event.IsError = &isError
+				event.FailureKind = sourceEvent.FailureKind
 			}
 			if sourceEvent.ResultObserved && sourceEvent.DurMS > 0 {
 				duration := sourceEvent.DurMS

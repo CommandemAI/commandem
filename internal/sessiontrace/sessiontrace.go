@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
@@ -32,16 +33,27 @@ const maxEvents = 50000
 
 // Event is one entry in the timeline: a prompt you sent or a tool the agent ran.
 type Event struct {
-	Seq            int           `json:"seq"`
-	TS             time.Time     `json:"ts,omitempty"`
-	Role           string        `json:"role"`             // "user" | "assistant"
-	Kind           string        `json:"kind"`             // "prompt" | "assistant" | "tool"
-	Tool           string        `json:"tool,omitempty"`   // tool name when Kind=="tool"
-	Detail         string        `json:"detail,omitempty"` // prompt head, or the tool's key arg
-	ResultObserved bool          `json:"result_observed,omitempty"`
-	IsError        bool          `json:"is_error,omitempty"`
-	Dur            time.Duration `json:"-"`                // call -> result latency (tool events)
-	DurMS          int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
+	Seq            int       `json:"seq"`
+	TS             time.Time `json:"ts,omitempty"`
+	Role           string    `json:"role"`             // "user" | "assistant"
+	Kind           string    `json:"kind"`             // "prompt" | "assistant" | "tool"
+	Tool           string    `json:"tool,omitempty"`   // tool name when Kind=="tool"
+	Detail         string    `json:"detail,omitempty"` // prompt head, or the tool's key arg
+	ResultObserved bool      `json:"result_observed,omitempty"`
+	IsError        bool      `json:"is_error,omitempty"`
+	// FailureKind classifies an errored tool result (IsError true) into the
+	// same closed vocabulary the live chat transcript carries
+	// (agents.FailureKind / ClassifyToolFailure in toolfailure.go): exit/
+	// blocked/denied/sandbox/timeout/not_found/error. Set only when
+	// IsError is true -- owner's-eye audit evidence (CLAUDE.md, 2026-10-13:
+	// ~109/120 sampled failures were ordinary command exits) found `trace`
+	// painting every one of those identically to a real denial/sandbox
+	// block, because this field didn't exist. Never invents a new signal:
+	// it's the exact same classifier over the exact same tool_result text
+	// the chat proxy already parses.
+	FailureKind string        `json:"failure_kind,omitempty"`
+	Dur         time.Duration `json:"-"`                // call -> result latency (tool events)
+	DurMS       int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
 }
 
 // MarshalJSON omits TS when zero -- the struct tag already said
@@ -192,6 +204,7 @@ func parseReader(r io.Reader, id string) (Trace, error) {
 				tr.Events[idx].ResultObserved = true
 				if b.IsError {
 					tr.Events[idx].IsError = true
+					tr.Events[idx].FailureKind = agents.ClassifyToolFailure(toolResultText(b.Content), nil)
 					tr.Errors++
 				}
 				if !ts.IsZero() && !tr.Events[idx].TS.IsZero() && ts.After(tr.Events[idx].TS) {
@@ -214,6 +227,7 @@ type block struct {
 	Input     json.RawMessage `json:"input"`       // tool_use
 	ToolUseID string          `json:"tool_use_id"` // tool_result
 	IsError   bool            `json:"is_error"`    // tool_result
+	Content   json.RawMessage `json:"content"`     // tool_result: string or []{type,text}
 }
 
 // decodeContent returns the tool_use/tool_result blocks of a message and, for a
@@ -256,6 +270,38 @@ func decodeContent(raw json.RawMessage) (blocks []block, text string) {
 		return nil, strings.TrimSpace(strings.Join(texts, " "))
 	}
 	return blocks, ""
+}
+
+// toolResultText renders a tool_result's `content` to plain text only, for
+// classification purposes. Mirrors agents.flattenToolResult's text branch
+// (string content, or an array of typed blocks) WITHOUT its image
+// materialization -- a trace scan walks many historical transcripts and must
+// stay read-only, never writing cached image files to disk for a result
+// nobody asked to view inline. Images collapse to nothing here (classification
+// never depends on them); the live chat proxy remains the one surface that
+// renders them.
+func toolResultText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) == nil {
+		var parts []string
+		for _, b := range blocks {
+			if b.Type == "text" && b.Text != "" {
+				parts = append(parts, b.Text)
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
 }
 
 // summarizeInput renders the one representative argument of a tool call -- the

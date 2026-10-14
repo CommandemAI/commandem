@@ -70,6 +70,37 @@ func TestClaudeTracePreservesToolsButGradesResults(t *testing.T) {
 	}
 }
 
+// TestClaudeTracePropagatesFailureKind proves providertrace.Event carries
+// sessiontrace's FailureKind through unchanged (FromClaude's one remaining
+// conversion step), so a consumer of `trace --json` can distinguish an
+// ordinary exit from a real failure without re-deriving it.
+func TestClaudeTracePropagatesFailureKind(t *testing.T) {
+	source := sessiontrace.Trace{
+		SessionID: "c1",
+		Events: []sessiontrace.Event{
+			{Kind: "tool", Tool: "Bash", ResultObserved: true, IsError: true, FailureKind: "exit"},
+			{Kind: "tool", Tool: "Bash", ResultObserved: true, IsError: true, FailureKind: "blocked"},
+			{Kind: "tool", Tool: "Bash", ResultObserved: true, IsError: false},
+		},
+	}
+	trace, err := FromClaude(providerparity.Identity{Provider: "claude", Profile: "default"}, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trace.Events) != 3 {
+		t.Fatalf("events = %+v", trace.Events)
+	}
+	if trace.Events[0].FailureKind != "exit" {
+		t.Errorf("event[0].FailureKind = %q, want exit", trace.Events[0].FailureKind)
+	}
+	if trace.Events[1].FailureKind != "blocked" {
+		t.Errorf("event[1].FailureKind = %q, want blocked", trace.Events[1].FailureKind)
+	}
+	if trace.Events[2].FailureKind != "" {
+		t.Errorf("event[2].FailureKind = %q, want empty on a successful result", trace.Events[2].FailureKind)
+	}
+}
+
 func TestClaudeTraceDoesNotTurnMissingResultIntoSuccess(t *testing.T) {
 	trace, err := FromClaude(
 		providerparity.Identity{Provider: "claude", Profile: "default"},

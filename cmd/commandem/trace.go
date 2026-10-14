@@ -11,8 +11,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/providertrace"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -292,6 +294,33 @@ func reportTraceReadError(project string, identity providerparity.Identity, requ
 	return 1
 }
 
+// failureMarkAndLabel renders a tool result's error status through the
+// closed FailureKind vocabulary (agents.ClassifyToolFailure): an ordinary
+// command exit (exit/not_found) never reads as a failure mark, only a real
+// disruption (blocked/denied/sandbox/timeout/error) does -- the same
+// neutral-exit rule 877f660b shipped for the live chat transcript, now
+// ported here. The kind is always shown alongside an errored result (even
+// an ordinary one) so the owner can tell "exit 1" from a sandbox denial
+// without the alarm mark doing it for them.
+//
+// TRIGGER (owner's-eye audit on real data, commandem doctor --owner-eye,
+// 2026-10-14): trace/sessiontrace.Trace.Errors presented 174/468 (37%)
+// ordinary exits identically to 294 real failures -- every IsError result
+// got the same bare "x" mark. This is the fix.
+func failureMarkAndLabel(isError bool, kind string) (mark, label string) {
+	if !isError {
+		return " ", ""
+	}
+	if kind == "" {
+		kind = agents.FailureError
+	}
+	label = fmt.Sprintf(" [%s]", kind)
+	if ownereye.OrdinaryFailureKinds[kind] {
+		return "·", label
+	}
+	return "✗", label
+}
+
 func printProviderTrace(project string, trace providertrace.Trace, all bool, n int) {
 	title := trace.Title
 	if title == "" {
@@ -319,15 +348,13 @@ func printProviderTrace(project string, trace providertrace.Trace, all bool, n i
 		case providertrace.EventAssistant:
 			fmt.Printf("\n● %s: %s\n", trace.Identity.Provider, event.Text)
 		case providertrace.EventTool:
-			mark := " "
-			if event.IsError != nil && *event.IsError {
-				mark = "✗"
-			}
+			isError := event.IsError != nil && *event.IsError
+			mark, label := failureMarkAndLabel(isError, event.FailureKind)
 			latency := ""
 			if event.DurationMS != nil {
 				latency = "  " + humanDur(time.Duration(*event.DurationMS)*time.Millisecond)
 			}
-			fmt.Printf("  %s %-12s %s%s\n", mark, event.Tool, event.ToolDetail, latency)
+			fmt.Printf("  %s %-12s %s%s%s\n", mark, event.Tool, event.ToolDetail, label, latency)
 		case providertrace.EventToolResult:
 			fmt.Printf("  result %s (status unknown): %s\n", event.Tool, event.Text)
 		}
@@ -336,7 +363,7 @@ func printProviderTrace(project string, trace providertrace.Trace, all bool, n i
 
 func traceProjectStats(project string, sessions []claude.Session, jsonOut bool) int {
 	counts := map[string]int{}
-	var prompts, toolCalls, errCount int
+	var prompts, toolCalls, errCount, ordinaryCount int
 	for _, s := range sessions {
 		tr, err := sessiontrace.Parse(s.Path, s.ID)
 		if err != nil {
@@ -345,6 +372,7 @@ func traceProjectStats(project string, sessions []claude.Session, jsonOut bool) 
 		prompts += tr.Prompts
 		toolCalls += tr.ToolCalls
 		errCount += tr.Errors
+		ordinaryCount += countOrdinaryFailures(tr.Events)
 		for k, v := range tr.ToolCounts {
 			counts[k] += v
 		}
@@ -352,13 +380,44 @@ func traceProjectStats(project string, sessions []claude.Session, jsonOut bool) 
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"project": project, "sessions": len(sessions), "prompts": prompts,
-			"tool_calls": toolCalls, "errors": errCount, "tool_counts": counts,
+			"tool_calls": toolCalls, "errors": errCount,
+			"errors_ordinary": ordinaryCount, "errors_real": errCount - ordinaryCount,
+			"tool_counts": counts,
 		})
 	}
-	fmt.Printf("%s - %d sessions, %d prompts, %d tool calls (%d errored)\n\n",
-		project, len(sessions), prompts, toolCalls, errCount)
+	fmt.Printf("%s - %d sessions, %d prompts, %d tool calls (%s)\n\n",
+		project, len(sessions), prompts, toolCalls, erroredSummary(errCount, ordinaryCount))
 	printHistogram(counts)
 	return 0
+}
+
+// countOrdinaryFailures counts the events whose FailureKind is an ordinary
+// command exit (OrdinaryFailureKinds: exit/not_found) among IsError events.
+func countOrdinaryFailures(events []sessiontrace.Event) int {
+	n := 0
+	for _, e := range events {
+		if e.IsError && ownereye.OrdinaryFailureKinds[e.FailureKind] {
+			n++
+		}
+	}
+	return n
+}
+
+// erroredSummary renders a session's "(N errored)" headline, breaking out
+// how many of those were ordinary command exits so the number itself stops
+// reading as N alarms when most of them are not (the second half of the
+// same owner's-eye fix as failureMarkAndLabel).
+func erroredSummary(total, ordinary int) string {
+	if total == 0 {
+		return "0 errored"
+	}
+	if ordinary == 0 {
+		return fmt.Sprintf("%d errored", total)
+	}
+	if ordinary == total {
+		return fmt.Sprintf("%d errored, all ordinary exits", total)
+	}
+	return fmt.Sprintf("%d errored: %d ordinary exit, %d real failure", total, ordinary, total-ordinary)
 }
 
 func printTrace(project string, tr sessiontrace.Trace, stats, all bool, n int) {
@@ -371,7 +430,7 @@ func printTrace(project string, tr sessiontrace.Trace, stats, all bool, n int) {
 		dur = ", " + humanDur(d)
 	}
 	fmt.Printf("%s - session %s - %q\n", project, shortID(tr.SessionID), title)
-	fmt.Printf("%d prompts, %d tool calls (%d errored)%s\n\n", tr.Prompts, tr.ToolCalls, tr.Errors, dur)
+	fmt.Printf("%d prompts, %d tool calls (%s)%s\n\n", tr.Prompts, tr.ToolCalls, erroredSummary(tr.Errors, countOrdinaryFailures(tr.Events)), dur)
 
 	if stats {
 		printHistogram(tr.ToolCounts)
@@ -388,15 +447,12 @@ func printTrace(project string, tr sessiontrace.Trace, stats, all bool, n int) {
 			fmt.Printf("\n● you: %s\n", e.Detail)
 			continue
 		}
-		mark := " "
-		if e.IsError {
-			mark = "✗"
-		}
+		mark, label := failureMarkAndLabel(e.IsError, e.FailureKind)
 		lat := ""
 		if e.Dur > 0 {
 			lat = "  " + humanDur(e.Dur)
 		}
-		fmt.Printf("  %s %-12s %s%s\n", mark, e.Tool, e.Detail, lat)
+		fmt.Printf("  %s %-12s %s%s%s\n", mark, e.Tool, e.Detail, label, lat)
 	}
 }
 
