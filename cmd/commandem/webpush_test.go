@@ -66,6 +66,22 @@ func TestPushCooldown(t *testing.T) {
 	}
 }
 
+// TestBuildPushPayloadUsesCurrentBranding pins a real stale-branding bug: the
+// push title was hardcoded to the literal string "Polaris" (the pre-rename
+// product name) at both call sites in this file -- a SEVENTH site Mission
+// 360's "all six sites still said Polaris" sweep never caught, since it
+// slipped in after that fix. Every notification this code ever sent to every
+// subscribed phone displayed the dead name.
+func TestBuildPushPayloadUsesCurrentBranding(t *testing.T) {
+	got := buildPushPayload("myproject", "something happened")
+	if got.Title != "Commandem" {
+		t.Errorf("Title = %q, want %q (stale branding)", got.Title, "Commandem")
+	}
+	if got.Body != "something happened" || got.Project != "myproject" {
+		t.Errorf("payload = %+v, body/project should pass through unchanged", got)
+	}
+}
+
 func TestVAPIDLazyAndStable(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	pm := newPushManager()

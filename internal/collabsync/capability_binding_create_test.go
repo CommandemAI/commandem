@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -392,9 +391,7 @@ func TestCreateCapabilityBindingRefusesNonregularStateBeforeLock(t *testing.T) {
 					}
 				}()
 			case "FIFO":
-				if err := syscall.Mkfifo(store.path, 0o600); err != nil {
-					t.Fatal(err)
-				}
+				mkfifoForTest(t, store.path)
 			}
 			before := capabilityBindingCreateTreeWitness(t, root)
 			created, err := store.CreateCapabilityBinding(capabilityBindingCreateFixture())
@@ -465,9 +462,7 @@ func TestCreateCapabilityBindingRefusesExistingTemporaryFile(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "FIFO":
-				if err := syscall.Mkfifo(store.path+".tmp", 0o600); err != nil {
-					t.Fatal(err)
-				}
+				mkfifoForTest(t, store.path+".tmp")
 			case "directory":
 				if err := os.Mkdir(store.path+".tmp", 0o755); err != nil {
 					t.Fatal(err)

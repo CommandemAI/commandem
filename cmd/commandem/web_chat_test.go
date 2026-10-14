@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -764,7 +763,7 @@ func testWebChatDisconnectCancelsAgent(t *testing.T, steering bool) {
 	}
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
+		if pidGone(pid) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)

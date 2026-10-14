@@ -5,8 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"syscall"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/filelock"
 )
 
 // Direct retirement controls complement the sibling actual held-child probe.
@@ -39,8 +40,12 @@ func newLockLeaseFixture(t *testing.T) *lockLeaseFixture {
 	if f.procStart == "" {
 		t.Fatal("instrument_invalid: actual process start identity unavailable")
 	}
-	// Establish a real regular sentinel and prove flock works on this exact
+	// Establish a real regular sentinel and prove the lock works on this exact
 	// fixture inode before AcquireAt. A missing-parent fallback is not evidence.
+	// internal/filelock (not a raw syscall.Flock) so this preflight compiles and
+	// runs on Windows too -- it already has a real LockFileEx-backed
+	// implementation (filelock_windows.go), unlike the process-group /
+	// named-pipe primitives this task's sibling fixes had to isolate instead.
 	file, err := os.OpenFile(f.path+".lck", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		t.Fatal(err)
@@ -50,11 +55,11 @@ func newLockLeaseFixture(t *testing.T) *lockLeaseFixture {
 	if err != nil || !f.sentinel.Mode().IsRegular() {
 		t.Fatal("instrument_invalid: lock sentinel is not a regular owned fixture")
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatalf("instrument_invalid: fixture flock preflight failed: %v", err)
+	if ok, err := filelock.TryLock(file); err != nil || !ok {
+		t.Fatalf("instrument_invalid: fixture lock preflight failed: ok=%v err=%v", ok, err)
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_UN); err != nil {
-		t.Fatalf("instrument_invalid: fixture flock preflight unlock failed: %v", err)
+	if err := filelock.Unlock(file); err != nil {
+		t.Fatalf("instrument_invalid: fixture lock preflight unlock failed: %v", err)
 	}
 	t.Cleanup(func() {
 		// Per-acquisition cleanups are registered later, so they drain first.

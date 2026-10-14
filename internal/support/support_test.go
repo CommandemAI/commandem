@@ -3,6 +3,7 @@ package support
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,6 +89,41 @@ func TestDirIsUnderExpectedBase(t *testing.T) {
 	}
 	if rel != want {
 		t.Errorf("Dir() relative to HOME = %q, want %q", rel, want)
+	}
+}
+
+// TestWindowsStateDirUsesLocalAppData pins the fix for a real gap: resolveDir
+// had NO runtime.GOOS == "windows" case at all, so a Windows run fell through
+// to the Linux/XDG branch and silently created a dotfile-style
+// `C:\Users\<name>\.local\share\commandem\` tree instead of the standard
+// %LOCALAPPDATA%\commandem location. windowsStateDir is a pure function of
+// its two inputs (no runtime.GOOS check, no syscall), so the Windows path
+// logic is directly unit-testable here on any host -- it needs no build tag
+// and no actual Windows machine to run on, unlike internal/filelock's and
+// internal/process's windows_test.go files (which DO carry //go:build windows
+// because they wrap real platform syscalls).
+func TestWindowsStateDirUsesLocalAppData(t *testing.T) {
+	home := filepath.Join("C:", "Users", "jane")
+	localAppData := filepath.Join(home, "AppData", "Local")
+	got := windowsStateDir(home, localAppData)
+	want := filepath.Join(localAppData, "commandem")
+	if got != want {
+		t.Errorf("windowsStateDir(%q, %q) = %q, want %q", home, localAppData, got, want)
+	}
+	if strings.Contains(got, filepath.Join(".local", "share")) {
+		t.Errorf("windowsStateDir leaked the Unix .local/share convention: %q", got)
+	}
+}
+
+// TestWindowsStateDirFallsBackWithoutLocalAppData matches the existing
+// override-first/home-fallback pattern COMMANDEM_HOME already uses: an unset
+// LOCALAPPDATA degrades to the pre-existing behavior rather than erroring.
+func TestWindowsStateDirFallsBackWithoutLocalAppData(t *testing.T) {
+	home := filepath.Join("C:", "Users", "jane")
+	got := windowsStateDir(home, "")
+	want := filepath.Join(home, ".local", "share", "commandem")
+	if got != want {
+		t.Errorf("windowsStateDir(%q, \"\") = %q, want %q", home, got, want)
 	}
 }
 
