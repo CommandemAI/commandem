@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Pricing is per-1M-token USD list pricing for a model family, cache-aware.
@@ -152,6 +153,19 @@ type Row struct {
 	LastActivity time.Time `json:"last_activity,omitempty"`
 }
 
+// MarshalJSON omits LastActivity when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (r Row) MarshalJSON() ([]byte, error) {
+	type wire Row
+	return json.Marshal(struct {
+		wire
+		LastActivity *time.Time `json:"last_activity,omitempty"`
+	}{
+		wire:         wire(r),
+		LastActivity: wiretime.Ptr(r.LastActivity),
+	})
+}
+
 // CacheHitRate is cache_read / (fresh input + cache_create + cache_read): the
 // share of context that came cheaply from cache rather than being (re)billed
 // at fresh-input rates. Higher is more efficient. Output is excluded.
@@ -173,6 +187,16 @@ type Report struct {
 	Total     Row       `json:"total"`
 	Sources   []Source  `json:"sources,omitempty"`
 }
+
+// NOTE: deliberately NOT given a MarshalJSON that omits Since when zero,
+// unlike Row's identical field above. Report is anonymously embedded in
+// cmd/commandem/tokens.go's tokenCLIReport (the ACTUAL `commandem tokens
+// --json` output type, via emitJSON(tokenCLIReport{Report: rep, ...})) to
+// add Providers/Analysis -- a method on Report would get PROMOTED to
+// tokenCLIReport too, silently dropping both (the same hazard confirmed on
+// project.Project/agents.AgentRun/swarm.Outcome/recipehub.PluginVersion;
+// see their matching notes). tokenCLIReport carries its own shadow
+// MarshalJSON for Since instead -- see cmd/commandem/tokens.go.
 
 // Source grades the archive read behind a token analysis. Reported means the
 // provider archive inventory was opened (including an observed empty archive);

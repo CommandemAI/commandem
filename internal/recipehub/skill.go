@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // SkillVerdict is a measured lift record for one model, mirroring the
@@ -50,6 +51,19 @@ type SkillEntry struct {
 	Downloads         int           `json:"downloads"`
 	RejectNote        string        `json:"reject_note,omitempty"`
 	Verdict           *SkillVerdict `json:"verdict,omitempty"`
+}
+
+// MarshalJSON omits ModeratedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (s SkillEntry) MarshalJSON() ([]byte, error) {
+	type wire SkillEntry
+	return json.Marshal(struct {
+		wire
+		ModeratedAt *time.Time `json:"moderated_at,omitempty"`
+	}{
+		wire:        wire(s),
+		ModeratedAt: wiretime.Ptr(s.ModeratedAt),
+	})
 }
 
 // Measurable reports whether the skill declares an eval (the measured-DB gate).

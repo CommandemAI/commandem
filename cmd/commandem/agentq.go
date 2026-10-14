@@ -25,6 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/roles"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 	"github.com/Scarcrux/commandem/internal/workspace"
 	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
@@ -785,7 +786,10 @@ func queueShowRun(runID string, jsonOut bool, swarmIDs ...string) int {
 	shown := *r
 	shown.Plan = agents.ResolveStoredPlan(r.Plan, os.ReadFile)
 	if jsonOut {
-		b, err := json.MarshalIndent(map[string]any{"run": shown}, "", "  ")
+		// runJSON (not the bare AgentRun) so enqueued_at/started_at/ended_at
+		// are omitted-when-zero like the list path -- the menubar's
+		// CommandemAgentRuns.one() decodes this exact {"run": ...} shape.
+		b, err := json.MarshalIndent(map[string]any{"run": runJSON{AgentRun: &shown}}, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -812,6 +816,46 @@ func queueShowRun(runID string, jsonOut bool, swarmIDs ...string) int {
 // fleet nodes before giving up on the slow ones (shorter than the per-node HTTP
 // timeout so the interactive listing / --watch tick stays responsive).
 const fleetQueueTimeout = 3 * time.Second
+
+// runJSON is the exact shape `commandem queue --json` serializes (and what
+// the menubar's Agents window decodes -- CommandemAgentRuns.swift reads
+// `commandem queue --json` directly, not a web endpoint). It embeds
+// *agents.AgentRun by pointer so every AgentRun field flattens into the
+// row, plus Live (computed per-tick, not part of the durable record).
+//
+// It has its OWN MarshalJSON for EnqueuedAt/StartedAt/EndedAt rather than
+// giving agents.AgentRun one: AgentRun is embedded like this in more than
+// one place (execsurface.Run, cmd/commandem/private_demo.go), and a method
+// on AgentRun itself would get PROMOTED to every one of those wrappers,
+// silently dropping whatever fields THEY add (Live here, Bucket/Suggest on
+// project.Project's own near-identical hazard -- see runs.go's matching
+// note). A method declared directly on runJSON, a package-level type used
+// only here, has no such risk.
+type runJSON struct {
+	*agents.AgentRun
+	Live string `json:"live,omitempty"`
+}
+
+func (r runJSON) MarshalJSON() ([]byte, error) {
+	type wire runJSON
+	var enqueuedAt, startedAt, endedAt *time.Time
+	if r.AgentRun != nil {
+		enqueuedAt = wiretime.Ptr(r.AgentRun.EnqueuedAt)
+		startedAt = wiretime.Ptr(r.AgentRun.StartedAt)
+		endedAt = wiretime.Ptr(r.AgentRun.EndedAt)
+	}
+	return json.Marshal(struct {
+		wire
+		EnqueuedAt *time.Time `json:"enqueued_at,omitempty"`
+		StartedAt  *time.Time `json:"started_at,omitempty"`
+		EndedAt    *time.Time `json:"ended_at,omitempty"`
+	}{
+		wire:       wire(r),
+		EnqueuedAt: enqueuedAt,
+		StartedAt:  startedAt,
+		EndedAt:    endedAt,
+	})
+}
 
 // queueOnce loads + renders the agent run queue a single time (the body of the
 // non-watch path; the --watch loop re-invokes it each tick).
@@ -895,10 +939,6 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 		// Enrich in-flight runs with a plain live-activity line so the app's
 		// agents view can show what the agent is doing now, not just its phase.
 		dirByName := projectDirMap()
-		type runJSON struct {
-			*agents.AgentRun
-			Live string `json:"live,omitempty"`
-		}
 		enriched := make([]runJSON, len(runs))
 		for i, r := range runs {
 			rj := runJSON{AgentRun: r}

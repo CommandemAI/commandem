@@ -24,6 +24,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Entry is one pending tool approval. Socket is the proxy's permission
@@ -73,6 +74,20 @@ type Entry struct {
 	RunID     string    `json:"run_id,omitempty"`
 	ArgvHash  string    `json:"argv_hash,omitempty"`
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
+}
+
+// MarshalJSON omits ExpiresAt when zero (most approvals never expire) --
+// the struct tag already said `,omitempty`, which never fires for a plain
+// time.Time field.
+func (e Entry) MarshalJSON() ([]byte, error) {
+	type wire Entry
+	return json.Marshal(struct {
+		wire
+		ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	}{
+		wire:      wire(e),
+		ExpiresAt: wiretime.Ptr(e.ExpiresAt),
+	})
 }
 
 // Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // costRow is one project's estimated cost, derived from Claude transcript
@@ -42,6 +44,21 @@ type costReport struct {
 	Total           costRow                   `json:"total"`
 	Providers       []providerRunAccounting   `json:"providers"`
 	ArchiveAnalysis archiveAccountingAnalysis `json:"archive_analysis"`
+}
+
+// MarshalJSON omits Since when zero (no --period given) instead of
+// rendering the Go zero sentinel. Checked against
+// menubar/Sources/CommandemMenuBar/SpendWidget.swift's SpendWidgetEnvelope,
+// which does not decode `since` at all -- safe to omit.
+func (r costReport) MarshalJSON() ([]byte, error) {
+	type wire costReport
+	return json.Marshal(struct {
+		wire
+		Since *time.Time `json:"since,omitempty"`
+	}{
+		wire:  wire(r),
+		Since: wiretime.Ptr(r.Since),
+	})
 }
 
 // rowFromTokens maps a tokens engine row into the frozen costRow shape.

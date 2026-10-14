@@ -1,6 +1,11 @@
 package limitpolicy
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
+)
 
 // HandbackDecision is the content-free proof that the original provider
 // Profile has a fresh post-reset quota observation. Even HandbackAuto returns
@@ -13,6 +18,19 @@ type HandbackDecision struct {
 	ObservedAt     time.Time `json:"observed_at,omitempty"`
 	Window         string    `json:"window,omitempty"`
 	UsedPct        float64   `json:"used_pct,omitempty"`
+}
+
+// MarshalJSON omits ObservedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (d HandbackDecision) MarshalJSON() ([]byte, error) {
+	type wire HandbackDecision
+	return json.Marshal(struct {
+		wire
+		ObservedAt *time.Time `json:"observed_at,omitempty"`
+	}{
+		wire:       wire(d),
+		ObservedAt: wiretime.Ptr(d.ObservedAt),
+	})
 }
 
 func EvaluateHandback(rule Resolved, expectedIdentity, window string, resetAt time.Time,

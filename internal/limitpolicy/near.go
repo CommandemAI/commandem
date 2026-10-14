@@ -1,9 +1,12 @@
 package limitpolicy
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // UsageWindow is one provider/Profile-bound quota observation. ResetAt is
@@ -12,6 +15,19 @@ import (
 type UsageWindow struct {
 	UsedPct float64   `json:"used_pct"`
 	ResetAt time.Time `json:"reset_at,omitempty"`
+}
+
+// MarshalJSON omits ResetAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (w UsageWindow) MarshalJSON() ([]byte, error) {
+	type wire UsageWindow
+	return json.Marshal(struct {
+		wire
+		ResetAt *time.Time `json:"reset_at,omitempty"`
+	}{
+		wire:    wire(w),
+		ResetAt: wiretime.Ptr(w.ResetAt),
+	})
 }
 
 // UsageSignal is deliberately content-free. Identity is the already-resolved

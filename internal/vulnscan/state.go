@@ -9,6 +9,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // CurrentSchemaVersion is the vulnscan.json schema this binary writes. A
@@ -49,6 +50,20 @@ type StoredFinding struct {
 	Finding
 	FirstSeen  time.Time `json:"first_seen"`
 	ResolvedAt time.Time `json:"resolved_at,omitempty"`
+}
+
+// MarshalJSON omits ResolvedAt when zero (the common, meaningful case: an
+// ACTIVE finding, see Active() below) -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (s StoredFinding) MarshalJSON() ([]byte, error) {
+	type wire StoredFinding
+	return json.Marshal(struct {
+		wire
+		ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	}{
+		wire:       wire(s),
+		ResolvedAt: wiretime.Ptr(s.ResolvedAt),
+	})
 }
 
 // Active reports whether the finding is currently present (not resolved).

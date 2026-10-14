@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // workSession is a cluster of git commits close enough in time to
@@ -125,6 +127,19 @@ type projectTime struct {
 	Commits    int           `json:"commits"`
 	Sessions   []workSession `json:"sessions"`
 	LastCommit time.Time     `json:"last_commit,omitempty"`
+}
+
+// MarshalJSON omits LastCommit when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (p projectTime) MarshalJSON() ([]byte, error) {
+	type wire projectTime
+	return json.Marshal(struct {
+		wire
+		LastCommit *time.Time `json:"last_commit,omitempty"`
+	}{
+		wire:       wire(p),
+		LastCommit: wiretime.Ptr(p.LastCommit),
+	})
 }
 
 type timeReport struct {

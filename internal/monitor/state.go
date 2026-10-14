@@ -9,6 +9,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // CurrentSchemaVersion is the monitor.json schema this binary writes. A
@@ -33,6 +34,22 @@ type ProjectState struct {
 	ConsecutiveUp   int            `json:"consecutive_up"`
 	ConsecutiveDown int            `json:"consecutive_down"`
 	History         []HistoryEntry `json:"history"`
+}
+
+// MarshalJSON omits LastUp/LastDown when zero (a project monitored for the
+// first time has seen neither yet) -- both struct tags already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (p ProjectState) MarshalJSON() ([]byte, error) {
+	type wire ProjectState
+	return json.Marshal(struct {
+		wire
+		LastUp   *time.Time `json:"last_up,omitempty"`
+		LastDown *time.Time `json:"last_down,omitempty"`
+	}{
+		wire:     wire(p),
+		LastUp:   wiretime.Ptr(p.LastUp),
+		LastDown: wiretime.Ptr(p.LastDown),
+	})
 }
 
 // HistoryEntry records one check in the rolling history buffer.

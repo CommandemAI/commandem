@@ -3,7 +3,12 @@
 // Merging happens by working_dir.
 package project
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
+)
 
 // Project is the commandem-typed view of a project, populated by one or
 // more sources keyed by working_dir. Beacon-side fields are populated
@@ -95,8 +100,23 @@ type Project struct {
 	// <task>"). Backs the sidebar's status/notification line (recency + action)
 	// and the Activity sort. Computed cheaply (reuses the fetched git commit +
 	// one agent-store read; no new subprocess). Additive/omitempty.
-	LastAction     string    `json:"last_action,omitempty"`
-	LastActionTime time.Time `json:"last_action_time,omitempty"`
+	//
+	// LastActionTime is a *time.Time (not a plain time.Time + omitempty) ON
+	// PURPOSE: encoding/json's omitempty never fires for a struct-kind field
+	// (see package wiretime), so a bare time.Time rendered the Go zero value
+	// "0001-01-01T00:00:00Z" into `commandem status --json` whenever no
+	// action had been recorded yet -- the reported drift ("739897d ago"
+	// in the app). A custom Project.MarshalJSON would have been the usual
+	// fix (see e.g. GitStatus below), but Project is anonymously EMBEDDED
+	// in projectWithBucket (status.go) and privateDemoProject
+	// (private_demo.go) to add bucket/urgency/suggest -- giving Project its
+	// own MarshalJSON gets PROMOTED to those wrappers too, silently
+	// dropping every field the wrapper adds (confirmed by a real test
+	// failure before this was caught). A pointer field has no such hazard:
+	// it is plain data, not a method, so it composes through embedding
+	// exactly like every other field already does.
+	LastAction     string     `json:"last_action,omitempty"`
+	LastActionTime *time.Time `json:"last_action_time,omitempty"`
 	// LastActionSummary is an on-device NL summary of LastAction (V2b), filled
 	// lazily + cached; empty until summarized (the sidebar falls back to a
 	// cleaned LastAction). Never spends cloud quota (free provider only).
@@ -175,6 +195,18 @@ type TokenBudgetStatus struct {
 	UnreportedRuns int       `json:"unreported_runs,omitempty"`
 	MeasuredAt     time.Time `json:"measured_at"`
 }
+
+// NOTE: deliberately NOT given a MarshalJSON that omits MeasuredAt when
+// zero, unlike its siblings in this sweep.
+// menubar/Sources/CommandemMenuBar/CommandemModel.swift's `TokenBudget.
+// measuredAt` decodes it as a REQUIRED (non-optional) String with no
+// lenient custom decoder. Omitting the key the one time this is actually
+// unset (a budget configured with no usage observation yet -- the "Partial"
+// case this type's own doc comment names) would fail that decode and drop
+// the whole project row from the sidebar (CLAUDE.md's "one bad project
+// drops one row" resilience), trading a cosmetic date bug for a worse,
+// visible regression. Left as-is on purpose; see the Mission 800 task 1
+// sweep notes. Fix forward by making the Swift property optional first.
 
 // AttentionRules is the project-level view of custom attention config
 // from commandem.toml. Populated from registry.AttentionConfig during
@@ -267,6 +299,23 @@ type GitStatus struct {
 	DirtyFileCount int `json:"dirty_file_count,omitempty"`
 }
 
+// MarshalJSON omits FetchedAt/LastCommitTime when zero -- LastCommitTime in
+// particular is the "git.last_commit_time" half of the reported drift (a
+// repo with no commits, or a `git log` failure, left it at the Go zero
+// value, which rendered as a real-looking ancient timestamp downstream).
+func (g GitStatus) MarshalJSON() ([]byte, error) {
+	type wire GitStatus
+	return json.Marshal(struct {
+		wire
+		FetchedAt      *time.Time `json:"fetched_at,omitempty"`
+		LastCommitTime *time.Time `json:"last_commit_time,omitempty"`
+	}{
+		wire:           wire(g),
+		FetchedAt:      wiretime.Ptr(g.FetchedAt),
+		LastCommitTime: wiretime.Ptr(g.LastCommitTime),
+	})
+}
+
 // ClaudeStatus is the per-project view contributed by the claude
 // source: a cheap STAT-ONLY summary (SessionCount = number of
 // transcript files; LastActivity = newest transcript's mtime). It
@@ -326,6 +375,24 @@ type ClaudeStatus struct {
 	StandingGoal string `json:"standing_goal,omitempty"`
 }
 
+// MarshalJSON omits LastActivity/WaitingSince/LastTurnAt when zero (no
+// sessions yet, or the project isn't a stall candidate so those stamps
+// were never filled) rather than rendering the Go zero sentinel.
+func (c ClaudeStatus) MarshalJSON() ([]byte, error) {
+	type wire ClaudeStatus
+	return json.Marshal(struct {
+		wire
+		LastActivity *time.Time `json:"last_activity,omitempty"`
+		WaitingSince *time.Time `json:"waiting_since,omitempty"`
+		LastTurnAt   *time.Time `json:"last_turn_at,omitempty"`
+	}{
+		wire:         wire(c),
+		LastActivity: wiretime.Ptr(c.LastActivity),
+		WaitingSince: wiretime.Ptr(c.WaitingSince),
+		LastTurnAt:   wiretime.Ptr(c.LastTurnAt),
+	})
+}
+
 // AgentStatus is the per-project view of a phase-15b headless Claude
 // agent task. Phase is a plain string ("planned"|"executed"|"failed")
 // so this leaf type needn't import internal/agents. A "planned" task
@@ -341,6 +408,18 @@ type AgentStatus struct {
 	RunID string `json:"run_id,omitempty"`
 }
 
+// MarshalJSON omits UpdatedAt when zero.
+func (a AgentStatus) MarshalJSON() ([]byte, error) {
+	type wire AgentStatus
+	return json.Marshal(struct {
+		wire
+		UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	}{
+		wire:      wire(a),
+		UpdatedAt: wiretime.Ptr(a.UpdatedAt),
+	})
+}
+
 // GHStatus is the per-project view contributed by the gh (GitHub) source.
 // OpenPRs counts open PRs in the repo (any author); MyOpenPRs counts PRs
 // authored by the current user; AwaitingMyReview counts PRs where the
@@ -350,4 +429,16 @@ type GHStatus struct {
 	MyOpenPRs        int       `json:"my_open_prs"`
 	AwaitingMyReview int       `json:"awaiting_my_review"`
 	FetchedAt        time.Time `json:"fetched_at"`
+}
+
+// MarshalJSON omits FetchedAt when zero.
+func (g GHStatus) MarshalJSON() ([]byte, error) {
+	type wire GHStatus
+	return json.Marshal(struct {
+		wire
+		FetchedAt *time.Time `json:"fetched_at,omitempty"`
+	}{
+		wire:      wire(g),
+		FetchedAt: wiretime.Ptr(g.FetchedAt),
+	})
 }

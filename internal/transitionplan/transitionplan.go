@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 const (
@@ -111,6 +113,19 @@ type Request struct {
 	Handoff         *Handoff   `json:"handoff,omitempty"`
 }
 
+// MarshalJSON omits RequestedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (r Request) MarshalJSON() ([]byte, error) {
+	type wire Request
+	return json.Marshal(struct {
+		wire
+		RequestedAt *time.Time `json:"requested_at,omitempty"`
+	}{
+		wire:        wire(r),
+		RequestedAt: wiretime.Ptr(r.RequestedAt),
+	})
+}
+
 type Capability struct {
 	Provider           string `json:"provider"`
 	SelectModel        bool   `json:"select_model"`
@@ -133,6 +148,19 @@ type SessionRecord struct {
 	Bytes           int64     `json:"bytes,omitempty"`
 	LastActivity    time.Time `json:"last_activity,omitempty"`
 	Tombstoned      bool      `json:"tombstoned,omitempty"`
+}
+
+// MarshalJSON omits LastActivity when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (s SessionRecord) MarshalJSON() ([]byte, error) {
+	type wire SessionRecord
+	return json.Marshal(struct {
+		wire
+		LastActivity *time.Time `json:"last_activity,omitempty"`
+	}{
+		wire:         wire(s),
+		LastActivity: wiretime.Ptr(s.LastActivity),
+	})
 }
 
 type ProjectRoute struct {
@@ -170,6 +198,19 @@ type Snapshot struct {
 	Privacy               PrivacyProof      `json:"privacy"`
 }
 
+// MarshalJSON omits MatrixUpdatedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (s Snapshot) MarshalJSON() ([]byte, error) {
+	type wire Snapshot
+	return json.Marshal(struct {
+		wire
+		MatrixUpdatedAt *time.Time `json:"matrix_updated_at,omitempty"`
+	}{
+		wire:            wire(s),
+		MatrixUpdatedAt: wiretime.Ptr(s.MatrixUpdatedAt),
+	})
+}
+
 type Candidate struct {
 	ID              string    `json:"id"`
 	Kind            string    `json:"kind"`
@@ -189,6 +230,19 @@ type Candidate struct {
 	ReasonCodes     []string  `json:"reason_codes"`
 	ExclusionReason string    `json:"exclusion_reason,omitempty"`
 	Ref             string    `json:"ref,omitempty"`
+}
+
+// MarshalJSON omits LastActivity when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (c Candidate) MarshalJSON() ([]byte, error) {
+	type wire Candidate
+	return json.Marshal(struct {
+		wire
+		LastActivity *time.Time `json:"last_activity,omitempty"`
+	}{
+		wire:         wire(c),
+		LastActivity: wiretime.Ptr(c.LastActivity),
+	})
 }
 
 type StructuredError struct {
@@ -231,6 +285,19 @@ type MatrixState struct {
 	ScorerKind      string    `json:"scorer_kind"`
 	ScorerVersion   string    `json:"scorer_version"`
 	FallbackVersion string    `json:"fallback_version"`
+}
+
+// MarshalJSON omits UpdatedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (m MatrixState) MarshalJSON() ([]byte, error) {
+	type wire MatrixState
+	return json.Marshal(struct {
+		wire
+		UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	}{
+		wire:      wire(m),
+		UpdatedAt: wiretime.Ptr(m.UpdatedAt),
+	})
 }
 
 type Validation struct {

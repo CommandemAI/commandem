@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // CapabilityBinding is the provider-neutral operational identity shared by
@@ -160,6 +162,20 @@ type CapabilityHealth struct {
 	PendingConflicts int       `json:"pending_conflicts"`
 	RateLimitedUntil time.Time `json:"rate_limited_until,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// MarshalJSON omits RateLimitedUntil when zero (not currently rate-limited)
+// -- the struct tag already said `,omitempty`, which never fires for a
+// plain time.Time field.
+func (h CapabilityHealth) MarshalJSON() ([]byte, error) {
+	type wire CapabilityHealth
+	return json.Marshal(struct {
+		wire
+		RateLimitedUntil *time.Time `json:"rate_limited_until,omitempty"`
+	}{
+		wire:             wire(h),
+		RateLimitedUntil: wiretime.Ptr(h.RateLimitedUntil),
+	})
 }
 
 type CapabilityPushRequest struct {

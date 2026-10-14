@@ -29,6 +29,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Status is a submission's moderation state.
@@ -55,6 +56,20 @@ type Entry struct {
 	ModeratedAt       time.Time `json:"moderated_at,omitempty"`
 	Downloads         int       `json:"downloads"`
 	RejectNote        string    `json:"reject_note,omitempty"`
+}
+
+// MarshalJSON omits ModeratedAt when zero (a pending entry has not been
+// moderated yet) -- the struct tag already said `,omitempty`, which never
+// fires for a plain time.Time field.
+func (e Entry) MarshalJSON() ([]byte, error) {
+	type wire Entry
+	return json.Marshal(struct {
+		wire
+		ModeratedAt *time.Time `json:"moderated_at,omitempty"`
+	}{
+		wire:        wire(e),
+		ModeratedAt: wiretime.Ptr(e.ModeratedAt),
+	})
 }
 
 // Store is a file-backed recipe registry.

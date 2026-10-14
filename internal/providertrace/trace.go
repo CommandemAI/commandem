@@ -4,6 +4,7 @@
 package providertrace
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sessiontrace"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 const SchemaVersion = 1
@@ -46,6 +48,19 @@ type Event struct {
 	ResultOf   int       `json:"result_of,omitempty"`
 }
 
+// MarshalJSON omits Timestamp when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (e Event) MarshalJSON() ([]byte, error) {
+	type wire Event
+	return json.Marshal(struct {
+		wire
+		Timestamp *time.Time `json:"timestamp,omitempty"`
+	}{
+		wire:      wire(e),
+		Timestamp: wiretime.Ptr(e.Timestamp),
+	})
+}
+
 type FidelityReport struct {
 	Messages Fidelity `json:"messages"`
 	Tools    Fidelity `json:"tools"`
@@ -67,6 +82,21 @@ type Trace struct {
 	Fidelity      FidelityReport          `json:"fidelity"`
 	Gaps          []Gap                   `json:"gaps,omitempty"`
 	Events        []Event                 `json:"events"`
+}
+
+// MarshalJSON omits Start/End when zero -- both struct tags already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (t Trace) MarshalJSON() ([]byte, error) {
+	type wire Trace
+	return json.Marshal(struct {
+		wire
+		Start *time.Time `json:"start,omitempty"`
+		End   *time.Time `json:"end,omitempty"`
+	}{
+		wire:  wire(t),
+		Start: wiretime.Ptr(t.Start),
+		End:   wiretime.Ptr(t.End),
+	})
 }
 
 // FromConversation normalizes the provider-neutral display-turn inventory.

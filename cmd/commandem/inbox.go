@@ -43,16 +43,27 @@ import (
 	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Urgency tiers, mirroring the rules.Urgency reason chain. Kept as local
 // consts (rules.Urgency scores a project; the inbox scores a normalized
-// item) but deliberately identical so the two surfaces agree on order.
+// item) but deliberately identical so the two surfaces agree on order --
+// WITH ONE NAMED EXCEPTION: urgencyKilled (below). rules.Urgency scores a
+// PROJECT (one row regardless of how many runs on it were killed);
+// gatherInbox used to score a RUN, so a project the owner killed 20 times
+// produced 20 identical-shaped rows at urgency 65 -- a real session had 40
+// of 43 inbox items be kills, drowning everything else that needed review.
+// collapseKilledItems (below) folds those into ONE summary row per
+// project, and having collapsed the noise, the row no longer needs to
+// compete with a live approval/plan/review -- it is a log of the owner's
+// OWN action (every Killed transition is a deliberate `commandem kill`,
+// never a crash; see notifications.ClassifyKilledRun), not a new thing
+// requiring a decision.
 const (
 	urgencyApproval = 100
 	urgencyPlan     = 70
 	urgencyBlocked  = 68
-	urgencyKilled   = 65
 	urgencyReview   = 60
 	// urgencyConflict: a roadmap<->GitHub sync true conflict needs a decision
 	// (below a live PR review, above a failed run) -- it is persistent data
@@ -61,6 +72,14 @@ const (
 	urgencyConflict = 55
 	urgencyFailed   = 50
 	urgencyFinished = 45
+	// urgencyKilled sits below every other tier (including urgencyFinished):
+	// once collapsed to one row per project, it is the lowest-priority item
+	// in the inbox by design -- an FYI the owner already knows about, not a
+	// pending decision. DELIBERATELY DIVERGES from rules.Urgency's killed=65
+	// (internal/rules/rules.go), which still scores a PROJECT for
+	// `commandem status`'s attention bucket and has no repeated-row problem
+	// to solve.
+	urgencyKilled = 40
 )
 
 // inboxItem is one thing that needs review, normalized across surfaces.
@@ -93,6 +112,21 @@ type inboxItem struct {
 	// itself rather than just appearing higher.
 	Risk    int    `json:"risk,omitempty"`
 	RiskWhy string `json:"risk_why,omitempty"`
+}
+
+// MarshalJSON omits Created when zero instead of rendering the Go zero
+// sentinel "0001-01-01T00:00:00Z" into `commandem inbox --json`. The
+// struct tag already said `,omitempty`, which never fires for a plain
+// time.Time field (see package wiretime); this closes that gap.
+func (it inboxItem) MarshalJSON() ([]byte, error) {
+	type wire inboxItem
+	return json.Marshal(struct {
+		wire
+		Created *time.Time `json:"created,omitempty"`
+	}{
+		wire:    wire(it),
+		Created: wiretime.Ptr(it.Created),
+	})
 }
 
 var inboxKinds = map[string]bool{
@@ -265,6 +299,72 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
+// collapseKilledItems folds every "killed" item for the SAME project (same
+// fleet origin -- local vs a named node -- and same swarm scope, so a
+// batched swarm-worker kill never merges with an unrelated ad hoc kill
+// that happens to share an empty Project in a test fixture, or a real
+// swarm report that wants its own worker's kill visible) into ONE summary
+// row: a count plus the newest run's own Title/Detail/Ref/Action, rather
+// than one row per kill. Every killed item is owner-initiated by
+// construction (inboxRuns/inboxRemoteRuns stamp Notify via notifications.
+// ClassifyKilledRun, which always reports false -- see its doc comment),
+// so a project the owner stopped 20 times produced 20 identical-shaped
+// rows that drowned everything else needing review (a real session had 40
+// of 43 inbox items be kills). A project with exactly one kill is left as
+// its ordinary single item -- nothing to collapse, and its own
+// Ref/Action keep pointing at that one run.
+//
+// Non-killed items pass through untouched, in their original relative
+// order, so this is safe to call before the kind filter / sort.
+func collapseKilledItems(items []inboxItem) []inboxItem {
+	type killAgg struct {
+		count  int
+		newest inboxItem
+	}
+	key := func(it inboxItem) string {
+		return it.Node + "\x00" + it.Project + "\x00" + it.SwarmID
+	}
+	aggs := map[string]*killAgg{}
+	for _, it := range items {
+		if it.Kind != "killed" {
+			continue
+		}
+		k := key(it)
+		a := aggs[k]
+		if a == nil {
+			aggs[k] = &killAgg{count: 1, newest: it}
+			continue
+		}
+		a.count++
+		if it.Created.After(a.newest.Created) {
+			a.newest = it
+		}
+	}
+
+	emitted := map[string]bool{}
+	out := make([]inboxItem, 0, len(items))
+	for _, it := range items {
+		if it.Kind != "killed" {
+			out = append(out, it)
+			continue
+		}
+		k := key(it)
+		if emitted[k] {
+			continue // a later item for this project already folded in above
+		}
+		emitted[k] = true
+		a := aggs[k]
+		summary := a.newest
+		if a.count > 1 {
+			summary.Title = fmt.Sprintf("%d killed runs (newest: %s)", a.count, clipLine(summary.Title, 48))
+			summary.Detail = fmt.Sprintf("%d owner-initiated kills for %s; newest: %s",
+				a.count, summary.Project, clipLine(summary.Detail, 72))
+		}
+		out = append(out, summary)
+	}
+	return out
+}
+
 // gatherInbox aggregates the review surfaces (approvals + agent runs + PRs),
 // optionally filters to one kind, and sorts most-urgent-first (within a tier,
 // newest then project). Read-only; shared by the verb and the MCP tool. Pass a
@@ -278,6 +378,8 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 	if !noPRs {
 		items = append(items, inboxReviews(ctx)...)
 	}
+
+	items = collapseKilledItems(items)
 
 	if kind != "" {
 		filtered := items[:0:0]
@@ -635,8 +737,9 @@ func clipLine(s string, n int) string {
 }
 
 func inboxSummary(byKind map[string]int) string {
-	// Stable order for the footer.
-	order := []string{"approval", "plan", "blocked", "killed", "review", "conflict", "run"}
+	// Stable order for the footer, matching the urgency tier chain (killed
+	// moved to last: see urgencyKilled's doc comment).
+	order := []string{"approval", "plan", "blocked", "review", "conflict", "run", "killed"}
 	var parts []string
 	for _, k := range order {
 		if c := byKind[k]; c > 0 {

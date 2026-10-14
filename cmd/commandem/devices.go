@@ -51,6 +51,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // --- devices.json ----------------------------------------------------------
@@ -60,6 +61,20 @@ type Device struct {
 	TokenHash string    `json:"token_hash"` // sha256 hex of the bearer token
 	Created   time.Time `json:"created"`
 	LastSeen  time.Time `json:"last_seen,omitempty"`
+}
+
+// MarshalJSON omits LastSeen when zero (a just-paired device hasn't made a
+// request yet) -- the struct tag already said `,omitempty`, which never
+// fires for a plain time.Time field.
+func (d Device) MarshalJSON() ([]byte, error) {
+	type wire Device
+	return json.Marshal(struct {
+		wire
+		LastSeen *time.Time `json:"last_seen,omitempty"`
+	}{
+		wire:     wire(d),
+		LastSeen: wiretime.Ptr(d.LastSeen),
+	})
 }
 
 type deviceStore struct {

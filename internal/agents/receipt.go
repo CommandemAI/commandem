@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // EvaluationReceipt is one independent evaluator attempt attached to a run
@@ -36,6 +37,18 @@ type EvaluationReceipt struct {
 	ResponseSHA256 string    `json:"response_sha256,omitempty"`
 	EvidenceRefs   []string  `json:"evidence_refs,omitempty"`
 	EvaluatedAt    time.Time `json:"evaluated_at"`
+}
+
+// MarshalJSON omits EvaluatedAt when zero.
+func (e EvaluationReceipt) MarshalJSON() ([]byte, error) {
+	type wire EvaluationReceipt
+	return json.Marshal(struct {
+		wire
+		EvaluatedAt *time.Time `json:"evaluated_at,omitempty"`
+	}{
+		wire:        wire(e),
+		EvaluatedAt: wiretime.Ptr(e.EvaluatedAt),
+	})
 }
 
 type Receipt struct {
@@ -146,6 +159,18 @@ type Receipt struct {
 
 	FinishedAt time.Time `json:"finished_at"`
 }
+
+// NOTE: deliberately NOT given a MarshalJSON that omits FinishedAt when
+// zero, unlike its siblings in this sweep. AppendReceipt (below) always
+// stamps FinishedAt before a receipt is written, so it is never actually
+// zero on the wire today -- and
+// menubar/Sources/CommandemMenuBar/ReceiptsView.swift's `ReceiptJSON.
+// finished_at` decodes it as a REQUIRED (non-optional) String. Omitting the
+// key would silently fail that decode (and, depending on how the array
+// decode propagates an element error, possibly drop the whole receipts
+// list) the one time this ever legitimately went zero -- trading a cosmetic
+// "0001-01-01" display bug for a harder outage. Left as-is on purpose; see
+// the Mission 800 task 1 sweep notes.
 
 type BrowserVerificationReceipt struct {
 	URL          string `json:"url,omitempty"`

@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 const (
@@ -73,6 +74,19 @@ type matrixIndexEntry struct {
 	Messages  int                      `json:"messages,omitempty"`
 	Activity  time.Time                `json:"last_activity,omitempty"`
 	Data      sessiongraph.SessionData `json:"data"`
+}
+
+// MarshalJSON omits Activity when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (e matrixIndexEntry) MarshalJSON() ([]byte, error) {
+	type wire matrixIndexEntry
+	return json.Marshal(struct {
+		wire
+		Activity *time.Time `json:"last_activity,omitempty"`
+	}{
+		wire:     wire(e),
+		Activity: wiretime.Ptr(e.Activity),
+	})
 }
 
 // matrixTombstone is deliberately content-free. SourceKey is a digest of the

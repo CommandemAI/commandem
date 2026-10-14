@@ -62,6 +62,16 @@ type BindingCheckpoint struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+// NOTE: deliberately NOT given a MarshalJSON that omits RateLimitedUntil
+// when zero, unlike CapabilityHealth's identically-named field in
+// capability_operations.go.
+// menubar/Sources/CommandemMenuBar/CollaborationDestinationRemoval.swift
+// parses this exact shape (Checkpoint) through a MANUAL pre-decode
+// validation that lists "rate_limited_until" in `required:` -- so omitting
+// the key when a binding has never been rate-limited would throw there
+// instead of just mis-displaying a date. Left as-is on purpose; see the
+// Mission 800 task 1 sweep notes.
+
 type DeliveryState string
 
 const (

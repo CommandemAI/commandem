@@ -30,6 +30,7 @@ import (
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // The remote chat surface: retrieve + resume provider-qualified chats over the same
@@ -226,6 +227,19 @@ type webChatMessage struct {
 	Text    string          `json:"text"`
 	TS      time.Time       `json:"ts,omitempty"`
 	Details []webChatDetail `json:"details,omitempty"`
+}
+
+// MarshalJSON omits TS when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (m webChatMessage) MarshalJSON() ([]byte, error) {
+	type wire webChatMessage
+	return json.Marshal(struct {
+		wire
+		TS *time.Time `json:"ts,omitempty"`
+	}{
+		wire: wire(m),
+		TS:   wiretime.Ptr(m.TS),
+	})
 }
 
 type webChatDetail struct {

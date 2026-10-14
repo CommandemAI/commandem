@@ -17,6 +17,7 @@ import (
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 const DefaultName = "default"
@@ -36,6 +37,19 @@ type Profile struct {
 	DataUse   DataUseBinding `json:"data_use,omitempty"`
 }
 
+// MarshalJSON omits CreatedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (p Profile) MarshalJSON() ([]byte, error) {
+	type wire Profile
+	return json.Marshal(struct {
+		wire
+		CreatedAt *time.Time `json:"created_at,omitempty"`
+	}{
+		wire:      wire(p),
+		CreatedAt: wiretime.Ptr(p.CreatedAt),
+	})
+}
+
 // DataUseBinding stores only non-secret operator metadata. Effective posture
 // is always re-derived from the current provider-policy registry.
 type DataUseBinding struct {
@@ -43,6 +57,21 @@ type DataUseBinding struct {
 	Attestation   privacydata.Status `json:"attestation,omitempty"`
 	AttestedAt    time.Time          `json:"attested_at,omitempty"`
 	ValidUntil    time.Time          `json:"valid_until,omitempty"`
+}
+
+// MarshalJSON omits AttestedAt/ValidUntil when zero -- both struct tags
+// already said `,omitempty`, which never fires for a plain time.Time field.
+func (d DataUseBinding) MarshalJSON() ([]byte, error) {
+	type wire DataUseBinding
+	return json.Marshal(struct {
+		wire
+		AttestedAt *time.Time `json:"attested_at,omitempty"`
+		ValidUntil *time.Time `json:"valid_until,omitempty"`
+	}{
+		wire:       wire(d),
+		AttestedAt: wiretime.Ptr(d.AttestedAt),
+		ValidUntil: wiretime.Ptr(d.ValidUntil),
+	})
 }
 
 // RuntimeHome is the state root to export when spawning the provider CLI.

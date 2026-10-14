@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/providertrace"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 type replaySource struct {
@@ -53,6 +55,20 @@ type replayEvent struct {
 	Redacted bool           `json:"redacted"`
 	Detail   map[string]any `json:"detail,omitempty"`
 }
+
+// MarshalJSON omits TS when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (e replayEvent) MarshalJSON() ([]byte, error) {
+	type wire replayEvent
+	return json.Marshal(struct {
+		wire
+		TS *time.Time `json:"ts,omitempty"`
+	}{
+		wire: wire(e),
+		TS:   wiretime.Ptr(e.TS),
+	})
+}
+
 type replayDifference struct {
 	Field string `json:"field"`
 	Left  string `json:"left,omitempty"`

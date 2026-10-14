@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Session status values (session-operations.md "Session statuses").
@@ -148,6 +150,21 @@ type Session struct {
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	CreatedAt time.Time         `json:"created_at,omitempty"`
 	UpdatedAt time.Time         `json:"updated_at,omitempty"`
+}
+
+// MarshalJSON omits CreatedAt/UpdatedAt when zero -- both struct tags
+// already said `,omitempty`, which never fires for a plain time.Time field.
+func (s Session) MarshalJSON() ([]byte, error) {
+	type wire Session
+	return json.Marshal(struct {
+		wire
+		CreatedAt *time.Time `json:"created_at,omitempty"`
+		UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	}{
+		wire:      wire(s),
+		CreatedAt: wiretime.Ptr(s.CreatedAt),
+		UpdatedAt: wiretime.Ptr(s.UpdatedAt),
+	})
 }
 
 // SessionUsage is a session's cumulative usage and tracked list cost

@@ -200,6 +200,20 @@ type Outcome struct {
 	FinishedAt    time.Time `json:"finished_at,omitempty"`
 }
 
+// NOTE: deliberately NOT given a MarshalJSON that omits FinishedAt when
+// zero, unlike several siblings in this sweep. Outcome is anonymously
+// embedded in ReportWorker (report.go) alongside Worker -- a method on
+// Outcome would get PROMOTED to ReportWorker too, silently dropping
+// Worker's own fields (Branch, State, ...) and ReportWorker's own
+// Passed/Ungraded/Unverified from `swarm show`/`swarm report --json`
+// (confirmed by a real test failure, TestSwarmShowJSONDerivesStatus,
+// before this was caught -- the same hazard as project.Project and
+// agents.AgentRun; see their matching notes). No menubar/iOS surface
+// consumes swarm JSON yet (verified: no Swift file decodes a distinctive
+// swarm field), so left as a disclosed gap rather than threading a
+// ReportWorker-level fix through ~30 flattened fields for an
+// unconsumed surface.
+
 // Worker is one roster entry. Project/Surface/Account/Role are REFERENCES to
 // fleet entities; RunID links the live AgentRun.
 type Worker struct {

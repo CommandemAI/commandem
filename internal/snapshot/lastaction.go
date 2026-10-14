@@ -62,7 +62,8 @@ func mergeLastAction(projects []project.Project) {
 		}
 		if bestText != "" {
 			p.LastAction = bestText
-			p.LastActionTime = bestTS
+			ts := bestTS
+			p.LastActionTime = &ts
 			// On-device NL summary (cached; filled in the background only by a
 			// long-lived opt-in process). Empty until summarized -> the sidebar
 			// shows the deterministic action.

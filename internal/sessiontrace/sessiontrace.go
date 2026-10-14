@@ -21,6 +21,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // maxEvents bounds memory on a multi-thousand-turn transcript. Counts in the
@@ -42,6 +44,19 @@ type Event struct {
 	DurMS          int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
 }
 
+// MarshalJSON omits TS when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (e Event) MarshalJSON() ([]byte, error) {
+	type wire Event
+	return json.Marshal(struct {
+		wire
+		TS *time.Time `json:"ts,omitempty"`
+	}{
+		wire: wire(e),
+		TS:   wiretime.Ptr(e.TS),
+	})
+}
+
 // Trace is a parsed session: its events plus exact aggregate counts.
 type Trace struct {
 	SessionID  string         `json:"session_id"`
@@ -53,6 +68,21 @@ type Trace struct {
 	Errors     int            `json:"errors"`
 	ToolCounts map[string]int `json:"tool_counts,omitempty"`
 	Events     []Event        `json:"events"`
+}
+
+// MarshalJSON omits Start/End when zero -- both struct tags already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (t Trace) MarshalJSON() ([]byte, error) {
+	type wire Trace
+	return json.Marshal(struct {
+		wire
+		Start *time.Time `json:"start,omitempty"`
+		End   *time.Time `json:"end,omitempty"`
+	}{
+		wire:  wire(t),
+		Start: wiretime.Ptr(t.Start),
+		End:   wiretime.Ptr(t.End),
+	})
 }
 
 // Duration is the wall-clock span of the session (first to last timestamped event).

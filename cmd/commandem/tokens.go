@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 type archiveAccountingAnalysis struct {
@@ -27,6 +29,21 @@ type tokenCLIReport struct {
 	tokens.Report
 	Providers []providerRunAccounting   `json:"providers"`
 	Analysis  archiveAccountingAnalysis `json:"archive_analysis"`
+}
+
+// MarshalJSON omits Since when zero (no --period given) instead of
+// rendering the Go zero sentinel -- see tokens.Report's matching note for
+// why this lives here (the actual non-embedded output type) rather than on
+// tokens.Report itself.
+func (r tokenCLIReport) MarshalJSON() ([]byte, error) {
+	type wire tokenCLIReport
+	return json.Marshal(struct {
+		wire
+		Since *time.Time `json:"since,omitempty"`
+	}{
+		wire:  wire(r),
+		Since: wiretime.Ptr(r.Report.Since),
+	})
 }
 
 // cmdTokens is the token-usage analysis verb: token spend by project, by
