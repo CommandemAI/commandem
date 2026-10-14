@@ -897,7 +897,30 @@ section above or in `commandem <verb> -h`.
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents (+ `agents
   <project> --rename <old> --to <new>` renames a subagent, e.g. the
-  Commander orchestrator); `skills` list .claude/skills capability packages per project + user level (--json; the cross-fleet skills view); `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml (dry-run by default, `--apply` writes, `--user` for ~/.claude/skills, name validated kebab-case) -- measure-ready from creation since `measure --skill` can run the starter eval.toml immediately; `skills install`/`search`/`publish` distribute/discover/submit a skill across the fleet or marketplace; `approvals`
+  Commander orchestrator). AGENT BUILDER (docs/design-agent-builder.md, A4):
+  the same verb also drives portable `commandem.agent` v1 definitions
+  (`.commandem/agents/<slug>.toml|yaml|json`, `internal/agentdef`) --
+  `agents --templates [--json]` lists the built-in templates (no project
+  needed); `agents <project> --create <name> --template <slug> [--engine E]
+  [--encoding toml|yaml|json] [--force]` instantiates one (+ its compiled
+  claude target, legacy `--create` parity); `--validate <name>` checks
+  schema + fleet policy + the referenced outcome gate, read-only;
+  `--compile <name> [--engine claude,codex,gemini,antigravity,local|all]
+  [--apply] [--force] [--json]` previews (default) or writes each engine's
+  compiled file, refusing a hand-authored (unmarked) target without
+  `--force` (`internal/agentdef/compile`'s `ClassifyExisting`/`Writable`);
+  `--check` audits every definition's compiled files for marker drift,
+  exiting 1 on a hand edit; `--import <file|-> [--name N] [--apply]
+  [--json]` previews (default) or saves a Managed Agents YAML/JSON import
+  as a mapping-row table; `--export <name> --to managed-agents [--yaml]
+  [--output F]` prints (or writes) the Managed wire object for a
+  previously-imported definition (not a from-scratch local one -- `export`
+  overlays edits onto the imported object, section 1.3); `--convert <name>
+  --to toml|yaml|json` re-encodes a definition's source, removing the old
+  file so a slug never resolves ambiguously. `--apply`/`--create
+  --template`/`--convert`/`--import --apply` are refused inside an
+  unattended run or a plugin (`COMMANDEM_AGENT_RUN`/`COMMANDEM_PLUGIN`) --
+  a run may not author or widen its own agent definitions; `skills` list .claude/skills capability packages per project + user level (--json; the cross-fleet skills view); `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml (dry-run by default, `--apply` writes, `--user` for ~/.claude/skills, name validated kebab-case) -- measure-ready from creation since `measure --skill` can run the starter eval.toml immediately; `skills install`/`search`/`publish` distribute/discover/submit a skill across the fleet or marketplace; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,
