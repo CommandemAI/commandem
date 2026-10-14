@@ -17270,6 +17270,10 @@ unit_kind = "task"
     title = "F4 bounded acceptance: strict YAML recipe/plugin front matter and documented stdlib gallery subset"
     done = true
 
+  [[mission.task]]
+    id = "t-a947e044"
+    title = "M3c approve Managed sessions: a requires_action Managed session shows in inbox/attention (M3) but commandem approve/approve-tool cannot answer it. Wire approve to send the user.tool_confirmation event (allow/deny) through the M1 client, audited like local approvals, refused under COMMANDEM_AGENT_RUN and for plugins; acceptance: fake-API e2e proves allow and deny send the right event and the inbox item clears"
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
