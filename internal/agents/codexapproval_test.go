@@ -139,6 +139,14 @@ func TestCodexAppServerFixture(t *testing.T) {
 				// this outright for every tier, Full included.
 				params["grantRoot"] = "/fixture"
 			}
+			if p.Input[0].Text == "child-read" || p.Input[0].Text == "child-deny" {
+				// A spawned sub-agent's request: its own thread and turn ids.
+				params["threadId"], params["turnId"], params["itemId"] = "child-thread", "child-turn", "child-item"
+				params["command"] = "/bin/zsh -lc 'pwd'"
+				if p.Input[0].Text == "child-deny" {
+					params["command"] = "/bin/zsh -lc 'touch denied-marker x'"
+				}
+			}
 			if root := os.Getenv("COMMANDEM_SHARED_FIXTURE_ROOT"); root != "" {
 				params["cwd"] = root
 				if p.Input[0].Text == "hard-floor" {
@@ -855,5 +863,52 @@ func TestCodexDenyCandidatesUnwrapsShells(t *testing.T) {
 	}
 	if _, ok := unwrapShellCommand("python3 -c 'print(1)'"); ok {
 		t.Error("only sh/bash/zsh wrappers are unwrapped")
+	}
+}
+
+// TestCodexApprovalSubAgentRequestsUnderFull pins the 2026-10-13 sub-agent
+// regression: with Full asking "untrusted", every command a codex sub-agent
+// runs arrives on a foreign thread id, and the handler declined all of them
+// (even pwd). Under Full a sub-agent read is accepted with no card and a
+// deny-rule command is still declined; Guarded keeps declining foreign-thread
+// requests, unchanged.
+func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
+	codexApprovalFixture(t)
+	if err := os.MkdirAll(os.Getenv("COMMANDEM_HOME"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "policy.toml"), []byte("deny = [\"Bash(touch denied-marker:*)\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		autonomy AutonomyTier
+		input    string
+		want     string
+	}{
+		{"full-read", AutonomyFull, "child-read", "decision=accept"},
+		{"full-deny", AutonomyFull, "child-deny", "decision=decline"},
+		{"guarded-read", AutonomyGuarded, "child-read", "decision=decline"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.autonomy == AutonomyFull {
+				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
+			var joined string
+			if _, err := runCodexApprovalTurn(ctx, opts, "owned-thread", tc.input, func(e ChatEvent) {
+				joined += e.Event + " " + e.Text + "\n"
+			}); err != nil {
+				t.Fatalf("turn failed: %v\n%s", err, joined)
+			}
+			if strings.Contains(joined, "confirm ") {
+				t.Fatalf("a sub-agent request produced an approval card:\n%s", joined)
+			}
+			if !strings.Contains(joined, tc.want) {
+				t.Fatalf("want %s:\n%s", tc.want, joined)
+			}
+		})
 	}
 }

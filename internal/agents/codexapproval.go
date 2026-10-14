@@ -548,6 +548,46 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				continue
 			}
 			if p.ThreadID != sid || p.TurnID != turnID || p.ItemID == "" {
+				// Sub-agent threads. Codex runs spawned sub-agents in their own
+				// threads inside this same app-server child, so their approval
+				// requests carry a foreign thread/turn id. Under Full autonomy
+				// they get the same decision a main-thread request gets: an
+				// explicit deny rule declines a command, anything else is
+				// accepted with no card. Every other tier still declines them,
+				// as before. Trigger (2026-10-13): a228553d made Full ask
+				// "untrusted", so every sub-agent command (even cat/pwd) began
+				// asking and this branch declined them all (Codex24 report).
+				if fullAuto && p.ThreadID != "" && p.ThreadID != sid && p.ItemID != "" {
+					decision := "accept"
+					text := "Allowed a sub-agent request by Full autonomy"
+					if msg.Method == "item/commandExecution/requestApproval" {
+						var childDeny []policy.GrantAction
+						for _, c := range codexDenyCandidates(p.Command) {
+							childDeny = append(childDeny, policy.GrantAction{Kind: "command", Resource: c})
+						}
+						if p.Command == "" || sharedDenied(opts.WorkingDir, childDeny) {
+							decision = "decline"
+							text = "Sub-agent request denied by an explicit project/global policy rule"
+						} else {
+							text += ": " + p.Command
+						}
+					} else if msg.Method != "item/fileChange/requestApproval" {
+						decision = "decline"
+						text = "Sub-agent requested an unsupported interaction; denied"
+					}
+					if err := reply(msg.ID, decision); err != nil {
+						return sid, err
+					}
+					evidence := newApprovalEvidence("codex-"+interactionevents.NewID(), opts.Project, sid, "codex", opts.Account, "Bash", opts.Incognito)
+					recordApproval(evidence, "requested", "", "provider", "", "provider")
+					if decision == "accept" {
+						recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
+					} else {
+						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
+					continue
+				}
 				if err := reply(msg.ID, "decline"); err != nil {
 					return sid, err
 				}
