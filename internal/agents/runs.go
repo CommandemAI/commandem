@@ -3,12 +3,14 @@ package agents
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // ErrTerminalRun is returned by PutRun when it refuses to overwrite a run
@@ -259,6 +261,21 @@ type AgentRun struct {
 	SwarmWorker string `json:"swarm_worker,omitempty"`
 }
 
+// NOTE: deliberately NOT given a MarshalJSON that omits EnqueuedAt/
+// StartedAt/EndedAt when zero, unlike several siblings in this sweep.
+// AgentRun is anonymously embedded by VALUE (execsurface.Run,
+// cmd/commandem/private_demo.go) and by POINTER (cmd/commandem/agentq.go's
+// local `runJSON`) to add routing fields (Live, Node, ...) -- giving
+// AgentRun its own MarshalJSON gets PROMOTED to every such wrapper too,
+// which would silently drop the wrapper's OWN fields from the JSON (the
+// exact failure mode confirmed on swarm.ReportWorker -- see
+// internal/swarm/swarm.go's matching note -- and on project.Project before
+// that was caught). The actual "queue/agent runs started_at" wire fix for
+// Mission 800 task 1 lives at the output seam instead: agentq.go's
+// `runJSON` (the type `commandem queue --json` -- and the menubar's Agents
+// window, which shells exactly that command -- actually serializes) has
+// its own non-embedded shadow MarshalJSON for these three fields.
+
 // ContextReview is the content-free durable pause between a quota refusal and
 // a destination request. The reviewed payload remains in continuationrelay's
 // private store; AgentRun records only the exact identities/revisions needed
@@ -274,6 +291,21 @@ type ContextReview struct {
 	SourceSessionID        string    `json:"source_session_id"`
 	RequestedAt            time.Time `json:"requested_at"`
 	ResolvedAt             time.Time `json:"resolved_at,omitempty"`
+}
+
+// MarshalJSON omits RequestedAt/ResolvedAt when zero (an unresolved review
+// has no ResolvedAt).
+func (c ContextReview) MarshalJSON() ([]byte, error) {
+	type wire ContextReview
+	return json.Marshal(struct {
+		wire
+		RequestedAt *time.Time `json:"requested_at,omitempty"`
+		ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	}{
+		wire:        wire(c),
+		RequestedAt: wiretime.Ptr(c.RequestedAt),
+		ResolvedAt:  wiretime.Ptr(c.ResolvedAt),
+	})
 }
 
 // FailoverTransition is the non-secret identity change authorized at a turn
@@ -601,7 +633,12 @@ func (s *Store) capTerminalRunsLocked() {
 	sort.Slice(term, func(i, j int) bool {
 		return terminalStamp(term[i]).Before(terminalStamp(term[j]))
 	})
-	for _, r := range term[:len(term)-maxTerminalRuns] {
+	dropped := term[:len(term)-maxTerminalRuns]
+	// Archive BEFORE deleting: see archive.go for why a receipt alone is
+	// not enough (a killed run never gets one) and why this is the
+	// no-information-loss guarantee, not an optional nicety.
+	archiveRunsLocked(dropped)
+	for _, r := range dropped {
 		delete(s.runs, r.RunID)
 	}
 }
@@ -613,12 +650,15 @@ func (s *Store) PruneTerminalRuns() (int, error) {
 	removed := 0
 	err := s.mutate(func() error {
 		removed = 0 // recount against the freshly-reloaded set
+		var dropped []*AgentRun
 		for id, r := range s.runs {
 			if isTerminalPhase(r.Phase) {
+				dropped = append(dropped, r)
 				delete(s.runs, id)
 				removed++
 			}
 		}
+		archiveRunsLocked(dropped)
 		return nil
 	})
 	if err != nil {
@@ -638,6 +678,7 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 	removed := 0
 	err := s.mutate(func() error {
 		removed = 0
+		var dropped []*AgentRun
 		for id, r := range s.runs {
 			if !isTerminalPhase(r.Phase) {
 				continue
@@ -647,10 +688,12 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 				ended = r.EnqueuedAt // fall back to oldest known stamp
 			}
 			if ended.Before(cutoff) {
+				dropped = append(dropped, r)
 				delete(s.runs, id)
 				removed++
 			}
 		}
+		archiveRunsLocked(dropped)
 		return nil
 	})
 	if err != nil {
