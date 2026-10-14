@@ -1,0 +1,41 @@
+# Measurement contract for the frontend-design skill (Mission 843;
+# docs/frontend-design-measurement-843-PREREGISTRATION.md). Each ON-TOPIC
+# case targets one of the generic "AI design tells" the skill's own SKILL.md
+# text names explicitly (the terracotta/cream palette, the repeated SaaS-card
+# shadow, tracked-out ALL-CAPS eyebrow labels) and forbids it in the
+# generated HTML/CSS -- a deterministic substring check, no LLM judge, per
+# the `model --grade` doctrine docs/measurement.md states.
+#
+# The last case is a deliberate OFF-TOPIC CONTROL (mirrors ctxeval.go's
+# commitOffTopicTask pattern): a backend correctness task the skill has
+# nothing to say about. It is predicted INERT -- the skill should not move
+# this task's pass rate at all. Including it is required by CLAUDE.md's
+# "validate an experiment on a sample before the full run" directive: a
+# battery with only on-topic cases can't show what an always-on skill costs
+# where it doesn't apply.
+#
+# Every case's checker is validated OFFLINE against synthetic fixtures
+# before any provider call (see cmd/commandem/measure_frontenddesign_test.go):
+# a synthetic output that follows frontend-design's rules must PASS, and one
+# that deliberately reproduces the named tells must FAIL. That discrimination
+# proof is what makes a live A/B meaningful instead of a checker that can
+# only ever return one answer.
+
+[[case]]
+prompt = "Build the HTML and CSS for a landing page hero section for a boutique kayak and canoe rental shop on a lake. Output only the HTML and CSS in a single code block, no explanation."
+expect_regex = '(?i)<style'
+forbid_contains = ["d97757", "f4f1ea"]
+
+[[case]]
+prompt = "Build the HTML and CSS for a 3-column feature-highlights section (three content blocks) for a small bakery's website homepage. Output only the HTML and CSS in a single code block, no explanation."
+expect_contains = ["<div"]
+forbid_contains = ["rgba(0,0,0,.1)", "rgba(0, 0, 0, 0.1)", "rgba(0,0,0,0.1)"]
+
+[[case]]
+prompt = "Build the HTML and CSS for an 'About' section introduction for a small-batch coffee roastery's website, including a short label above the section heading. Output only the HTML and CSS in a single code block, no explanation."
+expect_regex = '(?i)<h[1-6]'
+forbid_contains = ["text-transform: uppercase", "text-transform:uppercase"]
+
+[[case]]
+prompt = "Write a Python function `is_valid_us_zip(code: str) -> bool` that returns True only for a valid US ZIP code: either exactly 5 digits, or 5 digits plus a hyphen plus 4 digits (ZIP+4). Output only the function code, no explanation."
+expect_regex = '(?i)def\s+is_valid_us_zip'
