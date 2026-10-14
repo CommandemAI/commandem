@@ -29,7 +29,7 @@ final class CommandemUITests: XCTestCase {
         app.buttons["Fleet"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["fleet.list"].waitForExistence(timeout: 5))
 
-        app.buttons["Review"].tap()
+        app.buttons["Inbox"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["review.sync.status"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)

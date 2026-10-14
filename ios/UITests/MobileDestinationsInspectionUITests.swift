@@ -1,8 +1,9 @@
 import XCTest
 import UIKit
 
-/// Existing demo data and ordinary Status -> ProjectDetail navigation only.
-/// No provider, real saved destination, direct inspector route or mutation.
+/// Existing demo data and ordinary Status -> Settings -> Diagnostics
+/// navigation only (the diagnostics-screens-in-Settings move). No provider,
+/// real saved destination, direct inspector route or mutation.
 final class MobileDestinationsInspectionUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -67,14 +68,17 @@ final class MobileDestinationsInspectionUITests: XCTestCase {
     private func openInspector(project: String) {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
-        let row = app.buttons["status.project.\(project)"]
+        app.buttons["status.settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        let destinationsEntry = app.buttons["diagnostics.destinations"]
+        reveal(destinationsEntry)
+        XCTAssertTrue(destinationsEntry.isHittable)
+        destinationsEntry.tap()
+        XCTAssertTrue(app.navigationBars["Saved destinations"].waitForExistence(timeout: 5))
+        let row = app.buttons["diagnostics.destinations.project.\(project)"]
+        reveal(row)
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        XCTAssertTrue(app.navigationBars[project].waitForExistence(timeout: 5))
-        let destinationLink = app.buttons["project.destinations"]
-        reveal(destinationLink)
-        XCTAssertTrue(destinationLink.isHittable)
-        destinationLink.tap()
         XCTAssertTrue(app.navigationBars["Destinations"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["destinations.inspector"].waitForExistence(timeout: 5))
     }
@@ -96,11 +100,12 @@ final class MobileDestinationsInspectionUITests: XCTestCase {
 
     private func captureAccessibilityDisclosureBottom() {
         let disclosure = app.staticTexts["destinations.read-only"]
-        let statusTab = app.buttons["Status"] // Adaptive TabView can expose bare buttons.
-        XCTAssertTrue(statusTab.exists)
+        // Reached via the Settings sheet (Diagnostics), which covers the tab
+        // bar entirely -- there's no floating control to avoid here, so the
+        // visible region runs to the app frame's own bottom edge.
         let appFrame = app.frame
         let visibleTop = max(appFrame.minY, app.navigationBars["Destinations"].frame.maxY) + 16
-        let visibleBottom = min(appFrame.maxY, statusTab.frame.minY) - 16
+        let visibleBottom = appFrame.maxY - 16
         let visibleHeight = visibleBottom - visibleTop
         XCTAssertGreaterThan(visibleHeight, 0)
         let origin = app.coordinate(withNormalizedOffset: .zero)

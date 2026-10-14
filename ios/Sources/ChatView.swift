@@ -8,9 +8,14 @@ import UIKit
 struct ChatView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
-    @State private var projects: [Project] = []
+    @State private var data: StatusResponse?
     @State private var loading = true
     @State private var error: String?
+    @State private var searchText = ""
+    // Idle is almost always the largest bucket of a ~80-project fleet;
+    // collapsed by default so the project list opens on what's actually
+    // active, matching the same convention as the Status tab.
+    @State private var idleExpanded = false
 
     private var directTranscriptFixture: Bool {
         #if DEBUG
@@ -40,22 +45,21 @@ struct ChatView: View {
         } else {
           NavigationStack {
             Group {
-                if loading && projects.isEmpty {
+                if loading && data == nil {
                     ProgressView("Loading projects…")
                 } else if let error {
                     ContentUnavailableView("Couldn't load projects", systemImage: "bubble.left.and.exclamationmark.bubble.right", description: Text(error))
-                } else {
-                    List(projects) { p in
-                        NavigationLink(value: p.name) {
-                            HStack {
-                                Text(p.name).font(.body.weight(.medium))
-                                Spacer()
-                                Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
-                            }
-                        }
+                } else if let data {
+                    List {
+                        projectSection("Needs attention", data.attention)
+                        projectSection("Active", data.active)
+                        projectSection("Idle", data.idle, collapsible: true)
                     }
                     .mobileThemedScrollableBackground()
                     .accessibilityIdentifier("chat.project.list")
+                    .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
+                                prompt: "Search projects")
+                    .overlay { if noSearchMatches(data) { ContentUnavailableView.search(text: searchText) } }
                     .navigationDestination(for: String.self) { project in
                         SessionListView(project: project)
                     }
@@ -86,15 +90,65 @@ struct ChatView: View {
 
     private func load() async {
         loading = true
-        projects = []
+        data = nil
         do {
-            let resp = try await api.status()
-            projects = (resp.attention + resp.active + resp.idle).sorted { $0.name < $1.name }
+            data = try await api.status()
             error = nil
         } catch {
             self.error = error.localizedDescription
         }
         loading = false
+    }
+
+    private func matching(_ projects: [Project]) -> [Project] {
+        let sorted = projects.sorted { $0.name < $1.name }
+        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return sorted }
+        return sorted.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private func noSearchMatches(_ d: StatusResponse) -> Bool {
+        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        return matching(d.attention).isEmpty && matching(d.active).isEmpty && matching(d.idle).isEmpty
+    }
+
+    @ViewBuilder
+    private func projectSection(_ title: String, _ projects: [Project], collapsible: Bool = false) -> some View {
+        let shown = matching(projects)
+        // A search in progress always force-expands a collapsed section, so
+        // a match living in Idle is never hidden by the default collapse.
+        let expanded = !collapsible || idleExpanded || !searchText.isEmpty
+        if !shown.isEmpty {
+            Section {
+                if expanded {
+                    ForEach(shown) { p in
+                        NavigationLink(value: p.name) {
+                            HStack {
+                                Text(p.name).font(.body.weight(.medium))
+                                Spacer()
+                                Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("chat.project.\(p.name)")
+                    }
+                }
+            } header: {
+                if collapsible {
+                    Button {
+                        withAnimation { idleExpanded.toggle() }
+                    } label: {
+                        HStack {
+                            Text("\(title) (\(shown.count))")
+                            Spacer()
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chat.section.\(title).toggle")
+                } else {
+                    Text("\(title) (\(shown.count))")
+                }
+            }
+        }
     }
 }
 
@@ -293,6 +347,19 @@ struct ChatSessionView: View {
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
     @State private var providers = ChatProviderOption.fallbacks
+    // A notice shown once per session switch: the Mac silently starts a NEW
+    // session when `--resume` targets one it already holds open (claude
+    // can't resume a session another process is live-holding), so the phone
+    // would otherwise just show a different session id with no explanation.
+    @State private var continuedInNewSession = false
+
+    // Reachability.allowsDispatch is false when the Mac's `commandem web` is
+    // running status-only (no --allow-dispatch): /api/chat would 403. Disable
+    // the composer up front instead of letting every send fail silently.
+    private var dispatchDisabled: Bool {
+        if case let .reachable(allowDispatch, _) = reach.state { return !allowDispatch }
+        return false
+    }
 
     struct PendingApproval: Identifiable {
         let id = UUID()
@@ -342,6 +409,18 @@ struct ChatSessionView: View {
             if let sendError {
                 Text(sendError).font(.caption).foregroundStyle(.red).padding(.horizontal)
             }
+            if continuedInNewSession {
+                Label("Continued in a new conversation because this one is open on the Mac.",
+                      systemImage: "arrow.triangle.branch")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+                    .accessibilityIdentifier("chat.continued-new-session")
+            }
+            if dispatchDisabled {
+                Label("This Mac is status-only (dispatch is off). Turn on --allow-dispatch there to chat from this phone.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange).padding(.horizontal)
+                    .accessibilityIdentifier("chat.dispatch-disabled")
+            }
             providerControls
             composer
         }
@@ -355,7 +434,7 @@ struct ChatSessionView: View {
                         Text("Live")
                     }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(StatusPalette.good(theme: mobileTheme))
                         .accessibilityLabel("Transcript refreshes live")
                 }
             }
@@ -423,10 +502,11 @@ struct ChatSessionView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField(streaming ? "Correction…" : "Message…", text: $draft, axis: .vertical)
+            TextField(streaming ? "Correction…" : (dispatchDisabled ? "Chat is off (status-only Mac)…" : "Message…"),
+                      text: $draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
-                .disabled((streaming && !steering.available) || correctionTask != nil)
+                .disabled((streaming && !steering.available) || correctionTask != nil || dispatchDisabled)
                 .accessibilityIdentifier("chat.composer")
             Button {
                 if streaming { startCorrection() }
@@ -437,7 +517,7 @@ struct ChatSessionView: View {
             }
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                       || (streaming && (!steering.available || !MobileChatSteering.eligible(draft)))
-                      || correctionTask != nil)
+                      || correctionTask != nil || dispatchDisabled)
             .accessibilityLabel(streaming ? "Send correction" : "Send message")
             .accessibilityIdentifier("chat.send")
             if streaming {
@@ -619,6 +699,12 @@ struct ChatSessionView: View {
     private func send(id: UUID) async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !streaming, streamID == id else { return }
+        // Captured BEFORE sessionID is possibly overwritten below -- the
+        // signal for "the Mac silently started a new session" is simply
+        // that the server handed back a DIFFERENT id than the one we asked
+        // it to resume (claude can't --resume a session another process
+        // already holds open live; see chat.go's resumeFellBack).
+        let requestedResume = sessionID
         // Optimistically append the user's turn, clear the composer, stream the reply.
         messages.append(ChatMessage(role: "user", text: text, ts: Date()))
         draft = ""
@@ -641,7 +727,12 @@ struct ChatSessionView: View {
                 steering.consume(ev)
                 switch ev.event {
                 case "session", "result":
-                    if let sid = ev.sessionId, !sid.isEmpty { sessionID = sid }
+                    if let sid = ev.sessionId, !sid.isEmpty {
+                        if !requestedResume.isEmpty && sid != requestedResume {
+                            continuedInNewSession = true
+                        }
+                        sessionID = sid
+                    }
                     if ev.event == "result" { finishAssistantTurn() }
                 case "confirm":
                     // A tool wants permission; pause with an Allow/Deny sheet.
@@ -719,7 +810,16 @@ struct MessageBubble: View {
                         }
                     }
                 }
+                // Scoped to just the message text (not the whole bubble): a
+                // sighted user distinguishes "from me" vs "from the agent" by
+                // side + color alone, but VoiceOver has no such cue, so name
+                // the sender explicitly here. Deliberately does NOT combine
+                // the thinking/tool rows above into this element -- they keep
+                // their own accessibilityIdentifier (chat.thinking/chat.tool)
+                // so VoiceOver can still reach and expand them individually.
                 MobileRichText(text: message.text)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(isUser ? "You" : provider.capitalized) said: \(message.text)")
                 if let deliveryLabel {
                     Text(deliveryLabel).font(.caption2)
                         .accessibilityIdentifier("chat.correction.status")

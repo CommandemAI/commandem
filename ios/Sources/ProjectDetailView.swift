@@ -14,6 +14,7 @@ struct ProjectDetailView: View {
     @State private var loadError: String?
     @State private var working = false
     @State private var message: String?
+    @State private var messageIsError = false
 
     var body: some View {
         Form {
@@ -31,15 +32,6 @@ struct ProjectDetailView: View {
                 if let tags = project.tags, !tags.isEmpty {
                     LabeledContent("Tags", value: tags.trimmingCharacters(in: .whitespaces))
                 }
-            }
-
-            Section("Collaboration") {
-                NavigationLink {
-                    MobileDestinationsView(projectName: project.name)
-                } label: {
-                    Label("Saved destinations", systemImage: "tray.full")
-                }
-                .accessibilityIdentifier("project.destinations")
             }
 
             if let branch = gitBranch, !branch.isEmpty {
@@ -72,7 +64,11 @@ struct ProjectDetailView: View {
                 actionButton("Open in Claude (on the Mac)", systemImage: "arrow.up.forward.app", action: "open")
             }
             if loading { ProgressView("Refreshing project…") }
-            if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
+            if let message {
+                Label(message, systemImage: messageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(messageIsError ? .red : .secondary)
+            }
         }
         .mobileThemedScrollableBackground()
         .navigationTitle(project.name)
@@ -118,13 +114,15 @@ struct ProjectDetailView: View {
     private func actionButton(_ title: String, systemImage: String, action: String) -> some View {
         Button {
             Task {
-                working = true; message = nil
+                working = true; message = nil; messageIsError = false
                 do {
                     try await api.dispatch(action: action, project: project.name)
                     message = "\(title) sent."
+                    messageIsError = false
                     await load()
                 } catch {
                     message = error.localizedDescription
+                    messageIsError = true
                 }
                 working = false
             }

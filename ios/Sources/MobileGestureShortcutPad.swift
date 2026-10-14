@@ -204,7 +204,7 @@ struct MobileGestureShortcutPad: View {
                     shortcut("Fleet", id: "fleet", symbol: "point.3.connected.trianglepath.dotted")
                     shortcut("Roadmap", id: "roadmap", symbol: "map")
                 }
-                shortcut("Review", id: "approvals", symbol: "tray.full")
+                shortcut("Inbox", id: "approvals", symbol: "tray.full")
                 Toggle("Enable Standard Draw", isOn: controls.drawEnabled)
                     .accessibilityIdentifier("shortcuts.draw.enabled")
                 Text("Direct touch only inside this area. Left: Status. Right: Chat. Up: Fleet. Down: Roadmap. Custom taps and pointer input are unavailable.")

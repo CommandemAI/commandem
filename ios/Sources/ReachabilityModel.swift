@@ -55,7 +55,7 @@ struct ReachabilityBanner: View {
         case .badToken:
             strip(icon: "key.slash.fill", tint: .red,
                   title: "This device isn't authorized",
-                  detail: "The token was revoked or is wrong. Re-pair from Settings.")
+                  detail: "The token was revoked or is wrong. In Settings (the gear icon), remove this Mac and add it again to re-pair.")
         case let .error(msg):
             strip(icon: "exclamationmark.triangle.fill", tint: .red,
                   title: "Can't reach the server", detail: msg)

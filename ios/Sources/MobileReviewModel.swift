@@ -44,7 +44,11 @@ final class MobileReviewModel: ObservableObject {
     }
 
     func refresh(_ service: any MobileReviewServing) async {
-        loading = true
+        // Only the FIRST load shows a loading state. The 5s poll loop calls
+        // this repeatedly; flipping `loading` true on every tick re-rendered
+        // ApprovalsView's whole list back to "Loading review queue..." every
+        // 5 seconds even when the data was already on screen and unchanged.
+        if lastRefresh == nil { loading = true }
         do {
             approvals = try await service.approvals()
             approvalError = nil
