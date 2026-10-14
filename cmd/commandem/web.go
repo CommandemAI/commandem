@@ -39,12 +39,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/project"
@@ -457,6 +459,21 @@ type webStatusResponse struct {
 	// RefreshMS lets the browser honor the server's --interval instead of a
 	// hardcoded client poll (the two used to disagree).
 	RefreshMS int64 `json:"refresh_ms"`
+	// GeneratedAt is when the PROJECT DATA below was produced (not when this
+	// response was written, which TS already covers) -- additive, so an old
+	// client that ignores it is unaffected. Lets a client compute its own
+	// staleness even if it missed the stale/stale_seconds pair below.
+	GeneratedAt string `json:"generated_at"`
+	// Stale/StaleSeconds implement stale-while-revalidate (Mission 800,
+	// 2026-10-14): a cold cache otherwise blocks the FIRST /api/status call
+	// after every server restart on the full ~20-30s source fan-out
+	// (measured on the owner's registry -- see internal/snapshot's
+	// FetchFresh timing). When set, this response served the last PERSISTED
+	// snapshot instead of waiting, and a background refresh is already
+	// warming the cache for the next call. Never silently serve stale data:
+	// Stale is always explicit, never inferred from GeneratedAt's age alone.
+	Stale        bool  `json:"stale,omitempty"`
+	StaleSeconds int64 `json:"stale_seconds,omitempty"`
 }
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
@@ -477,35 +494,90 @@ func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 	return wj
 }
 
+// webStatusRefreshing singleflights the background cache warm a stale
+// /api/status response triggers below, so several browser tabs (or the PWA
+// + a phone + a laptop) polling right after a cold start don't each spawn
+// their OWN ~20-30s source fan-out -- one refresh warms the cache for all
+// of them.
+var webStatusRefreshing atomic.Bool
+
+// triggerBackgroundStatusRefresh starts a FetchFresh in the background
+// unless one is already in flight. Fire-and-forget: the only observable
+// effect is the shared snapshot cache being warm for the NEXT request.
+func triggerBackgroundStatusRefresh() {
+	if !webStatusRefreshing.CompareAndSwap(false, true) {
+		return // a refresh is already running; this request rides it
+	}
+	go func() {
+		defer webStatusRefreshing.Store(false)
+		_, _ = snapshot.FetchFresh(context.Background())
+	}()
+}
+
 func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	ctx := context.Background()
+
+	// Instant first load (stale-while-revalidate, Mission 800, 2026-10-14):
+	// snapshot.Fetch blocks on the full source fan-out whenever the shared
+	// 5s cache (snapshot.FreshTTL) is cold -- measured as a ~25s block on
+	// the FIRST /api/status call after every server restart on the owner's
+	// real registry (see internal/snapshot's FetchFresh timing / CLAUDE.md's
+	// "How commandem status works"). A phone/PWA client making that call is
+	// the exact "instant first load" complaint. If the cache is cold but a
+	// snapshot was persisted by a PRIOR fetch (any age), serve it
+	// immediately -- honestly marked stale (never silently) -- and kick a
+	// background refresh so the next call is fresh.
+	if cache.Read(snapshot.FreshTTL) == nil {
+		if staleProjects, asOf, ok := snapshot.LastPersisted(); ok {
+			triggerBackgroundStatusRefresh()
+			s.writeStatusResponse(w, staleProjects, true, asOf)
+			return
+		}
+	}
+
 	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()),
 			http.StatusInternalServerError)
 		return
 	}
+	s.writeStatusResponse(w, snap.Projects, false, time.Now())
+}
 
+// writeStatusResponse buckets `projects` and writes the /api/status JSON.
+// asOf is when that project data was generated; stale=true additionally
+// stamps Stale/StaleSeconds (handleStatus's cold-cache path above). A
+// client can treat the ABSENCE of Stale as "generated just now" -- it is
+// never inferred from GeneratedAt's age alone, only ever set explicitly.
+func (s *webServer) writeStatusResponse(w http.ResponseWriter, projects []project.Project, stale bool, asOf time.Time) {
 	state, serr := loadState()
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 
-	attention, active, quiet, _, _ := bucket(snap.Projects, state, time.Now())
+	attention, active, quiet, _, _ := bucket(projects, state, time.Now())
 	// Persist the attention decay through the guarded path, but only when
 	// state loaded cleanly -- a web render must never overwrite a corrupt
 	// state.json with the fallback-empty one (the F1 worst case: stderr is
 	// invisible to a web user, so silent data loss would be near-certain).
-	if serr == nil {
-		_ = persistAttentionDecay(snap.Projects, time.Now())
+	// Skipped for a STALE render: the project data is old, not the live
+	// truth, and the background refresh persists decay against the real
+	// snapshot moments later.
+	if serr == nil && !stale {
+		_ = persistAttentionDecay(projects, time.Now())
 	}
 
 	resp := webStatusResponse{
-		Attention: make([]webProjectJSON, 0, len(attention)),
-		Active:    make([]webProjectJSON, 0, len(active)),
-		Idle:      make([]webProjectJSON, 0, len(quiet)),
-		TS:        time.Now().UTC().Format(time.RFC3339),
-		RefreshMS: s.cfg.Interval.Milliseconds(),
+		Attention:   make([]webProjectJSON, 0, len(attention)),
+		Active:      make([]webProjectJSON, 0, len(active)),
+		Idle:        make([]webProjectJSON, 0, len(quiet)),
+		TS:          time.Now().UTC().Format(time.RFC3339),
+		RefreshMS:   s.cfg.Interval.Milliseconds(),
+		GeneratedAt: asOf.UTC().Format(time.RFC3339),
+	}
+	if stale {
+		resp.Stale = true
+		resp.StaleSeconds = int64(time.Since(asOf).Seconds())
 	}
 	for _, p := range attention {
 		resp.Attention = append(resp.Attention, projectToWebJSON(p, "attention"))
