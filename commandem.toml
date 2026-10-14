@@ -17010,6 +17010,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-62c42295"
     title = "A6 [codex-772-conduct-audit] Bound conduct added-worker reporting acceptance: exact two-file unit from 6c748a18; original-production RED control then candidate GREEN with unchanged fake-worker/stop tests, full affected gates and safe-author normal hooks/land. Criteria: docs/design-772-conduct-added-worker-audit.md. Helper/core coverage only; public text/JSON/Integrate runtime remains unproved. Preserve canonical Swarms design and all broad tasks."
+    done = true
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -17086,6 +17087,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "A6 final-base validation completed on whole accepted e6 as 9f3827fa; task t-62c42295 remains pending until accepted land. Qualified production7ecb/helperab852/public6062 unchanged. Affected race six parents/13 PASS, vet/build0; complete CLI4069 PASS/0 SKIP. RAW full ./... FAILED13283 PASS/3 FAIL/22 SKIP, mandatory E2E1184 PASS/1 FAIL/6 SKIP: inherited parent_setgid child+parent and actual Cursor apply10s timeout. Exact clean-e6 control plus ONE unchanged9f rerun each PASS with calibration and64KiB/2MiB delivery; same pinned tools/Python/022, distinct fresh roots/cwd and clean archive without Git metadata disclosed. Ambient45-50/16-core report is contextual, timeout cause unproved. Raw negatives/setup INVALIDs retained, no full replay. All seven direct Go leaders joined/absent; worker/escaped closure UNKNOWN. Public fake-worker/synthesis-spy scope only; P3 mutation/live provider/UI/public Swarm Add/full Mission acceptance remain open. Normal final hooks, grading and land reported separately. Criteria/evidence: docs/design-772-conduct-added-worker-audit.md."
     at = "2026-10-14T19:38:47Z"
+
+  [[mission.comment]]
+    text = "A6 bounded conduct reporting accepted and normally landed at 072a8c18: late-added worker outcomes now reach text, JSON and integration synthesis in the qualified fake-process/public-Cobra paths. Actual public original-source omission RED and unchanged-candidate GREEN retained; old helper private-root setup failure is separate fixture evidence. Final six-parent race 13 PASS, complete CLI 4069 PASS, vet/build PASS. Raw full suite remains FAILED: 13283 PASS / 3 FAIL / 22 SKIP; mandatory E2E 1184 PASS / 1 FAIL / 6 SKIP. Two failures are inherited parent_setgid; Cursor 10s fixture timeout passed both exact clean-main control and ONE unchanged candidate rerun and was admitted by coordinator. Normal hooks and accepted-main universal CLI install passed; overall land command exit1 only after success because --rm found its registry already absent, subsequently verified path/worktree/branch/registry all absent. Mark only task t-62c42295 done. Public swarm-add verb, live provider spending, UI/physical workflow, P3 mutation and escaped-worker closure remain unqualified; broad Mission772 objectives stay open. No app restart or push."
+    at = "2026-10-14T19:45:19Z"
 
 [[mission]]
   id = "m-58d35481"
