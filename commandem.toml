@@ -17105,6 +17105,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9585bf58"
     title = "G6 (codex) QUICK WIN: CapacityError class for 'at capacity'/529/overloaded distinct from quota; fallback only when [limits] opts in (D4); red-first TestAtCapacityIsCapacityNotQuota"
+    done = true
 
   [[mission.task]]
     id = "t-00ff8435"
