@@ -17,7 +17,7 @@
     },
     {
       "name": "ack",
-      "short": "Mute a project from the attention bucket until its state changes.",
+      "short": "Mute a project (or one of its failing checks) from the attention bucket until its state changes.",
       "group": "dispatch",
       "group_title": "Dispatch",
       "takes_project": true
@@ -1130,7 +1130,7 @@
     },
     {
       "name": "workbench",
-      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk).",
+      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
       "group": "registry",
       "group_title": "Registry & hygiene",
       "takes_project": true

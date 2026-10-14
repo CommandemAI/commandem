@@ -69,7 +69,7 @@ Status & observation:
   week                   One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.
 
 Dispatch:
-  ack                    Mute a project from the attention bucket until its state changes.
+  ack                    Mute a project (or one of its failing checks) from the attention bucket until its state changes.
   announce               Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
   approve                Execute the plan a prior `ask` stored, or runner-awaiting runs.
   ask                    Run a headless claude agent in --mode plan (dry-run) by default.
@@ -163,7 +163,7 @@ Registry & hygiene:
   tags                   List all tags in use across registered projects with counts.
   theme                  Full-palette theme engine: import a VS Code theme .json; the app applies it.
   vscode                 Scaffold .vscode/tasks.json with polaris/claude tasks.
-  workbench              Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk).
+  workbench              Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).
   workspace              Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 
 Channels & servers:
