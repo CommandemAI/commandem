@@ -29,6 +29,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/audit"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -621,6 +622,8 @@ func subcommands() []*cobra.Command {
 				fs.String("question", "", "An owner question the panel answers alongside the findings.")
 				fs.Bool("execute", false, "Run the panel (spends the cloud judges' tokens).")
 				fs.Bool("json", false, "Emit the verdicts + synthesis as JSON (also appended to audits.jsonl).")
+				fs.Int("min-confidence", audit.DefaultMinConfidence, "Hide findings scored below this confidence (0-100) by a second, cheap scoring pass; 0 shows everything. Hidden findings are counted, never dropped from --json.")
+				fs.String("lens", "", "Named review focus run alongside the panel: silent-failure (empty catches, broad excepts, swallowed errors, mock/fallback values), folded in when a free judge is seated. Empty = default panel behavior.")
 			}, cmdAudit)),
 		leafCobra("saturate [flags]", "Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.",
 			func(fs *pflag.FlagSet) {
@@ -1781,6 +1784,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation before --post.")
 				fs.Bool("structured", false, "Structured change review (intent groups/contracts/migrations/risks as JSON; one project). Free on-device routing unless --model is given; cached per change set.")
 				fs.Bool("refresh", false, "With --structured: bypass the per-change cache.")
+				fs.String("lens", "", "Named review focus (one project): silent-failure runs a deterministic AST pre-pass (swallowed Go errors, empty catches, mock/fallback markers) then verifies with a model, free on-device routing unless --model is given.")
+				fs.Int("min-confidence", audit.DefaultMinConfidence, "Opt-in: pass this (any value, 0 included) to run a second, cheap scoring pass over findings and hide ones scored below it; omit to leave review's cost profile unchanged. Hidden findings are counted, never dropped from --json.")
 			}, cmdReview)),
 		withProjectCompletion(leafCobra("pr [flags] <pattern>",
 			"Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.",

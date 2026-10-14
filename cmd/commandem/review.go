@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/audit"
 	"github.com/Scarcrux/commandem/internal/injectscan"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -27,10 +28,15 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// reviewFinding holds one project's review result.
+// reviewFinding holds one project's review result. Scored/FilteredCount
+// are additive (Mission 841): Findings stays the full, unfiltered raw
+// list (so nothing is ever silently dropped from --json), while Scored
+// marks each finding's confidence and whether it's hidden by default.
 type reviewFinding struct {
-	Project  string   `json:"project"`
-	Findings []string `json:"findings"`
+	Project       string                `json:"project"`
+	Findings      []string              `json:"findings"`
+	Scored        []audit.ScoredFinding `json:"scored_findings,omitempty"`
+	FilteredCount int                   `json:"filtered_count,omitempty"`
 }
 
 const reviewPromptTemplate = "Review this code diff for bugs, security issues, and improvements. " +
@@ -43,8 +49,18 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	if structured, _ := cmd.Flags().GetBool("structured"); structured {
 		return cmdReviewStructured(cmd, args)
 	}
+	// --lens: a named review focus (own file, review_silentfail.go); like
+	// --structured, it owns its provider/spend rules and branches first.
+	if lens, _ := cmd.Flags().GetString("lens"); lens != "" {
+		if lens != lensSilentFailure {
+			fmt.Fprintf(os.Stderr, "commandem: unknown --lens %q (supported: %s)\n", lens, lensSilentFailure)
+			return 2
+		}
+		return cmdReviewSilentFailure(cmd, args)
+	}
 	execute, _ := cmd.Flags().GetBool("execute")
 	model, _ := cmd.Flags().GetString("model")
+	minConfidence, _ := cmd.Flags().GetInt("min-confidence")
 	budgetStr, _ := cmd.Flags().GetString("budget")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	tag, _ := cmd.Flags().GetString("tag")
@@ -183,6 +199,23 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 		}
 		selected = llm.WithPrivacyContext(selected, llm.QueryOptions{Project: d.name, WorkingDir: d.workingDir})
 		finding := runReviewWithProvider(selected, d.name, d.diff)
+		// Confidence pass (Mission 841): OPT-IN here (gated on the flag
+		// actually being passed), unlike audit's always-on pass -- plain
+		// `commandem review --execute` is an existing command with an
+		// existing cost profile, and silently doubling its spend (an extra
+		// Query per project) on every run would be exactly the kind of
+		// unexplained spend-widening the project's dry-run-first doctrine
+		// refuses. Passing --min-confidence (any value, including 0) opts
+		// in; it then reuses the SAME provider as the cheap second pass --
+		// never a fresh resolution -- so it rides the review's own spend
+		// rather than opening a new cost surface. Skipped for the "No
+		// issues found." sentinel: there is nothing to score.
+		if cmd.Flags().Changed("min-confidence") &&
+			len(finding.Findings) > 0 && !(len(finding.Findings) == 1 && finding.Findings[0] == "No issues found.") {
+			scored, hidden := audit.ScoreFindings(selected, d.name, finding.Findings, minConfidence)
+			finding.Scored = scored
+			finding.FilteredCount = hidden
+		}
 		results = append(results, finding)
 	}
 
@@ -358,8 +391,25 @@ func reviewPrintJSON(results []reviewFinding) int {
 func reviewPrintHuman(results []reviewFinding) {
 	for _, r := range results {
 		fmt.Printf("commandem review: %s\n\n", r.Project)
-		for _, f := range r.Findings {
-			fmt.Printf("  %s\n", f)
+		if len(r.Scored) == 0 {
+			for _, f := range r.Findings {
+				fmt.Printf("  %s\n", f)
+			}
+		} else {
+			shown := 0
+			for _, sf := range r.Scored {
+				if sf.Hidden {
+					continue
+				}
+				fmt.Printf("  %s\n", sf.Text)
+				shown++
+			}
+			if shown == 0 {
+				fmt.Println("  (all findings scored below the confidence threshold; --min-confidence 0 to show)")
+			}
+		}
+		if r.FilteredCount > 0 {
+			fmt.Printf("  (%d low-confidence finding(s) hidden, --min-confidence 0 to show)\n", r.FilteredCount)
 		}
 		fmt.Println()
 	}
