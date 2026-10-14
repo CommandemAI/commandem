@@ -74,6 +74,15 @@ var exitCodePattern = regexp.MustCompile(`(?i)\bexit (?:code|status) (\d+)\b`)
 // timeout" must classify as not_found, not timeout; "Permission timed
 // out" -- an expired approval card -- must classify as denied, not a real
 // command timeout).
+// ClassifyToolFailure is the exported entry point for classifyToolFailure,
+// for callers outside this package that need the SAME closed vocabulary
+// (e.g. an audit that re-classifies real failed tool_results from a session
+// transcript, rather than live ChatEvent construction). Kept as a thin
+// wrapper so the pattern table has exactly one owner.
+func ClassifyToolFailure(text string, exitCode *int) string {
+	return classifyToolFailure(text, exitCode)
+}
+
 func classifyToolFailure(text string, exitCode *int) string {
 	t := strings.TrimSpace(text)
 	lower := strings.ToLower(t)
