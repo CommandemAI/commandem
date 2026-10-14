@@ -7,6 +7,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+// TODO(Mission 817): checked for contract/gen/DesignTokens.kt at P1 time
+// (2026-10-14) and it does not exist on main yet -- the multi-target design
+// token lane hasn't landed. Once it does, replace this hand-picked palette
+// with the generated Kotlin tokens (the same swap StatusPalette.kt below
+// already documents) instead of hand-copying hex values a second time.
+//
 // A small, deliberately brand-stable palette (no dynamic/wallpaper-derived
 // color) -- Mission 817's generated design tokens are the real source of
 // truth later; this is a placeholder that still gives P0 a real dark AND

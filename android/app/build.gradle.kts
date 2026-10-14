@@ -77,8 +77,15 @@ dependencies {
     // (ignoreUnknownKeys, default field values) without hand-rolling a
     // parser. Deliberate choice, recorded like a Go dependency addition.
     implementation(libs.kotlinx.serialization.json)
+    // Dispatchers.IO for CommandemApi's suspend HTTP calls (data/
+    // CommandemApi.kt) -- explicit per the version-catalog note, not an
+    // implicit transitive borrow.
+    implementation(libs.kotlinx.coroutines.core)
+    // Multi-screen back stack (Setup/Status/Inbox/Queue/ProjectDetail).
+    implementation(libs.androidx.navigation.compose)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.core)
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

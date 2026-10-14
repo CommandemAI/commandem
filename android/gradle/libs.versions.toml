@@ -8,6 +8,16 @@ coreKtx = "1.13.1"
 lifecycleRuntimeKtx = "2.8.6"
 activityCompose = "1.9.3"
 kotlinxSerializationJson = "1.7.3"
+# kotlinx-coroutines-core backs CommandemApi's suspend network calls
+# (Dispatchers.IO). Pulled in transitively today via lifecycle-runtime-ktx/
+# Compose, but declared explicitly and version-pinned -- same "one place to
+# bump a dep" doctrine as every other entry here, not an implicit borrow.
+kotlinxCoroutines = "1.9.0"
+# navigation-compose: the standard, stable (non-alpha) Jetpack navigation
+# library for a multi-screen Compose app (P1 adds Setup/Status/Inbox/Queue/
+# ProjectDetail) -- mainstream, hireable Android stack, not a hand-rolled
+# back-stack.
+navigationCompose = "2.7.7"
 junit = "4.13.2"
 androidxJunit = "1.2.1"
 espressoCore = "3.6.1"
@@ -26,6 +36,8 @@ androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

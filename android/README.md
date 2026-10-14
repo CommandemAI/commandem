@@ -5,11 +5,44 @@ Native Kotlin + Jetpack Compose client. See
 among the Mac/iOS/web/Windows clients, and the roadmap Mission "Android:
 Native Kotlin + Jetpack Compose client at iOS parity" for scope.
 
-**P0 status (this skeleton):** one screen, the attention-bucketed project
-list (Needs attention / Active / Idle), rendered from a checked-in JSON
-fixture shaped exactly like a real `GET /api/status` response. No network
-client yet -- that is a later phase, once this client reads from the
-versioned API contract Mission instead of a local fixture.
+**P0 status (shipped):** one screen, the attention-bucketed project list
+(Needs attention / Active / Idle), rendered from a checked-in JSON fixture
+shaped exactly like a real `GET /api/status` response. No network client.
+
+**P1 status (this revision): iOS parity for the read surfaces, plus
+ack/snooze dispatch.** A real `HttpCommandemApi` (`data/CommandemApi.kt`,
+plain `HttpURLConnection` + suspend functions -- no HTTP client dependency)
+replaces the fixture for everyday use:
+
+- **Setup** (`ui/SetupScreen.kt`): first-run server URL + bearer token
+  entry, validated against a live `GET /api/status` before saving. The
+  connection is stored by `data/SecureCredentialStore.kt`, AES-256-GCM
+  encrypted under a key that never leaves the Android Keystore (not the
+  `androidx.security` Jetpack library, which has sat in alpha for years --
+  see that file's doc comment).
+- **Status home** (`ui/StatusScreen.kt` + `ui/ScreenHosts.kt`'s
+  `HomeScreenHost`): the same three-bucket list, now live, with a refresh
+  action and taps into a project's detail.
+- **Inbox** (`ui/InboxScreen.kt`): read-only `GET /api/inbox`, the unified
+  "needs you" view, already ranked by the server.
+- **Queue** (`ui/QueueScreen.kt`): `GET /api/queue`, "paged" via the
+  server's own `?limit=N` contract (there is no cursor pagination
+  server-side; in-flight runs are never capped, only the finished tail
+  is) -- a "Load more" button requests a larger limit.
+- **Project detail** (`ui/ProjectDetailScreen.kt`): summary, suggestion,
+  git state, checks, plus **Acknowledge**/**Snooze 24h** buttons that POST
+  `/api/dispatch`. Dispatch is attempted, never pre-judged client-side: a
+  403 (dispatch disabled, or this paired device is read-scoped per
+  `commandem pair --scope read|dispatch`) surfaces the server's own
+  message rather than the client guessing whether the action is allowed.
+
+Deferred to a later pass (not required by this Mission phase, recorded so
+a future contributor doesn't assume they're missing): QR scan-to-pair
+(manual URL+token entry only, mirroring iOS's "Advanced: manual token"
+fallback), multi-server profiles, sign-out/clear-connection UI, inbox
+plan approve/deny, swipe-to-ack/snooze on the list rows, and colors from
+`contract/gen/DesignTokens.kt` (checked for at P1 time; it doesn't exist
+on main yet -- see `ui/theme/Theme.kt`'s TODO).
 
 ## Toolchain
 
@@ -125,28 +158,69 @@ android/
     │                                 minSdk 26, targetSdk/compileSdk 35
     └── src/
         ├── main/
-        │   ├── AndroidManifest.xml
+        │   ├── AndroidManifest.xml             - INTERNET permission (P1)
         │   ├── kotlin/app/commandem/android/
-        │   │   ├── MainActivity.kt
-        │   │   ├── model/StatusModels.kt      - domain types the UI renders
+        │   │   ├── MainActivity.kt             - loads the saved Connection,
+        │   │   │                                  hosts CommandemNavHost
+        │   │   ├── model/StatusModels.kt       - domain types every screen
+        │   │   │                                  renders (Project, InboxItem,
+        │   │   │                                  Run, ProjectDetail, ...)
         │   │   ├── data/
-        │   │   │   ├── WireTypes.kt           - @Serializable wire DTOs,
-        │   │   │   │                            field-for-field mirror of
-        │   │   │   │                            cmd/commandem/web.go
-        │   │   │   ├── GoTime.kt              - Go zero-time ("0001-01-01")
-        │   │   │   │                            -> null
-        │   │   │   ├── StatusDecoder.kt       - tolerant JSON -> domain
-        │   │   │   └── StatusRepository.kt    - the seam a future network
-        │   │   │                                client replaces
+        │   │   │   ├── WireTypes.kt            - @Serializable wire DTOs,
+        │   │   │   │                             field-for-field mirror of
+        │   │   │   │                             cmd/commandem/web.go
+        │   │   │   ├── GoTime.kt               - Go zero-time ("0001-01-01")
+        │   │   │   │                             -> null
+        │   │   │   ├── StatusDecoder.kt        - tolerant /api/status decode
+        │   │   │   ├── ApiDecoders.kt          - tolerant /api/inbox,
+        │   │   │   │                             /api/queue, /api/project decode
+        │   │   │   ├── CommandemApi.kt         - the HTTP client (interface +
+        │   │   │   │                             HttpCommandemApi over
+        │   │   │   │                             HttpURLConnection); also the
+        │   │   │   │                             URL-building/paging/dispatch-
+        │   │   │   │                             body pure helpers
+        │   │   │   ├── SecureCredentialStore.kt - Keystore-encrypted
+        │   │   │   │                              server URL + token storage
+        │   │   │   └── StatusRepository.kt     - P0's fixture seam; unused by
+        │   │   │                                  MainActivity now, kept for a
+        │   │   │                                  future demo mode
         │   │   └── ui/
-        │   │       ├── StatusScreen.kt        - the one P0 screen
-        │   │       ├── StatusPalette.kt       - mirrors ios/Sources/
-        │   │       │                            StatusPalette.swift
-        │   │       └── theme/Theme.kt         - Material3 light/dark
+        │   │       ├── CommandemNavHost.kt     - Setup/Home/Inbox/Queue/
+        │   │       │                             ProjectDetail navigation graph
+        │   │       ├── ScreenHosts.kt          - per-screen network-aware
+        │   │       │                             wrappers (LoadState + fetch
+        │   │       │                             + dispatch), kept apart from
+        │   │       │                             the plain screen composables
+        │   │       │                             below so those stay I/O-free
+        │   │       ├── SetupScreen.kt
+        │   │       ├── StatusScreen.kt         - the P0 screen, now with
+        │   │       │                             navigation hooks
+        │   │       ├── InboxScreen.kt          - also defines the shared
+        │   │       │                             LoadState<T> + Loading/Error/
+        │   │       │                             Empty box composables
+        │   │       ├── QueueScreen.kt          - paged via ?limit=N
+        │   │       ├── ProjectDetailScreen.kt  - + Acknowledge/Snooze 24h
+        │   │       ├── Labels.kt               - raw wire string -> display
+        │   │       │                             string (agent Phase, inbox Kind)
+        │   │       ├── StatusPalette.kt        - mirrors ios/Sources/
+        │   │       │                             StatusPalette.swift
+        │   │       └── theme/Theme.kt          - Material3 light/dark
         │   └── assets/fixtures/status_sample.json  - checked-in fixture,
         │                                              shaped exactly like a
         │                                              real /api/status body
-        ├── test/kotlin/.../StatusDecoderTest.kt      - JVM unit tests
+        ├── test/kotlin/.../data/                    - JVM unit tests: each
+        │   │                                           decoder's conformance
+        │   │                                           cases, CommandemApiTest
+        │   │                                           (pure helpers + real
+        │   │                                           HTTP round-trips against
+        │   │                                           FakeHttpServer, a
+        │   │                                           hand-rolled ServerSocket
+        │   │                                           server -- see its doc
+        │   │                                           comment for why
+        │   │                                           com.sun.net.httpserver
+        │   │                                           doesn't resolve here)
+        ├── test/kotlin/.../ui/                       - LabelsTest,
+        │                                                QueueScreenPagingTest
         └── androidTest/kotlin/.../StatusScreenTest.kt - emulator UI test
 ```
 
