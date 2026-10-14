@@ -234,6 +234,16 @@ type Preferences struct {
 	// pref must never wedge every dispatch). See agentcli.ResolveWithDefault.
 	Agent string `json:"agent,omitempty" toml:"agent,omitempty"`
 
+	// AgentFormat is the encoding a NEW agent definition
+	// (.commandem/agents/<slug>.{toml,yaml,json}) is written in when nothing
+	// more specific picks one (an explicit --format flag always wins). Empty
+	// means the built-in default, "toml" -- commandem's own house format, so
+	// an absent key is exactly today's behavior. This governs CREATION only:
+	// editing an existing definition always writes back in that file's own
+	// source encoding regardless of this pref (internal/agentdef's
+	// format-preserving edit never converts). See agentdef.ParseFormatName.
+	AgentFormat string `json:"agent_format,omitempty" toml:"agent_format,omitempty"`
+
 	// Hooks is the GLOBAL `[hooks]` table: the standing on/off posture for the
 	// distributed enforcement hooks, applied fleet-wide unless a project's own
 	// [hooks] table overrides a given hook. Each field is a *bool so ABSENT
@@ -484,6 +494,9 @@ func validatePreferences(p Preferences) error {
 	if f := strings.ToLower(strings.TrimSpace(p.Forge)); f != "" && f != "github" && f != "none" {
 		return fmt.Errorf("invalid forge %q (want \"github\" or \"none\")", p.Forge)
 	}
+	if f := p.AgentFormat; f != "" && f != "toml" && f != "yaml" && f != "json" {
+		return fmt.Errorf("invalid agent_format %q (want \"toml\", \"yaml\" or \"json\")", p.AgentFormat)
+	}
 	if n := strings.TrimSpace(p.AgentName); n != "" {
 		// A display name only: single line, bounded. Reject control chars (a
 		// newline would corrupt the TOML line edit) and an over-long value.
@@ -621,6 +634,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
+	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
@@ -794,6 +808,18 @@ func equalBoolPointers(a, b *bool) bool {
 func (p Preferences) DefaultModeOr(fallback string) string {
 	if p.DefaultMode != "" {
 		return p.DefaultMode
+	}
+	return fallback
+}
+
+// AgentFormatOr returns the raw agent_format preference string if set,
+// otherwise fallback. Returned as a plain string (not internal/agentdef's
+// Format type) because internal/agentdef already depends on this package;
+// a reverse import would cycle. Callers choosing a NEW agent definition's
+// encoding resolve it via agentdef.ParseFormatName(prefs.AgentFormatOr("toml")).
+func (p Preferences) AgentFormatOr(fallback string) string {
+	if p.AgentFormat != "" {
+		return p.AgentFormat
 	}
 	return fallback
 }
