@@ -271,10 +271,13 @@ struct MobileChatDetail: Codable, Hashable, Identifiable {
     }
 
     // Same neutral-vs-alarm judgment as the Mac menubar (CLAUDE.md's
-    // 2026-10-13 evidence note): an ordinary non-zero exit or a missing
-    // PATH binary is not an alarming failure. Fail-safe: an unclassified
+    // 2026-10-13 evidence note, extended 2026-10-14): an ordinary non-zero
+    // exit, a missing PATH binary / Read target, or a harness/tool-
+    // precondition rejection the agent self-corrects (`usage` -- the
+    // sleep-chain guard, an unread-before-Edit file, a stale replace
+    // string) is not an alarming failure. Fail-safe: an unclassified
     // failureKind (nil) stays alarming.
-    static let neutralFailureKinds: Set<String> = ["exit", "not_found"]
+    static let neutralFailureKinds: Set<String> = ["exit", "not_found", "usage"]
 
     var isNeutralFailure: Bool {
         failed && Self.neutralFailureKinds.contains(failureKind ?? "")

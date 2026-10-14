@@ -507,7 +507,7 @@ struct ChatMessageRow: View, Equatable {
                             // label in secondary styling says exactly what
                             // happened without crying wolf.
                             if neutralFailure {
-                                Text(CommandemChat.ChatMessage.exitLabel(message.toolResult))
+                                Text(CommandemChat.ChatMessage.neutralLabel(failureKind: message.failureKind, text: message.toolResult))
                                     .font(.caption2.monospaced())
                                     .foregroundStyle(.secondary)
                             } else {
@@ -519,7 +519,7 @@ struct ChatMessageRow: View, Equatable {
                             }
                         }
                         .accessibilityLabel(declinedQuestion ? "Asked a question (auto-continued)"
-                                            : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(message.toolResult)
+                                            : (neutralFailure ? CommandemChat.ChatMessage.neutralLabel(failureKind: message.failureKind, text: message.toolResult)
                                                : (showError ? "Tool failed" : "Tool succeeded")))
                     } else {
                         ProgressView().controlSize(.mini)
@@ -532,7 +532,7 @@ struct ChatMessageRow: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(message.toolResult) : (showError ? "failed" : "succeeded"))) : "running")")
+            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (neutralFailure ? CommandemChat.ChatMessage.neutralLabel(failureKind: message.failureKind, text: message.toolResult) : (showError ? "failed" : "succeeded"))) : "running")")
             .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
             if expanded, message.toolResult != nil || !message.toolImages.isEmpty {
                 ScrollView {
