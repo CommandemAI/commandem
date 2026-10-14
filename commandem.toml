@@ -17241,6 +17241,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-3e69386b"
     title = "F1 (codex): strict TOML/YAML/JSON codec, maintained YAML dependency, ambiguous-slug refusal and named RED/GREEN controls"
+    done = true
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -17249,6 +17250,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Root25 A1 qualified: required four named tests semantic RED then GREEN; foreign temporary link counterfactual and native TOML timestamp/negative-zero counterfactual discriminated. Package passed 20 parents/53 nodes/zero skips. Required complete CLI/e2e/agentdef gates passed on 6fdd396c6752d8126398d85ca3863b91d31de43a; internal/agentdef: 53 PASS/0 SKIP; cmd/commandem: 3818 PASS/0 SKIP; test/e2e: 1165 PASS/6 SKIP. Production go build ./... passed. Broad go test ./... FAILED solely inherited platformimport parent_setgid, identically reproduced on exact clean6f in the same environment and accepted by coordinator; no exclusions. All21 test skips reviewed as optional coverage not executed. A1 supplies schema, TOML source-preserving stores, immutable library versions and read-only template boundary. F1/A2, structural editing, compilers/UI/provider execution and general owner decisions remain separate/pending."
     at = "2026-10-14T00:59:44Z"
+
+  [[mission.comment]]
+    text = "F1 bounded preflight qualified on 1cf3547d: the three required named tests each reached semantic RED, with mixed selector discriminator22FAIL/1PASS, then matching26PASS. All10 F1 parents/63 nodes passed without skips. Actual Go1.27.2, nice/jobs2/private HOME, explicit coordinator bounded-overlap grant; source and module pins retained. Full CLI/e2e gates and normal land remain pending after coordinator stacked-run handoff; A2 not applied."
+    at = "2026-10-14T01:13:42Z"
+
+  [[mission.comment]]
+    text = "Owner requests quota-saving handoff of remaining F1/A2 to Codex24. F1 full unfiltered run on17a4d3d7 naturally finished NONACCEPTING: agentdef116PASS/0SKIP and completeCLI3846PASS; mandatoryE2E1166PASS/1FAIL/6SKIP. Failed areas: swarm planning admission instrument_invalid, chattransport partial-post-attach brokenpipe, inherited archive parent_setgid, Cursor preview exact-source bounds/unselected poison E2E.22 optional skips require grading. No reruns/latestbuild/normalcommit/land performed. F1 task remains pending; A2 frozen/unapplied. Six owned source/module/doc paths and full receipts preserved; successor handoff at private cm-agentdef-root25-delivery/HANDOFF.json. A1 remains landed71cbf576. Coordinator standing resource grant retained; only explicit Go-slot hold blocks successor."
+    at = "2026-10-14T01:55:16Z"
+
+  [[mission.comment]]
+    text = "F1 qualified: Portable definitions had a TOML-only store. Add shared strict TOML/YAML/JSON decoding and encoding with go.yaml.in/yaml/v3 v3.0.4 as a direct dependency. Known-field scalar checks reject ambiguous bare YAML values with quoted-fix diagnostics. Bounded aliases/merges retain source scalar styles; cycles and excessive expansion/depth refuse. Generic objects preserve exact numeric values and absent/null/empty distinctions; target formats reject unrepresentable values. Encoding rejects versions above the supported ceiling, and source resolution refuses ambiguous same-slug extensions. Original required omission controls reached RED22 failed nodes with one healthy discriminator, then matching GREEN26 and all63. A separately reproduced field-alias admission gap produced five intended failed refusals and four healthy passes, then all10 nodes passed after a shared known-field resolver repair. Competing known-field aliases now refuse; genuinely unknown map data retains its spelling. Final full-package tests exercised all original and new controls without skips. Required complete gates on 4527b902b056f62e0fcf8460ae13fd72da110404: internal/agentdef: 126 PASS/0 SKIP; cmd/commandem: 3854 PASS/0 SKIP; test/e2e: 1167 PASS/6 SKIP. Production build ./... PASS. Broad go test ./... FAILED only inherited archive parent_setgid, reproduced on the exact clean base with matching saved environment variables, fresh isolated roots and explicit child022, and conditionally accepted for this unit. The predecessor process mask was unrecorded; literal original-mask equality is not claimed; no exclusions or full-suite PASS claim. All22 optional test skips were individually graded as unexecuted coverage. Managed translation follows as A2; CLI/UI/provider execution integration and general owner decisions remain pending."
+    at = "2026-10-14T02:36:56Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
