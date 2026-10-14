@@ -133,9 +133,9 @@ this table is regenerated from it, unflattering rows included:
 | finish-honestly module | directive | 14/16 | 13/16 | +6pt | ~78 | INERT |
 | find-bugs recipe | recipe | 3/16 | 7/16 | -25pt | ~113 | INERT |
 | cross-project memory seed | memory-seed | 40/40 | 0/40 | +100pt | ~86 | HELPS |
-| skill:commandem-fleet |  | 30/30 | 0/29 | +100pt | ~0 | HELPS |
-| skill:causal-debugging |  | 7/9 | 2/9 | +56pt | ~0 | INERT |
-| skill:swiftui-render-doctrine |  | 9/9 | 3/9 | +67pt | ~0 | HELPS |
+| skill:commandem-fleet | skill | 30/30 | 0/29 | +100pt | ~495 | HELPS |
+| skill:causal-debugging | skill | 7/9 | 2/9 | +56pt | ~526 | INERT |
+| skill:swiftui-render-doctrine | skill | 9/9 | 3/9 | +67pt | ~540 | HELPS |
 
 **claude** (180 calls):
 
@@ -185,8 +185,8 @@ honest limits](docs/measurement.md)): directives and recipes are **inert at
 both ends** — a frontier model already commits conventionally, redacts
 secrets, and reports failures honestly *bare*, and a tiny model can't be
 rescued by instructions. The one artifact that helps, on **both** models, is
-the **non-derivable cross-project memory seed** (+100pt; 16/16 vs 0/16 on
-apple, 14/14 vs 0/14 on claude — significant at alpha 0.05 on both) — the
+the **non-derivable cross-project memory seed** (+100pt; 40/40 vs 0/40 on
+apple, 20/20 vs 0/20 on claude — significant at alpha 0.05 on both) — the
 lesson carrying a fact no model could guess. That's the SWE-Skills-Bench
 finding reproduced on our own artifacts, and it's why Commandem invests in
 cross-project memory rather than a skill pile. The safety directives stay
