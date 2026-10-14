@@ -64,7 +64,43 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
-	return runNotifyLoop(interval, snapshot.Fetch, sendNotification)
+	// The directive-sync check runs on the SAME already-installable notify
+	// watcher, but as its OWN goroutine/ticker -- never folded into
+	// runNotifyWatcher's loop -- so this addition can never change that
+	// function's tested attention-diff behavior (see directivesync_test.go
+	// for the directive-sync behavior itself).
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	go runDirectiveSyncWatcher(ctx, interval, sendNotification)
+	return runNotifyWatcher(ctx, interval, snapshot.Fetch, sendNotification)
+}
+
+// runDirectiveSyncWatcher runs checkDirectiveSync on the SAME interval as
+// the attention watcher, for as long as `commandem notify` runs (including
+// its --install launchd job). The `directive_sync` preference's "ask"/
+// "auto" behavior needs a running process to ever notice a directives.md
+// edit; this reuses the already-installable notify surface rather than
+// inventing a new daemon. Runs once immediately (so an already-pending
+// directive change surfaces without waiting a full interval), then on
+// every tick until ctx is cancelled. Best-effort: an error is logged and
+// the loop continues -- a transient registry/directives read failure must
+// never kill the attention watcher running alongside it.
+func runDirectiveSyncWatcher(ctx context.Context, interval time.Duration, send notifySender) {
+	if err := checkDirectiveSync(send); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: directive-sync check: %v\n", err)
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := checkDirectiveSync(send); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: directive-sync check: %v\n", err)
+			}
+		}
+	}
 }
 
 // notifyFetcher abstracts snapshot.Fetch so tests can inject a stub.
