@@ -114,7 +114,7 @@ universal:
 	@# install as stale (is_stale in scripts/git-hooks/post-commit). Refused
 	@# by default; COMMANDEM_INSTALL_FROM_WORKTREE=1 is the named, logged
 	@# override for a deliberate workbench-local smoke install.
-	@git_dir="$$(git rev-parse --git-dir 2>/dev/null)"; common_dir="$$(git rev-parse --git-common-dir 2>/dev/null)"; \
+	@git_dir="$$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"; common_dir="$$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; \
 	if [ -n "$$git_dir" ] && [ -n "$$common_dir" ] && [ "$$git_dir" != "$$common_dir" ]; then \
 		if [ -n "$(COMMANDEM_INSTALL_FROM_WORKTREE)" ]; then \
 			echo "make install: installing from a linked worktree ($$(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2; \

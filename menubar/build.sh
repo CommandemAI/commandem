@@ -37,8 +37,15 @@ APP=".build/Commandem.app"
 # /Applications/Commandem.app swap is gated. COMMANDEM_INSTALL_FROM_WORKTREE=1
 # is the named, logged override for a deliberate workbench-local install.
 if [ "${DO_INSTALL}" = "install" ]; then
-  git_dir="$(git rev-parse --git-dir 2>/dev/null || true)"
-  common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  # --path-format=absolute on BOTH: from a subdirectory (build.sh cds into
+  # menubar/), --git-dir prints an absolute path while --git-common-dir prints
+  # a RELATIVE one ("../.git"), so a plain string compare read the PRIMARY
+  # checkout as a linked worktree and refused every MANUAL
+  # `./menubar/build.sh release install` from main HEAD (found 2026-10-14).
+  # The post-merge build worker was unaffected: it builds in its own snapshot
+  # tree with COMMANDEM_INSTALL_FROM_WORKTREE=1.
+  git_dir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+  common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   if [ -n "${git_dir}" ] && [ -n "${common_dir}" ] && [ "${git_dir}" != "${common_dir}" ]; then
     if [ -n "${COMMANDEM_INSTALL_FROM_WORKTREE:-}" ]; then
       echo "build.sh: installing from a linked worktree ($(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2
