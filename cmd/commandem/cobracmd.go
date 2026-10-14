@@ -1641,12 +1641,12 @@ func subcommands() []*cobra.Command {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
-		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
 				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
 				fs.Bool("print-config", false, "Print the Claude Desktop MCP config block (for manual paste) and exit.")
-				fs.Bool("json", false, "Emit machine-readable JSON (mcp ls).")
+				fs.Bool("json", false, "Emit machine-readable JSON (mcp ls / mcp search / mcp add --bundle).")
 				fs.Bool("force", false, "Replace an existing server of the same name (mcp add).")
 				fs.StringArray("header", nil, "Header for a REMOTE MCP server, repeatable (mcp add), e.g. --header 'Authorization: Bearer <tok>'.")
 				fs.String("bearer", "", "Shorthand for --header 'Authorization: Bearer <token>' on a remote MCP server (mcp add).")
@@ -1654,6 +1654,10 @@ func subcommands() []*cobra.Command {
 				fs.String("host", "", "Hostname for a per-instance preset that needs one, e.g. gitlab (mcp add); bare hostname only, no scheme/path.")
 				fs.String("tools", "", "Server-enforced allowlist of tool names for the stdio server (comma-separated, e.g. status,roadmap,board,recall,search,context). Empty = every non-excluded tool (today's default). A hard floor (open, board_post, monitor, approvals, plugin_*) is refused even if named.")
 				fs.String("projects", "", "Server-enforced allowlist of registered project names the stdio server's project-scoped tools/resources/prompts may touch (comma-separated, or \"*\" for fleet-wide). Empty = every registered project (today's default).")
+				fs.String("agent", "", "Which agent's config to write (mcp add): claude (default), codex, gemini, or all.")
+				fs.String("bundle", "", "A named starter group of verified presets to add in one call (mcp add <project> --bundle <name>; see `mcp catalog`).")
+				fs.Bool("apply", false, "Write the bundle's servers (mcp add --bundle); without it, the bundle is previewed only.")
+				fs.IntP("limit", "n", 10, "Max results (mcp search).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
