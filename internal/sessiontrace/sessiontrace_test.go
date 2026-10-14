@@ -70,6 +70,67 @@ func TestParseEmptyOrMissing(t *testing.T) {
 	}
 }
 
+// TestParseClassifiesFailureKind is the RED/GREEN pair for the owner's-eye
+// finding (CLAUDE.md, 2026-10-13: ~109/120 sampled failures were ordinary
+// command exits, yet every one rendered identically to a real denial). A
+// pre-fix Event only carried a bare IsError bool with no way to tell an
+// "Exit code 1" from a sandbox/policy block; this proves FailureKind now
+// carries that distinction, via the exact same closed vocabulary
+// (agents.ClassifyToolFailure) the live chat proxy already used.
+func TestParseClassifiesFailureKind(t *testing.T) {
+	lines := []string{
+		`{"type":"assistant","timestamp":"2026-10-14T10:00:00Z","message":{"content":[` +
+			`{"type":"tool_use","id":"ord","name":"Bash","input":{"command":"go test ./..."}},` +
+			`{"type":"tool_use","id":"real","name":"Bash","input":{"command":"git push"}}]}}`,
+		`{"type":"user","timestamp":"2026-10-14T10:00:02Z","message":{"content":[` +
+			`{"type":"tool_result","tool_use_id":"ord","is_error":true,"content":"Exit code 1"},` +
+			`{"type":"tool_result","tool_use_id":"real","is_error":true,"content":"<tool_use_error>Blocked: git push is denied by project policy</tool_use_error>"}]}}`,
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.jsonl")
+	if err := os.WriteFile(p, []byte(join(lines)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tr, err := Parse(p, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Events) != 2 {
+		t.Fatalf("events = %d, want 2: %+v", len(tr.Events), tr.Events)
+	}
+	ord, real := tr.Events[0], tr.Events[1]
+	if !ord.IsError || ord.FailureKind != "exit" {
+		t.Errorf("ordinary exit = %+v, want IsError=true FailureKind=exit", ord)
+	}
+	if !real.IsError || real.FailureKind == "" || real.FailureKind == "exit" {
+		t.Errorf("real failure = %+v, want IsError=true FailureKind != exit/empty", real)
+	}
+}
+
+// TestParseLeavesFailureKindEmptyOnSuccess guards the "never assigned to a
+// successful result" invariant toolfailure.go documents.
+func TestParseLeavesFailureKindEmptyOnSuccess(t *testing.T) {
+	lines := []string{
+		`{"type":"assistant","timestamp":"2026-10-14T10:00:00Z","message":{"content":[` +
+			`{"type":"tool_use","id":"ok","name":"Bash","input":{"command":"echo hi"}}]}}`,
+		`{"type":"user","timestamp":"2026-10-14T10:00:01Z","message":{"content":[` +
+			`{"type":"tool_result","tool_use_id":"ok","is_error":false,"content":"hi"}]}}`,
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.jsonl")
+	if err := os.WriteFile(p, []byte(join(lines)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Parse(p, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Events) != 1 || tr.Events[0].IsError || tr.Events[0].FailureKind != "" {
+		t.Errorf("successful event = %+v, want IsError=false FailureKind=\"\"", tr.Events)
+	}
+}
+
 func join(lines []string) string {
 	out := ""
 	for _, l := range lines {
