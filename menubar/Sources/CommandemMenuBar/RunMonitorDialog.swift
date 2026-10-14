@@ -242,6 +242,15 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     let out_tokens: Int?
     let started_at: String?
     let live: String?
+    // `kind` tags where the run came from ("conduct"/"orchestrate" for a
+    // cross-project fleet worker; "" or absent for enqueue/ask/autopilot --
+    // internal/agents.AgentRun's additive `kind` field, already on the wire
+    // since it's embedded verbatim into `queue --json`). ProgressWatch reads
+    // this to gate its "run finished" follow-up the same way
+    // `commandem inbox --json`'s notify field does for failed runs
+    // (NotificationClassification.classifyFailedRun mirrors
+    // internal/notifications.ClassifyFailedRun).
+    var kind: String? = nil
 
     var id: String { run_id }
     var quotaResetLabel: String {

@@ -66,9 +66,20 @@ enum NotificationPreferences {
 
     static func defaultDelivery(for kind: NotifKind) -> NotificationDelivery {
         switch kind {
-        case .approval, .killed, .system: .critical
-        case .plan, .fleet, .attention, .review, .blocked: .alert
+        case .approval: .critical
+        case .plan, .fleet, .attention, .review, .blocked, .directiveSync: .alert
         case .update, .run, .message: .silent
+        // killed/system default OFF (the 2026-10-13 notification-center
+        // redesign, docs/design-notification-center.md): every code path
+        // that sets a run's phase to Killed is the owner's OWN deliberate
+        // `commandem kill`, never a surprise (a crash reconciles to Failed
+        // instead), and `system` is a developer render/hang diagnostic, not
+        // an owner decision. Both previously defaulted .critical despite
+        // being structurally non-actionable -- the single highest-noise bug
+        // the investigation traced (40 of 43 live inbox items were killed
+        // runs on the owner's machine). Mirrors notifications.DefaultOn's
+        // false entries for KindKilled/KindSystem.
+        case .killed, .system: .off
         }
     }
 
@@ -157,6 +168,7 @@ extension NotifKind {
         case .message: "Board messages"
         case .blocked: "Blocked actions"
         case .system: "App diagnostics"
+        case .directiveSync: "Directive sync"
         }
     }
 
@@ -173,6 +185,7 @@ extension NotifKind {
         case .message: "A project sent an unread workspace board message."
         case .blocked: "A command was denied by policy."
         case .system: "Render stalls and other Commandem health warnings."
+        case .directiveSync: "Your standing directives changed and projects are out of date."
         }
     }
 
@@ -189,6 +202,7 @@ extension NotifKind {
         case .message: "envelope"
         case .blocked: "nosign"
         case .system: "stethoscope"
+        case .directiveSync: "arrow.triangle.2.circlepath"
         }
     }
 }

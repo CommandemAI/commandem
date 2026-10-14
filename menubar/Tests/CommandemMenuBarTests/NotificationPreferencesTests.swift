@@ -12,12 +12,26 @@ final class NotificationPreferencesTests: XCTestCase {
 
     func testDefaultsMatchTheProductPriorityContract() {
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .approval), .critical)
-        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .killed), .critical)
-        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .system), .critical)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .review), .alert)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .blocked), .alert)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .directiveSync), .alert)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .run), .silent)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .message), .silent)
+    }
+
+    // The 2026-10-13 notification-center redesign's headline fix
+    // (docs/design-notification-center.md): killed/system previously
+    // defaulted .critical despite being structurally non-actionable (every
+    // killed run is a deliberate owner-initiated `commandem kill`, never a
+    // surprise; system is a developer render/hang diagnostic). Both must
+    // default OFF so they no longer count toward the badge/pane by default.
+    func testKilledAndSystemDefaultOff() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .killed), .off)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .system), .off)
+        XCTAssertFalse(NotificationPreferences.includes(.killed, defaults: defaults))
+        XCTAssertFalse(NotificationPreferences.includes(.system, defaults: defaults))
     }
 
     func testDeliveryControlsNativeBannerAndSoundIndependently() {

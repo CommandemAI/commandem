@@ -18,9 +18,61 @@ enum CommandemInbox {
         let url: String?     // review items: the PR URL
         let age: String?
         let node: String?    // remote Outpost origin, if any
+        // notify / episode (additive, the 2026-10-13 notification-center
+        // redesign, docs/design-notification-center.md): the Go-side
+        // classification (internal/notifications) of whether this item
+        // defaults to a real NOTIFICATION (true) or stays ACTIVITY ONLY
+        // (false) -- e.g. a killed run is always false (ClassifyKilledRun),
+        // a failed cross-project fan-out subtask is false (ClassifyFailedRun).
+        // episode is the matching dedup key: two items with the SAME episode
+        // are the same observation even if their presentation (title/detail)
+        // changes between polls. Defaulted true/"" so an OLDER
+        // `commandem inbox --json` (pre-redesign, no such keys) decodes
+        // EXACTLY as it always did -- only a binary that explicitly sends
+        // notify=false newly excludes an item from the notification surface.
+        var notify: Bool = true
+        var episode: String = ""
 
         // Stable identity for ForEach + focus tracking across refreshes.
         var id: String { kind + ":" + project + ":" + ref }
+
+        enum CodingKeys: String, CodingKey {
+            case kind, urgency, project, title, detail, ref, action, url, age, node,
+                 notify, episode
+        }
+
+        init(kind: String, urgency: Int, project: String, title: String, detail: String?,
+             ref: String, action: String, url: String?, age: String?, node: String?,
+             notify: Bool = true, episode: String = "") {
+            self.kind = kind
+            self.urgency = urgency
+            self.project = project
+            self.title = title
+            self.detail = detail
+            self.ref = ref
+            self.action = action
+            self.url = url
+            self.age = age
+            self.node = node
+            self.notify = notify
+            self.episode = episode
+        }
+
+        init(from decoder: Decoder) throws {
+            let v = try decoder.container(keyedBy: CodingKeys.self)
+            kind = try v.decode(String.self, forKey: .kind)
+            urgency = try v.decode(Int.self, forKey: .urgency)
+            project = try v.decode(String.self, forKey: .project)
+            title = try v.decode(String.self, forKey: .title)
+            detail = try v.decodeIfPresent(String.self, forKey: .detail)
+            ref = try v.decode(String.self, forKey: .ref)
+            action = try v.decode(String.self, forKey: .action)
+            url = try v.decodeIfPresent(String.self, forKey: .url)
+            age = try v.decodeIfPresent(String.self, forKey: .age)
+            node = try v.decodeIfPresent(String.self, forKey: .node)
+            notify = try v.decodeIfPresent(Bool.self, forKey: .notify) ?? true
+            episode = try v.decodeIfPresent(String.self, forKey: .episode) ?? ""
+        }
     }
 
     struct Report: Decodable {

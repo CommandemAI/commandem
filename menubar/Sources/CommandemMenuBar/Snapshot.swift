@@ -3437,6 +3437,10 @@ enum Snapshot {
                       title: "git push origin main",
                       detail: "Blocked. Allow it here or everywhere (writes policy).",
                       age: "2026-09-10T04:11", ref: "git push", url: nil, node: nil, pattern: "git push"),
+                .init(id: "directive_sync", kind: .directiveSync, urgency: 20, project: "",
+                      title: "3 projects need the latest directives",
+                      detail: "Your standing directives changed.",
+                      age: "", ref: "directive_sync", url: nil, node: nil, pattern: nil),
             ])
         }
         shot("43b-notification-review", into: dir, size: CGSize(width: 620, height: 260)) {
