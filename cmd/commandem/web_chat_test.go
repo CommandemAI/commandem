@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -161,6 +162,68 @@ func TestWebChatRejectsUnsupportedProviderAndEffortBeforeDispatch(t *testing.T) 
 	}
 }
 
+// TestWebChatAcceptsClaudeXhighAndMaxEffort pins the TestFlight-report fix:
+// Opus 5.5 / Fable 5.1 / Sonnet 5.5 / Haiku 5.5 already ship xhigh/max
+// effort tiers, so a desktop session GET /api/session correctly reports as
+// its model/effort (readClaudeTranscriptSnapshot) must not then be refused
+// by POST /api/chat when the phone tries to CONTINUE it on that same tier.
+// Uses a project with no actual claude binary reachable -- resolveProject
+// failing (404) still proves the effort gate itself did not reject first.
+func TestWebChatAcceptsClaudeXhighAndMaxEffort(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no real ~/.claude model-catalog cache: exercises the static floor
+	s := newTestWebServer(t)
+	for _, effort := range []string{"xhigh", "max"} {
+		body := fmt.Sprintf(`{"project":"definitely-not-a-project","agent":"claude","effort":%q,"message":"hi"}`, effort)
+		w := webReq(t, s, "POST", "/api/chat", "test-web-token", body)
+		if w.Code == http.StatusBadRequest && strings.Contains(w.Body.String(), "does not support that effort") {
+			t.Fatalf("claude effort %q rejected by the stale allowlist: %s", effort, w.Body.String())
+		}
+	}
+}
+
+// TestWebChatOptionsPrefersDiscoveredClaudeCatalog proves /api/chat/options
+// sources the claude model/effort lists from Claude Code's OWN on-disk
+// catalog cache (claude.Models) when one is present, rather than the fixed
+// sonnet/opus/haiku + low/medium/high list that went stale in the field
+// (missing the Fable model entirely, capped effort at "high").
+func TestWebChatOptionsPrefersDiscoveredClaudeCatalog(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	catalogDir := filepath.Join(home, "cache", "model-catalog")
+	if err := os.MkdirAll(catalogDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixture := `{"fetchedAt":1,"catalog":{"surface":"cc","config":{"models":[
+		{"short_name":"Opus","section":"main","thinking":{"type":"effort","effort_options":[{"id":"low"},{"id":"medium"},{"id":"high"},{"id":"xhigh"},{"id":"max"}]}},
+		{"short_name":"Fable","section":"main","thinking":{"type":"effort","effort_options":[{"id":"low"},{"id":"medium"},{"id":"high"},{"id":"xhigh"},{"id":"max"}]}}
+	]}}}`
+	if err := os.WriteFile(filepath.Join(catalogDir, "fixture-cc.json"), []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/chat/options", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("chat options = %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Providers []webChatProviderOption `json:"providers"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	claudeOpt := body.Providers[0]
+	if claudeOpt.ID != "claude" {
+		t.Fatalf("providers[0] = %q, want claude", claudeOpt.ID)
+	}
+	if !slices.Contains(claudeOpt.Models, "fable") {
+		t.Fatalf("claude models = %v, want the discovered catalog's fable entry, not the stale static list", claudeOpt.Models)
+	}
+	if !slices.Contains(claudeOpt.Efforts, "xhigh") && !slices.Contains(claudeOpt.EffortsByModel["opus"], "xhigh") {
+		t.Fatalf("claude efforts = %+v, want xhigh from the discovered catalog", claudeOpt)
+	}
+}
+
 func TestWebChatOptionsExposeProviderQualifiedCatalog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := newTestWebServer(t)
@@ -202,6 +265,102 @@ func TestWebChatOptionsExposeProviderQualifiedCatalog(t *testing.T) {
 	}
 }
 
+// TestFlight "loads too slowly" report: GET /api/session for a real, active
+// transcript measured a 637KB uncompressed JSON body even over loopback.
+// This pins the gzipAPIResponses fix end to end: a GET /api/* JSON response
+// compresses (and decompresses back to the identical bytes) when the client
+// advertises gzip, a bodyless 304 stays bodyless and uncompressed, and a
+// POST (the streaming /api/chat contract) is never touched even with
+// Accept-Encoding: gzip set.
+func TestGzipAPIResponsesCompressesGetJSONAndSkipsBodylessAndStreamingResponses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	repo := filepath.Join(home, "gz-proj")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "gz-proj", WorkingDir: repo}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	// A repetitive, compressible local chat history -- large enough that the
+	// compressed body is measurably (not just technically) smaller.
+	for i := 0; i < 50; i++ {
+		if err := localchat.Append(repo, "gz-session", "assistant", strings.Repeat("word ", 200)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s := newTestWebServer(t)
+	h := gzipAPIResponses(s)
+	const path = "/api/session?project=gz-proj&id=gz-session&provider=local"
+
+	plain := httptest.NewRequest("GET", path, nil)
+	plain.Header.Set("Authorization", "Bearer test-web-token")
+	plainW := httptest.NewRecorder()
+	h.ServeHTTP(plainW, plain)
+	if plainW.Code != http.StatusOK {
+		t.Fatalf("baseline (no Accept-Encoding) = %d: %s", plainW.Code, plainW.Body.String())
+	}
+	if enc := plainW.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("no Accept-Encoding sent, want no Content-Encoding, got %q", enc)
+	}
+
+	gzReq := httptest.NewRequest("GET", path, nil)
+	gzReq.Header.Set("Authorization", "Bearer test-web-token")
+	gzReq.Header.Set("Accept-Encoding", "gzip")
+	gzW := httptest.NewRecorder()
+	h.ServeHTTP(gzW, gzReq)
+	if gzW.Code != http.StatusOK {
+		t.Fatalf("gzip request = %d: %s", gzW.Code, gzW.Body.String())
+	}
+	if enc := gzW.Header().Get("Content-Encoding"); enc != "gzip" {
+		t.Fatalf("content-encoding = %q, want gzip", enc)
+	}
+	reader, err := gzip.NewReader(gzW.Body)
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	decompressed, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("gzip decode: %v", err)
+	}
+	if string(decompressed) != plainW.Body.String() {
+		t.Fatalf("decompressed gzip body does not match the uncompressed baseline")
+	}
+	if compressedLen := gzW.Body.Len(); compressedLen >= len(decompressed) {
+		t.Fatalf("compressed body (%d bytes) not smaller than decompressed (%d bytes)", compressedLen, len(decompressed))
+	}
+
+	rev, err := webSessionRevision("local", repo, "gz-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notMod := httptest.NewRequest("GET", path, nil)
+	notMod.Header.Set("Authorization", "Bearer test-web-token")
+	notMod.Header.Set("Accept-Encoding", "gzip")
+	notMod.Header.Set("If-None-Match", rev)
+	notModW := httptest.NewRecorder()
+	h.ServeHTTP(notModW, notMod)
+	if notModW.Code != http.StatusNotModified {
+		t.Fatalf("revision-matched request = %d, want 304", notModW.Code)
+	}
+	if enc := notModW.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("a 304 must never claim Content-Encoding, got %q", enc)
+	}
+	if notModW.Body.Len() != 0 {
+		t.Fatalf("304 body = %d bytes, want 0", notModW.Body.Len())
+	}
+
+	post := httptest.NewRequest("POST", "/api/dispatch", strings.NewReader(`{}`))
+	post.Header.Set("Authorization", "Bearer test-web-token")
+	post.Header.Set("Accept-Encoding", "gzip")
+	postW := httptest.NewRecorder()
+	h.ServeHTTP(postW, post)
+	if enc := postW.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("a POST response must never be gzip-wrapped (would defeat /api/chat's per-event flush), got %q", enc)
+	}
+}
 func TestWebSessionsUnknownProject(t *testing.T) {
 	s := newTestWebServer(t)
 	w := webReq(t, s, "GET", "/api/sessions?project=definitely-not-a-project", "test-web-token", "")

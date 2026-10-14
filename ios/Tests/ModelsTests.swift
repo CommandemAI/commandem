@@ -37,6 +37,23 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(claude.sessionEffort("low", model: "sonnet"), "low")
     }
 
+    // TestFlight report: continuing a desktop session showed "Claude decides"
+    // instead of the model/effort that session actually ran. One cause was
+    // sessionModel's match list being a hard-coded ["sonnet", "opus",
+    // "haiku"] -- a new catalog family (Fable) silently never resolved. The
+    // match must come from the SAME catalog the composer displays (`models`,
+    // sourced from /api/chat/options), so a new family just works.
+    func testSessionModelMatchesAnyDiscoveredCatalogFamilyNotAHardcodedList() {
+        let claude = ChatProviderOption(
+            id: "claude", label: "Claude",
+            models: ["default", "opus", "fable", "sonnet", "haiku"],
+            efforts: ["default", "low", "medium", "high", "xhigh", "max"],
+            effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true)
+        XCTAssertEqual(claude.sessionModel("claude-fable-5-1"), "fable")
+        XCTAssertEqual(claude.sessionEffort("xhigh", model: "fable"), "xhigh")
+        XCTAssertEqual(claude.sessionEffort("max", model: "opus"), "max")
+    }
+
     func testMobileThemeVocabularyAndSafeFallbacks() {
         XCTAssertEqual(MobileAppearance.allCases.map(\.rawValue), ["system", "light", "dark"])
         XCTAssertEqual(MobileAppearance.resolve("future-value"), .system)

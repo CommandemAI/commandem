@@ -587,8 +587,70 @@ func includeChatDefault(values []string, selected string) []string {
 	return append(values, selected)
 }
 
+// claudeFallbackModels/claudeFallbackEfforts are the static floor used when
+// Claude Code's own on-disk model-catalog cache (claude.Models(), the real
+// catalog the installed CLI itself reads to populate its own /model picker)
+// is absent or empty -- a fresh install, or a Linux Outpost node that has
+// never launched claude. The dynamic catalog is what keeps the phone's
+// composer current: a prior hard-coded sonnet/opus/haiku + low/medium/high
+// list silently went stale the moment a real session ran the Fable model or
+// an xhigh/max effort tier (both already shipped), which is exactly the
+// TestFlight "model list doesn't update and isn't accurate" report this
+// closes -- continuing a desktop session on ITS OWN effort tier could 400
+// against the unrelated static allowlist below.
+var claudeFallbackModels = []string{"sonnet", "opus", "haiku"}
+
+// xhigh/max are included even in this floor (not just the discovered
+// catalog) because they are durable claude effort-tier NAMES, not a
+// per-install catalog detail -- the prior low/medium/high-only floor is
+// exactly what rejected a real desktop session's own effort when a phone
+// (or an Outpost node with no claude model-catalog cache yet) tried to
+// continue it.
+var claudeFallbackEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// claudeModelsForOptions resolves the claude model/effort lists GET
+// /api/chat/options advertises: the real discovered catalog when Claude
+// Code has one cached, else the static floor above. effortsByModel is only
+// populated from the real catalog (the floor has no reliable per-model
+// split), so an empty-catalog phone still gets a sensible flat effort list
+// via the `efforts` return value.
+func claudeModelsForOptions(catalog claude.ModelCatalog) (models, efforts []string, effortsByModel map[string][]string) {
+	if len(catalog.Models) == 0 {
+		return claudeFallbackModels, claudeFallbackEfforts, nil
+	}
+	flat := catalog.CommonEfforts()
+	if len(flat) == 0 {
+		flat = claudeFallbackEfforts
+	}
+	return catalog.Models, flat, catalog.Efforts
+}
+
+// claudeEffortAllowlist is the set POST /api/chat validates an explicit
+// effort against (handleChat below). It must stay a SUPERSET of whatever
+// /api/chat/options just advertised, or a phone that correctly adopted a
+// desktop session's own effort (GET /api/session already returns it, see
+// readClaudeTranscriptSnapshot) could get a 400 trying to continue that
+// exact session on its own tier. Built from the discovered catalog, unioned
+// with the static floor, so a missing/corrupt cache can only ever accept a
+// SUBSET of what the catalog would allow, never less than commandem has
+// always accepted.
+func claudeEffortAllowlist(catalog claude.ModelCatalog) map[string]bool {
+	allowed := map[string]bool{}
+	for _, e := range claudeFallbackEfforts {
+		allowed[e] = true
+	}
+	for _, effs := range catalog.Efforts {
+		for _, e := range effs {
+			allowed[e] = true
+		}
+	}
+	return allowed
+}
+
 func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 	codexCatalog, _ := codexsrc.Models()
+	claudeCatalog, _ := claude.Models()
+	claudeModelNames, claudeEffortNames, claudeEffortsByModel := claudeModelsForOptions(claudeCatalog)
 	projectAgent := ""
 	if pattern := strings.TrimSpace(r.URL.Query().Get("project")); pattern != "" {
 		if match, code := resolveProject(pattern); code == 0 {
@@ -619,7 +681,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"providers": []webChatProviderOption{
-		option("claude", "Claude", []string{"default", "sonnet", "opus", "haiku"}, []string{"default", "low", "medium", "high"}, nil),
+		option("claude", "Claude", withDefault(claudeModelNames), withDefault(claudeEffortNames), claudeEffortsByModel),
 		option("codex", "Codex", withDefault(codexCatalog.Models), []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, codexCatalog.Efforts),
 		option("gemini", "Gemini", []string{"default"}, []string{"default"}, nil),
 		option("antigravity", "Antigravity", []string{"default"}, []string{"default", "low", "medium", "high"}, nil),
@@ -1183,12 +1245,17 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	effort := strings.TrimSpace(req.Effort)
 	if effort != "" && effort != "default" {
-		allowed := map[string]map[string]bool{
-			"claude":      {"low": true, "medium": true, "high": true},
-			"codex":       {"minimal": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true},
-			"antigravity": {"low": true, "medium": true, "high": true},
+		var ok bool
+		switch agentName {
+		case "claude":
+			catalog, _ := claude.Models()
+			ok = claudeEffortAllowlist(catalog)[effort]
+		case "codex":
+			ok = map[string]bool{"minimal": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true, "ultra": true}[effort]
+		case "antigravity":
+			ok = map[string]bool{"low": true, "medium": true, "high": true}[effort]
 		}
-		if !allowed[agentName][effort] {
+		if !ok {
 			http.Error(w, `{"error":"selected provider does not support that effort"}`, http.StatusBadRequest)
 			return
 		}

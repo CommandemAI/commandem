@@ -133,3 +133,18 @@ struct StalenessLabel: View {
         return "\(Int(s / 86400))d ago"
     }
 }
+
+// UpdatingIndicator: a subtle, non-blocking inline marker shown while the
+// Chat tab displays CACHED content and a background fetch is confirming it
+// (stale-while-revalidate, TestFlight "loads too slowly" report). Small and
+// quiet on purpose -- this is not a loading screen, it's a courtesy that the
+// visible list/transcript might be a moment stale.
+struct UpdatingIndicator: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.mini)
+            Text("Updating…").font(.caption2).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("chat.updatingFromCache")
+    }
+}
