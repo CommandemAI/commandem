@@ -76,9 +76,25 @@ enum ChatTabClickLiveProbe {
     /// `PreviewReturnCloseButtonProbe`. Never intercepts input or replaces
     /// the pill's own action.
     static func register(_ frame: NSView, paneKey: String, id: Int) {
-        guard enabled else { return }
+        // Shared geometry witness: the chat-tab drag live probe (Mission
+        // ???, docs/design-pane-tab-transfer.md's disclosed CGEventPost
+        // gap) needs the SAME rendered pill frames this click probe already
+        // collects, so it reuses this registry rather than duplicating a
+        // second NSViewRepresentable witness. Gated on EITHER probe's own
+        // env var; a normal run (both false) still registers nothing.
+        guard enabled || ChatTabDragLiveProbe.enabled else { return }
         pillFrames["\(paneKey)\u{1}\(id)"] = frame
     }
+
+    /// Read-only accessor for a registered pill's frame, keyed exactly as
+    /// `register` stores it. Used by `ChatTabDragLiveProbe` so a second
+    /// probe can drive real drags against the same geometry without a
+    /// second collection point to drift out of sync.
+    static func frame(paneKey: String, id: Int) -> NSView? {
+        pillFrames["\(paneKey)\u{1}\(id)"]
+    }
+
+    static var knownFrameKeys: [String] { pillFrames.keys.sorted() }
 
     static func run(model: CommandemModel) async {
         guard enabled, let directory = LiveSnapshot.dir else { return }
