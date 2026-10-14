@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m795-ios-app-lock",
+  "revision": "sha256:216e78ce91bf74db1cf98bb9dabb6a53e594e65d5b9a0f8939ab5ca7a144163d",
+  "title": "Mission 795: iOS app lock (Face ID / passcode)",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-889343b6",
+  "goal": "The iOS app can require Face ID or a device passcode (via LocalAuthentication) before showing content.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "iOS source uses LAContext to gate app access.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "ios/Sources",
+          "description": "LAContext appears in iOS source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"LAContext\" ios/Sources/*.swift",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves LocalAuthentication is wired somewhere; it does not prove the lock actually gates the whole app rather than one screen."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m795-ios-app-lock",
+    "contract_revision": "sha256:216e78ce91bf74db1cf98bb9dabb6a53e594e65d5b9a0f8939ab5ca7a144163d",
+    "check_set_hash": "sha256:fe9f8998875968a1393b4e19f1cf744c7338a42699ee059f3b44d893d98538e3",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.98415Z",
+    "finished_at": "2026-10-14T19:21:05.004703Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:9cb329b5cff64f02f4498fe4c5b4bb43c6d02a7e1627c3a61e64fb7f0def44bb",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 20,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

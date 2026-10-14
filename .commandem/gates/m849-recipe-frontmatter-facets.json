@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m849-recipe-frontmatter-facets",
+  "revision": "sha256:b850e2417885fd36f463c6f97ef21487240f0997ee4fd8b35b309971f42a9680",
+  "title": "Mission 849: recipe TOML frontmatter facets (mcp_servers, globs)",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ef24fde3",
+  "goal": "Recipe TOML frontmatter gains mcp_servers and globs facets, borrowed from Gemini CLI bundling and Cursor rule attachment.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "internal/recipe parses an mcp_servers frontmatter facet.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal/recipe",
+          "description": "mcp_servers appears in internal/recipe source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"mcp_servers\" internal/recipe/*.go",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the facet is parsed; it does not prove a malformed facet degrades the same way the existing tags/stack/level facets do (backward-compatible, stripped, never leaked into the prompt)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m849-recipe-frontmatter-facets",
+    "contract_revision": "sha256:b850e2417885fd36f463c6f97ef21487240f0997ee4fd8b35b309971f42a9680",
+    "check_set_hash": "sha256:65bec506265711dd4abe6c6586c89e5f7aaded11c16bd197619955a6d9b56615",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.183307Z",
+    "finished_at": "2026-10-14T19:21:06.234712Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:1a6ef507c7cc0c708ab6efe93324f2f69c1176c0b9264886222fbd19f4b62b81",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 48,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

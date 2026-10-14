@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m823-needs-you-count",
+  "revision": "sha256:116d8798bf93b9a618e3bcf0259f9beced0ca227ca7bb20e0d3b47fd8b1889b8",
+  "title": "Mission 823: one canonical needs-you count",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-2427e81f",
+  "goal": "One canonical \"needs you\" count is computed once and shared verbatim across macOS, iOS, and the web client, instead of each surface computing its own.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A NeedsYouCount symbol exists in the Go core (the single source every client surface is meant to read, per the versioned API contract).",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal",
+          "description": "NeedsYouCount appears in internal/ Go source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"NeedsYouCount\" internal/*/*.go",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the Go-side symbol exists; it does not prove every client surface (macOS, iOS, web) actually reads it instead of computing its own count (needs a cross-surface parity test once the web client exists)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m823-needs-you-count",
+    "contract_revision": "sha256:116d8798bf93b9a618e3bcf0259f9beced0ca227ca7bb20e0d3b47fd8b1889b8",
+    "check_set_hash": "sha256:8b54713bd6e7fb2512e43749ab4522b2a626cf6d1226096950879621b65283f9",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.141238Z",
+    "finished_at": "2026-10-14T19:21:05.904055Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:04dc93b034b8dd863a28fe717813530e2040ca93b15a1029c3ec5616dcb54d01",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 762,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

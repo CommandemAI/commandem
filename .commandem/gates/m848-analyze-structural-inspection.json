@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m848-analyze-structural-inspection",
+  "revision": "sha256:e0f21186d730a739fe841064707065d426414949652c1783348963290bebac31",
+  "title": "Mission 848: analyze --against structural inspection signals",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ac4e4de8",
+  "goal": "commandem analyze --against borrows Playwright/Chrome DevTools-style structural inspection (DOM/accessibility tree diff, not just pixels) to sharpen the design-verify mode.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "analyze.go references Playwright or Chrome DevTools as a structural-inspection signal source.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "cmd/commandem/analyze.go",
+          "description": "A Playwright/DevTools reference appears in cmd/commandem/analyze.go."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -iq \"playwright\\|chrome-devtools\\|devtools\" cmd/commandem/analyze.go",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves a structural-inspection signal is referenced; it does not prove the comparison is more accurate than the existing pixel-based --against mode (needs its own measured accuracy claim)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m848-analyze-structural-inspection",
+    "contract_revision": "sha256:e0f21186d730a739fe841064707065d426414949652c1783348963290bebac31",
+    "check_set_hash": "sha256:3d5515fac0be3938db92e2e17bc469ca939214c9f4335cd731180b8a216da477",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.156975Z",
+    "finished_at": "2026-10-14T19:21:06.181306Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:9d1d3ba8886eea59c0ad9bffbcb7806746a7f597d310c2fd33154630f44cb232",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 24,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m845-automation-recommender",
+  "revision": "sha256:82a8d0dbd00f0b9b62304ed33c1c6480a9715c3be5ebbc21aaa028be42f3dc75",
+  "title": "Mission 845: automation recommender backed by fleet-measured history",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-50d29a0c",
+  "goal": "Recommend triggers/recipes backed by what actually recurs across the registered fleet's measured history, not a generic suggestion list.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "docs/automation-recommender.md exists, documenting the recommender and its history source.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "docs/automation-recommender.md",
+          "description": "The doc file exists."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -f docs/automation-recommender.md",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the doc exists; it does not prove the recommendations are actually backed by measured history rather than a static heuristic."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m845-automation-recommender",
+    "contract_revision": "sha256:82a8d0dbd00f0b9b62304ed33c1c6480a9715c3be5ebbc21aaa028be42f3dc75",
+    "check_set_hash": "sha256:8ad237c150c1bac34c5b1c6e69d6acd65804b3e03629b6804bec0655f0d29faa",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.104127Z",
+    "finished_at": "2026-10-14T19:21:06.113348Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:ee8f300ca05269e65a650d1dd58143cdb2a3022b253ca6cbe9126e3148ce267f",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 9,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

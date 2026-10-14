@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m805-p1-web-scaffold",
+  "revision": "sha256:824e017326347ab6d7929cdaec2ead68eafc57cce7d5d3fb5574db7f05aafab5",
+  "title": "Mission 805 task P1: web client scaffold + bundle budget",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ce3d2612",
+  "goal": "The web/ scaffold (Preact + TypeScript + @preact/signals, esbuild Go-API generator, go:embed output) exists, serving the shell + Needs You screen under the design doc's own named acceptance check, TestWebClientBundleBudget.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A web/ directory exists and the design doc's own named test, TestWebClientBundleBudget, exists.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "web",
+          "description": "The web/ scaffold directory and the named bundle-budget test both exist in source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -d web \u0026\u0026 grep -rq \"func TestWebClientBundleBudget\" --include=*.go .",
+          "working_directory": ".",
+          "timeout_seconds": 20,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the scaffold and its own named test exist; it does not run the test (budget assertion) itself, and does not cover P2 (chat/queue/diff dispatch, gated on Mission 830) or P3 (roadmap/pairing/push/install) -- those need their own task-level gates once P1 lands."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m805-p1-web-scaffold",
+    "contract_revision": "sha256:824e017326347ab6d7929cdaec2ead68eafc57cce7d5d3fb5574db7f05aafab5",
+    "check_set_hash": "sha256:b935c88873708c236f769d2d8c4bb232d8cd80c58c02815558d6a78e4e2d73cc",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.006219Z",
+    "finished_at": "2026-10-14T19:21:05.022584Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:3f404ce2a3f7ae38ffef6521c227e96acf49094513c766d9fdab2103babd8012",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 16,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

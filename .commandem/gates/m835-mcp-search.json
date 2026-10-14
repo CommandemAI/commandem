@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m835-mcp-search",
+  "revision": "sha256:c16477c4ea466835630e3ab486759e0bc79268728bc0149945c8ccc0e9603fd4",
+  "title": "Mission 835: commandem mcp search",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-e942587e",
+  "goal": "commandem mcp search \u003cquery\u003e runs a live, anonymous query against the official MCP registry (registry.modelcontextprotocol.io/v0.1/servers) and prints matches, never implying a popularity ranking the data can't support.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "commandem mcp --help advertises a search action.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "cmd/commandem/mcpattach.go",
+          "description": "\"mcp search\" appears in the live mcp command's help/usage text."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "commandem mcp --help 2\u003e\u00261 | grep -q \"mcp search\"",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the subcommand is wired; it does not prove the registry contract parsing matches the real endpoint shape (that needs the e2e fixture-based tests the task text already specifies)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m835-mcp-search",
+    "contract_revision": "sha256:c16477c4ea466835630e3ab486759e0bc79268728bc0149945c8ccc0e9603fd4",
+    "check_set_hash": "sha256:af09457d3e9f1bf4585557e202f84a79ff83c275cb2e11b5afdc347594445c66",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.929785Z",
+    "finished_at": "2026-10-14T19:21:05.954795Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:6544fda9dc6b9bf0bb81ad86ad1b4c812d59b2a7b44b46c48d938b80da86acf9",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 24,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

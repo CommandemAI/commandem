@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m812-ios-chat-picker",
+  "revision": "sha256:e438b0f95edb06caea56e47bc155e084655c7d64aef111a8edd26797431ebaef",
+  "title": "Mission 812: fix the iOS chat model/agent picker",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-21b895f2",
+  "goal": "The iOS chat model/agent picker reflects the real active session's agent and model instead of a static fallback list.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A new test, ChatModelPickerRealSessionTests, exists proving the picker reflects the real session.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "ios/Tests/ChatModelPickerRealSessionTests.swift",
+          "description": "The named test file exists (an implementer must add it as part of the fix, since the bug is behavioral and the existing picker source already exists)."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -f ios/Tests/ChatModelPickerRealSessionTests.swift",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "Existence of the named test file is a weaker proxy than a green CI run of that test; this check cannot run the iOS test suite itself (no Swift build in a gate check, per the lane's native-build-slot discipline)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m812-ios-chat-picker",
+    "contract_revision": "sha256:e438b0f95edb06caea56e47bc155e084655c7d64aef111a8edd26797431ebaef",
+    "check_set_hash": "sha256:d676a5d02d34a9a59ae7f66f17f67cb4f8190ed6126236b60fa8229d18a5302b",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.050284Z",
+    "finished_at": "2026-10-14T19:21:05.115095Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:1fe0f0c072a0ba75ac2ecb40d295105c4531a239055be992500eb1a31285ebde",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 64,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

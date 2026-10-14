@@ -1,0 +1,8 @@
+commandem op-readiness: pre-landing baseline fixture.
+
+Used as the shared NEGATIVE CONTROL for the wave-3 "op readiness" batch of
+gate contracts (Mission 850 dry-run prep, 2026-10-14). Each gate's check
+command runs against the live project tree; while a gate's deliverable is
+not yet implemented, the check is expected to fail (red) -- this fixture's
+pinned content/hash is the frozen "not yet implemented" state the control
+asserts against, per docs/gate-contract-v1.md.

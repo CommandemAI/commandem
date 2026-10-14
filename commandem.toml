@@ -144,6 +144,77 @@ protocol_hash = "sha256:b583c12af817da8ed4f015b02087c9034587a23595449ab13cb39306
 external = true
 caps = { max_turns = 6, max_budget_usd = 0.75, study_ceiling_usd = 12.0 }
 unit_kind = "task"
+# >>> commandem op (wave-3 readiness batch, 2026-10-14, CORRECTED after coordinator review) >>>
+# Project-level eligibility for Mission 850's `op` planner (internal/operation,
+# opsource.go's opManifestEligibility, on agent/claude-g3-campaign). Lists
+# only now/next-status Missions that are NOT owner-blocked, NOT superseded,
+# NOT too large for one lane under today's Mission-granular planner, NOT
+# already being built by another in-flight lane, and NOT a measurement that
+# needs a quiet machine -- and each backed by a deliverable-asserting gate
+# contract under .commandem/gates/ that was shown failing against today's
+# main via `commandem gate preflight --apply` (see the matching
+# "op-readiness" comment on each listed Mission for its gate id and the
+# preflight evidence). Entries are durable Mission ids (stable across
+# `roadmap --move` reordering); opsource.go also accepts a legacy 1-based
+# position for a Mission with no id yet, but every Mission below already has
+# one. NOTE on placement: this table was originally appended after the
+# roadmap's own closing marker below; a later `commandem roadmap --set`
+# edit relocated it here (the writer appears to merge trailing non-managed
+# content back before the managed block on rewrite, rather than preserving
+# a trailing position) -- harmless (still valid TOML outside the roadmap's
+# own markers, order-independent), but worth a look if the writer is
+# extended to intentionally support trailing content.
+#
+# Deliberately SMALL for this FIRST dry-run (coordinator correction,
+# 2026-10-14): everything with an active in-flight lane already building it
+# is left OUT even though it has a passing-red gate, so the op planner
+# never double-dispatches live work.
+#
+# Gated but EXCLUDED here, with the reason recorded on the Mission itself:
+#   778, 805              -- too large for one lane (XL); task-level gates
+#                             drafted instead (778: T1/M3b/M3c; 805: P1)
+#   784                    -- blocked on an owner action (APNs key)
+#   832                    -- blocked on an owner action (Windows VM user+IP)
+#   840, 847, 809, 835,
+#   836, 812               -- an in-flight lane already built this, landing
+#                             via integrate4/5; op doesn't need to dispatch
+#                             it (gate kept as that lane's own definition-
+#                             of-done)
+#   814                    -- its deliverable is a resource MEASUREMENT; the
+#                             project's own soak doctrine holds a timing/
+#                             resource measurement on a loaded machine is
+#                             not evidence -- needs a quiet machine first
+#   823, 838, 844, 845,
+#   846, 848, 849           -- status is "later"; op's own tier filter
+#                             (opMissionTier) only admits now/next, so
+#                             listing a later-status Mission would be inert
+#                             until it is promoted (outside this lane's
+#                             scope)
+# NOT superseded/blocked after all (coordinator correction): 831 (native
+#   Android) -- the owner approved it 2026-10-14 after Mission 799's
+#   earlier note (docs/design-client-architecture.md); an active lane
+#   (claude-831-android) is building it now, so it is left out of THIS
+#   list for the same "already has an active lane" reason as the group
+#   above, not because it is blocked.
+# Not gated (status already correct):
+#   806, 839                -- already done before this pass
+#   807                     -- already shipped on main (integrate3); marked
+#                             done directly instead of gated (a gate that
+#                             trivially passes on unchanged main is vacuous)
+#   813                     -- CORRECTED: NOT done. A real gap remains (one
+#                             oversized paragraph still renders unbounded);
+#                             fixed on agent/claude-ios-812-813 @ c8e9a002,
+#                             not yet landed. Status reverted to next.
+#
+# The small, honest first batch (coordinator correction): 829, 785
+# (depends on 829), 795.
+[op]
+missions = [
+  "m-1b3a96f7", # 829 shared CommandemKit Swift package
+  "m-d13a35b6", # 785 iOS options-multi chips (depends_on 829 above)
+  "m-889343b6", # 795 iOS app lock (Face ID / passcode)
+]
+# <<< commandem op <<<
 
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
@@ -17436,6 +17507,10 @@ unit_kind = "task"
     text = "Coordinator-confirmed source already on accepted mainbeb231f4: A4 2e57a3b1, M2 3b24f3ba, M3 ddc147b2/af35a410, T4 e77e1151/c00d47d9/8455d280, notification4ee219ff/8672faee/c3b27517/8342cd4f. Root avoided duplicate landing. Actual frozen e1e66e6a full rg-054d5b52 finished FAILED: completeCLI3975PASS/1WebStatus leafFAIL, E2E1184PASS/6existingSKIP; allnewpackagesPASS,22skipIDs unchanged; inheritedarchiveparent_setgid retained. Exact WebStatus clean runtime and one unchanged candidate rerun bothPASS, causeunconvicted. Earlier1200s run rg-95aff238 INCOMPLETE, notPASS. Default Managed hosted POST and remote decision-field gaps had real fake-API RED/GREEN; no live provider API used. Test startup InspectionPath repair qualified clean legacyRED/restored12PASS but held unlanded for coordinator-owned isofix; mixed Managed health extension also unlanded, not included in completion. Main advanced via separately accepted archive/zero-time/paired-token/ACP/security-scan units; this root gate does not certify their whole tree. Original M3 deploy/local-origin export/hosted tool confirmations, 14templates/team personas, live sample and Swift UI objectives remainOPEN. Next bounded A5/617/capacity controls are separate; no push/native build."
     at = "2026-10-14T14:41:09Z"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): drafted 3 task-level gates for the pieces other wave-3 lanes are actively working (claude-ab-t1, claude-ab-m3c): m778-t1-templates (>=14 templates, today 3), m778-m3b-originate-export (ExportManaged accepts a locally-authored definition, named test TestAgentDefExportManagedFromLocalDefinition), m778-m3c-approve-managed (approve wires managedagents.EventTypeUserToolConfirm). All three preflighted red against today's main. Remaining open tasks (D decisions, T2 bug-hunter swarm template, U1-U3 Swift builder UI, M3 full fleet/enqueue/deploy wiring, M4 blocked on owner go-ahead for live-sample spend -- already self-documented in the task text, M5 gated on D4+audit, TEAM PERSONAS) are not individually gated in this pass -- 26 tasks is past what one readiness lane should hand-craft gates for in one sitting; draft the rest per-task as each is picked up. EXCLUDED from Mission 850's [op] eligibility table for the first dry-run: XL and Mission-granular (not task-granular) under the current planner, so listing it would dispatch all 26 tasks to one lane at once."
+    at = "2026-10-14T19:28:17Z"
+
 [[mission]]
   id = "m-e5f4c9f7"
   title = "Per-check acknowledge for known failing health checks"
@@ -17499,6 +17574,10 @@ unit_kind = "task"
     id = "t-4ec81380"
     title = "Paseo lesson: APNs payload carries only a deep-link id, never event content (Apple's relay is a third party), record it in docs/known-limitations.md; prune dead device tokens from APNs error codes from day one"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the APNs push key/certificate from the owner before any lane can register device tokens or send a real push. Gate m784-ios-apns preflighted red against today's main (no APNs device-token registration callback in ios/Sources yet), so the deliverable assertion is ready; dispatch itself must wait on the key. EXCLUDED from the [op] eligibility table for the first dry-run."
+    at = "2026-10-14T19:27:40Z"
+
 [[mission]]
   id = "m-d13a35b6"
   title = "iOS chat: tappable options and options-multi chips"
@@ -17508,6 +17587,11 @@ unit_kind = "task"
   issue = 0
   priority = 2
   estimate = "S"
+  depends_on = ["Commandem@m-1b3a96f7"]
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): depends_on Commandem@m-1b3a96f7 (Mission 829, the shared CommandemKit Swift package) -- iOS option-chip rendering is slated to live in the shared package once it exists, not duplicated per-target. Gate m785-ios-option-chips preflighted red against today's main (no options-multi marker in ios/Sources yet). Included in Mission 850's [op] eligibility table; the op planner's own topo-sort + cycle refusal (internal/operation) sequences it after 829, so listing both now is safe even before 829 ships."
+    at = "2026-10-14T19:27:36Z"
 
 [[mission]]
   id = "m-39dbb914"
@@ -17608,6 +17692,10 @@ unit_kind = "task"
   issue = 0
   priority = 12
   estimate = "S"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m795-ios-app-lock asserts LAContext appears in iOS source; preflighted red against today's main. Included in the [op] eligibility table."
+    at = "2026-10-14T19:28:57Z"
 
 [[mission]]
   id = "m-3b92095f"
@@ -17849,14 +17937,32 @@ unit_kind = "task"
   issue = 0
   priority = 1
   estimate = "XL"
+  depends_on = ["Commandem@m-c221ae73"]
 
   [[mission.task]]
     id = "t-ac924f3b"
     title = "Design: docs/design-web-client.md (Preact + TypeScript + signals, esbuild Go API at go generate, built output embedded via go:embed so go install never needs Node; P1 shell + Needs-you + projects, P2 chat + queue + diff with dispatch after scoped tokens, P3 roadmap + web pairing + push + install). Six owner decisions are recorded in the doc as options blocks."
+    done = true
+
+  [[mission.task]]
+    id = "t-bfac80c9"
+    title = "P1 (size: M): shell + Needs You + projects screens (Preact+TS+signals via web/, esbuild go:embed)"
+
+  [[mission.task]]
+    id = "t-8c179cee"
+    title = "P2 (size: L, depends on Commandem@m-c221ae73 + Commandem@m-a74357c0): chat + queue + diff panes with dispatch"
+
+  [[mission.task]]
+    id = "t-232a43b9"
+    title = "P3 (size: M): roadmap view + web pairing + push notifications + PWA install"
 
   [[mission.comment]]
     text = "2026-10-14: stack changed to React + TypeScript (was Preact) by the client-architecture decision, since one web codebase serves several platforms; esbuild-at-go-generate, go:embed and the bundle-budget test stay. First load also needs a stale-while-revalidate /api/status (measured ~25s cold after a server restart on 253 projects) and workbench projects excluded from the status fan-out."
     at = "2026-10-14T05:10:55Z"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): split into tasks since XL is too large for one lane. P1 (shell + Needs You + projects) is independently startable. P2 (chat + queue + diff with dispatch) depends on Commandem@m-c221ae73 (Mission 830, the versioned API contract: stream + chat) and the already-shipped Commandem@m-a74357c0 (Mission 803, scoped pairing tokens) for its dispatch auth. P3 (roadmap + pairing + push + install) follows P2. The existing 'Design: docs/design-web-client.md' task is marked done -- the doc exists, is substantial (owner-decision options blocks recorded, web/ layout + esbuild toolchain + bundle-budget test named). Gate m805-p1-web-scaffold (.commandem/gates/) asserts P1's scaffold: web/ exists and the design doc's own named acceptance test, TestWebClientBundleBudget, exists; preflighted red against today's main (web/ does not exist yet). Mission-level depends_on is set to Commandem@m-c221ae73 for bookkeeping even though P1 itself doesn't strictly need it -- the schema has no per-task dependency field; a future task-granular op planner should relax this. EXCLUDED from Mission 850's [op] eligibility table for the first dry-run: still XL/too-big for one lane under the current Mission-granular planner (P1-P3 are not independently dispatchable yet)."
+    at = "2026-10-14T19:27:04Z"
 
 [[mission]]
   id = "m-77d9335b"
@@ -17875,12 +17981,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-2c370881"
   title = "Core: Disclose or close the guardrail-parity gap for antigravity and goose"
-  status = "next"
+  status = "done"
   note = "Plan: docs/plans/2026-10-14-paseo-superiority.md. Why: `docs/guardrail-parity.md` measures the owner's custom deny rules across exactly 4 adapters (`claude-hook`, `codex`, `gemini-acp`, `local` — `internal/agents/guardparity_test.go:32`, dated 2026-10-13). Antigravity and goose are absent with no \"skipped (reason)\" row — the exact silent-skip pattern CLAUDE.md's own `health`/`doctor` doctrine explicitly forbids elsewhere (\"the reason is ALWAYS shown... a disclosed skip, not silent\"). This matters more for Commandem than for Paseo because Commandem's whole differentiated claim is MEASURED guardrails (paseo-analysis §3 confirms Paseo has no escape-rate artifact at all); an unexplained gap in the one benchmark that proves the claim undercuts it. Independently, `docs/design-300-goose-routed-agent.md` (2026-09-17 audit) found goose has no seatbelt/`--disallowedTools` equivalent at all — the real floor is `--verify` required, nothing else — and `docs/antigravity-adapter-assessment.md` confirms Antigravity's headless protocol rejects approval control messages outright, the same vendor limitation Paseo itself discloses (paseo-analysis §5). Scope: extend `guardparityAdapters` (or the honest alternative: an explicit `Unmeasured`/`Unavailable` grade with a cited vendor-limitation reason, consistent with the existing Fixture/Documentation/Live evidence-basis contract in `internal/agentcapabilities`) to cover antigravity and goose. For goose, additionally verify (not assume) whether `sharedDenied`'s custom-deny-rule path is reachable at all given goose has no seatbelt; if not, that absence gets written into `docs/known-limitations.md`, not left implicit. Acceptance: `docs/guardrail-parity.md`'s per-adapter table has a row for antigravity and a row for goose — either a measured escape rate using the same methodology as the other four, or an explicit skip reason naming the vendor limitation. `TestGuardrailParity`'s doc-regeneration fails today if asked to assert 6 rows (the test currently hardcodes 4 adapter names). Depends: none"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 22
   estimate = "S"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): found ALREADY SHIPPED on main while verifying a gate for this Mission -- docs/guardrail-parity.md and internal/agents/guardparity_test.go's TestGuardrailParityCoversEveryLiveAdapter both exist on main (landed via the integrate3 batch, commit 7408e2b9, confirmed via git log). Marking done from direct verification rather than drafting a gate that would trivially pass on unchanged main (vacuous)."
+    at = "2026-10-14T19:28:11Z"
 
 [[mission]]
   id = "m-2d675ee1"
@@ -17901,6 +18011,10 @@ unit_kind = "task"
   issue = 0
   priority = 24
   estimate = "M"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-handoff / claude-809-handoff), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m809-structured-handoff (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:35:58Z"
 
 [[mission]]
   id = "m-e2f48d10"
@@ -17932,6 +18046,10 @@ unit_kind = "task"
   priority = 27
   estimate = "M"
 
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-ios-812-813), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m812-ios-chat-picker (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:36:02Z"
+
 [[mission]]
   id = "m-52c3d59d"
   title = "iOS: Fold long chat messages instead of rendering one unbounded wall of text"
@@ -17942,6 +18060,10 @@ unit_kind = "task"
   priority = 28
   estimate = "S"
 
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): the earlier 'already shipped, marking done' claim was wrong -- block-level folding exists (contentFoldThreshold in ChatView.swift), but lane claude-ios-812-813 found a real remaining gap: a single giant PARAGRAPH (one block) still renders unbounded, since folding only operates between blocks, not within one oversized block. Fixed on agent/claude-ios-812-813 @ c8e9a002, not landed yet. Status reverted to next; land that branch to close this Mission."
+    at = "2026-10-14T19:35:43Z"
+
 [[mission]]
   id = "m-dd6b75f0"
   title = "macOS: Publish a measured macOS resource-use budget, Commandem vs. Paseo's Electron desktop"
@@ -17951,6 +18073,10 @@ unit_kind = "task"
   issue = 0
   priority = 29
   estimate = "M"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- this Mission's deliverable is a resource-use MEASUREMENT, and the project's own soak doctrine holds that a timing/resource measurement taken on a loaded machine is not evidence ('A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE', CLAUDE.md). Needs a quiet machine before it can be dispatched or its result trusted. Gate m814-macos-resource-budget is kept as the deliverable's definition-of-done."
+    at = "2026-10-14T19:36:02Z"
 
 [[mission]]
   id = "m-4c5542e0"
@@ -18045,6 +18171,11 @@ unit_kind = "task"
   issue = 0
   priority = 38
   estimate = "S"
+  depends_on = ["Commandem@m-c221ae73"]
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): depends_on Commandem@m-c221ae73 (Mission 830, the versioned API contract) -- a single canonical count needs one contract-level definition every surface reads, which is what 830 is building. Gate m823-needs-you-count preflighted red against today's main (no NeedsYouCount symbol in internal/ yet). EXCLUDED from the [op] table for the first dry-run: roadmap status is 'later', and the planner's own tier filter (opMissionTier) only admits now/next -- listing it would be inert until promoted, which is outside this lane's scope (roadmap-content-only, no status promotions beyond the two already-shipped Missions found stale below)."
+    at = "2026-10-14T19:27:37Z"
 
 [[mission]]
   id = "m-0dc26132"
@@ -18110,6 +18241,10 @@ unit_kind = "task"
   priority = 30
   estimate = "L"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m829-commandemkit asserts a top-level CommandemKit/ SwiftPM package directory exists; preflighted red against today's main. Included in the [op] eligibility table -- it is the dependency target for Mission 785 above."
+    at = "2026-10-14T19:29:11Z"
+
 [[mission]]
   id = "m-c221ae73"
   title = "All surfaces: Versioned API contract with generated clients and a conformance suite"
@@ -18133,10 +18268,15 @@ unit_kind = "task"
   issue = 0
   priority = 2
   estimate = "XL"
+  depends_on = ["Commandem@m-c221ae73"]
 
   [[mission.comment]]
     text = "P0 landed 2026-10-14 (1cb30d55): android/ Kotlin + Compose skeleton, fixture-driven status screen, tolerant decoder (10 unit tests, unknown-field tolerance seen red), instrumented Compose test on an arm64 emulator, make android-test, README for USB install. Debug APK 9.3 MB."
     at = "2026-10-14T09:45:38Z"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): the earlier 'superseded by Mission 799' flag on this comment was wrong -- the owner explicitly approved native Android (Kotlin + Compose) on 2026-10-14, AFTER 799's note, approving the JDK + Android SDK install; docs/design-client-architecture.md and the CLAUDE.md scope bullet both say Kotlin + Compose on Android, with the web client standing in only until native ships. Trigger: the owner decision. Evidence: docs/design-client-architecture.md. An Android P1 lane (claude-831-android) is building this Mission right now. depends_on Commandem@m-c221ae73 (Mission 830) stands. Not added to the [op] eligibility table for the first dry-run -- not because it's blocked, but because it already has an active dedicated lane and doesn't need the op planner to dispatch it."
+    at = "2026-10-14T19:35:42Z"
 
 [[mission]]
   id = "m-eced4d8a"
@@ -18147,6 +18287,10 @@ unit_kind = "task"
   issue = 0
   priority = 3
   estimate = "XL"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
+    at = "2026-10-14T19:27:41Z"
 
 [[mission]]
   id = "m-85b52648"
@@ -18202,6 +18346,10 @@ unit_kind = "task"
     id = "t-4ad4c013"
     title = "`commandem mcp search`: pin the exact, verified registry contract. Scope: implement the stdlib `net/http` client against `GET https://registry.modelcontextprotocol.io/v0.1/servers?search=<query>&limit=N`, parsing the exact `ServerList`/`ServerDetail` shape (fields: `name`, `description`, `version`, `packages[]`, `remotes[]`, `status`); print name + repository + version, explicitly NOT a popularity-sorted list (sort by exact-name-match first, then substring position, then alphabetical — never implying a ranking the data can't support). Acceptance: an e2e case hits a seeded fixture shaped exactly like the real `/v0.1/servers` response (object with `servers`/`metadata`, not an array) and asserts `mcp search playwright` prints the matching entry; a second test asserts the parser rejects/warns on a bare-array response (catching if the endpoint version ever reverts), and a third confirms no network call carries any auth header (since reads are anonymous, an accidentally-added `--bearer` requirement would be a regression, not a fix). (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
 
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-mcpeco), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m835-mcp-search (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:36:00Z"
+
 [[mission]]
   id = "m-967a10fe"
   title = "Core: commandem mcp add <project> --bundle <name>: one-command preset groups"
@@ -18215,6 +18363,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-420a64ca"
     title = "`commandem mcp add --bundle`: concrete starter bundles using the now-verified presets. Scope: define `web-dev` = `filesystem` + `github-readonly` + `context7` + `playwright` + `chrome-devtools` (mirrors the `app-api`/`site-*` recipe starter-prefix grouping already in `internal/recipe`); define a second, smaller `review` bundle = `github-readonly` + `context7` for a read-only-by-construction code-review setup. Each bundle member is still shown individually before confirming (no silent multi-attach, per the existing Mission's acceptance criteria). Acceptance: `commandem mcp add <project> --bundle web-dev --json` writes all 5 members to `.mcp.json` in one call, each reported attached/skipped individually; a test asserts a partial failure (simulate `github-readonly` needing a token the fixture project doesn't supply) still attaches the other 4 members and reports exactly which one was skipped and why, without corrupting the file. (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-mcpeco), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m836-mcp-bundle (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:36:01Z"
 
 [[mission]]
   id = "m-d62e9d79"
@@ -18240,6 +18392,10 @@ unit_kind = "task"
   priority = 44
   estimate = "M"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m838-automations-starter-pack asserts docs/automations-starter-pack.md exists; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: roadmap status is 'later' (opMissionTier only admits now/next); not promoted by this lane since that was outside the asked scope."
+    at = "2026-10-14T19:29:02Z"
+
 [[mission]]
   id = "m-72e26c5b"
   title = "Core: Fleet-wide code-content security pattern scan, measured for precision"
@@ -18263,6 +18419,10 @@ unit_kind = "task"
   issue = 0
   priority = 51
   estimate = "S"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-claudemd), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m840-claudemd-quality (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:35:55Z"
 
 [[mission]]
   id = "m-3bea2193"
@@ -18316,6 +18476,10 @@ unit_kind = "task"
   priority = 55
   estimate = "M"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m844-skill-trigger-optimizer asserts docs/skill-trigger-accuracy-optimizer.md exists; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: status is 'later', same reasoning as the other later-status Missions gated in this pass."
+    at = "2026-10-14T19:29:04Z"
+
 [[mission]]
   id = "m-50d29a0c"
   title = "Core: Automation recommender backed by fleet-measured history"
@@ -18325,6 +18489,10 @@ unit_kind = "task"
   issue = 0
   priority = 56
   estimate = "M"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m845-automation-recommender asserts docs/automation-recommender.md exists; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: status is 'later'."
+    at = "2026-10-14T19:29:05Z"
 
 [[mission]]
   id = "m-766b20a9"
@@ -18336,6 +18504,10 @@ unit_kind = "task"
   priority = 57
   estimate = "XS"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m846-commit-push-pr asserts commandem commit --help advertises a --push flag; preflighted red against today's main (today's commit verb only has --model/--json/--commit/--yes). EXCLUDED from the [op] table for the first dry-run: status is 'later'."
+    at = "2026-10-14T19:29:07Z"
+
 [[mission]]
   id = "m-99d5cafe"
   title = "Core: Agent-run-lifecycle trigger events (borrowed from Paseo's lifecycle/heartbeat event taxonomy)"
@@ -18345,6 +18517,10 @@ unit_kind = "task"
   issue = 0
   priority = 58
   estimate = "S"
+
+  [[mission.comment]]
+    text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-lifecycle), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m847-lifecycle-triggers (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
+    at = "2026-10-14T19:35:57Z"
 
 [[mission]]
   id = "m-ac4e4de8"
@@ -18356,6 +18532,10 @@ unit_kind = "task"
   priority = 59
   estimate = "M"
 
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m848-analyze-structural-inspection asserts analyze.go references Playwright or Chrome DevTools as a structural-inspection signal source; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: status is 'later'."
+    at = "2026-10-14T19:29:09Z"
+
 [[mission]]
   id = "m-ef24fde3"
   title = "Core: Recipe TOML frontmatter facets: mcp_servers and globs (borrowed from Gemini CLI bundling + Cursor rule a"
@@ -18365,6 +18545,10 @@ unit_kind = "task"
   issue = 0
   priority = 60
   estimate = "S"
+
+  [[mission.comment]]
+    text = "op-readiness (wave 3, 2026-10-14): gate m849-recipe-frontmatter-facets asserts internal/recipe parses an mcp_servers frontmatter facet; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: status is 'later'."
+    at = "2026-10-14T19:29:09Z"
 
 [[mission]]
   id = "m-1d558e10"
