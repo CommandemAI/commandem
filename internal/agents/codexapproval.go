@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
@@ -400,6 +401,51 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// change) can let a Full-autonomy request reach codexGuardedAllows
 	// instead of hard-declining before the guard is ever consulted.
 	fullAuto := codexFullAuto(opts)
+	// Full-autonomy accepts are summarized ONCE per turn instead of a notice
+	// per command (owner, 2026-10-13: "long and annoying to dismiss... ugly in
+	// formatting"). Under "untrusted" every command routes through here, so a
+	// per-request notice flooded the transcript. The audit record per request
+	// is unchanged (recordApproval surface full_autonomy); the visible summary
+	// still NAMES any guardrail-relevant command (floor or liftable set) so a
+	// lift is never silent.
+	fullAutoCount := 0
+	var fullAutoNotable []string
+	noteFullAuto := func(command string) {
+		fullAutoCount++
+		for _, c := range codexDenyCandidates(command) {
+			label, ok := MatchFloorTool("Bash", c)
+			if !ok {
+				label, ok = MatchElevatedTool("Bash", c)
+			}
+			if !ok {
+				continue
+			}
+			for _, have := range fullAutoNotable {
+				if have == label {
+					return
+				}
+			}
+			if len(fullAutoNotable) < 5 {
+				fullAutoNotable = append(fullAutoNotable, label)
+			}
+			return
+		}
+	}
+	fullAutoSummary := func() {
+		if fullAutoCount == 0 {
+			return
+		}
+		noun := "commands"
+		if fullAutoCount == 1 {
+			noun = "command"
+		}
+		text := fmt.Sprintf("Full autonomy auto-approved %d %s", fullAutoCount, noun)
+		if len(fullAutoNotable) > 0 {
+			text += ", including " + strings.Join(fullAutoNotable, ", ")
+		}
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
+		fullAutoCount, fullAutoNotable = 0, nil
+	}
 	inputTokens, outputTokens := 0, 0
 	usageReported := false
 	for {
@@ -559,7 +605,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				// asking and this branch declined them all (Codex24 report).
 				if fullAuto && p.ThreadID != "" && p.ThreadID != sid && p.ItemID != "" {
 					decision := "accept"
-					text := "Allowed a sub-agent request by Full autonomy"
+					text := ""
 					if msg.Method == "item/commandExecution/requestApproval" {
 						var childDeny []policy.GrantAction
 						for _, c := range codexDenyCandidates(p.Command) {
@@ -567,9 +613,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 						}
 						if p.Command == "" || sharedDenied(opts.WorkingDir, childDeny) {
 							decision = "decline"
-							text = "Sub-agent request denied by an explicit project/global policy rule"
-						} else {
-							text += ": " + p.Command
+							text = "Denied a sub-agent command by your policy"
 						}
 					} else if msg.Method != "item/fileChange/requestApproval" {
 						decision = "decline"
@@ -582,10 +626,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					recordApproval(evidence, "requested", "", "provider", "", "provider")
 					if decision == "accept" {
 						recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
+						noteFullAuto(p.Command)
 					} else {
 						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
 					}
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
 					continue
 				}
 				if err := reply(msg.ID, "decline"); err != nil {
@@ -713,7 +758,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				if fullAuto {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Full autonomy: " + described})
+					noteFullAuto(p.Command)
 				} else {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + described})
@@ -829,6 +874,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if len(pending) > 0 {
 				return sid, fmt.Errorf("Codex completed a turn with unresolved approvals")
 			}
+			fullAutoSummary()
 			if p.Turn.Status != "completed" {
 				detail := p.Turn.Status
 				if p.Turn.Error != nil {

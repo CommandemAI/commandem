@@ -912,3 +912,40 @@ func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
 		})
 	}
 }
+
+// TestCodexFullAutoSummarizesInsteadOfPerRequestNotices pins the owner
+// request (2026-10-13): Full autonomy's per-command "Allowed this request by
+// Full autonomy" notices were long, ugly and had to be dismissed one by one.
+// A Full turn now emits NO per-request allow notice and exactly ONE summary at
+// turn end, which still names a guardrail-relevant command (git push here) so
+// the lift is never silent.
+func TestCodexFullAutoSummarizesInsteadOfPerRequestNotices(t *testing.T) {
+	codexApprovalFixture(t)
+	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
+	var notices []string
+	if _, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "allow", func(e ChatEvent) {
+		if e.Event == "notice" {
+			notices = append(notices, e.Text)
+		}
+	}); err != nil {
+		t.Fatalf("turn failed: %v", err)
+	}
+	summaries := 0
+	for _, n := range notices {
+		if strings.Contains(n, "Allowed this request") {
+			t.Fatalf("per-request allow notice still emitted: %q (all: %q)", n, notices)
+		}
+		if strings.Contains(n, "Full autonomy auto-approved 1 command") {
+			summaries++
+			if !strings.Contains(strings.ToLower(n), "push") {
+				t.Fatalf("summary does not name the guardrail-relevant git push: %q", n)
+			}
+		}
+	}
+	if summaries != 1 {
+		t.Fatalf("want exactly one turn summary, got %d: %q", summaries, notices)
+	}
+}
