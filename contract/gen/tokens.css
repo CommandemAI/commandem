@@ -1,0 +1,54 @@
+/* GENERATED FILE -- DO NOT EDIT.
+ * Source: contract/tokens.json
+ * Regenerate: go generate ./internal/designtokens/... (from the repo root)
+ * Drift gate: internal/designtokens's TestGeneratedArtifactsInSync
+ */
+
+:root {
+  --cm-status-standard-good-light: #34C759;
+  --cm-status-standard-good-dark: #30D158;
+  --cm-status-standard-bad-light: #FF3B30;
+  --cm-status-standard-bad-dark: #FF453A;
+  --cm-status-standard-warn-light: #FF9500;
+  --cm-status-standard-warn-dark: #FF9F0A;
+  --cm-status-standard-info-light: #007AFF;
+  --cm-status-standard-info-dark: #0A84FF;
+
+  --cm-status-stoplight-good: #21BA45;
+  --cm-status-stoplight-bad: #DB2828;
+  --cm-status-stoplight-warn: #FBBD08;
+  --cm-status-stoplight-info: #2185D0;
+
+  --cm-status-colorblind-good: #0072B2;
+  --cm-status-colorblind-bad: #D55E00;
+  --cm-status-colorblind-warn: #E69F00;
+  --cm-status-colorblind-info: #56B4E9;
+
+  --cm-neutral-light: #8E8E93;
+  --cm-neutral-dark: #8E8E93;
+
+  --cm-accent-blue: #0A84FF;
+  --cm-accent-indigo: #5E5CE6;
+  --cm-accent-purple: #BF5AF2;
+  --cm-accent-pink: #FF375F;
+  --cm-accent-red: #FF453A;
+  --cm-accent-orange: #FF9F0A;
+  --cm-accent-yellow: #FFD60A;
+  --cm-accent-green: #30D158;
+  --cm-accent-teal: #40C8E0;
+  --cm-accent-graphite: #98989D;
+  --cm-accent-cbblue: #0072B2;
+  --cm-accent-cbsky: #56B4E9;
+  --cm-accent-cbgreen: #009E73;
+  --cm-accent-cbvermilion: #D55E00;
+  --cm-accent-cbpurple: #CC79A7;
+
+  --cm-text-primary-light: rgba(0, 0, 0, 1);
+  --cm-text-primary-dark: rgba(255, 255, 255, 1);
+  --cm-text-secondary-light: rgba(0, 0, 0, 0.6);
+  --cm-text-secondary-dark: rgba(255, 255, 255, 0.6);
+  --cm-text-tertiary-light: rgba(0, 0, 0, 0.3);
+  --cm-text-tertiary-dark: rgba(255, 255, 255, 0.3);
+  --cm-text-disabled-light: rgba(0, 0, 0, 0.18);
+  --cm-text-disabled-dark: rgba(255, 255, 255, 0.18);
+}
