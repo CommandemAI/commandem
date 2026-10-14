@@ -114,7 +114,8 @@ func mergeAgentActivity(projects []project.Project) {
 	}
 	for i := range projects {
 		if t, ok := cwdTimes[filepath.Clean(projects[i].WorkingDir)]; ok {
-			projects[i].AgentActivity = t
+			stamped := t
+			projects[i].AgentActivity = &stamped
 		}
 	}
 }
