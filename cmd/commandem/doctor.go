@@ -47,6 +47,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/icloud"
@@ -437,11 +438,28 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		_ = writeWorkbenchUsageCache(idleWB) // best-effort; a write failure never blocks doctor
 	}
 
+	// Stale fleet nodes: a registered Outpost node unreachable on repeated
+	// pulls (e.g. the owner's own "outpost-rehearsal", 2026-10-14) used to
+	// print the same stderr warning on every single `queue`/status pull
+	// forever; that's now demoted to once per hour (noteUnreachableNodes,
+	// cmd/commandem/fleet.go), which means the problem can go quiet without
+	// going AWAY. This reads the persisted health record every one of those
+	// pulls already wrote (fleet.RecordReachability) -- no network, no new
+	// pull -- so a persistently-dead node is still a named, visible finding
+	// with its fix, even while the stderr note itself stays silent.
+	var staleFleetNodes []string
+	if fleetNodes, ferr := fleet.List(); ferr == nil {
+		staleFleetNodes = fleet.StaleNodes(fleetNodes)
+	}
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
 		if jsonBuildFails == nil {
 			jsonBuildFails = []hookBuildFailure{}
+		}
+		if staleFleetNodes == nil {
+			staleFleetNodes = []string{}
 		}
 		out, _ := json.MarshalIndent(map[string]any{
 			"checked":             len(projects),
@@ -455,6 +473,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				"bytes":   idleWB.IdleBytes,
 				"checked": idleWB.Checked,
 			},
+			"stale_fleet_nodes": staleFleetNodes,
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -555,6 +574,15 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		fmt.Printf("Idle agent workbenches: %d idle, %s -- not failing, but worth clearing:\n",
 			idleWB.IdleCount, humanBytes(idleWB.IdleBytes))
 		fmt.Println("   fix:  commandem workbench prune --apply")
+	}
+
+	if len(staleFleetNodes) > 0 {
+		fmt.Println()
+		fmt.Printf("Stale fleet node(s): %d unreachable on %d+ consecutive pulls -- not failing, but worth removing:\n",
+			len(staleFleetNodes), fleet.StaleFailureFloor)
+		for _, name := range staleFleetNodes {
+			fmt.Printf("!  %-26s  fix:  commandem fleet rm %s\n", name, name)
+		}
 	}
 
 	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {

@@ -127,6 +127,16 @@ func fleetList(jsonOut bool) int {
 	defer cancel()
 	runs, errs := fleet.FetchRuns(ctx, nodes)
 	readiness, _ := fleet.FetchReadiness(ctx, nodes)
+	unreachableNames := make([]string, 0, len(errs))
+	for name := range errs {
+		unreachableNames = append(unreachableNames, name)
+	}
+	recordFleetReachability(nodes, unreachableNames)
+	staleNodes := fleet.StaleNodes(nodes)
+	isStale := make(map[string]bool, len(staleNodes))
+	for _, n := range staleNodes {
+		isStale[n] = true
+	}
 	countByNode := map[string]int{}
 	for _, r := range runs {
 		countByNode[r.Node]++
@@ -164,6 +174,10 @@ func fleetList(jsonOut bool) int {
 			Runs      int             `json:"runs"`
 			Error     string          `json:"error,omitempty"`
 			Readiness fleet.Readiness `json:"readiness"`
+			// Stale is true once ConsecutiveFailures reaches
+			// fleet.StaleFailureFloor (persisted across calls, not just this
+			// one) -- the hint surface for a node worth `commandem fleet rm`.
+			Stale bool `json:"stale,omitempty"`
 		}
 		out := struct {
 			Nodes        []nodeJSON    `json:"nodes"`
@@ -175,6 +189,7 @@ func fleetList(jsonOut bool) int {
 				AddedAt: n.AddedAt.Format(time.RFC3339),
 				Runs:    countByNode[n.Name], Reachable: true,
 				Readiness: readiness[n.Name],
+				Stale:     isStale[n.Name],
 			}
 			if nj.Readiness.Status == "" {
 				nj.Readiness.Status = fleet.ReadinessUnknown
@@ -201,6 +216,10 @@ func fleetList(jsonOut bool) int {
 	for _, n := range nodes {
 		if e, bad := errs[n.Name]; bad {
 			fmt.Printf("  ✗ %-16s %s\n      unreachable: %v\n", n.Name, n.BaseURL, e)
+			if isStale[n.Name] {
+				fmt.Printf("      unreachable on %d consecutive pulls -- consider `commandem fleet rm %s`\n",
+					fleet.Health(n.Name).ConsecutiveFailures, n.Name)
+			}
 			continue
 		}
 		capacity := "slots unknown"
@@ -396,6 +415,7 @@ func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]str
 		return nil, nil, nil
 	}
 	surfaceRuns, unreachable := execsurface.MergeRuns(ctx, execsurface.FromNodes(nodes))
+	recordFleetReachability(nodes, unreachable)
 	out := make([]*agents.AgentRun, 0, len(surfaceRuns))
 	live := map[string]string{}
 	for _, r := range surfaceRuns {
@@ -405,6 +425,26 @@ func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]str
 		}
 	}
 	return out, live, unreachable
+}
+
+// recordFleetReachability persists this pull's reachability for every
+// registered node (internal/fleet's ConsecutiveFailures/LastOKAt), so a
+// node's health survives across process invocations -- not just within
+// one `--watch` loop. This is the single choke point: remoteRunsForQueue
+// is shared by queueOnce, fleetAttention, the web /api/queue, and the MCP
+// queue tool (per its own doc comment), so every one of them contributes
+// to -- and benefits from -- the SAME persisted record.
+func recordFleetReachability(nodes []fleet.Node, unreachable []string) {
+	if len(nodes) == 0 {
+		return
+	}
+	down := make(map[string]bool, len(unreachable))
+	for _, n := range unreachable {
+		down[n] = true
+	}
+	for _, n := range nodes {
+		fleet.RecordReachability(n.Name, !down[n.Name])
+	}
 }
 
 // stripControl removes control runes from a remote-sourced string (tab becomes
@@ -432,12 +472,51 @@ func rfc3339OrEmpty(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
+// fleetWarnWindow bounds how often an UNREACHABLE node re-earns a stderr
+// note (fleet.ShouldWarnStderr). Without it, a genuinely dead node (the
+// owner's "outpost-rehearsal", 2026-10-14) printed the same "unreachable"
+// line on EVERY `commandem queue`/`--watch` tick/status pull forever --
+// useful once, pure noise after. One hour is long enough that a human
+// reading a terminal session won't see it repeat within a sitting, short
+// enough that a node coming back up (or staying down) is still noticed
+// same-day.
+const fleetWarnWindow = time.Hour
+
 // noteUnreachableNodes prints a non-fatal stderr note (so JSON stdout stays
-// clean) when one or more fleet nodes couldn't be reached this tick.
+// clean) for a fleet node that couldn't be reached this tick AND hasn't
+// already warned within fleetWarnWindow. A node still inside its window is
+// silently skipped -- demoted from "every call" to "once per window" -- but
+// its reachability is still recorded (recordFleetReachability, called by
+// remoteRunsForQueue before this), so `doctor`/the status banner can still
+// name a persistently-dead node even while this function stays quiet.
 func noteUnreachableNodes(names []string) {
 	if len(names) == 0 {
 		return
 	}
+	var due []string
+	for _, n := range names {
+		if fleet.ShouldWarnStderr(n, fleetWarnWindow) {
+			due = append(due, n)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
 	fmt.Fprintf(os.Stderr, "commandem: %d fleet node(s) unreachable: %s "+
-		"(their runs are omitted this refresh)\n", len(names), strings.Join(names, ", "))
+		"(their runs are omitted this refresh)\n", len(due), strings.Join(due, ", "))
+}
+
+// fleetStaleBannerLine is the pure decision behind `status`'s interactive
+// banner (cmdStatus, gated like pressureBanner/workbenchIdleBannerLine
+// behind isTerminal(os.Stdout)): empty with no stale nodes, else a one-line
+// nudge naming them and the fix. Split out -- rather than inlined Printf
+// calls -- so it's unit-testable the same way workbenchIdleBannerLine is,
+// without needing a real terminal.
+func fleetStaleBannerLine(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(
+		"Fleet node(s) unreachable on repeated pulls: %s (`commandem fleet rm <name>` to clean up)",
+		strings.Join(names, ", "))
 }

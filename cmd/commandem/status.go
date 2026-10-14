@@ -20,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/lastaction"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -357,6 +358,19 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		// banner.
 		if usage, ok := readWorkbenchUsageCache(); ok {
 			if banner := workbenchIdleBannerLine(usage); banner != "" {
+				fmt.Println(paint(banner, ansiBold, ansiYellow))
+				fmt.Println()
+			}
+		}
+		// Stale fleet nodes: a READ-ONLY health-record lookup (no network --
+		// fleet.StaleNodes reads the persisted record every queue/status
+		// pull already wrote via fleet.RecordReachability), so a node
+		// unreachable on repeated pulls (the owner's own
+		// "outpost-rehearsal", 2026-10-14) stays a visible hint even once
+		// its per-call stderr note demotes to once per hour
+		// (noteUnreachableNodes, cmd/commandem/fleet.go).
+		if nodes, ferr := fleet.List(); ferr == nil && len(nodes) > 0 {
+			if banner := fleetStaleBannerLine(fleet.StaleNodes(nodes)); banner != "" {
 				fmt.Println(paint(banner, ansiBold, ansiYellow))
 				fmt.Println()
 			}
