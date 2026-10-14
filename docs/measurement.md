@@ -80,6 +80,51 @@ evidence. Every result row is stamped with the **battery version**
 (`ctxeval.BatteryVersion`); changing a task, checker, or artifact text
 bumps it, and analysis never pools across versions.
 
+## Recovering pre-run_id history
+
+`run_id` (added 2026-10-03, commit `0027f9029`) scopes a pair to the exact
+invocation that produced it, fixing a real latest-wins bug: before it,
+identity was keyed on `(task, trial)` alone, so a later invocation reusing
+trial 1 for the same task silently overwrote an earlier one's result instead
+of accumulating. The fix made duplicate same-identity arms `AMBIGUOUS` and
+excluded from the pairing instead of silently picked -- correct, but every
+row logged before that commit carries no `run_id`, so they all share one
+empty identity and the ambiguity guard excluded nearly all of them: 934 of
+974 rows on file (2026-10-13), including every pre-existing pairing for the
+claude `cross-project memory seed` row, the headline evidence for "Measured,
+not stockpiled" above.
+
+`resolveLegacyRunIDs` (`internal/ctxeval/stats.go`) recovers it without
+inventing data, using an invariant the harness already guarantees: `Run`
+executes one invocation SERIALLY, querying the without arm then the with arm
+for a task/trial back to back before moving on, and `measure --execute` is a
+foreground CLI command never run concurrently with itself. So within one
+real invocation the without/with rows are temporally adjacent; a second
+invocation starts a fresh pair afterward (minutes to weeks later in the real
+archive). The rule: group rows lacking `run_id` by the same identity
+`identityOfPair` uses minus `run_id` (task/model/battery/artifact/trial/
+definition digest), sort each group by `ts`, and read off
+without,with,without,with,... in that order as the recovered pairs.
+
+This is an empirical claim, checked against the real archive, not an
+assumption taken on faith: of the 934 legacy rows (269 groups) on file when
+this was written, every single group alternated without/with perfectly when
+sorted by timestamp -- zero anomalies. The function still defends the cases
+that audit did not exercise: a tied timestamp makes a group's order
+unrecoverable, so the WHOLE group is left alone (falls through to the
+existing exact-identity ambiguity guard, unchanged); a break in the
+alternation (two withouts, or two withs, adjacent with no partner between)
+gets each such row its own unique synthetic id rather than a guessed pair, so
+it is excluded like any other incomplete observation, never silently fused
+with an unrelated occurrence. `internal/ctxeval/stats_legacy_test.go` pins
+both the recovery and these refusals, including the exact degenerate
+same-timestamp fixture the original ambiguity-guard regression test uses.
+
+Regenerating the README table (`commandem measure --history --md`) after
+this fix recovered the claude `cross-project memory seed` row from `0/0
+NO-DATA` to its full accumulated evidence (`HELPS`, p < 1e-5); see the commit
+that introduced `resolveLegacyRunIDs` for the before/after table.
+
 ## The skills protocol (declared eval)
 
 Hand-written checkers can't scale to arbitrary third-party skills, so

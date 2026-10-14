@@ -1139,7 +1139,16 @@ type ArtifactSummary struct {
 
 // Summarize folds results into per-artifact verdicts. Errored calls count
 // toward neither pass nor n (an unreachable provider is not evidence).
+//
+// Results first pass through resolveLegacyRunIDs (stats.go): rows logged
+// before run_id existed (every `measure --execute` before 2026-10-03) get a
+// synthetic run_id inferred from timestamp ordering within their identity
+// group, so pre-existing accumulated history pairs again instead of
+// collapsing to NO-DATA under the run_id-aware ambiguity guard. Rows that
+// already carry a run_id, and legacy rows whose ordering is not confidently
+// recoverable, are unaffected -- see resolveLegacyRunIDs' doc comment.
 func Summarize(results []Result, tasks []Task) []ArtifactSummary {
+	results = resolveLegacyRunIDs(results)
 	ctxTokens := map[string]int{}
 	kind := map[string]string{}
 	family := map[string]string{}
