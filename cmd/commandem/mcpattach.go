@@ -135,8 +135,12 @@ func mcpEnvRefsFromFlags(cmd *cobra.Command) (map[string]string, error) {
 		}
 		if strings.Contains(name, "=") {
 			bare := strings.SplitN(name, "=", 2)[0]
+			// Echo only the NAME, never the VALUE: formatting the raw flag
+			// text here (which is exactly what this refusal exists to catch)
+			// would leak the very secret it protects into stderr, logs, and
+			// chat transcripts (security audit, 2026-10-14).
 			return nil, fmt.Errorf("--env %q looks like a NAME=VALUE pair -- commandem never writes a secret VALUE into .mcp.json. "+
-				"Pass just the variable NAME (--env %s); the agent resolves ${%s} from your own shell/launch environment at run time", e, bare, bare)
+				"Pass just the variable NAME (--env %s); the agent resolves ${%s} from your own shell/launch environment at run time", bare+"=...", bare, bare)
 		}
 		if !mcpEnvNameRe.MatchString(name) {
 			return nil, fmt.Errorf("bad --env %q: a variable name may only contain letters, digits, and underscores, and must not start with a digit", e)
@@ -399,7 +403,14 @@ func mcpHeadersFromFlags(cmd *cobra.Command) (map[string]string, error) {
 	for _, h := range raw {
 		k, v, ok := strings.Cut(h, ":")
 		if !ok || strings.TrimSpace(k) == "" {
-			return nil, fmt.Errorf("bad --header %q (want 'Key: Value')", h)
+			// Never echo the raw flag text (h): a malformed --header commonly
+			// carries the intended secret value past a missing/misplaced colon,
+			// so formatting h into the error would leak it the same way the
+			// --env NAME=VALUE case does (security audit, 2026-10-14).
+			if !ok {
+				return nil, fmt.Errorf("bad --header value (want 'Key: Value', colon-separated; got no colon)")
+			}
+			return nil, fmt.Errorf("bad --header value (want 'Key: Value'; the key before the colon was empty)")
 		}
 		headers[strings.TrimSpace(k)] = strings.TrimSpace(v)
 	}
