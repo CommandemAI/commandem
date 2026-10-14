@@ -618,14 +618,22 @@ type webProjectJSON = contract.StatusProject
 type webStatusResponse = contract.StatusResponse
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
+	suggest := rules.Suggest(p)
 	wj := webProjectJSON{
-		Name:        p.Name,
-		WorkingDir:  p.WorkingDir,
-		Bucket:      bucket,
-		Summary:     projectStateSummary(p),
-		Tags:        rules.Tags(p),
-		Suggest:     rules.Suggest(p),
-		WorkbenchOf: p.WorkbenchOf,
+		Name:           p.Name,
+		WorkingDir:     p.WorkingDir,
+		Bucket:         bucket,
+		Summary:        projectStateSummary(p),
+		Tags:           rules.Tags(p),
+		Suggest:        suggest,
+		SuggestionText: suggest,
+		WorkbenchOf:    p.WorkbenchOf,
+	}
+	// Action is nil (omitted) when nothing is dispatchable -- a client
+	// renders a button only when Action is present, never for a bare
+	// "none" kind. See rules.SuggestAction's doc comment.
+	if action := rules.SuggestAction(p); action.Kind != rules.SuggestActionNone {
+		wj.Action = &action
 	}
 	if p.Git != nil {
 		wj.GitBranch = p.Git.Branch

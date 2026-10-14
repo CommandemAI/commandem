@@ -33,11 +33,26 @@ type StatusProject struct {
 	Bucket     string `json:"bucket"`
 	Summary    string `json:"summary"`
 	Tags       string `json:"tags"`
-	Suggest    string `json:"suggest"`
-	GitBranch  string `json:"git_branch,omitempty"`
-	GitDirty   bool   `json:"git_dirty,omitempty"`
-	GitAhead   int    `json:"git_ahead,omitempty"`
-	GitBehind  int    `json:"git_behind,omitempty"`
+	// Suggest is rules.Suggest(p): a free-text, CLI-command-embedding
+	// suggestion string ("commandem approve catalyst-ui"), kept for
+	// back-compat (existing clients parse it for display).
+	Suggest string `json:"suggest"`
+	// SuggestionText is the SAME string as Suggest, under an additive name
+	// that doesn't imply "this is a shell command" -- a phone client
+	// reading Suggest verbatim was the 2026-10-14 Android P0 finding this
+	// field (and Action below) exists to fix. See
+	// docs/design-api-contract.md's "Structured suggestion actions"
+	// addendum.
+	SuggestionText string `json:"suggestion_text,omitempty"`
+	// Action is the structured, closed-vocabulary counterpart to Suggest:
+	// {kind, ref, label}, kind drawn from contract/vocab.json's
+	// suggestion_action_kinds (internal/rules.SuggestAction). nil when
+	// nothing is actionable.
+	Action    *SuggestionAction `json:"action,omitempty"`
+	GitBranch string            `json:"git_branch,omitempty"`
+	GitDirty  bool              `json:"git_dirty,omitempty"`
+	GitAhead  int               `json:"git_ahead,omitempty"`
+	GitBehind int               `json:"git_behind,omitempty"`
 	// Urgency/AttentionReason/PendingApprovals are additive (the mobile
 	// attention-first home redesign): the SAME rules.Urgency/rules.
 	// AttentionReason the CLI stream's projectWithBucket already carries,
@@ -57,22 +72,6 @@ type StatusProject struct {
 	// Status lists instead of listing each as its own chat (the mobile
 	// workbench-clutter TestFlight-style report, 2026-10-13).
 	WorkbenchOf string `json:"workbench_of,omitempty"`
-}
-
-// FleetAttentionItem is one remote execution-surface run that needs YOU -- a
-// fleet node's run that failed or awaits approval. Relocated verbatim from
-// cmd/commandem/fleet.go's fleetAttnItem (the "attention view" half of the
-// Outpost fold-in: the queue already SHOWS remote runs, but a failed/
-// awaiting one never raised attention on the Mac). Namespaced run id, so
-// `commandem kill --run <run>` targets it.
-type FleetAttentionItem struct {
-	Run     string `json:"run"` // namespaced <node>:<run_id>
-	Node    string `json:"node"`
-	Project string `json:"project"`
-	Task    string `json:"task,omitempty"`
-	Phase   string `json:"phase"`  // failed | awaiting-approval | planned
-	Reason  string `json:"reason"` // human phrase for the status line
-	Err     string `json:"err,omitempty"`
 }
 
 // StatusResponse is the body of GET /api/status: every registered

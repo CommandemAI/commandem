@@ -123,3 +123,32 @@ enum ToolFailureKindVocab: String, CaseIterable {
     case notFound = "not_found"
     case error
 }
+
+// Mirrors internal/rules' SuggestAction kind constants: the closed
+// vocabulary carried on a StatusProject/StreamProject's additive
+// `action.kind` field (docs/design-api-contract.md's "Structured
+// suggestion actions" addendum, the fix for the 2026-10-14 Android P0
+// finding that a phone rendered `suggest`'s raw CLI command verbatim).
+// Asserted against contract/vocab.json's suggestion_action_kinds by
+// WireVocabTests. `none` means nothing is dispatchable for this
+// suggestion (a client should render no button); `ack`/`snooze`/`kill`
+// are the standing per-card affordances every attention row already
+// offers, included in the closed set even though SuggestAction itself
+// never RETURNS them as its primary recommendation.
+enum SuggestionActionKindVocab: String, CaseIterable {
+    case none
+    case open
+    case nudge
+    case approve
+    case monitor
+    case vulns
+    case links
+    case check
+    case log
+    case review
+    case workbenchLand = "workbench_land"
+    case custom
+    case ack
+    case snooze
+    case kill
+}

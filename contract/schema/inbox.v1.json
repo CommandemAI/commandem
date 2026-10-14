@@ -4,7 +4,10 @@
   "description": "Body of GET /api/inbox: the unified, urgency-ranked review inbox. Generated from internal/contract.InboxResponse by `go generate ./internal/contract/...`; do not hand-edit.",
   "properties": {
     "by_kind": {
-      "type": "object"
+      "type": [
+        "object",
+        "null"
+      ]
     },
     "items": {
       "items": {
@@ -70,7 +73,10 @@
         ],
         "type": "object"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "total": {
       "type": "integer"
