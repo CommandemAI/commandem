@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m844-skill-trigger-optimizer",
+  "revision": "sha256:cb1b1fef35ca7c817bd3883ab0ef2cef0f531e6f2cc714c096bbef684b5d5887",
+  "title": "Mission 844: cross-agent skill description trigger-accuracy optimizer",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-4d07268c",
+  "goal": "Measure and improve SKILL.md descriptions against a labelled trigger corpus, fleet-wide.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "docs/skill-trigger-accuracy-optimizer.md exists, documenting the measured corpus and the optimizer.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "docs/skill-trigger-accuracy-optimizer.md",
+          "description": "The doc file exists."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -f docs/skill-trigger-accuracy-optimizer.md",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the doc exists; it does not independently verify the corpus is honestly labelled or the optimizer's accuracy claim holds (needs its own eval gate per the scored-evals-not-vibes directive)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m844-skill-trigger-optimizer",
+    "contract_revision": "sha256:cb1b1fef35ca7c817bd3883ab0ef2cef0f531e6f2cc714c096bbef684b5d5887",
+    "check_set_hash": "sha256:2f7f925410bfa6028c7676cd0a629a7f726bbe38d1cacf3283188a897bb69488",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.082739Z",
+    "finished_at": "2026-10-14T19:21:06.09758Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:38c308f96d2fbba82d4c97106d333408013739bfbba86bf14532bc7999781c58",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 14,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

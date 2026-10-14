@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m840-claudemd-quality",
+  "revision": "sha256:995d0f875a4ddb52265b379518388cf86f5215d37971e520a9ddb829418b0e8a",
+  "title": "Mission 840: CLAUDE.md content quality rubric",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-d39a9f6f",
+  "goal": "internal/health scores the non-managed portion of a project's CLAUDE.md against a weighted rubric and reports a letter grade + top gaps.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "internal/claudemdaudit exists and internal/health registers a claudemd_quality check that uses it.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal/claudemdaudit",
+          "description": "The claudemdaudit package and the health check registration are both present in source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -d internal/claudemdaudit \u0026\u0026 grep -rq \"claudemd_quality\" internal/health/*.go",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the package and health-check registration exist; it does not prove the rubric's measured precision stays above the owner's accuracy floor (see docs/claudemd-quality-precision.md once authored)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m840-claudemd-quality",
+    "contract_revision": "sha256:995d0f875a4ddb52265b379518388cf86f5215d37971e520a9ddb829418b0e8a",
+    "check_set_hash": "sha256:e387f56806e6860471c9af3a94510d809a99bf47bda0a5914d958ef1c5e157c4",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.031008Z",
+    "finished_at": "2026-10-14T19:21:06.06487Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:5741febebf9c2800c47541835ffd59d01579ccdcddb08f2dc4bdeba432085ced",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 33,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

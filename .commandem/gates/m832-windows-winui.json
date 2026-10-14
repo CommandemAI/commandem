@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m832-windows-winui",
+  "revision": "sha256:0e93a59b6c4d00be26ae1a9314fed2fbe605d9148bcf8bfdd0ec7ad982b15d8a",
+  "title": "Mission 832: native WinUI 3 Windows client",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-eced4d8a",
+  "goal": "A native WinUI 3 Windows client exists, built in the owner's Windows 11 ARM VM against the versioned API contract.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A windows/ client source tree exists.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "windows",
+          "description": "A top-level windows/ directory exists in the repo."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -d windows",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "BLOCKED ON OWNER: needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m832-windows-winui",
+    "contract_revision": "sha256:0e93a59b6c4d00be26ae1a9314fed2fbe605d9148bcf8bfdd0ec7ad982b15d8a",
+    "check_set_hash": "sha256:6136d1f70186ccd71e4a6c489b07b7fe742d8ec378d18292edab71197b766977",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.914862Z",
+    "finished_at": "2026-10-14T19:21:05.924458Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:fa227de822c1c1a24608c681279eadd08f583c8afb8669a4a785a7f1e2f3c591",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 9,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

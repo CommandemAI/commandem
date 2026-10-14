@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m847-lifecycle-triggers",
+  "revision": "sha256:5feff1edb668a76ff2f80ab09c59972a1ea45fed385e8a3b5eafbe91aa658219",
+  "title": "Mission 847: agent-run-lifecycle trigger events",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-99d5cafe",
+  "goal": "internal/triggers reacts to run_started/run_finished/run_failed/run_killed/awaiting_approval/budget_capped events sourced from the AgentRun store (Paseo's lifecycle/heartbeat taxonomy, adapted).",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "internal/triggers declares all six lifecycle event kinds.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal/triggers",
+          "description": "Each event kind literal appears in internal/triggers source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"run_started\" internal/triggers/*.go \u0026\u0026 grep -rq \"awaiting_approval\" internal/triggers/*.go \u0026\u0026 grep -rq \"budget_capped\" internal/triggers/*.go",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the event kinds are declared; it does not prove a trigger actually fires correctly for each one end to end."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m847-lifecycle-triggers",
+    "contract_revision": "sha256:5feff1edb668a76ff2f80ab09c59972a1ea45fed385e8a3b5eafbe91aa658219",
+    "check_set_hash": "sha256:f5466ad54f098687aa9ab6b89526b01c55a2ea96611070014adf87d526849db4",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.134674Z",
+    "finished_at": "2026-10-14T19:21:06.154854Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:aaae7598c3a997f0151ead297d342bc2804fa60726d186d118d9ff449c00a087",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 20,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

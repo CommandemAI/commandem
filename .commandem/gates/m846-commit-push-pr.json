@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m846-commit-push-pr",
+  "revision": "sha256:4f0a1aac8a6c5304bf6d891c5edf65f54a13d3ec1bfc303e2ed2752e71695a7d",
+  "title": "Mission 846: commit --push --pr confirmed chain",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-766b20a9",
+  "goal": "commandem commit gains a --push --pr confirmed chain over existing primitives (git commit, git push, gh pr create).",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "commandem commit --help advertises a --push flag.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "cmd/commandem/localai.go",
+          "description": "The --push flag appears in the live commit command's help output."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "commandem commit --help 2\u003e\u00261 | grep -q -- '--push'",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the flag exists; it does not prove the chain actually confirms once (not per-step) per the CLI conventions doctrine."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m846-commit-push-pr",
+    "contract_revision": "sha256:4f0a1aac8a6c5304bf6d891c5edf65f54a13d3ec1bfc303e2ed2752e71695a7d",
+    "check_set_hash": "sha256:6db270617cd1b0c5e08c9dd3ba416ddf70f96be0a95c95ec45d30dbbf7e5043d",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:06.116745Z",
+    "finished_at": "2026-10-14T19:21:06.131786Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:059fea4dfe2d1aadf6b9b6d5a2f9604a74b54242cb6a950363214468bdfe482c",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 14,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

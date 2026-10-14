@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m785-ios-option-chips",
+  "revision": "sha256:ceded66a026d582265bebd4c2329ded8ceec6c7e7d6f25e6caf862df5dcd5300",
+  "title": "Mission 785: iOS tappable options and options-multi chips",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-d13a35b6",
+  "goal": "iOS chat renders tappable options and options-multi chips parsed from the agent's fenced ```options```/```options-multi``` blocks, matching the macOS chat composer's chip affordance.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "iOS chat source parses the options-multi fenced block.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "ios/Sources",
+          "description": "The literal options-multi marker appears in iOS chat source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"options-multi\" ios/Sources/*.swift",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the parser recognizes the marker; it does not prove the chips render correctly or send the selected set together."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m785-ios-option-chips",
+    "contract_revision": "sha256:ceded66a026d582265bebd4c2329ded8ceec6c7e7d6f25e6caf862df5dcd5300",
+    "check_set_hash": "sha256:e656257f384af95fe337d76d089b0919966272cdda74b51739ec1a36a3317568",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.952693Z",
+    "finished_at": "2026-10-14T19:21:04.978509Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:94c50ba9074306bf497f9792cb02c33289796b523d9d83f93920800fef6337fc",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 25,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m809-structured-handoff",
+  "revision": "sha256:e725b32a47cca6c41dc90b1e3ca17dadaca1e470fd83e51e6746068928c6d682",
+  "title": "Mission 809: structured handoff briefings",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-8a484e97",
+  "goal": "commandem handoff gains --type investigate|fix|refactor|build, producing a structured, auto-populated, redacted briefing from real project state.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "commandem handoff --help advertises a --type flag.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "cmd/commandem/handoff.go",
+          "description": "The --type flag appears in the live handoff command's help output."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "commandem handoff --help 2\u003e\u00261 | grep -q -- '--type'",
+          "working_directory": ".",
+          "timeout_seconds": 30,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the flag exists; it does not prove the briefing content is actually auto-populated from real state or correctly redacted."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m809-structured-handoff",
+    "contract_revision": "sha256:e725b32a47cca6c41dc90b1e3ca17dadaca1e470fd83e51e6746068928c6d682",
+    "check_set_hash": "sha256:f3d09ce544361ef7e732d2c229472aebf4c0ef3f20fd92e2d1cb0aaa99b79729",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.023296Z",
+    "finished_at": "2026-10-14T19:21:05.046317Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:280e77106abb7ec59adc1262cebf2ae50f9610caa6c606ecdb89557f02a0b27e",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 22,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m829-commandemkit",
+  "revision": "sha256:2e711451566a6080e4e7c25842124e22dc9aaf75379d220d4a187a510fd9c20b",
+  "title": "Mission 829: shared CommandemKit Swift package",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-1b3a96f7",
+  "goal": "A shared CommandemKit SwiftPM package exists and is consumed by both the macOS menubar app and the iOS app, replacing duplicated Swift files (e.g. the generated DesignTokens file).",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A top-level CommandemKit/ SwiftPM package directory exists.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "CommandemKit",
+          "description": "The CommandemKit directory exists at the repo root."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test -d CommandemKit",
+          "working_directory": ".",
+          "timeout_seconds": 10,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the package scaffold exists; it does not prove both the menubar and iOS targets actually depend on it rather than their own copies (needs an exactly-once grep across both Package.swift manifests)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m829-commandemkit",
+    "contract_revision": "sha256:2e711451566a6080e4e7c25842124e22dc9aaf75379d220d4a187a510fd9c20b",
+    "check_set_hash": "sha256:6d7940a9f03773ae7ae7442802131d67b7ed72c766a23f853487a999989a49b3",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:05.905477Z",
+    "finished_at": "2026-10-14T19:21:05.913871Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:f29c5de5e4c7d6db7ab8227afec0362fc30686d9267031207404be5569a53727",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 8,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

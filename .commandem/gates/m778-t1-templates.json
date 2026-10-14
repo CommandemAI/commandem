@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m778-t1-templates",
+  "revision": "sha256:ac33581d0767e660eb09f36825cdcfb9131f62ae79bcc814cc5f879f91cba7e8",
+  "title": "Mission 778 task T1: 14 agent builder templates with gate fixtures",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ad137ec2",
+  "goal": "Agent Builder ships at least 14 templates (today: 3 -- blank, bug-hunter-auditor, deep-researcher), each compiled with a red-control and a green-fixture gate pair.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "internal/agentdef/templates contains at least 14 template files.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal/agentdef/templates",
+          "description": "The template directory's file count is counted directly."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "test \"$(ls internal/agentdef/templates/*.toml 2\u003e/dev/null | wc -l)\" -ge 14",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the count; it does not prove each template actually carries its own red-control/green-fixture gate pair (that needs a per-template gate, out of this contract's scope)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m778-t1-templates",
+    "contract_revision": "sha256:ac33581d0767e660eb09f36825cdcfb9131f62ae79bcc814cc5f879f91cba7e8",
+    "check_set_hash": "sha256:c148bce0cf4e3cd7cd87268b48afa3e31332b9a05a892b11dd6d9edffdef3c4e",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.866887Z",
+    "finished_at": "2026-10-14T19:21:04.903598Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:861cbe6e444abf2fe3955eee81d78412c28bfe6ed50dce9c6fd76ab05fa4bb5c",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 36,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

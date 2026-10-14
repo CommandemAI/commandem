@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m784-ios-apns",
+  "revision": "sha256:a9fb1b38c8a83ae1bdd6a5e3f3f2f820442f6860f5475a2a09231751df0102eb",
+  "title": "Mission 784: iOS push notifications (APNs)",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-4781dfb8",
+  "goal": "The iOS app registers for APNs and delivers actionable-event push notifications; payload carries only a deep-link id (never event content, per the Paseo lesson), with dead-token pruning from day one.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "The iOS app implements the APNs device-token registration callback.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "ios/Sources",
+          "description": "didRegisterForRemoteNotificationsWithDeviceToken appears in iOS source."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"didRegisterForRemoteNotificationsWithDeviceToken\" ios/Sources/*.swift",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "BLOCKED ON OWNER: needs the APNs key/certificate from the owner before this can ship; a passing check would prove the registration code exists, not that push actually delivers (needs a real device + provisioning)."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m784-ios-apns",
+    "contract_revision": "sha256:a9fb1b38c8a83ae1bdd6a5e3f3f2f820442f6860f5475a2a09231751df0102eb",
+    "check_set_hash": "sha256:35f8365221959bc36658e6857b67445eb38d551bcfd61168acc92054801cd645",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.906074Z",
+    "finished_at": "2026-10-14T19:21:04.948033Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:414b973a97a95622e4ba01335aa9cebe057f2b43ca27c87ea475c4b56490a94b",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 41,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

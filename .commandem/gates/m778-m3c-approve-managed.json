@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m778-m3c-approve-managed",
+  "revision": "sha256:54db328c4d79df11ceff5909b5f7237c8789cf8cf39a196663bcd2ebc32cfb0d",
+  "title": "Mission 778 task M3c: approve a Managed Agents tool confirmation",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ad137ec2",
+  "goal": "commandem approve/approve-tool can answer a Managed Agents requires_action session by sending the existing managedagents.EventTypeUserToolConfirm (user.tool_confirmation) event through the M1 client, audited like a local approval, refused under COMMANDEM_AGENT_RUN and for plugins.",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "cmd/commandem/approvals.go references the EventTypeUserToolConfirm wire event.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "cmd/commandem/approvals.go",
+          "description": "The wire event constant is referenced from the approve path."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"EventTypeUserToolConfirm\" cmd/commandem/approvals.go",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "A passing check proves the wire event is referenced from the approve path; it does not prove allow vs deny sends the right event (needs the fake-API e2e the task text already specifies) or that the refusal under COMMANDEM_AGENT_RUN/plugins holds."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m778-m3c-approve-managed",
+    "contract_revision": "sha256:54db328c4d79df11ceff5909b5f7237c8789cf8cf39a196663bcd2ebc32cfb0d",
+    "check_set_hash": "sha256:83d9f39be0dfe8cd58331b75ab9a4d1d3a8d17a251a62218c4dcb557ece61dd5",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.783796Z",
+    "finished_at": "2026-10-14T19:21:04.82628Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:8c286d51a32ae4b3e8bf3c02fd6d201fb645cb5f313486df16bd3b433b6ddff1",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 42,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}

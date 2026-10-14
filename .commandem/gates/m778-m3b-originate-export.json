@@ -1,0 +1,79 @@
+{
+  "format": "commandem.gate.contract",
+  "schema_version": 1,
+  "id": "m778-m3b-originate-export",
+  "revision": "sha256:599297f769695659f005a1e4a7a888c300bf8a42962139421ff6e34913306565",
+  "title": "Mission 778 task M3b: originate export for locally-authored agents",
+  "project": "Commandem",
+  "mission_ref": "Commandem@m-ad137ec2",
+  "goal": "ExportManaged accepts a locally-authored (non-imported) commandem.agent definition and maps it to a valid Managed-agent create payload, not only overlaying an imported object (A4 finding 2026-10-14: a local definition is refused today, 'lacks an explicit modeled configuration').",
+  "claims": [
+    {
+      "id": "completion",
+      "statement": "A new test, TestAgentDefExportManagedFromLocalDefinition, exists and proves a local definition exports successfully.",
+      "evidence": [
+        {
+          "id": "proof",
+          "kind": "test",
+          "path": "internal/agentdef",
+          "description": "The named test function exists in internal/agentdef's test sources."
+        }
+      ],
+      "checks": [
+        {
+          "id": "verify",
+          "kind": "command",
+          "evidence_ids": [
+            "proof"
+          ],
+          "command": "grep -rq \"func TestAgentDefExportManagedFromLocalDefinition\" internal/agentdef/*_test.go",
+          "working_directory": ".",
+          "timeout_seconds": 15,
+          "expected": {
+            "exit_code": 0
+          },
+          "negative_control": {
+            "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+            "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+            "expected": "red"
+          }
+        }
+      ]
+    }
+  ],
+  "mutation_policy": {},
+  "aggregation": "all",
+  "failure_policy": "stop-honestly",
+  "limitations": [
+    "Existence of the named test is a weaker proxy than a green run of it (this check does not invoke go test, per the lane's never-run-the-full-suite discipline); the D7 permission mapping also needs its own acceptance per the task's own text."
+  ],
+  "provenance": {
+    "source": "user-authored",
+    "reviewed": true
+  },
+  "preflight": {
+    "schema_version": 1,
+    "contract_id": "m778-m3b-originate-export",
+    "contract_revision": "sha256:599297f769695659f005a1e4a7a888c300bf8a42962139421ff6e34913306565",
+    "check_set_hash": "sha256:565a7839d255bd77adb98a95665a4e94cd728d3c0110f2be1cb6642e508dd3a0",
+    "status": "passed",
+    "started_at": "2026-10-14T19:21:04.742836Z",
+    "finished_at": "2026-10-14T19:21:04.782672Z",
+    "checks": [
+      {
+        "claim_id": "completion",
+        "check_id": "verify",
+        "check_hash": "sha256:6871605cf6ce5e8e542fcc3c7dc948e696264ca528704b9c5b93567829833701",
+        "negative": {
+          "fixture": ".commandem/gates/fixtures/op-readiness-baseline.txt",
+          "fixture_sha256": "5cbfc2e8f1570985ed80ecf0a1759af9180f77ca647551997a441ebb1c236f4e",
+          "expected": "red",
+          "observed": "red",
+          "exit_code": 1,
+          "duration_ms": 39,
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ]
+  }
+}
