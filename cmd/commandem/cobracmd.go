@@ -1620,6 +1620,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing server of the same name (mcp add).")
 				fs.StringArray("header", nil, "Header for a REMOTE MCP server, repeatable (mcp add), e.g. --header 'Authorization: Bearer <tok>'.")
 				fs.String("bearer", "", "Shorthand for --header 'Authorization: Bearer <token>' on a remote MCP server (mcp add).")
+				fs.StringArray("env", nil, "Declare an env var NAME a stdio MCP server needs, repeatable (mcp add); writes only a ${NAME} reference, never a value.")
+				fs.String("host", "", "Hostname for a per-instance preset that needs one, e.g. gitlab (mcp add); bare hostname only, no scheme/path.")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
