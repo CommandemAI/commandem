@@ -644,6 +644,8 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
+				fs.String("type", "", "Task type (investigate|fix|refactor|build): builds a structured, auto-populated briefing (goal, current state, recent commits/diffstat, open roadmap tasks, failing checks, memory lessons, last receipt) instead of the plain task text. Omit for today's plain behavior.")
+				fs.Bool("json", false, "Machine-readable output, including the full structured briefing.")
 			}, cmdHandoff)),
 		withLong(leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.",
 			func(fs *pflag.FlagSet) {
