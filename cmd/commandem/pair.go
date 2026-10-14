@@ -49,12 +49,27 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	url, _ := cmd.Flags().GetString("url")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	showURL, _ := cmd.Flags().GetBool("show-url")
+	scope, _ := cmd.Flags().GetString("scope")
 
 	if list {
 		return pairList(jsonOut)
 	}
 	if revoke != "" {
 		return pairRevoke(revoke)
+	}
+
+	// Mission 803: new pairings default to READ (least-surprise going
+	// forward -- a freshly scanned device should not silently get dispatch
+	// power unless asked for). An ALREADY-paired device is unaffected by
+	// this default; see Device.Scope's doc comment in devices.go for why an
+	// existing device keeps whatever power it had before this flag existed.
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope == "" {
+		scope = deviceScopeRead
+	}
+	if !validDeviceScope(scope) {
+		fmt.Fprintf(os.Stderr, "commandem: --scope must be %q or %q (got %q)\n", deviceScopeRead, deviceScopeDispatch, scope)
+		return 2
 	}
 
 	if url == "" {
@@ -69,7 +84,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		fmt.Println(url)
 		return 0
 	}
-	code, proof, err := armPairingWithPreflight(name, pairingCodeTTL)
+	code, proof, err := armPairingWithPreflight(name, pairingCodeTTL, scope)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
 		return 1
@@ -92,6 +107,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 			"payload":        payload,
 			"expires_at":     time.Now().Add(pairingCodeTTL).UTC().Format(time.RFC3339),
 			"ttl_seconds":    int(pairingCodeTTL.Seconds()),
+			"scope":          scope,
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
@@ -105,7 +121,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	}
 	fmt.Println(renderANSIQR(q.Bitmap()))
 	fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
-	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n", url, code)
+	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n  Scope: %s\n", url, code, scope)
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
 	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")
 	return 0
@@ -160,18 +176,19 @@ func pairList(jsonOut bool) int {
 	}
 	if jsonOut {
 		// The Mac pairing panel renders the device list; never leak the token
-		// hash (device identity is name + timestamps).
+		// hash (device identity is name + timestamps + scope).
 		type dev struct {
 			Name     string `json:"name"`
 			Created  string `json:"created"`
 			LastSeen string `json:"last_seen,omitempty"`
+			Scope    string `json:"scope"`
 		}
 		out := struct {
 			SchemaVersion int   `json:"schema_version"`
 			Devices       []dev `json:"devices"`
 		}{SchemaVersion: 1, Devices: []dev{}}
 		for _, d := range ds.Devices {
-			e := dev{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339)}
+			e := dev{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339), Scope: deviceEffectiveScope(d.Scope)}
 			if seen := lastSeenFor(d); !seen.IsZero() {
 				e.LastSeen = seen.UTC().Format(time.RFC3339)
 			}
@@ -185,13 +202,13 @@ func pairList(jsonOut bool) int {
 		fmt.Println("No paired devices. Run `commandem pair` to pair one.")
 		return 0
 	}
-	fmt.Printf("%-20s %-20s %s\n", "name", "created", "last seen")
+	fmt.Printf("%-20s %-20s %-10s %s\n", "name", "created", "scope", "last seen")
 	for _, d := range ds.Devices {
 		last := "never"
 		if seen := lastSeenFor(d); !seen.IsZero() {
 			last = seen.Local().Format("2006-01-02 15:04")
 		}
-		fmt.Printf("%-20s %-20s %s\n", d.Name, d.Created.Local().Format("2006-01-02 15:04"), last)
+		fmt.Printf("%-20s %-20s %-10s %s\n", d.Name, d.Created.Local().Format("2006-01-02 15:04"), deviceEffectiveScope(d.Scope), last)
 	}
 	return 0
 }

@@ -61,6 +61,43 @@ type Device struct {
 	TokenHash string    `json:"token_hash"` // sha256 hex of the bearer token
 	Created   time.Time `json:"created"`
 	LastSeen  time.Time `json:"last_seen,omitempty"`
+	// Scope is this device's effective dispatch power: deviceScopeRead
+	// (status/data only) or deviceScopeDispatch (also dispatch/chat/steer/
+	// approve/..., still capped by the server's own --allow-dispatch
+	// ceiling -- scope can never exceed it). Empty is the pre-Mission-803
+	// legacy value: a device paired before per-device scoping shipped.
+	// Least-surprise (owner decision, recorded in the 803 commit): an
+	// in-place server upgrade must never silently DOWNGRADE a device that
+	// was already paired, so every reader normalizes an empty Scope to
+	// deviceScopeDispatch via deviceEffectiveScope rather than treating it
+	// as read-only. Only a NEWLY minted device defaults to read.
+	Scope string `json:"scope,omitempty"`
+}
+
+// Per-device dispatch scope. See Device.Scope's doc comment for the
+// back-compat rule around the empty (legacy) value.
+const (
+	deviceScopeRead     = "read"
+	deviceScopeDispatch = "dispatch"
+)
+
+// deviceEffectiveScope normalizes a device's possibly-legacy Scope to its
+// EFFECTIVE power. Every call site that gates behavior on scope goes through
+// this function rather than comparing Device.Scope directly, so the
+// back-compat rule lives in exactly one place.
+func deviceEffectiveScope(scope string) string {
+	if scope == "" {
+		return deviceScopeDispatch
+	}
+	return scope
+}
+
+// validDeviceScope reports whether scope is a value mintDeviceTokenWithScope
+// / armPairingWithPreflight will accept (the CLI's --scope flag and any
+// future caller validate against this before arming a pairing or minting a
+// device, so an invalid value is rejected at the source rather than stored).
+func validDeviceScope(scope string) bool {
+	return scope == deviceScopeRead || scope == deviceScopeDispatch
 }
 
 // MarshalJSON omits LastSeen when zero (a just-paired device hasn't made a
@@ -137,12 +174,12 @@ type deviceAuther struct {
 	mu        sync.Mutex
 	mtime     time.Time
 	size      int64
-	hashes    map[string]string    // token_hash -> device name
+	devices   map[string]Device    // token_hash -> paired device (name + scope)
 	lastFlush map[string]time.Time // device name -> last time THIS process flushed last_seen
 }
 
 func newDeviceAuther() *deviceAuther {
-	return &deviceAuther{hashes: map[string]string{}, lastFlush: map[string]time.Time{}}
+	return &deviceAuther{devices: map[string]Device{}, lastFlush: map[string]time.Time{}}
 }
 
 // lastSeenFlusher performs the actual device_lastseen.json write for a named
@@ -194,16 +231,36 @@ func (a *deviceAuther) authenticate(token string) bool {
 	}
 	a.mu.Lock()
 	a.reloadLocked()
-	name, ok := a.hashes[hashToken(token)]
+	dev, ok := a.devices[hashToken(token)]
 	due := false
 	if ok {
-		due = a.lastSeenDueLocked(name)
+		due = a.lastSeenDueLocked(dev.Name)
 	}
 	a.mu.Unlock()
 	if due {
-		lastSeenFlusher(name)
+		lastSeenFlusher(dev.Name)
 	}
 	return ok
+}
+
+// scopeFor returns the RAW (possibly legacy-empty) Scope stored for token's
+// paired device, and whether token matched a device at all. Callers that
+// need the device's EFFECTIVE power must pass the result through
+// deviceEffectiveScope -- see Device.Scope's doc comment for why an empty
+// value is not treated as read-only. Reloads devices.json on change, same as
+// authenticate.
+func (a *deviceAuther) scopeFor(token string) (scope string, ok bool) {
+	if token == "" {
+		return "", false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reloadLocked()
+	dev, ok := a.devices[hashToken(token)]
+	if !ok {
+		return "", false
+	}
+	return dev.Scope, true
 }
 
 // lastSeenDueLocked reports whether enough time has passed since this
@@ -221,7 +278,7 @@ func (a *deviceAuther) lastSeenDueLocked(name string) bool {
 func (a *deviceAuther) reloadLocked() {
 	st, err := os.Stat(devicesPath())
 	if err != nil {
-		a.hashes = map[string]string{}
+		a.devices = map[string]Device{}
 		a.mtime, a.size = time.Time{}, 0
 		return
 	}
@@ -236,9 +293,9 @@ func (a *deviceAuther) reloadLocked() {
 		return
 	}
 	a.mtime, a.size = st.ModTime(), st.Size()
-	a.hashes = map[string]string{}
+	a.devices = map[string]Device{}
 	for _, d := range ds.Devices {
-		a.hashes[d.TokenHash] = d.Name
+		a.devices[d.TokenHash] = d
 	}
 }
 
@@ -351,26 +408,38 @@ func flushLastSeen(name string) {
 // --- pairing.json (the armed one-time code) ---------------------------------
 
 type pairingState struct {
-	CodeHash      string    `json:"code_hash"`
-	PreflightHash string    `json:"preflight_hash,omitempty"`
-	Name          string    `json:"name,omitempty"` // suggested device name
-	Expires       time.Time `json:"expires"`
-	Failures      int       `json:"failures"`
+	CodeHash      string `json:"code_hash"`
+	PreflightHash string `json:"preflight_hash,omitempty"`
+	Name          string `json:"name,omitempty"` // suggested device name
+	// Scope is the owner's --scope choice at `commandem pair` time (the Mac),
+	// carried through the QR/code handshake so the PHONE never chooses its
+	// own power. Empty here means a pairing armed by a pre-803 CLI (unlikely
+	// to survive the 5-minute TTL across an upgrade, but consumePairing
+	// still normalizes it via deviceEffectiveScope rather than leaving the
+	// minted device's scope blank).
+	Scope    string    `json:"scope,omitempty"`
+	Expires  time.Time `json:"expires"`
+	Failures int       `json:"failures"`
 }
 
 func pairingPath() string { return support.Path("pairing.json") }
 
 // armPairing writes a fresh one-time pairing code (returned in plaintext for
-// the QR; only the hash is stored) valid for ttl.
+// the QR; only the hash is stored) valid for ttl, at the default READ scope
+// -- the convenience most existing callers (and tests predating Mission 803)
+// want. Production arming goes through armPairingWithPreflight directly so
+// `commandem pair --scope` controls it explicitly.
 func armPairing(name string, ttl time.Duration) (code string, err error) {
-	code, _, err = armPairingWithPreflight(name, ttl)
+	code, _, err = armPairingWithPreflight(name, ttl, deviceScopeRead)
 	return code, err
 }
 
 // armPairingWithPreflight also returns a high-entropy proof that the CLI uses
 // to verify the advertised web server reads this exact pairing store before it
 // discloses the short code. The proof is never printed or sent to the phone.
-func armPairingWithPreflight(name string, ttl time.Duration) (code, proof string, err error) {
+// scope must be deviceScopeRead or deviceScopeDispatch (callers validate via
+// validDeviceScope before arming).
+func armPairingWithPreflight(name string, ttl time.Duration, scope string) (code, proof string, err error) {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", "", err
@@ -386,7 +455,7 @@ func armPairingWithPreflight(name string, ttl time.Duration) (code, proof string
 	proof = hex.EncodeToString(proofBytes[:])
 	ps := pairingState{
 		CodeHash: hashToken(code), PreflightHash: hashToken(proof),
-		Name: name, Expires: time.Now().Add(ttl),
+		Name: name, Scope: scope, Expires: time.Now().Add(ttl),
 	}
 	data, _ := json.Marshal(ps)
 	if err := store.WriteAtomic(pairingPath(), data, 0o600); err != nil {
@@ -429,9 +498,12 @@ func clearPairingPreflight(proof string) {
 }
 
 // consumePairing validates a presented code against the armed pairing. On
-// success the pairing file is deleted (single-use). A mismatch increments the
-// failure count; three failures void the pairing entirely.
-func consumePairing(code string) (suggestedName string, ok bool) {
+// success the pairing file is deleted (single-use) and the SCOPE the owner
+// armed it with (via `commandem pair --scope`) is returned, already
+// normalized through deviceEffectiveScope -- the phone never chooses its own
+// power, it only receives whatever the Mac decided at arm time. A mismatch
+// increments the failure count; three failures void the pairing entirely.
+func consumePairing(code string) (suggestedName, scope string, ok bool) {
 	// The read-modify-write of the failure counter MUST be atomic. Without the
 	// lock, two concurrent /api/pair requests can both read Failures=N and both
 	// write N+1 (a lost update), so a brute-forcer sending parallel guesses
@@ -463,14 +535,28 @@ func consumePairing(code string) (suggestedName string, ok bool) {
 		}
 		_ = os.Remove(pairingPath())
 		suggestedName, ok = ps.Name, true
+		scope = deviceEffectiveScope(ps.Scope)
 		return nil
 	})
 	return
 }
 
-// mintDeviceToken creates + persists a new device, returning the plaintext
-// token exactly once. Name collisions get a numeric suffix.
+// mintDeviceToken mints a device at full DISPATCH scope. Back-compat default
+// for callers that predate Mission 803's per-device scoping -- the many
+// existing tests that mint a device purely to exercise auth/read paths and
+// don't care about scope at all. Equivalent to
+// mintDeviceTokenWithScope(name, deviceScopeDispatch).
 func mintDeviceToken(name string) (token string, finalName string, err error) {
+	return mintDeviceTokenWithScope(name, deviceScopeDispatch)
+}
+
+// mintDeviceTokenWithScope creates + persists a new device with an explicit
+// scope, returning the plaintext token exactly once. Name collisions get a
+// numeric suffix. scope should be deviceScopeRead or deviceScopeDispatch
+// (validated by callers that take it from user input, e.g. `commandem pair
+// --scope`); an empty/unrecognized value is stored as-is and will read back
+// as full dispatch power via deviceEffectiveScope, same as a legacy device.
+func mintDeviceTokenWithScope(name, scope string) (token string, finalName string, err error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", "", err
@@ -500,7 +586,7 @@ func mintDeviceToken(name string) (token string, finalName string, err error) {
 			finalName = fmt.Sprintf("%s-%d", base, i)
 		}
 		ds.Devices = append(ds.Devices, Device{
-			Name: finalName, TokenHash: hashToken(token), Created: time.Now(),
+			Name: finalName, TokenHash: hashToken(token), Created: time.Now(), Scope: scope,
 		})
 		return saveDevices(ds)
 	})
