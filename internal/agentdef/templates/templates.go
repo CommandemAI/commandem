@@ -1,10 +1,16 @@
 // Package templates embeds Commandem's built-in commandem.agent templates
 // (section 3.2 of docs/design-agent-builder.md). It owns no validation or
 // compile logic; it is a read-only payload for internal/agentdef's
-// TemplateStore. T1 ships the flagship slice first (D3, coordinator
-// decision 2026-10-13): Blank, Deep researcher, and Bug hunter auditor as a
-// single claude subagent. The remaining eleven Console-derived templates and
-// the Swarm lead template follow in a later unit.
+// TemplateStore.
+//
+// T1 shipped in two slices (Mission 778 task t-facb3efd). The flagship slice
+// (D3, coordinator decision 2026-10-13) landed Blank, Deep researcher, and
+// Bug hunter auditor (a single claude subagent standing in for the full
+// swarm-lead row -- see bug-hunter-auditor.toml's header). This unit ships
+// the remaining eleven: the ten other Console-derived templates (section
+// 3.2 rows 2-7, 9-12) and the Commandem-native Swarm lead (row 13), for the
+// full 14-template set the design doc names. The full Bug hunter LEAD +
+// swarm-template fan-out (the rest of row 8) is T2, gated on Mission 772 S8.
 package templates
 
 import (

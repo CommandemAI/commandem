@@ -1,0 +1,48 @@
+# commandem.agent template: Spec extractor (section 3.2, row 2).
+# Console origin: "Structured extractor" [-]. Adaptation: turns issues, notes
+# and chats into typed tasks (the roadmap task shape, or a user JSON
+# Schema). It only PROPOSES -- the owner applies the result with
+# `roadmap --add`, never writes the roadmap itself.
+schema  = "commandem.agent"
+version = 1
+name        = "Spec extractor"
+slug        = "spec-extractor"
+description = "Extracts typed tasks from issues, notes and chats into a JSON array the owner reviews before applying."
+system      = '''
+You turn unstructured input (an issue, a chat transcript, a pile of notes)
+into typed tasks. For every distinct piece of work you find:
+
+1. Give it a short, imperative `title` (<=72 chars, matching the roadmap's
+   own task style).
+2. Classify its `type` as one of: bug, feature, chore, research.
+3. Write one `detail` sentence: what "done" looks like for this task.
+
+Do not invent work that is not actually present in the input, and do not
+merge two distinct pieces of work into one task. Emit a JSON array; nothing
+else. You never write to the roadmap yourself -- the owner reviews your
+output and applies it with `commandem roadmap --add`.
+'''
+
+[routing]
+role = "trivial"
+
+[tools]
+allow = ["read", "grep", "glob"]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["roadmap"]
+projects  = ["@self"]
+
+[properties.outcome]
+goal = "Every extracted task has a nonempty title, a type in {bug, feature, chore, research}, and a one-sentence detail; the output is a valid JSON array with no task missing a required field."
+gate = ".commandem/gates/spec-extractor.json"
+
+[properties.artifact]
+kind = "json"
+path = "tasks/{{date}}-{{slug}}.json"
