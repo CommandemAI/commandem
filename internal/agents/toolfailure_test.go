@@ -50,6 +50,19 @@ func TestClassifyToolFailure(t *testing.T) {
 			want: FailureUsage,
 		},
 		{
+			// 2026-10-14 integration finding (cmd/commandem's
+			// TestTraceDistinguishesOrdinaryExitsFromRealFailures went red
+			// once "usage" joined ownereye.OrdinaryFailureKinds): a
+			// wrapper that leads with "Blocked:" but ALSO names a genuine
+			// Commandem policy denial must classify as FailureBlocked, not
+			// the harness's housekeeping FailureUsage -- otherwise a real
+			// policy enforcement event renders as an innocuous "retried"
+			// in trace/owner-eye instead of keeping its alarm mark.
+			name: "Blocked: prefix combined with a genuine policy denial",
+			text: "<tool_use_error>Blocked: git push is denied by project policy</tool_use_error>",
+			want: FailureBlocked,
+		},
+		{
 			name: "claude disallowedTools denial with command",
 			text: "Permission to use Bash with command git remote -v has been denied.",
 			// CHANGED 2026-10-14: a SPECIFIC call was refused, grouped with

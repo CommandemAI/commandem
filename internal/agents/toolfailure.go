@@ -108,13 +108,16 @@ var exitCodePattern = regexp.MustCompile(`(?i)\bexit (?:code|status) (\d+)\b`)
 //
 // Ordering, most to least specific:
 //  1. not_found: a missing PATH binary or a Read target that doesn't exist.
-//  2. FailureUsage: the harness's own sleep-chain guard, and non-Bash tool
+//  2. Genuine denials: claude's --disallowedTools/PreToolUse wall
+//     (denialRe) and Commandem's own policy/floor strings (denied by
+//     project policy/an explicit rule, hard guardrail, disabled for this
+//     chat). Checked BEFORE the generic "Blocked:" prefix (#3) so a real
+//     denial is never mistaken for the harness's housekeeping guard, even
+//     if its own wrapper text also happens to start with "Blocked:".
+//  3. FailureUsage: the harness's own sleep-chain guard, and non-Bash tool
 //     precondition rejections (Edit/Write-before-Read, an oversized Read, a
 //     stale replace string, ...) -- housekeeping the agent self-corrects.
-//  3. Genuine denials: claude's --disallowedTools/PreToolUse wall
-//     (denialRe), Commandem's own policy/floor strings, a cancelled or
-//     expired approval card.
-//  4. Real timeouts.
+//  4. A cancelled or expired approval card. Real timeouts.
 //  5. THEN exit: an "Exit code N" wrapper, or a non-nil non-zero exitCode.
 //     This sits AFTER the genuine-denial and timeout checks above (so a
 //     real denial/timeout is never mistaken for a plain exit) but BEFORE
@@ -143,11 +146,34 @@ func classifyToolFailure(text string, exitCode *int) string {
 		// "not found" signal as a missing PATH binary, not a real error.
 		return FailureNotFound
 
+	case denialRe.MatchString(t):
+		// claude's own --disallowedTools / PreToolUse wall: a SPECIFIC call
+		// was refused ("Permission to use Bash with command ... has been
+		// denied."). This is a decision about THIS call, grouped with
+		// FailureDenied -- not FailureBlocked, which is reserved for
+		// Commandem's own pre-emptive policy/floor strings below. Checked
+		// BEFORE the generic "Blocked:" prefix case so a genuine denial
+		// whose own wrapper text happens to start with "Blocked:" (a
+		// plausible future producer, even though today's two real
+		// producers don't) is never mistaken for the harness's sleep-chain
+		// housekeeping guard.
+		return FailureDenied
+	case strings.Contains(t, "denied by project policy"), strings.Contains(t, "denied by an explicit"):
+		return FailureBlocked
+	case strings.Contains(t, "hard guardrail"):
+		return FailureBlocked
+	case strings.Contains(t, "disabled for this chat"):
+		return FailureBlocked
+
 	case strings.Contains(t, "Blocked:"):
 		// The harness's own housekeeping guard, e.g. the sleep-chain block:
 		// "<tool_use_error>Blocked: sleep 90 followed by: ...</tool_use_error>".
 		// The agent self-corrects next turn; this is not a Commandem/claude
-		// denial, so it renders neutrally (see FailureUsage).
+		// denial, so it renders neutrally (see FailureUsage). Checked AFTER
+		// the genuine-denial phrase checks above: those are more specific,
+		// so a message combining both signals (e.g. a policy-denial wrapper
+		// that also happens to read "Blocked: ...") is a real denial, not
+		// housekeeping.
 		return FailureUsage
 	case strings.Contains(lower, "has not been read yet"),
 		strings.Contains(lower, "exceeds maximum allowed tokens"),
@@ -166,19 +192,6 @@ func classifyToolFailure(text string, exitCode *int) string {
 		// itself next turn; no human or guardrail was involved.
 		return FailureUsage
 
-	case denialRe.MatchString(t):
-		// claude's own --disallowedTools / PreToolUse wall: a SPECIFIC call
-		// was refused ("Permission to use Bash with command ... has been
-		// denied."). This is a decision about THIS call, grouped with
-		// FailureDenied -- not FailureBlocked, which is reserved for
-		// Commandem's own pre-emptive policy/floor strings below.
-		return FailureDenied
-	case strings.Contains(t, "denied by project policy"), strings.Contains(t, "denied by an explicit"):
-		return FailureBlocked
-	case strings.Contains(t, "hard guardrail"):
-		return FailureBlocked
-	case strings.Contains(t, "disabled for this chat"):
-		return FailureBlocked
 	case strings.Contains(t, "Permission cancelled"):
 		// an approval flow aborted before anyone answered (ctx done).
 		return FailureDenied
