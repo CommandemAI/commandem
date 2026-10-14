@@ -1051,15 +1051,24 @@ struct MessageBubble: View {
 // flattened Text -- see MobileTranscriptBlock's doc comment for why a
 // single Text(AttributedString(markdown:)) silently drops paragraph breaks,
 // list markers, and headings (TestFlight report: "giant blocks of text").
-// Long messages FOLD past contentFoldThreshold (mirrors the macOS menubar's
-// ChatMessageRow.contentFoldThreshold = 6000 chars): a read cap is not a
-// render cap, so an unbounded multi-thousand-character message must not be
-// laid out in full by default.
+// Long messages FOLD past contentFoldThreshold -- a phone-tuned budget
+// (MobileTranscriptParser.defaultFoldBudget) smaller than the macOS
+// menubar's ChatMessageRow.contentFoldThreshold = 6000 chars, since a
+// phone's narrower bubble column fits far fewer characters per line. A
+// read cap is not a render cap, so an unbounded multi-thousand-character
+// message -- including a single giant paragraph with no block boundary at
+// all -- must not be laid out in full by default.
 struct MobileRichText: View {
     let text: String
     @State private var expanded = false
 
-    static let contentFoldThreshold = 6000
+    // Phone-tuned budget, shared with the pure/testable fold() logic in
+    // MobileTranscript.swift (smaller than the Mac menubar's 6000-char
+    // contentFoldThreshold -- see MobileTranscriptParser.defaultFoldBudget
+    // for why). Kept as its own named constant here (rather than every
+    // call site reaching into the parser enum) so a future UI-only tuning
+    // pass has one obvious place to change.
+    static let contentFoldThreshold = MobileTranscriptParser.defaultFoldBudget
 
     private var blocks: [MobileTranscriptBlock] { MobileTranscriptParser.blocks(text) }
 
@@ -1071,7 +1080,15 @@ struct MobileRichText: View {
         return MobileTranscriptParser.fold(all, budget: Self.contentFoldThreshold)
     }
 
-    private var folded: Bool { !expanded && isLong && visibleBlocks.count < blocks.count }
+    // Equality, not a block-COUNT comparison: a single giant paragraph
+    // folds to a single, shorter block (fold() now truncates WITHIN a
+    // block via MobileTranscriptBlock.truncated(to:), not just by dropping
+    // whole ones), so `visibleBlocks.count < blocks.count` would stay
+    // false -- 1 block in, 1 (truncated) block out -- and silently hide
+    // the "Show full message" control on exactly the message this exists
+    // for. MobileTranscriptBlock is Equatable, so comparing the arrays
+    // catches a same-count-but-shorter-content fold too.
+    private var folded: Bool { !expanded && isLong && visibleBlocks != blocks }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
