@@ -39,6 +39,7 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_enforce_edits", Desc: "Super agent edit delegation", Valid: []string{"off", "delegate"}},
@@ -477,6 +478,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Forge
 	case "agent":
 		return prefs.Agent
+	case "agent_format":
+		return prefs.AgentFormat
 	case "snooze_duration":
 		return prefs.SnoozeDuration
 	case "usage_auto_refresh":
@@ -652,6 +655,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Forge = value // SavePreferences validates github|none
 	case "agent":
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
+	case "agent_format":
+		prefs.AgentFormat = value // knownPrefs.Valid gates the three canonical encodings
 	case "snooze_duration":
 		prefs.SnoozeDuration = value // SavePreferences validates the duration
 	case "usage_auto_refresh":
@@ -750,6 +755,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Forge = ""
 	case "agent":
 		prefs.Agent = ""
+	case "agent_format":
+		prefs.AgentFormat = ""
 	case "snooze_duration":
 		prefs.SnoozeDuration = ""
 	case "usage_auto_refresh":
