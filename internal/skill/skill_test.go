@@ -31,6 +31,21 @@ func TestLoadBuiltinParsesNameAndDescription(t *testing.T) {
 	}
 }
 
+func TestValidName(t *testing.T) {
+	valid := []string{"deploy-checklist", "a", "a1", "my-skill-2"}
+	invalid := []string{"", "-leading-dash", "Has-Capital", "has space", "has_underscore", "../etc"}
+	for _, n := range valid {
+		if !ValidName(n) {
+			t.Errorf("ValidName(%q) = false, want true", n)
+		}
+	}
+	for _, n := range invalid {
+		if ValidName(n) {
+			t.Errorf("ValidName(%q) = true, want false", n)
+		}
+	}
+}
+
 func TestIsBuiltin(t *testing.T) {
 	if !IsBuiltin("causal-debugging") {
 		t.Error("causal-debugging should be a builtin")

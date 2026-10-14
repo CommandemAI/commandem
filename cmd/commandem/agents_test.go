@@ -43,6 +43,24 @@ body
 	}
 }
 
+// TestParseAgentFrontmatter_StripChompedBlockDescription pins a real bug
+// `skills new`'s scaffold surfaced: ">-" and "|-" (YAML's strip-chomping
+// block indicators, used by internal/skill/skill.go's own builtin-skill
+// frontmatter parser and by buildSkillMarkdown) were not recognized as block
+// indicators at all -- only the bare "|" and ">" were -- so a description
+// written with either form listed as the literal two-character indicator
+// instead of its actual text.
+func TestParseAgentFrontmatter_StripChompedBlockDescription(t *testing.T) {
+	for _, indicator := range []string{">-", "|-"} {
+		src := "---\nname: release-checklist\ndescription: " + indicator + "\n" +
+			"  Steps to run before shipping a release.\n---\n\nbody\n"
+		got := parseAgentFrontmatter("/tmp/release-checklist.md", []byte(src))
+		if got.Description != "Steps to run before shipping a release." {
+			t.Errorf("indicator %q: Description = %q, want the real text (not the literal indicator)", indicator, got.Description)
+		}
+	}
+}
+
 func TestParseAgentFrontmatter_InlineTools(t *testing.T) {
 	src := "---\nname: x\ndescription: d\ntools: Read, Edit, Bash\n---\n\nbody\n"
 	got := parseAgentFrontmatter("/tmp/x.md", []byte(src))
