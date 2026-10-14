@@ -1435,6 +1435,31 @@ struct CommandemWindowView: View {
         return sel != lastProject && pinned == lastProject
     }
 
+    /// The second pane's declared `.project` target names a project no
+    /// longer in the live roster (removed, or not yet loaded). Returns that
+    /// dangling name, or nil when `content` is not a `.project` case or the
+    /// name still resolves. Pure + unit-pinned (SecondPaneStaleProjectTests).
+    ///
+    /// `secondaryPane(_:)`'s `.project` switch case used to be a bare
+    /// `if let sp = model.projects.first(where: ...) { PaneRoot(...) }` with
+    /// NO else -- so once a pinned or followed second-pane project vanished
+    /// from `model.projects`, the pane rendered as a silent EMPTY GAP in the
+    /// split: no placeholder, no explanation, and (because secondPaneKey is
+    /// deliberately identity-only, per paneIdentityFields' header, so a
+    /// transient resolution flip can't remount the pane) no on-screen signal
+    /// that anything had changed. The PRIMARY pane already falls back to
+    /// `noProjectPlaceholder` in exactly this situation (`primaryPane`'s
+    /// combined `if let name = selection, let p = ... else`); the second
+    /// pane had no equivalent. This is the detection half of that fix --
+    /// Mission 800 t-3678bba0 ("second pane sticks on the wrong project"):
+    /// an unreadable blank is indistinguishable from "stuck".
+    static func secondPaneMissingProjectName(content: PaneContent?,
+                                             projects: [CommandemProject]) -> String? {
+        guard case .project(let name)? = content else { return nil }
+        guard !projects.contains(where: { $0.name == name }) else { return nil }
+        return name
+    }
+
     private var resolvedPrimaryProject: CommandemProject? {
         selection.flatMap { n in model.projects.first { $0.name == n } }
     }
@@ -1999,6 +2024,34 @@ struct CommandemWindowView: View {
         .padding()
     }
 
+    // The second pane's placeholder when its pinned/followed project no
+    // longer resolves (removed from the registry). See
+    // secondPaneMissingProjectName's header: before this, the pane simply
+    // rendered nothing here, which read as the pane being stuck rather than
+    // as the project being gone. "Close this pane" is the one clear escape
+    // (mirrors the pin accessory's own "Hide this pane"); it never silently
+    // re-points at another project on its own.
+    private func secondPaneMissingPlaceholder(_ name: String) -> some View {
+        VStack(spacing: Space.md) {
+            Image(systemName: "questionmark.square.dashed")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("\(name) is no longer tracked").font(.title3.weight(.semibold))
+            Text("This pane was showing \(name), which has been removed from commandem.")
+                .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+            Button {
+                hideSecondPane()
+            } label: {
+                Label("Close this pane", systemImage: "xmark.square")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+
     // The command-center content, parameterized on what a project tap does (the
     // inline no-selection landing just selects; the home super-pane also closes
     // the overlay first). Shared so the two render identically.
@@ -2247,6 +2300,12 @@ struct CommandemWindowView: View {
                     }, onOpenCrossSearchResult: openCrossSearchResult,
                                       trailing: secondaryPaneAccessory(sName))
                 }
+            } else {
+                // sName no longer resolves (removed while pinned/followed).
+                // Was a silent empty gap -- see secondPaneMissingProjectName's
+                // header for why that reads as "the pane is stuck" rather
+                // than "that project is gone."
+                secondPaneMissingPlaceholder(sName)
             }
         case .image(let url):
             ImagePaneView(url: url, commandemPath: model.commandemPath) {
