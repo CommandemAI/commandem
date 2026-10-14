@@ -244,6 +244,14 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		jsonOut, _ := cmd.Flags().GetBool("json")
 		return true, cmdMCPCatalog(jsonOut)
 	}
+	// `mcp search <query>` is also project-less -- it queries the external
+	// registry, not any one project's .mcp.json.
+	if action == "search" {
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		limit, _ := cmd.Flags().GetInt("limit")
+		query := strings.Join(args[1:], " ")
+		return true, cmdMCPSearch(query, limit, jsonOut)
+	}
 	switch action {
 	case "add", "ls", "list", "rm", "remove":
 	default:
