@@ -62,16 +62,22 @@ func TestInboxRoadmapConflictsFoldsIntoOneCard(t *testing.T) {
 func TestClassifyPollHealth(t *testing.T) {
 	cases := []struct {
 		name string
+		code int
 		s    roadmapSyncSummary
 		want string
 	}{
-		{"gh missing", roadmapSyncSummary{GHMissing: true}, roadmapsyncstate.PollResultError},
-		{"all unreachable", roadmapSyncSummary{Linked: 3, Skipped: 3}, roadmapsyncstate.PollResultUnreachable},
-		{"some synced", roadmapSyncSummary{Linked: 3, Skipped: 1, Synced: 2}, roadmapsyncstate.PollResultOK},
-		{"all agree", roadmapSyncSummary{Linked: 2}, roadmapsyncstate.PollResultOK},
+		{"gh missing", 1, roadmapSyncSummary{GHMissing: true}, roadmapsyncstate.PollResultError},
+		// Fix 4: a non-zero exit with an otherwise-ok-looking summary must be error,
+		// not ok (runRoadmapPoll used to discard the code).
+		{"nonzero exit", 1, roadmapSyncSummary{Linked: 2}, roadmapsyncstate.PollResultError},
+		// Fix 4: a failed issue edit/close mid-pass is error.
+		{"edit/close failed", 0, roadmapSyncSummary{Linked: 2, Synced: 1, Failed: 1}, roadmapsyncstate.PollResultError},
+		{"all unreachable", 0, roadmapSyncSummary{Linked: 3, Skipped: 3}, roadmapsyncstate.PollResultUnreachable},
+		{"some synced", 0, roadmapSyncSummary{Linked: 3, Skipped: 1, Synced: 2}, roadmapsyncstate.PollResultOK},
+		{"all agree", 0, roadmapSyncSummary{Linked: 2}, roadmapsyncstate.PollResultOK},
 	}
 	for _, c := range cases {
-		if got := classifyPollHealth(c.s); got != c.want {
+		if got := classifyPollHealth(c.code, c.s); got != c.want {
 			t.Errorf("%s: classifyPollHealth = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -193,4 +199,49 @@ func taskState(title, state string) registry.MissionTask {
 	t.Title = title
 	registry.SetTaskState(&t, state)
 	return t
+}
+
+// Fix 3: applyMergedMission must NOT clobber the fresh comment thread. A comment
+// added via `roadmap --add-comment` during the in-flight gh round-trip lands on
+// the FRESH manifest; because MissionFingerprint excludes comments the mid-sync
+// guard can't see it, so overwriting with the pre-sync snapshot would drop it.
+func TestApplyMergedMissionPreservesFreshComments(t *testing.T) {
+	now := "2026-10-13T00:00:00Z"
+	// dst = the FRESH mission at write-back time, holding a comment added mid-sync.
+	dst := registry.Mission{
+		Title: "T", Status: "now",
+		Comments: []registry.MissionComment{
+			{Text: "pre-existing", At: "2026-10-12T00:00:00Z"},
+			{Text: "added mid-sync", At: "2026-10-13T00:00:30Z"},
+		},
+	}
+	// merged = the pre-sync snapshot the sync computed (stale comment view).
+	merged := registry.Mission{
+		Title: "T2", Status: "done", Due: "2026-11-01",
+		Tasks:        []registry.MissionTask{taskState("x", registry.TaskStateDone)},
+		Comments:     []registry.MissionComment{{Text: "pre-existing", At: "2026-10-12T00:00:00Z"}},
+		SyncHash:     "h2",
+		SyncBaseline: &registry.MissionSyncBaseline{Title: "T2", Status: "done"},
+	}
+
+	// No preserved title: the mid-sync comment must survive, nothing appended.
+	d := dst
+	applyMergedMission(&d, merged, now, "")
+	if len(d.Comments) != 2 || d.Comments[1].Text != "added mid-sync" {
+		t.Fatalf("mid-sync comment lost: %+v", d.Comments)
+	}
+	// Syncable fields still applied from merged.
+	if d.Title != "T2" || d.Status != "done" || d.Due != "2026-11-01" || d.SyncHash != "h2" || d.SyncBaseline == nil {
+		t.Errorf("syncable fields not applied: %+v", d)
+	}
+
+	// With a preserved title, exactly ONE comment is appended onto the FRESH thread.
+	d2 := dst
+	applyMergedMission(&d2, merged, now, "GitHubNew")
+	if len(d2.Comments) != 3 {
+		t.Fatalf("want 3 comments (2 fresh + 1 preserved), got %d: %+v", len(d2.Comments), d2.Comments)
+	}
+	if d2.Comments[2].Text != "GitHub edit preserved: GitHubNew" || d2.Comments[2].At != now {
+		t.Errorf("preserved-title comment wrong: %+v", d2.Comments[2])
+	}
 }
