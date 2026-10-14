@@ -186,8 +186,11 @@ commandem enqueue <managed-surface>:<proj> "<task>"  # STAGE a task on a
                               #   HTTP call at all -- Managed Agents has no
                               #   server-side queued state of its own, so
                               #   commandem's own local queue IS the queue;
-                              #   `commandem runner` dispatches it later by
-                              #   creating a session with a required budget.
+                              #   default `runner` makes no hosted request and
+                              #   leaves it awaiting owner approval. An exact
+                              #   `approve --run <id>` or `runner --auto-execute`
+                              #   on newly queued tasks creates a budgeted
+                              #   session (spending credits).
 commandem queue                   # list queued/in-flight/finished runs
 commandem queue --watch           # live run monitor: re-render every 2s
                                 #   (v2 conductor P6) until Ctrl-C
