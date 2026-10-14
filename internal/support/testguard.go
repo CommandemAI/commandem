@@ -47,6 +47,69 @@ func startupSupportDir() string {
 	return filepath.Join(startupHome, ".local", "share", dirName)
 }
 
+// startupCommandemHome / startupPolarisHome capture COMMANDEM_HOME and
+// POLARIS_HOME exactly as homeOverride would have read them at package init,
+// mirroring startupHome above. Vars (not consts) so a test can swap one to
+// simulate "the override this process inherited at startup" the same way
+// TestGuardRefusesUnisolatedTestWrite swaps startupHome to simulate the real
+// home.
+var startupCommandemHome = strings.TrimSpace(os.Getenv("COMMANDEM_HOME"))
+var startupPolarisHome = strings.TrimSpace(os.Getenv("POLARIS_HOME"))
+
+// inheritedStaleOverride reports whether the environment variable named key,
+// currently holding value, is a value this process INHERITED at startup
+// (unchanged since package init) rather than one a test deliberately set for
+// itself -- and that the test has since isolated HOME away from its own
+// startup value without also giving itself a fresh override.
+//
+// Why this exists (2026-10-13): a Codex test runner exported a global
+// COMMANDEM_HOME, and tests that isolated only HOME
+// (t.Setenv("HOME", t.TempDir())) still resolved support.Dir() through that
+// INHERITED COMMANDEM_HOME, because homeOverride() checks COMMANDEM_HOME/
+// POLARIS_HOME before HOME. Every such test then shared the ONE inherited
+// directory instead of its own isolated HOME-derived one, leaking fixtures
+// (comments, policy, ...) between tests that each believed they were
+// isolated. GuardTestWrite doesn't catch this: it only refuses a write under
+// the REAL support dir resolved from startupHome, and an inherited override
+// from an arbitrary CI/shared shell is rarely that literal path -- it is an
+// unrelated shared directory, so the leak is invisible to that guard.
+//
+// The distinguishing signal: a deliberately-isolated test either sets its
+// OWN COMMANDEM_HOME (so the live value no longer matches what this process
+// saw at init) or never isolates HOME at all. An inherited, stale override is
+// identifiable because (a) its current value is UNCHANGED from what this
+// process captured at startup, and (b) HOME has since diverged from
+// startupHome -- i.e. the test isolated HOME but left the inherited override
+// live. Neutralizing it (rather than honoring it) makes resolution fall
+// through to the isolated HOME, which is the fix at the source: every
+// consumer of Dir()/Path()/LogDir() -- reads and writes alike -- lands under
+// the test's own isolated directory instead of the shared inherited one.
+//
+// Gated on testing.Testing(), so a real deployment's COMMANDEM_HOME (set
+// once at process start and never touched again) is honored exactly as
+// before: HOME never diverges from startupHome outside a test binary that
+// calls t.Setenv.
+func inheritedStaleOverride(key, value string) bool {
+	if !testing.Testing() {
+		return false
+	}
+	var startupValue string
+	switch key {
+	case "COMMANDEM_HOME":
+		startupValue = startupCommandemHome
+	case "POLARIS_HOME":
+		startupValue = startupPolarisHome
+	default:
+		return false
+	}
+	if startupValue == "" || value != startupValue {
+		return false
+	}
+	// Compared the same way startupHome itself was captured (no trimming),
+	// so this never drifts from what package init actually recorded.
+	return os.Getenv("HOME") != startupHome
+}
+
 // ErrTestWritesRealSettings is returned when a test binary tries to write the
 // settings file of the home it was launched from, i.e. the owner's real
 // settings.toml. Kept as a distinct, named error (rather than folding into

@@ -115,9 +115,18 @@ func resolveDir(migrate bool) string {
 // homeOverride reads the explicit support-dir override (COMMANDEM_HOME, or the
 // legacy POLARIS_HOME). Read directly here -- Dir() can run before the env
 // aliasing in main -- and cleaned of a trailing slash.
+//
+// Under testing.Testing(), a value that is merely INHERITED from the
+// environment that launched the test binary (unchanged since package init)
+// is neutralized once a test has isolated HOME away from its own startup
+// value -- see testguard.go's inheritedStaleOverride for why. Production
+// behavior (testing.Testing() false) is unaffected.
 func homeOverride() string {
 	for _, k := range []string{"COMMANDEM_HOME", "POLARIS_HOME"} {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			if inheritedStaleOverride(k, v) {
+				continue
+			}
 			return strings.TrimRight(v, "/")
 		}
 	}
