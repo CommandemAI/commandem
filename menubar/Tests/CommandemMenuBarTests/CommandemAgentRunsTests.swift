@@ -114,6 +114,44 @@ final class CommandemAgentRunsTests: XCTestCase {
         XCTAssertEqual(two[1].phase, "done")
     }
 
+    // MARK: - startedDate / endedDate (Go zero-time guard)
+    //
+    // The Go core's AgentRun.StartedAt/EndedAt are `time.Time` fields tagged
+    // `omitempty` -- which `encoding/json` does NOT honor for a zero struct,
+    // so a queued-but-not-yet-started (or still-running) run's wire JSON
+    // carries the literal "0001-01-01T00:00:00Z" placeholder, not an absent
+    // field. RED before the fix: reading `startedAt`/`endedAt` through
+    // ISODateCache.parse (the ungarded parser) returns a real year-1 Date
+    // for that placeholder instead of nil.
+
+    func testStartedDateNilForAQueuedRunsGoZeroTimestamp() throws {
+        let json = """
+        {"run_id":"x","project":"P","task":"t","phase":"queued",
+         "started_at":"0001-01-01T00:00:00Z","ended_at":"0001-01-01T00:00:00Z"}
+        """.data(using: .utf8)!
+        let r = try JSONDecoder().decode(CommandemAgentRuns.Run.self, from: json)
+        XCTAssertEqual(r.startedAt, "0001-01-01T00:00:00Z", "the raw wire string is untouched")
+        XCTAssertNil(r.startedDate, "a queued run has not actually started")
+        XCTAssertNil(r.endedDate, "a queued run has not actually ended")
+    }
+
+    func testStartedDateParsesARealTimestamp() throws {
+        let json = """
+        {"run_id":"x","project":"P","task":"t","phase":"executing",
+         "started_at":"2026-07-21T17:29:20Z"}
+        """.data(using: .utf8)!
+        let r = try JSONDecoder().decode(CommandemAgentRuns.Run.self, from: json)
+        let d = try XCTUnwrap(r.startedDate)
+        XCTAssertEqual(d.timeIntervalSince1970,
+                       ISODateCache.parse("2026-07-21T17:29:20Z")?.timeIntervalSince1970 ?? -1,
+                       accuracy: 1.0)
+        XCTAssertNil(r.endedDate, "endedAt was never set on an in-flight run")
+    }
+
+    func testStartedDateNilWhenStartedAtIsAbsent() throws {
+        XCTAssertNil(run(phase: "queued").startedDate)
+    }
+
     // MARK: - helpers
 
     private func run(phase: String) -> CommandemAgentRuns.Run {

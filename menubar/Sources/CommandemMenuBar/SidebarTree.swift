@@ -21,9 +21,36 @@ import Foundation
 /// whose names happen to be dash-prefixed by another are never nested.
 enum SidebarTree {
     static let workbenchTag = "agent-worktree"
+    // The branch `commandem workbench new` puts a lane on (workbench.
+    // BranchFor / workbench.BranchPrefix, Go-side) -- unconditional, unlike
+    // the tag, so it is the DEFENSIVE fallback signal: if a future Go
+    // change ever stops tagging a lane (or a lane predates the tag), its
+    // branch still names it. Checked via an OR with the tag, never a
+    // replacement for it -- a lane that is somehow on a non-"agent/" branch
+    // but still tagged must stay recognized too.
+    static let workbenchBranchPrefix = "agent/"
+    // Mirrors internal/workbench.isLaneProject's OWN path fallback
+    // (Mission 800, 2026-10-14): a lane's working_dir is always a sibling
+    // of its base repo under a `worktrees/` dir (DirFor, Go-side), so the
+    // Go core treats "parent directory literally named worktrees" as
+    // lane-equivalent to the tag even with no git info at all. Kept in
+    // lockstep with the branch-prefix check (an OR, not a replacement) so
+    // Swift never disagrees with Go about which rows are lanes.
+    static let workbenchDirName = "worktrees"
 
     static func isWorkbench(_ p: CommandemProject) -> Bool {
-        p.tags?.contains(workbenchTag) ?? false
+        if p.tags?.contains(workbenchTag) ?? false { return true }
+        if p.git?.branch?.hasPrefix(workbenchBranchPrefix) ?? false { return true }
+        return isLaneDirPath(p.workingDir)
+    }
+
+    /// True when `dir`'s PARENT directory is named "worktrees", matching
+    /// workbench.DirFor's layout exactly (a SIBLING of the base repo, never
+    /// a subdirectory of it) -- the same `isLaneDirPath` check Go runs.
+    private static func isLaneDirPath(_ dir: String) -> Bool {
+        guard !dir.isEmpty else { return false }
+        let url = URL(fileURLWithPath: dir).standardizedFileURL
+        return url.deletingLastPathComponent().lastPathComponent == workbenchDirName
     }
 
     /// The registered base project a workbench belongs under, or nil.
@@ -67,20 +94,62 @@ enum SidebarTree {
     /// matches the project's own name overrides both -- "type its name to find
     /// it" must keep working when the everyday list no longer shows it -- and
     /// `showInfra` (Settings > Sidebar, "Show workbenches and research
-    /// fixtures") turns the hide off entirely.
+    /// fixtures") turns the hide off entirely. `expandedParents` is the LOCAL,
+    /// per-project counterpart to that global toggle (the "N workbenches"
+    /// affordance below): a workbench whose parent name is in the set shows,
+    /// even with showInfra off and no matching search.
     static func rowHidden(_ p: CommandemProject, among all: [CommandemProject],
-                          search: String, showInfra: Bool = false) -> Bool {
+                          search: String, showInfra: Bool = false,
+                          expandedParents: Set<String> = []) -> Bool {
         if showInfra { return false }
         guard isFixture(p) || parent(of: p, among: all) != nil else { return false }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !q.isEmpty && p.name.lowercased().contains(q) { return false }
+        if let parentName = parent(of: p, among: all), expandedParents.contains(parentName) {
+            return false
+        }
         return true
     }
 
-    // No parent BADGE: a workbench's everyday state is not the user's concern
-    // (owner, 2026-09-17: "why do we need the badges to be visible?"). The one
-    // state that IS -- a workbench with unlanded commits that needs the user
-    // to land or resolve a conflict -- is surfaced Go-side through the normal
-    // ATTENTION bucket on the base project (rules.workbenchNeedsLand), so it
-    // rides the mechanism the user already scans and shows nothing when clean.
+    // PARENT BADGE, revisited (2026-10-14): the 2026-09-17 "no badge" call
+    // was specifically against showing a workbench's ongoing dynamic STATE
+    // (ahead/behind/dirty) on the parent row -- that stays out, and still
+    // rides the ATTENTION bucket (rules.workbenchNeedsLand) when it
+    // actually needs you, per the comment this replaces. What's added now
+    // is narrower: a STATIC count ("N workbenches") on a parent that has
+    // any, purely a discoverability affordance for a lane the right-click
+    // "Workbenches" menu (rowMenu, CommandemWindow.swift) already offers
+    // but gives no visual cue exists. Tapping it expands that ONE parent's
+    // children inline (expandedParents above) without touching the global
+    // Settings toggle -- see ProjectRow.workbenchCount / CommandemWindow's
+    // expandedWorkbenchParents.
+}
+
+/// SidebarWorkbenchCounts resolves the per-base-project lane count backing
+/// the "N workbenches" chip -- GO-AUTHORITATIVE when available.
+///
+/// Mission 800 (2026-10-14) added `project.Project.WorkbenchCount`
+/// (wire key `workbench_count`), computed Go-side by the SAME
+/// mergeWorkbenchState pass that already walks every lane for the
+/// UnlandedWorkbenches signal -- free, no second scan, and immune to any
+/// future drift between Go's lane-identity rule and SidebarTree's mirror
+/// of it. Prefer it; fall back to the client-side SidebarTree.children
+/// tally ONLY when every project in the snapshot decodes workbenchCount as
+/// nil, i.e. an older commandem binary that predates the field (the same
+/// forward-compat posture every other additive wire field in this app
+/// uses). A real, workbench-free registry and a stale binary both look
+/// like "nothing reports a count" from the wire alone; the fallback computes
+/// the honest zero-or-more answer client-side either way, so this can't
+/// silently under- or over-count.
+enum SidebarWorkbenchCounts {
+    static func compute(_ projects: [CommandemProject]) -> [String: Int] {
+        if projects.contains(where: { $0.workbenchCount != nil }) {
+            var out: [String: Int] = [:]
+            for p in projects {
+                if let c = p.workbenchCount, c > 0 { out[p.name] = c }
+            }
+            return out
+        }
+        return SidebarTree.children(in: projects).mapValues(\.count)
+    }
 }

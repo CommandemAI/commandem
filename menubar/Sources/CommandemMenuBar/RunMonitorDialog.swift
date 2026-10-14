@@ -263,4 +263,12 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
             phase == AgentPhase.awaitingContextReview.rawValue
     }
     var isTerminal: Bool { phase == "done" || phase == "failed" || phase == "killed" }
+
+    // startedDate guards started_at against Go's zero time.Time (a queued
+    // run that hasn't started yet carries the literal placeholder, not an
+    // absent field -- `omitempty` does not suppress a zero struct). See
+    // GoTime's doc comment in ISODateCache.swift and
+    // CommandemAgentRuns.Run.startedDate (the same guard, applied to the
+    // other decode of the same `queue --json` field).
+    var startedDate: Date? { ISODateCache.parseGoTime(started_at) }
 }

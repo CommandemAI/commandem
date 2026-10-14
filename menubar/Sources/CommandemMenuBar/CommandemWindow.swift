@@ -813,7 +813,9 @@ struct CommandemWindowView: View {
         // group skipped it -- tag mode even gave workbenches their own
         // "agent-worktree" section (found 2026-09-24).
         out = out.filter {
-            !SidebarTree.rowHidden($0, among: model.projects, search: search, showInfra: sidebarShowInfra)
+            !SidebarTree.rowHidden($0, among: model.projects, search: search,
+                                  showInfra: sidebarShowInfra,
+                                  expandedParents: expandedWorkbenchParents)
         }
         // Self-heal a stale focus: if the focused group no longer exists
         // (e.g. it was deleted), ignore it rather than blanking the list.
@@ -836,6 +838,11 @@ struct CommandemWindowView: View {
     // app-code paths during project switching.
     @State private var cachedGroups: [String] = []
     private var availableGroups: [String] { cachedGroups }
+    // Parent-project-name -> workbench-lane COUNT, backing the sidebar's "N
+    // workbenches" affordance (ProjectRow.workbenchCount). Recomputed
+    // alongside cachedGroups (same trigger points), not per row -- which
+    // would make the sidebar's render cost quadratic in project count.
+    @State private var cachedWorkbenchCounts: [String: Int] = [:]
     private func recomputeGroups() {
         var seen = Set<String>()
         for p in model.projects {
@@ -843,7 +850,37 @@ struct CommandemWindowView: View {
         }
         let sorted = seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         if sorted != cachedGroups { cachedGroups = sorted }
+
+        let counts = SidebarWorkbenchCounts.compute(model.projects)
+        if counts != cachedWorkbenchCounts { cachedWorkbenchCounts = counts }
     }
+
+    // expandedWorkbenchParents: parents whose workbench lanes are shown
+    // inline right now, toggled by tapping a row's "N workbenches" chip --
+    // LOCAL and per-project, distinct from the global Settings > Sidebar
+    // "Show workbenches and research fixtures" toggle (sidebarShowInfra).
+    // Plain @State, not @AppStorage: this is ephemeral view state the user
+    // toggles mid-session, not a persisted preference, and the render-
+    // performance doctrine's @AppStorage warning is specifically about
+    // subscribing this expensive window body to EVERY defaults write --
+    // a plain @State carries no such risk.
+    @State private var expandedWorkbenchParents: Set<String> = []
+    private func toggleWorkbenchExpansion(_ name: String) {
+        if expandedWorkbenchParents.contains(name) {
+            expandedWorkbenchParents.remove(name)
+        } else {
+            expandedWorkbenchParents.insert(name)
+        }
+    }
+
+    // The Idle bucket is the overflow bucket: on a large fleet it can run
+    // long enough to push Attention/Active off the first screen, with
+    // nothing else capping it. showAllIdle is session-scoped @State (the
+    // RoadmapView "Show all (\(count))" precedent), never persisted --
+    // reopening the window starts collapsed again, which is the safer
+    // default for a list that can be in the hundreds. The cap DECISION
+    // itself is SidebarIdleCap.visibleCount, a free function below.
+    @State private var showAllIdle = false
 
     private func setHidden(_ name: String, _ hide: Bool) {
         var s = hidden
@@ -3855,8 +3892,12 @@ struct CommandemWindowView: View {
             guard seen.insert(name).inserted else { return nil }
             guard let p = byName[name] else { return nil }
             // Same hide as the named sidebar (the rail has no search box, so
-            // the search override never applies here).
-            if SidebarTree.rowHidden(p, among: model.projects, search: "", showInfra: sidebarShowInfra) { return nil }
+            // the search override never applies here) -- including a parent
+            // the user expanded in the full sidebar, so switching to the
+            // compact rail mid-session doesn't re-hide what was just shown.
+            if SidebarTree.rowHidden(p, among: model.projects, search: "",
+                                     showInfra: sidebarShowInfra,
+                                     expandedParents: expandedWorkbenchParents) { return nil }
             return p
         }
     }
@@ -3920,16 +3961,39 @@ struct CommandemWindowView: View {
     private func section(_ title: String, _ projects: [CommandemProject]) -> some View {
         // Workbenches are agent INFRASTRUCTURE, not peers of real projects, so
         // their rows are hidden (SidebarTree.rowHidden; an explicit search for
-        // one still finds it, an orphan still shows). The parent project
-        // carries a compact badge instead, and its context menu opens them --
-        // the registry, locks, palette and dispatch are all unchanged.
+        // one still finds it, an orphan still shows, and a parent the user
+        // expanded via its "N workbenches" chip shows its children too). The
+        // parent project carries a static COUNT, never live state -- see
+        // SidebarTree's "PARENT BADGE, revisited" comment -- and its context
+        // menu still opens one directly.
         let rows = projects.filter {
-            !SidebarTree.rowHidden($0, among: model.projects, search: search, showInfra: sidebarShowInfra)
+            !SidebarTree.rowHidden($0, among: model.projects, search: search,
+                                  showInfra: sidebarShowInfra,
+                                  expandedParents: expandedWorkbenchParents)
         }
         if !rows.isEmpty {
             Section(title) {
-                ForEach(rows) { p in
+                // The Idle bucket is the one that grows unbounded (Pinned /
+                // Attention / Active stay naturally small); cap it with an
+                // explicit "Show all N" row rather than ever auto-truncating
+                // a smaller section. SidebarIdleCap.visibleCount is the pure
+                // decision (unit-tested in SidebarIdleCapTests without
+                // hosting the window); title-gated so a section that's long
+                // for a principled reason -- e.g. a broad smart group -- is
+                // never silently cut.
+                let visible = SidebarIdleCap.visibleCount(
+                    title: title, rowCount: rows.count, showAll: showAllIdle)
+                let capped = Array(rows.prefix(visible))
+                ForEach(capped) { p in
                     projectRow(p)
+                }
+                if capped.count < rows.count {
+                    Button("Show all \(rows.count)") {
+                        showAllIdle = true
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -3968,6 +4032,11 @@ struct CommandemWindowView: View {
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
+                // "N workbenches" chip: a static count only, never shown for
+                // a project that doesn't have any (cachedWorkbenchCounts
+                // omits zero-count parents, see recomputeGroups).
+                workbenchCount: cachedWorkbenchCounts[p.name] ?? 0,
+                workbenchesExpanded: expandedWorkbenchParents.contains(p.name),
                 avatar: ProjectAvatar(p),
                 onOpen: {
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
@@ -3980,7 +4049,8 @@ struct CommandemWindowView: View {
                 onSnooze: {
                     CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: SnoozePrefs.defaultDuration)
                     model.flash("Snoozed \(p.name) 24h")
-                })
+                },
+                onToggleWorkbenches: { toggleWorkbenchExpansion(p.name) })
                 .equatable()
                 .tag(p.name)
                 // Keyed on the project name, not index: stable across sort
@@ -4715,6 +4785,56 @@ struct SelectableProjectRow: View, Equatable {
     }
 }
 
+// SidebarIdleCap is the pure capping decision for the sidebar's "Idle"
+// section (CommandemWindow.section), split out of the View body so it is
+// unit-testable (SidebarIdleCapTests) without hosting a window. Only the
+// Idle bucket caps: Pinned/Attention/Active/smart groups stay naturally
+// small and a truncation there would hide exactly what the sidebar exists
+// to surface.
+enum SidebarIdleCap {
+    static let cap = 20
+
+    /// How many of `rowCount` rows a section titled `title` should show
+    /// right now. Anything other than "Idle" (or Idle with `showAll` set,
+    /// or an Idle section at/under the cap) is a no-op: the full count.
+    static func visibleCount(title: String, rowCount: Int, showAll: Bool) -> Int {
+        guard title == "Idle", !showAll, rowCount > cap else { return rowCount }
+        return cap
+    }
+}
+
+// SidebarRowTextColor is the pure color decision behind ProjectRow's
+// nameColor/detailColor (split out so it's unit-testable without hosting a
+// view to inject @Environment(\.colorScheme) -- SidebarRowTextColorTests).
+//
+// See ProjectRow.nameColor's doc comment for the full reproduction: a
+// selected sidebar row's name/detail text went illegible (the "blank
+// Cardem row") specifically when AppKit renders the row's native List
+// selection as "unemphasized" (the table view isn't the key responder --
+// e.g. the Notifications/Settings overlay has focus instead). `.primary`/
+// `.secondary` are dynamic NSColor.labelColor/secondaryLabelColor values
+// with their OWN emphasized/unemphasized variants for exactly this AppKit
+// row-vibrancy swap; a FIXED literal color has no such variant, so it
+// can't collapse toward the row's own near-black unemphasized fill.
+enum SidebarRowTextColor {
+    /// `themeForegroundHex` is `ThemeStore.current?.foreground` (an
+    /// imported VS Code theme's own foreground hex) when a theme is
+    /// active; nil otherwise, in which case a colorScheme-derived literal
+    /// approximates the system's label color -- fixed, not swappable.
+    static func name(colorScheme: ColorScheme, themeForegroundHex: String?) -> Color {
+        if let themeForegroundHex { return Color(hex: themeForegroundHex) }
+        return colorScheme == .dark ? Color(white: 0.93) : Color(white: 0.09)
+    }
+
+    /// Same reasoning as `name`, dimmed to read as secondary -- an active
+    /// theme's foreground loses opacity (the same relationship .secondary
+    /// has to .primary) rather than needing a second theme field.
+    static func detail(colorScheme: ColorScheme, themeForegroundHex: String?) -> Color {
+        if let themeForegroundHex { return Color(hex: themeForegroundHex).opacity(0.62) }
+        return colorScheme == .dark ? Color(white: 0.68) : Color(white: 0.42)
+    }
+}
+
 struct ProjectRow: View, Equatable {
     // Equatable over VALUE data (closures excluded, like the chat/agent rows):
     // the sidebar rebuilds its ForEach on every selection change, so without
@@ -4725,7 +4845,8 @@ struct ProjectRow: View, Equatable {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
             && a.statusText == b.statusText && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
-            && a.boardUnread == b.boardUnread
+            && a.boardUnread == b.boardUnread && a.workbenchCount == b.workbenchCount
+            && a.workbenchesExpanded == b.workbenchesExpanded
     }
 
     let name: String
@@ -4749,6 +4870,18 @@ struct ProjectRow: View, Equatable {
     // small accent count badge next to the name. Default 0 keeps existing call
     // sites + tests valid.
     var boardUnread: Int = 0
+    // Number of agent workbenches (`commandem workbench new`) registered
+    // under this project, 0 when it has none. A STATIC count only, never
+    // live state (ahead/behind/dirty) -- that distinction is the whole
+    // reason this exists where a prior per-row STATE badge was rejected
+    // (see SidebarTree's "PARENT BADGE, revisited" comment). Default 0
+    // keeps existing call sites + tests valid and draws nothing.
+    var workbenchCount: Int = 0
+    // Whether THIS project's workbenches are currently expanded inline in
+    // the sidebar (CommandemWindow.expandedWorkbenchParents) -- drives the
+    // chip's chevron direction only; the actual show/hide of the child
+    // rows happens at the section/visible() filter, not here.
+    var workbenchesExpanded: Bool = false
     // Project avatar (custom image / emoji / monogram, resolved Go-side).
     // nil-default keeps existing call sites + tests valid; when set it
     // renders between the status dot and the name.
@@ -4759,7 +4892,24 @@ struct ProjectRow: View, Equatable {
     var onOpen: (() -> Void)? = nil
     var onAck: (() -> Void)? = nil
     var onSnooze: (() -> Void)? = nil
+    // Tapping the "N workbenches" chip toggles this ONE project's inline
+    // expansion. Excluded from == like the other action closures (a fresh
+    // capturing closure must never defeat row-skip).
+    var onToggleWorkbenches: (() -> Void)? = nil
     @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    // nameColor / detailColor: EXPLICIT, non-dynamic colors for the row's own
+    // name/detail text, replacing a bare .primary/.secondary -- fixes the
+    // "blank Cardem row" (a selected row's name/detail going illegible
+    // under AppKit's unemphasized-selection style). Full reproduction +
+    // root cause in SidebarRowTextColor's doc comment below.
+    private var nameColor: Color {
+        SidebarRowTextColor.name(colorScheme: colorScheme, themeForegroundHex: ThemeStore.current?.foreground)
+    }
+    private var detailColor: Color {
+        SidebarRowTextColor.detail(colorScheme: colorScheme, themeForegroundHex: ThemeStore.current?.foreground)
+    }
 
     private var statusLabel: String {
         // Prefer the semantic text the caller passed; fall back to the legacy
@@ -4781,6 +4931,7 @@ struct ProjectRow: View, Equatable {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Space.xs) {
                     Text(name)
+                        .foregroundStyle(nameColor)
                     if terminalLive {
                         Image(systemName: "terminal.fill")
                             .font(.caption2)
@@ -4807,11 +4958,38 @@ struct ProjectRow: View, Equatable {
                             .help("\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
                             .accessibilityLabel("\(boardUnread) unread board messages")
                     }
+                    // "N workbenches": a discoverability chip for the
+                    // right-click "Workbenches" menu (rowMenu) that gave no
+                    // visual cue it existed. A plain Button (not a passive
+                    // Text like the chips above) because it toggles this
+                    // project's inline expansion -- never shown for a
+                    // project with none.
+                    if workbenchCount > 0, let onToggleWorkbenches {
+                        Button(action: onToggleWorkbenches) {
+                            HStack(spacing: 2) {
+                                Text("\(workbenchCount)")
+                                Image(systemName: workbenchesExpanded
+                                      ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 8, weight: .semibold))
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 0.5)
+                            .background(Color.secondary.opacity(0.15))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help((workbenchesExpanded ? "Hide " : "Show ")
+                              + "\(workbenchCount) workbench\(workbenchCount == 1 ? "" : "es")")
+                        .accessibilityLabel(
+                            "\(workbenchCount) workbench\(workbenchCount == 1 ? "" : "es"), "
+                            + (workbenchesExpanded ? "expanded" : "collapsed"))
+                    }
                 }
                 if !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(detailColor)
                         .lineLimit(1)
                 }
             }

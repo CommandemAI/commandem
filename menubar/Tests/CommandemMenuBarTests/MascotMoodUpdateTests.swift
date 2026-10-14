@@ -69,6 +69,87 @@ final class MascotMoodUpdateTests: XCTestCase {
         XCTAssertEqual(bearMood(model), .failed(1))
     }
 
+    // MARK: - 1b. BearMoodDebouncer: offline must not flap on a brief blip
+    //
+    // Trigger (owner report, 2026-10-14): the real mood_updates.log showed
+    // 30 `body-onchange` transitions flapping between .offline and
+    // .failed(1) every 1-5 minutes, each blip lasting 1-12 real seconds
+    // (e.g. "06:48:24Z mood=offline" -> "06:48:36Z mood=failed(1)", 12s) --
+    // `commandem stream`'s own reconnect backoff resolving itself well
+    // within a glance. RED before the fix: `bearMood` checked
+    // `!model.streamConnected` FIRST and unconditionally, so EVERY one of
+    // those blips repainted the face to "Reconnecting...".
+
+    func testResolveKeepsTheStandingMoodForABriefDisconnect() {
+        let since = Date()
+        let mood = BearMoodDebouncer.resolve(
+            standing: .failed(1), connected: false, disconnectedSince: since,
+            now: since.addingTimeInterval(5)) // 5s in -- well under the debounce
+        XCTAssertEqual(mood, .failed(1),
+                       "a 5s blip (observed range: 1-12s) must not override the standing mood")
+    }
+
+    func testResolveOverridesToOfflineOnceDisconnectHasPersisted() {
+        let since = Date()
+        let mood = BearMoodDebouncer.resolve(
+            standing: .failed(1), connected: false, disconnectedSince: since,
+            now: since.addingTimeInterval(BearMoodDebouncer.offlineDebounceSeconds + 1))
+        XCTAssertEqual(mood, .offline, "a disconnect that actually persists must still surface")
+    }
+
+    func testResolveIsExactlyAtTheDebounceBoundary() {
+        let since = Date()
+        // Strictly before the threshold: standing mood holds.
+        XCTAssertEqual(
+            BearMoodDebouncer.resolve(standing: .quiet, connected: false, disconnectedSince: since,
+                                      now: since.addingTimeInterval(
+                                          BearMoodDebouncer.offlineDebounceSeconds - 0.01)),
+            .quiet)
+        // At/after the threshold: offline wins.
+        XCTAssertEqual(
+            BearMoodDebouncer.resolve(standing: .quiet, connected: false, disconnectedSince: since,
+                                      now: since.addingTimeInterval(
+                                          BearMoodDebouncer.offlineDebounceSeconds)),
+            .offline)
+    }
+
+    func testResolveNeverShowsOfflineWhileConnected() {
+        // Even a stale/garbage disconnectedSince must not win once reconnected.
+        let longAgo = Date().addingTimeInterval(-1000)
+        XCTAssertEqual(
+            BearMoodDebouncer.resolve(standing: .working, connected: true, disconnectedSince: longAgo),
+            .working)
+    }
+
+    func testResolveWithNoDisconnectTimestampKeepsStandingMood() {
+        // No edge recorded yet (e.g. a model that has never connected and
+        // never been marked disconnected either) -- never crash into
+        // offline on a nil timestamp.
+        XCTAssertEqual(
+            BearMoodDebouncer.resolve(standing: .quiet, connected: false, disconnectedSince: nil),
+            .quiet)
+    }
+
+    func testBearMoodOnTheRealModelDebouncesAFreshDisconnect() throws {
+        // End-to-end through the real CommandemModel: streamConnected's
+        // didSet is what stamps streamDisconnectedAt, so this pins that
+        // wiring too, not just the pure resolve() function above.
+        let model = CommandemModel()
+        model.streamConnected = true
+        model.projects = [try projWithAgentPhase("broken", phase: "failed")]
+        XCTAssertEqual(bearMood(model), .failed(1))
+
+        model.streamConnected = false // the edge CommandemStream makes on every blip
+        XCTAssertEqual(bearMood(model, now: Date()), .failed(1),
+                       "immediately after the edge, the standing mood must still show")
+        XCTAssertEqual(
+            bearMood(model, now: Date().addingTimeInterval(BearMoodDebouncer.offlineDebounceSeconds + 1)),
+            .offline, "a disconnect that persists past the debounce window must surface")
+
+        model.streamConnected = true // reconnected before the debounce elapsed
+        XCTAssertEqual(bearMood(model), .failed(1), "reconnecting clears any pending offline")
+    }
+
     private func projWithAgentPhase(_ name: String, phase: String) throws -> CommandemProject {
         let dict: [String: Any] = [
             "name": name, "working_dir": "/tmp/\(name)",

@@ -46,4 +46,49 @@ final class ISODateCacheTests: XCTestCase {
         XCTAssertNil(ISODateCache.parse("nope"))
         XCTAssertNil(ISODateCache.parse("nope"))
     }
+
+    // MARK: - GoTime.hasRealYear / ISODateCache.parseGoTime
+    //
+    // RED before the fix: `ISODateCache.parse("0001-01-01T00:00:00Z")`
+    // returns a real, non-nil Date (year 1 is a perfectly valid ISO-8601
+    // date) -- that is exactly the bug (activityDate rendered "739897d
+    // ago"). These pin the NEW guard that treats it as unknown instead.
+
+    func testParseStillReturnsADateForGoZeroTime() {
+        // Documents the OLD behavior `parseGoTime` guards against: `parse`
+        // itself is deliberately unchanged (many existing call sites --
+        // MonitorDialog's freshUntil, focusMarker -- rely on it staying a
+        // literal, un-opinionated RFC3339 parser).
+        XCTAssertNotNil(ISODateCache.parse("0001-01-01T00:00:00Z"),
+                        "the zero stamp IS a parseable date -- that's the trap")
+    }
+
+    func testHasRealYearRejectsGoZeroTimeAndPlaceholderDates() {
+        XCTAssertFalse(GoTime.hasRealYear("0001-01-01T00:00:00Z"))
+        XCTAssertFalse(GoTime.hasRealYear("0001-01-01"))
+        XCTAssertFalse(GoTime.hasRealYear(""))
+        XCTAssertFalse(GoTime.hasRealYear(nil))
+        XCTAssertFalse(GoTime.hasRealYear("abc"))
+    }
+
+    func testHasRealYearAcceptsRealTimestamps() {
+        XCTAssertTrue(GoTime.hasRealYear("2026-07-21T17:29:20Z"))
+        XCTAssertTrue(GoTime.hasRealYear("2026-08-01"))
+        // The floor itself: exactly minRealYear is accepted, the year
+        // before it is not.
+        XCTAssertTrue(GoTime.hasRealYear("2000-01-01T00:00:00Z"))
+        XCTAssertFalse(GoTime.hasRealYear("1999-12-31T23:59:59Z"))
+    }
+
+    func testParseGoTimeNilsOutTheZeroStampButParsesEverythingElse() {
+        XCTAssertNil(ISODateCache.parseGoTime("0001-01-01T00:00:00Z"),
+                    "Go's zero time.Time must read as unknown, not a real instant")
+        XCTAssertNil(ISODateCache.parseGoTime(""))
+        XCTAssertNil(ISODateCache.parseGoTime(nil))
+        XCTAssertNil(ISODateCache.parseGoTime("garbage"))
+        let d = ISODateCache.parseGoTime("2026-07-21T17:29:20Z")
+        XCTAssertNotNil(d)
+        XCTAssertEqual(d?.timeIntervalSince1970,
+                       ISODateCache.parse("2026-07-21T17:29:20Z")?.timeIntervalSince1970)
+    }
 }

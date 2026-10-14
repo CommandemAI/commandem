@@ -352,7 +352,22 @@ final class CommandemModel {
             }
         }
     }
-    var streamConnected: Bool = false
+    // streamDisconnectedAt stamps the most recent true->false EDGE of
+    // streamConnected (nil while connected) -- the timing signal
+    // BearMoodDebouncer (PolarBear.swift) needs to tell a transient
+    // reconnect blip from a standing outage. Seeded at construction (never
+    // connected yet counts as "disconnected since launch") so the same
+    // debounce applies before the stream subprocess has even spawned once.
+    // A repeated false->false write (still failing, e.g. binary not found)
+    // intentionally does NOT re-stamp: the elapsed-disconnected duration
+    // must accumulate across retries, not reset on every one.
+    var streamConnected: Bool = false {
+        didSet {
+            guard streamConnected != oldValue else { return }
+            streamDisconnectedAt = streamConnected ? nil : Date()
+        }
+    }
+    private(set) var streamDisconnectedAt: Date? = Date()
     var lastError: String? = nil
     var commandemPath: String? = nil
     var lastUpdated: Date? = nil
@@ -813,6 +828,16 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // drives the "Locate..." repoint banner. var+default so fixture/memberwise
     // call sites don't need it; nil/false = healthy.
     var dirMissing: Bool? = nil
+    // Number of agent-workbench lanes (`commandem workbench new`) registered
+    // under THIS base project -- Go-computed (internal/project.Project.
+    // WorkbenchCount, Mission 800 2026-10-14: lanes are excluded from
+    // default listings since 191+ of a real 260-project registry were
+    // lanes). Backs the sidebar's "N workbenches" chip AUTHORITATIVELY --
+    // prefer this over any client-side tally (CommandemWindow.
+    // recomputeGroups falls back to SidebarTree.children only when every
+    // project in a snapshot decodes this as nil, i.e. an older binary).
+    // nil/omitempty: an older core, or a project with no workbenches.
+    var workbenchCount: Int? = nil
 
     // The project's most recent PERFORMED action (Go-computed: freshest of last
     // commit / finished agent run, already prefix-stripped) + its time, plus an
@@ -869,6 +894,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case dirMissing = "dir_missing"
+        case workbenchCount = "workbench_count"
         case isPeriodic = "is_periodic"
         case checkOK = "check_ok"
         case checkResults = "check_results"

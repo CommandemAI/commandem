@@ -72,4 +72,52 @@ enum ISODateCache {
         lock.unlock()
         return parsed
     }
+
+    /// parseGoTime is `parse` plus the `GoTime.hasRealYear` guard: the ONE
+    /// place a Go-emitted timestamp that MIGHT be the zero/placeholder value
+    /// should turn into a Date. See `GoTime` below for why this exists and
+    /// which call sites route through it (activityDate, agent-run
+    /// started_at/ended_at, receipt finished_at).
+    static func parseGoTime(_ iso: String?) -> Date? {
+        guard let iso, GoTime.hasRealYear(iso) else { return nil }
+        return parse(iso)
+    }
+}
+
+/// GoTime centralizes the "is this a REAL date, not Go's zero value" guard
+/// shared by every Go-time-to-Swift-Date path in the menubar.
+///
+/// Trigger (owner report, 2026-10-14): `activityDate(_:)` in CommandemApp.swift
+/// guarded only the empty string, so a project whose `last_action_time` /
+/// `git.last_commit_time` / `claude.last_activity` carried Go's zero
+/// time.Time rendered as "739897d ago" -- a real, PARSEABLE date
+/// (0001-01-01T00:00:00Z), just not a real EVENT.
+///
+/// Mechanism: in Go, `encoding/json`'s `omitempty` does not omit a zero
+/// `time.Time` -- it only special-cases empty strings/slices/maps/zero
+/// numbers/nil pointers, never a zero-value STRUCT -- so a `time.Time`
+/// field tagged `omitempty` (internal/agents.AgentRun.StartedAt/EndedAt,
+/// and any future caller of the same pattern) serializes
+/// "0001-01-01T00:00:00Z" whenever the Go side hasn't set it yet (an
+/// unstarted/unfinished run). PrivateDemoView.swift already hand-rolled a
+/// string-literal check for exactly this ("Go's non-pointer time.Time
+/// fields encode the canonical zero date") -- proof this is a real,
+/// previously-discovered contract, not a one-off guess.
+///
+/// `minRealYear` is comfortably before this project existed and well after
+/// any legitimate placeholder, so any earlier year -- the Go zero value's
+/// year 1, or a hand-typed `due = "0001-01-01"` -- is treated as "no real
+/// date," never rendered as a bogus "ago"/due chip.
+enum GoTime {
+    static let minRealYear = 2000
+
+    /// True when `raw`'s leading 4-digit year is a real year worth
+    /// parsing/showing. Checked on the raw string -- cheaper than parsing
+    /// then introspecting a Date via Calendar -- because every call site
+    /// here sits in a per-row render path (ISODateCache's own doc comment
+    /// above has the measured cost of doing this the slow way).
+    static func hasRealYear(_ raw: String?) -> Bool {
+        guard let raw, raw.count >= 4, let year = Int(raw.prefix(4)) else { return false }
+        return year >= minRealYear
+    }
 }

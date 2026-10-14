@@ -69,4 +69,47 @@ final class ReceiptReportTests: XCTestCase {
         XCTAssertEqual(receipt.costLabel, "Cost not reported")
         XCTAssertEqual(group.shortLabel, "Legacy / unknown")
     }
+
+    // MARK: - timestamp zero-time guard
+    //
+    // AppendReceipt (internal/agents/receipt.go) always stamps a real
+    // FinishedAt before writing, so this is defensive rather than observed
+    // in the wild -- but `FinishedAt time.Time` has no `omitempty` at all,
+    // meaning a hand-edited or corrupted receipts.jsonl line, or a future
+    // caller that forgets to stamp it, would otherwise render as a
+    // reformatted "0001-01-01 00:00" instead of reading as unknown. RED
+    // before the fix: timestamp parsed finished_at with no guard at all, so
+    // the zero stamp formatted as a real (if nonsensical) MM-dd HH:mm.
+    private func receipt(finishedAt: String) throws -> ReceiptJSON {
+        try JSONDecoder().decode(ReceiptJSON.self, from: Data("""
+        {"project":"P","task":"t","kind":"runner","reason":"done","finished_at":"\(finishedAt)"}
+        """.utf8))
+    }
+
+    func testTimestampIsDashesForGoZeroFinishedAt() throws {
+        let r = try receipt(finishedAt: "0001-01-01T00:00:00Z")
+        XCTAssertEqual(r.timestamp, "--",
+                       "a zero finished_at must read as unknown, not a reformatted zero date")
+    }
+
+    func testTimestampFormatsARealFinishedAt() throws {
+        // `timestamp` renders in the machine's LOCAL time zone (receiptTimeFmt
+        // carries no explicit .timeZone, matching its pre-existing behavior --
+        // this test only changed the PARSE side); compute the expectation the
+        // same way rather than assuming UTC passthrough, so this doesn't flake
+        // on a non-UTC CI/dev machine.
+        let r = try receipt(finishedAt: "2026-09-25T12:00:00Z")
+        let expectedFmt = DateFormatter()
+        expectedFmt.dateFormat = "MM-dd HH:mm"
+        let date = try XCTUnwrap(ISODateCache.parse("2026-09-25T12:00:00Z"))
+        XCTAssertEqual(r.timestamp, expectedFmt.string(from: date))
+    }
+
+    func testTimestampFallsBackToRawPrefixForGenuinelyMalformedButRealYearStamp() throws {
+        // A real-looking year that still fails to parse (corruption, not a
+        // placeholder) keeps the OLD diagnostic fallback -- only the
+        // zero-year case gets the new "--" treatment.
+        let r = try receipt(finishedAt: "2026-13-99T99:99:99Z")
+        XCTAssertEqual(r.timestamp, String("2026-13-99T99:99:99Z".prefix(16)))
+    }
 }

@@ -421,18 +421,14 @@ private func receiptReasonColor(_ reason: String) -> Color {
     }
 }
 
-// Shared formatter instances: ISO8601DateFormatter/DateFormatter are ~100us
-// to CREATE (the parse itself is cheap), and ReceiptJSON.timestamp used to
-// allocate three per row per body eval -- hundreds of allocations per filter
-// keystroke on a long receipt list. Formatters are value-in/value-out and
-// body evaluation is main-thread-serial, so statics are safe (the same
-// doctrine as CommandemPanes' shared formatters).
-private let receiptISOFrac: ISO8601DateFormatter = {
-    let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return f
-}()
-private let receiptISOPlain = ISO8601DateFormatter()
+// Shared formatter instance: DateFormatter is ~100us to CREATE (the parse
+// itself is cheap), and ReceiptJSON.timestamp used to allocate one of these
+// per row per body eval -- hundreds of allocations per filter keystroke on a
+// long receipt list. Statics are safe here (value-in/value-out, body
+// evaluation is main-thread-serial) -- the same doctrine as CommandemPanes'
+// shared formatters. The RFC3339 PARSE side now goes through
+// ISODateCache.parseGoTime (its own memoized statics, plus the zero-time
+// guard below), so this file no longer needs its own parsing formatters.
 private let receiptTimeFmt: DateFormatter = {
     let f = DateFormatter()
     f.dateFormat = "MM-dd HH:mm"
@@ -504,11 +500,20 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
 
     var timestamp: String {
         // finished_at is an RFC3339 string; parse and reformat as "MM-dd HH:mm".
-        // Shared formatter statics (see above): creating formatters per call
-        // was measurable when this ran per row per body eval.
-        let date = receiptISOFrac.date(from: finished_at)
-            ?? receiptISOPlain.date(from: finished_at)
-        guard let d = date else { return finished_at.prefix(16).description }
+        // Order matters: try the PLAIN parse first (ISODateCache.parse, not
+        // parseGoTime) so a genuinely unparseable string (corruption, not a
+        // placeholder -- e.g. "not-a-date", pinned by the pre-existing
+        // PaneRowBoundaryTests.testReceiptTimestampFormat) still falls back
+        // to its own prefix, same as always. ONLY a string that DID parse
+        // but carries Go's zero-year placeholder gets the "--" treatment
+        // (see GoTime's doc comment in ISODateCache.swift) -- AppendReceipt
+        // always stamps a real FinishedAt before writing, so this guards a
+        // hand-edited/corrupted receipts.jsonl line or a future caller that
+        // forgets to stamp it, never a real receipt.
+        guard let d = ISODateCache.parse(finished_at) else {
+            return finished_at.prefix(16).description
+        }
+        guard GoTime.hasRealYear(finished_at) else { return "--" }
         return receiptTimeFmt.string(from: d)
     }
 

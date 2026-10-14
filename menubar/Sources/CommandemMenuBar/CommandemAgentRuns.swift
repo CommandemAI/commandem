@@ -52,6 +52,16 @@ enum CommandemAgentRuns {
         var isTerminal: Bool {
             AgentPhase.matches(phase, AgentPhase.terminal)
         }
+
+        // startedDate / endedDate are the Date-typed views of startedAt/
+        // endedAt, guarded against Go's zero time.Time ("0001-01-01T00:
+        // 00:00Z", which `time.Time`'s `omitempty` tag does NOT suppress --
+        // see GoTime's doc comment in ISODateCache.swift). A queued run
+        // (never started) or an in-flight one (never ended) carries exactly
+        // that placeholder on the wire; nil here means "not a real instant,"
+        // never "739897d ago".
+        var startedDate: Date? { ISODateCache.parseGoTime(startedAt) }
+        var endedDate: Date? { ISODateCache.parseGoTime(endedAt) }
     }
 
     // Wrapped is the object envelope `queue --json` emits ({"runs":[...]}),

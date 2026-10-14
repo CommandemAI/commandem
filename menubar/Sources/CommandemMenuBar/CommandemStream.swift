@@ -166,7 +166,22 @@ final class CommandemStream {
 
         let process = Process()
         process.executableURL = commandem
-        process.arguments = ["stream", "--interval", "3s", "--monitor"]
+        // --include-workbenches: Go now EXCLUDES agent-workbench lanes from
+        // the default snapshot (Mission 800, 2026-10-14 -- a real 26.3s
+        // fetch fell to 13.0s on a 260-project registry once lanes stopped
+        // paying their own git+gh+claude+vscode fetch). The app still wants
+        // their rows, though: the sidebar's existing right-click
+        // "Workbenches" menu (rowMenu) and the "N workbenches" chip's
+        // tap-to-expand both read lanes out of model.projects, and a
+        // base project's own `workbench_count` field is populated by the
+        // SAME merge pass regardless of this flag, so passing it costs
+        // nothing on THAT front. The trade made explicit: the app does not
+        // get Mission 800's fetch-skip speedup (CLI/script callers do,
+        // since they default to excluding); recovering it here needs an
+        // on-demand secondary fetch when a lane view is actually opened,
+        // deferred as a follow-up (the Go call is cheap to add; the
+        // restart-the-stream-on-toggle plumbing is not a one-line change).
+        process.arguments = ["stream", "--interval", "3s", "--monitor", "--include-workbenches"]
 
         let outPipe = Pipe()
         process.standardOutput = outPipe

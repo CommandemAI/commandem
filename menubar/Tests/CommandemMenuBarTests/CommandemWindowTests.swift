@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -158,6 +159,111 @@ final class CommandemWindowTests: XCTestCase {
 
     func testGroupGroupingEmpty() {
         XCTAssertTrue(groupProjectsByGroup([]).isEmpty)
+    }
+
+    // MARK: - SidebarIdleCap
+    //
+    // Trigger: a fleet of 40+ projects can put dozens of rows in the Idle
+    // bucket with nothing capping it, pushing Pinned/Attention/Active off
+    // the first screen. RED before the fix: section() rendered every row
+    // in `rows` unconditionally; these pin the pure decision it now calls.
+
+    func testIdleCapAppliesOnlyToTheIdleSectionAboveTheThreshold() {
+        XCTAssertEqual(SidebarIdleCap.visibleCount(title: "Idle", rowCount: 25, showAll: false),
+                       SidebarIdleCap.cap)
+        XCTAssertEqual(SidebarIdleCap.visibleCount(title: "Idle", rowCount: 20, showAll: false), 20,
+                       "exactly at the cap must show everything, not trigger 'Show all'")
+        XCTAssertEqual(SidebarIdleCap.visibleCount(title: "Idle", rowCount: 5, showAll: false), 5)
+    }
+
+    func testIdleCapNeverTruncatesAnyOtherSection() {
+        for title in ["Pinned", "Needs attention", "Active", "◈ some-smart-group"] {
+            XCTAssertEqual(SidebarIdleCap.visibleCount(title: title, rowCount: 50, showAll: false), 50,
+                          "\(title) must never be cut, however long it runs")
+        }
+    }
+
+    func testIdleCapLiftsOnceShowAllIsSet() {
+        XCTAssertEqual(SidebarIdleCap.visibleCount(title: "Idle", rowCount: 50, showAll: true), 50)
+    }
+
+    // MARK: - ProjectRow workbench chip (the "N workbenches" affordance)
+    //
+    // RED before the fix: ProjectRow had no workbenchCount/workbenchesExpanded
+    // fields at all, so a change to either could never be distinguished from
+    // "nothing changed" by its own Equatable -- a skipped row would never
+    // re-render a newly-expanded chip.
+
+    func testProjectRowEqualityTracksWorkbenchCountAndExpansion() {
+        let base = ProjectRow(name: "Commandem", detail: "", dotColor: .blue)
+        let moreWorkbenches = ProjectRow(name: "Commandem", detail: "", dotColor: .blue, workbenchCount: 2)
+        let expanded = ProjectRow(name: "Commandem", detail: "", dotColor: .blue,
+                                  workbenchCount: 2, workbenchesExpanded: true)
+        XCTAssertNotEqual(base, moreWorkbenches, "a new workbench must not be skipped as unchanged")
+        XCTAssertNotEqual(moreWorkbenches, expanded, "expanding must flip the chip's chevron")
+        XCTAssertEqual(moreWorkbenches, ProjectRow(name: "Commandem", detail: "", dotColor: .blue,
+                                                    workbenchCount: 2))
+    }
+
+    func testProjectRowDefaultsToNoWorkbenchChip() {
+        // Default 0/false keeps every pre-existing call site (and the
+        // snapshot harness) valid with no chip drawn.
+        let row = ProjectRow(name: "X", detail: "", dotColor: .blue)
+        XCTAssertEqual(row.workbenchCount, 0)
+        XCTAssertFalse(row.workbenchesExpanded)
+    }
+
+    // MARK: - SidebarRowTextColor (the "blank Cardem row" fix)
+    //
+    // Reproduced via `make live-snapshots` (2026-10-14): a selected sidebar
+    // row's name/detail text went fully illegible specifically when AppKit
+    // renders the row's native List selection as "unemphasized" (the table
+    // view isn't the key responder -- observed when the Notifications
+    // super-pane takes focus). `.primary`/`.secondary` are dynamic
+    // NSColor.labelColor/secondaryLabelColor values with their own
+    // emphasized/unemphasized variants for exactly this AppKit row-vibrancy
+    // swap, and the unemphasized variant collapsed toward the row's own
+    // near-black fill. These pin that the REPLACEMENT colors are fixed
+    // literals (no variant to swap) and vary only with colorScheme/theme,
+    // never with selection/focus state (which isn't even a parameter here).
+
+    func testNameColorHasNoThemeFallsBackToColorSchemeLiteral() {
+        XCTAssertEqual(SidebarRowTextColor.name(colorScheme: .dark, themeForegroundHex: nil),
+                       Color(white: 0.93))
+        XCTAssertEqual(SidebarRowTextColor.name(colorScheme: .light, themeForegroundHex: nil),
+                       Color(white: 0.09))
+    }
+
+    func testNameColorPrefersTheActiveThemesForeground() {
+        XCTAssertEqual(SidebarRowTextColor.name(colorScheme: .dark, themeForegroundHex: "#ABCDEF"),
+                       Color(hex: "#ABCDEF"),
+                       "an active theme's own foreground must win over the colorScheme literal")
+    }
+
+    func testDetailColorIsDimmerThanNameColorUnderTheSameInputs() {
+        // detail must read as visibly SECONDARY to name, not identical --
+        // otherwise the row loses its existing name/detail hierarchy.
+        for scheme: ColorScheme in [.dark, .light] {
+            let name = SidebarRowTextColor.name(colorScheme: scheme, themeForegroundHex: nil)
+            let detail = SidebarRowTextColor.detail(colorScheme: scheme, themeForegroundHex: nil)
+            XCTAssertNotEqual(name, detail, "\(scheme) name/detail must be visually distinct")
+        }
+        // Under an active theme, detail is the SAME hue, just lower opacity.
+        XCTAssertEqual(SidebarRowTextColor.detail(colorScheme: .dark, themeForegroundHex: "#ABCDEF"),
+                       Color(hex: "#ABCDEF").opacity(0.62))
+    }
+
+    func testRowTextColorsAreFixedLiteralsNotSelectionOrFocusAware() {
+        // The whole point of the fix: these functions take NO selection/
+        // focus/controlActiveState parameter at all -- the "unemphasized
+        // selected row" AppKit state that broke the OLD .primary/.secondary
+        // has nothing here it could possibly swap, by construction. Pinned
+        // by re-asserting the SAME call twice returns an identical value
+        // (a literal Color is a pure value type; this is a signature/
+        // determinism guard, not a deep color-space inspection).
+        let a = SidebarRowTextColor.name(colorScheme: .dark, themeForegroundHex: nil)
+        let b = SidebarRowTextColor.name(colorScheme: .dark, themeForegroundHex: nil)
+        XCTAssertEqual(a, b)
     }
 
     // MARK: - Helpers

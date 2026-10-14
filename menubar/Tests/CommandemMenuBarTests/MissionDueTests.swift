@@ -57,6 +57,21 @@ final class MissionDueTests: XCTestCase {
         }
     }
 
+    // Mission.Due is a plain Go string, not a time.Time, so it can't carry
+    // the JSON-serialized zero timestamp the way AgentRun.StartedAt can --
+    // but `roadmap --set N --due 0001-01-01` (or any other year-1-shaped
+    // value, e.g. from a bad import) should still read as "no due date",
+    // not a date ~2025 years overdue. RoadmapPulse.isoDay and dueChip share
+    // the GoTime.hasRealYear guard that also protects the RFC3339 paths.
+    func testAZeroPlaceholderDueDateProducesNoChipAndIsNotAtRisk() {
+        XCTAssertNil(RoadmapPulse.isoDay("0001-01-01"))
+        XCTAssertNil(RoadmapView.dueChip("0001-01-01", today: today),
+                     "a year-1 due date must not render a chip (let alone an overdue one)")
+        let p = RoadmapPulse.compute(missions: [mission("now", due: "0001-01-01")],
+                                     campaigns: [], today: today)
+        XCTAssertEqual(p.atRisk, 0, "a placeholder due date is not overdue work")
+    }
+
     // MARK: at-risk
 
     func testAnOverdueMissionCountsAsAtRisk() {

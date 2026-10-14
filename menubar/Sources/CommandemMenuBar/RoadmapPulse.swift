@@ -143,7 +143,16 @@ struct RoadmapPulse: Equatable {
     /// "2026-08-01" -> Date. Hand-parsed rather than DateFormatter: the format
     /// is fixed by the manifest, and a formatter would drag locale and time
     /// zone into a pure date comparison.
+    ///
+    /// Guarded by the SAME `GoTime.hasRealYear` check ISODateCache's
+    /// RFC3339 parser uses (ISODateCache.swift): a mission's `due` is a
+    /// plain Go string (not a `time.Time`), so it can't carry the
+    /// JSON-serialized zero stamp -- but a hand-typed `--due 0001-01-01`,
+    /// or any other year-1-shaped placeholder, should read as "no due
+    /// date" here too, not a real (and wildly overdue) one. One shared
+    /// predicate, two different timestamp shapes.
     static func isoDay(_ s: String) -> Date? {
+        guard GoTime.hasRealYear(s) else { return nil }
         let parts = s.split(separator: "-")
         guard parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]),
               let d = Int(parts[2]), (1...12).contains(m), (1...31).contains(d)
