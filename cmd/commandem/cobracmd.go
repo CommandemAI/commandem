@@ -1645,6 +1645,8 @@ func subcommands() []*cobra.Command {
 				fs.String("bearer", "", "Shorthand for --header 'Authorization: Bearer <token>' on a remote MCP server (mcp add).")
 				fs.StringArray("env", nil, "Declare an env var NAME a stdio MCP server needs, repeatable (mcp add); writes only a ${NAME} reference, never a value.")
 				fs.String("host", "", "Hostname for a per-instance preset that needs one, e.g. gitlab (mcp add); bare hostname only, no scheme/path.")
+				fs.String("tools", "", "Server-enforced allowlist of tool names for the stdio server (comma-separated, e.g. status,roadmap,board,recall,search,context). Empty = every non-excluded tool (today's default). A hard floor (open, board_post, monitor, approvals, plugin_*) is refused even if named.")
+				fs.String("projects", "", "Server-enforced allowlist of registered project names the stdio server's project-scoped tools/resources/prompts may touch (comma-separated, or \"*\" for fleet-wide). Empty = every registered project (today's default).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
