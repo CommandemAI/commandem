@@ -24,6 +24,9 @@ func approvalProvider(provider string) string {
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider)), "api:") {
 		return "api"
 	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider)), "acp:") {
+		return "acp"
+	}
 	return "other"
 }
 
