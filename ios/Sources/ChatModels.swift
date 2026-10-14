@@ -90,8 +90,16 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
         guard let persisted, !persisted.isEmpty else { return nil }
         if models.contains(persisted) { return persisted }
         guard id == "claude" else { return nil }
+        // claude's transcript stores the full model id (e.g.
+        // "claude-opus-5-5" or "claude-fable-5-1"), not the short alias the
+        // composer picker and /api/chat send. Match against the server's
+        // OWN discovered catalog (`models`, from /api/chat/options) rather
+        // than a fixed short-name list here -- a hard-coded ["sonnet",
+        // "opus", "haiku"] silently stopped resolving the instant a new
+        // family (Fable) shipped, which is the exact "model list isn't
+        // accurate" TestFlight report this fixes.
         let lower = persisted.lowercased()
-        return ["sonnet", "opus", "haiku"].first { lower.contains($0) && models.contains($0) }
+        return models.first { $0 != "default" && lower.contains($0) }
     }
 
     func sessionEffort(_ persisted: String?, model: String) -> String? {
@@ -101,7 +109,7 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     }
 
     static let fallbacks: [ChatProviderOption] = [
-        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
+        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high", "xhigh", "max"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
         .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
         .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
         .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
