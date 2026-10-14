@@ -128,6 +128,13 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 		since := state.AttentionTimestamps[p.Name].EnteredAt
 		firings = append(firings, cfg.MatchProject(p, inAtt, reason, since, now)...)
 	}
+	// Agent-run-lifecycle rules (Mission 847) read commandem's own run store,
+	// not the project snapshot -- best-effort: an unreadable/missing
+	// agents.json just means no run-lifecycle rule can match yet, same as an
+	// empty registry meaning no attention rule matches.
+	if runStore, serr := agents.LoadStore(); serr == nil {
+		firings = append(firings, cfg.MatchRuns(runStatesFromStore(runStore), now)...)
+	}
 
 	if jsonOut {
 		type fjson struct {
@@ -135,10 +142,11 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 			Project string `json:"project"`
 			Action  string `json:"action"`
 			Reason  string `json:"reason"`
+			RunID   string `json:"run_id,omitempty"`
 		}
 		out := make([]fjson, 0, len(firings))
 		for _, f := range firings {
-			out = append(out, fjson{f.Rule.Name, f.Project, f.Rule.Do, f.Reason})
+			out = append(out, fjson{f.Rule.Name, f.Project, f.Rule.Do, f.Reason, f.RunID})
 		}
 		return emitJSON(map[string]any{"rules": len(cfg.Rules), "would_fire": out})
 	}
@@ -169,7 +177,12 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 	}
 	// Pre-arm dedup: conditions ALREADY true at arm time don't fire (the
 	// same don't-alert-on-arm contract the old attention-edge seed had).
+	// runFired is a SEPARATE map from fired: the project loop below clears
+	// any `fired` key absent from ITS OWN per-tick matched set, so sharing
+	// one map would wipe every run-lifecycle dedup entry on the very next
+	// tick (the project matched set never contains a run-keyed entry).
 	fired := map[string]bool{}
+	runFired := map[string]bool{}
 	lastScheduleCheck := time.Now()
 	{
 		sstate, _ := loadState()
@@ -187,8 +200,14 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 			}
 			for _, f := range cfg.MatchProject(p, inAtt, reason,
 				sstate.AttentionTimestamps[p.Name].EnteredAt, n0) {
-				fired[f.Rule.Name+"\x00"+f.Project] = true
+				fired[firingKey(f)] = true
 			}
+		}
+		// Agent-run-lifecycle rules pre-arm the same way: a run already sitting
+		// in a matching terminal/awaiting phase when the watcher (re)starts
+		// must not immediately fire -- only a FUTURE transition should.
+		if runStore, serr := agents.LoadStore(); serr == nil {
+			evalRunFirings(cfg, runStatesFromStore(runStore), n0, runFired)
 		}
 	}
 
@@ -230,7 +249,7 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 				}
 				since := wstate.AttentionTimestamps[p.Name].EnteredAt
 				for _, f := range cfg.MatchProject(p, inAtt, reason, since, nowT) {
-					k := f.Rule.Name + "\x00" + f.Project
+					k := firingKey(f)
 					matched[k] = true
 					if !fired[k] {
 						fired[k] = true
@@ -241,6 +260,16 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 			for k := range fired {
 				if !matched[k] {
 					delete(fired, k) // condition cleared -> re-arm
+				}
+			}
+			// Agent-run-lifecycle rules (Mission 847): dedup per (rule,
+			// project, run id) so a run's own terminal/awaiting phase fires
+			// its matching rule exactly once, not once per tick while it sits
+			// in that phase. Best-effort: an unreadable store skips this tick
+			// only, never the project-based rules above.
+			if runStore, serr := agents.LoadStore(); serr == nil {
+				for _, f := range evalRunFirings(cfg, runStatesFromStore(runStore), nowT, runFired) {
+					fireTriggerRecorded(f, cfg.Revision(), nowT)
 				}
 			}
 			// Schedule rules share the same watcher and closed action set. The
@@ -357,4 +386,63 @@ func enqueuePlanTask(projectName, task, profile string) (string, error) {
 func triggerProjectMatches(pattern, name string) bool {
 	pattern = strings.TrimSpace(pattern)
 	return pattern == "" || pattern == "*" || strings.Contains(strings.ToLower(name), strings.ToLower(pattern))
+}
+
+// runStatesFromStore adapts the agent run store's records into the minimal
+// triggers.RunState shape (Mission 847). Best-effort: a nil store yields no
+// run states, never an error -- the same "no project source yet" tolerance
+// the dry-run preview already has for an empty registry.
+func runStatesFromStore(store *agents.Store) []triggers.RunState {
+	if store == nil {
+		return nil
+	}
+	runs := store.ListRuns()
+	out := make([]triggers.RunState, 0, len(runs))
+	for _, r := range runs {
+		out = append(out, triggers.RunState{
+			RunID:     r.RunID,
+			Project:   r.Project,
+			Phase:     string(r.Phase),
+			Reason:    r.Reason,
+			Err:       r.Err,
+			StartedAt: r.StartedAt,
+		})
+	}
+	return out
+}
+
+// firingKey is the dedup key for one matched (rule, project, run) -- RunID is
+// empty for a project/threshold/schedule Firing, so the same key shape works
+// for every Firing kind without branching.
+func firingKey(f triggers.Firing) string {
+	return f.Rule.Name + "\x00" + f.Project + "\x00" + f.RunID
+}
+
+// evalRunFirings computes which agent-run-lifecycle rules fire THIS call,
+// updating fired (the caller's OWN dedup map -- runFired in
+// runTriggerWatcher, kept separate from the project/threshold fired map; see
+// the comment there) in place: a newly-matching (rule, project, run) is
+// recorded and returned for dispatch, and one that stopped matching is
+// dropped so a run that somehow re-enters the same phase later (e.g. a
+// WaitingQuota resume re-entering "executing") can fire again. Pure aside
+// from the map mutation, so it is unit-tested without a live store or
+// watcher loop -- this is what makes "fires exactly once across repeated
+// polls" directly testable.
+func evalRunFirings(cfg triggers.Config, runs []triggers.RunState, now time.Time, fired map[string]bool) []triggers.Firing {
+	var newly []triggers.Firing
+	matched := map[string]bool{}
+	for _, f := range cfg.MatchRuns(runs, now) {
+		k := firingKey(f)
+		matched[k] = true
+		if !fired[k] {
+			fired[k] = true
+			newly = append(newly, f)
+		}
+	}
+	for k := range fired {
+		if !matched[k] {
+			delete(fired, k)
+		}
+	}
+	return newly
 }
