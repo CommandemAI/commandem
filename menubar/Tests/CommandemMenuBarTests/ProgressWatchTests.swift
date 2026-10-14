@@ -23,6 +23,44 @@ final class ProgressWatchTests: XCTestCase {
         XCTAssertNil(ProgressWatch.decodeRuns("not json"))
     }
 
+    // `queue --json` already carries the AgentRun `kind` field verbatim (it
+    // embeds *agents.AgentRun directly) -- this was a Swift decode gap, not
+    // a Go one. ProgressWatchTests pins the decode half; NotificationClassification
+    // below pins the gating decision it feeds.
+    func testDecodeRunsCarriesKind() {
+        let env = #"{"runs":[{"run_id":"r1","project":"P","task":"t","phase":"failed","kind":"orchestrate"}]}"#
+        let runs = ProgressWatch.decodeRuns(env)
+        XCTAssertEqual(runs?.first?.kind, "orchestrate")
+    }
+
+    // docs/design-notification-center.md, deferred Phase 4 item 4: the
+    // blanket "Agent run finished" post must gate the same way the Go
+    // inbox classification does -- a killed run never, a failed
+    // conduct/orchestrate fan-out SUBTASK never (reviewed via its batch's
+    // own receipt), everything else (done, or a failed single command) yes.
+    func testClassifyKilledRunNeverNotifies() {
+        XCTAssertFalse(NotificationClassification.classifyKilledRun())
+        XCTAssertFalse(NotificationClassification.shouldNotifyRunCompletion(
+            phase: "killed", kind: "autopilot"))
+        XCTAssertFalse(NotificationClassification.shouldNotifyRunCompletion(
+            phase: "killed", kind: nil))
+    }
+
+    func testClassifyFailedRunBySubtaskKind() {
+        XCTAssertTrue(NotificationClassification.classifyFailedRun(nil))
+        XCTAssertTrue(NotificationClassification.classifyFailedRun(""))
+        XCTAssertTrue(NotificationClassification.classifyFailedRun("autopilot"))
+        XCTAssertFalse(NotificationClassification.classifyFailedRun("conduct"))
+        XCTAssertFalse(NotificationClassification.classifyFailedRun("orchestrate"))
+    }
+
+    func testShouldNotifyRunCompletionGatesByPhaseAndKind() {
+        XCTAssertTrue(NotificationClassification.shouldNotifyRunCompletion(phase: "done", kind: nil))
+        XCTAssertTrue(NotificationClassification.shouldNotifyRunCompletion(phase: "failed", kind: "autopilot"))
+        XCTAssertFalse(NotificationClassification.shouldNotifyRunCompletion(phase: "failed", kind: "orchestrate"))
+        XCTAssertFalse(NotificationClassification.shouldNotifyRunCompletion(phase: "killed", kind: "conduct"))
+    }
+
     // Status line is the FREE ping: names project/phase/tokens, clamps to 3 with
     // a "+N more" tail (no model call anywhere).
     func testStatusLineFormat() {

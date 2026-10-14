@@ -71,6 +71,13 @@ final class PrefsSync {
     /// dispatch reads this instead of a hard-coded "24h" (audit quick win:
     /// the pref existed CLI-side while the app ignored it). "24h" when unset.
     nonisolated(unsafe) static var snoozeDuration: String = "24h"
+    /// settings.toml `directive_sync` ("ask" | "auto" | "off"; see
+    /// support.DirectiveSyncOrDefault). DirectiveSyncCheck reads this to
+    /// skip its own poll entirely under "off" -- adopted at launch like
+    /// every other read-only mirror here (the app has no UI to SET this
+    /// pref; `commandem prefs directive_sync <v>` is the authoring surface).
+    /// "ask" when unset, matching the Go-side default.
+    nonisolated(unsafe) static var directiveSyncMode: String = "ask"
 
     /// parseGoDuration handles the Go duration syntax settings.toml uses
     /// ("45m", "2h", "1h30m", "90s", "1.5h"). Returns seconds, or nil on
@@ -100,6 +107,7 @@ final class PrefsSync {
             let agentName: String?
             let snoozeDuration: String?
             let agent: String?
+            let directiveSync: String?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
@@ -161,6 +169,9 @@ final class PrefsSync {
             }
             if let sd = env.settings.snoozeDuration, !sd.isEmpty {
                 Self.snoozeDuration = sd
+            }
+            if let ds = env.settings.directiveSync, !ds.isEmpty {
+                Self.directiveSyncMode = ds
             }
             // agent_name: TOML wins at rest (adopt into the @AppStorage mirror);
             // if only the app side has a non-default name, seed the TOML once so

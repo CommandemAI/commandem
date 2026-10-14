@@ -50,11 +50,24 @@ enum ProgressWatch {
 
         // Completions: a run previously in flight is no longer in flight (either
         // moved terminal in the queue, or pruned out of it entirely).
+        //
+        // Gated (docs/design-notification-center.md, deferred Phase 4 item 4):
+        // this used to fire for EVERY run leaving in-flight, success/fail/kill
+        // undistinguished in the title -- the owner's reported "~500
+        // notifications for something being killed" included this path.
+        // NotificationClassification mirrors the Go inbox classification
+        // (internal/notifications): a killed run never notifies, a failed
+        // conduct/orchestrate fan-out SUBTASK doesn't either (reviewed via its
+        // batch's own receipt), everything else (done, or a failed single
+        // command) does. A run pruned from the queue before we could read its
+        // terminal phase is left UNCLASSIFIED and silently skipped rather than
+        // guessed -- the same "don't fabricate" posture item 4 asks for.
         for id in seenInFlight.subtracting(inFlightIDs) {
-            let run = runs.first(where: { $0.run_id == id })
-            let label = run.map { "\($0.project) agent run finished (\($0.phase))" }
-                ?? "an agent run finished"
-            await emit(label, title: "Agent run finished", project: run?.project, model: model)
+            guard let run = runs.first(where: { $0.run_id == id }) else { continue }
+            guard NotificationClassification.shouldNotifyRunCompletion(
+                phase: run.phase, kind: run.kind) else { continue }
+            let label = "\(run.project) agent run finished (\(run.phase))"
+            await emit(label, title: "Agent run finished", project: run.project, model: model)
         }
         seenInFlight = inFlightIDs
 

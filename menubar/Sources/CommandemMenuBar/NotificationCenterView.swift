@@ -42,6 +42,10 @@ import SwiftUI
 
 enum NotifKind: String, CaseIterable {
     case update, approval, plan, fleet, attention, killed, review, run, message, blocked, system
+    // directiveSync mirrors internal/notifications.KindDirectiveSync ("directive_sync"):
+    // the standing directives source changed and N registered projects are out
+    // of date (docs/design-notification-center.md, deferred Swift item 5).
+    case directiveSync = "directive_sync"
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -77,8 +81,21 @@ struct NotifItem: Identifiable, Equatable {
     var approvalKind: String = ""
     /// Stable source revision not necessarily rendered (for example, the
     /// installed build date or actionable attention condition). Clear All keys the
-    /// observation, not merely the row's visible copy.
+    /// observation, not merely the row's visible copy. Inbox-sourced items carry
+    /// the Go-computed `episode` string here directly (notifications.EpisodeKey) --
+    /// a server-side, content-addressed dedup key is strictly better than any
+    /// hash Swift could derive from presentation fields alone.
     var revision: String = ""
+    /// Whether this item defaults to a real NOTIFICATION (true) or is
+    /// ACTIVITY ONLY (false) -- the 2026-10-13 notification-center redesign's
+    /// core decision (docs/design-notification-center.md). Defaults true:
+    /// every source EXCEPT the Go-classified inbox items (plan/killed/review/
+    /// run/blocked-conflict) and status-kind board messages is unconditionally
+    /// actionable (an approval, a live attention condition, a fleet run
+    /// awaiting you, an update). Consumed by `NotificationCenterStore.items`
+    /// and `nativeAnnouncementCandidates` so a non-actionable item never
+    /// counts toward the badge/pane and never fires a native banner.
+    var notify: Bool = true
 }
 
 // App-lifetime source of truth for the unified feed. Keeping these slower,
@@ -99,6 +116,18 @@ final class NotificationCenterStore {
     var denials: [NotificationDenialRow] = []
     var boardMessages: [CommandemBoard.Message] = []
     var dismissedDenials: Set<String> = []
+    /// How many registered projects' CLAUDE.md/AGENTS.md/GEMINI.md are out of
+    /// date against the standing directives source, per DirectiveSyncCheck's
+    /// own rate-limited poll (never the main 25s/120s cadence -- see
+    /// `directiveSyncCheckInterval`). 0 means either "in sync" or "not
+    /// checked yet"; both correctly produce no directive_sync NotifItem.
+    private(set) var directiveSyncOutOfDateCount = 0
+    @ObservationIgnored private var lastDirectiveSyncCheck = Date.distantPast
+    /// Independent cadence (mirrors the Go side's own decoupled goroutine,
+    /// `cmd/commandem/directivesync.go`): a fleet-wide `commandem brief`
+    /// dry-run composes every registered project's directive block, so it
+    /// must never ride the 25s foreground poll.
+    static let directiveSyncCheckInterval: TimeInterval = 600
     /// App-lifetime acknowledgement bus for board rows cached by other views.
     /// The durable source remains board_read.json; this set supplies the
     /// immediate same-process transition so Home and Notifications cannot
@@ -146,7 +175,7 @@ final class NotificationCenterStore {
     }
 
     func rawItems(model: CommandemModel) -> [NotifItem] {
-        NotificationCenterView.merge(
+        var out = NotificationCenterView.merge(
             inbox: inboxItems,
             approvals: model.pendingApprovals,
             attention: model.attentionProjects,
@@ -156,6 +185,15 @@ final class NotificationCenterStore {
             dismissedDenials: dismissedDenials,
             updateAvailable: model.updateAvailable,
             updateRevision: model.updateObservationRevision)
+        // directive_sync is appended here rather than threaded through merge()'s
+        // signature: it is discovered by THIS store's own independent, rate-
+        // limited poll (DirectiveSyncCheck), not one of the fetch/model sources
+        // merge() folds, and keeping merge() unaware of it keeps that function's
+        // existing pure-merge tests untouched.
+        if let item = NotificationCenterView.directiveSyncItem(outOfDateCount: directiveSyncOutOfDateCount) {
+            out.append(item)
+        }
+        return NotificationCenterView.sortByUrgency(out)
     }
 
     func items(model: CommandemModel) -> [NotifItem] {
@@ -171,7 +209,8 @@ final class NotificationCenterStore {
             let seen = seenObservationKeys
             let included = raw.filter {
                 visibilityHashCount += 1
-                return !seen.contains(Self.observationKey($0))
+                return $0.notify
+                    && !seen.contains(Self.observationKey($0))
                     && NotificationPreferences.includes($0.kind, defaults: defaults)
             }
             return NotificationPreferences.sort(included, defaults: defaults)
@@ -244,6 +283,7 @@ final class NotificationCenterStore {
         }
         if let unread = boardResult { boardMessages = unread }
         if let blocked = blockedResult { denials = blocked }
+        await refreshDirectiveSyncIfDue(model: model)
         // Only a complete refresh proves that an observation disappeared.
         // Partial/offline reads retain seen keys so failures cannot make old
         // rows look new. Once absent, the same future occurrence may notify.
@@ -253,6 +293,34 @@ final class NotificationCenterStore {
             deliverNewNativeItems(active)
         }
         loading = false
+        onPresentationChange?()
+    }
+
+    /// The `directive_sync` preference's "ask"/"auto" check (docs/design-
+    /// notification-center.md, deferred Swift item 5), on its OWN
+    /// `directiveSyncCheckInterval` cadence regardless of how often `refresh`
+    /// itself is called -- a fleet-wide `commandem brief` dry-run composes
+    /// every registered project and must not ride the 25s poll. "off" skips
+    /// the subprocess entirely. A nil result (subprocess failure or an
+    /// unparseable summary line) leaves the last known count untouched rather
+    /// than flashing a false "0 out of date".
+    private func refreshDirectiveSyncIfDue(model: CommandemModel) async {
+        guard Date().timeIntervalSince(lastDirectiveSyncCheck) >= Self.directiveSyncCheckInterval
+        else { return }
+        lastDirectiveSyncCheck = Date()
+        guard PrefsSync.directiveSyncMode != "off" else { return }
+        if let count = await DirectiveSyncCheck.check(commandemPath: model.commandemPath) {
+            directiveSyncOutOfDateCount = count
+        }
+    }
+
+    /// Optimistically clears the directive-sync count after "Sync now" is
+    /// tapped (the same optimistic-removal pattern `approvePlan` uses for a
+    /// plan row): the item disappears immediately rather than waiting up to
+    /// `directiveSyncCheckInterval` for the next poll to confirm it.
+    func clearDirectiveSyncCount() {
+        guard directiveSyncOutOfDateCount != 0 else { return }
+        directiveSyncOutOfDateCount = 0
         onPresentationChange?()
     }
 
@@ -336,7 +404,8 @@ final class NotificationCenterStore {
     static func nativeAnnouncementCandidates(_ items: [NotifItem],
                                              known: Set<String>) -> [NotifItem] {
         items.filter {
-            !independentlyDeliveredKinds.contains($0.kind)
+            $0.notify
+                && !independentlyDeliveredKinds.contains($0.kind)
                 && !known.contains(observationKey($0))
         }
     }
@@ -680,6 +749,8 @@ struct NotificationCenterView: View {
                 Button("Dismiss") { dismissDenial(it) }
             case .system:
                 Button("Dismiss") { dismissSystem(it) }
+            case .directiveSync:
+                Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
             }
         }
         .controlSize(.small)
@@ -729,6 +800,7 @@ struct NotificationCenterView: View {
         case .killed, .run: openChangeSurface(it)
         case .blocked: policyAllow(it, project: it.project)
         case .system: dismissSystem(it)
+        case .directiveSync: syncDirectives(it)
         }
     }
 
@@ -890,6 +962,20 @@ struct NotificationCenterView: View {
         reindex()
     }
 
+    // "Sync now" (deferred Swift item 5): runs `brief --apply` fleet-wide
+    // (never scoped to only the out-of-date set -- this surface only has a
+    // COUNT, not project names; a no-op for every already-current project,
+    // so a fleet-wide apply is behaviorally equivalent). Optimistically
+    // clears the count so the row disappears immediately; `runCaptured`
+    // flashes the REAL result (never fabricates success).
+    private func syncDirectives(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "sync")
+        model.runCaptured(["brief", "--apply"], path: model.commandemPath,
+                          success: "Directives synced", failure: "Directive sync failed")
+        store.clearDirectiveSyncCount()
+        reindex()
+    }
+
     private func openProject(_ project: String) {
         onOpenProject(project)
     }
@@ -933,6 +1019,9 @@ struct NotificationCenterView: View {
     static let urgencyFleetFailed = 50
     static let urgencyMessage = 35
     static let urgencyBlocked = 30
+    // directive_sync is pure housekeeping (no live decision blocking a turn),
+    // so it sorts below every other kind -- see `directiveSyncItem`.
+    static let urgencyDirectiveSync = 20
 
     static func merge(inbox: [CommandemInbox.Item],
                       approvals: [ApprovalItem],
@@ -967,13 +1056,20 @@ struct NotificationCenterView: View {
         }
 
         // The Go-ranked inbox remainder (plan/killed/review/run). The `approval`
-        // kind was filtered out at fetch (sourced live above).
+        // kind was filtered out at fetch (sourced live above). `notify` and
+        // `revision` carry the Go-side classification (internal/notifications)
+        // and dedup episode verbatim -- e.g. a killed run always arrives
+        // notify=false (ClassifyKilledRun), a failed conduct/orchestrate
+        // subtask arrives notify=false (ClassifyFailedRun); revision defaults
+        // to "" (identity-only dedup, the pre-redesign behavior) when an older
+        // CLI sends no episode.
         for it in inbox {
             let kind = NotifKind(rawValue: it.kind) ?? .run
             out.append(NotifItem(
                 id: "\(it.kind):\(it.project):\(it.ref)", kind: kind, urgency: it.urgency,
                 project: it.project, title: it.title, detail: it.detail ?? "",
-                age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil))
+                age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil,
+                revision: it.episode, notify: it.notify))
         }
 
         // Fleet attention (always additive -- the inbox is local only).
@@ -1007,6 +1103,13 @@ struct NotificationCenterView: View {
         // Board messages use the canonical unread state shared with Home. The
         // merge still filters read rows defensively so a successful clear can
         // update cached values synchronously without waiting for the next poll.
+        // `status` is agent-to-agent progress narration (concurrent codex/
+        // claude workbench lanes narrating their own build/install progress
+        // to their OWN project's thread), never addressed to the owner for a
+        // decision -- notify=false, mirroring internal/notifications.
+        // ClassifyBoardMessage exactly. `note`/`handoff` ARE addressed, so
+        // they stay notify=true. The message stays fully browsable via
+        // BoardPaneView regardless; this only gates the notification surface.
         for message in board where !message.read {
             let target = CommandemBoard.targetProject(for: message) ?? ""
             let route = "\(message.sender) → \(message.to)"
@@ -1015,7 +1118,8 @@ struct NotificationCenterView: View {
                 id: "message:\(message.id)", kind: .message, urgency: urgencyMessage,
                 project: target, title: message.body, detail: kind,
                 age: String(message.at.prefix(16)), ref: message.id,
-                url: nil, node: nil, pattern: nil))
+                url: nil, node: nil, pattern: nil,
+                notify: message.kind.lowercased().trimmingCharacters(in: .whitespaces) != "status"))
         }
 
         // Recently-blocked denials: the no-dead-ends offers, at the bottom.
@@ -1029,13 +1133,42 @@ struct NotificationCenterView: View {
                 pattern: d.pattern))
         }
 
-        // Most-urgent first; stable by project then id within a tier.
-        out.sort {
+        return sortByUrgency(out)
+    }
+
+    /// Most-urgent first; stable by project then id within a tier. Factored
+    /// out so `NotificationCenterStore.rawItems` can re-sort after appending
+    /// the directive_sync item (discovered by the store's own poll, not one
+    /// of the sources `merge` folds) without duplicating the comparator.
+    static func sortByUrgency(_ items: [NotifItem]) -> [NotifItem] {
+        items.sorted {
             if $0.urgency != $1.urgency { return $0.urgency > $1.urgency }
             if $0.project != $1.project { return $0.project < $1.project }
             return $0.id < $1.id
         }
-        return out
+    }
+
+    /// The `directive_sync` preference's "ask" row (docs/design-notification-
+    /// center.md, deferred Swift item 5): N registered projects' CLAUDE.md/
+    /// AGENTS.md/GEMINI.md are out of date against the standing directives
+    /// source. nil when the count is 0 (in sync, or not checked yet) so no
+    /// row is appended -- the id is stable (not count-keyed) so the row
+    /// never flickers in the list across polls, while `revision` carries the
+    /// count so a GENUINELY new out-of-date count resurfaces even if the
+    /// owner already cleared the previous one. HONEST LIMIT: the Swift-side
+    /// check (DirectiveSyncCheck) can only parse an out-of-date COUNT from
+    /// `commandem brief`'s dry-run text, not the Go side's exact content
+    /// hash -- two different directive states that happen to produce the
+    /// same count will not re-notify each other.
+    static func directiveSyncItem(outOfDateCount: Int) -> NotifItem? {
+        guard outOfDateCount > 0 else { return nil }
+        let plural = outOfDateCount == 1 ? "project" : "projects"
+        return NotifItem(
+            id: "directive_sync", kind: .directiveSync, urgency: urgencyDirectiveSync,
+            project: "", title: "\(outOfDateCount) \(plural) need the latest directives",
+            detail: "Your standing directives changed.", age: "", ref: "directive_sync",
+            url: nil, node: nil, pattern: nil,
+            revision: "count:\(outOfDateCount)")
     }
 
     /// Only condition-bearing attention fields belong in notification
@@ -1140,6 +1273,7 @@ struct NotifRow: View, Equatable {
         case .message: return "MESSAGE"
         case .blocked: return "BLOCKED"
         case .system: return "SYSTEM"
+        case .directiveSync: return "DIRECTIVE SYNC"
         }
     }
 
@@ -1156,6 +1290,7 @@ struct NotifRow: View, Equatable {
         case .message: return "envelope.fill"
         case .blocked: return "nosign"
         case .system: return "stethoscope"
+        case .directiveSync: return "arrow.triangle.2.circlepath"
         }
     }
 
@@ -1167,7 +1302,7 @@ struct NotifRow: View, Equatable {
         case .plan, .killed, .blocked: return StatusPalette.warn
         case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
             ? StatusPalette.warn : StatusPalette.bad
-        case .review, .update, .message: return StatusPalette.info
+        case .review, .update, .message, .directiveSync: return StatusPalette.info
         case .run: return .secondary
         case .system: return StatusPalette.bad
         }
