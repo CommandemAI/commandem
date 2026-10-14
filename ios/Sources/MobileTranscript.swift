@@ -52,6 +52,34 @@ struct MobileTranscriptBlock: Equatable {
                 + rows.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } }
         }
     }
+
+    // Cuts THIS block's own text to `budget` characters, for the case
+    // fold(_:budget:) cannot shrink by dropping whole blocks alone: a
+    // single long, blank-line-free paragraph -- the literal "giant block
+    // of text" TestFlight report -- parses to exactly ONE block, so
+    // cutting only at block BOUNDARIES is a no-op for it. Lands on a whole
+    // word when there is room to, and marks the cut with an ellipsis so a
+    // mid-sentence fold never looks like a parsing glitch.
+    //
+    // Exempt by design: `.code` (scope: "code blocks keep their existing
+    // horizontal-scroll treatment unchanged" -- a snippet's value is
+    // seeing it whole, scrolled, not cut off vertically) and
+    // `.bulletList`/`.numberedList`/`.table` (fold(_:budget:) already
+    // keeps these whole-or-absent, never mid-item/mid-row, per its own
+    // doc comment -- cutting inside one would look broken in a way a
+    // folded paragraph does not).
+    func truncated(to budget: Int) -> MobileTranscriptBlock {
+        switch kind {
+        case .paragraph, .heading:
+            guard text.count > budget else { return self }
+            let cut = String(text.prefix(budget))
+            let trimmed = cut.range(of: " ", options: .backwards)
+                .map { String(cut[..<$0.lowerBound]) } ?? cut
+            return MobileTranscriptBlock(kind: kind, text: trimmed + "\u{2026}")
+        case .bulletList, .numberedList, .code, .table:
+            return self
+        }
+    }
 }
 
 enum MobileTranscriptParser {
@@ -224,17 +252,39 @@ enum MobileTranscriptParser {
             .map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    // fold bounds a block list to approximately `budget` rendered characters,
-    // splitting at block boundaries only -- never mid-list, mid-table, or
-    // mid-code -- so a folded message never cuts in a way that looks broken.
-    // Mirrors the macOS menubar's content-fold doctrine ("a read cap is not
-    // a render cap"): the full message is always fetched/held; only what
-    // SwiftUI lays out by default is bounded. Always returns at least the
-    // first block, even when that block alone exceeds budget.
+    // Phone-appropriate fold budget -- tuned smaller than the macOS
+    // menubar's 6000-char contentFoldThreshold (CLAUDE.md "BOUNDING BIG
+    // SESSIONS") because a phone's narrow bubble column fits far fewer
+    // characters per line than the Mac's 560pt-wide chat column, so the
+    // SAME absolute character budget lays out proportionally MORE lines
+    // (more scroll, more layout cost) on a phone screen. ~1/3 of the Mac's
+    // budget keeps a folded phone message to roughly a comparable number
+    // of visible lines.
+    static let defaultFoldBudget = 2000
+
+    // fold bounds a block list to approximately `budget` rendered
+    // characters. It prefers splitting at block boundaries -- never
+    // mid-list, mid-table, or mid-code, so a folded message never cuts in
+    // a way that looks broken -- but a single prose block (paragraph or
+    // heading) that ALONE exceeds the remaining budget is cut WITHIN
+    // itself (MobileTranscriptBlock.truncated(to:)), because a boundary-
+    // only cut is a no-op for the literal "giant block of text" TestFlight
+    // report: one long, blank-line-free paragraph parses to exactly one
+    // block, so there is no boundary to cut at without this. Mirrors the
+    // macOS menubar's content-fold doctrine ("a read cap is not a render
+    // cap"): the full message is always fetched/held; only what SwiftUI
+    // lays out by default is bounded. Always returns at least one block,
+    // even when that block alone exceeds budget.
     static func fold(_ blocks: [MobileTranscriptBlock], budget: Int) -> [MobileTranscriptBlock] {
         var shown: [MobileTranscriptBlock] = []
         var total = 0
         for block in blocks {
+            let remaining = budget - total
+            if remaining <= 0 { break }
+            if block.approximateLength > remaining {
+                shown.append(block.truncated(to: remaining))
+                break
+            }
             shown.append(block)
             total += block.approximateLength
             if total >= budget { break }

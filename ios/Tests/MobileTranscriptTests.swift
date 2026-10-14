@@ -114,6 +114,9 @@ final class MobileTranscriptTests: XCTestCase {
 
     // TestFlight report follow-up: "Keep it bounded for very long messages
     // (fold beyond a size threshold ... a read cap is not a render cap)."
+    // The 2nd block crosses the remaining budget and is a paragraph, so it
+    // is now TRUNCATED (not dropped) -- still exactly 2 blocks shown, the
+    // 3rd never appears.
     func testFoldStopsAtTheFirstBlockThatCrossesBudget() {
         let blocks = [
             MobileTranscriptBlock(kind: .paragraph, text: String(repeating: "a", count: 40)),
@@ -121,7 +124,10 @@ final class MobileTranscriptTests: XCTestCase {
             MobileTranscriptBlock(kind: .paragraph, text: String(repeating: "c", count: 40)),
         ]
         let folded = MobileTranscriptParser.fold(blocks, budget: 50)
-        XCTAssertEqual(folded.count, 2, "stops as soon as the budget is crossed, never mid-block")
+        XCTAssertEqual(folded.count, 2, "stops as soon as the budget is crossed")
+        XCTAssertEqual(folded[0], blocks[0], "a block fully within budget is kept whole")
+        XCTAssertNotEqual(folded[1], blocks[1], "the block that crosses budget is truncated, not dropped or kept whole")
+        XCTAssertTrue(folded[1].text.count < blocks[1].text.count)
     }
 
     func testFoldNeverSplitsAListOrTableAcrossTheBudgetBoundary() {
@@ -131,7 +137,8 @@ final class MobileTranscriptTests: XCTestCase {
         ]
         let folded = MobileTranscriptParser.fold(blocks, budget: 12)
         // The paragraph alone is under budget; the list block is included or
-        // excluded WHOLE, never partially.
+        // excluded WHOLE, never partially (lists/tables/code are exempt from
+        // MobileTranscriptBlock.truncated(to:) -- see its doc comment).
         XCTAssertTrue(folded == blocks || folded == Array(blocks.prefix(1)))
         if folded.count == 2 {
             guard case .bulletList(let items) = folded[1].kind else { return XCTFail("expected the whole list") }
@@ -139,9 +146,40 @@ final class MobileTranscriptTests: XCTestCase {
         }
     }
 
-    func testFoldAlwaysReturnsAtLeastOneBlockEvenOverBudget() {
+    // A single block (e.g. one giant markdown paragraph with no internal
+    // blank line) that alone exceeds the budget is now CUT WITHIN ITSELF
+    // rather than passed through whole -- block-boundary folding has no
+    // boundary to cut at when there is only one block, which is exactly
+    // the "giant block of text" TestFlight report (see
+    // testASingleGiantParagraphMessageFoldsAndStaysDistinctFromItsSource
+    // below for the full message-level scenario).
+    func testFoldTruncatesASingleOverBudgetBlockInsteadOfPassingItThroughWhole() {
         let huge = MobileTranscriptBlock(kind: .paragraph, text: String(repeating: "x", count: 10_000))
-        XCTAssertEqual(MobileTranscriptParser.fold([huge], budget: 100), [huge])
+        let folded = MobileTranscriptParser.fold([huge], budget: 100)
+        XCTAssertEqual(folded.count, 1)
+        XCTAssertNotEqual(folded, [huge])
+        XCTAssertLessThanOrEqual(folded[0].text.count, 101, "truncated to budget plus the ellipsis marker")
+    }
+
+    // The mission-813 acceptance scenario: a single markdown paragraph (no
+    // blank lines, so MobileTranscriptParser.blocks parses it as exactly
+    // ONE block -- the literal "giant block of text" shape) at phone scale
+    // (20k chars, far above MobileTranscriptParser.defaultFoldBudget).
+    // Before this fix, fold() only dropped/kept whole BLOCKS, so a
+    // single-block message always passed through unbounded regardless of
+    // length -- this is what RichText's `folded` flag (visibleBlocks !=
+    // blocks) is built on, so a `!=` result here is what drives the
+    // "Show full message" expand control in the view.
+    func testASingleGiantParagraphMessageFoldsAndStaysDistinctFromItsSource() {
+        let text = String(repeating: "word ", count: 4_000) // 20,000 chars, one paragraph
+        XCTAssertEqual(text.count, 20_000)
+        let blocks = MobileTranscriptParser.blocks(text)
+        XCTAssertEqual(blocks.count, 1, "no blank line anywhere -- this must parse as a single block")
+        let folded = MobileTranscriptParser.fold(blocks, budget: MobileTranscriptParser.defaultFoldBudget)
+        XCTAssertNotEqual(folded, blocks, "a folded single-block message must differ from the full source")
+        XCTAssertEqual(folded.count, 1)
+        XCTAssertLessThan(folded[0].text.count, blocks[0].text.count)
+        XCTAssertLessThanOrEqual(folded[0].text.count, MobileTranscriptParser.defaultFoldBudget + 1)
     }
 
     func testReducerBuildsThinkingToolAndUsageTurn() throws {
