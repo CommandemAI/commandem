@@ -2,8 +2,11 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // TestMain scrubs every GIT_* variable from the test process env before any
@@ -16,6 +19,47 @@ import (
 // class of "fails only under pre-commit" flakes. Scrubbing once here keeps
 // every fixture and every in-process git child hermetic.
 func TestMain(m *testing.M) {
+	// internal/stashguard's generated `git`-wrapper directory, if this test
+	// binary's OWN process happens to be running inside a commandem-spawned
+	// agent (claudebin/codexbin/geminibin.CleanEnvAt all call
+	// stashguard.PrependPATH on an agent child's env -- see that package's
+	// doc comment, "confines an agent process commandem spawns"), legitimately
+	// precedes the real `git` on this process's inherited PATH: a `go test`
+	// launched from such an agent's own shell inherits that PATH like
+	// anything else the agent runs. That is correct behavior for the agent,
+	// but it is NOT a passthrough no-op for the tests in this package that
+	// shell a real `git` in-process (internal/workbench's git() helper, and
+	// any fixture built on top of it): the shim resolves every non-stash
+	// subcommand by first running `git config --get alias.<cmd>` through the
+	// REAL binary (internal/stashguard.go's scriptTemplate, "paid on every
+	// non-stash subcommand that reaches here") before exec-ing the real git
+	// for the call itself -- a SECOND real git process per logical call,
+	// silently doubling any git-process-count assertion depending on which
+	// shell happened to launch `go test` (convicted 2026-10-14 via
+	// GIT_TRACE2_EVENT: TestWorkbenchLookup* counted 8/20/8/4 instead of the
+	// expected 4/10/4/2 only when run from inside an agent session, and `ps`
+	// ancestry showed `claude -p` spawned by `commandem chat` as this
+	// process's own parent chain).
+	//
+	// Scrubbed HERE -- once, for the whole package, same as COMMANDEM_HOME/
+	// POLARIS_HOME and the agent-run markers below, and for the identical
+	// reason: a test's hermeticity must not depend on whether the shell that
+	// launched `go test` was itself agent-spawned. MUST run before the HOME
+	// override two blocks down: support.Path follows the exact same
+	// COMMANDEM_HOME/POLARIS_HOME/HOME resolution chain stashguard.Dir() used
+	// to generate the directory that is actually sitting on PATH right now,
+	// so computing it after swapping HOME would resolve a different
+	// (nonexistent) directory and strip nothing.
+	if shimDir := support.Path("stashguard", "bin"); shimDir != "" {
+		var kept []string
+		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+			if dir != shimDir {
+				kept = append(kept, dir)
+			}
+		}
+		os.Setenv("PATH", strings.Join(kept, string(os.PathListSeparator)))
+	}
+
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "GIT_") {
 			if i := strings.IndexByte(kv, '='); i > 0 {
