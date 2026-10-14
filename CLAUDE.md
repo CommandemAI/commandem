@@ -1522,12 +1522,36 @@ section above or in `commandem <verb> -h`.
   value (a literal `NAME=VALUE` is refused outright) -- and `--host
   <hostname>` to fill a per-instance preset's URL template, validated
   against a bare-hostname shape to block URL-injection via a crafted
-  `--host`. HONEST CAVEAT on the "every agent speaks MCP natively" framing
-  above: `.mcp.json` is a Claude-Code-specific file. Codex CLI reads
-  `~/.codex/config.toml` (`env_vars`) and Gemini CLI reads
-  `.gemini/settings.json` (no `.mcp.json` support at all) -- `mcp add`
-  today is a Claude Code convenience, not a cross-agent one; per-agent
-  config writers are a follow-up, not yet built; `plugins` list installed plugins AND the marketplace
+  `--host`. CAVEAT UPDATED (Mission 834 follow-up, per-agent writers now
+  built): `.mcp.json` is still a Claude-Code-specific file read by no other
+  agent, but `mcp add ... --agent claude|codex|gemini|all` (default claude,
+  back-compat) now writes the SAME resolved spec into the file each agent
+  CLI actually reads, verified against the installed CLIs rather than
+  assumed from docs. Gemini CLI's own `mcp add` defaults to `--scope
+  project` and writes `.gemini/settings.json`'s `mcpServers` map in a shape
+  byte-identical to `.mcp.json`'s, so it reuses the same additive-merge
+  writer unchanged. Codex CLI's MCP config (`~/.codex/config.toml` or
+  `$CODEX_HOME/config.toml`) is GLOBAL, not per-project -- `codex mcp add`
+  itself prints "Added global MCP server" and has no scope flag -- so a
+  codex write is disclosed as fleet-wide, not silently assumed
+  project-scoped; it gets its own additive TOML block writer (same
+  corrupt-file refusal). A stdio preset declaring `--env` vars is refused
+  for codex specifically: its config stores LITERAL env values with no
+  `${VAR}`-style reference mechanism, and commandem's `--env` flow
+  deliberately never collects a literal secret, so it reports a named skip
+  (not a broken write) directing the user to codex's own CLI. `ls`/`rm`
+  stay Claude's `.mcp.json` only for now. `mcp search <query>` (Mission
+  835) queries the official MCP registry (registry.modelcontextprotocol.io)
+  directly for discovery beyond this small curated catalog -- anonymous,
+  name-substring-only, no popularity signal (none exists in the registry's
+  own schema), cross-referenced against the catalog by exact repository URL
+  so a hit can say "a verified commandem preset already exists". `mcp add
+  <project> --bundle web-app|data` (Mission 836) wires a named starter
+  group of presets in one call (dry-run preview by default, `--apply`
+  writes); it never multiplexes credentials across members needing
+  different vendor tokens -- it attaches every zero-config member and
+  reports each auth-needing one as a named skip with the exact follow-up
+  command. `plugins` list installed plugins AND the marketplace
   client (`search/show/install/remove/publish/init/verify` against the
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
   docs/plugin-security.md).
