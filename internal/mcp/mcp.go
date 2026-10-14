@@ -199,7 +199,15 @@ type Handlers struct {
 	ListTools     func() []ToolDef
 	ListPrompts   func() []PromptDef
 	CallTool      func(ctx context.Context, name string, args json.RawMessage) ToolResult
-	GetPrompt     func(name string, args map[string]string) (PromptGetResult, *RPCError)
+	// AllowTool gates tools/call BEFORE CallTool runs. A name it reports false
+	// for is refused with a JSON-RPC -32601 (method not found) instead of ever
+	// reaching CallTool -- the transport-level half of a server-side tool
+	// allowlist (Agent Builder T4): the refusal happens at the protocol
+	// boundary, not inside a tool body that a future change could forget to
+	// check. nil (every Handlers literal before this field existed) means
+	// unrestricted, so the gate is strictly additive.
+	AllowTool func(name string) bool
+	GetPrompt func(name string, args map[string]string) (PromptGetResult, *RPCError)
 	// ListResources / ReadResource back the resources primitive. Both are
 	// optional: when either is nil the resources capability is not advertised
 	// and resources/list + resources/read return method-not-found, so the
@@ -362,6 +370,8 @@ func dispatch(ctx context.Context, req Request, h Handlers, resp *Response) {
 		var params ToolCallParams
 		if err := json.Unmarshal(req.Params, &params); err != nil {
 			resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+		} else if h.AllowTool != nil && !h.AllowTool(params.Name) {
+			resp.Error = &RPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", params.Name)}
 		} else {
 			resp.Result = h.CallTool(ctx, params.Name, params.Arguments)
 		}
