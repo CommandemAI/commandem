@@ -447,3 +447,19 @@ plan"):
    pane once (1)-(3) land, per the render-performance doctrine -- none of
    this session's changes touch Swift, so none was required this session,
    but the NEXT Swift session must not skip it.
+
+## Remote inbox integration acceptance
+
+Trigger: the Agent Builder M3 fold-in and this classification unit introduced
+new remote inbox items and new notification fields concurrently. The combined
+real CLI admitted both requires-action and budget-failure fake Managed sessions,
+but returned `notify: false` and empty episodes for both. Ordinary running and
+finished sessions correctly stayed absent, and the two reads made no writes.
+
+Mechanism: the new remote item constructors omitted the classification fields;
+Go zero values silently suppressed actionable decisions. Remote plans, failures,
+and deliberate stops now use the same classification functions and namespaced
+run identity as the corresponding local items. The real CLI canary checks two
+reads, distinct stable episodes, ordinary-session negatives, and no mutating API
+calls. This is fixture evidence; it does not certify a live Managed workspace or
+the deferred Swift notification-center adoption.
