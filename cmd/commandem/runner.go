@@ -18,11 +18,14 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/execsurface"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/managedagents"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -394,6 +397,90 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 	return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify, agents.Plan, agents.ExecuteTurn)
 }
 
+// runnerExecuteManaged dispatches ONE already-claimed Managed Agents run
+// (run.Node set to a registered `fleet add --kind managed-agents` surface,
+// M3 design-agent-builder.md section 5.2): it creates a hosted session with
+// a REQUIRED budget (the surface's own --max-budget-usd, else a
+// conservative $2 default -- managedBudgetCentsFor, managed_fleet.go) and
+// the surface's registered environment, seeds it with the task as a
+// user.message, and records the resulting session id on the run.
+//
+// Unlike a local claude turn, this never blocks the runner worker waiting
+// for the session to finish: the agent executes on Anthropic's own
+// infrastructure, and its ongoing status is read LIVE by
+// execsurface.ManagedSurface (already folded into `commandem queue`/
+// `status`/`inbox` under <surface>:<session_id> -- see fleetSurfaces/
+// remoteRunsForQueue in fleet.go), not by this worker babysitting a
+// subprocess. On a successful dispatch the LOCAL record is marked Done with
+// a "dispatched" Reason specifically so it stops reading as an ACTIVE
+// (queued/executing) entry once the live ManagedSurface entry exists under
+// its own namespaced identity -- the two would otherwise double-count one
+// unit of work in `commandem queue`.
+func runnerExecuteManaged(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any)) (accounted bool) {
+	fail := func(reason string) bool {
+		run.Phase = agents.Failed
+		run.Err = reason
+		run.EndedAt = time.Now().UTC()
+		if err := store.PutRun(run); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
+			logf("run %s: persist failure: %v", run.RunID, err)
+		}
+		logf("run %s: %s", run.RunID, reason)
+		return true // accounted: the runner made a real (failed) dispatch attempt
+	}
+
+	n, found := fleet.FindNode(run.Node)
+	if !found {
+		return fail(fmt.Sprintf("managed-agents surface %q is no longer registered", run.Node))
+	}
+	if !n.IsManaged() {
+		return fail(fmt.Sprintf("fleet surface %q is not a managed-agents surface", run.Node))
+	}
+	if n.AgentID == "" {
+		return fail("managed-agents surface has no agent_id configured (`commandem fleet add --agent-id`, until `agents --deploy` lands)")
+	}
+	if n.EnvironmentID == "" {
+		return fail("managed-agents surface has no environment_id configured")
+	}
+
+	client := managedClientFor(n)
+	budget := managedagents.NewUSDBudget(managedBudgetCentsFor(n))
+	meta := map[string]string{execsurface.MetadataRunIDKey: run.RunID}
+	if run.Project != "" {
+		meta[execsurface.MetadataProjectKey] = run.Project
+	}
+	if run.Task != "" {
+		meta[execsurface.MetadataTaskKey] = run.Task
+	}
+	var initial []map[string]any
+	if task := strings.TrimSpace(run.Task); task != "" {
+		initial = []map[string]any{{
+			"type":    managedagents.EventTypeUserMessage,
+			"content": []map[string]any{{"type": "text", "text": task}},
+		}}
+	}
+	sess, err := client.CreateSession(ctx, managedagents.CreateSessionParams{
+		Agent:         n.AgentID,
+		EnvironmentID: n.EnvironmentID,
+		Budget:        &budget,
+		InitialEvents: initial,
+		Metadata:      meta,
+	})
+	if err != nil {
+		return fail("create managed session: " + err.Error())
+	}
+
+	run.SessionID = sess.ID
+	run.Phase = agents.Done
+	run.Reason = fmt.Sprintf("dispatched to managed session %s on %q", sess.ID, n.Name)
+	run.EndedAt = time.Now().UTC()
+	if err := store.PutRun(run); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
+		logf("run %s: persist dispatch: %v", run.RunID, err)
+	}
+	logf("run %s: dispatched to managed session %s on %q (budget %s)",
+		run.RunID, sess.ID, n.Name, formatUSD(managedBudgetUSDFor(n)))
+	return true
+}
+
 type queuedSessionAvailability string
 
 const (
@@ -465,6 +552,17 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			accounted = false
 		}
 	}()
+	// Managed Agents dispatch (M3, design-agent-builder.md section 5.2): a
+	// run enqueued against a `commandem fleet add --kind managed-agents`
+	// surface (`enqueue <surface>:<project> ...`, enqueueManaged in
+	// agentq.go) carries Node set to that surface's name and has none of the
+	// local project/worktree/claude-turn shape the rest of this function
+	// assumes (run.Project is a free-form label here, not necessarily a
+	// registered project -- projectByName below would just fail it).
+	// Intercept before any of that local-run machinery runs.
+	if run.Node != "" {
+		return runnerExecuteManaged(ctx, store, run, logf)
+	}
 	if recovered, changed, err := recoverDeliveredRelayHistory(run.Project, run.FailoverHistory); err != nil {
 		run.Phase, run.Err = agents.Failed, "recover quota relay delivery: "+err.Error()
 		run.EndedAt = time.Now().UTC()

@@ -9,23 +9,31 @@ import (
 	"github.com/Scarcrux/commandem/internal/managedagents"
 )
 
-// metadataRunIDKey is the session metadata key Commandem stamps at session
+// MetadataRunIDKey is the session metadata key Commandem stamps at session
 // creation (design-agent-builder.md section 5.2 step 3: "metadata.
 // commandem_run_id"). It is the ONLY marker ManagedSurface uses to
 // recognize a session as Commandem's own among whatever else lives in the
 // organization's Managed Agents workspace -- see ListSessions' doc comment
 // in internal/managedagents/sessions.go: the API documents no server-side
 // metadata filter, so this package filters client-side.
-const metadataRunIDKey = "commandem_run_id"
+//
+// Exported (M3, cmd/commandem/{fleet,agentq,agentkill,runner}.go): the
+// runner's dispatch seam stamps this same key at session-creation time, so
+// both sides of the contract -- the writer (M3) and the reader (M2, below)
+// -- share one literal instead of risking silent drift between two copies
+// of the string (the project's "wire vocabulary has one source of truth"
+// doctrine, CLAUDE.md). Originally unexported when M2 landed, since M3 had
+// not landed yet to need it.
+const MetadataRunIDKey = "commandem_run_id"
 
 // Optional metadata keys M3 (cmd/commandem/{fleet,agentq,agentkill}.go,
-// design section 8) MAY stamp alongside metadataRunIDKey so Receipts can
+// design section 8) stamps alongside MetadataRunIDKey so Receipts can
 // populate Project/Task. Neither is required by this unit's own acceptance
-// tests, and M3 had not landed when this file was written: an absent key
-// simply leaves the corresponding Receipt field empty, never an error.
+// tests: an absent key simply leaves the corresponding Receipt field empty,
+// never an error. Exported for the same reason as MetadataRunIDKey.
 const (
-	metadataProjectKey = "commandem_project"
-	metadataTaskKey    = "commandem_task"
+	MetadataProjectKey = "commandem_project"
+	MetadataTaskKey    = "commandem_task"
 )
 
 // managedReasonUnexpectedIdle / managedReasonTerminatedUnknown name the two
@@ -173,7 +181,7 @@ func idleStopReasonPhase(stopReason string) (agents.Phase, string) {
 	}
 }
 
-// commandemSessions lists every session carrying metadataRunIDKey -- the
+// commandemSessions lists every session carrying MetadataRunIDKey -- the
 // ListSessions call both Runs and Receipts share, since both need the same
 // "which sessions are ours" filter over the same org-wide listing.
 func (s ManagedSurface) commandemSessions(ctx context.Context) ([]managedagents.Session, error) {
@@ -183,7 +191,7 @@ func (s ManagedSurface) commandemSessions(ctx context.Context) ([]managedagents.
 	}
 	out := make([]managedagents.Session, 0, len(all))
 	for _, sess := range all {
-		if sess.Metadata[metadataRunIDKey] == "" {
+		if sess.Metadata[MetadataRunIDKey] == "" {
 			continue // not a Commandem-created session
 		}
 		out = append(out, sess)
@@ -215,8 +223,8 @@ func (s ManagedSurface) Runs(ctx context.Context) ([]Run, error) {
 			RunID:      fleet.NamespaceRunID(s.name, sess.ID),
 			Node:       s.name,
 			SessionID:  sess.ID,
-			Project:    stripControl(sess.Metadata[metadataProjectKey]),
-			Task:       stripControl(sess.Metadata[metadataTaskKey]),
+			Project:    stripControl(sess.Metadata[MetadataProjectKey]),
+			Task:       stripControl(sess.Metadata[MetadataTaskKey]),
 			Phase:      phase,
 			Err:        failErr,
 			EnqueuedAt: sess.CreatedAt,
@@ -256,8 +264,8 @@ func (s ManagedSurface) Receipts(ctx context.Context) ([]Receipt, error) {
 		}
 		out = append(out, Receipt{
 			Node:       s.name,
-			Project:    stripControl(sess.Metadata[metadataProjectKey]),
-			Task:       stripControl(sess.Metadata[metadataTaskKey]),
+			Project:    stripControl(sess.Metadata[MetadataProjectKey]),
+			Task:       stripControl(sess.Metadata[MetadataTaskKey]),
 			Kind:       "managed",
 			Reason:     reason,
 			CostUSD:    sessionCostUSD(sess),

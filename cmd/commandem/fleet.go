@@ -122,17 +122,27 @@ func fleetList(jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	// Probe reachability + run counts (offline-tolerant).
+	// Outpost nodes and Managed Agents surfaces speak entirely different
+	// protocols (a node's own /api/queue vs internal/managedagents), so they
+	// are probed separately; the Outpost path below is byte-for-byte the
+	// pre-M3 logic. Probe reachability + run counts (offline-tolerant).
+	outpostNodes, managedNodes := splitManagedNodes(nodes)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	runs, errs := fleet.FetchRuns(ctx, nodes)
-	readiness, _ := fleet.FetchReadiness(ctx, nodes)
+	runs, errs := fleet.FetchRuns(ctx, outpostNodes)
+	readiness, _ := fleet.FetchReadiness(ctx, outpostNodes)
 	unreachableNames := make([]string, 0, len(errs))
 	for name := range errs {
 		unreachableNames = append(unreachableNames, name)
 	}
-	recordFleetReachability(nodes, unreachableNames)
-	staleNodes := fleet.StaleNodes(nodes)
+	// Reachability health (ConsecutiveFailures / staleness) is an Outpost-
+	// node concept: it is persisted per node name and scoped to the
+	// FetchRuns/FetchReadiness probe above, which (since M3) only covers
+	// outpostNodes. A Managed surface has its own, separately-tracked
+	// managedErrs below; folding it into recordFleetReachability/StaleNodes
+	// here would incorrectly mark every unprobed Managed node "reachable".
+	recordFleetReachability(outpostNodes, unreachableNames)
+	staleNodes := fleet.StaleNodes(outpostNodes)
 	isStale := make(map[string]bool, len(staleNodes))
 	for _, n := range staleNodes {
 		isStale[n] = true
@@ -140,6 +150,21 @@ func fleetList(jsonOut bool) int {
 	countByNode := map[string]int{}
 	for _, r := range runs {
 		countByNode[r.Node]++
+	}
+	// Managed surfaces: reachability + run count come from ManagedSurface.Runs
+	// (a free, read-only ListSessions call), the same offline-tolerant
+	// discipline as the Outpost probe above, just over a different transport.
+	// Probed per-surface (never more than a handful of registered surfaces)
+	// so a reachability failure keeps its own message, matching errs' shape
+	// for the Outpost path above.
+	managedErrs := map[string]error{}
+	for _, n := range managedNodes {
+		surfaceRuns, err := managedSurfaceFor(n).Runs(ctx)
+		if err != nil {
+			managedErrs[n.Name] = err
+			continue
+		}
+		countByNode[n.Name] += len(surfaceRuns)
 	}
 
 	// Capacity comes from the live run store. Swarm records supply labels only.
@@ -167,7 +192,8 @@ func fleetList(jsonOut bool) int {
 	if jsonOut {
 		type nodeJSON struct {
 			Name      string          `json:"name"`
-			BaseURL   string          `json:"base_url"`
+			Kind      string          `json:"kind,omitempty"` // additive (M3): "" = Outpost node, "managed-agents" = Managed surface
+			BaseURL   string          `json:"base_url,omitempty"`
 			Slots     int             `json:"slots,omitempty"`
 			AddedAt   string          `json:"added_at"`
 			Reachable bool            `json:"reachable"`
@@ -178,12 +204,16 @@ func fleetList(jsonOut bool) int {
 			// fleet.StaleFailureFloor (persisted across calls, not just this
 			// one) -- the hint surface for a node worth `commandem fleet rm`.
 			Stale bool `json:"stale,omitempty"`
+			// Managed-only, additive/omitempty:
+			EnvironmentID string  `json:"environment_id,omitempty"`
+			AgentID       string  `json:"agent_id,omitempty"`
+			MaxBudgetUSD  float64 `json:"max_budget_usd,omitempty"`
 		}
 		out := struct {
 			Nodes        []nodeJSON    `json:"nodes"`
 			ActiveSwarms []activeSwarm `json:"active_swarms,omitempty"`
 		}{Nodes: []nodeJSON{}, ActiveSwarms: active}
-		for _, n := range nodes {
+		for _, n := range outpostNodes {
 			nj := nodeJSON{
 				Name: n.Name, BaseURL: n.BaseURL, Slots: n.Slots,
 				AddedAt: n.AddedAt.Format(time.RFC3339),
@@ -200,6 +230,20 @@ func fleetList(jsonOut bool) int {
 			}
 			out.Nodes = append(out.Nodes, nj)
 		}
+		for _, n := range managedNodes {
+			nj := nodeJSON{
+				Name: n.Name, Kind: fleet.KindManaged,
+				AddedAt: n.AddedAt.Format(time.RFC3339),
+				Runs:    countByNode[n.Name], Reachable: true,
+				EnvironmentID: n.EnvironmentID, AgentID: n.AgentID,
+				MaxBudgetUSD: managedBudgetUSDFor(n),
+			}
+			if e, bad := managedErrs[n.Name]; bad {
+				nj.Reachable = false
+				nj.Error = e.Error()
+			}
+			out.Nodes = append(out.Nodes, nj)
+		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
 		return 0
@@ -208,12 +252,13 @@ func fleetList(jsonOut bool) int {
 	printActiveSwarms(active)
 	if len(nodes) == 0 {
 		fmt.Println("commandem: no fleet nodes registered.")
-		fmt.Println("  Add one:  commandem fleet add <name> <url> --token-file <file>")
+		fmt.Println("  Add an Outpost node:      commandem fleet add <name> <url> --token-file <file>")
 		fmt.Println("  (the <url> + token are the node's `commandem node` web address + bearer token)")
+		fmt.Println("  Add a Managed surface:    commandem fleet add <name> --kind managed-agents --credential-ref <ref> --environment <id>")
 		return 0
 	}
 	fmt.Printf("Fleet nodes (%d):\n\n", len(nodes))
-	for _, n := range nodes {
+	for _, n := range outpostNodes {
 		if e, bad := errs[n.Name]; bad {
 			fmt.Printf("  ✗ %-16s %s\n      unreachable: %v\n", n.Name, n.BaseURL, e)
 			if isStale[n.Name] {
@@ -249,6 +294,14 @@ func fleetList(jsonOut bool) int {
 			fmt.Println("      provider readiness unknown (no terminal evidence)")
 		}
 	}
+	for _, n := range managedNodes {
+		if e, bad := managedErrs[n.Name]; bad {
+			fmt.Printf("  ✗ %-16s managed-agents (environment %s)\n      unreachable: %v\n", n.Name, n.EnvironmentID, e)
+			continue
+		}
+		fmt.Printf("  ● %-16s managed-agents  (%d session%s, environment %s, budget %s/session)\n",
+			n.Name, countByNode[n.Name], plural(countByNode[n.Name]), n.EnvironmentID, formatUSD(managedBudgetUSDFor(n)))
+	}
 	fmt.Println("\nTheir runs appear in `commandem queue`; stop one with `commandem kill --run <name>:<id>`.")
 	return 0
 }
@@ -261,6 +314,21 @@ func plural(n int) string {
 }
 
 func fleetAdd(cmd *cobra.Command, args []string) int {
+	kind, _ := cmd.Flags().GetString("kind")
+	switch kind {
+	case fleet.KindOutpostNode:
+		return fleetAddOutpostNode(cmd, args)
+	case fleet.KindManaged:
+		return fleetAddManaged(cmd, args)
+	default:
+		fmt.Fprintf(os.Stderr, "commandem: unknown fleet add --kind %q (want %q or %q).\n", kind, fleet.KindOutpostNode, fleet.KindManaged)
+		return 2
+	}
+}
+
+// fleetAddOutpostNode is the original `fleet add <name> <url> --token-file F`
+// path, unchanged (M3 only added the --kind dispatch above it).
+func fleetAddOutpostNode(cmd *cobra.Command, args []string) int {
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: fleet add needs <name> <url>.")
 		fleetUsage(os.Stderr)
@@ -309,6 +377,53 @@ func fleetAdd(cmd *cobra.Command, args []string) int {
 	} else {
 		fmt.Println("commandem: node is reachable. Its runs will show in `commandem queue`.")
 	}
+	return 0
+}
+
+// fleetAddManaged registers a Managed Agents surface (M3, design-agent-
+// builder.md section 5.2): `fleet add <name> --kind managed-agents
+// --credential-ref <ref> --environment <id> [--agent-id <id>]
+// [--max-budget-usd N]`. Unlike an Outpost node there is no <url> positional
+// and no bearer token -- Anthropic's API is reached directly
+// (internal/managedagents), authenticated by CredentialRef.
+func fleetAddManaged(cmd *cobra.Command, args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "commandem: fleet add --kind managed-agents needs <name>.")
+		fleetUsage(os.Stderr)
+		return 2
+	}
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: fleet add --kind managed-agents takes only <name> (no <url>; Anthropic's API is reached directly).")
+		return 2
+	}
+	name := args[0]
+	credRef, _ := cmd.Flags().GetString("credential-ref")
+	envID, _ := cmd.Flags().GetString("environment")
+	agentID, _ := cmd.Flags().GetString("agent-id")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	n := fleet.Node{
+		Name: name, Kind: fleet.KindManaged,
+		CredentialRef: credRef, EnvironmentID: envID, AgentID: agentID,
+		MaxBudgetUSD: maxBudget,
+	}
+	if err := fleet.Add(n); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: registered managed-agents surface %q (environment %s).\n", name, envID)
+	// Verify reachability with a free, read-only call (listing sessions
+	// spends nothing) -- the same "friendly check, never a rollback" the
+	// Outpost path applies; a credential/network problem is reported but the
+	// registration stands (it may just need a fixed credential_ref).
+	registered, _ := fleet.FindNode(name)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if _, err := managedSurfaceFor(registered).Runs(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: surface not reachable yet: %v\n", err)
+	} else {
+		fmt.Println("commandem: surface is reachable. Its sessions will show in `commandem queue`.")
+	}
+	fmt.Printf("commandem: budget default is %s per session (override per surface with --max-budget-usd).\n", formatUSD(managedBudgetUSDFor(registered)))
 	return 0
 }
 
@@ -389,32 +504,39 @@ func filterFleetAttention(runs []*agents.AgentRun) []fleetAttnItem {
 	return out
 }
 
-// fleetSurfaces wraps every registered `commandem fleet` node as an
-// execsurface.Surface. Empty on an unreadable registry or no nodes (so the
-// caller's surface set is just the local host) -- the offline/no-op discipline
-// the fold-in has always had.
+// fleetSurfaces wraps every registered `commandem fleet` node or Managed
+// Agents surface as an execsurface.Surface (allFleetSurfaces, M3: an Outpost
+// node becomes a NodeSurface exactly as before, a `--kind managed-agents`
+// node becomes a ManagedSurface). Empty on an unreadable registry or no
+// nodes (so the caller's surface set is just the local host) -- the
+// offline/no-op discipline the fold-in has always had.
 func fleetSurfaces() []execsurface.Surface {
 	nodes, err := fleet.List()
 	if err != nil || len(nodes) == 0 {
 		return nil
 	}
-	return execsurface.FromNodes(nodes)
+	return allFleetSurfaces(nodes)
 }
 
 // remoteRunsForQueue is now a thin adapter over the ExecutionSurface seam
-// (internal/execsurface): each registered node is a NodeSurface whose Runs()
-// yields namespaced + control-stripped AgentRuns with their live line, merged
-// offline-tolerantly. It reconstructs the historical (runs, live-map,
-// unreachable) tuple its four callers (queueOnce, fleetAttention, the web
-// /api/queue, the MCP queue tool) expect, so the fold-in output stays
-// byte-identical while the node-specific adaptation lives behind the interface.
-// No-op (nil,nil,nil) when no `commandem fleet` nodes are registered.
+// (internal/execsurface): each registered node is a NodeSurface (or, since
+// M3, a ManagedSurface) whose Runs() yields namespaced + control-stripped
+// AgentRuns with their live line, merged offline-tolerantly. It reconstructs
+// the historical (runs, live-map, unreachable) tuple its four callers
+// (queueOnce, fleetAttention, the web /api/queue, the MCP queue tool)
+// expect, so the fold-in output stays byte-identical while the node-specific
+// adaptation lives behind the interface. No-op (nil,nil,nil) when no
+// `commandem fleet` nodes are registered.
 func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]string, []string) {
 	nodes, err := fleet.List()
 	if err != nil || len(nodes) == 0 {
 		return nil, nil, nil
 	}
-	surfaceRuns, unreachable := execsurface.MergeRuns(ctx, execsurface.FromNodes(nodes))
+	// allFleetSurfaces (M3) folds in Managed surfaces alongside Outpost
+	// nodes; recordFleetReachability (ux-go-a) persists per-node health
+	// from the SAME merged unreachable set, so a Managed surface's
+	// reachability is tracked too, not just Outpost nodes.
+	surfaceRuns, unreachable := execsurface.MergeRuns(ctx, allFleetSurfaces(nodes))
 	recordFleetReachability(nodes, unreachable)
 	out := make([]*agents.AgentRun, 0, len(surfaceRuns))
 	live := map[string]string{}

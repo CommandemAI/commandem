@@ -236,6 +236,26 @@ func TestPluginFleetGate(t *testing.T) {
 			t.Errorf("plugin gate should ALLOW the observe/stage verb %q", verb)
 		}
 	}
+
+	// M3 (Managed Agents): `fleet add --kind managed-agents` mints a new
+	// spend-capable credential reference, so it is refused outright for a
+	// plugin -- unlike an ordinary Outpost `fleet add`/`fleet ls`, which
+	// stay allowed (no credential of their own to mint).
+	if refused, code := pluginFleetGate([]string{"fleet", "add", "anthropic", "--kind", "managed-agents", "--credential-ref", "X", "--environment", "e"}); !refused || code != 1 {
+		t.Errorf("plugin gate should refuse fleet add --kind managed-agents (refused=%v code=%d)", refused, code)
+	}
+	if refused, code := pluginFleetGate([]string{"fleet", "add", "anthropic", "--kind=managed-agents"}); !refused || code != 1 {
+		t.Errorf("plugin gate should refuse --kind=managed-agents form too (refused=%v code=%d)", refused, code)
+	}
+	if refused, _ := pluginFleetGate([]string{"fleet", "add", "mynode", "https://box:7375", "--token-file", "f"}); refused {
+		t.Error("plugin gate should ALLOW an ordinary Outpost fleet add")
+	}
+	if refused, _ := pluginFleetGate([]string{"fleet", "ls"}); refused {
+		t.Error("plugin gate should ALLOW fleet ls")
+	}
+	if refused, _ := pluginFleetGate([]string{"fleet", "rm", "anthropic"}); refused {
+		t.Error("plugin gate should ALLOW fleet rm (reduces capability, mints nothing)")
+	}
 }
 
 func TestTryPluginDispatch_NoPlugin(t *testing.T) {
@@ -312,6 +332,19 @@ func TestAgentSelfGate(t *testing.T) {
 		if refused, code := agentSelfGate(args); !refused || code != 1 {
 			t.Errorf("%v: agent must not perform or arm Automations", args)
 		}
+	}
+	// M3 (Managed Agents): an unattended run must not register a NEW
+	// spend-capable Managed surface for itself -- the same self-escalation
+	// class as policy/prefs/persona/env above. An ordinary Outpost fleet add
+	// (no credential of its own to mint) stays allowed, like `queue`/`open`.
+	if refused, code := agentSelfGate([]string{"fleet", "add", "anthropic", "--kind", "managed-agents", "--credential-ref", "X", "--environment", "e"}); !refused || code != 1 {
+		t.Errorf("fleet add --kind managed-agents: not refused inside an agent run (refused=%v code=%d)", refused, code)
+	}
+	if refused, _ := agentSelfGate([]string{"fleet", "add", "mynode", "https://box:7375", "--token-file", "f"}); refused {
+		t.Error("an ordinary Outpost fleet add must stay allowed inside an agent run")
+	}
+	if refused, _ := agentSelfGate([]string{"fleet", "ls"}); refused {
+		t.Error("fleet ls must stay allowed inside an agent run")
 	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if refused, _ := agentSelfGate([]string{"exec", "x"}); refused {

@@ -133,7 +133,7 @@ func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
 	if err != nil || len(nodes) == 0 {
 		return nil, nil
 	}
-	receipts, unreachable := execsurface.MergeReceipts(ctx, execsurface.FromNodes(nodes))
+	receipts, unreachable := execsurface.MergeReceipts(ctx, allFleetSurfaces(nodes))
 	out := make([]activity.Event, 0, len(receipts))
 	for _, rc := range receipts {
 		ok := rc.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete

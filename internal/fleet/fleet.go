@@ -38,18 +38,77 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/managedagents"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// Node is a registered remote Outpost node.
+// Kind values for Node.Kind. KindOutpostNode (the zero value, "") is an
+// Outpost node reached over its own web API (BaseURL + Token); KindManaged
+// is Anthropic's hosted Managed Agents API (design-agent-builder.md section
+// 5.2, M3), reached over internal/managedagents instead -- it has no
+// BaseURL/Token of its own (CredentialRef resolves its API key the way a
+// `commandem provider` profile does) and carries EnvironmentID/AgentID/
+// MaxBudgetUSD instead. Kind is additive (nodeSchemaVersion 3): an empty
+// on-disk value from a pre-M3 file decodes to KindOutpostNode, so every
+// node registered before this unit keeps behaving exactly as it did.
+const (
+	KindOutpostNode = ""
+	KindManaged     = "managed-agents"
+)
+
+// Node is a registered remote execution surface: either an Outpost node (a
+// `commandem node` running headless on a box you own) or, since M3, a
+// Managed Agents surface (`commandem fleet add <name> --kind managed-agents
+// --credential-ref <ref> --environment <id>`, design-agent-builder.md
+// section 5.2). Which fields apply is determined by Kind; see each field's
+// own comment.
 type Node struct {
-	Name    string    `json:"name"`
-	BaseURL string    `json:"base_url"`        // e.g. https://box.tailnet.ts.net:7375
-	Token   string    `json:"token"`           // bearer for the node's web API (a secret)
-	Slots   int       `json:"slots,omitempty"` // optional operator-declared concurrent worker ceiling
+	Name string `json:"name"`
+	// Kind distinguishes an Outpost node (KindOutpostNode, the zero value)
+	// from a Managed Agents surface (KindManaged). See the Kind consts.
+	Kind    string    `json:"kind,omitempty"`
+	BaseURL string    `json:"base_url,omitempty"` // Outpost: e.g. https://box.tailnet.ts.net:7375
+	Token   string    `json:"token,omitempty"`    // Outpost: bearer for the node's web API (a secret)
+	Slots   int       `json:"slots,omitempty"`    // Outpost: optional operator-declared concurrent worker ceiling
 	AddedAt time.Time `json:"added_at"`
+
+	// CredentialRef is a Managed surface's API key reference, in the SAME
+	// provider-registry form CLAUDE.md documents ("API provider registry"):
+	// an environment variable name, or "keychain:<item>". Never a secret
+	// value at rest -- resolved only at request time (internal/provider.
+	// Credential, reused rather than reimplemented; see cmd/commandem's
+	// providerCredential adapter).
+	CredentialRef string `json:"credential_ref,omitempty"`
+	// EnvironmentID is the Managed "environment" sessions run in. DECIDED
+	// (design-agent-builder.md section 5.2 / M3's task description): the
+	// owner creates the environment in the Console; Commandem stores its id
+	// and does not manage environments in v1.
+	EnvironmentID string `json:"environment_id,omitempty"`
+	// AgentID is the Managed Agent this surface creates sessions against.
+	// INTERIM, and an M3 addition the design doc's section 5.2 draft did not
+	// name: `agents <project> --deploy <slug> --to <name>` (section 5.2) is
+	// what will eventually resolve a per-project agent id dynamically, but
+	// that verb lives in cmd/commandem/agentsdef.go, which unit A4 was
+	// writing concurrently with M3 and is out of this unit's scope (M3's
+	// task description: "--deploy... defer to after A4"). Until --deploy
+	// lands, a Managed surface needs SOME existing agent id to run sessions
+	// against (one created via the Console UI or a raw API call), so M3
+	// lets the owner register it directly at `fleet add` time instead of
+	// leaving the runner with nothing to POST.
+	AgentID string `json:"agent_id,omitempty"`
+	// MaxBudgetUSD is this surface's default per-session spend cap in whole
+	// US dollars (M3 acceptance: "a REQUIRED budget... default from a
+	// per-surface max_budget_usd with a conservative default like $2"). A
+	// session is never created without a budget (managedagents.
+	// ErrBudgetRequired is a hard client-side refusal); zero here means
+	// "use the conservative default", not "no cap".
+	MaxBudgetUSD float64 `json:"max_budget_usd,omitempty"`
 }
+
+// IsManaged reports whether n is a Managed Agents surface (as opposed to an
+// Outpost node).
+func (n Node) IsManaged() bool { return n.Kind == KindManaged }
 
 type nodeStore struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -82,11 +141,13 @@ func load() (*nodeStore, error) {
 	return &ns, nil
 }
 
-// nodeSchemaVersion is this binary's nodes.json schema. Version 2 adds Slots.
-// This store is canonically re-encoded rather than surgically edited, so even
-// an additive field needs a version bump: a v1 binary must refuse to rewrite a
-// v2 file instead of silently dropping its configured capacity ceiling.
-const nodeSchemaVersion = 2
+// nodeSchemaVersion is this binary's nodes.json schema. Version 2 adds Slots;
+// version 3 (M3) adds Kind/CredentialRef/EnvironmentID/AgentID/MaxBudgetUSD
+// for a Managed Agents surface. This store is canonically re-encoded rather
+// than surgically edited, so even an additive field needs a version bump: a
+// v1/v2 binary must refuse to rewrite a v3 file instead of silently dropping
+// a registered Managed surface's credential/environment/agent/budget fields.
+const nodeSchemaVersion = 3
 
 func save(ns *nodeStore) error {
 	// Write-back ceiling (state-file evolution doctrine, matching state/monitor/
@@ -161,23 +222,59 @@ func NormalizeURL(raw string) (string, error) {
 	return raw, nil
 }
 
-// Add registers (or replaces, by name) a node. It validates the name + URL and
-// requires a non-empty token. Replace-by-name makes re-adding to rotate a URL
-// or token idempotent.
+// validateManagedNode checks the fields a Managed Agents surface needs
+// before any session can ever be created against it: a syntactically valid
+// CredentialRef (managedagents.ParseCredentialRef -- the SAME env-var/
+// "keychain:item" shape every other credential_ref in Commandem uses; this
+// only checks the REFERENCE's shape, never resolves or touches a secret),
+// a non-empty EnvironmentID, and a non-empty AgentID (the M3 interim stand-in
+// for a per-project `--deploy`-resolved agent; see AgentID's doc comment).
+// Failing fast here means `commandem fleet add` reports a clear error
+// instead of registering a surface the runner can only fail against later.
+func validateManagedNode(n Node) error {
+	if _, err := managedagents.ParseCredentialRef(n.CredentialRef, nil); err != nil {
+		return fmt.Errorf("managed-agents credential_ref: %w", err)
+	}
+	if strings.TrimSpace(n.EnvironmentID) == "" {
+		return errors.New("managed-agents surface needs --environment <environment_id> (the owner creates the environment in the Console; commandem stores only its id)")
+	}
+	if strings.TrimSpace(n.AgentID) == "" {
+		return errors.New("managed-agents surface needs --agent-id <id> (an existing Managed Agent id; `agents --deploy` will resolve this automatically once it lands)")
+	}
+	if n.MaxBudgetUSD < 0 {
+		return errors.New("managed-agents max-budget-usd cannot be negative")
+	}
+	return nil
+}
+
+// Add registers (or replaces, by name) a node or Managed surface. Validation
+// branches on Kind: an Outpost node validates URL + token exactly as before;
+// a Managed surface (KindManaged) validates CredentialRef/EnvironmentID/
+// AgentID instead and never touches BaseURL/Token (it has no web API of its
+// own -- internal/managedagents reaches Anthropic's API directly). Replace-
+// by-name makes re-adding to rotate a credential/URL/token idempotent.
 func Add(n Node) error {
 	if err := ValidateName(n.Name); err != nil {
 		return err
 	}
-	norm, err := NormalizeURL(n.BaseURL)
-	if err != nil {
-		return err
-	}
-	n.BaseURL = norm
-	if strings.TrimSpace(n.Token) == "" {
-		return errors.New("node token is empty (the node requires a bearer token)")
-	}
-	if n.Slots < 0 {
-		return errors.New("node slots cannot be negative")
+	if n.Kind == KindManaged {
+		if err := validateManagedNode(n); err != nil {
+			return err
+		}
+		n.BaseURL, n.Token = "", ""
+	} else {
+		n.Kind = KindOutpostNode // normalize any unrecognized Kind to the known default
+		norm, err := NormalizeURL(n.BaseURL)
+		if err != nil {
+			return err
+		}
+		n.BaseURL = norm
+		if strings.TrimSpace(n.Token) == "" {
+			return errors.New("node token is empty (the node requires a bearer token)")
+		}
+		if n.Slots < 0 {
+			return errors.New("node slots cannot be negative")
+		}
 	}
 	if n.AddedAt.IsZero() {
 		n.AddedAt = time.Now().UTC()

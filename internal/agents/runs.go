@@ -234,11 +234,21 @@ type AgentRun struct {
 	// runs it after auto-execute and marks the run Failed if it exits
 	// non-zero, so a broken task can't silently reach Done.
 	VerifyCmd string `json:"verify_cmd,omitempty"`
-	// Node names the remote Outpost node a run was pulled from (Outpost
-	// phase 3 fleet aggregation). Empty for LOCAL runs; set only in-memory
-	// for runs folded in from `commandem fleet` nodes -- never persisted to
-	// agents.json (remote runs aren't PutRun'd). Additive/optional per the
-	// state-file evolution doctrine.
+	// Node names the fleet surface a run belongs to (Outpost phase 3 fleet
+	// aggregation; Managed Agents, M3). For an OUTPOST node it is set only
+	// in-memory for runs folded in from `commandem fleet` nodes -- never
+	// persisted to agents.json (remote runs aren't PutRun'd), because an
+	// Outpost node owns its own queue and commandem only mirrors it.
+	//
+	// CORRECTION (M3, design-agent-builder.md section 5.2): a Managed
+	// Agents surface has no queue of its own (session creation starts the
+	// agent immediately, so staging a task ahead of dispatch has to live
+	// somewhere), so `enqueue <managed-surface>:<project> ...`
+	// (cmd/commandem's enqueueManaged) DOES persist Node here -- commandem's
+	// own local queue is the only queue such a run ever has before
+	// `commandem runner` dispatches it (runnerExecuteManaged). Empty for an
+	// ordinary local run. Additive/optional per the state-file evolution
+	// doctrine.
 	Node string `json:"node,omitempty"`
 	// SwarmID / SwarmWorker link a run to the swarm launch that created it
 	// (internal/swarm, the Swarms workspace) and to its roster entry ("w3").

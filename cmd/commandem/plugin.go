@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/BurntSushi/toml"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/recipehub"
 	"io"
 	"os"
@@ -182,6 +183,37 @@ var agentSelfVerbs = map[string]bool{
 	"approve-tool": true,
 }
 
+// isFleetAddManaged reports whether args is `fleet add ... --kind
+// managed-agents` (M3): registering a Managed Agents surface stores a
+// credential_ref + an environment/agent id that can create REAL, budgeted
+// spend the moment `commandem runner` later drains a queued task against it --
+// the same "creates a new execution/spend surface" class `node`/`web`/
+// `control`/`deploy` already sit in below. `fleet add` for an ORDINARY
+// Outpost node (no --kind, or --kind node) is intentionally UNCHANGED: it
+// only points at a surface the operator already runs, with no credential of
+// its own to mint.
+func isFleetAddManaged(verb string, args []string) bool {
+	if verb != "fleet" || argFlagValue(args, "kind") != fleet.KindManaged {
+		return false
+	}
+	// Find the `add` subcommand the same way gateOperation finds `gate`'s:
+	// the first non-flag token AFTER the verb itself (so a flag like
+	// `--json` preceding `add`, e.g. `fleet --json add ...`, doesn't shift
+	// it out of position).
+	seenVerb := false
+	for _, a := range args {
+		if a == "" || strings.HasPrefix(a, "-") {
+			continue
+		}
+		if !seenVerb {
+			seenVerb = true // this token is "fleet" itself
+			continue
+		}
+		return a == "add"
+	}
+	return false
+}
+
 // agentSelfGate refuses those verbs inside an unattended run.
 func agentSelfGate(args []string) (bool, int) {
 	if os.Getenv("COMMANDEM_AGENT_RUN") != "1" {
@@ -194,7 +226,12 @@ func agentSelfGate(args []string) (bool, int) {
 	// Installing/upgrading software from inside an unattended run is outward
 	// and hard to reverse; `clis --update` stays a human action.
 	cliUpdate := verb == "clis" && argsHaveFlag(args, "update")
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	// Registering a Managed Agents surface (M3) mints a NEW spend-capable
+	// execution surface + credential reference; an unattended run must not
+	// grant itself one, the same self-escalation class policy/prefs/persona/
+	// env already guard against.
+	fleetAddManaged := isFleetAddManaged(verb, args)
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -239,6 +276,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall")) {
 		fmt.Fprintln(os.Stderr, "commandem: automation arming is refused for a plugin-invoked commandem. Run it yourself.")
+		return true, 1
+	}
+	if isFleetAddManaged(verb, args) {
+		fmt.Fprintln(os.Stderr, "commandem: `fleet add --kind managed-agents` is refused for a plugin-invoked commandem -- registering a Managed Agents surface mints a new spend-capable credential reference, not an observe/stage-dispatch action. Run it yourself.")
 		return true, 1
 	}
 	if pluginExecutionVerbs[verb] {
@@ -298,6 +339,24 @@ func argsHaveFlag(args []string, name string) bool {
 		}
 	}
 	return false
+}
+
+// argFlagValue returns a --name flag's value, honoring both the "--name=value"
+// and the space-separated "--name value" forms (argsHaveFlag only detects
+// presence, which is not enough to gate on a SPECIFIC value like `fleet add
+// --kind managed-agents`). Returns "" when the flag is absent or has no value
+// (a trailing "--name" with nothing after it).
+func argFlagValue(args []string, name string) string {
+	long := "--" + name
+	for i, a := range args {
+		if val, ok := strings.CutPrefix(a, long+"="); ok {
+			return val
+		}
+		if a == long && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
 }
 
 // envAllowlistBase is what a MARKETPLACE plugin gets beyond the contract vars

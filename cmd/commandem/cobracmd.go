@@ -960,12 +960,17 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
+		leafCobra("fleet", "Register remote Outpost nodes or Managed Agents surfaces and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
-				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add).")
-				fs.String("token", "", "The node's bearer token inline (fleet add; prefer --token-file).")
-				fs.Int("slots", 0, "Optional concurrent worker ceiling reported to Plan (fleet add; 0 = unknown).")
+				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add, Outpost node).")
+				fs.String("token", "", "The node's bearer token inline (fleet add, Outpost node; prefer --token-file).")
+				fs.Int("slots", 0, "Optional concurrent worker ceiling reported to Plan (fleet add, Outpost node; 0 = unknown).")
+				fs.String("kind", "", "Surface kind for fleet add: empty/\"node\" for an Outpost node (default), \"managed-agents\" for Anthropic's hosted Managed Agents API.")
+				fs.String("credential-ref", "", "Managed Agents API key reference: an environment variable name, or keychain:<item> (fleet add --kind managed-agents).")
+				fs.String("environment", "", "Managed Agents environment id sessions run in; the owner creates it in the Console (fleet add --kind managed-agents).")
+				fs.String("agent-id", "", "Default Managed Agent id this surface creates sessions against, until `agents --deploy` resolves one per project (fleet add --kind managed-agents).")
+				fs.Float64("max-budget-usd", 0, "Default per-session spend cap in US dollars for a Managed Agents surface (fleet add --kind managed-agents; 0 = commandem's conservative default, currently $2).")
 			}, cmdFleet),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {

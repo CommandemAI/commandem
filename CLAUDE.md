@@ -180,6 +180,14 @@ commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
 commandem enqueue <node>:<proj> "<task>"  # STAGE a task on a fleet node
                               #   (fleet.EnqueueRemote; safest push rung --
                               #   stages a run, the node's runner runs it)
+commandem enqueue <managed-surface>:<proj> "<task>"  # STAGE a task on a
+                              #   `fleet add --kind managed-agents` surface
+                              #   (M3): unlike a fleet node, this makes NO
+                              #   HTTP call at all -- Managed Agents has no
+                              #   server-side queued state of its own, so
+                              #   commandem's own local queue IS the queue;
+                              #   `commandem runner` dispatches it later by
+                              #   creating a session with a required budget.
 commandem queue                   # list queued/in-flight/finished runs
 commandem queue --watch           # live run monitor: re-render every 2s
                                 #   (v2 conductor P6) until Ctrl-C
@@ -220,10 +228,15 @@ commandem kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
                                 #   (also halts autopilot between turns).
                                 #   `--run <node>:<id>` kills a REMOTE fleet
                                 #   node's run over its web API (phase 3).
-commandem fleet                 # list registered remote Outpost nodes +
-                              #   reachability + run counts (Outpost phase 3
-                              #   fleet aggregation: the Mac SEES + STOPS the
-                              #   work running on nodes you own). --json.
+                                #   `--run <managed-surface>:<session_id>`
+                                #   sends a Managed Agents interrupt, then
+                                #   archive (M3, section 5.2 "Approve and
+                                #   kill").
+commandem fleet                 # list registered remote Outpost nodes AND
+                              #   Managed Agents surfaces + reachability +
+                              #   run/session counts (Outpost phase 3 fleet
+                              #   aggregation: the Mac SEES + STOPS the work
+                              #   running on nodes/surfaces you own). --json.
 commandem fleet add <name> <url> --token-file F  # register a `commandem node`
                               #   (its web URL + bearer token); its agent runs
                               #   then fold into `commandem queue` (and the
@@ -232,7 +245,45 @@ commandem fleet add <name> <url> --token-file F  # register a `commandem node`
                               #   the node's existing /api/queue; offline-
                               #   tolerant (an unreachable node is noted, never
                               #   blocks). --token inline also works.
-commandem fleet rm <name>       # unregister a node.
+commandem fleet add <name> --kind managed-agents --credential-ref <env-var|keychain:item>
+                              #   --environment <environment_id> [--agent-id <id>]
+                              #   [--max-budget-usd N]
+                              #   register Anthropic's hosted MANAGED AGENTS
+                              #   API as a fleet surface (design-agent-
+                              #   builder.md section 5.2; M3). No <url>/token
+                              #   -- Anthropic's API is reached directly
+                              #   (internal/managedagents), authenticated by
+                              #   credential-ref (env var name or
+                              #   keychain:item, resolved only at request
+                              #   time, the SAME form `commandem provider`
+                              #   profiles use). The owner creates the
+                              #   environment in the Console; commandem stores
+                              #   only its id (v1 does not manage
+                              #   environments). --agent-id names an existing
+                              #   Managed Agent sessions run against -- an
+                              #   INTERIM stand-in until `agents --deploy`
+                              #   resolves one per project. Folds into the
+                              #   SAME queue/attention/activity/inbox merge
+                              #   points Outpost nodes use, namespaced
+                              #   <name>:<session_id>; a session parked at
+                              #   requires_action enters attention + `inbox`.
+                              #   `enqueue <name>:<project> "<task>"` STAGES a
+                              #   durable local run with NO HTTP call
+                              #   (Managed Agents has no server-side queued
+                              #   state of its own); `commandem runner`
+                              #   dispatches it later by creating a session
+                              #   with a REQUIRED budget (the surface's own
+                              #   --max-budget-usd, else a conservative $2
+                              #   default -- never unbounded) and the
+                              #   registered environment/agent. `kill --run
+                              #   <name>:<session_id>` sends interrupt then
+                              #   archive. Registering one (not an ordinary
+                              #   Outpost node) is refused for a plugin-
+                              #   invoked commandem and inside an unattended
+                              #   agent run -- minting a new spend-capable
+                              #   credential reference is a self-escalation,
+                              #   not an observe/stage-dispatch action.
+commandem fleet rm <name>       # unregister a node or Managed surface.
 commandem brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 commandem brief --apply         # write the managed block (idempotent; your

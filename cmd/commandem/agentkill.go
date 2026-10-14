@@ -65,6 +65,18 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
+			// Managed Agents surface (M3, design-agent-builder.md section
+			// 5.2 "Approve and kill"): localID here is a SESSION id, not an
+			// Outpost run id, and it is stopped over internal/managedagents
+			// instead of the node dispatch protocol.
+			if n.IsManaged() {
+				if err := killManagedSession(ctx, n, localID); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: kill managed session %s on %q: %v\n", localID, nodeName, err)
+					return 1
+				}
+				fmt.Printf("commandem: interrupted and archived managed session %s on %q.\n", localID, nodeName)
+				return 0
+			}
 			if err := fleet.KillRemote(ctx, n, localID); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: kill run %s on node %q: %v\n", localID, nodeName, err)
 				return 1

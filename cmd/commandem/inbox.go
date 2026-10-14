@@ -263,6 +263,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 	var items []inboxItem
 	items = append(items, inboxApprovals()...)
 	items = append(items, inboxRuns(cutoff)...)
+	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
 	items = append(items, inboxRoadmapConflicts()...)
 	if !noPRs {
 		items = append(items, inboxReviews(ctx)...)
@@ -414,6 +415,70 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Created: r.EndedAt,
 				Node:    r.Node,
 				SwarmID: r.SwarmID,
+			})
+		}
+	}
+	return items
+}
+
+// inboxRemoteRuns folds every registered fleet surface's runs -- an Outpost
+// node and, since M3, a Managed Agents session -- into the inbox, through
+// the SAME execsurface merge point `commandem queue`/`status` already use
+// (remoteRunsForQueue): a Managed session parked at requires_action (mapped
+// to agents.AwaitingApproval by execsurface.ManagedSurface) now needs YOU
+// exactly like a local awaiting-approval run, so it belongs here too, not
+// only in `queue`. Bounded + offline-tolerant like every other fleet pull
+// (an unreachable surface is simply absent this tick, never a hard error);
+// a no-op when no fleet surfaces are registered.
+//
+// Mirrors inboxRuns' local Phase switch for the phases that mean "needs
+// you" (AwaitingApproval/Planned -> approve, Failed -> review, Killed ->
+// review); Done is deliberately NOT mapped here -- inboxRuns' worktree-
+// branch "ready to merge" signal is a LOCAL concept (WorktreeBranch), and a
+// dispatched-then-live-elsewhere Managed record's local copy already reads
+// Done with no branch, which inboxRuns itself already skips for the same
+// reason.
+func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
+	fctx, cancel := context.WithTimeout(ctx, fleetQueueTimeout)
+	defer cancel()
+	runs, _, _ := remoteRunsForQueue(fctx)
+	var items []inboxItem
+	for _, r := range runs {
+		if r == nil {
+			continue
+		}
+		switch r.Phase {
+		case agents.AwaitingApproval, agents.Planned:
+			items = append(items, inboxItem{
+				Kind: "plan", Urgency: urgencyPlan, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Ref:     r.RunID,
+				Action:  "approve --run " + r.RunID,
+				Created: r.EnqueuedAt,
+				Node:    r.Node,
+			})
+		case agents.Failed:
+			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
+			items = append(items, inboxItem{
+				Kind: "run", Urgency: urgencyFailed, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  "failed: " + clipLine(r.Err, 110),
+				Ref:     r.RunID,
+				Action:  "queue --receipts",
+				Created: r.EndedAt,
+				Node:    r.Node,
+			})
+		case agents.Killed:
+			items = append(items, inboxItem{
+				Kind: "killed", Urgency: urgencyKilled, Project: r.Project,
+				Title:   clipLine(r.Task, 80),
+				Detail:  clipLine(r.Err, 120),
+				Ref:     r.RunID,
+				Action:  "queue --receipts",
+				Created: r.EndedAt,
+				Node:    r.Node,
 			})
 		}
 	}
