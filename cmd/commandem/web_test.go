@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -266,7 +268,7 @@ func TestWebWrongToken(t *testing.T) {
 func TestWebPublicAssetsNoToken(t *testing.T) {
 	s := newTestWebServer(t)
 	for _, path := range []string{
-		"/", "/manifest.json", "/sw.js",
+		"/", "/manifest.json", "/sw.js", "/app.js", "/app.css",
 		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
 	} {
 		w := webReq(t, s, "GET", path, "", "") // no token
@@ -1232,5 +1234,85 @@ func TestWebConductPlanRateLimited(t *testing.T) {
 	}
 	if !limited {
 		t.Error("8 rapid plan calls never hit the 6/min limiter")
+	}
+}
+
+// ---- Web client bundle: /app.js + /app.css are embedded via web.FS and
+// served with gzip negotiation (serveWebClientAsset). ----
+
+func TestWebClientAssetsServeContentAndGzipNegotiation(t *testing.T) {
+	s := newTestWebServer(t)
+
+	// No Accept-Encoding: gzip -- uncompressed bytes, correct content type.
+	r := httptest.NewRequest("GET", "/app.js", nil)
+	r.RemoteAddr = "127.0.0.1:50000"
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("/app.js status = %d, want 200", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/javascript") {
+		t.Errorf("/app.js Content-Type = %q, want application/javascript", ct)
+	}
+	if enc := w.Header().Get("Content-Encoding"); enc != "" {
+		t.Errorf("/app.js without Accept-Encoding: gzip got Content-Encoding %q, want none", enc)
+	}
+	if w.Body.Len() == 0 {
+		t.Error("/app.js body is empty")
+	}
+
+	// With Accept-Encoding: gzip -- the pre-compressed sibling, decompresses
+	// to the SAME content.
+	r2 := httptest.NewRequest("GET", "/app.js", nil)
+	r2.Header.Set("Accept-Encoding", "gzip")
+	r2.RemoteAddr = "127.0.0.1:50000"
+	w2 := httptest.NewRecorder()
+	s.ServeHTTP(w2, r2)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("/app.js (gzip) status = %d, want 200", w2.Code)
+	}
+	if enc := w2.Header().Get("Content-Encoding"); enc != "gzip" {
+		t.Errorf("/app.js (gzip) Content-Encoding = %q, want gzip", enc)
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(w2.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	decompressed, err := io.ReadAll(gz)
+	if err != nil {
+		t.Fatalf("gzip decode: %v", err)
+	}
+	if string(decompressed) != w.Body.String() {
+		t.Error("gzip-decoded /app.js does not match the uncompressed body")
+	}
+
+	// /app.css: same contract, different content type.
+	w3 := webReq(t, s, "GET", "/app.css", "", "")
+	if w3.Code != http.StatusOK {
+		t.Fatalf("/app.css status = %d, want 200", w3.Code)
+	}
+	if ct := w3.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("/app.css Content-Type = %q, want text/css", ct)
+	}
+}
+
+// The shell references the built bundle (not inline script/style) -- this
+// is the structural assertion that webDashboardHTML actually wires in the
+// React client rather than silently reverting to the old inline-JS page.
+func TestWebRootReferencesBuiltBundle(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/", "", "")
+	body := w.Body.String()
+	if !strings.Contains(body, `src="/app.js"`) {
+		t.Error("shell HTML does not reference /app.js")
+	}
+	if !strings.Contains(body, `href="/app.css"`) {
+		t.Error("shell HTML does not reference /app.css")
+	}
+	if !strings.Contains(body, `id="root"`) {
+		t.Error("shell HTML does not contain the #root mount point")
+	}
+	if strings.Contains(body, "<script>") {
+		t.Error("shell HTML still contains inline <script> -- the old inline-JS dashboard was supposed to be fully replaced")
 	}
 }

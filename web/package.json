@@ -1,0 +1,20 @@
+{
+  "name": "commandem-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Mobile-first web client for commandem, built by web/gen (esbuild Go API) and embedded in the commandem binary. Never published to npm.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pretest": "go run ../web/gen -tests-out dist-test",
+    "test": "find dist-test -name '*.test.js' -print0 | xargs -0 node --test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
+  }
+}
