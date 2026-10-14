@@ -1,0 +1,242 @@
+{
+  "$id": "https://commandem.app/contract/status.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/status: every registered project, attention-bucketed. Generated from internal/contract.StatusResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "active": {
+      "items": {
+        "properties": {
+          "attention_reason": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "git_ahead": {
+            "type": "integer"
+          },
+          "git_behind": {
+            "type": "integer"
+          },
+          "git_branch": {
+            "type": "string"
+          },
+          "git_dirty": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_approvals": {
+            "type": "integer"
+          },
+          "suggest": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "integer"
+          },
+          "workbench_of": {
+            "type": "string"
+          },
+          "working_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "name",
+          "suggest",
+          "summary",
+          "tags",
+          "working_dir"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "attention": {
+      "items": {
+        "properties": {
+          "attention_reason": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "git_ahead": {
+            "type": "integer"
+          },
+          "git_behind": {
+            "type": "integer"
+          },
+          "git_branch": {
+            "type": "string"
+          },
+          "git_dirty": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_approvals": {
+            "type": "integer"
+          },
+          "suggest": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "integer"
+          },
+          "workbench_of": {
+            "type": "string"
+          },
+          "working_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "name",
+          "suggest",
+          "summary",
+          "tags",
+          "working_dir"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "fleet_attention": {
+      "items": {
+        "properties": {
+          "err": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "phase",
+          "project",
+          "reason",
+          "run"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "idle": {
+      "items": {
+        "properties": {
+          "attention_reason": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "git_ahead": {
+            "type": "integer"
+          },
+          "git_behind": {
+            "type": "integer"
+          },
+          "git_branch": {
+            "type": "string"
+          },
+          "git_dirty": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_approvals": {
+            "type": "integer"
+          },
+          "suggest": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "integer"
+          },
+          "workbench_of": {
+            "type": "string"
+          },
+          "working_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "name",
+          "suggest",
+          "summary",
+          "tags",
+          "working_dir"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "refresh_ms": {
+      "type": "integer"
+    },
+    "stale": {
+      "type": "boolean"
+    },
+    "stale_seconds": {
+      "type": "integer"
+    },
+    "ts": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "active",
+    "attention",
+    "generated_at",
+    "idle",
+    "refresh_ms",
+    "ts"
+  ],
+  "title": "commandem /api/status v1",
+  "type": "object"
+}
