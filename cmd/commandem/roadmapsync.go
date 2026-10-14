@@ -54,6 +54,7 @@ type roadmapSyncSummary struct {
 	Synced    int // Missions that produced a write-back outcome (push/pull/merge)
 	Skipped   int // linked Missions whose Issue was unreachable this pass
 	Conflicts int // true conflicts recorded
+	Failed    int // issue edit/close operations that failed this pass
 }
 
 // runRoadmapSync is the engine behind `roadmap --sync` and `roadmap --pull`
@@ -121,10 +122,11 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 		// reconciledAgainst is the snapshot mission's fingerprint; the merged
 		// write-back applies only while the FRESH mission still matches it (one
 		// unified mid-sync-edit guard for both push and pull directions).
-		reconciledAgainst string
-		markDone          bool
-		pushed            bool
-		resolvedKeys      []string
+		reconciledAgainst    string
+		markDone             bool
+		pushed               bool
+		resolvedKeys         []string
+		githubTitlePreserved string
 	}
 	var outcomes []outcome
 	skipped := 0
@@ -148,6 +150,21 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 		recordMissionConflicts(project, mission.Id, act.Conflicts)
 		conflictsFound += len(act.Conflicts)
 
+		// Prune a stale one-shot the two sides converged past before it could be
+		// consumed (a clean pass with nothing to resolve) -- else it lingers and
+		// silently resolves a LATER unrelated conflict on this mission. Pass only
+		// the choices observed before gh GET, never a fresh reload: later inserted
+		// keys and changed choices must not be mistaken for that stale snapshot.
+		// A one-shot
+		// CONSUMED this pass (ResolvedConflictKeys) is left to the write-back's
+		// exact-key clear, which only fires on a successful apply (so a mid-sync
+		// edit that skips write-back re-applies it next pass instead of losing it).
+		if len(act.Conflicts) == 0 && len(act.ResolvedConflictKeys) == 0 {
+			if err := roadmapsyncstate.ClearMissionOneShotRules(project, roadmap.ConflictKeyPrefix(mission), remembered.ByConflict); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: clear stale one-shot conflict rules: %v\n", err)
+			}
+		}
+
 		if act.Push {
 			if mode == roadmapSyncPullOnly {
 				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, mission.Title)
@@ -156,18 +173,20 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, act.Merged.Tasks), act.Merged.Status, act.Merged.Due)
 			if err := ghIssueEdit(ctx, wd, mission.Issue, act.Merged.Title, body); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", mission.Issue, err)
+				summary.Failed++
 				continue
 			}
 			if act.Close {
 				if err := ghIssueClose(ctx, wd, mission.Issue); err != nil {
 					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", mission.Issue, err)
+					summary.Failed++
 				} else {
 					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, mission.Title, mission.Issue)
 				}
 			} else {
 				fmt.Printf("  Mission %d %q -> pushed to #%d\n", i+1, mission.Title, mission.Issue)
 			}
-			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, pushed: true, resolvedKeys: act.ResolvedConflictKeys})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, pushed: true, resolvedKeys: act.ResolvedConflictKeys, githubTitlePreserved: act.GitHubTitlePreserved})
 			continue
 		}
 		if act.Changed {
@@ -179,7 +198,7 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 			if act.GitHubTitlePreserved != "" {
 				fmt.Printf("  Mission %d %q: GitHub title preserved as a comment (%q)\n", i+1, mission.Title, act.GitHubTitlePreserved)
 			}
-			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, resolvedKeys: act.ResolvedConflictKeys})
+			outcomes = append(outcomes, outcome{issue: mission.Issue, merged: act.Merged, reconciledAgainst: roadmap.MissionFingerprint(mission), markDone: act.MarkDone, resolvedKeys: act.ResolvedConflictKeys, githubTitlePreserved: act.GitHubTitlePreserved})
 		}
 	}
 	summary.Skipped = skipped
@@ -222,7 +241,7 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 				break // edited mid-sync; the next sync re-reconciles against fresh state
 			}
 			prevHash := fp[i].SyncHash
-			applyMergedMission(&fp[i], oc.merged, now)
+			applyMergedMission(&fp[i], oc.merged, now, oc.githubTitlePreserved)
 			wrote = true
 			// Only a mission whose STAMP advanced counts as an accepted sync for
 			// the downstream planning-sync baseline capture (a conflict- or
@@ -258,12 +277,24 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 
 // applyMergedMission copies the merged mission's SYNCABLE content + stamp onto a
 // fresh manifest mission in place, preserving every field the sync doesn't own.
-func applyMergedMission(dst *registry.Mission, merged registry.Mission, now string) {
+// Comments are NEVER overwritten wholesale: MissionFingerprint excludes comments
+// (so a GitHub prose edit never marks a mission touched), which means the
+// mid-sync-edit guard cannot see a comment added via `roadmap --add-comment`
+// while the gh round-trip was in flight (up to 90s). Overwriting with the
+// pre-sync snapshot would silently drop that comment, so the only comment
+// mutation here is APPENDING the one preserved-title comment onto the FRESH
+// comment thread when GitHub's title actually diverged.
+func applyMergedMission(dst *registry.Mission, merged registry.Mission, now string, githubTitlePreserved string) {
 	dst.Title = merged.Title
 	dst.Status = merged.Status
 	dst.Due = merged.Due
 	dst.Tasks = merged.Tasks
-	dst.Comments = merged.Comments
+	if githubTitlePreserved != "" {
+		dst.Comments = append(dst.Comments, registry.MissionComment{
+			Text: "GitHub edit preserved: " + githubTitlePreserved,
+			At:   now,
+		})
+	}
 	dst.SyncHash = merged.SyncHash
 	dst.SyncBaseline = merged.SyncBaseline
 	dst.SyncedAt = now

@@ -452,11 +452,19 @@ func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRule
 	// Migration "touched" proxy: synced under the one-hash scheme, local now
 	// differs from that stamp. Carries the pre-baseline "local changed" signal.
 	migratedTouched := baseline == nil && mission.SyncHash != "" && MissionFingerprint(mission) != mission.SyncHash
+	// Migration PULL: synced under the old one-hash scheme and UNTOUCHED since
+	// that stamp -> GitHub-side edits apply back (the long-standing --pull half).
+	// Without a per-field baseline this is the only signal we have, so the merge
+	// mirrors the old whole-mission behavior for a no-baseline mission:
+	// untouched -> take GitHub, touched/first-sync -> app wins. This is the case
+	// a freshly `--promote`d mission is in on its next sync (promote stamps
+	// SyncHash but seeds no baseline), so a GitHub checkbox tick still pulls.
+	migrationPull := baseline == nil && mission.SyncHash != "" && !migratedTouched
 
 	githubTasks := ParseTaskList(gh.Body)
 
 	// --- field merges (each pure, each resilient to a nil baseline) ---
-	mergedTasks, taskConflicts, resolvedKeys := mergeTasks(mission, githubTasks, baseline, baselineKnown, remembered)
+	mergedTasks, taskConflicts, resolvedKeys := mergeTasks(mission, githubTasks, baseline, baselineKnown, migrationPull, remembered)
 	mergedDue := mergeDue(mission.Due, gh.Due, baselineDue(baseline), baselineKnown)
 	mergedTitle, preservedTitle := mergeTitle(mission.Title, gh.Title, baselineTitle(baseline), baselineKnown)
 
@@ -508,7 +516,12 @@ func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRule
 		}
 		advanceBaseline(&merged)
 		act.Merged = merged
-		act.Changed = act.MarkDone || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != ""
+		// !baselineKnown: a mission on the old one-hash scheme whose merged
+		// fingerprint equals its old SyncHash (a quiet pass) otherwise computes
+		// Changed=false and the write-back discards the baseline advanceBaseline
+		// just seeded -- so it would never migrate. Force the write so the
+		// nil->populated baseline persists exactly once.
+		act.Changed = act.MarkDone || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != "" || !baselineKnown
 		return act
 	}
 
@@ -528,7 +541,9 @@ func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRule
 	act.Merged = merged
 	act.Push = localTouched
 	act.Close = localTouched && merged.Status == "done"
-	act.Changed = act.Push || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != ""
+	// !baselineKnown forces the write so a migration mission's freshly seeded
+	// baseline persists even on a quiet pass (see the closed-branch note).
+	act.Changed = act.Push || mergedDiffersLocally(mission, merged) || merged.SyncHash != mission.SyncHash || preservedTitle != "" || !baselineKnown
 	return act
 }
 
@@ -537,7 +552,7 @@ func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRule
 // remembered rule resolves it). Matching mirrors MergeGitHubTasks: first
 // unconsumed GitHub occurrence by title. A local task with no GitHub match keeps
 // its state (app owns it; a title drift just means the next push rewrites it).
-func mergeTasks(mission registry.Mission, github []registry.MissionTask, baseline *registry.MissionSyncBaseline, baselineKnown bool, remembered RememberedRules) (merged []registry.MissionTask, conflicts []FieldConflict, resolvedKeys []string) {
+func mergeTasks(mission registry.Mission, github []registry.MissionTask, baseline *registry.MissionSyncBaseline, baselineKnown, migrationPull bool, remembered RememberedRules) (merged []registry.MissionTask, conflicts []FieldConflict, resolvedKeys []string) {
 	local := mission.Tasks
 	out := make([]registry.MissionTask, len(local))
 	copy(out, local)
@@ -559,15 +574,37 @@ func mergeTasks(mission registry.Mission, github []registry.MissionTask, baselin
 		if ls == gs {
 			continue
 		}
-		if ls == registry.TaskStateDone || gs == registry.TaskStateDone {
+		if !baselineKnown {
+			// No per-field baseline (never-synced or the old one-hash scheme), so
+			// we cannot attribute a change to a side. The owner's "done wins from
+			// either side, full stop" applies; a NON-done GitHub edit pulls only
+			// while the mission is UNTOUCHED (migrationPull, the old --pull half),
+			// otherwise the app wins (push).
+			switch {
+			case ls == registry.TaskStateDone || gs == registry.TaskStateDone:
+				registry.SetTaskState(&out[i], registry.TaskStateDone)
+			case migrationPull:
+				registry.SetTaskState(&out[i], gs)
+			}
+			continue
+		}
+		bs := baselineTaskState(baseline, out[i].Title)
+		// An ATTRIBUTABLE app uncheck: the app moved a task AWAY from a done
+		// baseline while GitHub still holds it at that same done value. The app is
+		// the authoring surface, so its deliberate uncheck is honored over
+		// GitHub's stale done -- the Fix-1 regression this closes (done-wins used
+		// to revert it). NOT the mirror case (GitHub unchecks a locally-unchanged
+		// done task): there the app still shows done, so done wins and the app's
+		// value is kept -- app wins, GitHub's stale uncheck ignored.
+		appUncheckOverStaleDone := bs == registry.TaskStateDone && ls != registry.TaskStateDone && gs == registry.TaskStateDone
+		if !appUncheckOverStaleDone && (ls == registry.TaskStateDone || gs == registry.TaskStateDone) {
 			registry.SetTaskState(&out[i], registry.TaskStateDone) // done wins, either side
 			continue
 		}
-		// Both non-done and differ.
-		if !baselineKnown {
-			continue // can't attribute -> app wins (keep local), no conflict
+		if appUncheckOverStaleDone {
+			continue // keep local (the uncheck); GitHub's stale done does not revert it
 		}
-		bs := baselineTaskState(baseline, out[i].Title)
+		// Both sides non-done and differ.
 		localChanged := ls != bs
 		githubChanged := gs != bs
 		switch {
@@ -576,11 +613,13 @@ func mergeTasks(mission registry.Mission, github []registry.MissionTask, baselin
 		case githubChanged && !localChanged:
 			registry.SetTaskState(&out[i], gs)
 		case localChanged && githubChanged:
+			// Both sides changed the SAME task to two different NON-done states:
+			// the one true conflict, unless a remembered rule resolves it.
 			key := conflictKey(mission, ConflictTaskState, out[i].Title)
 			if side, ok, oneShot := remembered.resolve(ConflictTaskState, key); ok {
 				if side == ConflictSideGitHub {
 					registry.SetTaskState(&out[i], gs)
-				} // app -> keep local
+				}
 				if oneShot {
 					resolvedKeys = append(resolvedKeys, key)
 				}
@@ -746,11 +785,20 @@ func mergedDiffersLocally(local, merged registry.Mission) bool {
 // across passes (the store keys resolutions by it). Prefers the durable mission
 // Id, falling back to the issue number.
 func conflictKey(m registry.Mission, kind, taskTitle string) string {
+	return ConflictKeyPrefix(m) + kind + ":" + taskTitle
+}
+
+// ConflictKeyPrefix is the mission-scoped prefix conflictKey builds on, exported
+// so a caller can prune every stale one-shot rule for a mission (e.g. on a
+// clean pass, where a one-shot the two sides converged past before the next
+// sync would otherwise linger and silently resolve a LATER unrelated conflict)
+// without reaching into per-field-kind details.
+func ConflictKeyPrefix(m registry.Mission) string {
 	id := m.Id
 	if id == "" {
 		id = fmt.Sprintf("issue-%d", m.Issue)
 	}
-	return id + ":" + kind + ":" + taskTitle
+	return id + ":"
 }
 
 // nowStamp is the RFC3339 time for a preserved-title comment. Indirected so a

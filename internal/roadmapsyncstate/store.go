@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
@@ -233,6 +234,28 @@ func ClearOneShotRules(project string, keys []string) error {
 	return mutateRules(project, func(pr *projectRules) {
 		for _, k := range keys {
 			delete(pr.ByConflict, k)
+		}
+	})
+}
+
+// ClearMissionOneShotRules prunes stale one-shot decisions observed before a
+// clean sync pass's remote read. Under the rules lock, remove only observed
+// mission-prefix keys whose current side still matches the snapshot; a newly
+// inserted key or differently replaced decision was not observed by that pass
+// and must survive. An empty prefix or snapshot is a no-op.
+//
+// Key/side equality cannot distinguish a same-value replacement or ABA; this
+// bounded protection does not claim a generation identity or transaction across
+// the remote read. The caller's detached observed map is never modified.
+func ClearMissionOneShotRules(project, keyPrefix string, observed map[string]string) error {
+	if keyPrefix == "" || len(observed) == 0 {
+		return nil
+	}
+	return mutateRules(project, func(pr *projectRules) {
+		for key, side := range observed {
+			if strings.HasPrefix(key, keyPrefix) && pr.ByConflict[key] == side {
+				delete(pr.ByConflict, key)
+			}
 		}
 	})
 }

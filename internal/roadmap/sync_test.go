@@ -245,10 +245,11 @@ func TestReconcileConflictPolicy(t *testing.T) {
 		}
 	})
 
-	t.Run("migration touched pushes app state; GitHub done still wins the box", func(t *testing.T) {
-		// Old-scheme stamp taken when the task was pending; locally it became ask
-		// (migration-touched), and on GitHub the box was checked. App wins the
-		// push, but DONE WINS the task from either side.
+	t.Run("migration touched: done wins (cannot attribute), pushes + seeds", func(t *testing.T) {
+		// Old-scheme stamp (no SyncBaseline): we cannot attribute the change to a
+		// side, so the owner's "done wins from either side, full stop" applies --
+		// the app's local ask yields to GitHub's done. The mission pushes (it is
+		// locally touched) and the baseline seeds so the next pass attributes.
 		stamp := Fingerprint("T", "now", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
 		mission := mk("now", stamp, task("one", registry.TaskStateAsk))
 		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
@@ -259,28 +260,61 @@ func TestReconcileConflictPolicy(t *testing.T) {
 			t.Errorf("nil baseline must not conflict (cannot attribute): %+v", act.Conflicts)
 		}
 		if act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
-			t.Errorf("done must win the box, got %q", act.Merged.Tasks[0].TaskState())
+			t.Errorf("done must win on migration, task = %q want done", act.Merged.Tasks[0].TaskState())
+		}
+		if act.Merged.SyncBaseline == nil {
+			t.Errorf("migration pass must seed the baseline: %+v", act.Merged)
 		}
 	})
 
-	t.Run("untouched migration pulls a GitHub checkbox (done wins)", func(t *testing.T) {
+	t.Run("untouched migration: GitHub checkbox pulls back (the e2e regression)", func(t *testing.T) {
+		// A freshly `--promote`d mission is here on its next sync (SyncHash stamped
+		// by promote, no baseline). An UNTOUCHED local side must still take a
+		// GitHub-side checkbox tick -- the old --pull half. Fix-1-too-broad
+		// ("no baseline => app wins") wrongly dropped this and broke
+		// TestRoadmapGitHubSync; the pull is restored.
 		mission := mk("now", "", task("one", registry.TaskStatePending))
 		mission.SyncHash = MissionFingerprint(mission) // untouched since the old stamp
 		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
 		if act.Push {
 			t.Fatalf("untouched migration must not push: %+v", act)
 		}
-		if !act.Changed || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
-			t.Errorf("checkbox edit not pulled: %+v", act)
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Errorf("untouched migration must PULL the GitHub check, got %q", act.Merged.Tasks[0].TaskState())
+		}
+		// Fix 2: the pass also seeds the baseline + writes.
+		if !act.Changed || act.Merged.SyncBaseline == nil {
+			t.Errorf("migration pass must seed the baseline and write: %+v", act)
 		}
 	})
 
-	t.Run("both sides quiet is a no-op", func(t *testing.T) {
+	t.Run("untouched migration: a non-done GitHub edit pulls too (--pull half)", func(t *testing.T) {
+		// Not just done: an untouched migration mission pulls a GitHub-side move
+		// to any state (here ask), mirroring the old MergeGitHubTasks pull.
+		mission := mk("now", "", task("one", registry.TaskStatePending))
+		mission.SyncHash = MissionFingerprint(mission)
+		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateAsk))}, RememberedRules{})
+		if act.Push || act.Merged.Tasks[0].TaskState() != registry.TaskStateAsk {
+			t.Errorf("untouched migration must pull the non-done edit (ask): %+v", act)
+		}
+	})
+
+	t.Run("migration quiet pass seeds the baseline (Fix 2)", func(t *testing.T) {
+		// A mission on the OLD one-hash scheme, both sides quiet. advanceBaseline
+		// recomputes the same fingerprint, so pre-Fix-2 Changed was false and the
+		// freshly seeded baseline was discarded forever. Now !baselineKnown forces
+		// the write exactly once.
 		mission := mk("now", "", task("one", registry.TaskStateDone))
 		mission.SyncHash = MissionFingerprint(mission)
 		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))}, RememberedRules{})
-		if act.Push || act.Changed {
-			t.Errorf("want no-op, got %+v", act)
+		if act.Push {
+			t.Errorf("quiet migration must not push: %+v", act)
+		}
+		if !act.Changed {
+			t.Fatalf("Fix 2: a quiet migration pass must write to seed the baseline, got Changed=false")
+		}
+		if act.Merged.SyncBaseline == nil {
+			t.Errorf("baseline must be seeded: %+v", act.Merged)
 		}
 	})
 
@@ -292,12 +326,17 @@ func TestReconcileConflictPolicy(t *testing.T) {
 	})
 
 	t.Run("closed + reactivated preserves status but still merges tasks (the fix)", func(t *testing.T) {
-		// Migration-touched reactivation (old stamp was a done state; local is
-		// now "now") while the issue is closed. The invariant holds: no reopen,
-		// no push, status NOT reverted to done. The FIX: a GitHub checkbox edit
-		// still merges in -- a closed pass no longer drops every other field.
-		stamp := Fingerprint("T", "done", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
-		mission := mk("now", stamp, task("one", registry.TaskStatePending))
+		// A BASELINE-KNOWN reactivation (baseline status was done; local moved it
+		// to now) while the issue is closed. The invariant holds: no reopen, no
+		// push, status NOT reverted to done. The FIX: a GitHub checkbox edit still
+		// merges in (githubChanged && !localChanged) -- a closed pass no longer
+		// drops every other field.
+		mission := registry.Mission{Id: "m-00000001", Title: "T", Status: "now", Issue: 7,
+			Tasks: []registry.MissionTask{task("one", registry.TaskStatePending)},
+			SyncBaseline: &registry.MissionSyncBaseline{Title: "T", Status: "done",
+				Tasks: []registry.MissionTaskBaseline{{Title: "one", State: registry.TaskStatePending}}}}
+		mission.SyncHash = MissionFingerprint(mission)
+		stamp := mission.SyncHash
 		gh := IssueSide{Closed: true, Body: openBody(task("one", registry.TaskStateDone))}
 		act := Reconcile(mission, gh, RememberedRules{})
 		if act.Push || act.MarkDone {
@@ -315,7 +354,12 @@ func TestReconcileConflictPolicy(t *testing.T) {
 	})
 
 	t.Run("closed issue still merges checkbox edits for an untouched phase", func(t *testing.T) {
-		mission := mk("done", "", task("one", registry.TaskStatePending))
+		// BASELINE-KNOWN untouched phase: the GitHub checkbox merges (the closed
+		// pass reconciles tasks).
+		mission := registry.Mission{Id: "m-00000002", Title: "T", Status: "done", Issue: 7,
+			Tasks: []registry.MissionTask{task("one", registry.TaskStatePending)},
+			SyncBaseline: &registry.MissionSyncBaseline{Title: "T", Status: "done",
+				Tasks: []registry.MissionTaskBaseline{{Title: "one", State: registry.TaskStatePending}}}}
 		mission.SyncHash = MissionFingerprint(mission)
 		gh := IssueSide{Closed: true, Body: openBody(task("one", registry.TaskStateDone))}
 		act := Reconcile(mission, gh, RememberedRules{})
@@ -350,6 +394,65 @@ func TestReconcileFieldLevelMerge(t *testing.T) {
 	bodyWithFooter := func(status, due string, tasks ...registry.MissionTask) string {
 		return UpsertStatusFooter(UpsertTaskBlock("note", tasks), status, due)
 	}
+
+	t.Run("Fix 1: app-side uncheck is honored, not reverted to done", func(t *testing.T) {
+		// Baseline done, local UNCHECKED to pending, GitHub still done (unchanged).
+		// Pre-fix, done-wins fired on gs==done and silently reverted the uncheck.
+		// Now: only local changed (vs baseline), so local (pending) wins.
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStateDone))})
+		m.Tasks[0] = task("x", registry.TaskStatePending) // local uncheck
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateDone))}, RememberedRules{})
+		if len(act.Conflicts) != 0 {
+			t.Fatalf("an uncheck is not a conflict: %+v", act.Conflicts)
+		}
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStatePending {
+			t.Errorf("uncheck reverted: task = %q, want pending", act.Merged.Tasks[0].TaskState())
+		}
+	})
+
+	t.Run("Fix 1 mirror: a GitHub uncheck of a locally-unchanged done task is ignored", func(t *testing.T) {
+		// Baseline done, local still done (unchanged), GitHub unchecked to pending.
+		// The app still shows done, so done wins and the app's value is kept --
+		// GitHub's stale uncheck does NOT override (the e2e's app-wins case). This
+		// is the MIRROR of the local-uncheck carve-out and must not regress.
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStateDone))})
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStatePending))}, RememberedRules{})
+		if len(act.Conflicts) != 0 {
+			t.Fatalf("a GitHub uncheck is not a conflict: %+v", act.Conflicts)
+		}
+		if act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Errorf("GitHub uncheck overrode local done: task = %q, want done", act.Merged.Tasks[0].TaskState())
+		}
+	})
+
+	t.Run("Fix 1: done still wins when BOTH sides changed", func(t *testing.T) {
+		// baseline pending, local -> done, github -> skip: both changed, done wins.
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateDone)
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateSkip))}, RememberedRules{})
+		if len(act.Conflicts) != 0 || act.Merged.Tasks[0].TaskState() != registry.TaskStateDone {
+			t.Fatalf("both-changed done must win, no conflict: %+v", act)
+		}
+	})
+
+	t.Run("Fix 1: two different non-done states both-changed stays a conflict", func(t *testing.T) {
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})
+		m.Tasks[0] = task("x", registry.TaskStateAsk)
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateSkip))}, RememberedRules{})
+		if len(act.Conflicts) != 1 {
+			t.Fatalf("two non-done both-changed must still conflict: %+v", act.Conflicts)
+		}
+	})
+
+	t.Run("Fix 2: baseline-KNOWN quiet pass stays a no-op (Changed=false)", func(t *testing.T) {
+		// The case Fix 2 must NOT touch: a mission that ALREADY has a baseline,
+		// both sides quiet -> no write.
+		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStateDone))})
+		act := Reconcile(m, IssueSide{Body: openBody(task("x", registry.TaskStateDone))}, RememberedRules{})
+		if act.Push || act.Changed {
+			t.Errorf("baseline-known quiet pass must be a no-op, got %+v", act)
+		}
+	})
 
 	t.Run("task done-wins: only local done", func(t *testing.T) {
 		m := base(registry.Mission{Title: "T", Status: "now", Tasks: withTasks(task("x", registry.TaskStatePending))})

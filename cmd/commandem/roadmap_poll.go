@@ -162,8 +162,8 @@ func runRoadmapPoll() int {
 		}
 		polled++
 		fmt.Printf("== %s ==\n", p.Name)
-		_, summary := runRoadmapSyncSummary(p.WorkingDir, p.Name, roadmapSyncFull)
-		result := classifyPollHealth(summary)
+		code, summary := runRoadmapSyncSummary(p.WorkingDir, p.Name, roadmapSyncFull)
+		result := classifyPollHealth(code, summary)
 		if err := roadmapsyncstate.RecordPollHealth(p.Name, result); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: record poll health for %s: %v\n", p.Name, err)
 		}
@@ -177,9 +177,17 @@ func runRoadmapPoll() int {
 // classifyPollHealth maps one project's sync summary to a health code. Coarse +
 // honest: a finer rate_limited class would need gh-stderr capture (which the
 // thin gh boundary deliberately does not do), so it stays reserved.
-func classifyPollHealth(s roadmapSyncSummary) string {
+func classifyPollHealth(code int, s roadmapSyncSummary) string {
 	switch {
 	case s.GHMissing:
+		return roadmapsyncstate.PollResultError
+	case code != 0:
+		// A non-zero exit (manifest-load / lock / re-read / WriteMissions error)
+		// is a real failure even though the summary's GHMissing/Skipped counts
+		// would otherwise classify ok -- runRoadmapPoll discarded this code before.
+		return roadmapsyncstate.PollResultError
+	case s.Failed > 0:
+		// An issue edit/close failed mid-pass (not just an unreachable GET).
 		return roadmapsyncstate.PollResultError
 	case s.Linked > 0 && s.Skipped >= s.Linked:
 		return roadmapsyncstate.PollResultUnreachable
