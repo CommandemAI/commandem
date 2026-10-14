@@ -1,4 +1,19 @@
+//go:build !windows
+
 package agents
+
+// Isolated behind !windows: every test here exercises the REAL Unix memory
+// watchdog (watchMemory, escalateKill, ReadRSSKB reading actual process RSS,
+// SIGTERM/SIGKILL escalation, process-group signaling) that memwatch_unix.go
+// implements and memwatch_windows.go deliberately does not -- its stub
+// WatchMemory/ReadRSSKB both state "not supported on Windows yet" (same
+// honesty class as internal/process.Signal's Windows stub). This was found
+// as a SECOND, previously-unlisted GOOS=windows vet failure in this same
+// package while fixing lock_lease_release_test.go's syscall.Flock gap
+// (docs/known-limitations.md's "four test packages" note did not name this
+// file specifically, but internal/agents as a whole package is one of the
+// four) -- go vet only surfaces a package's NEXT compile error once the
+// prior one is fixed, so this was invisible until the flock fix landed.
 
 import (
 	"context"
