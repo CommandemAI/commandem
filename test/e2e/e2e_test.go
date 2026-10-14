@@ -2365,6 +2365,84 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 	}
 }
 
+// TestSkillsNewScaffoldsSkillPackage drives the AUTHOR rung of the skills
+// pillar end to end through the real binary: dry-run previews without
+// writing, --apply writes a SKILL.md + eval.toml that `commandem skills`
+// immediately lists (the roadmap's own acceptance criterion) and that
+// `commandem measure --skill` can load and plan without spending (proving
+// the scaffold is measure-ready from creation, not just publish-ready), a
+// second --apply refuses to overwrite, and an invalid name is rejected
+// before anything is written.
+func TestSkillsNewScaffoldsSkillPackage(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("skillauthor")
+
+	// Dry run: prints the plan, writes nothing.
+	out, errOut, code := c.run("skills", "new", "release-checklist", "skillauthor")
+	if code != 0 {
+		t.Fatalf("dry run exited %d: %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "DRY RUN") || !strings.Contains(out, "release-checklist") {
+		t.Errorf("dry-run output missing expected markers:\n%s", out)
+	}
+	skillDir := filepath.Join(dir, ".claude", "skills", "release-checklist")
+	if _, err := os.Stat(skillDir); !os.IsNotExist(err) {
+		t.Fatalf("dry run must not write files, stat err = %v", err)
+	}
+
+	// Invalid name: refused before anything is written.
+	if _, _, code := c.run("skills", "new", "Not Valid!", "skillauthor"); code == 0 {
+		t.Fatal("an invalid (non-kebab-case) name should be refused")
+	}
+
+	// Apply: writes SKILL.md + eval.toml.
+	out, errOut, code = c.run("skills", "new", "release-checklist", "skillauthor", "--apply")
+	if code != 0 {
+		t.Fatalf("apply exited %d: %s%s", code, out, errOut)
+	}
+	skillMD := filepath.Join(skillDir, "SKILL.md")
+	if _, err := os.Stat(skillMD); err != nil {
+		t.Fatalf("SKILL.md not written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(skillDir, "eval.toml")); err != nil {
+		t.Fatalf("eval.toml not written: %v", err)
+	}
+
+	// Acceptance: `commandem skills` immediately lists the new skill, with
+	// its REAL description (not the literal ">-" block-scalar indicator --
+	// the frontmatter-parser regression this task fixed).
+	out, errOut, code = c.run("skills", "skillauthor")
+	if code != 0 {
+		t.Fatalf("skills exited %d: %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "release-checklist") {
+		t.Errorf("new skill not listed:\n%s", out)
+	}
+	if !strings.Contains(out, "TODO: describe exactly when Claude should use") {
+		t.Errorf("listing did not show the scaffolded description text (it may have rendered as the "+
+			"literal \">-\" block-scalar indicator instead -- the frontmatter-parser regression this task fixed):\n%s", out)
+	}
+
+	// Measure-ready from creation: `measure --skill` loads + plans the
+	// scaffolded eval.toml without spending (no --execute).
+	out, errOut, code = c.run("measure", "--skill", skillDir)
+	if code != 0 {
+		t.Fatalf("measure --skill exited %d: %s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "skill:release-checklist") || !strings.Contains(out, "Dry-run (free)") {
+		t.Errorf("measure --skill plan missing expected markers:\n%s", out)
+	}
+
+	// Refuses to overwrite an existing package.
+	out, errOut, code = c.run("skills", "new", "release-checklist", "skillauthor", "--apply")
+	if code == 0 {
+		t.Fatalf("second apply should refuse to overwrite; got exit 0: %s", out)
+	}
+	if !strings.Contains(errOut, "already exists") {
+		t.Errorf("refusal reason missing from stderr:\n%s", errOut)
+	}
+}
+
 // TestBriefConditionalAndLessons drives the survey C5+C1 surface end to end:
 // conditional directive sections render only where the repo's facts say they
 // apply, a project's own memory lessons render as a per-project section, the

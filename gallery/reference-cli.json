@@ -885,7 +885,7 @@
     },
     {
       "name": "skills",
-      "short": "List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
+      "short": "List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true

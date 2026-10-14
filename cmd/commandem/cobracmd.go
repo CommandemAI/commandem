@@ -1225,13 +1225,17 @@ func subcommands() []*cobra.Command {
 				fs.String("tools", "", "With --create/--edit: comma-separated tool allowlist.")
 				fs.String("instructions", "", "With --create/--edit: the agent's instructions body (Markdown).")
 			}, cmdAgents)),
-		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
+		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("all", false, "Install target: every registered project.")
 				fs.String("group", "", "Install target: projects in this group.")
 				fs.String("tag", "", "Install target: projects with this tag.")
 				fs.Bool("yes", false, "Skip the multi-project write confirmation.")
+				// new: scaffold a SKILL.md + eval.toml.
+				fs.Bool("apply", false, "With `new`: write the scaffolded files (default is a dry-run preview).")
+				fs.Bool("user", false, "With `new`: target the USER level (~/.claude/skills) instead of a project.")
+				fs.String("description", "", "With `new`: the skill's frontmatter description (default: a TODO placeholder).")
 				// Registry client (search/publish):
 				fs.String("registry", "", "Marketplace URL (else COMMANDEM_RECIPE_REGISTRY).")
 				fs.String("as", "", "publish: override the skill name (default: the dir name).")

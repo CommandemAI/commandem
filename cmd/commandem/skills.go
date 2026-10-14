@@ -59,9 +59,12 @@ type skillsOutput struct {
 }
 
 func cmdSkills(cmd *cobra.Command, args []string) int {
-	// Sub-actions (the recipe-verb idiom): install syncs a skill across the
-	// fleet / installs a builtin or registry skill; publish/search talk to the
-	// marketplace registry.
+	// Sub-actions (the recipe-verb idiom): new scaffolds a skill package;
+	// install syncs a skill across the fleet / installs a builtin or
+	// registry skill; publish/search talk to the marketplace registry.
+	if len(args) > 0 && args[0] == "new" {
+		return cmdSkillsNew(cmd, args[1:])
+	}
 	if len(args) > 0 && args[0] == "install" {
 		return cmdSkillsInstall(cmd, args[1:])
 	}

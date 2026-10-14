@@ -58,11 +58,20 @@ func LoadBuiltin() ([]Skill, error) {
 
 // IsBuiltin reports whether name resolves to an embedded builtin skill.
 func IsBuiltin(name string) bool {
-	if !nameRe.MatchString(name) {
+	if !ValidName(name) {
 		return false
 	}
 	_, err := builtinFS.ReadFile(path("builtin", name, "SKILL.md"))
 	return err == nil
+}
+
+// ValidName reports whether s is a valid skill identifier: lowercase
+// kebab-case, starting with a letter or digit (matching nameRe) -- the
+// directory-name contract every installer (IsBuiltin above, `skills
+// install`'s hashSkillDir) and the scaffold (`skills new`) share, so there is
+// exactly one definition of "valid" across the whole skills surface.
+func ValidName(s string) bool {
+	return nameRe.MatchString(s)
 }
 
 // Materialize writes the builtin skill package (SKILL.md + any bundled
