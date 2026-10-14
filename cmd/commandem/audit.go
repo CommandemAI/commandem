@@ -42,8 +42,14 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	question, _ := cmd.Flags().GetString("question")
 	execute, _ := cmd.Flags().GetBool("execute")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	minConfidence, _ := cmd.Flags().GetInt("min-confidence")
+	lensFlag, _ := cmd.Flags().GetString("lens")
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--agents claude,codex] [--model agent=value] [--effort agent=value] [--thinking agent=value] [--question ...] [--execute]")
+		fmt.Fprintln(os.Stderr, "usage: commandem audit <pattern> [--agents claude,codex] [--model agent=value] [--effort agent=value] [--thinking agent=value] [--question ...] [--execute] [--min-confidence N] [--lens silent-failure]")
+		return 2
+	}
+	if lensFlag != "" && lensFlag != lensSilentFailure {
+		fmt.Fprintf(os.Stderr, "commandem: unknown --lens %q (supported: %s)\n", lensFlag, lensSilentFailure)
 		return 2
 	}
 	// Validate explicit panel options before project/material checks so usage
@@ -204,6 +210,12 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		if question != "" {
 			fmt.Printf("  question: %s\n", question)
 		}
+		fmt.Printf("  min-confidence: %d (findings scored lower are hidden by default, never dropped from --json; 0 shows everything)\n", minConfidence)
+		lensDesc := lensFlag
+		if lensDesc == "" {
+			lensDesc = "(default: silent-failure runs automatically only when a free judge is seated)"
+		}
+		fmt.Printf("  lens: %s\n", lensDesc)
 		fmt.Println("commandem: run with --execute to spend the panel's tokens (local/apple judges are free).")
 		return 0
 	}
@@ -226,13 +238,55 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "commandem: auditing with %d judge(s)...\n", len(judges))
 	verdicts := audit.Run(judges, audit.Prompt(subject, question, material))
+
+	// Confidence pass (Mission 841): split each judge's raw findings and
+	// score them 0-100 against a false-positive rubric, via the cheapest
+	// available judge (reused, not a fresh provider resolution -- the
+	// scoring call stays "cheap" by riding the panel's cheapest seat). A
+	// finding below minConfidence is marked Hidden, never removed -- the
+	// raw per-judge text printed below still carries it, and --json marks
+	// every finding so nothing silently shrinks unexplained.
+	scoredFindings, filteredCount := audit.ApplyConfidence(verdicts, cheapest, minConfidence)
+	synthesisVerdicts := filterVerdictsForSynthesis(verdicts, scoredFindings)
+
 	synthesis := ""
 	if len(judges) > 1 {
-		if out, err := cheapest.Query(audit.SynthesisPrompt(subject, verdicts), 1200); err == nil {
+		if out, err := cheapest.Query(audit.SynthesisPrompt(subject, synthesisVerdicts), 1200); err == nil {
 			synthesis = strings.TrimSpace(out)
 		} else {
 			fmt.Fprintf(os.Stderr, "commandem: synthesis failed (%v); the per-judge verdicts below stand alone.\n", err)
 		}
+	}
+
+	// Silent-failure lens (Mission 842): a named review focus folded into
+	// the default panel ONLY when a free judge is seated ("if cheap");
+	// --lens silent-failure forces it on the cheapest available judge
+	// regardless. The deterministic pre-pass always runs (it's free) even
+	// when no judge can verify it, so candidates are never silently lost.
+	var lensResult *SilentFailureReview
+	wantLens := lensFlag == lensSilentFailure
+	var lensQuerier llm.Provider
+	var lensProviderName string
+	for _, s := range panel {
+		if s.available && s.p.CostPerMillionTokens() == 0 {
+			lensQuerier = s.p
+			lensProviderName = s.label
+			break
+		}
+	}
+	if lensFlag == "" && lensQuerier != nil {
+		wantLens = true
+	}
+	if wantLens {
+		q, name := lensQuerier, lensProviderName
+		if q == nil {
+			q, name = cheapest, "cheapest available judge"
+		}
+		result := runSilentFailureLens(cfg.WorkingDir, material, q, name)
+		result.Project = cfg.Name
+		lensResult = &result
+	} else if lensFlag == "" {
+		fmt.Fprintln(os.Stderr, "commandem: silent-failure lens skipped (no free judge seated in the panel; add local/apple or pass --lens silent-failure to force).")
 	}
 
 	// Durable record, append-only (audits.jsonl under the support dir).
@@ -253,6 +307,15 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 		"ts": time.Now().UTC().Format(time.RFC3339), "project": cfg.Name,
 		"subject": subject, "question": question,
 		"judge_models": judgeModels, "judge_config": judgeConfig, "verdicts": verdicts, "synthesis": synthesis,
+		// scored_findings carries EVERY finding, visible or hidden, marked --
+		// never silently dropped. findings is the final filtered view (the
+		// nitpick a low-confidence score hides from here still appears above
+		// in raw "verdicts" AND in scored_findings with hidden=true).
+		"min_confidence": minConfidence, "filtered_count": filteredCount,
+		"scored_findings": scoredFindings, "findings": visibleFindings(scoredFindings),
+	}
+	if lensResult != nil {
+		rec["silent_failure"] = lensResult
 	}
 	if line, err := json.Marshal(rec); err == nil {
 		_ = store.AppendLine(support.Path("audits.jsonl"), line, 0o600)
@@ -267,12 +330,78 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			fmt.Printf("abstained: %s\n", v.Err)
 			continue
 		}
-		fmt.Println(v.Findings)
+		total, shown := 0, 0
+		for _, sf := range scoredFindings {
+			if sf.Judge != v.Judge {
+				continue
+			}
+			total++
+			if sf.Hidden {
+				continue
+			}
+			fmt.Println(sf.Text)
+			shown++
+		}
+		if total == 0 {
+			fmt.Println(v.Findings)
+		} else if shown == 0 {
+			fmt.Println("  (all findings scored below the confidence threshold; --min-confidence 0 to show)")
+		}
+	}
+	if filteredCount > 0 {
+		fmt.Printf("\n%d low-confidence finding(s) hidden, --min-confidence 0 to show.\n", filteredCount)
+	}
+	if lensResult != nil {
+		fmt.Printf("\n== silent-failure lens (%s) ==\n", lensResult.Provider)
+		printSilentFailureReview(*lensResult)
 	}
 	if synthesis != "" {
 		fmt.Printf("\n== committee report ==\n%s\n", synthesis)
 	}
 	return 0
+}
+
+// filterVerdictsForSynthesis rebuilds each verdict's Findings text from
+// only the VISIBLE (non-hidden) scored findings, so the committee
+// synthesis names consensus/disagreement over confident findings only
+// (Mission 841: "the synthesis step drops sub-80 findings before
+// consensus/disagreement naming"). The raw, unfiltered verdicts and the
+// full scored list passed to the caller still carry every finding -- only
+// the text fed to the synthesis prompt is narrowed.
+func filterVerdictsForSynthesis(verdicts []audit.Verdict, scored []audit.ScoredFinding) []audit.Verdict {
+	out := make([]audit.Verdict, len(verdicts))
+	for i, v := range verdicts {
+		out[i] = v
+		if v.Err != "" {
+			continue
+		}
+		var visible []string
+		for _, sf := range scored {
+			if sf.Judge == v.Judge && !sf.Hidden {
+				visible = append(visible, sf.Text)
+			}
+		}
+		if len(visible) == 0 {
+			out[i].Findings = "NO FINDINGS ABOVE THE CONFIDENCE THRESHOLD"
+		} else {
+			out[i].Findings = strings.Join(visible, "\n")
+		}
+	}
+	return out
+}
+
+// visibleFindings returns only the non-hidden scored findings -- the
+// "final" filtered view the JSON "findings" key exposes, distinct from
+// "scored_findings" (everything, marked) so a consumer that just wants
+// the confident result set doesn't have to filter Hidden itself.
+func visibleFindings(scored []audit.ScoredFinding) []audit.ScoredFinding {
+	out := make([]audit.ScoredFinding, 0, len(scored))
+	for _, sf := range scored {
+		if !sf.Hidden {
+			out = append(out, sf)
+		}
+	}
+	return out
 }
 
 func auditAgentLabels(raw string) ([]string, error) {
