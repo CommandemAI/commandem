@@ -145,3 +145,172 @@ func TestAskProxyWaitsForSlowDecision(t *testing.T) {
 		t.Error("askProxy returned before the proxy answered (did not wait)")
 	}
 }
+
+// --- Mission 839: codescan advisory on the PreToolUse tier hook ---
+
+func TestCodescanTargetContent(t *testing.T) {
+	cases := []struct {
+		name          string
+		tool          string
+		input         map[string]any
+		wantOK        bool
+		wantWholeFile bool
+		wantContent   string
+	}{
+		{
+			name: "write", tool: "Write",
+			input:         map[string]any{"file_path": "a.py", "content": "import os\nos.system(x)\n"},
+			wantOK:        true,
+			wantWholeFile: true,
+			wantContent:   "import os\nos.system(x)\n",
+		},
+		{
+			name: "edit", tool: "Edit",
+			input:         map[string]any{"file_path": "a.py", "old_string": "x", "new_string": "os.system(y)"},
+			wantOK:        true,
+			wantWholeFile: false,
+			wantContent:   "os.system(y)",
+		},
+		{
+			name: "multiedit", tool: "MultiEdit",
+			input: map[string]any{"file_path": "a.py", "edits": []any{
+				map[string]any{"old_string": "x", "new_string": "os.system(y)"},
+				map[string]any{"old_string": "p", "new_string": "os.system(q)"},
+			}},
+			wantOK:        true,
+			wantWholeFile: false,
+			wantContent:   "os.system(y)\nos.system(q)",
+		},
+		{name: "no file_path", tool: "Write", input: map[string]any{"content": "x"}, wantOK: false},
+		{name: "unsupported tool", tool: "Bash", input: map[string]any{"file_path": "a.py", "command": "x"}, wantOK: false},
+		{name: "notebook edit (unsupported)", tool: "NotebookEdit", input: map[string]any{"notebook_path": "a.ipynb"}, wantOK: false},
+		{name: "malformed multiedit", tool: "MultiEdit", input: map[string]any{"file_path": "a.py", "edits": "not-a-list"}, wantOK: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path, content, wholeFile, ok := codescanTargetContent(c.tool, c.input)
+			if ok != c.wantOK {
+				t.Fatalf("ok = %v, want %v (path=%q content=%q)", ok, c.wantOK, path, content)
+			}
+			if !ok {
+				return
+			}
+			if content != c.wantContent {
+				t.Errorf("content = %q, want %q", content, c.wantContent)
+			}
+			if wholeFile != c.wantWholeFile {
+				t.Errorf("wholeFile = %v, want %v", wholeFile, c.wantWholeFile)
+			}
+		})
+	}
+}
+
+// codescanAdvisory must name a HIGH/CRITICAL finding and must NEVER
+// fabricate a misleading line number for a snippet-only tool (Edit).
+func TestCodescanAdvisory(t *testing.T) {
+	msg := codescanAdvisory("Write", map[string]any{
+		"file_path": "app/notify.py",
+		"content":   "import os\n\ndef notify(msg):\n    os.system(msg)\n",
+	})
+	if msg == "" {
+		t.Fatal("expected an advisory for a Write containing os.system(...)")
+	}
+	for _, want := range []string{"commandem codescan", "py-os-system", "app/notify.py:4", "advisory only"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("advisory missing %q: %s", want, msg)
+		}
+	}
+
+	editMsg := codescanAdvisory("Edit", map[string]any{
+		"file_path":  "app/notify.py",
+		"old_string": "pass",
+		"new_string": "os.system(msg)",
+	})
+	if editMsg == "" {
+		t.Fatal("expected an advisory for an Edit introducing os.system(...)")
+	}
+	if strings.Contains(editMsg, "app/notify.py:") {
+		t.Errorf("Edit advisory must not claim a real-file line number (new_string is a snippet, not the file): %s", editMsg)
+	}
+	if !strings.Contains(editMsg, "in the new text") {
+		t.Errorf("Edit advisory should be scoped to the new text: %s", editMsg)
+	}
+}
+
+// Medium/low severity findings never produce an advisory -- only
+// critical/high rank into attention/warnings (CLAUDE.md's burst-vs-storm
+// discipline, mirrored here).
+func TestCodescanAdvisoryIgnoresLowSeverity(t *testing.T) {
+	msg := codescanAdvisory("Write", map[string]any{
+		"file_path": "app/crypto.py",
+		"content":   "from Crypto.Cipher import AES\n\ncipher = AES.new(key, AES.MODE_ECB)\n", // medium
+	})
+	if msg != "" {
+		t.Errorf("expected no advisory for a medium-severity-only finding, got: %s", msg)
+	}
+}
+
+func TestCodescanAdvisoryCleanContent(t *testing.T) {
+	msg := codescanAdvisory("Write", map[string]any{
+		"file_path": "app/safe.py",
+		"content":   "def add(a, b):\n    return a + b\n",
+	})
+	if msg != "" {
+		t.Errorf("expected no advisory for clean content, got: %s", msg)
+	}
+}
+
+// TestChatPermissionHookTierOnlyAdvisoryNeverDenies drives the REAL
+// `__chat-permission-hook --tier-only` path end to end with a dangerous
+// Write, and asserts the codescan advisory is surfaced via
+// additionalContext while permissionDecision is ABSENT -- i.e. it is
+// genuinely advisory and never blocks the tool call, matching the owner's
+// instruction ("advisory, never blocking by default").
+func TestChatPermissionHookTierOnlyAdvisoryNeverDenies(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_TIER_PROJECT", t.TempDir()) // empty dir: no commandem.toml -> default "off" tier mode, never denies
+
+	run := func(payload string) string {
+		t.Helper()
+		origIn, origOut := os.Stdin, os.Stdout
+		rIn, wIn, _ := os.Pipe()
+		rOut, wOut, _ := os.Pipe()
+		os.Stdin, os.Stdout = rIn, wOut
+		go func() { wIn.WriteString(payload); wIn.Close() }()
+		code := cmdChatPermissionHook([]string{"--tier-only"})
+		wOut.Close()
+		os.Stdin, os.Stdout = origIn, origOut
+		if code != 0 {
+			t.Fatalf("hook exit = %d, want 0", code)
+		}
+		b, _ := io.ReadAll(rOut)
+		return string(b)
+	}
+
+	out := run(`{"tool_name":"Write","tool_input":{"file_path":"app/notify.py","content":"import os\ndef f(x):\n    os.system(x)\n"},"session_id":"s1"}`)
+	if out == "" {
+		t.Fatal("expected advisory output for a dangerous Write, got none")
+	}
+	if strings.Contains(out, "permissionDecision") {
+		t.Errorf("advisory must never carry a permissionDecision (would block the tool call): %s", out)
+	}
+	if !strings.Contains(out, "py-os-system") || !strings.Contains(out, "additionalContext") {
+		t.Errorf("expected the codescan finding in additionalContext: %s", out)
+	}
+
+	// A clean Write produces no hook output at all (claude's documented
+	// "no output = proceed" default), same as the pre-existing TierReadWarning
+	// empty-warning path.
+	clean := run(`{"tool_name":"Write","tool_input":{"file_path":"app/safe.py","content":"def add(a, b):\n    return a + b\n"},"session_id":"s1"}`)
+	if clean != "" {
+		t.Errorf("expected no hook output for clean content, got: %s", clean)
+	}
+
+	// The named, logged opt-out (COMMANDEM_HOOKS_NO_CODESCAN) silences the
+	// advisory entirely -- the SAME dangerous Write now produces no output.
+	t.Setenv("COMMANDEM_HOOKS_NO_CODESCAN", "1")
+	optedOut := run(`{"tool_name":"Write","tool_input":{"file_path":"app/notify.py","content":"import os\ndef f(x):\n    os.system(x)\n"},"session_id":"s1"}`)
+	if optedOut != "" {
+		t.Errorf("COMMANDEM_HOOKS_NO_CODESCAN=1 should silence the advisory entirely, got: %s", optedOut)
+	}
+}
