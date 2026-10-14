@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 	notionsink "github.com/Scarcrux/commandem/internal/sync/notion"
 	"github.com/Scarcrux/commandem/internal/tui"
+	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
 )
@@ -728,6 +729,7 @@ func findLogFile(workingDir, basename string) (string, error) {
 
 func cmdProjects(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	includeWB, _ := cmd.Flags().GetBool("include-workbenches")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -735,10 +737,39 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 
+	// Per-base agent-workbench lane count (cheap string-match, no I/O),
+	// tallied over the FULL registry regardless of includeWB so a UI can
+	// still show "N workbenches" once lane rows are excluded below (Mission
+	// 800, 2026-10-14: 191 of 264 registered projects were lanes).
+	baseNames := make([]string, 0, len(configs))
+	for _, c := range configs {
+		if !workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+			baseNames = append(baseNames, c.Name)
+		}
+	}
+	wbCount := map[string]int{}
+	hiddenLanes := 0
+	shown := configs
+	if !includeWB {
+		shown = make([]registry.ProjectConfig, 0, len(configs))
+		for _, c := range configs {
+			if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+				hiddenLanes++
+				if base := workbench.BaseOf(c.Name, c.Tags, baseNames); base != "" {
+					wbCount[base]++
+				}
+				continue
+			}
+			shown = append(shown, c)
+		}
+	}
+
 	if jsonOut {
 		out, err := json.MarshalIndent(map[string]any{
-			"registry_dir": registry.Dir(),
-			"projects":     configs,
+			"registry_dir":       registry.Dir(),
+			"projects":           shown,
+			"workbench_counts":   wbCount, // additive: base project name -> lane count, empty with --include-workbenches
+			"hidden_workbenches": hiddenLanes,
 		}, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -748,7 +779,12 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
-	if len(configs) == 0 {
+	if len(shown) == 0 {
+		if hiddenLanes > 0 {
+			fmt.Printf("No non-workbench projects in commandem registry (%s); %d agent-workbench lane(s) hidden.\n", registry.Dir(), hiddenLanes)
+			fmt.Println("Pass --include-workbenches to show them.")
+			return 0
+		}
 		fmt.Printf("No projects in commandem registry (%s).\n", registry.Dir())
 		fmt.Println("Run `commandem scan` to discover repos in ~/Code, or `commandem import` if you've used claude in them.")
 		return 0
@@ -757,7 +793,7 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 	fmt.Printf("commandem: registry %s\n", registry.Dir())
 	fmt.Printf("%-28s  %-10s  %s\n", "name", "mode", "working_dir")
 	fmt.Println(strings.Repeat("-", 90))
-	for _, c := range configs {
+	for _, c := range shown {
 		mode := "track"
 		switch {
 		case c.IsPeriodic():
@@ -765,7 +801,14 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 		case c.IsLongRunning():
 			mode = "long-run"
 		}
-		fmt.Printf("%-28s  %-10s  %s\n", c.Name, mode, c.WorkingDir)
+		suffix := ""
+		if n := wbCount[c.Name]; n > 0 {
+			suffix = fmt.Sprintf("  (%d workbench%s)", n, plural(n))
+		}
+		fmt.Printf("%-28s  %-10s  %s%s\n", c.Name, mode, c.WorkingDir, suffix)
+	}
+	if hiddenLanes > 0 {
+		fmt.Printf("\n%d agent-workbench lane(s) hidden (--include-workbenches to show).\n", hiddenLanes)
 	}
 	return 0
 }

@@ -225,6 +225,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 	group, _ := cmd.Flags().GetString("group")
 	byGroup, _ := cmd.Flags().GetBool("by-group")
 	since, _ := cmd.Flags().GetDuration("since")
+	includeWB, _ := cmd.Flags().GetBool("include-workbenches")
 
 	// --since switches from the current snapshot to a "what changed" feed.
 	if since > 0 {
@@ -237,7 +238,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 	// can take a couple of seconds; show a stderr spinner so the terminal
 	// isn't silent. No-op when piped or when the cache is warm.
 	sp := startSpinner("gathering status...")
-	snap, err := snapshot.Fetch(ctx)
+	snap, err := snapshot.FetchWithOptions(ctx, snapshot.Options{IncludeWorkbenches: includeWB})
 	sp.Stop()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -929,6 +930,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	listen, _ := cmd.Flags().GetString("listen")
 	includeMonitor, _ := cmd.Flags().GetBool("monitor")
+	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
 
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
@@ -978,7 +980,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	}
 
 	if listen == "" {
-		_ = streamConnOptions(ctx, os.Stdout, interval, includeMonitor)
+		_ = streamConnOptionsFull(ctx, os.Stdout, interval, includeMonitor, includeWorkbenches)
 		return 0
 	}
 
@@ -1016,7 +1018,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 			// and block the write forever -- pinning this goroutine, its
 			// watcher, and the fd until restart. A write timeout instead
 			// ends streamConn, firing the defers (c.Close + watcher.Close).
-			_ = streamConnOptions(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval, includeMonitor)
+			_ = streamConnOptionsFull(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval, includeMonitor, includeWorkbenches)
 		}(conn)
 	}
 }
@@ -1052,6 +1054,16 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 }
 
 func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration, includeMonitor bool) error {
+	return streamConnOptionsFull(ctx, w, interval, includeMonitor, false)
+}
+
+// streamConnOptionsFull is streamConnOptions plus includeWorkbenches (agent-
+// workbench lanes excluded by default, like every other default listing --
+// Mission 800, 2026-10-14). Split out rather than adding a parameter to
+// streamConnOptions so the pre-existing stale-first-paint tests
+// (stream_stale_test.go) keep compiling against the signature they pin.
+func streamConnOptionsFull(ctx context.Context, w io.Writer, interval time.Duration, includeMonitor, includeWorkbenches bool) error {
+	opts := snapshot.Options{IncludeWorkbenches: includeWorkbenches}
 	enc := stream.NewEncoder(w)
 	enc.Hello()
 
@@ -1079,7 +1091,7 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 	// attention_leave. The mute check below reads ack/snooze state at the
 	// REAL current time (not the stale snapshot's as_of): that state is
 	// live, only the project data is old.
-	if staleProjects, asOf, ok := snapshot.LastPersisted(); ok {
+	if staleProjects, asOf, ok := snapshot.LastPersistedWithOptions(opts); ok {
 		staleBytes := marshalProjectsWithBucket(staleProjects, state, time.Now())
 		enc.SnapshotStale(json.RawMessage(staleBytes), asOf)
 		if err := enc.Err(); err != nil {
@@ -1090,7 +1102,7 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 	// Initial (fresh) snapshot: cache-first is fine here (fast first byte
 	// on connect when the 5s cache happens to be warm); subsequent ticks
 	// fetch fresh via streamTick.
-	snap, err := snapshot.Fetch(ctx)
+	snap, err := snapshot.FetchWithOptions(ctx, opts)
 	if err != nil {
 		enc.Error(err.Error())
 		return enc.Err()
@@ -1147,7 +1159,7 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 			return nil
 		case <-watchCh:
 			// Filesystem change detected -- fetch immediately.
-			st, err = streamTickOptions(ctx, enc, st, includeMonitor)
+			st, err = streamTickOptionsFull(ctx, enc, st, includeMonitor, includeWorkbenches)
 			if err != nil {
 				return err
 			}
@@ -1156,7 +1168,7 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 			// after the watch-triggered one).
 			ticker.Reset(interval)
 		case <-ticker.C:
-			st, err = streamTickOptions(ctx, enc, st, includeMonitor)
+			st, err = streamTickOptionsFull(ctx, enc, st, includeMonitor, includeWorkbenches)
 			if err != nil {
 				return err
 			}
@@ -1313,7 +1325,14 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 const monitorStreamInterval = 30 * time.Second
 
 func streamTickOptions(ctx context.Context, enc *stream.Encoder, st streamState, includeMonitor bool) (streamState, error) {
-	next, ferr := snapshot.FetchFresh(ctx)
+	return streamTickOptionsFull(ctx, enc, st, includeMonitor, false)
+}
+
+// streamTickOptionsFull is streamTickOptions plus includeWorkbenches, split
+// out for the same reason as streamConnOptionsFull (keep the pinned
+// 4-arg signature compiling for existing callers/tests).
+func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamState, includeMonitor, includeWorkbenches bool) (streamState, error) {
+	next, ferr := snapshot.FetchFreshWithOptions(ctx, snapshot.Options{IncludeWorkbenches: includeWorkbenches})
 	if ferr != nil {
 		if ctx.Err() != nil {
 			return st, nil

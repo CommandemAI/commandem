@@ -104,7 +104,7 @@ func TestWorkbenchLifecycle(t *testing.T) {
 
 	// It must be registered as its OWN project -- that distinct entry is what
 	// gives the agent a lock slot of its own -- WITHOUT repointing the base.
-	projects, _, _ := c.run("projects")
+	projects, _, _ := c.run("projects", "--include-workbenches")
 	if !strings.Contains(projects, "alpha-codex") {
 		t.Fatalf("workbench not registered as its own project:\n%s", projects)
 	}
@@ -156,7 +156,7 @@ func TestWorkbenchLifecycle(t *testing.T) {
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Fatalf("worktree still present after rm")
 	}
-	projects, _, _ = c.run("projects")
+	projects, _, _ = c.run("projects", "--include-workbenches")
 	if strings.Contains(projects, "alpha-codex") {
 		t.Fatalf("registry entry survived rm:\n%s", projects)
 	}
@@ -348,11 +348,96 @@ func TestWorkbenchPruneRemovesOnlyIdleEligible(t *testing.T) {
 		t.Fatalf("unlanded workbench's own commit was disturbed: %v %q", err, b)
 	}
 
-	projects, _, _ := c.run("projects")
+	projects, _, _ := c.run("projects", "--include-workbenches")
 	if strings.Contains(projects, "prunable-idle") {
 		t.Fatalf("registry entry for the removed workbench survived:\n%s", projects)
 	}
 	if !strings.Contains(projects, "prunable-unlanded") {
 		t.Fatalf("registry entry for the kept workbench was removed:\n%s", projects)
+	}
+}
+
+// TestWorkbenchLanesHiddenByDefault pins Mission 800's default-exclusion fix
+// (2026-10-14): on the owner's real registry 191 of 264 registered projects
+// turned out to be workbench lanes, swamping `status`/`stream`/`projects`/
+// the web dashboard. RED before the fix (reverting filterSnapshotProjects's
+// workbench branch, or dropping cmdProjects's exclusion, makes every
+// assertion below that expects a lane to be ABSENT fail instead): a
+// registered lane's own row appeared in every default listing exactly like
+// a real project. GREEN after: `projects`/`status --json` hide the lane by
+// default, show a per-base count/field instead, and `--include-workbenches`
+// brings the lane back in both.
+func TestWorkbenchLanesHiddenByDefault(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("gamma")
+	if out, stderr, code := c.run("workbench", "new", "codex", "gamma"); code != 0 {
+		t.Fatalf("workbench new exited %d: %s%s", code, out, stderr)
+	}
+
+	// `projects` (text): the lane's own row is gone, the base shows a count,
+	// and a footer names how many lanes are hidden.
+	out, _, code := c.run("projects")
+	if code != 0 {
+		t.Fatalf("projects exited %d", code)
+	}
+	if strings.Contains(out, "gamma-codex") {
+		t.Fatalf("workbench lane row shown by default:\n%s", out)
+	}
+	if !strings.Contains(out, "gamma") || !strings.Contains(out, "(1 workbench)") {
+		t.Fatalf("base project missing its per-lane workbench count:\n%s", out)
+	}
+	if !strings.Contains(out, "agent-workbench lane(s) hidden") {
+		t.Fatalf("missing the hidden-lane footer:\n%s", out)
+	}
+
+	// `projects --include-workbenches`: the lane is back.
+	out, _, code = c.run("projects", "--include-workbenches")
+	if code != 0 {
+		t.Fatalf("projects --include-workbenches exited %d", code)
+	}
+	if !strings.Contains(out, "gamma-codex") {
+		t.Fatalf("--include-workbenches did not restore the lane row:\n%s", out)
+	}
+
+	// `status --json`: same exclusion, plus the additive workbench_count
+	// field on the base project.
+	statusOut, _, code := c.run("status", "--json")
+	if code != 0 {
+		t.Fatalf("status --json exited %d", code)
+	}
+	var statusReport struct {
+		Sources struct {
+			Polaris []struct {
+				Name           string `json:"name"`
+				WorkbenchCount int    `json:"workbench_count"`
+			} `json:"polaris"`
+		} `json:"sources"`
+	}
+	if err := json.Unmarshal([]byte(statusOut), &statusReport); err != nil {
+		t.Fatalf("status --json: %v\n%s", err, statusOut)
+	}
+	var sawBase bool
+	for _, p := range statusReport.Sources.Polaris {
+		if p.Name == "gamma-codex" {
+			t.Fatalf("workbench lane present in status --json sources.polaris by default: %+v", p)
+		}
+		if p.Name == "gamma" {
+			sawBase = true
+			if p.WorkbenchCount != 1 {
+				t.Fatalf("gamma.workbench_count = %d, want 1", p.WorkbenchCount)
+			}
+		}
+	}
+	if !sawBase {
+		t.Fatalf("base project gamma missing from status --json:\n%s", statusOut)
+	}
+
+	// `status --json --include-workbenches`: the lane is back.
+	statusOut, _, code = c.run("status", "--json", "--include-workbenches")
+	if code != 0 {
+		t.Fatalf("status --json --include-workbenches exited %d", code)
+	}
+	if !strings.Contains(statusOut, `"gamma-codex"`) {
+		t.Fatalf("--include-workbenches did not restore the lane from status --json:\n%s", statusOut)
 	}
 }

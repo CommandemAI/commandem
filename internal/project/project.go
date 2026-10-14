@@ -49,6 +49,17 @@ type Project struct {
 	// badge. Empty in the common case; additive/omitempty on the wire.
 	UnlandedWorkbenches []string `json:"unlanded_workbenches,omitempty"`
 
+	// WorkbenchCount is the number of registered `commandem workbench new`
+	// lanes for THIS base project (e.g. 3 if Base-codex, Base-claude-x and
+	// Base-claude-y are all registered). Lanes are excluded from default
+	// listings (Mission 800, 2026-10-14: 191 of 264 registered projects
+	// were lanes on the owner's real registry -- pure noise in status/
+	// stream/projects/web), so this is how a UI still shows "N workbenches"
+	// for a base project without their own rows cluttering the list.
+	// Populated by snapshot.mergeWorkbenchState alongside UnlandedWorkbenches;
+	// 0/omitempty when the project has none.
+	WorkbenchCount int `json:"workbench_count,omitempty"`
+
 	// --- visual identity (internal/identity; additive 2026-07) ---
 	// Shells render, the core resolves: precedence is IconImage (a
 	// custom avatar under the support dir's icons/) > IconEmoji (the

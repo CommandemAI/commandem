@@ -1,6 +1,9 @@
 package workbench
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // Tagged is the minimal shape BaseOf/NormalizeProject need from a registered
 // project: its name and tags. Kept decoupled from registry.ProjectConfig (and
@@ -77,4 +80,35 @@ func NormalizeProject(name string, all []Tagged) string {
 		return base
 	}
 	return name
+}
+
+// IsLaneProject reports whether a registered project is an agent-workbench
+// lane, for callers (status/stream/projects/web) that default-exclude
+// lanes from their listings (Mission 800, 2026-10-14: 191 of 264 registered
+// projects were lanes on the owner's real registry -- see
+// internal/snapshot's fan-out exclusion).
+//
+// The primary signal is Tag, stamped at registration by `commandem
+// workbench new` (cmd/commandem/workbench.go). The second is a structural
+// migration fallback: a working_dir living directly inside a `worktrees/`
+// sibling directory -- DirFor's own layout -- recognizes a lane whose tag
+// is missing (a hand-edited registry toml, or a registration that predates
+// the tag) without a git call or a registry rewrite. Pure (string/path
+// only), so default-exclusion and any doctor backfill agree on the same
+// answer.
+func IsLaneProject(tags []string, workingDir string) bool {
+	if IsTagged(tags) {
+		return true
+	}
+	return isLaneDirPath(workingDir)
+}
+
+// isLaneDirPath reports whether dir's PARENT directory is named DirName
+// ("worktrees"), matching DirFor's layout exactly: a sibling of the base
+// repo, never a subdirectory of it.
+func isLaneDirPath(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	return filepath.Base(filepath.Dir(filepath.Clean(dir))) == DirName
 }

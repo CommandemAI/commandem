@@ -84,6 +84,12 @@ func TestMergeWorkbenchStateFlagsUnlandedWork(t *testing.T) {
 	if len(base.UnlandedWorkbenches) != 1 || base.UnlandedWorkbenches[0] != "codex" {
 		t.Fatalf("UnlandedWorkbenches = %v, want exactly [\"codex\"]", base.UnlandedWorkbenches)
 	}
+	// WorkbenchCount tallies BOTH lanes (codex + synced), regardless of
+	// which one has unlanded commits -- it's "how many lanes", not "how
+	// many need landing" (Mission 800, 2026-10-14).
+	if base.WorkbenchCount != 2 {
+		t.Fatalf("WorkbenchCount = %d, want 2 (one per registered lane)", base.WorkbenchCount)
+	}
 	if len(projects[3].UnlandedWorkbenches) != 0 {
 		t.Fatalf("unrelated project got flagged: %v", projects[3].UnlandedWorkbenches)
 	}
