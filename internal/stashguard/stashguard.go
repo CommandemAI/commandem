@@ -408,6 +408,10 @@ func Dir() (string, error) {
 			return "", fmt.Errorf("stashguard: write shim: %w", err)
 		}
 	}
+	// Best-effort, independent of the git shim above: a timeout/tac write
+	// failure (or the real binaries simply being present) must never
+	// affect whether the stash guard itself is active.
+	ensureAuxShims(dir)
 	return dir, nil
 }
 
