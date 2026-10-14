@@ -63,6 +63,13 @@ type Finding struct {
 	Severity Severity `json:"severity"`
 	Message  string   `json:"message"`
 	Fix      string   `json:"fix"`
+	// Informational marks a finding from a category measured (on real
+	// CLAUDE.md content across the registered fleet, see
+	// docs/claudemd-quality-precision.md) to fall below the project's
+	// "scored evals not vibes" precision floor (~80%). It still surfaces
+	// to the user -- a true hit is worth seeing -- but never moves Score or
+	// Grade, so a noisy heuristic can't drag a genuinely good doc down.
+	Informational bool `json:"informational,omitempty"`
 }
 
 // Report is the outcome of grading one CLAUDE.md/AGENTS.md's content.
@@ -79,7 +86,16 @@ type Report struct {
 func (r Report) TopGaps(n int) []Finding {
 	sorted := make([]Finding, len(r.Findings))
 	copy(sorted, r.Findings)
+	// SCORED findings (the ones that actually explain the Grade) outrank
+	// Informational ones regardless of severity -- otherwise a high-severity
+	// Informational note (contradiction is tagged "high" for a genuine hit's
+	// sake) would crowd out the lower-severity finding that is actually
+	// dragging the score down, which reads as self-contradictory next to an
+	// unmoved Grade.
 	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].Informational != sorted[j].Informational {
+			return !sorted[i].Informational // scored (false) before informational (true)
+		}
 		return severityRank[sorted[i].Severity] < severityRank[sorted[j].Severity]
 	})
 	if n < len(sorted) {
@@ -102,6 +118,23 @@ const (
 // block included) for the project rooted at workingDir (used to resolve
 // path/link references against the real tree). Deterministic and pure
 // apart from the os.Stat calls that check referenced paths/links exist.
+//
+// SCORED vs INFORMATIONAL (Mission 840 follow-up, "scored evals not
+// vibes"): a labelled corpus built from real, registered projects'
+// CLAUDE.md/AGENTS.md content (docs/claudemd-quality-precision.md,
+// TestClaudemdQualityPrecision) measured stale_path, dead_link, and
+// contradiction -- the three fuzzy-matching heuristics here -- at well
+// below an 80% real-world precision floor (contradiction's word-overlap
+// trigger fires on unrelated sentences sharing 2 common words; stale_path
+// and dead_link resolve a backtick span in isolation, so a Go/Swift/Python
+// symbol reference, an API route, a system path, or a bare filename whose
+// directory the surrounding prose established -- but the span alone
+// didn't -- all read as "missing"). Per the measured baseline, the right
+// response was to demote them to Informational rather than tune the
+// matcher to pass: they still surface as findings (a true hit is worth a
+// human's attention), but never move Score/Grade. commands, secrets,
+// size_budget, and missing_sections are structural/deterministic checks,
+// not fuzzy pattern matches, and stay scored.
 func Audit(workingDir, content string) Report {
 	managed, nonManaged, hasManaged := splitManaged(content)
 	wordCount := len(strings.Fields(nonManaged))
@@ -114,17 +147,9 @@ func Audit(workingDir, content string) Report {
 	score += pts
 	findings = append(findings, f...)
 
-	pts, f = scoreStalePaths(workingDir, spans)
-	score += pts
-	findings = append(findings, f...)
-
-	pts, f = scoreDeadLinks(workingDir, nonManaged)
-	score += pts
-	findings = append(findings, f...)
-
-	pts, f = scoreContradictions(managed, nonManaged)
-	score += pts
-	findings = append(findings, f...)
+	findings = append(findings, markInformational(scoreStalePaths(workingDir, spans))...)
+	findings = append(findings, markInformational(scoreDeadLinks(workingDir, nonManaged))...)
+	findings = append(findings, markInformational(scoreContradictions(managed, nonManaged))...)
 
 	pts, f, secretsFound := scoreSecrets(nonManaged)
 	score += pts
@@ -146,9 +171,9 @@ func Audit(workingDir, content string) Report {
 	}
 
 	// Hard caps: an empty/near-empty doc or one leaking a credential is an F
-	// no matter how the other categories happen to add up (both would
-	// otherwise be rescued by categories that have "nothing to flag"
-	// trivially, e.g. no path references at all in an empty file).
+	// no matter how the other SCORED categories happen to add up (both
+	// would otherwise be rescued by categories that have "nothing to flag"
+	// trivially, e.g. no secrets found).
 	if wordCount < minWords && score > 39 {
 		score = 39
 	}
@@ -163,6 +188,15 @@ func Audit(workingDir, content string) Report {
 		HasManagedBlock: hasManaged,
 		Findings:        findings,
 	}
+}
+
+// markInformational flags every finding in f as Informational (see Audit's
+// doc comment) -- the shared tag point for the three demoted categories.
+func markInformational(f []Finding) []Finding {
+	for i := range f {
+		f[i].Informational = true
+	}
+	return f
 }
 
 func gradeFromScore(score int) Grade {
@@ -237,8 +271,13 @@ func collectCodeSpans(text string) []string {
 }
 
 // ----- 1. build/test commands present -----------------------------------
+//
+// SCORED: weights below sum to 100 across the four structural/deterministic
+// categories (commands, secrets, size_budget, missing_sections) -- the
+// three fuzzy-matching heuristics (stale_path, dead_link, contradiction)
+// are Informational (see Audit's doc comment) and contribute nothing here.
 
-const commandsWeight = 15
+const commandsWeight = 30
 
 var (
 	buildCmdRe = regexp.MustCompile(`(?i)\b(go build|npm run build|yarn build|pnpm build|cargo build|swift build|make|docker build|mvn (package|install)|gradle build|\./gradlew build|xcodebuild|dotnet build)\b`)
@@ -274,8 +313,14 @@ func scoreCommands(spans []string) (int, []Finding) {
 }
 
 // ----- 2. stale path references ------------------------------------------
-
-const stalePathsWeight = 15
+//
+// INFORMATIONAL (see Audit's doc comment): measured 0% precision on real
+// content (docs/claudemd-quality-precision.md) -- it resolves a backtick
+// span in isolation, so a Go/Swift/Python symbol reference
+// (`agents.RunTurn`), an API route (`/api/chat`), a system path
+// (`~/.claude`), a glob/brace pattern, or a bare filename whose directory
+// the surrounding PROSE established (but the span alone didn't) all read
+// as "missing". Still surfaced as a finding; never scored.
 
 var (
 	noWhitespaceRe = regexp.MustCompile(`\s`)
@@ -316,7 +361,7 @@ func resolveCandidate(candidate string) string {
 	return c
 }
 
-func scoreStalePaths(workingDir string, spans []string) (int, []Finding) {
+func scoreStalePaths(workingDir string, spans []string) []Finding {
 	seen := map[string]bool{}
 	var candidates []string
 	for _, s := range spans {
@@ -331,7 +376,7 @@ func scoreStalePaths(workingDir string, spans []string) (int, []Finding) {
 		candidates = append(candidates, resolved)
 	}
 	if len(candidates) == 0 {
-		return stalePathsWeight, nil
+		return nil
 	}
 	var missing []string
 	for _, c := range candidates {
@@ -340,12 +385,7 @@ func scoreStalePaths(workingDir string, spans []string) (int, []Finding) {
 		}
 	}
 	if len(missing) == 0 {
-		return stalePathsWeight, nil
-	}
-	ratio := float64(len(missing)) / float64(len(candidates))
-	pts := int(math.Round(stalePathsWeight * (1 - ratio)))
-	if pts < 0 {
-		pts = 0
+		return nil
 	}
 	sort.Strings(missing)
 	shown := missing
@@ -353,10 +393,10 @@ func scoreStalePaths(workingDir string, spans []string) (int, []Finding) {
 		shown = shown[:3]
 	}
 	sev := SeverityMedium
-	if ratio > 0.5 {
+	if float64(len(missing))/float64(len(candidates)) > 0.5 {
 		sev = SeverityHigh
 	}
-	return pts, []Finding{{
+	return []Finding{{
 		Check:    "stale_path",
 		Severity: sev,
 		Message:  fmt.Sprintf("%d of %d referenced path(s) do not exist in the repo, e.g. `%s`", len(missing), len(candidates), strings.Join(shown, "`, `")),
@@ -365,12 +405,17 @@ func scoreStalePaths(workingDir string, spans []string) (int, []Finding) {
 }
 
 // ----- 3. dead markdown links --------------------------------------------
-
-const deadLinksWeight = 15
+//
+// INFORMATIONAL (see Audit's doc comment): measured against real content,
+// its only organic trigger across the registered fleet was a relative link
+// written relative to a project's PRIMARY checkout, flagged "missing" only
+// because the scan ran from a git-worktree copy living at a different
+// directory depth -- a location artifact, not a content defect. Still
+// surfaced as a finding; never scored.
 
 var mdLinkRe = regexp.MustCompile(`\[[^\]]*\]\(([^)]+)\)`)
 
-func scoreDeadLinks(workingDir, nonManaged string) (int, []Finding) {
+func scoreDeadLinks(workingDir, nonManaged string) []Finding {
 	var checked, missing []string
 	for _, m := range mdLinkRe.FindAllStringSubmatch(nonManaged, -1) {
 		target := strings.TrimSpace(m[1])
@@ -392,19 +437,14 @@ func scoreDeadLinks(workingDir, nonManaged string) (int, []Finding) {
 		}
 	}
 	if len(checked) == 0 || len(missing) == 0 {
-		return deadLinksWeight, nil
-	}
-	ratio := float64(len(missing)) / float64(len(checked))
-	pts := int(math.Round(deadLinksWeight * (1 - ratio)))
-	if pts < 0 {
-		pts = 0
+		return nil
 	}
 	sort.Strings(missing)
 	shown := missing
 	if len(shown) > 3 {
 		shown = shown[:3]
 	}
-	return pts, []Finding{{
+	return []Finding{{
 		Check:    "dead_link",
 		Severity: SeverityMedium,
 		Message:  fmt.Sprintf("%d of %d markdown link(s) point at a missing file: %s", len(missing), len(checked), strings.Join(shown, ", ")),
@@ -413,8 +453,14 @@ func scoreDeadLinks(workingDir, nonManaged string) (int, []Finding) {
 }
 
 // ----- 4. contradictions with the managed block --------------------------
-
-const contradictionsWeight = 15
+//
+// INFORMATIONAL (see Audit's doc comment): measured well below the 80%
+// precision floor on real content -- a 2-shared-word overlap trigger
+// routinely fires on sentences that merely share common vocabulary with a
+// managed-block directive (e.g. "one" + "only") rather than actually
+// contradicting it, and splitting on every newline means a fenced code
+// block's shell-comment lines each become a candidate "sentence". Still
+// surfaced as a finding; never scored.
 
 var (
 	negationRe  = regexp.MustCompile(`(?i)\b(never|don'?t|do not|must not|avoid|shouldn'?t|should not)\b`)
@@ -481,9 +527,9 @@ func truncate(s string, n int) string {
 // a bounded heuristic, not an NLP parser -- it is deliberately conservative
 // (requires real word overlap, not just topic proximity) to keep the false-
 // positive rate low; see the unrelated-mention control test.
-func scoreContradictions(managed, nonManaged string) (int, []Finding) {
+func scoreContradictions(managed, nonManaged string) []Finding {
 	if strings.TrimSpace(managed) == "" {
-		return contradictionsWeight, nil // nothing to compare against
+		return nil // nothing to compare against
 	}
 	var negatives []string
 	for _, s := range splitSentences(managed) {
@@ -492,7 +538,7 @@ func scoreContradictions(managed, nonManaged string) (int, []Finding) {
 		}
 	}
 	if len(negatives) == 0 {
-		return contradictionsWeight, nil
+		return nil
 	}
 
 	var findings []Finding
@@ -520,22 +566,15 @@ func scoreContradictions(managed, nonManaged string) (int, []Finding) {
 			}
 		}
 	}
-	if len(findings) == 0 {
-		return contradictionsWeight, nil
-	}
 	if len(findings) > 2 {
 		findings = findings[:2]
 	}
-	pts := contradictionsWeight - 7*len(findings)
-	if pts < 0 {
-		pts = 0
-	}
-	return pts, findings
+	return findings
 }
 
 // ----- 5. secrets ----------------------------------------------------------
 
-const secretsWeight = 15
+const secretsWeight = 30
 
 func scoreSecrets(nonManaged string) (int, []Finding, bool) {
 	found := secrets.Scan(nonManaged)
@@ -561,7 +600,7 @@ func scoreSecrets(nonManaged string) (int, []Finding, bool) {
 
 // ----- 6. size budget -------------------------------------------------------
 
-const sizeBudgetWeight = 15
+const sizeBudgetWeight = 25
 
 func scoreSizeBudget(wordCount int) (int, []Finding) {
 	switch {
@@ -573,7 +612,7 @@ func scoreSizeBudget(wordCount int) (int, []Finding) {
 			Fix:      "document the build/test commands, architecture, and conventions an agent needs.",
 		}}
 	case wordCount > maxWords:
-		return 4, []Finding{{
+		return sizeBudgetWeight / 4, []Finding{{
 			Check:    "size_budget",
 			Severity: SeverityMedium,
 			Message:  fmt.Sprintf("content is very large (%d words) -- trim it to keep an agent's context budget tight", wordCount),
@@ -586,7 +625,7 @@ func scoreSizeBudget(wordCount int) (int, []Finding) {
 
 // ----- 7. missing sections --------------------------------------------------
 
-const sectionsWeight = 10
+const sectionsWeight = 15
 
 type sectionConcept struct {
 	name     string
