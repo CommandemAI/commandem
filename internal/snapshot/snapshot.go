@@ -66,6 +66,64 @@ func scopeToWorkspace(projects []project.Project) []project.Project {
 	})
 }
 
+// Options tunes an individual Fetch/FetchFresh call away from the default
+// view every caller gets with the zero value.
+type Options struct {
+	// IncludeWorkbenches includes agent-workbench lanes (`commandem
+	// workbench new`) in both the returned project list AND the main
+	// git/gh/claude/vscode source fan-out. Default false: a lane is a
+	// throwaway per-task/per-agent worktree that adds no attention value of
+	// its own (Mission 800, 2026-10-14 -- 191 of 264 registered projects on
+	// the owner's real registry were lanes, swamping every default listing
+	// and, worse, every one of them paid a full git+gh+claude+vscode fetch
+	// on every status/stream tick). The one signal a lane carries that IS
+	// worth the user's attention -- unlanded commits -- is folded onto its
+	// BASE project regardless of this flag (mergeWorkbenchState runs on the
+	// full registry list unconditionally, before filtering); so does the
+	// per-base WorkbenchCount tally, so a UI can still show "N workbenches"
+	// with their own rows hidden.
+	IncludeWorkbenches bool
+}
+
+// filterSnapshotProjects applies the two "narrow what a read returns" seams:
+// workspace scoping (always) and workbench-lane exclusion (opt-out via
+// opts.IncludeWorkbenches). Applied on READ, after every merge pass has run
+// on the full list, so a single cached/persisted full set can serve both a
+// filtered default caller and an explicit --include-workbenches caller
+// without two cache entries.
+func filterSnapshotProjects(projects []project.Project, opts Options) []project.Project {
+	projects = scopeToWorkspace(projects)
+	if opts.IncludeWorkbenches {
+		return projects
+	}
+	out := make([]project.Project, 0, len(projects))
+	for _, p := range projects {
+		if workbench.IsLaneProject(p.Tags, p.WorkingDir) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// fanoutWorkingDirs returns the working directories the EXPENSIVE main
+// source fan-out (git/claude/vscode/gh, one-plus subprocess per project)
+// should run over. Lanes are skipped by default -- this is the actual perf
+// win (measured on the owner's registry: ~26s -> see the matching roadmap
+// Mission for before/after numbers), not merely a display filter. Still
+// returns every working dir when a caller explicitly asked to include
+// workbenches, matching what filterSnapshotProjects will later return.
+func fanoutWorkingDirs(projects []project.Project, opts Options) []string {
+	dirs := make([]string, 0, len(projects))
+	for _, p := range projects {
+		if !opts.IncludeWorkbenches && workbench.IsLaneProject(p.Tags, p.WorkingDir) {
+			continue
+		}
+		dirs = append(dirs, p.WorkingDir)
+	}
+	return dirs
+}
+
 // ghIsOnPath reports whether `gh` is on PATH (cheap LookPath, no
 // network). Used by FetchFresh for offline detection.
 func ghIsOnPath() bool {
@@ -87,25 +145,39 @@ type Snapshot struct {
 	Offline bool
 }
 
-// Fetch is the shared pipeline behind cmdStatus and cmdStream. The
-// commandem registry is the sole project source (the beacon source
-// adapter was retired 2026-05). Augmentation sources (git, gh) fan out
-// via errgroup against the project list. Source-level errors below the
-// primary are swallowed inside each source's Fetch - they never abort
-// the snapshot.
+// FreshTTL is the cache-first window Fetch/FetchWithOptions reads against.
+// Exported so a caller that needs to know up front whether a call would
+// block on the full fan-out (the web server's stale-while-revalidate path,
+// cmd/commandem/web.go) can probe the same window without duplicating the
+// literal.
+const FreshTTL = 5 * time.Second
+
+// Fetch is the shared pipeline behind cmdStatus and cmdStream, with the
+// default view (workbench lanes excluded; see Options). The commandem
+// registry is the sole project source (the beacon source adapter was
+// retired 2026-05). Augmentation sources (git, gh) fan out via errgroup
+// against the project list. Source-level errors below the primary are
+// swallowed inside each source's Fetch - they never abort the snapshot.
 func Fetch(ctx context.Context) (*Snapshot, error) {
+	return FetchWithOptions(ctx, Options{})
+}
+
+// FetchWithOptions is Fetch with an explicit Options override (currently:
+// IncludeWorkbenches, for `--include-workbenches` / a workbenches view).
+func FetchWithOptions(ctx context.Context, opts Options) (*Snapshot, error) {
 	// Cache-first: return a recently-fetched snapshot if available,
 	// avoiding the full source fan-out on rapid successive calls (web
 	// dashboard refresh, back-to-back CLI commands, MCP). The always-on
 	// `commandem stream` path bypasses this via FetchFresh so its
-	// --interval cadence isn't silently capped at the 5s cache TTL.
-	if cached := cache.Read(5 * time.Second); cached != nil {
+	// --interval cadence isn't silently capped at the cache TTL.
+	if cached := cache.Read(FreshTTL); cached != nil {
 		// The cache stores only merged Projects; reconstruct the git/gh
 		// maps the --json / MCP output need from those merged pointers
-		// (claude/vscode maps aren't read off the cache path). Scope to the
-		// active workspace on READ so switching workspaces takes effect
+		// (claude/vscode maps aren't read off the cache path). Filter on
+		// READ (workspace scope + workbench exclusion) so switching
+		// workspaces, or passing --include-workbenches, takes effect
 		// without busting the (full-set) cache.
-		projs := scopeToWorkspace(cached.Projects)
+		projs := filterSnapshotProjects(cached.Projects, opts)
 		gitData, ghData := sourceMapsFromProjects(projs)
 		return &Snapshot{
 			Projects: projs,
@@ -113,7 +185,7 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 			GHData:   ghData,
 		}, nil
 	}
-	return FetchFresh(ctx)
+	return FetchFreshWithOptions(ctx, opts)
 }
 
 // LastPersisted returns the most recently PERSISTED snapshot regardless of
@@ -121,15 +193,23 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 // first paint on a cold `commandem stream` connect -- see
 // cache.ReadLast's doc comment for why this exists. ok is false when no
 // snapshot has ever been written, or the file was corrupt/oversized (both
-// quarantined by cache.ReadLast, never silently discarded). Scoped to the
-// active workspace like every other read path, so a stale paint can't leak
-// an out-of-workspace project either.
+// quarantined by cache.ReadLast, never silently discarded). Filtered like
+// every other default read path (active workspace + workbench lanes
+// excluded), so a stale paint can't leak an out-of-workspace project, or a
+// wall of lane rows, either.
 func LastPersisted() (projects []project.Project, asOf time.Time, ok bool) {
+	return LastPersistedWithOptions(Options{})
+}
+
+// LastPersistedWithOptions is LastPersisted with an explicit Options
+// override (currently: IncludeWorkbenches), so a caller rendering with
+// --include-workbenches gets lanes in its stale-first-paint too.
+func LastPersistedWithOptions(opts Options) (projects []project.Project, asOf time.Time, ok bool) {
 	e, ok := cache.ReadLast()
 	if !ok {
 		return nil, time.Time{}, false
 	}
-	return scopeToWorkspace(e.Projects), e.Timestamp, true
+	return filterSnapshotProjects(e.Projects, opts), e.Timestamp, true
 }
 
 // mergeSourceData folds the working_dir-keyed per-source maps onto each
@@ -217,7 +297,13 @@ func snapshotTiming(phase string, start time.Time) {
 	fmt.Fprintf(os.Stderr, "commandem-snapshot-timing: %dms %s\n", time.Since(start).Milliseconds(), phase)
 }
 
+// FetchFresh runs the full source fan-out with Options{} (workbench lanes
+// excluded from both the fan-out and the returned list).
 func FetchFresh(ctx context.Context) (*Snapshot, error) {
+	return FetchFreshWithOptions(ctx, Options{})
+}
+
+func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error) {
 	log.Debugf("FetchFresh: full source fan-out")
 	fetchStart := time.Now()
 	defer snapshotTiming("fetchfresh-total", fetchStart)
@@ -250,10 +336,11 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		return snap, nil
 	}
 
-	workingDirs := make([]string, 0, len(projects))
-	for _, p := range projects {
-		workingDirs = append(workingDirs, p.WorkingDir)
-	}
+	// Lanes are excluded from the EXPENSIVE main fan-out by default (the
+	// actual perf win -- see fanoutWorkingDirs); mergeWorkbenchState below
+	// still sees every lane via the untouched `projects`/`snap.Projects`
+	// list, so the one signal worth keeping (unlanded commits) is unaffected.
+	workingDirs := fanoutWorkingDirs(projects, opts)
 
 	// ghOnPath tracks whether gh is on PATH before the fan-out, so we
 	// can distinguish "gh not installed" from "gh failed (likely
@@ -390,9 +477,10 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
 	snapshotTiming("cache-write", t)
 
-	// Cache holds the FULL set (above); scope the returned view to the active
-	// workspace so every Fetch consumer inherits the filter from this one seam.
-	snap.Projects = scopeToWorkspace(snap.Projects)
+	// Cache holds the FULL set (above, every lane included); filter the
+	// returned view (workspace scope + workbench exclusion) so every Fetch
+	// consumer inherits both from this one seam.
+	snap.Projects = filterSnapshotProjects(snap.Projects, opts)
 	return snap, nil
 }
 
@@ -844,10 +932,16 @@ func latencyFromHistory(ps monitor.ProjectState) int64 {
 
 // mergeWorkbenchState flags a BASE project when an agent workbench for it holds
 // commits that are not on trunk -- the one workbench state worth the user's
-// attention (rules.workbenchNeedsLand). A workbench is a registered project
-// tagged "agent-worktree" named "<base>-<agent>"; its own sidebar row is
-// hidden, so the signal is attributed to the base project instead. Best-effort
-// and offline-tolerant: any git error skips that workbench silently, and the
+// attention (rules.workbenchNeedsLand) -- and tallies WorkbenchCount, the
+// per-base count a UI shows once lane rows are hidden. A workbench is a
+// registered project tagged "agent-worktree" named "<base>-<agent>" (or, by
+// workbench.IsLaneProject's path fallback, one whose working_dir sits under a
+// `worktrees/` sibling dir); its own row is excluded from default listings
+// (filterSnapshotProjects), so both signals are attributed to the base
+// project instead. This pass itself runs UNCONDITIONALLY on the full project
+// list, before that exclusion -- so it sees every lane even when the caller
+// asked to exclude them from the returned view. Best-effort and
+// offline-tolerant: any git error skips that workbench silently, and the
 // whole pass is a cheap no-op when no workbenches are registered (the common
 // case) because it only spawns git for tagged worktree projects.
 //
@@ -868,12 +962,7 @@ func latencyFromHistory(ps monitor.ProjectState) int64 {
 // cancel yet; errgroup.Group is used purely for the bounded concurrency.
 func mergeWorkbenchState(projects []project.Project) {
 	isWB := func(p project.Project) bool {
-		for _, t := range p.Tags {
-			if t == workbench.Tag {
-				return true
-			}
-		}
-		return false
+		return workbench.IsLaneProject(p.Tags, p.WorkingDir)
 	}
 	// Base projects (non-workbench) by name, for longest-prefix parent lookup.
 	bases := make(map[string]int)
@@ -915,6 +1004,11 @@ func mergeWorkbenchState(projects []project.Project) {
 		if parent == "" || agent == "" {
 			continue
 		}
+		// Tally regardless of ahead/behind -- WorkbenchCount is "how many
+		// lanes does this base have", a cheap string-match fact, not the
+		// git-derived unlanded-commit signal below. Lets a UI show "N
+		// workbenches" for the base even though their own rows are hidden.
+		projects[parentIdx].WorkbenchCount++
 		baseDir := projects[parentIdx].WorkingDir
 		if _, ok := baseDirIndex[baseDir]; !ok {
 			baseDirIndex[baseDir] = len(baseDirs)

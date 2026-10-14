@@ -81,3 +81,38 @@ func TestNormalizeProjectNeverPicksAnotherWorkbenchAsBase(t *testing.T) {
 		t.Fatalf("NormalizeProject = %q, want the real base %q (not another workbench)", got, "Commandem")
 	}
 }
+
+// TestIsLaneProjectRecognizesTheTag is the primary signal: a registered
+// project whose Tags carry Tag is a lane, regardless of its working_dir.
+func TestIsLaneProjectRecognizesTheTag(t *testing.T) {
+	if !IsLaneProject([]string{Tag}, "/anywhere/at/all") {
+		t.Fatal("a Tag-carrying project must report as a lane")
+	}
+	if !IsLaneProject([]string{"other", Tag}, "") {
+		t.Fatal("Tag among other tags, with no working_dir, must still report as a lane")
+	}
+}
+
+// TestIsLaneProjectPathFallback is the migration-recognition path (Mission
+// 800, 2026-10-14): a working_dir sitting directly inside a `worktrees/`
+// sibling directory -- DirFor's own layout -- is recognized as a lane even
+// with NO tag, so a registry entry whose tag was stripped (a hand edit, or
+// a registration that predates the tag) is still excluded by default.
+func TestIsLaneProjectPathFallback(t *testing.T) {
+	dir := DirFor("/Users/me/Code/Commandem", "Commandem", "codex")
+	if !IsLaneProject(nil, dir) {
+		t.Fatalf("a DirFor-shaped path with no tag must still be recognized as a lane, got dir=%q", dir)
+	}
+}
+
+// TestIsLaneProjectNeitherSignalIsNotALane proves the fallback is narrow:
+// an ordinary registered project (no tag, not living under a worktrees/
+// sibling dir) must never be misclassified as a lane.
+func TestIsLaneProjectNeitherSignalIsNotALane(t *testing.T) {
+	if IsLaneProject(nil, "/Users/me/Code/Commandem") {
+		t.Fatal("an ordinary base project must not report as a lane")
+	}
+	if IsLaneProject([]string{"backend"}, "") {
+		t.Fatal("an unrelated tag with no working_dir must not report as a lane")
+	}
+}
