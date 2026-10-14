@@ -277,7 +277,12 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 			af.Name = strings.TrimSpace(strings.TrimPrefix(trim, "name:"))
 		case strings.HasPrefix(trim, "description:"):
 			v := strings.TrimSpace(strings.TrimPrefix(trim, "description:"))
-			if v == "|" || v == ">" {
+			// "-" is YAML's strip-chomping indicator (>- / |-), used by
+			// internal/skill/skill.go's own builtin frontmatter parser and by
+			// this verb's `skills new` scaffold (buildSkillMarkdown) -- without
+			// it, a scaffolded skill's own description silently listed as the
+			// literal "-" indicator instead of its text.
+			if v == "|" || v == ">" || v == "|-" || v == ">-" {
 				inDescBlock = true
 				continue
 			}
