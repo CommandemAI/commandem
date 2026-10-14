@@ -80,27 +80,65 @@ func Create(repo, dir, branch string) error {
 // Land executes the plan DecideLand produced. It never forces and never
 // stashes; a conflicting rebase is aborted so the workbench is left exactly
 // as it was found.
-func Land(s State, primary string, act LandAction) (landed int, err error) {
+//
+// mergeOutput is the ff-merge subprocess's own stdout, which in the PRIMARY
+// checkout is also where git's post-merge hook writes (scripts/git-hooks/
+// post-merge execs post-commit over the landed range, so a Go change prints
+// "Go change -> make install..." and a FAILED install there). That used to
+// be silently discarded -- a land could fail to install the work it just
+// landed and the only sign was an osascript notification nobody was
+// watching for. Returning it lets the caller relay it, so "make install
+// FAILED" is visible in `commandem workbench land`'s own output, not just a
+// notification.
+func Land(s State, primary string, act LandAction) (landed int, mergeOutput string, err error) {
 	if act.NoOp {
-		return 0, nil
+		return 0, "", nil
 	}
 	if act.Rebase {
 		if _, err := git(s.Dir, "rebase", s.Trunk); err != nil {
 			// Leave no half-finished rebase behind for the next caller.
 			_, _ = git(s.Dir, "rebase", "--abort")
-			return 0, fmt.Errorf("rebase onto %s conflicted, aborted and left %s untouched: %w",
+			return 0, "", fmt.Errorf("rebase onto %s conflicted, aborted and left %s untouched: %w",
 				s.Trunk, s.Branch, err)
 		}
 	}
 	if !act.FF {
-		return 0, nil
+		return 0, "", nil
 	}
 	// The fast-forward must happen where trunk is checked out.
-	if _, err := git(primary, "merge", "--ff-only", s.Branch); err != nil {
-		return 0, fmt.Errorf("could not fast-forward %s in %s (is it dirty in files this touches?): %w",
+	out, err := mergeFF(primary, s.Branch)
+	if err != nil {
+		return 0, out, fmt.Errorf("could not fast-forward %s in %s (is it dirty in files this touches?): %w",
 			s.Trunk, primary, err)
 	}
-	return s.Ahead, nil
+	return s.Ahead, out, nil
+}
+
+// mergeFF runs the ff-only merge with stdout AND stderr merged, unlike the
+// shared git() helper above. This is deliberate and specific to Land's
+// relay: git redirects a HOOK's own output (post-merge's informational
+// echoes, including the post-commit installer it triggers in the primary
+// checkout) to the INVOKING process's stderr, not stdout -- confirmed
+// empirically (a trivial post-commit hook's `echo` landed in a `git commit
+// 2>file` capture, not `git commit >file`). The merge's own porcelain text
+// ("Updating.../Fast-forward") IS on stdout, so a stdout-only capture (what
+// git() does, and what Land used before this fix) silently dropped every
+// hook line -- including a FAILED `make install` -- while looking like it
+// worked because the merge's own text still came through. Every OTHER git()
+// call site in this file wants hook-noise-free stdout (e.g. rev-parse), so
+// this stays local to the one call that wants the human-facing combined view.
+func mergeFF(dir, branch string) (string, error) {
+	cmd := exec.Command("git", "-C", dir, "merge", "--ff-only", branch)
+	out, err := cmd.CombinedOutput()
+	trimmed := strings.TrimSpace(string(out))
+	if err != nil {
+		msg := trimmed
+		if msg == "" {
+			msg = err.Error()
+		}
+		return trimmed, fmt.Errorf("git merge --ff-only %s: %s", branch, msg)
+	}
+	return trimmed, nil
 }
 
 // Push publishes trunk from the primary worktree after a land. Separate from

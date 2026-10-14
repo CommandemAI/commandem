@@ -161,6 +161,68 @@ func TestWorkbenchLifecycle(t *testing.T) {
 	}
 }
 
+// TestWorkbenchLandRelaysInstallHookOutput pins the hookfix2 fix (2026-10-13):
+// `commandem workbench land`'s fast-forward used to discard the merge
+// subprocess's own stdout entirely (internal/workbench/git.go), so a Go
+// change landed onto main silently dropped the post-merge installer's
+// output -- including a FAILED `make install`, visible only via an
+// easy-to-miss macOS notification. This installs the REAL hooks into the
+// fixture repo's .git/hooks and drives a real `commandem workbench land`
+// under COMMANDEM_HOOK_DRYRUN=1 (no build ever actually runs), asserting the
+// installer's own "would run: make install" line reaches land's own stdout.
+func TestWorkbenchLandRelaysInstallHookOutput(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("hookland")
+	// The real hook admits primary main; name the fixture before copying hooks.
+	// This preserves the production allowlist and the output assertion.
+	mustHookGit(t, c.home, repo, "branch", "-M", "main")
+
+	hooksSrc, err := filepath.Abs(filepath.Join("..", "..", "scripts", "git-hooks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookDst := filepath.Join(repo, ".git", "hooks")
+	if err := os.MkdirAll(hookDst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"post-commit", "post-merge"} {
+		b, err := os.ReadFile(filepath.Join(hooksSrc, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(hookDst, name), b, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if out, stderr, code := c.run("workbench", "new", "claude", "hookland"); code != 0 {
+		t.Fatalf("workbench new exited %d: %s%s", code, out, stderr)
+	}
+	wt := filepath.Join(filepath.Dir(repo), "worktrees", "hookland-claude")
+
+	// A Go change in the workbench, so the DRYRUN installer has something to
+	// report on landing.
+	if err := os.MkdirAll(filepath.Join(wt, "internal", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, "internal", "x", "x.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "go change"}} {
+		if o, err := exec.Command("git", append([]string{"-C", wt}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, o)
+		}
+	}
+
+	out, stderr, code := c.runEnv([]string{"COMMANDEM_HOOK_DRYRUN=1"}, "workbench", "land", "claude", "hookland")
+	if code != 0 {
+		t.Fatalf("land exited %d: %s%s", code, out, stderr)
+	}
+	if !strings.Contains(out, "would run: make install") {
+		t.Fatalf("land did not relay the post-merge installer's DRYRUN output:\n%s", out)
+	}
+}
+
 // TestWorkbenchRefusesDirtyLand pins the rule that we never move an agent's
 // uncommitted work: a dirty workbench is refused, not stashed.
 func TestWorkbenchRefusesDirtyLand(t *testing.T) {

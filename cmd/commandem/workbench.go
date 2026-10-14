@@ -233,8 +233,11 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
 		fmt.Printf("commandem: %s is already in sync with %s; nothing to land.\n", st.Branch, st.Trunk)
 		return 0
 	}
-	landed, err := workbench.Land(*st, primary, act)
+	landed, mergeOutput, err := workbench.Land(*st, primary, act)
 	if err != nil {
+		if strings.TrimSpace(mergeOutput) != "" {
+			fmt.Println(strings.TrimSpace(mergeOutput))
+		}
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -244,6 +247,14 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
 	}
 	fmt.Printf("commandem: landed %d commit(s) from %s onto %s; divergence is back to zero.\n",
 		landed, st.Branch, st.Trunk)
+	// Relay whatever the ff-merge (and, in the primary checkout, its
+	// post-merge -> post-commit installer) printed to stdout. Previously
+	// discarded entirely (internal/workbench/git.go), so "make install
+	// FAILED" reached the user only via an osascript notification -- see
+	// the Land doc comment.
+	if trimmed := strings.TrimSpace(mergeOutput); trimmed != "" {
+		fmt.Println(trimmed)
+	}
 	if push {
 		if err := workbench.Push(primary, st.Trunk); err != nil {
 			// The land SUCCEEDED; only publishing failed. Say so precisely so

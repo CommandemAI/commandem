@@ -9,6 +9,11 @@
 # post-commit installer over the whole merged range (ORIG_HEAD..HEAD).
 #
 # Install with `make hooks`. COMMANDEM_HOOK_DRYRUN=1 is honored (passed through).
+#
+# A plain `git pull` on main (fetch + MERGE) fires this hook like any other
+# merge and installs. `git pull --rebase` does not: a rebase replays commits
+# via post-commit (not post-merge) and creates no merge, so nothing here
+# runs for it -- each replayed commit's own post-commit fires individually.
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX

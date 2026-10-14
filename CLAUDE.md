@@ -2084,12 +2084,38 @@ bare commit does NOT refresh); a `menubar/` change triggers a
 background `./menubar/build.sh release install`. This closes the gap
 where a "fixed + committed" change silently kept running the old binary
 in the app. Workbench (`agent/*`) commits do NOT install (2026-10-13: an uncleared
-workbench candidate reached the owner's app that way); `make hooks` also
-installs a `post-merge` hook, so `commandem workbench land`'s ff-merge into
-main in the primary checkout installs the landed range instead. Install
-only from main HEAD. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build; it
-skips mid-rebase/merge. The pre-commit framework manages only the
-pre-commit hook, so the two never collide.
+workbench candidate reached the owner's app that way) but DO still capture a
+cross-project memory lesson (free, deterministic; only the install is
+skipped) -- deduped by `git patch-id` rather than SHA, because `land`'s
+rebase gives the same patch a new SHA when it reaches main, and SHA-keyed
+dedup would record it twice. `make hooks` also installs a `post-merge`
+hook, so `commandem workbench land`'s ff-merge into main in the primary
+checkout installs (and captures memory for) the WHOLE landed range
+(`COMMANDEM_HOOK_RANGE=ORIG_HEAD..HEAD`), not just its own HEAD. Install
+only from main HEAD: `make install`/`./menubar/build.sh ... install` both
+refuse to run from a linked worktree (`COMMANDEM_INSTALL_FROM_WORKTREE=1` is
+the logged override) so a workbench's stray `make install` can no longer
+silently revert work already on main. A plain `git pull` on main (merge)
+triggers post-merge and installs; `git pull --rebase` does not (no merge
+happens). `commandem workbench land` relays the merge's own output
+(including the installer's) to its own stdout, so a failed install is
+visible in `land`'s output, not only an easy-to-miss macOS notification.
+**Causal note:** git redirects a hook's OWN stdout to the invoking
+process's STDERR (confirmed empirically: a trivial post-commit's `echo`
+landed in `git commit 2>file`, not `git commit >file`) -- so capturing
+just `git merge`'s stdout (what every other git-plumbing call site in
+`internal/workbench/git.go` wants) silently drops every hook line while
+still looking like it worked, because the merge's own porcelain text
+("Fast-forward"/"Updating...") IS on stdout. `Land`'s merge step uses
+`exec.Cmd.CombinedOutput()` specifically because of this.
+`COMMANDEM_HOOK_DRYRUN=1` prints what it would build; it skips mid-rebase/
+merge. `scripts/git-hooks/native-hold.sh` (`make native-hold HOLDER=x` /
+`make native-release`) pauses the menubar/Swift build worker for a board-
+declared native gate (e.g. a full Swift test run) that an unrelated
+commit's auto-install could otherwise race mid-gate; held, a request is
+still durably queued, never silently dropped, and never auto-releases. The
+pre-commit framework manages only the pre-commit hook, so the two never
+collide.
 
 ## How the agent runtime works (phase 15b)
 

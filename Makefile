@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -104,6 +104,27 @@ vocab-recognition: build gallery
 # Go stdlib (CGO off), so cross-compiling both slices is clean.
 install: universal
 universal:
+	@# Refuse to install from a linked worktree (a `commandem workbench`): its
+	@# tree can be AHEAD of main with unreviewed work, and unlike the hooks
+	@# (which install only from main HEAD after a land, scripts/git-hooks/
+	@# post-merge), a hand-run `make install` here had no such check -- one
+	@# did run from a workbench commit and silently reverted 3 fixes already
+	@# on main, because this recipe's last line below then recorded the
+	@# workbench's SHA as "last installed", blocking the next real main
+	@# install as stale (is_stale in scripts/git-hooks/post-commit). Refused
+	@# by default; COMMANDEM_INSTALL_FROM_WORKTREE=1 is the named, logged
+	@# override for a deliberate workbench-local smoke install.
+	@git_dir="$$(git rev-parse --git-dir 2>/dev/null)"; common_dir="$$(git rev-parse --git-common-dir 2>/dev/null)"; \
+	if [ -n "$$git_dir" ] && [ -n "$$common_dir" ] && [ "$$git_dir" != "$$common_dir" ]; then \
+		if [ -n "$(COMMANDEM_INSTALL_FROM_WORKTREE)" ]; then \
+			echo "make install: installing from a linked worktree ($$(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2; \
+		else \
+			echo "make install: refusing to install from a linked worktree ($$(pwd))." >&2; \
+			echo "make install: install only from the primary checkout's main HEAD (see CLAUDE.md 'Install only from main HEAD')." >&2; \
+			echo "make install: set COMMANDEM_INSTALL_FROM_WORKTREE=1 to override deliberately." >&2; \
+			exit 1; \
+		fi; \
+	fi
 	@mkdir -p "$(GOBINDIR)"
 	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/commandem-arm64 ./cmd/commandem
 	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/commandem-amd64 ./cmd/commandem
@@ -123,6 +144,19 @@ setup-signing:
 
 signing-test:
 	./menubar/test-signing.sh
+
+# Pause/resume the native (Swift/menubar) build slot -- see
+# scripts/git-hooks/native-hold.sh for the full contract. Use before a native
+# gate (a full Swift test suite, a signing dry-run) that an unrelated
+# commit's auto-install could otherwise race.
+native-hold:
+	@./scripts/git-hooks/native-hold.sh set "$(HOLDER)"
+
+native-release:
+	@./scripts/git-hooks/native-hold.sh release
+
+native-hold-status:
+	@./scripts/git-hooks/native-hold.sh status
 
 # Research helper is opt-in, but an old local copy must not remain Intel-only.
 install-sweep:

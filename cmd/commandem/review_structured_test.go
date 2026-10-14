@@ -71,7 +71,7 @@ func TestGetRangeDiffForReviewNormalizesToThreeDot(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	run("init", "-q")
+	run("init", "-q", "-b", "main")
 	os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644)
 	run("add", "-A")
 	run("commit", "-qm", "base")
@@ -81,14 +81,14 @@ func TestGetRangeDiffForReviewNormalizesToThreeDot(t *testing.T) {
 	run("add", "-A")
 	run("commit", "-qm", "feature work")
 	// ...while base moves on with UNRELATED work.
-	run("checkout", "-q", "master")
+	run("checkout", "-q", "main")
 	os.WriteFile(filepath.Join(dir, "b.go"), []byte("package a\nvar X = 1\n"), 0o644)
 	run("add", "-A")
 	run("commit", "-qm", "base work")
 
 	// Two-dot input, normalized to three-dot: must show ONLY the feature's
 	// change (func F), never base's later b.go.
-	got := getRangeDiffForReview(dir, "master..feature")
+	got := getRangeDiffForReview(dir, "main..feature")
 	if !strings.Contains(got, "func F") {
 		t.Errorf("range diff missing the branch's own change:\n%s", got)
 	}

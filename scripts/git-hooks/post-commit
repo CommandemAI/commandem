@@ -52,14 +52,43 @@ fi
 # "install only from main HEAD", so a workbench commit builds nothing; the
 # install happens when the work lands on trunk (post-merge runs this hook with
 # COMMANDEM_HOOK_RANGE=ORIG_HEAD..HEAD after `workbench land`'s ff-merge).
+#
+# It still CAPTURES a memory lesson, though (2026-10-13 follow-up): the skip
+# above used to `exit 0` immediately, so it skipped the capture line further
+# below too -- not just the install -- and since most commits now come from
+# workbenches, cross-project memory had quietly stopped recording most work.
+# Capture is free and deterministic (no LLM call), so only the install needs
+# gating: `agent/*` now records a reason and falls through instead of exiting,
+# and the actual skip happens AFTER capture + change-detection run, just
+# before the DRYRUN/install logic below.
+skip_install_reason=""
 branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
 case "$branch" in
     polaris/autopilot-*|polaris/orch-*)
         echo "post-commit: unreviewed autopilot branch ($branch) -- skipping install; review and land it first."
         exit 0 ;;
     agent/*)
-        echo "post-commit: workbench branch ($branch) -- skipping install; it installs when it lands on main."
-        exit 0 ;;
+        skip_install_reason="workbench branch ($branch) -- skipping install; it installs when it lands on main." ;;
+    main)
+        # The branch NAME is not the topology: if the primary checkout sits on
+        # another branch, main can be checked out in a linked worktree (Codex
+        # review of 5c3bf9a4). A linked worktree's git dir differs from the
+        # common dir; only the primary's are equal.
+        abs_git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null)"
+        abs_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+        if [ -z "$abs_git_dir" ] || [ "$abs_git_dir" != "$abs_common_dir" ]; then
+            skip_install_reason="main checked out in a linked worktree -- skipping install; only the primary checkout's main installs."
+        fi ;;
+    "")
+        # ALLOWLIST, not a denylist (2026-10-13 field incident): a coordinator
+        # cherry-picked three unlanded workbench branches into a DETACHED-HEAD
+        # test worktree, this hook matched neither skip pattern above, and it
+        # installed that unreviewed candidate (6f82c210) over main's binary.
+        # Only main in the primary checkout installs (the main) arm checks
+        # the topology, not just the branch name).
+        skip_install_reason="detached HEAD -- skipping install; only main installs." ;;
+    *)
+        skip_install_reason="branch $branch is not main -- skipping install; only main installs." ;;
 esac
 
 # hookstate lives under the COMMON git dir (shared across every linked
@@ -146,10 +175,26 @@ if [ -e "$hookstate/menubar-build.pending" ]; then
     swift_changed=1
 fi
 
+# The deferred workbench-branch skip (see the case statement above): memory
+# capture and change-detection have already run by this point; only the
+# install itself is skipped, with the same message either way (DRYRUN or
+# real).
+if [ -n "$skip_install_reason" ]; then
+    echo "post-commit: $skip_install_reason"
+    exit 0
+fi
+
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
     [ "$go_changed" = 1 ] && echo "  would run: make install"
-    [ "$swift_changed" = 1 ] && echo "  would run: ./menubar/build.sh release install from a snapshot worktree of HEAD (background)"
+    if [ "$swift_changed" = 1 ]; then
+        if [ -e "$hookstate/native-hold" ]; then
+            hold_holder="$(sed -n 's/^holder=//p' "$hookstate/native-hold" 2>/dev/null | head -1)"
+            echo "  would queue (native hold by ${hold_holder:-unknown}, not spawning): ./menubar/build.sh release install from a snapshot worktree of HEAD"
+        else
+            echo "  would run: ./menubar/build.sh release install from a snapshot worktree of HEAD (background)"
+        fi
+    fi
     exit 0
 fi
 
@@ -254,6 +299,17 @@ if [ "$swift_changed" = 1 ]; then
         fi
     fi
     echo "$sha" > "$pending"   # the wanted sha (coalesces a burst: last writer wins)
+    # NATIVE HOLD (scripts/git-hooks/native-hold.sh): a board-declared pause
+    # on the native build slot. The request is already durably recorded in
+    # $pending above; we just refuse to SPAWN a new worker while held. An
+    # already-alive worker (lock held by a live pid, just below) is left
+    # alone -- it checks this same file itself before starting its next
+    # build (menubar-build-worker.sh), so it waits rather than racing ahead.
+    if [ -e "$hookstate/native-hold" ]; then
+        hold_holder="$(sed -n 's/^holder=//p' "$hookstate/native-hold" 2>/dev/null | head -1)"
+        echo "post-commit: native hold by ${hold_holder:-unknown}; app install queued (not spawning the build worker)."
+        exit 0
+    fi
     if ! mkdir "$lockdir" 2>/dev/null; then
         # Lock held: only honor it if the builder that took it is alive.
         holder="$(cat "$lockdir/pid" 2>/dev/null)"

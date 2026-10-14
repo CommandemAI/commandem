@@ -15,12 +15,33 @@ cd "$root" || exit 0
 echo "$$" > "$lockdir/pid"
 trap 'rm -rf "$lockdir" 2>/dev/null' EXIT
 
+# hookstate is lockdir's parent ($hookstate/menubar-build.lock) -- derived,
+# not a new positional arg, so the "$# -eq 10" contract above stays unchanged.
+hookstate="$(dirname "$lockdir")"
+hold="$hookstate/native-hold"
+
 rc=0; reason=""; sha=""
 while [ -e "$pending" ]; do
     sha="$(cat "$pending" 2>/dev/null)"; rm -f "$pending"
     [ -n "$sha" ] || sha="$(git rev-parse HEAD)"
     : > "$log"
     echo "== build $sha at $(date -u +%FT%TZ)" >> "$log"
+
+    # NATIVE HOLD (scripts/git-hooks/native-hold.sh): a board-declared pause
+    # on the native build slot, set AFTER this worker was already spawned
+    # (post-commit's own hold check only stops a NEW spawn). Wait here with
+    # NO timeout -- unlike the load-defer loop below, a native hold must
+    # never resolve into "building anyway". native-hold.sh release re-spawns
+    # a worker if none is alive when it clears the hold, so this loop only
+    # needs to cover the case where one already is.
+    if [ -e "$hold" ]; then
+        holder="$(sed -n 's/^holder=//p' "$hold" 2>/dev/null | head -1)"
+        echo "native hold by ${holder:-unknown}; waiting before building $sha" >> "$log"
+        while [ -e "$hold" ]; do
+            sleep 30
+        done
+        echo "native hold released; resuming build of $sha" >> "$log"
+    fi
 
     # Recheck monotonicity at build time: an earlier queued build may have
     # installed after the hook that submitted this worker returned.
@@ -58,7 +79,7 @@ while [ -e "$pending" ]; do
     done
 
     # no-kill install: the running app stays up until the owner relaunches.
-    if (cd "$buildtree" && nice -n 19 ./menubar/build.sh release install) >>"$log" 2>&1; then
+    if (cd "$buildtree" && COMMANDEM_INSTALL_FROM_WORKTREE=1 nice -n 19 ./menubar/build.sh release install) >>"$log" 2>&1; then
         rc=0
         echo "$sha" > "$shafile"
         rm -f "$failed" "$appfailed"
