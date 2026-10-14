@@ -6,7 +6,7 @@ Usage:
 Flags:
       --ack-branch string   Acknowledge a deliberately-kept branch (needs a pattern matching ONE project); the trunk-based check then excludes it, reporting it as acked.
       --apply               Auto-fix what's fixable (e.g. install pre-commit hooks).
-      --check strings       With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.
+      --check strings       Scope to these check(s) by name (repeatable), e.g. --check claudemd_quality -- a fleet-wide rollup of just that check across every project. With --apply, also fix ONLY these. Empty = show/fix everything.
       --group string        Filter to projects in this group.
   -h, --help                help for health
       --json                Emit machine-readable JSON.

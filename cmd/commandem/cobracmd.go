@@ -1297,7 +1297,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
-				fs.StringSlice("check", nil, "With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.")
+				fs.StringSlice("check", nil, "Scope to these check(s) by name (repeatable), e.g. --check claudemd_quality -- a fleet-wide rollup of just that check across every project. With --apply, also fix ONLY these. Empty = show/fix everything.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.String("ack-branch", "", "Acknowledge a deliberately-kept branch (needs a pattern matching ONE project); the trunk-based check then excludes it, reporting it as acked.")

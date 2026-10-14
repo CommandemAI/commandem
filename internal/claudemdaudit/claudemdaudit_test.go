@@ -1,0 +1,328 @@
+package claudemdaudit
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/brief"
+)
+
+// writeFixtureRepo creates a tiny repo tree under t.TempDir() with the given
+// files (relative path -> content) so path/link existence checks have
+// something real to resolve against.
+func writeFixtureRepo(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for rel, content := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(full), err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", full, err)
+		}
+	}
+	return dir
+}
+
+func managedBlock(directives string) string {
+	return brief.StartMarker + "\n" +
+		"<!-- Managed by `commandem brief`. Do not edit between these markers. -->\n\n" +
+		"### Standing directives\n\n" + directives + "\n\n" +
+		brief.EndMarker
+}
+
+// ---- empty / sparse: must grade F -----------------------------------
+
+func TestAudit_OneLineDoc_GradesF(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	content := "# TODO\n"
+	rep := Audit(dir, content)
+	if rep.Grade != GradeF {
+		t.Errorf("grade = %s, want F (score %d, findings %+v)", rep.Grade, rep.Score, rep.Findings)
+	}
+	gaps := rep.TopGaps(2)
+	if len(gaps) == 0 {
+		t.Fatal("expected at least one top gap for a near-empty doc")
+	}
+	var sawCommands, sawSections bool
+	for _, f := range rep.Findings {
+		if f.Check == "commands" {
+			sawCommands = true
+		}
+		if f.Check == "missing_section" {
+			sawSections = true
+		}
+	}
+	if !sawCommands {
+		t.Error("expected a 'commands' finding naming the missing build/test commands")
+	}
+	if !sawSections {
+		t.Error("expected a 'missing_section' finding naming missing architecture/sections")
+	}
+}
+
+func TestAudit_EmptyDoc_GradesF(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	rep := Audit(dir, "")
+	if rep.Grade != GradeF {
+		t.Errorf("grade = %s, want F for a totally empty file", rep.Grade)
+	}
+}
+
+// ---- rich, current doc: must grade A --------------------------------
+
+func richDocContent() string {
+	var b strings.Builder
+	b.WriteString("# Example Project\n\n")
+	b.WriteString("## Build and test\n\n")
+	b.WriteString("Build everything with `go build ./...` and run the suite with\n")
+	b.WriteString("`go test ./...` before you push.\n\n")
+	b.WriteString("## Architecture\n\n")
+	b.WriteString("See `docs/ARCHITECTURE.md` for the full directory layout. The entry\n")
+	b.WriteString("point lives at `cmd/app/main.go` and the core logic is under\n")
+	b.WriteString("`internal/foo/foo.go`. Read more in [the architecture doc](docs/ARCHITECTURE.md).\n\n")
+	b.WriteString("## Conventions\n\n")
+	b.WriteString("Follow Conventional Commits for every commit message; `gofmt` and\n")
+	b.WriteString("`go vet` run in CI before merge.\n\n")
+	b.WriteString(managedBlock("Never commit directly to `main` without an approved review."))
+	return b.String()
+}
+
+func TestAudit_RichCurrentDoc_GradesA(t *testing.T) {
+	dir := writeFixtureRepo(t, map[string]string{
+		"go.mod":               "module example\n",
+		"cmd/app/main.go":      "package main\n\nfunc main() {}\n",
+		"internal/foo/foo.go":  "package foo\n",
+		"docs/ARCHITECTURE.md": "# Architecture\n",
+	})
+	rep := Audit(dir, richDocContent())
+	if rep.Grade != GradeA {
+		t.Errorf("grade = %s, want A (score %d, findings %+v)", rep.Grade, rep.Score, rep.Findings)
+	}
+	if rep.Score < 90 {
+		t.Errorf("score = %d, want >= 90", rep.Score)
+	}
+	if !rep.HasManagedBlock {
+		t.Error("expected HasManagedBlock = true")
+	}
+}
+
+// ---- stale path reference --------------------------------------------
+
+func TestAudit_StalePathReference_Flagged(t *testing.T) {
+	dir := writeFixtureRepo(t, map[string]string{
+		"go.mod": "module example\n",
+	})
+	content := richDocContentWithPath("internal/gone/gone.go")
+	rep := Audit(dir, content)
+	var found bool
+	for _, f := range rep.Findings {
+		if f.Check == "stale_path" && strings.Contains(f.Message, "internal/gone/gone.go") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a stale_path finding naming internal/gone/gone.go; findings=%+v", rep.Findings)
+	}
+	if rep.Grade == GradeA {
+		t.Errorf("grade = A, want it degraded by the stale path (score %d)", rep.Score)
+	}
+}
+
+func richDocContentWithPath(path string) string {
+	var b strings.Builder
+	b.WriteString("# Example Project\n\n")
+	b.WriteString("## Build and test\n\n")
+	b.WriteString("Build with `go build ./...` and test with `go test ./...`.\n\n")
+	b.WriteString("## Architecture\n\n")
+	b.WriteString("Core logic lives at `" + path + "`.\n\n")
+	b.WriteString("## Conventions\n\nFollow Conventional Commits; `gofmt` runs in CI.\n\n")
+	return b.String()
+}
+
+// Control: an external Go import path (contains a dot before the first
+// slash) must NOT be flagged as a stale repo-relative path.
+func TestAudit_ExternalImportPath_NotFlaggedStale(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	content := "# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n" +
+		"## Architecture\n\nUses `golang.org/x/sync/errgroup` for fan-out.\n\n" +
+		"## Conventions\n\nConventional Commits; `gofmt` runs in CI.\n"
+	rep := Audit(dir, content)
+	for _, f := range rep.Findings {
+		if f.Check == "stale_path" {
+			t.Errorf("external import path wrongly flagged as stale: %+v", f)
+		}
+	}
+}
+
+// Control: a glob pattern must not be flagged as a stale path.
+func TestAudit_GlobPattern_NotFlaggedStale(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	content := "# P\n\n## Build and test\n\n`go build ./...` and `go test ./...` cover `internal/*/foo_test.go`.\n\n" +
+		"## Architecture\n\nSee the layout.\n\n## Conventions\n\nConventional Commits; `gofmt`.\n"
+	rep := Audit(dir, content)
+	for _, f := range rep.Findings {
+		if f.Check == "stale_path" {
+			t.Errorf("glob pattern wrongly flagged as stale: %+v", f)
+		}
+	}
+}
+
+// ---- dead markdown link ------------------------------------------------
+
+func TestAudit_DeadMarkdownLink_Flagged(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	content := "# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n" +
+		"## Architecture\n\nSee [the design doc](docs/DESIGN.md) for details.\n\n" +
+		"## Conventions\n\nConventional Commits; `gofmt`.\n"
+	rep := Audit(dir, content)
+	var found bool
+	for _, f := range rep.Findings {
+		if f.Check == "dead_link" && strings.Contains(f.Message, "docs/DESIGN.md") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a dead_link finding naming docs/DESIGN.md; findings=%+v", rep.Findings)
+	}
+}
+
+func TestAudit_ExternalLink_NotFlaggedDead(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	content := "# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n" +
+		"## Architecture\n\nSee [upstream docs](https://example.com/docs) and [the anchor](#conventions).\n\n" +
+		"## Conventions\n\nConventional Commits; `gofmt`.\n"
+	rep := Audit(dir, content)
+	for _, f := range rep.Findings {
+		if f.Check == "dead_link" {
+			t.Errorf("external/anchor link wrongly flagged as dead: %+v", f)
+		}
+	}
+}
+
+// ---- secrets ------------------------------------------------------------
+
+func TestAudit_Secret_ForcesF(t *testing.T) {
+	dir := writeFixtureRepo(t, map[string]string{
+		"go.mod":               "module example\n",
+		"cmd/app/main.go":      "package main\n",
+		"internal/foo/foo.go":  "package foo\n",
+		"docs/ARCHITECTURE.md": "# Architecture\n",
+	})
+	content := richDocContent() + "\nDeploy key: `sk-ant-abcdefghijklmnopqrstuvwxyz0123456789`\n"
+	rep := Audit(dir, content)
+	if rep.Grade != GradeF {
+		t.Errorf("grade = %s, want F when a secret is present (score %d)", rep.Grade, rep.Score)
+	}
+	var found bool
+	for _, f := range rep.Findings {
+		if f.Check == "secret" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("expected a secret finding")
+	}
+}
+
+// ---- contradiction with the managed block ------------------------------
+
+func TestAudit_ContradictionWithManagedBlock_Flagged(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	managed := managedBlock("Never run `git stash` in a workbench: stashes are shared across " +
+		"every worktree of the repository and a pop can apply another lane's changes.")
+	content := "# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n" +
+		"## Architecture\n\nSee the layout.\n\n## Conventions\n\n" +
+		"If you need to set work aside quickly, run `git stash` and restore it when you are ready.\n\n" +
+		managed
+	rep := Audit(dir, content)
+	var found bool
+	for _, f := range rep.Findings {
+		if f.Check == "contradiction" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a contradiction finding; findings=%+v", rep.Findings)
+	}
+}
+
+// Control: an unrelated, low-overlap mention of the same word ("stash")
+// must NOT be flagged as a contradiction.
+func TestAudit_UnrelatedMention_NotFlaggedContradiction(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	managed := managedBlock("Never run `git stash` in a workbench: stashes are shared across " +
+		"every worktree of the repository and a pop can apply another lane's changes.")
+	content := "# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n" +
+		"## Architecture\n\nA stash of notes from past incidents lives under memory/ for later reference.\n\n" +
+		"## Conventions\n\nConventional Commits; `gofmt`.\n\n" +
+		managed
+	rep := Audit(dir, content)
+	for _, f := range rep.Findings {
+		if f.Check == "contradiction" {
+			t.Errorf("unrelated 'stash' mention wrongly flagged as contradiction: %+v", f)
+		}
+	}
+}
+
+// ---- oversized content --------------------------------------------------
+
+func TestAudit_OversizedContent_Degraded(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	var b strings.Builder
+	b.WriteString("# P\n\n## Build and test\n\n`go build ./...` / `go test ./...`.\n\n")
+	b.WriteString("## Architecture\n\nConventional Commits; `gofmt`.\n\n## Conventions\n\n")
+	for i := 0; i < 9000; i++ {
+		b.WriteString("word ")
+	}
+	rep := Audit(dir, b.String())
+	if rep.Grade == GradeA {
+		t.Errorf("grade = A, want an oversized doc degraded (score %d)", rep.Score)
+	}
+	var found bool
+	for _, f := range rep.Findings {
+		if f.Check == "size_budget" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("expected a size_budget finding for an oversized doc")
+	}
+}
+
+// ---- no managed block at all: must not crash / must not force F --------
+
+func TestAudit_NoManagedBlock_StillScoresOnMerit(t *testing.T) {
+	dir := writeFixtureRepo(t, map[string]string{
+		"go.mod":               "module example\n",
+		"cmd/app/main.go":      "package main\n",
+		"internal/foo/foo.go":  "package foo\n",
+		"docs/ARCHITECTURE.md": "# Architecture\n",
+	})
+	rep := Audit(dir, richDocContent0())
+	if rep.HasManagedBlock {
+		t.Error("expected HasManagedBlock = false")
+	}
+	if rep.Grade != GradeA {
+		t.Errorf("grade = %s, want A for a good doc with no managed block (score %d)", rep.Grade, rep.Score)
+	}
+}
+
+func richDocContent0() string {
+	var b strings.Builder
+	b.WriteString("# Example Project\n\n")
+	b.WriteString("## Build and test\n\n")
+	b.WriteString("Build everything with `go build ./...` and run the suite with\n")
+	b.WriteString("`go test ./...` before you push.\n\n")
+	b.WriteString("## Architecture\n\n")
+	b.WriteString("See `docs/ARCHITECTURE.md` for the full directory layout. The entry\n")
+	b.WriteString("point lives at `cmd/app/main.go` and the core logic is under\n")
+	b.WriteString("`internal/foo/foo.go`.\n\n")
+	b.WriteString("## Conventions\n\n")
+	b.WriteString("Follow Conventional Commits for every commit message; `gofmt` and\n")
+	b.WriteString("`go vet` run in CI before merge.\n")
+	return b.String()
+}

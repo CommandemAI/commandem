@@ -2,8 +2,9 @@
 // Where `commandem doctor` checks registry health (stale working_dirs,
 // toml drift), health checks each project for best practices: pre-commit
 // hooks, test coverage, linter config, trunk-based development, git
-// hygiene, CLAUDE.md brief currency, gitignore coverage, large files, and
-// backup status. It owns the check + auto-fix + state-persistence logic;
+// hygiene, CLAUDE.md brief currency, CLAUDE.md content quality (the
+// non-managed prose -- internal/claudemdaudit), gitignore coverage, large
+// files, and backup status. It owns the check + auto-fix + state-persistence logic;
 // the `commandem health` verb in cmd/commandem owns flag parsing, the
 // per-project parallel fan-out, and output formatting.
 //
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/claudemdaudit"
 	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -593,6 +595,43 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 	return r
 }
 
+// checkCLAUDEMDQuality grades the user-authored (non-managed) portion of a
+// project's CLAUDE.md/AGENTS.md via internal/claudemdaudit's deterministic
+// rubric: build/test commands present, stale path references, dead
+// markdown links, contradictions with the brief-managed block, secrets,
+// a size budget, and missing sections a coding agent needs. Unlike
+// claudemd_brief (which verifies the MANAGED block is current),
+// claudemd_quality never touches that block -- it grades everything
+// outside it. Report-only like roadmap_current: content judgment needs a
+// human, so this is never Fixable, even under --apply.
+func checkCLAUDEMDQuality(workingDir string) Result {
+	r := Result{Name: "claudemd_quality"}
+	for _, filename := range brief.Targets(workingDir, false) {
+		data, err := os.ReadFile(filepath.Join(workingDir, filename))
+		if err != nil {
+			continue
+		}
+		rep := claudemdaudit.Audit(workingDir, string(data))
+		r.Status = StatusFail
+		if rep.Score >= 80 {
+			r.Status = StatusPass
+		}
+		msg := fmt.Sprintf("%s: grade %s (%d/100)", filename, rep.Grade, rep.Score)
+		if gaps := rep.TopGaps(2); len(gaps) > 0 {
+			parts := make([]string, len(gaps))
+			for i, g := range gaps {
+				parts[i] = g.Message
+			}
+			msg += " -- " + strings.Join(parts, "; ")
+		}
+		r.Message = msg
+		return r
+	}
+	r.Status = StatusSkip
+	r.Message = "no CLAUDE.md/AGENTS.md"
+	return r
+}
+
 func checkGitignore(workingDir string) Result {
 	r := Result{Name: "gitignore"}
 
@@ -999,6 +1038,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkTrunkBased(c.WorkingDir, ackedBranches),
 		checkGitClean(c.WorkingDir),
 		checkCLAUDEMDBrief(c.Name, c.WorkingDir),
+		checkCLAUDEMDQuality(c.WorkingDir),
 		checkGitignore(c.WorkingDir),
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
