@@ -571,6 +571,49 @@ On the claude side, the compiler also lists the explicit names
 Codex per-server tool filtering is unverified. The server-side flag is
 the boundary for every engine.
 
+**T4 implementation notes (corrections against reality, recorded per the
+unit's working agreement).** `--tools`/`--projects` shipped as
+`cmd/commandem/mcp_allowlist.go` + an additive `AllowTool` gate in
+`internal/mcp` (the only way to get a real `-32601` from `tools/call`
+without a tool body being able to set it -- `CallTool` only ever returns a
+`ToolResult`, never `*RPCError`). Three facts in this section's prose did
+not match the actual tool schemas/bodies in `cmd/commandem/mcp.go`:
+
+- `commandem_search` and `commandem_repos` have **no `project` field** --
+  both already iterate every registered project with no per-call scope.
+  They are clamped by restricting the SET of projects they iterate
+  (pre-filtering the registry before the loop), not by refusing a
+  `project` argument that doesn't exist.
+- `commandem_tokens`, `commandem_stalled`, and `commandem_skills` DO carry
+  an optional `project` field despite not being named in the "Tools that
+  take a project" sentence above. They are clamped like `health`/
+  `activity`/`roadmap`.
+- `commandem_status` has no `project` field and is not marked
+  "(clamped)" in the table the way `commandem_projects` is, but it is also
+  the single richest-detail fleet-wide view (full git/check/PR state per
+  project) -- leaving it open would make a project allowlist pointless for
+  an agent that reads status instead of a scoped tool. It is clamped too
+  (snapshot + `gitData`/`ghData` filtered to the allowed project set),
+  beyond the letter of this table.
+
+Also closed, beyond the table: `commandem_queue` (opt-in; output filtered
+by each run's `Project`), `commandem_stalled` (output filtered by each
+session's `Project`), the `commandem://memory` resource (without this, an
+agent could bypass `recall`'s D10 clamp by reading the resource instead of
+calling the tool -- same clamp, same helper), the `commandem://projects`
+and `commandem://roadmap` (rollup) resources (mirror their tool
+siblings), and `commandem_board`'s unscoped (no `project` arg) listing
+(filtered to messages addressed to/from an allowed project, or broadcast
+to `all`). The project clamp is enforced by pre-filtering the CANDIDATE
+project list before any name resolution runs
+(`mcpAllowlistConfigs`/`mcpAllowlistResolveProject`), not by resolving
+against the full registry and checking membership after -- the latter
+would leave the prefix/substring project-name matcher
+(`internal/match.Match`) able to resolve a pattern through to an excluded
+project (e.g. a request for `"oobar"` resolving to an excluded `foobar`
+when only `foo` is allowed); test-pinned in
+`TestMCPProjectClampResolveRefusesExcluded`.
+
 Templates that benefit:
 - **Bug hunter**: recall prior lessons; roadmap of the audited project.
 - **Weekly retro**: activity, roadmap, tokens, queue.

@@ -143,6 +143,10 @@ func mcpDispatchPrompt(name string, args map[string]string) (mcpPromptGetResult,
 // name (e.g. a starter's not-yet-created project) renders with the literal name
 // and no cwd; empty stays empty. It never errors -- a prompt should always
 // render, just with less context when the project is unknown.
+//
+// T4: an out-of-allowlist project is treated identically to an unregistered
+// one (literal name, no cwd/git context) -- never a distinguishable refusal,
+// per section 4.2's "prompts and resources are filtered the same way".
 func resolveForPrompt(project string) (name, cwd string) {
 	project = strings.TrimSpace(project)
 	if project == "" {
@@ -153,6 +157,9 @@ func resolveForPrompt(project string) (name, cwd string) {
 		return project, ""
 	}
 	if cfg, err := checks.MatchConfig(project, configs); err == nil {
+		if !mcpPromptProjectAllowed(activeMCPAllowlist, cfg.Name) {
+			return project, ""
+		}
 		return cfg.Name, cfg.WorkingDir
 	}
 	return project, ""
@@ -163,7 +170,10 @@ func resolveForPrompt(project string) (name, cwd string) {
 func mcpToolDefinitions() []mcpToolDef {
 	// Phase 294: installed plugins ride the same catalog (plugin_<name>),
 	// appended after the builtins so the observation surface lists first.
-	return append(mcpBuiltinToolDefinitions(), mcpPluginToolDefs()...)
+	all := append(mcpBuiltinToolDefinitions(), mcpPluginToolDefs()...)
+	// T4: a nil activeMCPAllowlist (no --tools/--projects flags) is a no-op
+	// passthrough, so an unflagged server's tools/list is unchanged.
+	return mcpFilterToolDefs(activeMCPAllowlist, all)
 }
 
 func mcpBuiltinToolDefinitions() []mcpToolDef {
@@ -568,7 +578,8 @@ func mcpToolStatus(ctx context.Context) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("fetch status: %v", err))
 	}
-	out, err := wrapSourcesJSON(snap.Projects, snap.GitData, snap.GHData)
+	projects, gitData, ghData := mcpClampSnapshotProjects(activeMCPAllowlist, snap.Projects, snap.GitData, snap.GHData)
+	out, err := wrapSourcesJSON(projects, gitData, ghData)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal status: %v", err))
 	}
@@ -598,9 +609,22 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	if limit > mcpMaxRecallLimit {
 		limit = mcpMaxRecallLimit
 	}
-	results, err := memory.Search(args.Query, "", limit)
+	// T4/D10: an active, non-fleet-wide allowlist clamps recall to the
+	// agent's own project(s) plus untagged lessons. Fetch the FULL ranked
+	// pool (limit 0) so the post-filter below doesn't starve the result
+	// count below what the caller asked for.
+	al := activeMCPAllowlist
+	searchLimit := limit
+	if al != nil && !al.allProjects {
+		searchLimit = 0
+	}
+	results, err := memory.Search(args.Query, "", searchLimit)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("recall: %v", err))
+	}
+	results = mcpClampRecallResults(al, results)
+	if len(results) > limit {
+		results = results[:limit]
 	}
 	if results == nil {
 		results = []memory.Scored{} // an MCP agent must get [] not null (audit M5)
@@ -629,7 +653,10 @@ func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		return mcpErrorResult("query is required")
 	}
 
-	projects, err := registry.Load()
+	// T4: commandem_search has no "project" field -- it already iterates
+	// every registered project. An active allowlist clamps the SET it
+	// iterates, rather than refusing an argument that doesn't exist.
+	projects, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -694,7 +721,7 @@ func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		}
 	}
 
-	configs, err := registry.Load()
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -702,7 +729,9 @@ func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		return mcpTextResult(`{"projects":[]}`)
 	}
 
-	// Optional pattern filter.
+	// Optional pattern filter. configs is already clamped to the allowlist
+	// (mcpAllowlistConfigs), so this substring filter can only ever narrow
+	// within the allowed set -- it cannot resolve outside it.
 	if args.Project != "" {
 		pattern := strings.ToLower(args.Project)
 		var filtered []registry.ProjectConfig
@@ -733,7 +762,8 @@ func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 }
 
 func mcpToolProjects() mcpToolResult {
-	configs, err := registry.Load()
+	// T4: section 4.2 marks "projects" clamped in the default read-only set.
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -833,14 +863,14 @@ func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 	if args.Limit <= 0 {
 		args.Limit = 30
 	}
-	configs, err := registry.Load()
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
 	if args.Project != "" {
-		cfg, code := resolveConfig(args.Project)
+		cfg, rerr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 		if cfg == nil {
-			return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
+			return mcpErrorResult(fmt.Sprintf("could not resolve project %q: %v", args.Project, rerr))
 		}
 		configs = []registry.ProjectConfig{*cfg}
 	}
@@ -858,10 +888,14 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 	}
 	_ = json.Unmarshal(rawArgs, &args) // optional
 	rows, _, _, _ := roadmap.Rollup()
+	// T4: roadmap.Rollup() always computes over the whole registry, so the
+	// clamp applies to its output (both the unscoped and the single-project
+	// cases below).
+	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
 	if args.Project != "" {
-		match, code := resolveConfig(args.Project)
+		match, rerr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 		if match == nil {
-			return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
+			return mcpErrorResult(fmt.Sprintf("could not resolve project %q: %v", args.Project, rerr))
 		}
 		filtered := make([]roadmap.RollupRow, 0, 1)
 		for _, r := range rows {
@@ -908,6 +942,12 @@ func mcpToolQueue() mcpToolResult {
 	remoteRuns, _, _ := remoteRunsForQueue(fctx)
 	fcancel()
 	runs = append(runs, remoteRuns...)
+	// T4: commandem_queue has no "project" argument (it is fleet-wide by
+	// design, and "opt-in" per section 4.2's table since ReconcileStaleRuns
+	// has a benign local write side effect); when an allowlist is active it
+	// still clamps the PROJECT each run belongs to, since this is the one
+	// surface that would otherwise leak every other project's run history.
+	runs = mcpClampByProjectField(activeMCPAllowlist, runs, func(r *agents.AgentRun) string { return r.Project })
 	if runs == nil {
 		runs = []*agents.AgentRun{} // an MCP agent must get [] not null
 	}
@@ -972,7 +1012,9 @@ func mcpToolRepos(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		Dirty bool `json:"dirty"`
 	}
 	_ = json.Unmarshal(rawArgs, &args) // optional
-	configs, err := registry.Load()
+	// T4: commandem_repos has no "project" field either -- clamp the SET it
+	// fans out over, same rationale as commandem_search.
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -1025,11 +1067,7 @@ func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult 
 	if strings.TrimSpace(args.Project) == "" || strings.TrimSpace(args.Query) == "" {
 		return mcpErrorResult("project and query are required")
 	}
-	configs, err := registry.Load()
-	if err != nil {
-		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
-	}
-	cfg, err := checks.MatchConfig(args.Project, configs)
+	cfg, err := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 	if err != nil {
 		return mcpErrorResult(err.Error())
 	}
@@ -1079,7 +1117,7 @@ func mcpToolTokens(rawArgs json.RawMessage) mcpToolResult {
 		}
 		since = s
 	}
-	configs, err := registry.Load()
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -1120,6 +1158,11 @@ func mcpToolStalled() mcpToolResult {
 	now := time.Now()
 	sessions := collectStalled(snap, st, now)
 	sessions = append(sessions, collectStalledAgents(snap, st, now)...)
+	// T4: commandem_stalled's schema declares an optional "project" field
+	// but the implementation never read it even before this unit (it always
+	// ran cross-project); clamp the OUTPUT by each session's Project instead
+	// of threading a new argument through.
+	sessions = mcpClampByProjectField(activeMCPAllowlist, sessions, func(s StalledSession) string { return s.Project })
 	if sessions == nil {
 		sessions = []StalledSession{} // [] not null
 	}
@@ -1138,7 +1181,7 @@ func mcpToolSkills(rawArgs json.RawMessage) mcpToolResult {
 		Project string `json:"project"`
 	}
 	_ = json.Unmarshal(rawArgs, &args) // optional
-	configs, err := registry.Load()
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
@@ -1199,11 +1242,7 @@ func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
 		scope string
 	)
 	if strings.TrimSpace(args.Project) != "" {
-		configs, lerr := registry.Load()
-		if lerr != nil {
-			return mcpErrorResult(fmt.Sprintf("load registry: %v", lerr))
-		}
-		cfg, merr := checks.MatchConfig(args.Project, configs)
+		cfg, merr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 		if merr != nil {
 			return mcpErrorResult(merr.Error())
 		}
@@ -1214,10 +1253,34 @@ func mcpToolBoard(rawArgs json.RawMessage) mcpToolResult {
 			msgs, err = s.For(scope, limit)
 		}
 	} else {
+		// T4: with no explicit scope, an unclamped read sees the WHOLE board
+		// -- every other project's thread. When an allowlist is active and
+		// not fleet-wide, fetch a wider pool (0 = all) so the clamp below
+		// doesn't starve the requested limit, then filter to messages
+		// addressed to/from an allowed project (a true broadcast, To ==
+		// board.ToAll, stays visible -- it was meant for everyone).
+		fetchLimit := limit
+		al := activeMCPAllowlist
+		clamp := al != nil && !al.allProjects
+		if clamp {
+			fetchLimit = 0
+		}
 		if args.Unread {
 			msgs, err = s.UnreadAll()
 		} else {
-			msgs, err = s.List(limit)
+			msgs, err = s.List(fetchLimit)
+		}
+		if err == nil && clamp {
+			kept := msgs[:0]
+			for _, m := range msgs {
+				if m.To == board.ToAll || mcpProjectAllowed(al, m.To) || mcpProjectAllowed(al, m.From) {
+					kept = append(kept, m)
+				}
+			}
+			msgs = kept
+			if !args.Unread && len(msgs) > limit {
+				msgs = msgs[:limit]
+			}
 		}
 	}
 	if err != nil {
@@ -1507,7 +1570,11 @@ func mcpResourceDefinitions() []mcpResourceDef {
 			MimeType:    "application/json",
 		},
 	}
-	configs, err := registry.Load()
+	// T4: list only the allowed projects' roadmap resources (an excluded
+	// project's roadmap/<p> URI is never advertised). mcpFilterResourceDefs
+	// (wired in mcpServeStdio) is a second, defense-in-depth pass over the
+	// whole list.
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return defs
 	}
@@ -1524,7 +1591,14 @@ func mcpResourceDefinitions() []mcpResourceDef {
 
 // mcpReadResource resolves a commandem:// URI to its JSON contents, filled
 // server-side from the real registry/roadmap/memory/snapshot. Read-only.
+//
+// T4: an excluded per-project roadmap URI is reported identically to an
+// unknown one (the same "unknown resource" branch below), never a
+// distinguishable "forbidden" -- see mcpResourceAllowed.
 func mcpReadResource(uri string) (mcpResourceRead, *rpcError) {
+	if !mcpResourceAllowed(activeMCPAllowlist, uri) {
+		return mcpResourceRead{}, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown resource: %s", uri)}
+	}
 	switch {
 	case uri == mcpURIStatus:
 		return mcpResourceJSON(uri, mcpStatusResource())
@@ -1613,7 +1687,8 @@ func mcpStatusResource() any {
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}
-	out, err := wrapSourcesJSON(snap.Projects, snap.GitData, snap.GHData)
+	projects, gitData, ghData := mcpClampSnapshotProjects(activeMCPAllowlist, snap.Projects, snap.GitData, snap.GHData)
+	out, err := wrapSourcesJSON(projects, gitData, ghData)
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}
@@ -1625,7 +1700,9 @@ func mcpStatusResource() any {
 }
 
 func mcpProjectsResource() any {
-	configs, err := registry.Load()
+	// T4: mirrors commandem_projects' clamp (section 4.2's "projects
+	// (clamped)").
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}
@@ -1645,6 +1722,12 @@ func mcpMemoryResource() any {
 	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
 		entries[i], entries[j] = entries[j], entries[i]
 	}
+	// T4/D10: without this, an allowlisted agent could bypass the
+	// commandem_recall tool's D10 clamp entirely by reading this resource
+	// instead -- the same lessons, unscoped. Applied BEFORE the
+	// mcpMaxMemoryEntries cap below so "total" reports the clamped count,
+	// not the whole fleet's.
+	entries = mcpClampMemoryEntries(activeMCPAllowlist, entries)
 	if entries == nil {
 		entries = []memory.Entry{}
 	}
@@ -1665,19 +1748,32 @@ func mcpMemoryResource() any {
 
 func mcpRoadmapRollupResource() any {
 	rows, done, total, active := roadmap.Rollup()
+	// T4: mirrors commandem_roadmap's clamp -- reading the rollup RESOURCE
+	// must not be a wider window than calling the roadmap TOOL.
+	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
 	if rows == nil {
 		rows = []roadmap.RollupRow{}
+	}
+	done, total, active = 0, 0, 0
+	for _, r := range rows {
+		done += r.Done
+		total += r.Total
+		if r.Now != "" {
+			active++
+		}
 	}
 	return map[string]any{"projects": rows, "done": done, "total": total, "active": active}
 }
 
 // mcpProjectRoadmapResource returns one project's full roadmap (campaigns +
-// missions with tasks) from its in-repo manifest. An unresolvable project name is
-// a -32602 invalid-params, so a client gets a clear error rather than silence.
+// missions with tasks) from its in-repo manifest. An unresolvable project name
+// (including one outside an active allowlist, which mcpAllowlistResolveProject
+// refuses to even see) is a -32602 invalid-params, so a client gets a clear
+// error rather than silence.
 func mcpProjectRoadmapResource(project string) (any, *rpcError) {
-	cfg, code := resolveConfig(project)
+	cfg, err := mcpAllowlistResolveProject(activeMCPAllowlist, project)
 	if cfg == nil {
-		return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("could not resolve project %q (exit %d)", project, code)}
+		return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("could not resolve project %q: %v", project, err)}
 	}
 	manifest, err := registry.LoadManifest(cfg.WorkingDir)
 	if err != nil {
@@ -1877,14 +1973,48 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 		return mcpPrintConfig()
 	}
 
+	// T4: --tools/--projects arm the server-side allowlist for this process.
+	// Both empty (the default, every invocation before this unit) leaves
+	// activeMCPAllowlist nil -- unrestricted, unchanged from before T4.
+	toolsFlag, _ := cmd.Flags().GetString("tools")
+	projectsFlag, _ := cmd.Flags().GetString("projects")
+	activeMCPAllowlist = mcpAllowlistFromFlags(toolsFlag, projectsFlag)
+
 	// Stderr is available for diagnostics (MCP clients ignore it).
 	fmt.Fprintln(os.Stderr, "commandem: MCP server started (stdio).")
+	if activeMCPAllowlist != nil {
+		fmt.Fprintln(os.Stderr, "commandem: allowlist active (--tools/--projects); see `commandem mcp -h`.")
+	}
 
 	if err := mcpServeStdio(context.Background(), os.Stdin); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// mcpHandlers builds the Handlers struct the protocol loop dispatches
+// against, reading the package-level activeMCPAllowlist at call time (set by
+// cmdMCP before mcpServeStdio runs, or directly by a test). Split out from
+// mcpServeStdio so tests can drive mcp.Serve against real buffers without the
+// stdout-redirection side effect below.
+func mcpHandlers() mcp.Handlers {
+	return mcp.Handlers{
+		Name:        "commandem",
+		Version:     resolveVersion(),
+		ListTools:   mcpToolDefinitions,
+		ListPrompts: mcpPromptDefinitions,
+		CallTool:    mcpDispatchTool,
+		// T4: tools/call is refused with -32601 for a name mcpToolAllowed
+		// (the same check ListTools filters by) rejects, before CallTool
+		// ever runs -- the protocol-boundary half of the allowlist.
+		AllowTool: func(name string) bool { return mcpToolAllowed(activeMCPAllowlist, name) },
+		GetPrompt: mcpDispatchPrompt,
+		ListResources: func() []mcpResourceDef {
+			return mcpFilterResourceDefs(activeMCPAllowlist, mcpResourceDefinitions())
+		},
+		ReadResource: mcpReadResource,
+	}
 }
 
 // mcpServeStdio runs the MCP server with the process's REAL stdout as the
@@ -1902,14 +2032,5 @@ func mcpServeStdio(ctx context.Context, in io.Reader) error {
 
 	// The protocol framing lives in internal/mcp; the tool/prompt bodies (which
 	// reach commandem's internal packages) are registered here as handlers.
-	return mcp.Serve(ctx, in, proto, mcp.Handlers{
-		Name:          "commandem",
-		Version:       resolveVersion(),
-		ListTools:     mcpToolDefinitions,
-		ListPrompts:   mcpPromptDefinitions,
-		CallTool:      mcpDispatchTool,
-		GetPrompt:     mcpDispatchPrompt,
-		ListResources: mcpResourceDefinitions,
-		ReadResource:  mcpReadResource,
-	})
+	return mcp.Serve(ctx, in, proto, mcpHandlers())
 }
