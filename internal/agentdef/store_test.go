@@ -612,3 +612,209 @@ func TestStoreRefusesNonJSONTOMLValuesWithoutSourceRewrite(t *testing.T) {
 		}
 	})
 }
+
+// F2: format-preserving edit. A project definition may live as TOML, YAML or
+// JSON (section 1.1); PatchProject must write back in whatever encoding the
+// source already uses, never silently converting it to commandem's TOML
+// house format.
+
+const yamlFixture = `# owner comment stays byte-for-byte
+schema: commandem.agent
+version: 1
+name: Reviewer
+slug: reviewer
+description: Before # inline note
+model:
+  id: claude-opus-5-5 # pinned on purpose
+  effort: low
+`
+
+func TestSaveProjectFormatRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	if err := st.SaveProjectFormat("reviewer", []byte(yamlFixture), FormatYAML); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := st.LoadProject("reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(doc.Data, []byte(yamlFixture)) || doc.Definition.Model.ID != "claude-opus-5-5" {
+		t.Fatalf("YAML round-trip lost source or typed fields: %+v", doc.Definition)
+	}
+	if filepath.Ext(doc.Path) != ".yaml" {
+		t.Fatalf("YAML save used path %q", doc.Path)
+	}
+	jsonFixture := `{"schema":"commandem.agent","version":1,"name":"Auditor","slug":"auditor","description":"Before"}`
+	if err := st.SaveProjectFormat("auditor", []byte(jsonFixture), FormatJSON); err != nil {
+		t.Fatal(err)
+	}
+	jdoc, err := st.LoadProject("auditor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jdoc.Definition.Name != "Auditor" || filepath.Ext(jdoc.Path) != ".json" {
+		t.Fatalf("JSON round-trip: %+v path=%s", jdoc.Definition, jdoc.Path)
+	}
+	// A new save in a DIFFERENT format for an already-claimed slug is refused
+	// rather than creating an ambiguous second source file.
+	if err := st.SaveProjectFormat("reviewer", []byte(`{"schema":"commandem.agent","version":1,"name":"Reviewer","slug":"reviewer"}`), FormatJSON); err == nil {
+		t.Fatal("foreign-format save over an existing YAML source was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reviewer.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("foreign-format save created a second source file")
+	}
+}
+
+func TestEditNeverConverts(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	if err := st.SaveProjectFormat("reviewer", []byte(yamlFixture), FormatYAML); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PatchProject("reviewer", ScalarPatch{"description": "After"}); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := st.LoadProject("reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Definition.Description != "After" {
+		t.Fatalf("edit did not apply: %+v", doc.Definition)
+	}
+	if filepath.Ext(doc.Path) != ".yaml" {
+		t.Fatalf("edit converted the source file: now %s", doc.Path)
+	}
+	format, err := DetectFormat(doc.Path)
+	if err != nil || format != FormatYAML {
+		t.Fatalf("source encoding changed: format=%v err=%v", format, err)
+	}
+	for _, foreign := range []string{"reviewer.toml", "reviewer.json"} {
+		if _, err := os.Stat(filepath.Join(dir, foreign)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("edit created a converted %s sibling", foreign)
+		}
+	}
+}
+
+func TestYAMLEditKeepsComments(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	if err := st.SaveProjectFormat("reviewer", []byte(yamlFixture), FormatYAML); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PatchProject("reviewer", ScalarPatch{"description": "After", "model.id": "claude-haiku-5-5"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "reviewer.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# owner comment stays byte-for-byte", "# inline note", "# pinned on purpose"} {
+		if !strings.Contains(string(got), want) {
+			t.Fatalf("comment lost from edited YAML: %q\n--- got ---\n%s", want, got)
+		}
+	}
+	doc, err := st.LoadProject("reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Definition.Description != "After" || doc.Definition.Model.ID != "claude-haiku-5-5" {
+		t.Fatalf("edit did not apply through the comment-preserving path: %+v", doc.Definition)
+	}
+	if doc.Definition.Model.Effort != "low" {
+		t.Fatal("unrelated sibling field was lost")
+	}
+}
+
+func TestJSONEditStaysJSON(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	fixture := `{
+  "schema": "commandem.agent",
+  "version": 1,
+  "name": "Auditor",
+  "slug": "auditor",
+  "description": "Before",
+  "routing": {"role": "review"}
+}`
+	if err := st.SaveProjectFormat("auditor", []byte(fixture), FormatJSON); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PatchProject("auditor", ScalarPatch{"description": "After"}); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := st.LoadProject("auditor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Definition.Description != "After" || doc.Definition.Routing.Role != "review" {
+		t.Fatalf("JSON edit lost data: %+v", doc.Definition)
+	}
+	if filepath.Ext(doc.Path) != ".json" {
+		t.Fatalf("JSON edit converted the source: %s", doc.Path)
+	}
+}
+
+func TestProjectAmbiguousSlugRefused(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	if err := st.SaveProject("reviewer", []byte(coreFixture)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.yaml"), []byte(yamlFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LoadProject("reviewer"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("ambiguous two-format slug was not refused: %v", err)
+	}
+	if err := st.PatchProject("reviewer", ScalarPatch{"description": "After"}); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("patch over an ambiguous slug was not refused: %v", err)
+	}
+}
+
+// A hand-authored or imported YAML source may use the ".yml" spelling
+// (DetectFormat accepts both); PatchProject must target that exact file,
+// not recompute a ".yaml" path that doesn't exist.
+func TestPatchProjectAcceptsYMLExtension(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	path := filepath.Join(dir, "reviewer.yml")
+	if err := os.WriteFile(path, []byte(yamlFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PatchProject("reviewer", ScalarPatch{"description": "After"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "description: After") {
+		t.Fatalf("edit did not land in the .yml source: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reviewer.yaml")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("patch created a .yaml sibling instead of editing the .yml source")
+	}
+}
+
+// SaveProjectFormat re-saving an existing ".yml" source in the SAME format
+// must overwrite that real file too, not create an ambiguous ".yaml" sibling.
+func TestSaveProjectFormatAcceptsYMLExtension(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenProjectAt(dir)
+	path := filepath.Join(dir, "reviewer.yml")
+	if err := os.WriteFile(path, []byte(yamlFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	changed := []byte(strings.Replace(yamlFixture, "Before", "After", 1))
+	if err := st.SaveProjectFormat("reviewer", changed, FormatYAML); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, changed) {
+		t.Fatalf("save did not land in the existing .yml source: err=%v data=%s", err, got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reviewer.yaml")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("save created a .yaml sibling instead of overwriting the .yml source")
+	}
+}

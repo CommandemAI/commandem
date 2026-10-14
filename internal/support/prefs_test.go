@@ -351,6 +351,31 @@ func TestForgePrefRoundTripAndValidation(t *testing.T) {
 	}
 }
 
+func TestAgentFormatPrefRoundTripAndValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, ok := range []string{"", "toml", "yaml", "json"} {
+		if err := SavePreferences(Preferences{AgentFormat: ok}); err != nil {
+			t.Errorf("agent_format=%q rejected: %v", ok, err)
+		}
+	}
+	if err := SavePreferences(Preferences{AgentFormat: "xml"}); err == nil {
+		t.Error("agent_format=xml accepted, want a validation error")
+	}
+	if err := SavePreferences(Preferences{AgentFormat: "yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil || got.AgentFormat != "yaml" {
+		t.Fatalf("agent_format did not round-trip: %+v (err %v)", got, err)
+	}
+	if got.AgentFormatOr("toml") != "yaml" {
+		t.Fatalf("AgentFormatOr ignored the set preference: %q", got.AgentFormatOr("toml"))
+	}
+	if (Preferences{}).AgentFormatOr("toml") != "toml" {
+		t.Fatal("AgentFormatOr did not fall back to the built-in default")
+	}
+}
+
 // The global [hooks] table is hand-editable; a *bool false parses as non-nil
 // false (an explicit disable), an absent key stays nil (inherit default).
 func TestHooksPrefParse(t *testing.T) {
