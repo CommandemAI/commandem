@@ -104,6 +104,13 @@ var goldenCases = []goldenCase{
 	{name: "help_runner", args: []string{"runner", "--help"}},
 	{name: "help_queue", args: []string{"queue", "--help"}},
 	{name: "help_trace", args: []string{"trace", "--help"}},
+	// M3c/M3b (Mission 778 follow-up): approve --deny/--reason (Managed
+	// Agents tool confirmations) and agents --deploy/--execute (the
+	// create-from-local Managed Agents publish path) are new user-visible
+	// flags; golden their help text so a future flag-registration drift
+	// fails loudly here.
+	{name: "help_approve", args: []string{"approve", "--help"}},
+	{name: "help_agents", args: []string{"agents", "--help"}},
 
 	// ---- Empty-state outputs (no projects registered) --------------------
 	// queue --json: empty registry -> JSON "[]"; trivially stable, no paths.

@@ -17,18 +17,26 @@ import (
 )
 
 // fakeManagedAPI is a minimal, stateful double of the Managed Agents API
-// surface M3 drives: list/create sessions, interrupt (an events POST), and
-// archive. It records call order and counts so a test can assert "no POST at
-// all" (enqueue) and "interrupt before archive" (kill) against REAL commandem
-// subprocess behavior, not mocked Go calls.
+// surface M3/M3c drive: list/create/get sessions, interrupt and tool-confirm
+// (both events POSTs), archive, and create agents. It records call order and
+// counts so a test can assert "no POST at all" (enqueue), "interrupt before
+// archive" (kill), and "exactly one confirmation POST" (M3c approve) against
+// REAL commandem subprocess behavior, not mocked Go calls.
 type fakeManagedAPI struct {
-	mu          sync.Mutex
-	sessions    map[string]map[string]any
-	nextID      int
-	requests    int // all requests, including reads
-	postCount   int // every POST /v1/sessions (session creation)
-	callOrder   []string
-	lastCreated map[string]any // last POST /v1/sessions request body
+	mu        sync.Mutex
+	sessions  map[string]map[string]any
+	nextID    int
+	requests  int // all requests, including reads
+	postCount int // every POST /v1/sessions (session creation)
+	callOrder []string
+	// M3c additions below: tool-confirmation answering (GET one session,
+	// POST .../events carrying user.tool_confirmation) and agent creation
+	// (POST /v1/agents, the `agents --deploy --execute` path).
+	eventsPostCount  int              // every POST .../events request, of ANY event type(s)
+	confirmEvents    []map[string]any // every user.tool_confirmation event body seen, across all requests
+	agentPostCount   int              // every POST /v1/agents (agent creation)
+	lastAgentCreated map[string]any   // last POST /v1/agents request body
+	lastCreated      map[string]any   // last POST /v1/sessions request body
 }
 
 func newFakeManagedAPI() *fakeManagedAPI {
@@ -78,15 +86,57 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/v1/sessions/", func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 		parts := strings.SplitN(rest, "/", 2)
-		if len(parts) != 2 {
-			w.WriteHeader(http.StatusNotFound)
+		id := parts[0]
+		if len(parts) == 1 {
+			// Plain GET /v1/sessions/{id} -- GetSession, the M3c approve path's
+			// read of the session's current status/stop_reason.event_ids.
+			if r.Method != http.MethodGet {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			f.mu.Lock()
+			sess, ok := f.sessions[id]
+			f.mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			f.writeJSON(w, sess)
 			return
 		}
-		id, action := parts[0], parts[1]
+		action := parts[1]
 		switch action {
 		case "events":
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			var body struct {
+				Events []map[string]any `json:"events"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
-			f.callOrder = append(f.callOrder, "interrupt:"+id)
+			f.eventsPostCount++
+			for _, ev := range body.Events {
+				switch ev["type"] {
+				case "user.interrupt":
+					f.callOrder = append(f.callOrder, "interrupt:"+id)
+				case "user.tool_confirmation":
+					f.callOrder = append(f.callOrder, "confirm:"+id)
+					f.confirmEvents = append(f.confirmEvents, ev)
+					// A real session resumes once every blocking call is
+					// answered (events-and-streaming.md "Once all blocking
+					// events are resolved, the session transitions back to
+					// running"). This double simplifies that to "any
+					// confirmation answered" rather than tracking exactly
+					// which event ids remain outstanding, which is enough
+					// to prove the inbox item clears after `approve`.
+					if s, ok := f.sessions[id]; ok {
+						s["status"] = "running"
+						delete(s, "stop_reason")
+					}
+				}
+			}
 			f.mu.Unlock()
 			f.writeJSON(w, map[string]any{})
 		case "archive":
@@ -101,6 +151,24 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
+	mux.HandleFunc("/v1/agents", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		f.agentPostCount++
+		f.lastAgentCreated = body
+		id := fmt.Sprintf("agent_%d", f.agentPostCount)
+		f.mu.Unlock()
+		agent := map[string]any{"id": id, "type": "agent", "version": 1}
+		for k, v := range body {
+			agent[k] = v
+		}
+		f.writeJSON(w, agent)
+	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.requests++
@@ -111,10 +179,45 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// setRequiresAction mutates a stored session to idle/requires_action with
+// the given blocking event ids, simulating a live session that has paused
+// for a tool confirmation (session-operations.md / events-and-streaming.md
+// "Respond to confirmation requests").
+func (f *fakeManagedAPI) setRequiresAction(id string, eventIDs []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.sessions[id]
+	if !ok {
+		s = map[string]any{"id": id}
+		f.sessions[id] = s
+	}
+	s["status"] = "idle"
+	s["stop_reason"] = map[string]any{"type": "requires_action", "event_ids": eventIDs}
+}
+
 func (f *fakeManagedAPI) snapshot() (postCount int, order []string, lastCreated map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.postCount, append([]string(nil), f.callOrder...), f.lastCreated
+}
+
+// confirmSnapshot reports the M3c tool-confirmation state: how many POST
+// .../events requests were made (of any event type -- "exactly one
+// approval request" means this, not the number of individual confirmation
+// events inside it, since several can ride one request) and every
+// user.tool_confirmation event body seen across all of them.
+func (f *fakeManagedAPI) confirmSnapshot() (eventsPostCount int, confirmations []map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.eventsPostCount, append([]map[string]any(nil), f.confirmEvents...)
+}
+
+// agentSnapshot reports the M3b/M3c deploy state: how many POST /v1/agents
+// requests were made, and the last request body.
+func (f *fakeManagedAPI) agentSnapshot() (postCount int, lastCreated map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.agentPostCount, f.lastAgentCreated
 }
 
 // managedQueueRun is the subset of agents.AgentRun `commandem queue --json`
@@ -480,5 +583,224 @@ func TestManagedAgentsExplicitApproveDispatchesOnce(t *testing.T) {
 	}
 	if posts, _, _ = mf.fake.snapshot(); posts != 1 {
 		t.Fatalf("duplicate dispatched additional sessions: %d", posts)
+	}
+}
+
+// liveManagedRun dispatches a session (enqueue + an auto-execute runner
+// pass) and returns the LIVE namespaced run id (e.g. "anthropic:sess_1") --
+// the distinct case from TestManagedAgentsExplicitApproveDispatchesOnce's
+// `id`, which names the LOCAL pre-session-creation staged run. The tests
+// below exercise what happens AFTER a session exists and the hosted agent
+// itself pauses mid-run for a tool confirmation; that is never a locally
+// staged run (ManagedSurface.Runs is ephemeral, never persisted -- see its
+// doc comment), so it needs this distinct helper rather than the
+// queue-scraping `id` pattern above.
+func liveManagedRun(t *testing.T, c *cli, mf *managedFixture) string {
+	t.Helper()
+	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "fixture task"); code != 0 {
+		t.Fatalf("enqueue:%d %s", code, stderr)
+	}
+	if _, stderr, code := mf.run(c, "runner", "--auto-execute", "--budget-runs", "1", "--workers", "1"); code != 0 {
+		t.Fatalf("runner:%d %s", code, stderr)
+	}
+	out, stderr, code := mf.run(c, "queue", "--json")
+	if code != 0 {
+		t.Fatalf("queue:%d %s", code, stderr)
+	}
+	runs := decodeQueueRuns(t, out)
+	for _, r := range runs {
+		if r.Node == "anthropic" && strings.HasPrefix(r.RunID, "anthropic:sess_") {
+			return r.RunID
+		}
+	}
+	t.Fatalf("no live managed session in queue: %+v", runs)
+	return ""
+}
+
+// TestManagedAgentsApproveAnswersToolConfirmation is M3c's core acceptance:
+// a Managed session already running (session creation happened; this is
+// NOT the pre-creation local-approval case TestManagedAgentsExplicit
+// ApproveDispatchesOnce covers) that the hosted agent itself parks at
+// idle/requires_action must be answerable via `approve --run
+// <surface>:<session-id>`, and the inbox item must clear (the run leaves
+// awaiting-approval) once answered -- reusing design-agent-builder.md
+// section 5.2's own table (idle+requires_action -> awaiting-approval).
+//
+// Seen RED before the fix: cmdApprove's only namespaced-run handling was
+// none at all -- `approve --run anthropic:sess_1` fell into approveRuns'
+// store.GetRun(runID), which can never find a live (never-persisted)
+// ManagedSurface session, so it printed "no run \"anthropic:sess_1\"" and
+// exited 1 with zero HTTP calls.
+func TestManagedAgentsApproveAnswersToolConfirmation(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	runID := liveManagedRun(t, c, mf)
+	sessionID := strings.TrimPrefix(runID, "anthropic:")
+	mf.fake.setRequiresAction(sessionID, []string{"toolu_1"})
+
+	// Confirm the item actually shows up as awaiting-approval before
+	// answering it (the "inbox item" this approve clears).
+	out, stderr, code := mf.run(c, "queue", "--json")
+	if code != 0 {
+		t.Fatalf("queue:%d %s", code, stderr)
+	}
+	runs := decodeQueueRuns(t, out)
+	found := false
+	for _, r := range runs {
+		if r.RunID == runID {
+			found = true
+			if r.Phase != "awaiting-approval" {
+				t.Fatalf("expected %s to read awaiting-approval before answering, got %q", runID, r.Phase)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("live session %s not in queue before answering: %+v", runID, runs)
+	}
+
+	out, stderr, code = mf.run(c, "approve", "--run", runID)
+	if code != 0 {
+		t.Fatalf("approve --run %s exited %d: out=%s err=%s", runID, code, out, stderr)
+	}
+
+	eventsPosts, confirms := mf.fake.confirmSnapshot()
+	if eventsPosts != 1 {
+		t.Fatalf("expected exactly 1 POST to .../events, got %d", eventsPosts)
+	}
+	if len(confirms) != 1 {
+		t.Fatalf("expected exactly 1 user.tool_confirmation event, got %d: %+v", len(confirms), confirms)
+	}
+	if confirms[0]["tool_use_id"] != "toolu_1" || confirms[0]["result"] != "allow" {
+		t.Fatalf("unexpected confirmation event: %+v", confirms[0])
+	}
+	// Nothing else was sent: no archive, no second session creation.
+	postCount, order, _ := mf.fake.snapshot()
+	if postCount != 1 { // the one session-creation POST from liveManagedRun's runner pass
+		t.Fatalf("approve must create no NEW session, got %d POST /v1/sessions total", postCount)
+	}
+	for _, call := range order {
+		if strings.HasPrefix(call, "archive:") {
+			t.Fatalf("approve must never archive the session, got call order %v", order)
+		}
+	}
+
+	// The fake server flips a confirmed session back to running -- the
+	// inbox item must clear (no longer awaiting-approval) on the next read.
+	out, stderr, code = mf.run(c, "queue", "--json")
+	if code != 0 {
+		t.Fatalf("queue after approve:%d %s", code, stderr)
+	}
+	for _, r := range decodeQueueRuns(t, out) {
+		if r.RunID == runID && r.Phase == "awaiting-approval" {
+			t.Fatalf("inbox item did not clear after approve: %+v", r)
+		}
+	}
+}
+
+// TestManagedAgentsApproveSendsExactlyOneRequestForSeveralCalls proves the
+// "several confirmations in a single events request" contract
+// (permission-policies.md "Respond to confirmation requests": "You can
+// send several confirmations in a single events request") -- when a
+// session pauses on MULTIPLE blocking tool calls at once, one `approve
+// --run` answers all of them in exactly ONE POST, never one request per
+// call.
+func TestManagedAgentsApproveSendsExactlyOneRequestForSeveralCalls(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	runID := liveManagedRun(t, c, mf)
+	sessionID := strings.TrimPrefix(runID, "anthropic:")
+	mf.fake.setRequiresAction(sessionID, []string{"toolu_1", "toolu_2", "toolu_3"})
+
+	if _, stderr, code := mf.run(c, "approve", "--run", runID); code != 0 {
+		t.Fatalf("approve: %d %s", code, stderr)
+	}
+	eventsPosts, confirms := mf.fake.confirmSnapshot()
+	if eventsPosts != 1 {
+		t.Fatalf("expected exactly 1 POST to .../events for 3 pending calls, got %d", eventsPosts)
+	}
+	if len(confirms) != 3 {
+		t.Fatalf("expected 3 confirmation events in that one request, got %d: %+v", len(confirms), confirms)
+	}
+	got := map[string]bool{}
+	for _, ev := range confirms {
+		id, _ := ev["tool_use_id"].(string)
+		got[id] = true
+		if ev["result"] != "allow" {
+			t.Fatalf("expected result allow, got %+v", ev)
+		}
+	}
+	for _, want := range []string{"toolu_1", "toolu_2", "toolu_3"} {
+		if !got[want] {
+			t.Fatalf("missing confirmation for %s: %+v", want, confirms)
+		}
+	}
+}
+
+// TestManagedAgentsApproveDenySendsDenyMessage is the deny half: `approve
+// --run <surface>:<id> --deny --reason "..."` must send result:"deny" plus
+// deny_message (events-and-streaming.md "Confirm a tool call": "Use
+// deny_message... to explain a denial").
+func TestManagedAgentsApproveDenySendsDenyMessage(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	runID := liveManagedRun(t, c, mf)
+	sessionID := strings.TrimPrefix(runID, "anthropic:")
+	mf.fake.setRequiresAction(sessionID, []string{"toolu_1"})
+
+	out, stderr, code := mf.run(c, "approve", "--run", runID, "--deny", "--reason", "do not touch production")
+	if code != 0 {
+		t.Fatalf("approve --deny: %d out=%s err=%s", code, out, stderr)
+	}
+	_, confirms := mf.fake.confirmSnapshot()
+	if len(confirms) != 1 {
+		t.Fatalf("expected exactly 1 confirmation event, got %d", len(confirms))
+	}
+	if confirms[0]["result"] != "deny" {
+		t.Fatalf("expected result deny, got %+v", confirms[0])
+	}
+	if confirms[0]["deny_message"] != "do not touch production" {
+		t.Fatalf("expected deny_message to carry --reason, got %+v", confirms[0])
+	}
+}
+
+// TestManagedAgentsApproveToolConfirmationGated proves a Managed tool
+// confirmation is NEVER answered automatically (design-agent-builder.md
+// section 5.2: "This is never automatic: an unattended loop never answers
+// a hosted confirmation") -- an unattended run or a plugin invocation must
+// be refused before any HTTP call, exactly like the pre-creation local
+// approval case TestManagedAgentsExplicitApproveDispatchesOnce already
+// pins.
+func TestManagedAgentsApproveToolConfirmationGated(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	runID := liveManagedRun(t, c, mf)
+	sessionID := strings.TrimPrefix(runID, "anthropic:")
+	mf.fake.setRequiresAction(sessionID, []string{"toolu_1"})
+
+	for _, extra := range [][]string{{"COMMANDEM_AGENT_RUN=1"}, {"COMMANDEM_PLUGIN=1"}} {
+		_, _, code := c.runEnv(append(append([]string{}, mf.env...), extra...), "approve", "--run", runID)
+		if code == 0 {
+			t.Errorf("approval from unattended/plugin unexpectedly succeeded (env=%v)", extra)
+		}
+	}
+	if eventsPosts, _ := mf.fake.confirmSnapshot(); eventsPosts != 0 {
+		t.Fatalf("refused approvals sent %d .../events requests, want 0", eventsPosts)
+	}
+}
+
+// TestManagedAgentsApproveRefusesWhenNotAwaitingConfirmation guards against
+// answering a confirmation that doesn't exist: a live session that is still
+// running (never paused) must be refused, not silently POST an empty or
+// stale confirmation.
+func TestManagedAgentsApproveRefusesWhenNotAwaitingConfirmation(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	runID := liveManagedRun(t, c, mf) // still "running"; never parked at requires_action
+
+	if _, _, code := mf.run(c, "approve", "--run", runID); code == 0 {
+		t.Fatalf("expected approve to refuse a session that is not awaiting a tool confirmation")
+	}
+	if eventsPosts, _ := mf.fake.confirmSnapshot(); eventsPosts != 0 {
+		t.Fatalf("refused approval sent %d .../events requests, want 0", eventsPosts)
 	}
 }
