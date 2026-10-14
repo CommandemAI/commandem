@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/stashguard"
 )
 
 // nestedSessionVars are the env markers Claude Code sets to detect a
@@ -53,7 +55,9 @@ var gitRepoVars = []string{
 // and PathDirs() is prepended to PATH so node/claude resolve even under a
 // minimal GUI PATH. This is the SINGLE definition every claude spawn shares
 // (agent runs, the chat proxy, the llm providers, auto-triage, brief-me) so
-// the load-bearing strip cannot drift between hand-copied versions.
+// the load-bearing strip cannot drift between hand-copied versions. It also
+// carries internal/stashguard's `git` wrapper ahead of PATH, best-effort and
+// a no-op when the guard is disabled or has nothing to wrap.
 func CleanEnv() []string { return CleanEnvAt("") }
 
 // CleanEnvAt selects one Claude config root without mutating the parent.
@@ -77,6 +81,12 @@ func CleanEnvAt(configDir string) []string {
 		return false
 	})
 	env = EnsurePATH(env)
+	// internal/stashguard: every claude spawn shares this one definition, so
+	// the git-stash guard rides along for free on RunTurn's autonomous
+	// family AND the interactive chat proxy's main turn, best-effort and
+	// disabled/no-op when stashguard has nothing to guard (see its doc
+	// comment for the honest scope).
+	env = stashguard.PrependPATH(env)
 	if configDir != "" {
 		env = append(env, "CLAUDE_CONFIG_DIR="+configDir)
 	}

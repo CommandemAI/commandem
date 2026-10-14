@@ -302,9 +302,18 @@ var escalationVars = map[string]bool{
 	"COMMANDEM_NO_SANDBOX":          true,
 	"COMMANDEM_AGENT_RUN":           true,
 	"COMMANDEM_PLUGIN":              true,
-	"POLARIS_POWER_MODE":            true,
-	"POLARIS_CHAT_ALLOW_OVERRIDE":   true,
-	"POLARIS_NO_SANDBOX":            true,
+	// internal/stashguard's two env vars change the git-stash guardrail
+	// posture exactly like COMMANDEM_NO_SANDBOX changes the sandbox one, and
+	// the support-dir .env is writable by the very agents this guard
+	// constrains -- same self-escalation shape the 2026-07-24 hard-floor
+	// hole closed for unsafe_allow. An agent that could write its own
+	// override/disable into this file would defeat the guard silently on
+	// every subsequent spawn.
+	"COMMANDEM_ALLOW_STASH":       true,
+	"COMMANDEM_NO_STASH_GUARD":    true,
+	"POLARIS_POWER_MODE":          true,
+	"POLARIS_CHAT_ALLOW_OVERRIDE": true,
+	"POLARIS_NO_SANDBOX":          true,
 }
 
 // loadDotenvFileFiltered is loadDotenvFile with a refusal set. A refused

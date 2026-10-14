@@ -121,6 +121,35 @@ func chdir(t *testing.T, dir string) {
 	t.Cleanup(func() { _ = os.Chdir(old) })
 }
 
+// TestStashGuardVarsRefusedFromSupportDirEnv guards the self-escalation hole
+// internal/stashguard's two env vars would otherwise reopen: the support-dir
+// .env is agent-writable, exactly like every other state file under it, so
+// an unattended run could plant COMMANDEM_NO_STASH_GUARD=1 or
+// COMMANDEM_ALLOW_STASH=1 there to silently defeat its own guard on every
+// later spawn. Mirrors the existing COMMANDEM_POWER_MODE/NO_SANDBOX
+// refusal the 2026-07-24 hard-floor hole fixed.
+func TestStashGuardVarsRefusedFromSupportDirEnv(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	if err := os.WriteFile(path, []byte(
+		"COMMANDEM_NO_STASH_GUARD=1\nCOMMANDEM_ALLOW_STASH=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Unsetenv("COMMANDEM_NO_STASH_GUARD")
+	os.Unsetenv("COMMANDEM_ALLOW_STASH")
+	defer os.Unsetenv("COMMANDEM_NO_STASH_GUARD")
+	defer os.Unsetenv("COMMANDEM_ALLOW_STASH")
+
+	loadDotenvFileFiltered(path, escalationVars)
+
+	if got := os.Getenv("COMMANDEM_NO_STASH_GUARD"); got != "" {
+		t.Errorf("COMMANDEM_NO_STASH_GUARD leaked from the support-dir .env: %q", got)
+	}
+	if got := os.Getenv("COMMANDEM_ALLOW_STASH"); got != "" {
+		t.Errorf("COMMANDEM_ALLOW_STASH leaked from the support-dir .env: %q", got)
+	}
+}
+
 func TestAliasCommandemEnv(t *testing.T) {
 	// A legacy POLARIS_* var mirrors onto its canonical COMMANDEM_* name.
 	t.Setenv("POLARIS_LOG_LEVEL", "debug")

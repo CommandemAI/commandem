@@ -291,20 +291,42 @@ func TestFocusWindowValidation(t *testing.T) {
 func TestBoolPrefsPersist(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if err := SavePreferences(Preferences{
-		PowerMode: true, A2AEnabled: true, ChatAllowOverride: true,
+		PowerMode: true, A2AEnabled: true, ChatAllowOverride: true, StashGuardDisabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := LoadPreferences()
-	if err != nil || !got.PowerMode || !got.A2AEnabled || !got.ChatAllowOverride {
+	if err != nil || !got.PowerMode || !got.A2AEnabled || !got.ChatAllowOverride || !got.StashGuardDisabled {
 		t.Fatalf("bools did not round-trip: %+v (err %v)", got, err)
 	}
 	if err := SavePreferences(Preferences{}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = LoadPreferences()
-	if got.PowerMode || got.A2AEnabled || got.ChatAllowOverride {
+	if got.PowerMode || got.A2AEnabled || got.ChatAllowOverride || got.StashGuardDisabled {
 		t.Errorf("clearing bools failed: %+v", got)
+	}
+}
+
+// ApplyEnv is how a settings.toml pref reaches a GUI process (the menubar
+// app never sees a shell export). stash_guard_disabled must seed
+// COMMANDEM_NO_STASH_GUARD the same way power_mode/a2a_enabled/
+// chat_allow_override seed their own env vars.
+func TestApplyEnvSeedsStashGuardDisable(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_STASH_GUARD", "")
+	p := Preferences{StashGuardDisabled: true}
+	p.ApplyEnv()
+	if got := os.Getenv("COMMANDEM_NO_STASH_GUARD"); got != "1" {
+		t.Fatalf("COMMANDEM_NO_STASH_GUARD = %q, want \"1\"", got)
+	}
+}
+
+func TestApplyEnvLeavesStashGuardArmedByDefault(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_STASH_GUARD", "")
+	p := Preferences{}
+	p.ApplyEnv()
+	if got := os.Getenv("COMMANDEM_NO_STASH_GUARD"); got != "" {
+		t.Fatalf("COMMANDEM_NO_STASH_GUARD = %q, want unset (guard on by default)", got)
 	}
 }
 

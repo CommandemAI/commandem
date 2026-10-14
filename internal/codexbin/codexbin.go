@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/stashguard"
 )
 
 const NotFoundMsg = "Codex CLI not found in $PATH, /opt/homebrew/bin, /usr/local/bin, or ~/.local/bin; install with npm install -g @openai/codex, or set COMMANDEM_CODEX_BIN to its absolute executable path"
@@ -55,7 +57,10 @@ func Env(bin string) []string { return EnvAt(bin, "") }
 
 // EnvAt selects one isolated Codex state root without mutating the parent
 // process environment. Multiple account-backed children may therefore run at
-// the same time without racing over os.Setenv.
+// the same time without racing over os.Setenv. It also carries
+// internal/stashguard's `git` wrapper ahead of PATH (every codex spawn
+// shares this one definition), best-effort and a no-op when the guard is
+// disabled or has nothing to wrap.
 func EnvAt(bin, home string) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
@@ -67,6 +72,7 @@ func EnvAt(bin, home string) []string {
 		env = append(env, kv)
 	}
 	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env = stashguard.PrependPATH(env)
 	if home != "" {
 		env = append(env, "CODEX_HOME="+home)
 	}

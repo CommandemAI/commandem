@@ -24,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/Scarcrux/commandem/internal/stashguard"
 )
 
 // historicalDisplayEvent removes only Commandem's complete, leading
@@ -667,6 +668,16 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		return "", err
 	}
 	defer release()
+	// internal/stashguard: disclosed on stderr for every turn of the three
+	// agent classes it actually wraps PATH for (codex/gemini's EnvAt, the
+	// local tool executor's localShell) -- goose and a bare API-profile
+	// provider have no PrependPATH wiring, so they stay silent rather than
+	// claim a guard that isn't there.
+	if agent.Name() == "codex" || agent.Name() == "gemini" || agent.Name() == "local" {
+		if line := stashguard.DisclosureLine(); line != "" {
+			fmt.Fprintln(os.Stderr, line)
+		}
+	}
 	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
 		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit)
 	}

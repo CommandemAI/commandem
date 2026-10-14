@@ -42,6 +42,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/stashguard"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/workbench"
@@ -1968,6 +1969,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// + `policy ls` keep the lift visible without it.
 	eff := policyEffectiveFor(opts.WorkingDir)
 	for _, line := range eff.DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+	if line := stashguard.DisclosureLine(); line != "" {
 		fmt.Fprintln(os.Stderr, line)
 	}
 

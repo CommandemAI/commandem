@@ -119,6 +119,12 @@ var knownPrefs = []struct {
 		Valid: []string{"true", "false"},
 	},
 	{
+		Key: "stash_guard_disabled",
+		Desc: "turn OFF the git-stash guard for every agent-spawned child (claude, codex, gemini, the local tool " +
+			"executor); default false keeps the guard ON (seeds COMMANDEM_NO_STASH_GUARD when true)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key:  "local_llm_url",
 		Desc: "OpenAI-compatible local model server URL (usually set via commandem model)",
 	},
@@ -438,6 +444,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "stash_guard_disabled":
+		if prefs.StashGuardDisabled {
+			return "true"
+		}
+		return ""
 	case "local_llm_url":
 		return prefs.LocalLLMURL
 	case "local_llm_model":
@@ -611,6 +622,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.RoadmapSyncPollInterval = value // SavePreferences validates the duration
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = value == "true"
+	case "stash_guard_disabled":
+		prefs.StashGuardDisabled = value == "true"
 	case "local_llm_url":
 		prefs.LocalLLMURL = value
 	case "local_llm_model":
@@ -707,6 +720,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.RoadmapSyncPollInterval = ""
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = false
+	case "stash_guard_disabled":
+		prefs.StashGuardDisabled = false
 	case "local_llm_url":
 		prefs.LocalLLMURL = ""
 	case "local_llm_model":

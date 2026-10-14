@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/stashguard"
 )
 
 const NotFoundMsg = "Gemini CLI not found in $PATH, /opt/homebrew/bin, /usr/local/bin, or ~/.local/bin; install with npm install -g @google/gemini-cli, or set COMMANDEM_GEMINI_BIN to its absolute executable path"
@@ -56,6 +58,10 @@ func Env(bin string) []string { return EnvAt(bin, "") }
 // EnvAt selects Gemini's documented user-level state root. Gemini appends
 // .gemini inside this directory; separate children can therefore use separate
 // OAuth identities, sessions, and settings without changing the parent env.
+// It also carries internal/stashguard's `git` wrapper ahead of PATH (every
+// gemini spawn shares this one definition, including the ACP approval
+// path), best-effort and a no-op when the guard is disabled or has nothing
+// to wrap.
 func EnvAt(bin, home string) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
@@ -67,6 +73,7 @@ func EnvAt(bin, home string) []string {
 		env = append(env, kv)
 	}
 	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env = stashguard.PrependPATH(env)
 	if home != "" {
 		env = append(env, "GEMINI_CLI_HOME="+home)
 	}

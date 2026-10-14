@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/stashguard"
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
@@ -413,6 +414,12 @@ func localEditFile(path, oldText, newText string) localchat.ToolResult {
 func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
 	cmd := exec.CommandContext(ctx, "/bin/zsh", "-lc", command)
 	cmd.Dir = cwd
+	// internal/stashguard: the local tool executor is one of the four agent
+	// classes the guard names explicitly. Note the honest gap recorded in
+	// stashguard's doc comment: "-lc" is a LOGIN shell, so a dotfile that
+	// overwrites PATH wholesale (rather than prepending/appending) can push
+	// the shim back off before the command runs -- best-effort, not a wall.
+	cmd.Env = stashguard.PrependPATH(os.Environ())
 	var out cappedOutput
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()

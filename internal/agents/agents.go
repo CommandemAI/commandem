@@ -40,6 +40,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/Scarcrux/commandem/internal/stashguard"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -1347,6 +1348,9 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// internal/policy): any config-lifted floor entry is named on stderr at
 	// every spawn, and never silently.
 	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+	if line := stashguard.DisclosureLine(); line != "" {
 		fmt.Fprintln(os.Stderr, line)
 	}
 	tierEnv, tierCommand, tierErr := TierSpawn(workingDir, model)
