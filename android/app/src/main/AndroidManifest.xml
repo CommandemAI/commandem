@@ -2,12 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      P0 scope deliberately has no network client (docs/design-client-
-      architecture.md: "native Android P0 once the owner approves installing
-      the JDK and Android SDK" - status + pairing come in P1), so no
-      INTERNET permission is declared here yet. Add it alongside the first
-      real HTTP call, not before.
+      P1 adds the first real HTTP calls (GET /api/status, /api/inbox,
+      /api/queue, /api/project, POST /api/dispatch against a user-configured
+      `commandem web` server; see data/CommandemApi.kt), so INTERNET is
+      declared here now. No other permission is needed: the server address
+      and bearer token are entered by the user in SetupScreen and held in
+      app-private encrypted storage (data/SecureCredentialStore.kt), never a
+      shared/system credential store.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"

@@ -1,6 +1,7 @@
 package app.commandem.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,9 +48,13 @@ import app.commandem.android.model.StatusResponse
  * (ios/Sources/StatusView.swift) -- same three sections, same "the server
  * computed the bucket, this screen only renders it" contract.
  *
- * [onRefresh] is a no-op placeholder in P0 (there is no network client to
- * refresh from yet); the button exists so the screen already has its one
- * interactive affordance correctly labeled, ready for P1 to wire up.
+ * [onRefresh] re-fetches `/api/status` as of P1 (MainActivity wires it to
+ * [app.commandem.android.data.CommandemApi.status]); [onProjectClick]
+ * drills into [ProjectDetailScreen], and [onOpenInbox]/[onOpenQueue] open
+ * the two other P1 read surfaces (needs-you inbox, paged agent-run queue).
+ * All four default to no-ops so the existing instrumented
+ * `StatusScreenTest` (which calls `StatusScreen(status = status)` with no
+ * navigation wired up) keeps compiling and passing unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +63,9 @@ fun StatusScreen(
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
     onRefresh: () -> Unit = {},
+    onProjectClick: (String) -> Unit = {},
+    onOpenInbox: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -63,6 +73,18 @@ fun StatusScreen(
             TopAppBar(
                 title = { Text("Commandem") },
                 actions = {
+                    IconButton(onClick = onOpenInbox) {
+                        Icon(
+                            imageVector = Icons.Filled.Notifications,
+                            contentDescription = "Open needs-you inbox",
+                        )
+                    }
+                    IconButton(onClick = onOpenQueue) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.List,
+                            contentDescription = "Open agent run queue",
+                        )
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -91,6 +113,7 @@ fun StatusScreen(
                 tone = StatusTone.WARN,
                 showSuggest = true,
                 colorBlindSafe = colorBlindSafe,
+                onProjectClick = onProjectClick,
             )
             bucketSection(
                 title = "Active",
@@ -98,6 +121,7 @@ fun StatusScreen(
                 tone = StatusTone.INFO,
                 showSuggest = false,
                 colorBlindSafe = colorBlindSafe,
+                onProjectClick = onProjectClick,
             )
             bucketSection(
                 title = "Idle",
@@ -105,6 +129,7 @@ fun StatusScreen(
                 tone = StatusTone.NEUTRAL,
                 showSuggest = false,
                 colorBlindSafe = colorBlindSafe,
+                onProjectClick = onProjectClick,
             )
         }
     }
@@ -116,6 +141,7 @@ private fun LazyListScope.bucketSection(
     tone: StatusTone,
     showSuggest: Boolean,
     colorBlindSafe: Boolean,
+    onProjectClick: (String) -> Unit,
 ) {
     if (projects.isEmpty()) return
     item(key = "header-$title") {
@@ -127,6 +153,7 @@ private fun LazyListScope.bucketSection(
             tone = tone,
             showSuggest = showSuggest,
             colorBlindSafe = colorBlindSafe,
+            onClick = { onProjectClick(project.name) },
         )
     }
 }
@@ -151,6 +178,7 @@ private fun ProjectRow(
     tone: StatusTone,
     showSuggest: Boolean,
     colorBlindSafe: Boolean,
+    onClick: () -> Unit = {},
 ) {
     val tint = statusColor(tone, colorBlindSafe, MaterialTheme.colorScheme.onSurfaceVariant)
     val suggest = project.suggest?.takeIf { showSuggest && it.isNotBlank() }
@@ -167,6 +195,7 @@ private fun ProjectRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("status.project.${project.name}")
+            .clickable(onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
