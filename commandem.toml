@@ -18175,4 +18175,15 @@ unit_kind = "task"
   issue = 0
   priority = 60
   estimate = "S"
+
+[[mission]]
+  id = "m-1d558e10"
+  title = "Core: Campaign runner: durable, quota-aware parallel execution of an ordered Mission plan"
+  status = "now"
+  note = "Trigger: owner, 2026-10-14: wants a planning feature that keeps queued groups of Missions moving with many parallel agents across multiple 5-hour usage sessions ('yes i wanted a feature like that for planning. add it to group 2'). Evidence: the 2026-10-14 coordinator session ran 14 parallel lanes by hand: in-session subagents invisible to commandem queue with no receipts, a hand-written plan.md as the only durable state, manual relaunch after each 5-hour reset, manual stacked integration (rebase, one full suite, single-rerun rule, land --rm), and no rerouting when Codex24's weekly quota ran low. Scope: (1) a campaign = an ordered list of groups of Missions (by roadmap id) with dependencies, stored in Commandem state and shown on Home/inbox; (2) each lane runs as a real queued AgentRun in its own durable workbench with receipts, caps, kill and the guardrail floor, on a chosen agent/account (Claude, Codex, Gemini, local) via roles; (3) quota-aware scheduling: pause per account at its limit, resume after the reset, reroute a lane to another account/provider when one is exhausted (retry --account semantics), never silently spend beyond configured budgets; (4) an integrator that stacks finished lanes, runs one full suite per batch, applies the single-rerun rule for flaky leaves, refuses to attribute failures to load without evidence, lands with --rm, and records roadmap progress; (5) the next group opens only when its dependencies land; (6) dry-run-first plan preview and confirm-once like conduct; owner decisions surface as tappable inbox items. Builds on swarm (Mission 772: swarm run is its unbuilt piece), conduct/orchestrate, workbench, runner. Acceptance: a fake-agent campaign of 2 groups x 3 lanes runs to completion across a simulated quota reset and one simulated account exhaustion, lands in order with a full-suite gate, and survives a coordinator restart from durable state alone; each guarantee has a red-first test."
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 5
+  estimate = "XL"
+  depends_on = ["Commandem@m-7aaf3a41"]
 # <<< commandem roadmap <<<
