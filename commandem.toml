@@ -17981,4 +17981,14 @@ unit_kind = "task"
   issue = 0
   priority = 3
   estimate = "XL"
+
+[[mission]]
+  id = "m-85b52648"
+  title = "Reapply to Claude Startups when the next cohort opens"
+  status = "later"
+  note = "Owner request 2026-10-14. Claude Startups declined every open application on 2026-10-14 because the cohort filled (21x the usual application volume), not on the merits, and invited reapplication with no date given. On the due date: check claude.com/programs/startups and the FAQ; if open, reapply with the measured results (guardrail escape rates, attention precision, experiments) and the native-per-platform plan. Meanwhile, claim the Max plan's monthly API credits in the Console each billing cycle."
+  issue = 0
+  due = "2026-11-15"
+  priority = 50
+  estimate = "XS"
 # <<< commandem roadmap <<<
