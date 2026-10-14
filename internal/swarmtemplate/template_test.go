@@ -127,7 +127,7 @@ func TestTemplateSaveNeverOverwrites(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	history, err := st.History("dep-audit")
+	history, _, err := st.History("dep-audit")
 	if err != nil || len(history) != 12 {
 		t.Fatalf("history: %d %v", len(history), err)
 	}
