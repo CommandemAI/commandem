@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -109,6 +111,77 @@ func TestGuardTestWriteIgnoresLiveCommandemHomeOverride(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", isolated)
 	if err := GuardTestWrite(filepath.Join(isolated, "interaction_event_salt")); err != nil {
 		t.Fatalf("a path under the test's OWN isolated COMMANDEM_HOME was refused: %v", err)
+	}
+}
+
+// Regression (2026-10-13): a test that isolates ONLY HOME, leaving an
+// INHERITED COMMANDEM_HOME live (e.g. a CI runner's shell exports it
+// globally, and the test binary never sets its own), must resolve support
+// state through its OWN isolated HOME -- not the shared inherited directory.
+// That sharing is exactly how fixtures (comments, policy) leaked between
+// unrelated tests: each believed t.Setenv("HOME", t.TempDir()) was enough
+// isolation, but Dir()/Path() kept honoring the stale override.
+//
+// Simulated by swapping startupCommandemHome to a fake "inherited" dir (the
+// same technique TestGuardRefusesUnisolatedTestWrite uses for startupHome),
+// then setting the CURRENT env to the SAME value -- i.e. the test never
+// touched it, exactly like a real inherited override -- while isolating HOME
+// to a different temp dir.
+func TestDirIgnoresInheritedCommandemHomeOnceHomeIsIsolated(t *testing.T) {
+	inherited := filepath.Join(t.TempDir(), "shared-real-home")
+	savedOverride := startupCommandemHome
+	startupCommandemHome = inherited
+	t.Cleanup(func() { startupCommandemHome = savedOverride })
+
+	// The environment this test binary "inherited": COMMANDEM_HOME still set
+	// to exactly what it was at startup, because this test never touched it.
+	t.Setenv("COMMANDEM_HOME", inherited)
+	t.Setenv("POLARIS_HOME", "")
+
+	// The test isolates HOME only -- the mistake the real incident made.
+	isolatedHome := t.TempDir()
+	t.Setenv("HOME", isolatedHome)
+
+	got := Dir()
+	if got == inherited || strings.HasPrefix(got, inherited+string(filepath.Separator)) {
+		t.Fatalf("Dir() resolved through the inherited COMMANDEM_HOME %q despite an isolated HOME %q: got %q", inherited, isolatedHome, got)
+	}
+
+	var want string
+	switch {
+	case runtime.GOOS == "darwin":
+		want = filepath.Join(isolatedHome, "Library", "Application Support", dirName)
+	default:
+		if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
+			want = filepath.Join(xdg, dirName)
+		} else {
+			want = filepath.Join(isolatedHome, ".local", "share", dirName)
+		}
+	}
+	if got != want {
+		t.Fatalf("Dir() = %q, want %q (resolved via the isolated HOME, ignoring the inherited override)", got, want)
+	}
+
+	// LogDir() goes through the same homeOverride() seam; it must isolate too.
+	if gotLog := LogDir(); gotLog == filepath.Join(inherited, "logs") || strings.HasPrefix(gotLog, inherited+string(filepath.Separator)) {
+		t.Fatalf("LogDir() resolved through the inherited COMMANDEM_HOME: got %q", gotLog)
+	}
+}
+
+// A test that deliberately sets its OWN COMMANDEM_HOME (even one that
+// happens to be set alongside an isolated HOME) must still be honored --
+// only a value UNCHANGED from startup is neutralized.
+func TestDirHonorsADeliberatelyIsolatedCommandemHomeAlongsideHome(t *testing.T) {
+	savedOverride := startupCommandemHome
+	startupCommandemHome = filepath.Join(t.TempDir(), "whatever-was-inherited")
+	t.Cleanup(func() { startupCommandemHome = savedOverride })
+
+	ownOverride := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", ownOverride)
+	t.Setenv("HOME", t.TempDir())
+
+	if got := Dir(); got != ownOverride {
+		t.Fatalf("Dir() = %q, want the test's own deliberate COMMANDEM_HOME %q", got, ownOverride)
 	}
 }
 
