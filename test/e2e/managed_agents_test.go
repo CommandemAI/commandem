@@ -25,6 +25,7 @@ type fakeManagedAPI struct {
 	mu          sync.Mutex
 	sessions    map[string]map[string]any
 	nextID      int
+	requests    int // all requests, including reads
 	postCount   int // every POST /v1/sessions (session creation)
 	callOrder   []string
 	lastCreated map[string]any // last POST /v1/sessions request body
@@ -100,7 +101,12 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.requests++
+		f.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -240,7 +246,7 @@ func TestManagedAgentsRunnerDispatchesWithBudget(t *testing.T) {
 		t.Fatalf("enqueue exited %d: %s", code, stderr)
 	}
 
-	rout, rerr, rcode := mf.run(c, "runner", "--budget-runs", "1", "--workers", "1")
+	rout, rerr, rcode := mf.run(c, "runner", "--auto-execute", "--budget-runs", "1", "--workers", "1")
 	if rcode != 0 {
 		t.Fatalf("runner --budget-runs 1 exited %d: out=%s err=%s", rcode, rout, rerr)
 	}
@@ -320,7 +326,7 @@ func TestManagedAgentsKillInterruptsThenArchives(t *testing.T) {
 	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "write a README"); code != 0 {
 		t.Fatalf("enqueue exited %d: %s", code, stderr)
 	}
-	if _, stderr, code := mf.run(c, "runner", "--budget-runs", "1", "--workers", "1"); code != 0 {
+	if _, stderr, code := mf.run(c, "runner", "--auto-execute", "--budget-runs", "1", "--workers", "1"); code != 0 {
 		t.Fatalf("runner exited %d: %s", code, stderr)
 	}
 
@@ -389,5 +395,90 @@ func TestManagedAgentsUnreachableSurfaceNeverBlocks(t *testing.T) {
 	}
 	if strings.TrimSpace(sout) == "" {
 		t.Fatalf("status --json produced no output")
+	}
+}
+
+func TestManagedAgentsDefaultRunnerNeverSpends(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "fixture task"); code != 0 {
+		t.Fatalf("enqueue:%d %s", code, stderr)
+	}
+	mf.fake.mu.Lock()
+	before := mf.fake.requests
+	mf.fake.mu.Unlock()
+	if _, stderr, code := mf.run(c, "runner", "--budget-runs", "1", "--workers", "1"); code != 0 {
+		t.Fatalf("runner:%d %s", code, stderr)
+	}
+	mf.fake.mu.Lock()
+	after := mf.fake.requests
+	mf.fake.mu.Unlock()
+	if after != before {
+		t.Errorf("plan-only runner made %d hosted requests, want zero", after-before)
+	}
+	out, stderr, code := mf.run(c, "queue", "--json")
+	if code != 0 {
+		t.Fatalf("queue:%d %s", code, stderr)
+	}
+	runs := decodeQueueRuns(t, out)
+	if len(runs) != 1 || runs[0].Phase != "awaiting-approval" {
+		t.Fatalf("expected preserved approval-pending task, got %+v", runs)
+	}
+	if !strings.Contains(runs[0].Reason, "credits") || !strings.Contains(runs[0].Reason, "approve --run") {
+		t.Fatalf("missing credit-spend disclosure: %+v", runs[0])
+	}
+}
+
+func TestManagedAgentsExplicitApproveDispatchesOnce(t *testing.T) {
+	c := newCLI(t)
+	mf := newManagedFixture(t, c, "anthropic")
+	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "fixture task"); code != 0 {
+		t.Fatalf("enqueue:%d %s", code, stderr)
+	}
+	if _, stderr, code := mf.run(c, "runner", "--budget-runs", "1", "--workers", "1"); code != 0 {
+		t.Fatalf("runner:%d %s", code, stderr)
+	}
+	out, stderr, code := mf.run(c, "queue", "--json")
+	if code != 0 {
+		t.Fatalf("queue:%d %s", code, stderr)
+	}
+	runs := decodeQueueRuns(t, out)
+	if len(runs) != 1 || runs[0].Phase != "awaiting-approval" {
+		t.Fatalf("no pending hosted task: %+v", runs)
+	}
+	id := runs[0].RunID
+	for _, extra := range [][]string{{"COMMANDEM_AGENT_RUN=1"}, {"COMMANDEM_PLUGIN=1"}} {
+		_, _, code = c.runEnv(append(append([]string{}, mf.env...), extra...), "approve", "--run", id)
+		if code == 0 {
+			t.Errorf("approval from unattended/plugin unexpectedly succeeded")
+		}
+	}
+	if _, _, code = mf.run(c, "approve", "--all"); code == 0 {
+		t.Error("bulk approval must not spend hosted credits")
+	}
+	if posts, _, _ := mf.fake.snapshot(); posts != 0 {
+		t.Fatalf("refused approvals posted %d sessions", posts)
+	}
+	out, stderr, code = mf.run(c, "approve", "--run", id)
+	if code != 0 {
+		t.Fatalf("exact approval:%d out=%s err=%s", code, out, stderr)
+	}
+	posts, _, body := mf.fake.snapshot()
+	if posts != 1 {
+		t.Fatalf("exact approval posted %d sessions, want1", posts)
+	}
+	budget, ok := body["budget"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing required budget:%#v", body)
+	}
+	cost, ok := budget["max_list_cost"].(map[string]any)
+	if !ok || fmt.Sprint(cost["amount"]) != "350" {
+		t.Fatalf("wrong approval budget:%#v", budget)
+	}
+	if _, _, code = mf.run(c, "approve", "--run", id); code == 0 {
+		t.Error("duplicate approval accepted")
+	}
+	if posts, _, _ = mf.fake.snapshot(); posts != 1 {
+		t.Fatalf("duplicate dispatched additional sessions: %d", posts)
 	}
 }
