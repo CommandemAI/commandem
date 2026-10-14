@@ -58,8 +58,8 @@ func TestMergeAgentActivity_CodexSessionMatchesProject(t *testing.T) {
 	mergeAgentActivity(projects)
 
 	got := projects[0].AgentActivity
-	if got.IsZero() {
-		t.Fatal("AgentActivity is zero, want the codex rollout's mtime")
+	if got == nil {
+		t.Fatal("AgentActivity is nil, want the codex rollout's mtime")
 	}
 	if !got.Equal(recentWrite) {
 		t.Errorf("AgentActivity = %v, want %v (the rollout's mtime)", got, recentWrite)
@@ -70,8 +70,9 @@ func TestMergeAgentActivity_CodexSessionMatchesProject(t *testing.T) {
 }
 
 // TestMergeAgentActivity_NoMatchLeavesZero: a project with no codex/gemini
-// session anywhere must keep a zero AgentActivity (the omitempty contract),
-// never a false match.
+// session anywhere must keep a nil AgentActivity (the omitempty contract --
+// a *time.Time so a zero value is genuinely OMITTED from the wire, not
+// rendered as the "0001-01-01T00:00:00Z" sentinel), never a false match.
 func TestMergeAgentActivity_NoMatchLeavesZero(t *testing.T) {
 	resetAgentActivityCachesForTest()
 	home := t.TempDir()
@@ -81,8 +82,8 @@ func TestMergeAgentActivity_NoMatchLeavesZero(t *testing.T) {
 
 	projects := []project.Project{{Name: "Idle", WorkingDir: filepath.Join(home, "Code", "Idle")}}
 	mergeAgentActivity(projects)
-	if !projects[0].AgentActivity.IsZero() {
-		t.Errorf("AgentActivity = %v, want zero (no session anywhere)", projects[0].AgentActivity)
+	if projects[0].AgentActivity != nil {
+		t.Errorf("AgentActivity = %v, want nil (no session anywhere)", projects[0].AgentActivity)
 	}
 }
 
@@ -124,7 +125,7 @@ func TestMergeAgentActivity_WithPendingApprovals(t *testing.T) {
 	if projects[0].PendingApprovals != 1 {
 		t.Errorf("PendingApprovals = %d, want 1", projects[0].PendingApprovals)
 	}
-	if projects[0].AgentActivity.IsZero() {
-		t.Error("AgentActivity is zero, want the codex rollout's mtime")
+	if projects[0].AgentActivity == nil {
+		t.Error("AgentActivity is nil, want the codex rollout's mtime")
 	}
 }

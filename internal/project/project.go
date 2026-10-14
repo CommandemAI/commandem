@@ -148,8 +148,15 @@ type Project struct {
 	// codex.CwdActivity / gemini.CwdActivity, which cache each session file's
 	// cwd by path (a file's cwd never changes after it's written, so a known
 	// file costs one stat() per tick, never a re-read). Additive/omitempty;
-	// zero when neither engine has a session for this project.
-	AgentActivity time.Time `json:"agent_activity,omitempty"`
+	// nil when neither engine has a session for this project.
+	//
+	// *time.Time (not a plain time.Time + omitempty) for the SAME reason as
+	// LastActionTime above: a zero time.Time slipped straight past the TOML
+	// -> JSON encoder (omitempty never fires for a struct kind) and crossed
+	// the wire as "0001-01-01T00:00:00Z" the moment TestZeroTimeNeverCrosses-
+	// TheWire's full-suite sweep exercised an idle NewProject-shaped zero
+	// value -- the exact drift class this whole guard exists to catch.
+	AgentActivity *time.Time `json:"agent_activity,omitempty"`
 
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
