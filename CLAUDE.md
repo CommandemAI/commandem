@@ -107,7 +107,22 @@ commandem audit <pat> --judges claude,local --execute
                               #   naming consensus/disagreements/unique
                               #   findings per judge. Dry-run by default;
                               #   local/apple judges are free. Record in
-                              #   audits.jsonl.
+                              #   audits.jsonl. Always-on CONFIDENCE FILTER
+                              #   (Missions 841/842): each raw finding is
+                              #   scored 0-100 against a false-positive
+                              #   rubric (pre-existing/linter-catchable/
+                              #   suppressed/outside-diff) and marked, never
+                              #   dropped, under --min-confidence (default
+                              #   80); synthesis is built from the filtered
+                              #   view, --json keeps both. `review --execute
+                              #   --min-confidence N` opts the same filter
+                              #   into plain review; `--lens silent-failure`
+                              #   runs a free, deterministic Go-AST pre-pass
+                              #   (bare `_ = err`, empty err-check body, a
+                              #   mock/fallback marker) that feeds the model
+                              #   real candidates instead of asking it to
+                              #   eyeball the diff; `audit` folds the lens in
+                              #   automatically when a free judge is seated.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
@@ -244,6 +259,22 @@ commandem doctor                # audit registry for stale working_dirs,
                               #   whose real file exists); dry-run.
 commandem doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
+commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
+                              #   801): read-only, never writes/spends.
+                              #   Scores notification BUDGET (per-kind
+                              #   volume over 24h/7d vs a concrete-action
+                              #   requirement), TRUTHFUL STATUS (flags a
+                              #   surface painting an ordinary tool exit the
+                              #   same as a real failure, via the same
+                              #   closed ClassifyToolFailure vocabulary chat
+                              #   uses), and RENDER SENTINELS (a leaked Go
+                              #   zero-time, a negative/non-finite age, an
+                              #   empty display name, a count that disagrees
+                              #   with its own list) over real status/inbox/
+                              #   queue/activity/roadmap --json. A cheap
+                              #   `health` owner_eye signal (board+inbox
+                              #   only) runs every health pass; --json
+                              #   available.
 commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   READINESS: commandem.toml present + a
                               #   roadmap ([[mission]] or ROADMAP.md); plus
@@ -545,8 +576,21 @@ section above or in `commandem <verb> -h`.
   Credentials resolve at request time; Keychain reads and chat integration
   are deferred. `--json` emits an object, with clean stdout on failure.
 
-- **Status & observation:** `status` cross-project attention view; `log`
-  tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
+- **Status & observation:** `status` cross-project attention view
+  (agent-workbench lanes are HIDDEN BY DEFAULT from `status`/`stream`/
+  `projects`/web `/api/status` -- Mission 800: 191+ of a real 260-project
+  registry were `commandem workbench new` lanes, paying a full git+gh+
+  claude+vscode fetch per lane; `--include-workbenches` opts back in, a
+  base project shows a `(N workbenches)` count and the hidden-lane footer
+  names the flag; measured 26.3s->13.0s on the real registry. A fleet
+  node unreachable on repeated pulls now warns on stderr once per hour
+  instead of every call, `fleet.StaleNodes` (3+ consecutive failures)
+  surfaces read-only in `doctor`, `fleet --json`'s `stale` field, and a
+  `status` banner); `log`
+  tail a project's log; `stream` NDJSON status feed (also serves `/api/status`
+  STALE-WHILE-REVALIDATE: a cold shared cache serves the last persisted
+  snapshot instantly, marked `stale:true` + `stale_seconds`, while a
+  singleflighted background refresh warms it for the next call); `ui` terminal TUI;
   `sessions` list/tail claude sessions (`--ledger` shows a session's
   compaction re-seed ledger, phase 31 P2); `trace` replay a session's
   prompts + tool calls (key arg, error, latency) / `--stats` tool
@@ -1341,7 +1385,24 @@ section above or in `commandem <verb> -h`.
   (claude/codex/gemini) speaks MCP natively -- so we hand the agent the whole
   ecosystem in one verb instead of reimplementing a single integration. Writes
   additively (other servers + top-level keys preserved); a corrupt .mcp.json is
-  REFUSED, never clobbered. Generalizes the Figma wiring `design` already did; `plugins` list installed plugins AND the marketplace
+  REFUSED, never clobbered. Generalizes the Figma wiring `design` already did.
+  `mcp catalog` (Mission 834) ships verified presets (playwright,
+  chrome-devtools, github-readonly, linear[-readonly], gitlab, supabase,
+  sentry, context7, slack) with Source/ReadOnly/TokenHint and, for
+  per-instance servers, a `{{host}}` placeholder; `--json` adds transport/
+  auth/read_only/source/requires_host facets computed at display time so
+  they can't drift from the catalog data. `mcp add` gained `--env NAME`
+  (repeatable) to declare a stdio preset's required env var names --
+  commandem writes only a `${NAME}` reference into `.mcp.json`, never a
+  value (a literal `NAME=VALUE` is refused outright) -- and `--host
+  <hostname>` to fill a per-instance preset's URL template, validated
+  against a bare-hostname shape to block URL-injection via a crafted
+  `--host`. HONEST CAVEAT on the "every agent speaks MCP natively" framing
+  above: `.mcp.json` is a Claude-Code-specific file. Codex CLI reads
+  `~/.codex/config.toml` (`env_vars`) and Gemini CLI reads
+  `.gemini/settings.json` (no `.mcp.json` support at all) -- `mcp add`
+  today is a Claude Code convenience, not a cross-agent one; per-agent
+  config writers are a follow-up, not yet built; `plugins` list installed plugins AND the marketplace
   client (`search/show/install/remove/publish/init/verify` against the
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
   docs/plugin-security.md).
