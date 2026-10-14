@@ -1,0 +1,1 @@
+ERROR: compile codex: model "claude-opus-5-5" looks like a claude model id; codex is an OpenAI-provider engine and cannot use it (engine mismatch)

@@ -1,0 +1,17 @@
+target: antigravity
+=== file: .agents/agents/blank/agent.md (hash 64a1700c42eb) ===
+---
+# commandem:agent blank rev 64a1700c42eb (generated; edit .commandem/agents/blank.toml)
+name: blank
+description: Core toolset under the fleet policy.
+tools:
+  - view_file
+  - grep_search
+  - replace_file_content
+  - write_to_file
+  - run_command
+commandExecutionPolicy: sandbox
+---
+
+You are a general-purpose agent. Read, edit, and run commands as the task needs.
+WARNING[tools.allow]: capability "glob" has no verified antigravity tool name; omitted rather than guessed
