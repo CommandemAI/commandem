@@ -176,12 +176,15 @@ func TestLandCycleReturnsDivergenceToZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	landed, err := Land(st, repo, act)
+	landed, mergeOutput, err := Land(st, repo, act)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if landed != 2 {
 		t.Fatalf("landed = %d, want 2", landed)
+	}
+	if !strings.Contains(mergeOutput, "Fast-forward") && !strings.Contains(mergeOutput, "Updating") {
+		t.Fatalf("mergeOutput should carry the ff-merge's own stdout, got %q", mergeOutput)
 	}
 
 	// Trunk now has the work...
@@ -231,7 +234,7 @@ func TestLandRebasesOntoMovedTrunk(t *testing.T) {
 	if !act.Rebase || !act.FF {
 		t.Fatalf("diverged must rebase AND ff, got %+v", act)
 	}
-	if _, err := Land(st, repo, act); err != nil {
+	if _, _, err := Land(st, repo, act); err != nil {
 		t.Fatal(err)
 	}
 	after, err := Observe(dir, branch, "main")
