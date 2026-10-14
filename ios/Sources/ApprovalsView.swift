@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The phone's unified review surface. Rich tool approvals retain their
 // nonce-protected endpoint; every other row comes from the same canonical,
@@ -96,15 +97,7 @@ struct ApprovalsView: View {
                     .accessibilityIdentifier("review.list")
                 }
             }
-            .navigationTitle("Review")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(destination: MobileRecoveryInboxView()) {
-                        Label("Recovery inbox", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .accessibilityIdentifier("review.recovery-inbox")
-                }
-            }
+            .navigationTitle("Inbox")
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 8) {
                     ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
@@ -158,6 +151,7 @@ struct ApprovalsView: View {
                     ? "Denied from this phone."
                     : "Allowed from this phone."
                 decisionError = nil
+                MobileHaptics.notify(accepted == "deny" ? .warning : .success)
             } catch {
                 decisionError = error.localizedDescription
                 await load()
@@ -176,6 +170,7 @@ struct ApprovalsView: View {
                 if api.demo { resolvedDemo.insert(item.id) }
                 else { reviews.removeInboxItem(id: item.id) }
                 decisionError = nil
+                MobileHaptics.notify(decision == "deny" ? .warning : .success)
             } catch {
                 decisionError = error.localizedDescription
                 await load()
@@ -288,10 +283,12 @@ private struct ApprovalInboxRow: View {
 
     // A short, meaningful one-line summary shown collapsed, instead of the
     // raw command/diff by default -- the project name already lives in the
-    // section header, so this is tool + the first line of the preview.
+    // section header, so this is tool + the first line of the preview. The
+    // full first line is kept (no manual character truncation, which could
+    // cut mid-word or mid-codepoint) and clipped with a native lineLimit +
+    // ellipsis instead, so it reflows correctly at every Dynamic Type size.
     private var summaryLine: String {
-        let firstLine = approval.preview.split(separator: "\n").first.map(String.init) ?? approval.preview
-        return firstLine.count > 60 ? String(firstLine.prefix(60)) + "…" : firstLine
+        approval.preview.split(separator: "\n").first.map(String.init) ?? approval.preview
     }
 
     var body: some View {
@@ -301,7 +298,7 @@ private struct ApprovalInboxRow: View {
                     .font(.system(.callout, design: .monospaced).weight(.semibold))
                 Spacer()
             }
-            DisclosureGroup(summaryLine) {
+            DisclosureGroup {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(approval.preview)
                         .font(.system(.callout, design: .monospaced))
@@ -315,6 +312,8 @@ private struct ApprovalInboxRow: View {
                     }
                 }
                 .padding(.top, 6)
+            } label: {
+                Text(summaryLine).lineLimit(1)
             }
             .font(.system(.callout, design: .monospaced))
             if approval.pattern?.isEmpty == false {

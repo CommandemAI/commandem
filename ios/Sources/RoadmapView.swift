@@ -8,7 +8,6 @@ struct RoadmapView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
     @State private var roadmap: RoadmapResponse?
-    @State private var planningSync: PlanningSyncSnapshot?
     @State private var loading = true
     @State private var error: String?
 
@@ -29,22 +28,6 @@ struct RoadmapView: View {
                                 }
                                 ProgressView(value: Double(roadmap.missionsDone),
                                              total: Double(max(roadmap.missionsTotal, 1)))
-                            }
-                        }
-                        if let planningSync {
-                            Section("Planning Sync") {
-                                NavigationLink {
-                                    MobilePlanningSyncView(snapshot: planningSync)
-                                } label: {
-                                    let summary = PlanningSyncSummary(snapshot: planningSync)
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Label(summary.state.rawValue,
-                                              systemImage: "arrow.triangle.2.circlepath")
-                                            .fontWeight(.medium)
-                                        Text("\(summary.bindingCount) bindings · \(summary.conflictCount) conflicts · \(summary.receiptCount) receipts")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
                             }
                         }
                         missionSection("Now", status: "now", roadmap: roadmap)
@@ -120,9 +103,6 @@ struct RoadmapView: View {
         if roadmap == nil { loading = true }
         do {
             roadmap = try await api.roadmap()
-            if let envelope = try? await api.planningSync() {
-                planningSync = envelope.planningSync
-            }
             error = nil
         } catch {
             if roadmap == nil { self.error = error.localizedDescription }
@@ -131,7 +111,53 @@ struct RoadmapView: View {
     }
 }
 
-private struct MobilePlanningSyncView: View {
+// DiagnosticsPlanningSyncView is the Settings > Diagnostics entry point: it
+// owns its own fetch (moved out of RoadmapView, which no longer surfaces
+// this read-only sync-internals screen inline -- a diagnostics-only screen
+// does not belong in the primary Roadmap navigation flow).
+struct DiagnosticsPlanningSyncView: View {
+    @EnvironmentObject var api: CommandemAPI
+    @State private var snapshot: PlanningSyncSnapshot?
+    @State private var loading = true
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let snapshot {
+                MobilePlanningSyncView(snapshot: snapshot)
+            } else if loading {
+                ProgressView("Loading Planning Sync…")
+                    .navigationTitle("Planning Sync")
+                    .navigationBarTitleDisplayMode(.inline)
+            } else {
+                ContentUnavailableView(
+                    "Couldn't load Planning Sync", systemImage: "point.3.connected.trianglepath.dotted",
+                    description: Text(error ?? "Unknown error"))
+                    .navigationTitle("Planning Sync")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        do {
+            let envelope = try await api.planningSync()
+            if let value = envelope.planningSync {
+                snapshot = value
+                error = nil
+            } else {
+                error = "The Mac returned no Planning Sync data."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+        loading = false
+    }
+}
+
+struct MobilePlanningSyncView: View {
     let snapshot: PlanningSyncSnapshot
 
     var body: some View {

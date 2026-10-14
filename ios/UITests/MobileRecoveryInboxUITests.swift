@@ -1,8 +1,9 @@
 import XCTest
 import UIKit
 
-/// Ordinary Review navigation and DEBUG-only synthetic demo fixtures.
-/// These controls never configure a Mac, contact a provider or retry delivery.
+/// Ordinary Inbox + Settings > Diagnostics navigation and DEBUG-only
+/// synthetic demo fixtures. These controls never configure a Mac, contact a
+/// provider or retry delivery.
 final class MobileRecoveryInboxUITests: XCTestCase {
     private var app: XCUIApplication!
     private var expectedDynamicTypeSize = "large"
@@ -111,7 +112,7 @@ final class MobileRecoveryInboxUITests: XCTestCase {
 
     private func openInbox(reviewState: String? = nil, reviewCapture: String? = nil) {
         app.launch()
-        XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 5))
         if let reviewState {
             let title: String
             switch reviewState {
@@ -127,10 +128,19 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         } else {
             XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 5))
         }
-        let link = app.buttons["review.recovery-inbox"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
-        XCTAssertTrue(link.isHittable)
         if let reviewCapture { capture(reviewCapture) }
+        // Recovery inbox lives under Settings > Diagnostics now (a read-only
+        // evidence screen, not primary Inbox navigation) -- it stays reachable
+        // regardless of the Inbox tab's own state, which is exactly what this
+        // helper is exercised against (empty/loading/failed, see below).
+        app.buttons["Status"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
+        app.buttons["status.settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        let link = app.buttons["diagnostics.recovery-inbox"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        reveal(link) // the Diagnostics section can sit below the fold at accessibility text sizes
+        XCTAssertTrue(link.isHittable)
         link.tap()
         XCTAssertTrue(app.navigationBars["Recovery inbox"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["recovery.inbox.demo"].waitForExistence(timeout: 5))
@@ -292,5 +302,9 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp() }
     }
 }

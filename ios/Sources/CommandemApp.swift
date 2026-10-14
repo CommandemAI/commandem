@@ -210,7 +210,7 @@ enum MobileRootTab: String, CaseIterable, Identifiable {
         case .chat: "Chat"
         case .fleet: "Fleet"
         case .roadmap: "Roadmap"
-        case .approvals: "Review"
+        case .approvals: "Inbox"
         }
     }
 
@@ -387,7 +387,7 @@ struct RootView: View {
                 .tag(MobileRootTab.roadmap)
             ApprovalsView()
                 .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Review", systemImage: "tray.full") }
+                .tabItem { Label("Inbox", systemImage: "tray.full") }
                 .tag(MobileRootTab.approvals)
                 .badge(reviews.pendingCount)
         }
@@ -559,22 +559,28 @@ struct RootView: View {
         return true
     }
 
+    // Mission 661 (the mobile gesture shortcut pad) is still unfinished --
+    // its own UI-test suite has an open, unresolved blocker (see the
+    // roadmap note). Gate the entire entry bar out of release builds so an
+    // in-progress feature never ships visible; the DEBUG build (and its
+    // UI tests) keeps the full, working surface unchanged.
+    @ViewBuilder
     private var shortcutEntry: some View {
+        #if DEBUG
         HStack {
             Spacer()
             Button("Shortcuts", systemImage: "hand.draw", action: openShortcuts)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("shortcuts.open")
-            #if DEBUG
             if !showShortcuts { shortcutRootWitness }
-            #endif
         }
         .padding(.horizontal)
         .background(.thinMaterial)
-        #if DEBUG
         .overlay(alignment: .bottomLeading) {
             if !showShortcuts { shortcutPreferenceWitness }
         }
+        #else
+        EmptyView()
         #endif
     }
 
