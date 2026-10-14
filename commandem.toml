@@ -18451,7 +18451,7 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-1d558e10"
-  title = "Core: Campaign runner: durable, quota-aware parallel execution of an ordered Mission plan"
+  title = "Core: op -- the weekly, quota-sized, dependency-aware operation runner (was: Campaign runner)"
   status = "now"
   note = "Trigger: owner, 2026-10-14: wants a planning feature that keeps queued groups of Missions moving with many parallel agents across multiple 5-hour usage sessions ('yes i wanted a feature like that for planning. add it to group 2'). Evidence: the 2026-10-14 coordinator session ran 14 parallel lanes by hand: in-session subagents invisible to commandem queue with no receipts, a hand-written plan.md as the only durable state, manual relaunch after each 5-hour reset, manual stacked integration (rebase, one full suite, single-rerun rule, land --rm), and no rerouting when Codex24's weekly quota ran low. Scope: (1) a campaign = an ordered list of groups of Missions (by roadmap id) with dependencies, stored in Commandem state and shown on Home/inbox; (2) each lane runs as a real queued AgentRun in its own durable workbench with receipts, caps, kill and the guardrail floor, on a chosen agent/account (Claude, Codex, Gemini, local) via roles; (3) quota-aware scheduling: pause per account at its limit, resume after the reset, reroute a lane to another account/provider when one is exhausted (retry --account semantics), never silently spend beyond configured budgets; (4) an integrator that stacks finished lanes, runs one full suite per batch, applies the single-rerun rule for flaky leaves, refuses to attribute failures to load without evidence, lands with --rm, and records roadmap progress; (5) the next group opens only when its dependencies land; (6) dry-run-first plan preview and confirm-once like conduct; owner decisions surface as tappable inbox items. Builds on swarm (Mission 772: swarm run is its unbuilt piece), conduct/orchestrate, workbench, runner. Acceptance: a fake-agent campaign of 2 groups x 3 lanes runs to completion across a simulated quota reset and one simulated account exhaustion, lands in order with a full-suite gate, and survives a coordinator restart from durable state alone; each guarantee has a red-first test."
   campaign = "Superior on every surface (2026-10-14 plan)"
@@ -18460,24 +18460,21 @@ unit_kind = "task"
   estimate = "XL"
   depends_on = ["Commandem@m-7aaf3a41"]
 
-[[mission]]
-  id = "m-683d1775"
-  title = "Core: op -- the weekly, quota-sized, dependency-aware operation runner (plan/start/ls/show/status/report/pause/resume/stop)"
-  status = "now"
-  note = "Trigger: owner decisions 2026-10-14 (docs/design-operation-runner.md 'Owner decisions, resolved'; see project memory op_runner_decisions): an ORDERED, quota-sized, dependency-aware operation over roadmap work, where a STAGE is a dependency group and a LANE is one agent working one Mission. Named 'op' (not 'campaign') to avoid colliding with the existing roadmap Campaign noun; plain stage/lane terms, no military jargon. Eligibility is an additive opt-in via a project's own commandem.toml [op]\\nmissions = [...] table (least-invasive vs touching the shared registry struct a dozen other lanes were editing concurrently). Integrate4 shipped P1 (3a857cea: internal/campaign data model/store/planner/renderer) then renamed internal/campaign -> internal/operation (6b8b1eb8, 9f46f180) once the naming decision landed, then P2 (939955bd: the op verb itself -- plan/start/ls/show/status/report/pause/resume/stop). op plan is a dry-run preview (real eligible Missions + claude's actual weekly headroom for sizing, cascading deferral when a dependency gets cut); op start VALIDATES and PERSISTS a draft as scheduled -- the ONE authorization event, dispatch itself is P3. pause/resume self-gate inside an unattended run/plugin (COMMANDEM_AGENT_RUN/COMMANDEM_PLUGIN, since they change future spend); stop is never gated, matching kill. adjust is a named stub. P3 (actual dispatch of a scheduled op) is NOT yet built; phased rollout ends in an owner review before any unattended run per the fourth owner decision."
-  issue = 0
-
   [[mission.task]]
-    id = "t-8b4a3024"
+    id = "t-a634fb1c"
     title = "P1: internal/campaign (renamed internal/operation) data model, store, planner, and renderer."
     done = true
 
   [[mission.task]]
-    id = "t-8d7c1ba5"
+    id = "t-dff405f4"
     title = "P2: the op verb -- plan/start/ls/show/status/report/pause/resume/stop."
     done = true
 
   [[mission.task]]
-    id = "t-ab9f91df"
-    title = "P3: actual dispatch of a scheduled/started op (not yet built; ends in an owner review before any unattended run)."
+    id = "t-b7732e5f"
+    title = "P3: actual dispatch of a started op plus the integrator (auto-merge on a non-vacuous gate, manual pref); ends in an owner review on a real week before any unattended run."
+
+  [[mission.comment]]
+    text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
+    at = "2026-10-14T22:51:55Z"
 # <<< commandem roadmap <<<
