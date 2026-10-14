@@ -129,3 +129,51 @@ struct MobileDestinationsView: View {
         }
     }
 }
+
+// DiagnosticsDestinationsPickerView is the Settings > Diagnostics entry
+// point: Saved destinations is per-project data (it needs a project name),
+// so instead of the removed per-project ProjectDetailView link, Diagnostics
+// offers a project picker that pushes into the same read-only inspector.
+struct DiagnosticsDestinationsPickerView: View {
+    @EnvironmentObject private var api: CommandemAPI
+    @State private var projects: [String] = []
+    @State private var loading = true
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let error, projects.isEmpty {
+                ContentUnavailableView("Couldn't load projects", systemImage: "tray.full",
+                                       description: Text(error))
+            } else if loading && projects.isEmpty {
+                ProgressView("Loading projects…")
+            } else if projects.isEmpty {
+                ContentUnavailableView("No projects", systemImage: "tray.full",
+                                       description: Text("Register a project on the Mac first."))
+            } else {
+                List(projects, id: \.self) { name in
+                    NavigationLink(name) {
+                        MobileDestinationsView(projectName: name)
+                    }
+                    .accessibilityIdentifier("diagnostics.destinations.project.\(name)")
+                }
+            }
+        }
+        .navigationTitle("Saved destinations")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        do {
+            let s = try await api.status()
+            projects = (s.attention + s.active + s.idle).map(\.name).sorted()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        loading = false
+    }
+}

@@ -12,6 +12,11 @@ struct StatusView: View {
     @State private var data: StatusResponse?
     @State private var error: String?
     @State private var loading = true
+    @State private var searchText = ""
+    // Idle is almost always the largest, least-actionable bucket (~80
+    // projects renders flat without this); collapsed by default so the
+    // list opens on what matters, expandable with a tap on its header.
+    @State private var idleExpanded = false
     @State private var showSettings = {
         #if DEBUG
         // Simulator screenshot seam: open the real settings sheet without UI
@@ -32,11 +37,13 @@ struct StatusView: View {
                     List {
                         bucket("Needs attention", data.attention, tint: StatusPalette.warn(theme: mobileTheme), showSuggest: true)
                         bucket("Active", data.active, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
-                        bucket("Idle", data.idle, tint: .secondary, showSuggest: false)
+                        bucket("Idle", data.idle, tint: .secondary, showSuggest: false, collapsible: true)
                     }
                     .listStyle(.insetGrouped)
                     .mobileThemedScrollableBackground()
                     .accessibilityIdentifier("status.list")
+                    .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
+                                prompt: "Search projects")
                     .overlay { if allEmpty(data) { emptyState } }
                 } else if let error {
                     ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
@@ -54,9 +61,10 @@ struct StatusView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
-                        Image(systemName: "paintpalette")
+                        Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("Appearance and accessibility")
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("status.settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -94,28 +102,62 @@ struct StatusView: View {
         await load()
     }
 
+    private func filtered(_ projects: [Project]) -> [Project] {
+        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return projects }
+        return projects.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+
     @ViewBuilder
-    private func bucket(_ title: String, _ projects: [Project], tint: Color, showSuggest: Bool) -> some View {
-        if !projects.isEmpty {
-            Section(header: Text("\(title) (\(projects.count))").foregroundStyle(tint)) {
-                ForEach(projects) { p in
-                    NavigationLink(value: p) {
-                        ProjectRow(project: p, tint: tint, showSuggest: showSuggest)
+    private func bucket(_ title: String, _ projects: [Project], tint: Color, showSuggest: Bool,
+                        collapsible: Bool = false) -> some View {
+        let shown = filtered(projects)
+        // A search in progress always force-expands a collapsed section --
+        // otherwise a match living in Idle would be invisible by default.
+        let expanded = !collapsible || idleExpanded || !searchText.isEmpty
+        if !shown.isEmpty {
+            Section {
+                if expanded {
+                    ForEach(shown) { p in
+                        NavigationLink(value: p) {
+                            ProjectRow(project: p, tint: tint, showSuggest: showSuggest)
+                        }
+                        .accessibilityIdentifier("status.project.\(p.name)")
+                        .mobileThemedRowBackground()
                     }
-                    .accessibilityIdentifier("status.project.\(p.name)")
-                    .mobileThemedRowBackground()
+                }
+            } header: {
+                if collapsible {
+                    Button {
+                        withAnimation { idleExpanded.toggle() }
+                    } label: {
+                        HStack {
+                            Text("\(title) (\(shown.count))").foregroundStyle(tint)
+                            Spacer()
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("status.section.\(title).toggle")
+                    .accessibilityAddTraits(.isButton)
+                } else {
+                    Text("\(title) (\(shown.count))").foregroundStyle(tint)
                 }
             }
         }
     }
 
+    @ViewBuilder
     private var emptyState: some View {
-        ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
-                               description: Text("No projects are in the attention bucket right now."))
+        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+            ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
+                                   description: Text("No projects are in the attention bucket right now."))
+        } else {
+            ContentUnavailableView.search(text: searchText)
+        }
     }
 
     private func allEmpty(_ d: StatusResponse) -> Bool {
-        d.attention.isEmpty && d.active.isEmpty && d.idle.isEmpty
+        filtered(d.attention).isEmpty && filtered(d.active).isEmpty && filtered(d.idle).isEmpty
     }
 
     private func load() async {
@@ -283,6 +325,11 @@ struct SettingsView: View {
                     Text("Show provider-exposed thinking summaries and tool activity, collapsed by default. Private model reasoning is never requested or inferred.")
                 }
                 .mobileThemedRowBackground()
+                #if DEBUG
+                // Mission 661 (the mobile gesture shortcut pad) is still
+                // unfinished and its entry bar is release-gated (see
+                // CommandemApp.swift); this control would otherwise be an
+                // orphaned toggle for a feature with no reachable entry point.
                 Section {
                     Toggle("Draw in Shortcuts", isOn: gestureShortcuts.drawEnabled)
                         .accessibilityIdentifier("settings.shortcuts.draw")
@@ -292,12 +339,38 @@ struct SettingsView: View {
                     Text("Draw starts off. When enabled, use direct touch inside the Shortcuts pad. Ordinary shortcut buttons work with Draw off.")
                 }
                 .mobileThemedRowBackground()
+                #endif
                 Section {
                     Toggle("Color-blind-safe colors", isOn: $colorBlindSafe)
                 } header: {
                     Text("Accessibility")
                 } footer: {
                     Text("Swap the green/red status colors for the Okabe-Ito blue/vermilion set, which stays distinguishable across color-vision types.")
+                }
+                .mobileThemedRowBackground()
+                Section {
+                    NavigationLink {
+                        MobileRecoveryInboxView()
+                    } label: {
+                        Label("Recovery inbox", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .accessibilityIdentifier("diagnostics.recovery-inbox")
+                    NavigationLink {
+                        DiagnosticsPlanningSyncView()
+                    } label: {
+                        Label("Planning Sync", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                    .accessibilityIdentifier("diagnostics.planning-sync")
+                    NavigationLink {
+                        DiagnosticsDestinationsPickerView()
+                    } label: {
+                        Label("Saved destinations", systemImage: "tray.full")
+                    }
+                    .accessibilityIdentifier("diagnostics.destinations")
+                } header: {
+                    Text("Diagnostics")
+                } footer: {
+                    Text("Read-only evidence screens: saved sync state, retained retries/conflicts, and saved collaboration destinations. None of these configure, authorize, or retry anything.")
                 }
                 .mobileThemedRowBackground()
             }

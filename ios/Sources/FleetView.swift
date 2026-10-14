@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // FleetView is the agent-fleet monitor: the phone view of `commandem queue` over
 // GET /api/queue -- in-flight runs (with their live activity line) polled every
@@ -13,6 +14,7 @@ struct FleetView: View {
     @State private var error: String?
     @State private var loading = true
     @State private var message: String?
+    @State private var messageIsError = false
     @State private var killTarget: WebRun?
     @State private var confirmStopAll = false
     @State private var showCompose = false
@@ -39,8 +41,24 @@ struct FleetView: View {
         .navigationTitle("Fleet")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
-            ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
-                               onRetry: { Task { await retry() } })
+            VStack(spacing: 8) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await retry() } })
+                // Shown right where the action was taken (Kill / Stop all /
+                // Queue a task), not buried in a Section after every run and
+                // receipt row -- a "Kill sent" line at the bottom of a long
+                // list could scroll off-screen before anyone saw it.
+                if let message {
+                    Label(message, systemImage: messageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(messageIsError ? .red : .secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.ultraThinMaterial)
+                        .accessibilityIdentifier("fleet.message")
+                }
+            }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -106,9 +124,6 @@ struct FleetView: View {
                     }
                 }
             }
-            if let message {
-                Section { Text(message).font(.callout).foregroundStyle(.secondary) }
-            }
         }
         .listStyle(.insetGrouped)
         .mobileThemedScrollableBackground()
@@ -157,12 +172,16 @@ struct FleetView: View {
 
     private func kill(flags: [String: String]) async {
         message = nil
+        messageIsError = false
         do {
             try await api.dispatch(action: "kill", flags: flags)
             message = flags["all"] != nil ? "Stop all sent." : "Kill sent."
+            messageIsError = false
+            MobileHaptics.notify(.warning)
             await load()
         } catch {
             message = error.localizedDescription
+            messageIsError = true
         }
     }
 }
@@ -324,12 +343,21 @@ struct ComposeTaskView: View {
     @State private var task = ""
     @State private var sending = false
     @State private var error: String?
+    @State private var projectsError: String?
+    @State private var loadingProjects = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Project") {
-                    if projects.isEmpty {
+                    if let projectsError, projects.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(projectsError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.callout).foregroundStyle(.red)
+                            Button("Retry") { Task { await loadProjects() } }
+                                .buttonStyle(.bordered)
+                        }
+                    } else if projects.isEmpty {
                         ProgressView()
                     } else {
                         Picker("Project", selection: $selected) {
@@ -371,12 +399,20 @@ struct ComposeTaskView: View {
     }
 
     private func loadProjects() async {
-        guard projects.isEmpty else { return }
-        if let s = try? await api.status() {
+        guard projects.isEmpty, !loadingProjects else { return }
+        loadingProjects = true
+        defer { loadingProjects = false }
+        do {
+            let s = try await api.status()
             // Attention first (most likely targets), then the rest.
             let names = (s.attention + s.active + s.idle).map(\.name)
             projects = names
             if selected.isEmpty, let first = names.first { selected = first }
+            projectsError = nil
+        } catch {
+            // A silently-swallowed error here left the ProgressView spinning
+            // forever with no way out; surface it with a Retry instead.
+            projectsError = error.localizedDescription
         }
     }
 
@@ -388,6 +424,7 @@ struct ComposeTaskView: View {
             try await api.dispatch(action: "enqueue", project: selected,
                                    flags: ["task": task.trimmingCharacters(in: .whitespacesAndNewlines)])
             onQueued(selected)
+            MobileHaptics.notify(.success)
             dismiss()
         } catch {
             self.error = error.localizedDescription
