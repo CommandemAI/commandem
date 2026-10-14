@@ -17243,6 +17243,10 @@ unit_kind = "task"
     title = "F1 (codex): strict TOML/YAML/JSON codec, maintained YAML dependency, ambiguous-slug refusal and named RED/GREEN controls"
     done = true
 
+  [[mission.task]]
+    id = "t-33230cfa"
+    title = "TEAM PERSONAS (owner decision 2026-10-13, after A2 import/export + A3 compilers land): define portable commandem.agent personas Owner's Eye (UX tester: screenshots, real-data counts, owner's-eye checks, files evidence-backed issues), Feedback Triager (keeps the owner feedback ledger current, reports to roadmap, flags repeats), Release Manager (merge queue, stacked full suites, installs, service restarts, TestFlight), Research Lead (preregister, validate on a sample, run, write up); port the existing commander and fable definitions; compile per engine (e.g. Release Manager on codex, auditor on opus) and surface team status in the app"
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
