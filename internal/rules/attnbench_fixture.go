@@ -115,6 +115,30 @@ func buildAttnCorpus() []AttnCase {
 		},
 	)
 
+	// ---- codescan-high-severity (urgency 77): the last code-content
+	// security pattern scan found a critical/high dangerous pattern (eval
+	// injection, unsafe deserialization, shell injection, ...) in the
+	// project's OWN source. Actionable the same way a critical/high CVE is.
+	// A scan with only medium/low findings stays quiet (burst vs storm).
+	cases = append(cases,
+		AttnCase{
+			Name: "codescan/critical-eval-injection",
+			Project: project.Project{Name: "api", CodeScan: &project.CodeScanInfo{
+				Critical: 1, High: 2, Total: 3,
+			}},
+			WantReason: ReasonCodeScan, Relevant: true,
+			Note: "a critical shell-injection pattern plus two high findings in the project's own code",
+		},
+		AttnCase{
+			Name: "codescan/medium-only-quiet",
+			Project: project.Project{Name: "docs-site", CodeScan: &project.CodeScanInfo{
+				Medium: 2, Total: 2,
+			}},
+			WantReason: ReasonNone,
+			Note:       "only medium findings (e.g. weak crypto) -- reported but never page-worthy",
+		},
+	)
+
 	// ---- links (urgency 75): the last link-check found broken links.
 	cases = append(cases,
 		AttnCase{

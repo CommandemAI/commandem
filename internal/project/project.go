@@ -144,6 +144,16 @@ type Project struct {
 	// (modeled on Monitor, NOT on health -- see rules.vulnCritical).
 	Vuln *VulnInfo `json:"vuln,omitempty"`
 
+	// CodeScan holds the last code-CONTENT security pattern scan summary
+	// (eval/exec injection, unsafe deserialization, shell injection, XSS
+	// sinks, disabled TLS verification, weak crypto, hardcoded credentials).
+	// Populated by merging codescan.json; nil until the project has been
+	// scanned (`commandem codescan`). Distinct from Vuln (declared
+	// dependencies) -- this is what the project's OWN code contains. A
+	// critical/high finding elevates to attention (modeled on Vuln -- see
+	// rules.codeScanHighSeverity).
+	CodeScan *CodeScanInfo `json:"codescan,omitempty"`
+
 	// VSCodeOpen: this project's working_dir is currently open as a
 	// VS Code window (internal/sources/vscode). One input to
 	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
@@ -251,6 +261,23 @@ type VulnInfo struct {
 	Medium     int    `json:"medium,omitempty"`
 	Low        int    `json:"low,omitempty"`
 	Unknown    int    `json:"unknown,omitempty"`
+	Total      int    `json:"total,omitempty"`
+	ScannedAt  string `json:"scanned_at,omitempty"`
+	Skipped    bool   `json:"skipped,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
+}
+
+// CodeScanInfo is the per-project code-content security pattern scan
+// summary from codescan.json, surfaced in the status view. Counts are the
+// FULL finding-set rollup (even when the detail list is truncated for
+// storage -- see internal/codescan.BuildProjectScan). A positive Critical or
+// High count elevates the project to attention (rules.codeScanHighSeverity);
+// Medium/Low stay visible-but-quiet. ScannedAt carries scan freshness.
+type CodeScanInfo struct {
+	Critical   int    `json:"critical,omitempty"`
+	High       int    `json:"high,omitempty"`
+	Medium     int    `json:"medium,omitempty"`
+	Low        int    `json:"low,omitempty"`
 	Total      int    `json:"total,omitempty"`
 	ScannedAt  string `json:"scanned_at,omitempty"`
 	Skipped    bool   `json:"skipped,omitempty"`

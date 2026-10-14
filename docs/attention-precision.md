@@ -29,10 +29,10 @@ For each reason, over the fixture:
 
 ## Headline
 
-- **Overall attention precision: 93.3%** (14/15 fired flags were worth acting on)
-- **Overall attention recall: 100.0%** (14/14 worth-surfacing items were surfaced)
-- **False attention on true negatives: 0/8** (healthy/active/parked projects wrongly flagged)
-- Fixture size: **23** labelled cases
+- **Overall attention precision: 94.4%** (17/18 fired flags were worth acting on)
+- **Overall attention recall: 100.0%** (17/17 worth-surfacing items were surfaced)
+- **False attention on true negatives: 0/10** (healthy/active/parked projects wrongly flagged)
+- Fixture size: **28** labelled cases
 
 ## Per-reason precision / recall
 
@@ -41,6 +41,8 @@ For each reason, over the fixture:
 | `approvals` | 2 | 2 | 0 | 0 | 100.0% | 100.0% |
 | `stalled` | 2 | 2 | 0 | 0 | 100.0% | 100.0% |
 | `monitor-down` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
+| `vuln-critical` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
+| `codescan-high-severity` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `links` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `agent-plan` | 2 | 2 | 0 | 0 | 100.0% | 100.0% |
 | `killed` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
@@ -48,6 +50,7 @@ For each reason, over the fixture:
 | `error` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `failing-checks` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `finished-run` | 2 | 1 | 1 | 0 | 50.0% | 100.0% |
+| `workbench` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `custom` | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 
 ## Which reasons are noisy?
@@ -71,6 +74,10 @@ own stated intent, not a subjective guess.
 | `stalled/you-spoke-agent-silent` | stalled | relevant | stalled | you asked, sonnet has been silent 45m (> 30m window) -- likely wedged |
 | `stalled/haiku-silent-sooner` | stalled | relevant | stalled | a fast model silent 20m (> 15m haiku tier) is suspicious |
 | `monitor-down/service-3x` | monitor-down | relevant | monitor-down | the production site is down 4 checks running -- page-worthy |
+| `vuln-critical/high-cve` | vuln-critical | relevant | vuln-critical | a critical + two high CVEs in declared deps -- fix or accept before ship |
+| `vuln-critical/medium-only-quiet` | (none) | true-neg | (none) | only medium/low findings -- reported but never page-worthy (burst vs storm) |
+| `codescan/critical-eval-injection` | codescan-high-severity | relevant | codescan-high-severity | a critical shell-injection pattern plus two high findings in the project's own code |
+| `codescan/medium-only-quiet` | (none) | true-neg | (none) | only medium findings (e.g. weak crypto) -- reported but never page-worthy |
 | `links/broken-found` | links | relevant | links | 3 broken links found on the last check -- fixable |
 | `agent-plan/awaiting-approval` | agent-plan | relevant | agent-plan | the runner produced a plan; approve or reject it |
 | `agent-plan/planned` | agent-plan | relevant | agent-plan | an ask produced a plan awaiting your approve |
@@ -80,6 +87,7 @@ own stated intent, not a subjective guess.
 | `failing-checks/test-red` | failing-checks | relevant | failing-checks | the periodic test suite is red -- fix it |
 | `finished-run/result-to-review` | finished-run | relevant | finished-run | a long-run finished with output worth reviewing before the next |
 | `finished-run/stale-completion` | finished-run | NOISE | finished-run | a routine completion you glance past every morning -- noise |
+| `workbench/commits-to-land` | workbench | relevant | workbench | the codex workbench committed work that has not reached trunk |
 | `custom/uncommitted-over-threshold` | custom | relevant | custom | you set a 10-file cap; 25 uncommitted files tripped it |
 | `negative/healthy-periodic` | (none) | true-neg | (none) | a periodic project whose checks pass -- quiet, never attention |
 | `negative/parked-agent-spoke-last` | (none) | true-neg | (none) | agent replied and is waiting on you -- parked, deliberately NOT stalled |

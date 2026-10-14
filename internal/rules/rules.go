@@ -368,6 +368,8 @@ func Urgency(p project.Project) int {
 		return 80 // a service is down
 	case vulnCritical(p):
 		return 78 // a critical/high CVE in a shipped dependency
+	case codeScanHighSeverity(p):
+		return 77 // a critical/high dangerous pattern in the project's OWN code
 	case linksBroken(p):
 		return 75
 	case budgetExceeded(p):
@@ -505,6 +507,17 @@ func vulnCritical(p project.Project) bool {
 	return p.Vuln != nil && (p.Vuln.Critical > 0 || p.Vuln.High > 0)
 }
 
+// codeScanHighSeverity: the last code-content security pattern scan
+// (`commandem codescan`) found a CRITICAL or HIGH severity pattern (eval/exec
+// injection, unsafe deserialization, shell injection, an XSS sink, disabled
+// TLS verification, a hardcoded credential, ...) in the project's OWN
+// source. Modeled directly on vulnCritical -- same severity-gated,
+// burst-vs-storm posture (medium/low findings are reported but never raise
+// attention).
+func codeScanHighSeverity(p project.Project) bool {
+	return p.CodeScan != nil && (p.CodeScan.Critical > 0 || p.CodeScan.High > 0)
+}
+
 // linksBroken: broken links on the last run are actionable. Errored runs
 // (the hook couldn't execute) don't alarm.
 func linksBroken(p project.Project) bool {
@@ -553,6 +566,9 @@ func baseBucket(p project.Project) string {
 		return BucketAttention
 	}
 	if vulnCritical(p) {
+		return BucketAttention
+	}
+	if codeScanHighSeverity(p) {
 		return BucketAttention
 	}
 	if linksBroken(p) {
@@ -665,6 +681,14 @@ func Suggest(p project.Project) string {
 			noun = "vulnerability"
 		}
 		return fmt.Sprintf("%d critical/high dependency %s - `commandem vulns %s`", n, noun, p.Name)
+	}
+	if codeScanHighSeverity(p) {
+		n := p.CodeScan.Critical + p.CodeScan.High
+		noun := "findings"
+		if n == 1 {
+			noun = "finding"
+		}
+		return fmt.Sprintf("%d critical/high code-content security %s - `commandem codescan %s`", n, noun, p.Name)
 	}
 	if linksBroken(p) {
 		return fmt.Sprintf("broken links found - `commandem links %s`", p.Name)
@@ -794,6 +818,11 @@ func Hash(p project.Project) string {
 	// critical/high finding appears (or is resolved), re-surfacing it.
 	if p.Vuln != nil {
 		fmt.Fprintf(h, "vuln=%d:%d\n", p.Vuln.Critical, p.Vuln.High)
+	}
+	// codescan counts folded in so an ack auto-invalidates when a new
+	// critical/high code-content finding appears (or is resolved).
+	if p.CodeScan != nil {
+		fmt.Fprintf(h, "codescan=%d:%d\n", p.CodeScan.Critical, p.CodeScan.High)
 	}
 	// pending-approval count folded in so an ack auto-invalidates when a new
 	// tool gate appears (or is answered), re-surfacing the blocked chat.

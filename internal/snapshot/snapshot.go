@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/codescan"
 	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -429,6 +430,13 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	t = time.Now()
 	mergeVulnState(snap.Projects)
 	snapshotTiming("merge-vuln", t)
+	// Merge code-content security pattern scan state from codescan.json.
+	// Same no-config-gate posture as mergeVulnState: a project never scanned
+	// (`commandem codescan`) stays nil (no attention); a critical/high
+	// finding elevates via rules.codeScanHighSeverity.
+	t = time.Now()
+	mergeCodeScanState(snap.Projects)
+	snapshotTiming("merge-codescan", t)
 	// Merge pending interactive tool-approvals (chat/agent Allow/Deny gates)
 	// from the approvals registry. A positive count elevates a project to
 	// attention (rules.Bucket): the gate blocks the turn until you answer.
@@ -879,6 +887,36 @@ func mergeVulnState(projects []project.Project) {
 			vi.ScannedAt = pv.ScannedAt.Format(time.RFC3339)
 		}
 		projects[i].Vuln = vi
+	}
+}
+
+// mergeCodeScanState populates project.CodeScanInfo on each project that has
+// a recorded scan in codescan.json. No config gate (same as mergeVulnState):
+// a project is scannable if it's a git repo; one never scanned
+// (`commandem codescan`) simply has no state (nil CodeScan, no attention).
+func mergeCodeScanState(projects []project.Project) {
+	cs := codescan.LoadState()
+	if len(cs.Projects) == 0 {
+		return
+	}
+	for i := range projects {
+		ps, ok := cs.Projects[projects[i].Name]
+		if !ok {
+			continue
+		}
+		ci := &project.CodeScanInfo{
+			Critical:   ps.Counts.Critical,
+			High:       ps.Counts.High,
+			Medium:     ps.Counts.Medium,
+			Low:        ps.Counts.Low,
+			Total:      ps.Counts.Total,
+			Skipped:    ps.Skipped,
+			SkipReason: ps.SkipReason,
+		}
+		if !ps.ScannedAt.IsZero() {
+			ci.ScannedAt = ps.ScannedAt.Format(time.RFC3339)
+		}
+		projects[i].CodeScan = ci
 	}
 }
 

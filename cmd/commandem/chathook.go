@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/codescan"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -85,8 +87,23 @@ func cmdChatPermissionHook(args []string) int {
 			emitHookDecision("deny", reason)
 			return 0
 		}
-		if warning := agents.TierReadWarning(dir, in.ToolName, in.ToolInput, cfg.ReadCap); warning != "" {
-			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"systemMessage": warning, "hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "additionalContext": warning}})
+		// Advisory warnings on this SAME already-installed PreToolUse entry
+		// (Edit/Write/MultiEdit/NotebookEdit/Bash). Both ride the identical
+		// non-blocking shape claude already honors for TierReadWarning
+		// (additionalContext + systemMessage, no permissionDecision key --
+		// the turn proceeds either way); neither can turn into a deny here.
+		var warnings []string
+		if w := agents.TierReadWarning(dir, in.ToolName, in.ToolInput, cfg.ReadCap); w != "" {
+			warnings = append(warnings, w)
+		}
+		if os.Getenv("COMMANDEM_HOOKS_NO_CODESCAN") == "" {
+			if w := codescanAdvisory(in.ToolName, in.ToolInput); w != "" {
+				warnings = append(warnings, w)
+			}
+		}
+		if len(warnings) > 0 {
+			combined := strings.Join(warnings, "\n\n")
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"systemMessage": combined, "hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "additionalContext": combined}})
 		}
 		return 0
 	}
@@ -153,4 +170,102 @@ func trimNL(b []byte) []byte {
 		b = b[:len(b)-1]
 	}
 	return b
+}
+
+// codescanAdvisoryMaxNamed bounds how many findings get named inline so one
+// giant Write can't blow up the hook's additionalContext payload.
+const codescanAdvisoryMaxNamed = 3
+
+// codescanAdvisory is Mission 839's PreToolUse integration: it runs
+// internal/codescan.Check against the content a pending Edit/Write/MultiEdit
+// is about to write and names any CRITICAL/HIGH finding. It is ADVISORY
+// ONLY -- it rides the exact non-blocking additionalContext/systemMessage
+// shape TierReadWarning already uses on this SAME hook entry (see the call
+// site), never a "deny". It fits the existing `commandem hooks` mechanism
+// cleanly because that mechanism already supports a non-blocking warning
+// class; this is a second, independent warning source feeding the same
+// shape, not a new hook entry or a new install surface. Best-effort: any
+// unrecognized tool or malformed tool_input yields no warning, never a hook
+// error (codescanTargetContent returns ok=false rather than panicking). It
+// fires whenever the tier hook itself is installed (`commandem hooks
+// --install`) -- a second, disclosed behavior on an already-opt-in surface,
+// not a separately-gated feature. COMMANDEM_HOOKS_NO_CODESCAN=1 (checked at
+// the call site) is the named, logged opt-out, matching the project's
+// escape-hatch doctrine (e.g. COMMANDEM_NO_REDACT).
+func codescanAdvisory(toolName string, toolInput map[string]any) string {
+	path, content, wholeFile, ok := codescanTargetContent(toolName, toolInput)
+	if !ok || content == "" {
+		return ""
+	}
+	var findings []codescan.Finding
+	for _, f := range codescan.Check(path, content) {
+		if codescan.HighSeverity(f.Severity) {
+			findings = append(findings, f)
+		}
+	}
+	if len(findings) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("commandem codescan: this change matches ")
+	if len(findings) == 1 {
+		b.WriteString("a known-dangerous code pattern")
+	} else {
+		fmt.Fprintf(&b, "%d known-dangerous code patterns", len(findings))
+	}
+	b.WriteString(" (advisory only -- not blocked; review before committing):")
+	for i, f := range findings {
+		if i >= codescanAdvisoryMaxNamed {
+			fmt.Fprintf(&b, " ...and %d more", len(findings)-codescanAdvisoryMaxNamed)
+			break
+		}
+		// Edit/MultiEdit scan only the NEW text being inserted (see
+		// codescanTargetContent), whose line numbers are relative to that
+		// snippet, not the real file -- showing them as "path:line" would be
+		// misleading, so only Write (content == the whole file) gets a line
+		// number.
+		if wholeFile {
+			fmt.Fprintf(&b, " [%s] %s:%d (%s)", strings.ToUpper(string(f.Severity)), path, f.Line, f.RuleID)
+		} else {
+			fmt.Fprintf(&b, " [%s] %s (%s, in the new text)", strings.ToUpper(string(f.Severity)), path, f.RuleID)
+		}
+	}
+	return b.String()
+}
+
+// codescanTargetContent extracts the file path and about-to-be-written
+// content from a PreToolUse tool_input, for the tool shapes that write file
+// content. wholeFile reports whether content is the FULL resulting file
+// (Write) vs. just the inserted snippet (Edit/MultiEdit) -- callers use it to
+// decide whether a line number means anything. ok is false for any other
+// tool or a shape that doesn't parse, never a panic (tool_input is
+// claude-controlled, untrusted shape).
+func codescanTargetContent(toolName string, toolInput map[string]any) (path, content string, wholeFile, ok bool) {
+	path, _ = toolInput["file_path"].(string)
+	if path == "" {
+		return "", "", false, false
+	}
+	switch toolName {
+	case "Write":
+		content, ok = toolInput["content"].(string)
+		return path, content, true, ok
+	case "Edit":
+		content, ok = toolInput["new_string"].(string)
+		return path, content, false, ok
+	case "MultiEdit":
+		edits, _ := toolInput["edits"].([]any)
+		var parts []string
+		for _, e := range edits {
+			m, _ := e.(map[string]any)
+			if s, ok := m["new_string"].(string); ok {
+				parts = append(parts, s)
+			}
+		}
+		if len(parts) == 0 {
+			return "", "", false, false
+		}
+		return path, strings.Join(parts, "\n"), false, true
+	default:
+		return "", "", false, false
+	}
 }
