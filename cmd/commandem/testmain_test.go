@@ -45,12 +45,37 @@ func TestMain(m *testing.M) {
 	// POLARIS_HOME and the agent-run markers below, and for the identical
 	// reason: a test's hermeticity must not depend on whether the shell that
 	// launched `go test` was itself agent-spawned. MUST run before the HOME
-	// override two blocks down: support.Path follows the exact same
+	// override two blocks down: the lookup follows the exact same
 	// COMMANDEM_HOME/POLARIS_HOME/HOME resolution chain stashguard.Dir() used
 	// to generate the directory that is actually sitting on PATH right now,
 	// so computing it after swapping HOME would resolve a different
 	// (nonexistent) directory and strip nothing.
-	if shimDir := support.Path("stashguard", "bin"); shimDir != "" {
+	//
+	// Uses support.InspectionPath (the non-migrating resolver), NOT
+	// support.Path: this call's only job is to compute a path string for a
+	// PATH comparison, so it must never have the production side effect of
+	// support.Path's migrate=true branch. Before this fix it used
+	// support.Path, and because TestMain runs before every test AND before
+	// every re-exec'd child process (a test that spawns
+	// exec.Command(os.Args[0], ...) runs this same TestMain again in the
+	// child, inheriting whatever HOME the parent had just set via
+	// t.Setenv), this incidental lookup silently migrated a legacy
+	// ~/Library/Application Support/polaris directory the PARENT test had
+	// just seeded under its OWN isolated HOME -- before that test's actual
+	// assertions ran. Reproduced: TestCollaborationRecoveryInboxMainPreservesStartupState's
+	// "legacy" subtest failed deterministically (its seeded polaris/
+	// incognito/abandoned-fixture tree came back renamed to commandem/...,
+	// even though the subtest's own dispatch path never resolves through
+	// the migrating Dir()). `go tool trace`-style conviction: instrumenting
+	// migrateLegacyDir to print its caller showed the stack rooted at this
+	// exact line via TestMain -> support.Path -> Dir -> resolveDir, never at
+	// the recovery-inbox dispatch code. Switching to InspectionPath removes
+	// the side effect entirely; the PATH-scrub behavior is unchanged
+	// (InspectionPath resolves the identical directory in every case this
+	// repo's CI and dev machines are in -- it only differs from Path when a
+	// legacy-but-not-yet-migrated directory exists, which never applies to
+	// this hermetic test HOME).
+	if shimDir := support.InspectionPath("stashguard", "bin"); shimDir != "" {
 		var kept []string
 		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 			if dir != shimDir {
