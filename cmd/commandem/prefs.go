@@ -187,6 +187,14 @@ var knownPrefs = []struct {
 		Valid: []string{"github", "none"},
 	},
 	{
+		Key: "directive_sync",
+		Desc: "how a changed brief directives source propagates into every project's managed " +
+			"CLAUDE.md/AGENTS.md/GEMINI.md block: ask (default; one confirm-before-apply notification " +
+			"naming how many projects are out of date), auto (apply immediately, log activity only), " +
+			"off (do nothing; `commandem brief --apply` still works manually).",
+		Valid: []string{"ask", "auto", "off"},
+	},
+	{
 		Key: "agent",
 		Desc: "global default coding agent for `open` (flag > project `agent` > this > claude). " +
 			"An unknown value falls back to claude rather than erroring.",
@@ -476,6 +484,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.RoadmapDesign
 	case "forge":
 		return prefs.Forge
+	case "directive_sync":
+		return support.DirectiveSyncOrDefault(prefs.DirectiveSync)
 	case "agent":
 		return prefs.Agent
 	case "agent_format":
@@ -653,6 +663,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.RoadmapDesign = value
 	case "forge":
 		prefs.Forge = value // SavePreferences validates github|none
+	case "directive_sync":
+		prefs.DirectiveSync = value // SavePreferences validates ask|auto|off
 	case "agent":
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
 	case "agent_format":
@@ -753,6 +765,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.RoadmapDesign = ""
 	case "forge":
 		prefs.Forge = ""
+	case "directive_sync":
+		prefs.DirectiveSync = ""
 	case "agent":
 		prefs.Agent = ""
 	case "agent_format":

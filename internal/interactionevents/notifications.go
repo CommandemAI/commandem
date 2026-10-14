@@ -13,7 +13,7 @@ var (
 	})
 	notificationSourceSet = stringSet([]string{
 		"update", "approval", "plan", "fleet", "attention", "killed", "review",
-		"run", "message", "blocked", "system",
+		"run", "message", "blocked", "system", "directive_sync",
 		"auth", "claude-version", "cli-health", "screenshot",
 	})
 	notificationSurfaceSet = stringSet([]string{

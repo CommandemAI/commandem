@@ -64,6 +64,7 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	events = append(events, runEvents(200)...)
 	events = append(events, checkEvents(200)...)
 	events = append(events, deployEvents(configs)...)
+	events = append(events, directiveSyncEvents()...)
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TS.After(events[j].TS) })
 	if len(events) > limit {
 		events = events[:limit]

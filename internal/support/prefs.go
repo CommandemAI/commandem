@@ -191,6 +191,17 @@ type Preferences struct {
 	// forge)` fleet-wide. See internal/registry.ForgeOrDefault.
 	Forge string `json:"forge,omitempty" toml:"forge,omitempty"`
 
+	// DirectiveSync controls how a change to the brief directives source
+	// (the support-dir directives.md + brief modules config) propagates into
+	// every registered project's managed CLAUDE.md/AGENTS.md/GEMINI.md block
+	// ("ask" | "auto" | "off"; empty = DirectiveSyncDefault = "ask"). "ask"
+	// raises ONE notification naming how many projects are out of date and
+	// runs `brief --apply` only on confirmation; "auto" applies immediately
+	// and records an informational activity event instead of a notification;
+	// "off" does neither (the owner still has the manual `commandem brief
+	// --apply`). See DirectiveSyncOrDefault.
+	DirectiveSync string `json:"directive_sync,omitempty" toml:"directive_sync,omitempty"`
+
 	// UsageAutoRefresh, when true, lets `commandem usage` opportunistically keep
 	// the EXACT rate-limit % fresh: when the cached number is stale it spawns one
 	// minimal headless probe turn in the background, rate-limited by a cooldown.
@@ -417,6 +428,23 @@ const MaxFanoutLimit = 16
 // than this binary understands. We refuse the write instead of clobbering it.
 var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
 
+// DirectiveSyncDefault is "ask": a directive change always raises one
+// confirm-before-apply notification unless the owner explicitly opts into
+// "auto" (apply immediately, log an activity event) or "off" (do nothing;
+// manual `commandem brief --apply` still works).
+const DirectiveSyncDefault = "ask"
+
+// DirectiveSyncOrDefault resolves the directive_sync preference, defaulting
+// unset/blank to DirectiveSyncDefault -- the same OrDefault shape
+// internal/registry.ForgeOrDefault uses for the `forge` preference.
+func DirectiveSyncOrDefault(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" {
+		return DirectiveSyncDefault
+	}
+	return v
+}
+
 // validatePreferences rejects a Preferences value whose fields don't meet
 // their documented contract (a bad duration, an out-of-range int, a
 // multi-line display name that would corrupt a TOML line edit, ...).
@@ -496,6 +524,9 @@ func validatePreferences(p Preferences) error {
 	}
 	if f := p.AgentFormat; f != "" && f != "toml" && f != "yaml" && f != "json" {
 		return fmt.Errorf("invalid agent_format %q (want \"toml\", \"yaml\" or \"json\")", p.AgentFormat)
+	}
+	if d := strings.ToLower(strings.TrimSpace(p.DirectiveSync)); d != "" && d != "ask" && d != "auto" && d != "off" {
+		return fmt.Errorf("invalid directive_sync %q (want \"ask\", \"auto\", or \"off\")", p.DirectiveSync)
 	}
 	if n := strings.TrimSpace(p.AgentName); n != "" {
 		// A display name only: single line, bounded. Reject control chars (a
@@ -632,6 +663,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
 	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
 	setStr("forge", p.Forge, cur.Forge)
+	setStr("directive_sync", p.DirectiveSync, cur.DirectiveSync)
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)

@@ -12,7 +12,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/lowpri"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // briefEdit opens the directives SOURCE (directives.md) in $VISUAL/$EDITOR
@@ -90,13 +89,13 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 // otherwise isolated workbench and makes `workbench land` refuse it. An exact
 // `commandem brief <workbench-name>` remains available for diagnosis; only the
 // implicit fleet sweep skips these derived entries.
+//
+// Delegates to brief.IsAgentWorkbenchConfig so this verb and the directive-
+// sync out-of-date check (internal/brief.OutOfDateProjects, driving the
+// `directive_sync` preference) can never disagree about which projects are
+// workbenches.
 func isAgentWorkbenchConfig(c registry.ProjectConfig) bool {
-	for _, tag := range c.Tags {
-		if tag == workbench.Tag {
-			return true
-		}
-	}
-	return false
+	return brief.IsAgentWorkbenchConfig(c)
 }
 
 func cmdBrief(cmd *cobra.Command, args []string) int {

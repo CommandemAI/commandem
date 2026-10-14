@@ -38,6 +38,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/secrets"
@@ -76,6 +77,15 @@ type inboxItem struct {
 	Age     string    `json:"age,omitempty"`
 	Created time.Time `json:"created,omitempty"`
 	Node    string    `json:"node,omitempty"` // remote Outpost origin, if any
+	// Notify is the Go-side notification-center classification (internal/
+	// notifications, the 2026-10-13 redesign): whether this item defaults to
+	// a real NOTIFICATION (true) or stays ACTIVITY ONLY (false) -- the shell
+	// renders this rather than re-deriving it. Always emitted (no omitempty:
+	// false is meaningful data, not absence). Episode is the matching dedup
+	// key a notification surface should key on so the SAME condition is
+	// never re-announced.
+	Notify  bool   `json:"notify"`
+	Episode string `json:"episode,omitempty"`
 	// Risk orders items WITHIN their urgency tier (never across tiers -- the
 	// tier chain mirrors rules.Urgency and stays authoritative). Derived
 	// deterministically from the run's own receipt: no model, no spend, no
@@ -309,6 +319,8 @@ func inboxApprovals() []inboxItem {
 			Ref:     e.ID,
 			Action:  "approve-tool " + e.ID,
 			Created: e.CreatedAt,
+			Notify:  notifications.DefaultOn(notifications.KindApproval),
+			Episode: notifications.EpisodeKey(notifications.KindApproval, e.Project, e.ID),
 		})
 	}
 	return items
@@ -332,8 +344,19 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Created: r.EnqueuedAt,
 				Node:    r.Node,
 				SwarmID: r.SwarmID,
+				Notify:  notifications.DefaultOn(notifications.KindPlan),
+				Episode: notifications.EpisodeKey(notifications.KindPlan, r.Project, r.RunID),
 			})
 		case agents.Killed:
+			// Age out exactly like Failed below -- this cutoff was previously
+			// MISSING here (the asymmetry that let killed runs accumulate in
+			// the inbox/notification surface indefinitely; see
+			// internal/notifications' doc comment). A killed run is kept
+			// visible in `queue --receipts` / activity regardless; this only
+			// bounds how far back the inbox/notification view looks.
+			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
 			krisk, kwhy := runRisk(r.RunID)
 			items = append(items, inboxItem{
 				Kind: "killed", Urgency: urgencyKilled, Project: r.Project,
@@ -345,6 +368,12 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Created: r.EndedAt,
 				Node:    r.Node,
 				SwarmID: r.SwarmID,
+				// ALWAYS false: every Phase==Killed transition is a
+				// deliberate owner stop (commandem kill / --swarm / swarm
+				// kill / a cancelled context review), never a crash -- see
+				// notifications.ClassifyKilledRun.
+				Notify:  notifications.ClassifyKilledRun(),
+				Episode: notifications.EpisodeKey(notifications.KindKilled, r.Project, r.RunID),
 			})
 		case agents.Failed:
 			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
@@ -358,6 +387,8 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Detail:  "failed: " + clipLine(r.Err, 110),
 				Ref:     r.RunID,
 				Action:  "queue --receipts",
+				Notify:  notifications.ClassifyFailedRun(r.Kind),
+				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 				Created: r.EndedAt,
 				Node:    r.Node,
 				SwarmID: r.SwarmID,
@@ -385,6 +416,8 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 					Created: r.EndedAt,
 					Node:    r.Node,
 					SwarmID: r.SwarmID,
+					Notify:  notifications.DefaultOn(notifications.KindBlocked),
+					Episode: notifications.EpisodeKey(notifications.KindBlocked, r.Project, r.RunID),
 				})
 				continue
 			}
@@ -415,6 +448,12 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 				Created: r.EndedAt,
 				Node:    r.Node,
 				SwarmID: r.SwarmID,
+				// A worktree-done run IS the "worktree done" case the
+				// redesign keeps as a notification by name -- an isolated
+				// branch is waiting on a merge decision only the owner can
+				// make.
+				Notify:  notifications.DefaultOn(notifications.KindRun),
+				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 			})
 		}
 	}
@@ -528,6 +567,8 @@ func inboxRoadmapConflicts() []inboxItem {
 		Ref:     "roadmap-conflicts",
 		Action:  action,
 		Created: newest,
+		Notify:  notifications.DefaultOn(notifications.KindBlocked),
+		Episode: notifications.EpisodeKey("conflict", proj, newest.UTC().Format(time.RFC3339Nano)),
 	}}
 }
 
@@ -556,12 +597,14 @@ func inboxReviews(ctx context.Context) []inboxItem {
 			for _, pr := range prs {
 				local = append(local, inboxItem{
 					Kind: "review", Urgency: urgencyReview, Project: pr.Project,
-					Title:  fmt.Sprintf("#%d %s", pr.Number, clipLine(pr.Title, 70)),
-					Detail: pr.HeadRefName,
-					Ref:    strconv.Itoa(pr.Number),
-					Action: fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
-					URL:    pr.URL,
-					Age:    pr.Age,
+					Title:   fmt.Sprintf("#%d %s", pr.Number, clipLine(pr.Title, 70)),
+					Detail:  pr.HeadRefName,
+					Ref:     strconv.Itoa(pr.Number),
+					Action:  fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
+					URL:     pr.URL,
+					Age:     pr.Age,
+					Notify:  notifications.DefaultOn(notifications.KindReview),
+					Episode: notifications.EpisodeKey(notifications.KindReview, pr.Project, strconv.Itoa(pr.Number)),
 				})
 			}
 			mu.Lock()
