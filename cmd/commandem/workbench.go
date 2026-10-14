@@ -131,6 +131,12 @@ type workbenchListItem struct {
 	Ahead   int    `json:"ahead"`
 	Behind  int    `json:"behind"`
 	Summary string `json:"summary"`
+	// Missing is true when the workbench's working directory was removed
+	// out from under git (its admin record survives as "prunable"); Dir is
+	// still populated so a caller can suggest `git worktree prune` without
+	// a second lookup. Additive field -- an older consumer that ignores it
+	// still sees every other field unchanged.
+	Missing bool `json:"missing,omitempty"`
 }
 
 func workbenchList(project, repo string, jsonOut bool) int {
@@ -145,6 +151,7 @@ func workbenchList(project, repo string, jsonOut bool) int {
 			items = append(items, workbenchListItem{
 				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
 				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
+				Missing: b.Missing,
 			})
 		}
 		return emitJSON(map[string]any{"project": project, "workbenches": items})

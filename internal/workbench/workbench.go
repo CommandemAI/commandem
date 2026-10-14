@@ -59,6 +59,18 @@ type State struct {
 	Dirty   bool   // uncommitted changes in the worktree
 	Ahead   int    // commits on Branch not on Trunk
 	Behind  int    // commits on Trunk not on Branch
+
+	// Missing is true when git's own worktree administrative record still
+	// names this workbench (so Agent/Branch/Dir are known) but its working
+	// directory is gone -- e.g. removed out from under git by a concurrent
+	// `rm -rf` or a crashed cleanup, observed intermittently on this project
+	// during concurrent workbench removals. git itself calls this state
+	// "prunable" (`git worktree list --porcelain` adds a `prunable ...`
+	// line); Dirty/Ahead/Behind are meaningless here (the git calls that
+	// would compute them fail against a nonexistent directory) and stay at
+	// their zero values. List reports a Missing entry instead of failing
+	// its entire listing over one broken workbench.
+	Missing bool
 }
 
 // Diverged reports whether the branch has drifted from trunk at all. A
@@ -170,6 +182,9 @@ func DecidePrune(s State, busy bool, idleFor, minIdle time.Duration) (eligible b
 
 // Summary is the one-line status shown by the bare verb.
 func (s State) Summary() string {
+	if s.Missing {
+		return "missing (working dir gone; run `git worktree prune` in the repo, or `commandem workbench rm " + s.Agent + " --force`)"
+	}
 	bits := []string{}
 	if s.Ahead > 0 {
 		bits = append(bits, fmt.Sprintf("%d to land", s.Ahead))

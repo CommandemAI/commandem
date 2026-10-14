@@ -113,6 +113,57 @@ func TestWorkbenchLookupFullListRetainsFanout(t *testing.T) {
 	}
 }
 
+// TestWorkbenchListJSONReportsMissingEntryAndPath: `workbench ls --json`
+// must surface a workbench whose directory was removed out from under git
+// (List's Missing field) as "missing":true WITH its path still populated,
+// so a caller (the menubar, or a human) can suggest `git worktree prune`
+// without a second lookup -- and it must do so alongside the still-healthy
+// peers, not instead of them.
+func TestWorkbenchListJSONReportsMissingEntryAndPath(t *testing.T) {
+	repo, target := lookupFixtureRepo(t)
+	goneDir := filepath.Join(filepath.Dir(target), "codex-target-extra")
+	if err := os.RemoveAll(goneDir); err != nil {
+		t.Fatal(err)
+	}
+
+	old := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	code := workbenchList("Primary", repo, true)
+	w.Close()
+	os.Stdout = old
+	var buf strings.Builder
+	io.Copy(&buf, r)
+
+	if code != 0 {
+		t.Fatalf("workbenchList exited %d, want 0 (one missing entry must not fail the verb)", code)
+	}
+	var payload struct {
+		Workbenches []workbenchListItem `json:"workbenches"`
+	}
+	if err := json.Unmarshal([]byte(buf.String()), &payload); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, buf.String())
+	}
+	byAgent := map[string]workbenchListItem{}
+	for _, item := range payload.Workbenches {
+		byAgent[item.Agent] = item
+	}
+	if len(byAgent) != 4 {
+		t.Fatalf("want all 4 workbenches reported (3 healthy + 1 missing), got %+v", payload.Workbenches)
+	}
+	gone, ok := byAgent["codex-target-extra"]
+	if !ok || !gone.Missing || gone.Dir != goneDir {
+		t.Fatalf("missing entry must report missing=true with its path, got %+v (present=%v)", gone, ok)
+	}
+	healthy, ok := byAgent["codex-target"]
+	if !ok || healthy.Missing || healthy.Dir != target {
+		t.Fatalf("a healthy peer must still be reported, unaffected, got %+v (present=%v)", healthy, ok)
+	}
+}
+
 func TestWorkbenchLookupDirtyAndDivergedTargetsPreserveSafety(t *testing.T) {
 	t.Run("dirty", func(t *testing.T) {
 		repo, target := lookupFixtureRepo(t)
