@@ -3,10 +3,12 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -235,6 +237,109 @@ func swarmAdmissionNoProvider(t *testing.T, home string) {
 	}
 }
 
+type swarmAdmissionGraceObservation struct {
+	progress chan struct{}
+	waits    atomic.Int32
+	emitted  atomic.Int32
+	micros   chan int64
+}
+
+// Registered before launch: its restore runs after both owned turn cleanups.
+// The actual production wait is retained, not replaced with an immediate return.
+func swarmAdmissionObserveGrace(t *testing.T) *swarmAdmissionGraceObservation {
+	t.Helper()
+	witness := &swarmAdmissionGraceObservation{
+		progress: make(chan struct{}, 16), micros: make(chan int64, 16),
+	}
+	previous := agentTurnSlotGraceWait
+	agentTurnSlotGraceWait = func(ctx context.Context) bool {
+		began := time.Now()
+		completed := previous(ctx)
+		if completed {
+			witness.waits.Add(1)
+			select {
+			case witness.micros <- time.Since(began).Microseconds():
+			default:
+			}
+			select {
+			case witness.progress <- struct{}{}:
+				witness.emitted.Add(1)
+			default:
+			}
+		}
+		return completed
+	}
+	t.Cleanup(func() { agentTurnSlotGraceWait = previous })
+	return witness
+}
+
+func swarmAdmissionObserveSecond(turn *swarmAdmissionTurn, progress <-chan struct{}) (started, refused, stalled bool, observed int) {
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-turn.started:
+			return true, false, false, observed
+		case result := <-turn.done:
+			turn.result = &result
+			var busy *ErrBusy
+			// All wait callbacks precede the turn result. Drain any last event
+			// whose arrival raced selection of the already completed result.
+			for {
+				select {
+				case <-progress:
+					observed++
+				default:
+					return false, errors.As(result.err, &busy), false, observed
+				}
+			}
+		case <-progress:
+			observed++
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(3 * time.Second)
+		case <-timer.C:
+			return false, false, true, observed
+		}
+	}
+}
+
+func swarmAdmissionRequireGrace(t *testing.T, witness *swarmAdmissionGraceObservation, observed, want int) {
+	t.Helper()
+	if int(witness.waits.Load()) != want {
+		t.Errorf("instrument_invalid: completed grace waits=%d want%d", witness.waits.Load(), want)
+	}
+	if int(witness.emitted.Load()) != want || observed != want {
+		t.Errorf("intended_progress_delivery_failure: emitted=%d observed=%d want%d", witness.emitted.Load(), observed, want)
+	}
+	for i := 0; i < int(witness.waits.Load()); i++ {
+		select {
+		case elapsed := <-witness.micros:
+			if elapsed < 150000 {
+				t.Errorf("instrument_invalid: actual grace wait=%dus below150000us", elapsed)
+			}
+		default:
+			t.Error("instrument_invalid: completed grace wait duration missing")
+		}
+	}
+}
+
+// Keep the first holder in place while observing this SAME late attempt. A
+// missing final result is an invalid instrument, never admission evidence.
+func swarmAdmissionDrainLateResult(t *testing.T, turn *swarmAdmissionTurn) {
+	t.Helper()
+	select {
+	case result := <-turn.done:
+		turn.result = &result
+	case <-time.After(4 * time.Second):
+		t.Fatal("instrument_invalid: same late attempt did not finish within fixture context")
+	}
+}
+
 func TestSwarmAdmissionSeparatesWatchedAndUnattendedTurns(t *testing.T) {
 	t.Run("tripwire_discriminates", func(t *testing.T) {
 		home := swarmAdmissionEnvironment(t)
@@ -298,6 +403,7 @@ func TestSwarmAdmissionSeparatesWatchedAndUnattendedTurns(t *testing.T) {
 			home := swarmAdmissionEnvironment(t)
 			t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", c.perProject)
 			t.Setenv("COMMANDEM_MAX_AGENTS", c.global)
+			grace := swarmAdmissionObserveGrace(t)
 			firstDir := swarmAdmissionWorkingDir(t)
 			secondDir := firstDir
 			if c.distinctDirs {
@@ -309,29 +415,42 @@ func TestSwarmAdmissionSeparatesWatchedAndUnattendedTurns(t *testing.T) {
 				t.Fatalf("instrument_invalid: first admission ledger=%d want1", got)
 			}
 			second := swarmAdmissionLaunch(t, "gemini", secondDir, c.secondUnattended)
-			secondStarted := false
-			secondRefused := false
-			select {
-			case <-second.started:
-				secondStarted = true
-			case result := <-second.done:
-				second.result = &result
+			secondStarted, secondRefused, stalled, observedProgress := swarmAdmissionObserveSecond(second, grace.progress)
+			if stalled {
+				swarmAdmissionDrainLateResult(t, second)
+				secondStarted = second.startCount.Load() != 0
 				var busy *ErrBusy
-				secondRefused = errors.As(result.err, &busy)
-				if !secondRefused || busy.Global != c.wantGlobalRefusal || busy.Limit != 1 || second.startCount.Load() != 0 {
-					t.Errorf("instrument_invalid: refusal is not expected admission cause: err=%v", result.err)
-				}
-			case <-time.After(3 * time.Second):
-				t.Error("instrument_invalid: second fixture produced neither start nor refusal")
+				secondRefused = errors.As(second.result.err, &busy)
 			}
-			t.Logf("admission_verdict want_blocked=%t second_started=%t second_busy=%t", c.wantBlocked, secondStarted, secondRefused)
+			global, limit := false, 0
+			if second.result != nil {
+				var busy *ErrBusy
+				errors.As(second.result.err, &busy)
+				if busy != nil {
+					global, limit = busy.Global, busy.Limit
+				}
+				if !secondRefused || busy.Global != c.wantGlobalRefusal || busy.Limit != 1 || second.startCount.Load() != 0 {
+					t.Errorf("instrument_invalid: refusal is not expected admission cause: err=%v", second.result.err)
+				}
+			}
+			if stalled {
+				t.Error("intended_progress_observation_failure: shared observer expired before the same attempt's final result")
+			}
+			t.Logf("admission_verdict want_blocked=%t second_started=%t second_busy=%t final_global=%t final_limit=%d grace_waits=%d emitted=%d observed=%d late_drain=%t", c.wantBlocked, secondStarted, secondRefused, global, limit, grace.waits.Load(), grace.emitted.Load(), observedProgress, stalled)
 			if c.wantBlocked {
-				if secondStarted || !secondRefused {
+				if secondStarted {
 					t.Error("intended_singleflight_violation: second turn started while same-dir unattended or explicit capped holder remained active")
+				} else if !secondRefused {
+					t.Error("instrument_invalid: blocked attempt has no typed busy refusal")
 				}
 			} else if !secondStarted || secondRefused {
 				t.Error("positive_control_failure: allowed fixture concurrency did not start")
 			}
+			wantProgress := 0
+			if c.wantBlocked && !c.wantGlobalRefusal {
+				wantProgress = 12
+			}
+			swarmAdmissionRequireGrace(t, grace, observedProgress, wantProgress)
 			wantHeld := 1
 			if secondStarted {
 				wantHeld = 2
@@ -348,6 +467,119 @@ func TestSwarmAdmissionSeparatesWatchedAndUnattendedTurns(t *testing.T) {
 			if got := len(swarmAdmissionHolders(t)); got != 0 {
 				t.Errorf("instrument_invalid: drained fixture ledger=%d want0", got)
 			}
+			swarmAdmissionNoProvider(t, home)
+		})
+	}
+}
+
+// Synthetic identity delay distinguishes a correct late busy refusal from an
+// actual second-child admission. The corrected total-budget baseline qualified;
+// the current progress treatment retains every actual production wait.
+func TestSwarmAdmissionDelayedIdentityProgress(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("local identity wrapper requires Unix ps and sleep")
+	}
+	for _, c := range []struct {
+		name    string
+		blocked bool
+		global  bool
+	}{
+		{"watched_healthy", false, false},
+		{"global_refusal", true, true},
+		{"project_refusal_after_progress", true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := swarmAdmissionEnvironment(t)
+			// Every request is fixed-shaped, goes to the real system identity
+			// observer, and records a completed delay. No provider is launched.
+			t.Setenv("COMMANDEM_SWARM_IDENTITY_PID", fmt.Sprint(os.Getpid()))
+			body := `#!/bin/sh
+if [ "$#" -ne 4 ] || [ "$1" != '-p' ] || [ "$2" != "$COMMANDEM_SWARM_IDENTITY_PID" ] || [ "$3" != '-o' ] || [ "$4" != 'lstart=' ]; then
+  printf 'invalid\n' >> "$COMMANDEM_SWARM_FIXTURE_HOME/identity-delay"
+  exit 98
+fi
+printf 'begin\n' >> "$COMMANDEM_SWARM_FIXTURE_HOME/identity-delay"
+/bin/sleep 0.120 || exit 98
+/bin/ps "$@"
+result=$?
+printf 'end\n' >> "$COMMANDEM_SWARM_FIXTURE_HOME/identity-delay"
+exit "$result"
+`
+			if err := os.WriteFile(filepath.Join(home, "tools", "ps"), []byte(body), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			original, err := exec.Command("/bin/ps", "-p", fmt.Sprint(os.Getpid()), "-o", "lstart=").Output()
+			if err != nil || strings.TrimSpace(string(original)) == "" {
+				t.Fatal("instrument_invalid: direct self identity unavailable")
+			}
+			if got := ProcLstart(os.Getpid()); got != strings.TrimSpace(string(original)) {
+				t.Fatal("instrument_invalid: delayed identity changed the real self observation")
+			}
+			if c.global {
+				t.Setenv("COMMANDEM_MAX_AGENTS", "1")
+			}
+			grace := swarmAdmissionObserveGrace(t)
+			dir := swarmAdmissionWorkingDir(t)
+			first := swarmAdmissionLaunch(t, "codex", dir, c.blocked)
+			first.requireStarted(t)
+			before, beforeErr := os.ReadFile(filepath.Join(home, "identity-delay"))
+			if beforeErr != nil || string(before) != "begin\nend\nbegin\nend\n" {
+				t.Fatal("instrument_invalid: self calibration and first acquisition were not delivered exactly")
+			}
+			secondDir := dir
+			if c.global {
+				// A shared key would hit the per-project cap BEFORE the global
+				// cap; the original matrix also isolates global via distinct keys.
+				secondDir = swarmAdmissionWorkingDir(t)
+			}
+			second := swarmAdmissionLaunch(t, "gemini", secondDir, false)
+			began := time.Now()
+			started, refused, stalled, observedProgress := swarmAdmissionObserveSecond(second, grace.progress)
+			// Drain the SAME attempt while the first holder is still held. A
+			// later correct refusal is the independent mechanism witness.
+			if stalled {
+				swarmAdmissionDrainLateResult(t, second)
+			}
+			var busy *ErrBusy
+			finalRefusal := second.result != nil && errors.As(second.result.err, &busy)
+			if c.blocked && (!finalRefusal || busy.Global != c.global || busy.Limit != 1 || second.startCount.Load() != 0) {
+				global, limit := false, 0
+				if busy != nil {
+					global, limit = busy.Global, busy.Limit
+				}
+				t.Fatalf("instrument_invalid: expected typed refusal not delivered: started=%t busy=%t global=%t limit=%d starts=%d", started, finalRefusal, global, limit, second.startCount.Load())
+			}
+			if !c.blocked && (!started || refused || stalled || second.startCount.Load() != 1) {
+				t.Fatal("positive_control_failure: healthy watched child was not admitted")
+			}
+			raw, readErr := os.ReadFile(filepath.Join(home, "identity-delay"))
+			begins, ends := strings.Count(string(raw), "begin\n"), strings.Count(string(raw), "end\n")
+			// Observed before either release: one known held identity is read
+			// once for global busy, twice for healthy admission (read + store),
+			// and on thirteen attempts for non-global busy. The two pre-second
+			// calls above are independently bounded and not retry evidence.
+			wantQueries := 4
+			if c.global {
+				wantQueries = 3
+			} else if c.blocked {
+				wantQueries = 15
+			}
+			if readErr != nil || begins != wantQueries || ends != wantQueries || strings.Contains(string(raw), "invalid") {
+				t.Fatalf("instrument_invalid: identity delay delivery missing or unfinished: begins=%d ends=%d want=%d", begins, ends, wantQueries)
+			}
+			t.Logf("delay_delivery completed=%d elapsed=%s observation_stalled=%t final_busy=%t actual_second_starts=%d grace_waits=%d emitted=%d observed=%d", ends, time.Since(began), stalled, finalRefusal, second.startCount.Load(), grace.waits.Load(), grace.emitted.Load(), observedProgress)
+			if stalled {
+				t.Error("intended_total_budget_failure: correct typed refusal arrived after shared three-second observation")
+			}
+			wantProgress := 0
+			if c.blocked && !c.global {
+				wantProgress = 12
+			}
+			swarmAdmissionRequireGrace(t, grace, observedProgress, wantProgress)
+			first.release()
+			second.release()
+			first.finish(t, true)
+			second.finish(t, started)
 			swarmAdmissionNoProvider(t, home)
 		})
 	}

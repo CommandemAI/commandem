@@ -18775,4 +18775,27 @@ missions = [
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:12:00Z"
+[[mission]]
+  id = "m-0b530a4f"
+  design = "docs/design-flake2-swarm-progress.md"
+  title = "Bound Swarm admission verification by delivered retry progress"
+  status = "now"
+  note = "Trigger: a total three-second fixture observation can expire before correct project-busy refusal under delayed process identity lookup. Corrected actual three-arm baseline: watched healthy and distinct-directory global-cap controls PASS; project arm is intended RED after three seconds, followed by the same typed project ErrBusy, zero second starts and 13 witnessed second-turn lookups. Initial global fixture used the same directory and failed its opposite criterion; retain it as setup INVALID. Candidate preparation extracts only the unchanged 150ms wait seam and will observe exactly twelve retry progress events, retaining the same three-second no-progress bound. Matching and disconnected-progress control, broad affected/race/CLI/e2e and normal commit/land remain pending; no admission policy, retry cap, provider or arbitrary-load robustness claim changes."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-2e4d25a5"
+    title = "Qualify the delivered identity-delay timeout RED and progress-aware observer with exact twelve retries, healthy/global opposites and a disconnected-progress countercontrol; preserve default 150ms wait, admission predicates and source owner-loop, then full affected/race/CLI/e2e and normal land."
+
+  [[mission.comment]]
+    text = "Focused design validation now qualified after preserving and repairing two fixture failures: first global opposite used the same project; first disconnected whole-matrix counter released a holder before observing the final refusal. Both are retained as nonaccepting setup/instrument evidence, not production admission defects. Current test-only bounded drain observes the same attempt before release. Actual current three-phase chain: on-disk matching 12 leaf plus 2 parent PASS; identical original-case 120ms identity delay with progress connected 14 nodes PASS; same delay with progress disconnected 7 leaf PASS and 5 intended leaf FAIL plus 2 parent FAIL, zero unexpected or instrument-invalid outcomes. Both paired arms delivered the same 16 identity queries and twelve real waits of at least 150ms, typed project busy and zero second starts; connected emitted/observed twelve events, disconnected emitted/observed zero and reached the intended late-drain timeout. Raw counter run remains FAILED by design. Chain 270.219s of declared 1080s; owned Go leaders naturally joined/named absent, escaped descendants unknown. Default wait, context and twelve-retry admission policy unchanged. Full affected package/race/CLI/e2e and normal land remain pending after capacity and integrate5; task stays pending."
+    at = "2026-10-14T20:28:19Z"
+
+  [[mission.comment]]
+    text = "Current acceptance is active under the coordinator full-Go-slot release after integrate5 da0d109d. The retained focused controls qualify the bounded fixture mechanism; one stacked expanded acceptance will check the new base. No live-provider or native certification and no owner design approval is recorded."
+    at = "2026-10-15T07:46:41Z"
+
+  [[mission.comment]]
+    text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
+    at = "2026-10-15T08:13:09Z"
 # <<< commandem roadmap <<<
