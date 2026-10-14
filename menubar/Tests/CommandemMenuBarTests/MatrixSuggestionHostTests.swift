@@ -186,7 +186,26 @@ final class MatrixSuggestionHostTests: XCTestCase {
         defer { fixture.close() }
         let pane = try await readyPreview(fixture)
         pane.continueWithMatrixBridge()
-        try await Task.sleep(for: .milliseconds(200))
+        // Flake fix (observed 3x under load 2026-10-14: a hard-coded 200ms
+        // sleep raced the spawned `commandem transition review` subprocess's
+        // own write of review.argv -- CommandemExec.captureRaw enqueues the
+        // spawn on a background queue and only THEN calls Process.run(), so
+        // under CPU contention the 200ms budget can elapse before the child
+        // even starts, let alone writes its file; one run separately hit a
+        // 5s XCTWaiter-class timeout, confirming this isn't a one-off).
+        // REPRODUCED (2026-10-14, this change): with a 300ms delay injected
+        // into the fixture's review branch (an artificial stand-in for the
+        // scheduling delay a loaded machine already produces for real), the
+        // original 200ms sleep failed deterministically --
+        // "XCTAssertTrue failed - Continue must pass the ready snapshot
+        // through the real seal guard" in 10.664s. Poll for the real file
+        // instead of guessing a duration -- the same waitFor this file
+        // already uses for every other async boundary (see e.g.
+        // "destination request actually written" below) -- so the test is
+        // synchronized to the actual event, not a clock.
+        try await waitFor("Continue must pass the ready snapshot through the real seal guard") {
+            FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("review.argv").path)
+        }
         let invoked = FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("review.argv").path)
         XCTAssertTrue(invoked, "Continue must pass the ready snapshot through the real seal guard")
         if case .blocked(let message) = pane.matrixBridgePreview?.phase {
