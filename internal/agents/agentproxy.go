@@ -1210,7 +1210,13 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		// (toolResultCap), so a multi-MB codex/gemini `cat`/test-run result
 		// never lays out as one Text in the transcript. The full output stays
 		// in the session file.
-		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: cappedToolText(e.Output), ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
+		geminiText := cappedToolText(e.Output)
+		geminiErr := e.Status != "" && e.Status != "success"
+		geminiFK := ""
+		if geminiErr {
+			geminiFK = classifyToolFailure(geminiText, nil)
+		}
+		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: geminiText, ToolError: geminiErr, FailureKind: geminiFK, Ts: ts}}, ""
 	case "error":
 		RecordGeminiQuotaObservation(e.Message, false, now)
 		RecordGeminiIneligibleObservation(e.Message, now)

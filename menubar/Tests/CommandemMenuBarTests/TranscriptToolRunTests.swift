@@ -228,3 +228,102 @@ extension TranscriptToolRunTests {
         XCTAssertTrue(ChatAppearancePrefs.foldSteps, "collapsed is the shipped default")
     }
 }
+
+/// Neutral-vs-alarm tool-failure styling (CLAUDE.md's 2026-10-13 evidence
+/// note + the owner's literal field report: a collapsed group reading
+/// "⚙ 6 steps · Bash ×6 · 1 failed" when in fact ONE grep call exited 1 and
+/// nothing else was wrong). An ordinary non-zero exit (or a missing PATH
+/// binary) must never read as a "failed" step, in either the collapsed
+/// group header or a single un-folded row; a real blocked/denied/sandbox/
+/// timeout/error failure must keep the alarm treatment.
+extension TranscriptToolRunTests {
+    private func failingTool(_ name: String = "Bash", result: String, failureKind: String) -> CommandemChat.ChatMessage {
+        var m = tool(name)
+        m.toolResult = result
+        m.toolError = true
+        m.failureKind = failureKind
+        return m
+    }
+
+    // The owner's exact report: 6 Bash steps, one an ordinary `grep` with no
+    // match (exit 1), nothing else wrong. The collapsed header must NOT say
+    // "failed" at all.
+    func testFoldedHeaderOmitsFailedForAnOrdinaryExitOnlyGroup() {
+        var calls = (0..<6).map { _ in tool() }
+        calls[0] = failingTool(result: "Exit code 1\nno matches", failureKind: "exit")
+        let messages = [msg("user", "go")] + calls + [msg("assistant", "ok")]
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("6 steps"), "folds as usual")
+        XCTAssertFalse(folded.string.contains("failed"),
+                       "an ordinary non-zero exit must not read as a failed step")
+    }
+
+    // The same shape, but the failing call is a REAL guardrail denial: the
+    // header must still say "1 failed".
+    func testFoldedHeaderShowsFailedForARealDenial() {
+        var calls = (0..<6).map { _ in tool() }
+        calls[0] = failingTool(result: "Permission to use Bash with command git remote -v has been denied.",
+                               failureKind: "blocked")
+        let messages = [msg("user", "go")] + calls + [msg("assistant", "ok")]
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("6 steps"), "folds as usual")
+        XCTAssertTrue(folded.string.contains("1 failed"), "a real guardrail denial still reads as failed")
+    }
+
+    // A failed detail WITHOUT a classification (an adapter that hasn't
+    // been taught to classify yet) must stay alarming -- fail-safe, never
+    // silently read as benign.
+    func testFoldedHeaderCountsAnUnclassifiedFailureAsFailed() {
+        var calls = (0..<6).map { _ in tool() }
+        calls[0] = failingTool(result: "something went wrong", failureKind: "")
+        let messages = [msg("user", "go")] + calls + [msg("assistant", "ok")]
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("1 failed"), "unclassified failures default to alarming")
+    }
+
+    func testIsNeutralToolFailureJudgesOnlyExitAndNotFoundBenign() {
+        var m = tool()
+        m.toolError = true
+        for neutral in ["exit", "not_found"] {
+            m.failureKind = neutral
+            XCTAssertTrue(m.isNeutralToolFailure, "\(neutral) should be judged benign")
+        }
+        for alarming in ["blocked", "denied", "sandbox", "timeout", "error", ""] {
+            m.failureKind = alarming
+            XCTAssertFalse(m.isNeutralToolFailure, "\(alarming) must stay alarming")
+        }
+        m.toolError = false
+        m.failureKind = "exit"
+        XCTAssertFalse(m.isNeutralToolFailure, "a successful call is never a neutral FAILURE")
+    }
+
+    func testExitLabelParsesClaudeAndGoExitCodePrefixes() {
+        XCTAssertEqual(CommandemChat.ChatMessage.exitLabel("Exit code 1\nsome output"), "exit 1")
+        XCTAssertEqual(CommandemChat.ChatMessage.exitLabel("Command failed: exit status 2\nx"), "exit 2")
+        XCTAssertEqual(CommandemChat.ChatMessage.exitLabel("no marker here"), "exit")
+        XCTAssertEqual(CommandemChat.ChatMessage.exitLabel(nil), "exit")
+    }
+
+    // A single (un-folded) tool row renders its OWN mark via buildFragment,
+    // a separate code path from the collapsed-group header above -- both
+    // must agree.
+    func testSingleRowRendersNeutralExitLabelNotTheAlarmMark() {
+        let m = failingTool(result: "Exit code 1\nno matches", failureKind: "exit")
+        let messages = [msg("user", "go"), m, msg("assistant", "ok")]
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("exit 1"), "a neutral failure shows a short exit label")
+        XCTAssertFalse(doc.string.contains("\u{2715}"), "not the red alarm mark")
+    }
+
+    func testSingleRowRendersTheAlarmMarkForARealDenial() {
+        let m = failingTool(result: "Permission denied by project policy.", failureKind: "blocked")
+        let messages = [msg("user", "go"), m, msg("assistant", "ok")]
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("\u{2715}"), "a real denial keeps the alarm mark")
+    }
+}

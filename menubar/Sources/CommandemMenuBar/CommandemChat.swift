@@ -1607,6 +1607,11 @@ final class CommandemChat {
         var filePath = ""
         var toolResult: String? = nil
         var toolError = false
+        // The closed FailureKind classification of a failed tool_result
+        // (Go's agents.FailureKind / ToolFailureKindVocab): "" when
+        // toolError is false, or for an adapter/path that hasn't reached
+        // classification yet. See isNeutralToolFailure.
+        var failureKind = ""
         // Provider-neutral references to bounded image bytes materialized by the
         // Go proxy. The local files are transient, so rendering always retains a
         // visible fallback when one has disappeared.
@@ -1632,6 +1637,50 @@ final class CommandemChat {
         var sidecarStarted = false      // proxy acked with sidecar_start
         var sidecarAnswer: String? = nil // answer (or inline error text)
         var sidecarError = false
+
+        // Neutral-vs-alarm tool-failure styling (CLAUDE.md's 2026-10-13
+        // evidence note): of ~120 failed shell tool calls observed in one
+        // window, ~109 were the command's OWN ordinary non-zero exit (a
+        // grep with no match, a red `go test`) and zero were a guardrail/
+        // approval/sandbox denial -- yet every one rendered identically
+        // alarm-red, because nothing distinguished them. `exit` and
+        // `not_found` (a missing PATH binary, e.g. before the stashguard
+        // timeout/tac shims) are judged benign and render in neutral
+        // secondary styling with a short "exit N" label; every other
+        // FailureKind (blocked/denied/sandbox/timeout/error) -- INCLUDING
+        // an empty failureKind on a toolError event from a path that
+        // hasn't been taught to classify -- keeps the red treatment,
+        // fail-safe: an unclassified real error must never silently read
+        // as benign.
+        static let neutralFailureKinds: Set<String> = [
+            ToolFailureKindVocab.exit.rawValue, ToolFailureKindVocab.notFound.rawValue,
+        ]
+
+        var isNeutralToolFailure: Bool {
+            toolError && Self.neutralFailureKinds.contains(failureKind)
+        }
+
+        /// `exitCodeLabelPattern` extracts the number from claude's "Exit
+        /// code N" Bash-wrapper prefix or Go's "exit status N" (localShell's
+        /// `exec.ExitError` wrap) -- the SAME two text shapes
+        /// `classifyToolFailure` matches Go-side. Shared regex so a change
+        /// to one side's pattern is a visible drift, not a silent mismatch.
+        private static let exitCodeLabelPattern = try? NSRegularExpression(
+            pattern: #"(?i)\bexit (?:code|status) (\d+)\b"#)
+
+        /// A short "exit N" label for a neutral-failure tool row, parsed
+        /// from the tool_result text; falls back to a bare "exit" when no
+        /// number is found (e.g. a not_found classification whose text
+        /// doesn't happen to carry the "Exit code N" prefix).
+        static func exitLabel(_ text: String?) -> String {
+            guard let text, let re = exitCodeLabelPattern else { return "exit" }
+            let range = NSRange(text.startIndex..., in: text)
+            guard let match = re.firstMatch(in: text, range: range),
+                  let numberRange = Range(match.range(at: 1), in: text) else {
+                return "exit"
+            }
+            return "exit \(text[numberRange])"
+        }
     }
 
     // What this run asked to resume + for which project, so the hello
@@ -4558,6 +4607,7 @@ final class CommandemChat {
                 }) {
                     m.toolResult = list[i].toolResult
                     m.toolError = list[i].toolError
+                    m.failureKind = list[i].failureKind
                     m.toolImages = list[i].toolImages
                     list.remove(at: i)
                     return true
@@ -4576,6 +4626,7 @@ final class CommandemChat {
                 }) {
                     m.toolResult = messages[i].toolResult
                     m.toolError = messages[i].toolError
+                    m.failureKind = messages[i].failureKind
                     m.toolImages = messages[i].toolImages
                     messages.remove(at: i)
                 }
@@ -4593,6 +4644,7 @@ final class CommandemChat {
             attachToolResult(
                 id: ev.toolID ?? "", text: ev.text ?? "",
                 isError: ev.toolError ?? false,
+                failureKind: ev.failureKind ?? "",
                 images: ev.images ?? [],
                 historical: ev.historical ?? false)
         case "confirm":
@@ -5191,7 +5243,8 @@ final class CommandemChat {
     // standalone result row flagged isOrphanResult, which the matching
     // `tool` event later adopts; output is never silently dropped.
     private func attachToolResult(id: String, text: String,
-                                  isError: Bool, images: [ChatImageReference],
+                                  isError: Bool, failureKind: String,
+                                  images: [ChatImageReference],
                                   historical: Bool) {
         let put = { (list: inout [ChatMessage]) -> Bool in
             if !id.isEmpty, let i = list.lastIndex(where: {
@@ -5200,6 +5253,7 @@ final class CommandemChat {
             }) {
                 list[i].toolResult = text
                 list[i].toolError = isError
+                list[i].failureKind = failureKind
                 list[i].toolImages = images
                 return true
             }
@@ -5214,6 +5268,7 @@ final class CommandemChat {
         }) {
             messages[i].toolResult = text
             messages[i].toolError = isError
+            messages[i].failureKind = failureKind
             messages[i].toolImages = images
             return
         }
@@ -5224,7 +5279,7 @@ final class CommandemChat {
         let orphan = ChatMessage(
             role: "tool", text: "", historical: historical,
             toolID: id, toolName: "result",
-            toolResult: text, toolError: isError, toolImages: images,
+            toolResult: text, toolError: isError, failureKind: failureKind, toolImages: images,
             isOrphanResult: true)
         if historical {
             historyBuffer.append(orphan)
@@ -5289,6 +5344,7 @@ struct ChatEvent: Decodable {
     let contextWindow: Int?   // result: model's max context
     let toolID: String?      // tool/tool_result: correlation id
     let toolError: Bool?     // tool_result: is_error
+    let failureKind: String? // tool_result: closed FailureKind classification (toolfailure.go)
     let images: [ChatImageReference]? // tool_result: bounded transient local images
     let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
     let rateType: String?    // ratelimit: window type (e.g. "five_hour")
@@ -5347,6 +5403,7 @@ struct ChatEvent: Decodable {
         case filePath = "file_path"
         case toolID = "tool_id"
         case toolError = "tool_error"
+        case failureKind = "failure_kind"
         case images
         case rateStatus = "rate_status"
         case rateType = "rate_type"

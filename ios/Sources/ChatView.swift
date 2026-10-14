@@ -787,7 +787,7 @@ struct MobileDetailRow: View {
                 }
                 if let output = detail.output, !output.isEmpty {
                     Text(output).font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(detail.failed ? .red : .secondary)
+                        .foregroundStyle(detail.failed && !detail.isNeutralFailure ? .red : .secondary)
                         .textSelection(.enabled)
                 }
                 if let path = detail.filePath, !path.isEmpty {
@@ -806,7 +806,7 @@ struct MobileDetailRow: View {
             Label(detail.title,
                   systemImage: detail.kind == .thinking ? "brain.head.profile" : "wrench.and.screwdriver")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(detail.failed ? .red : .secondary)
+                .foregroundStyle(detail.failed && !detail.isNeutralFailure ? .red : .secondary)
                 .accessibilityLabel(detail.kind == .thinking ? "Thinking summary" : "Tool \(detail.title)")
                 .accessibilityIdentifier(detail.kind == .thinking ? "chat.thinking" : "chat.tool")
         }
@@ -818,7 +818,9 @@ struct MobileDetailRow: View {
 struct ToolRunRow: View {
     let run: [MobileChatDetail]
     @State private var expanded = false
-    private var failed: Bool { run.contains { $0.failed } }
+    // Same neutral-vs-alarm judgment the Mac menubar's collapsed-group
+    // header applies: an ordinary non-zero exit never turns the group red.
+    private var failed: Bool { run.contains { $0.failed && !$0.isNeutralFailure } }
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {

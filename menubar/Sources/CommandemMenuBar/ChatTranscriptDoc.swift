@@ -363,15 +363,22 @@ enum TranscriptDoc {
             // One-line summary: name, input, outcome. No in-place expansion
             // in the settled region (the affordance simplification).
             let declined = m.toolName == "AskUserQuestion" && m.toolError
+            // Neutral-vs-alarm (CLAUDE.md 2026-10-13 evidence note): an
+            // ordinary non-zero exit (or a missing PATH binary) renders as
+            // a short "exit N" label in secondary styling, never the red
+            // "✕" treatment real blocked/denied/sandbox/timeout/error
+            // failures keep. See ChatMessage.isNeutralToolFailure.
+            let neutralFailure = m.isNeutralToolFailure
             let mark = m.toolResult == nil ? "…"
-                : (declined ? "?" : (m.toolError ? "✕" : "✓"))
+                : (declined ? "?" : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(m.toolResult)
+                                     : (m.toolError ? "✕" : "✓")))
             // Built from RUNS so the FILENAME is itself the clickable open-link
             // (underlined), not a separate "Open file" text action, and the
             // expand toggle is a down/up arrowhead right after it (owner:
             // "filenames underlined instead of an open-file link ... change
             // expand to a down arrow after the filename").
             let toolFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
-            let toolColor: NSColor = declined || !m.toolError || m.toolResult == nil
+            let toolColor: NSColor = declined || !m.toolError || m.toolResult == nil || neutralFailure
                 ? .secondaryLabelColor : .systemRed
             let rowPara = para(before: 8, spacing: 2)
             func toolRun(_ s: String, link: URL? = nil, underline: Bool = false) -> NSAttributedString {
@@ -1790,7 +1797,17 @@ enum TranscriptDoc {
             if counts[r.toolName] == nil { order.append(r.toolName) }
             counts[r.toolName, default: 0] += 1
         }
-        let failed = run.filter { $0.toolError && $0.toolName != "AskUserQuestion" }.count
+        // Owner report, verbatim: a collapsed group reading "⚙ 6 steps ·
+        // Bash ×6 · 1 failed" when in fact one grep call exited 1 and
+        // nothing else was wrong. Count toward "failed" only the REAL
+        // failure kinds (blocked/denied/sandbox/timeout/error, and an
+        // unclassified toolError -- fail-safe); an ordinary non-zero exit
+        // or a missing-binary not_found never contributes (see
+        // ChatMessage.isNeutralToolFailure), so a group of all-ordinary
+        // exits shows no "failed" suffix at all.
+        let failed = run.filter {
+            $0.toolError && $0.toolName != "AskUserQuestion" && !$0.isNeutralToolFailure
+        }.count
         // "steps", not "tool calls" (owner rename). Thinking never rides in
         // a block (it displays as its own visible row), so run.count is
         // always the tool count here.

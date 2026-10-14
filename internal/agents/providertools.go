@@ -75,6 +75,9 @@ func runAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, opts C
 			Tool: event.Tool, ToolInput: event.ToolInput, ToolID: event.ToolID, ToolError: event.ToolError,
 			UsageReported: event.UsageReported, PromptTokens: event.PromptTokens, OutputTokens: event.OutputTokens,
 		}
+		if event.Event == "tool_result" && event.ToolError {
+			mapped.FailureKind = classifyToolFailure(event.Text, nil)
+		}
 		if event.Event == "message" && event.Role == "assistant" {
 			answer = event.Text
 		}
@@ -99,7 +102,11 @@ func runNativeAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, 
 		Handle: func(toolCtx context.Context, call provider.ToolCall) provider.ToolResult {
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
 			resolved := handleLocalTool(toolCtx, opts, localchat.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}, emit)
-			emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ID, Text: resolved.Text, ToolError: resolved.IsError})
+			resolvedFK := ""
+			if resolved.IsError {
+				resolvedFK = classifyToolFailure(resolved.Text, nil)
+			}
+			emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ID, Text: resolved.Text, ToolError: resolved.IsError, FailureKind: resolvedFK})
 			return provider.ToolResult{Text: resolved.Text, IsError: resolved.IsError}
 		},
 	}, func(delta provider.StreamDelta) {

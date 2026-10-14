@@ -106,3 +106,20 @@ enum ContinuityReasonVocab: String, CaseIterable {
     case profileSwitch = "profile_switch"
     case compaction
 }
+
+// Mirrors internal/agents.FailureKind (toolfailure.go): the closed
+// classification of a failed tool_result, carried on ChatEvent as
+// failure_kind. Asserted against contract/vocab.json's tool_failure_kinds
+// by WireVocabTests. `exit` and `notFound` are the two kinds the window
+// renders NEUTRALLY (an ordinary non-zero exit, a missing PATH binary);
+// every other case stays the alarm-red treatment -- see
+// CommandemChat.ChatMessage.isNeutralToolFailure.
+enum ToolFailureKindVocab: String, CaseIterable {
+    case exit
+    case blocked
+    case denied
+    case sandbox
+    case timeout
+    case notFound = "not_found"
+    case error
+}

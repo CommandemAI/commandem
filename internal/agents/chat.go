@@ -302,6 +302,16 @@ type ChatEvent struct {
 	// window renders them as one collapsible call/result row.
 	ToolID    string `json:"tool_id,omitempty"`
 	ToolError bool   `json:"tool_error,omitempty"` // tool_result: is_error
+	// FailureKind classifies a failed tool_result (ToolError true) into the
+	// closed FailureKind vocabulary (toolfailure.go): exit/blocked/denied/
+	// sandbox/timeout/not_found/error. Empty when ToolError is false, or
+	// for an adapter that doesn't classify (an old client, or an event
+	// this field hasn't reached yet, renders it exactly as before --
+	// additive/omitempty by contract). Lets the window tell an ORDINARY
+	// non-zero exit from a real blocked/denied/sandboxed/timed-out
+	// failure instead of alarm-painting every ToolError red (CLAUDE.md's
+	// 2026-10-13 evidence note).
+	FailureKind string `json:"failure_kind,omitempty"`
 	// Images are bounded, local references materialized from base64 image
 	// blocks in a tool_result. The bytes stay out of the transcript protocol;
 	// clients that do not understand this additive field still render the
@@ -1383,9 +1393,13 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 					if truncated {
 						txt += "\n... (truncated; full output via commandem sessions --view)"
 					}
+					fk := ""
+					if c.IsError {
+						fk = classifyToolFailure(txt, nil)
+					}
 					out = append(out, ChatEvent{
 						Event: "tool_result", Ts: ts,
-						ToolID: c.ToolUseID, ToolError: c.IsError, Text: txt, Images: images,
+						ToolID: c.ToolUseID, ToolError: c.IsError, FailureKind: fk, Text: txt, Images: images,
 					})
 					// A --disallowedTools denial lands here as an opaque claude
 					// error with no why and no next step (the gate tiers get

@@ -263,6 +263,7 @@ struct ChatEvent: Codable {
     var toolId: String? = nil
     var filePath: String? = nil
     var toolError: Bool? = nil
+    var failureKind: String? = nil
     var usageReported: Bool? = nil
     var promptTokens: Int? = nil
     var outputTokens: Int? = nil
@@ -282,6 +283,7 @@ struct ChatEvent: Codable {
         case toolId = "tool_id"
         case filePath = "file_path"
         case toolError = "tool_error"
+        case failureKind = "failure_kind"
         case usageReported = "usage_reported"
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"

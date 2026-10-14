@@ -845,10 +845,22 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case "agentMessage":
 				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "assistant", Text: item.Text})
 			case "commandExecution":
-				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: cappedToolText(item.AggregatedOutput), ToolError: item.Status != "completed" || (item.ExitCode != nil && *item.ExitCode != 0)})
+				execText := cappedToolText(item.AggregatedOutput)
+				execErr := item.Status != "completed" || (item.ExitCode != nil && *item.ExitCode != 0)
+				execFK := ""
+				if execErr {
+					execFK = classifyToolFailure(execText, item.ExitCode)
+				}
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: execText, ToolError: execErr, FailureKind: execFK})
 			case "fileChange":
 				delete(items, item.ID)
-				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: "Codex file changes: " + item.Status, ToolError: item.Status != "completed"})
+				fcText := "Codex file changes: " + item.Status
+				fcErr := item.Status != "completed"
+				fcFK := ""
+				if fcErr {
+					fcFK = classifyToolFailure(fcText, nil)
+				}
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: item.ID, Text: fcText, ToolError: fcErr, FailureKind: fcFK})
 			case "reasoning":
 				// Some transports coalesce the summary into item/completed instead
 				// of streaming deltas. Preserve that record, while avoiding a second
