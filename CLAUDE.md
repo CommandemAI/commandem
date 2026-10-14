@@ -3638,12 +3638,29 @@ than the primary checkout:
   new source or test files there while concurrent work is possible.
 - Commit one coherent unit in the workbench and immediately run `commandem
   workbench land <agent> <project>` so the agent branch returns to trunk.
+  For a workbench created for a single task, land with `--rm` (`commandem
+  workbench land <agent> <project> --rm`) so it is removed once landed;
+  idle per-task workbenches otherwise pile up (203 copies and 453 GB on
+  2026-10-13). `commandem workbench prune` lists any that remain.
+- Never run `git stash` in a workbench: stashes are shared by every worktree
+  of the repository, so a pop can apply another lane's changes. Set work aside
+  with a temporary WIP commit on your own branch instead.
 - If work already began in the primary checkout, migrate only the changes you
   own into your workbench. Preserve every other dirty or untracked file.
 
 Do not bypass a workbench or its commit gate to save time. Shared-checkout
 collisions waste builds, tokens, and user time; isolation is part of finishing
 the work, not an optional cleanup step.
+
+## Wait for background work without sleep loops
+
+When you are waiting on a long-running command, build, test run or agent,
+do not poll with `sleep N && <check>` chains: the agent harness refuses them,
+and each poll wastes a turn. Start the work in the background and let its
+completion notify you (in Claude Code: `run_in_background`, or the Monitor
+tool with an until-loop for a condition). macOS ships neither GNU `timeout`
+nor `tac`; Commandem supplies fallbacks on an agent's PATH, but prefer
+bounded tools over wrapping commands in `timeout`.
 
 ## Renaming a project folder: migrate its chat history
 
@@ -3816,13 +3833,5 @@ internal build/install status updates to `tell all`, landing unrelated
 noise on every one of ~80 registered projects' boards -- entirely
 avoidable by addressing the one project the conversation was actually
 about.
-
-## Lessons from your own history
-
-Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
-
-- [2026-10-05; mem-3bb14e61ddfe] docs(roadmap): record watched-chat cap and phantom limit fix Files changed: commit 3c7aac5826010f0a5881759bf856d716a0fc5c22 Author: Scarcrux ...
-- [2026-09-27; mem-592f6bf53a5b] docs(roadmap): record Matrix review seam Files changed: commit 892e156ebabfdfb123815adfe8f9d2b994c35140 Author: Scarcrux <scarcrux@users.noreply.github.com> Date: Sun ...
-- [2026-09-27; mem-c9da30e0fc27] docs(roadmap): record quota relay durability Files changed: commit 06d3e2114b7b57b47f35b8f43abdac14b21ecbba Author: Scarcrux <scarcrux@users.noreply.github.com> Date ...
 
 <!-- commandem:managed:end -->
