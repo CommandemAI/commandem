@@ -17007,6 +17007,10 @@ unit_kind = "task"
     title = "Qualify complete A5 template candidate against declared hyphen parameter delivery in recipe/worker paths and opaque literal parameter preservation before any render correction."
     done = true
 
+  [[mission.task]]
+    id = "t-62c42295"
+    title = "A6 [codex-772-conduct-audit] Bound conduct added-worker reporting acceptance: exact two-file unit from 6c748a18; original-production RED control then candidate GREEN with unchanged fake-worker/stop tests, full affected gates and safe-author normal hooks/land. Criteria: docs/design-772-conduct-added-worker-audit.md. Helper/core coverage only; public text/JSON/Integrate runtime remains unproved. Preserve canonical Swarms design and all broad tasks."
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
@@ -17066,6 +17070,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-14 bounded A5 template qualification accepted and normally landed as 0de4b696460a3c5dde33be6b44907edb94d809d7 after coordinator grading. Declared hyphen recipe/worker delivery and shared-recipe opaque values qualified; actual ordinary Save write failure red/green and complete affected/race35 PASS. CLI4054 PASS; corrected full e2e1185 PASS/0 FAIL/6 unchanged skips; vet/build and normal hooks/land0. Original full sa5-ec5f1ad2 remains RAW FAILED: four Python3.9 runner setup failures resolved by a pinned private3.14 shim and four real guard controls, plus inherited environmental setgid child/parent. Coordinator admitted the unit. Mark only t-e07d9c28 done. Package behavior is proven; public template CLI wiring, crash/power-loss durability, live provider/UI and broader original objectives remain open. Land used DRYRUN; no install/restart/push."
     at = "2026-10-14T19:04:40Z"
+
+  [[mission.comment]]
+    text = "A6 public-Cobra extension selected by root, source-only preparation NOTRUN: preserved original four-path dirty backup and exact candidate6c748a18 conduct.go/oldhelper test; new swarm_conduct_public_test.go uses existing roleVerb/newRootCmd and routeRoleProvider syntheticspy only, no production injection/scheduler/policy/provider treatment. P1-P7 written before runtime in design-772-conduct-added-worker-audit: actual public text/JSON, synthesis route/query600 request and source branch, delivered actual worker task/model/effort argv and registered-repository output, stop opposite, plan-only/no-yes zero dispatch. Private original-production overlay keeps fixtures unchanged; no compiledRED or candidateGREEN yet, loader/setup/no-branch failures INVALID. Original helper tests are separate and cannot certify publichandler or binaryCLI/UI/liveprovider coverage. Exactpins/private plan prepared; normalWIP/rebase/vet/hooks/fullgates/coordackland HELD. Existing t-62c42295 pending; broadMission/S8 remainOPEN. No Go compilation/tests/paidprovider/app/native/index/land in this phase."
+    at = "2026-10-14T15:05:16Z"
 
 [[mission]]
   id = "m-58d35481"
