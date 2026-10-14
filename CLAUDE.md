@@ -349,6 +349,24 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   --json` across every project is a
                               #   fleet-wide rollup (the --check flag now
                               #   scopes DISPLAY too, not just --apply).
+                              #   MEASURED, not just shipped (owner
+                              #   follow-up, "scored evals not vibes"):
+                              #   stale_path/dead_link/contradiction are
+                              #   fuzzy-matching heuristics, scored against
+                              #   a labelled corpus GROUNDED in real
+                              #   CLAUDE.md/AGENTS.md across the registered
+                              #   fleet (docs/claudemd-quality-precision.md,
+                              #   TestClaudemdQualityPrecision). Measured
+                              #   real-world precision: stale_path 7.1%,
+                              #   dead_link 50.0%, contradiction 25.0% --
+                              #   all well under an 80% floor, so per the
+                              #   owner's "demote rather than tune to pass"
+                              #   instruction all three are Informational
+                              #   (still surfaced as findings, never moved
+                              #   Score/Grade). commands/secrets/
+                              #   size_budget/missing_sections are
+                              #   structural/deterministic, not fuzzy
+                              #   matches, and stay scored.
                               #   FORGE + HOOK PREFS (phase 122):
                               #   a project manifest `forge = 'github'|
                               #   'none'` (global default in settings.toml

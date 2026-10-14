@@ -621,6 +621,13 @@ func checkCLAUDEMDQuality(workingDir string) Result {
 			parts := make([]string, len(gaps))
 			for i, g := range gaps {
 				parts[i] = g.Message
+				if g.Informational {
+					// Scored vs informational matters here: an informational
+					// finding never moved the grade above, so it must read
+					// as a note, not as "why you got this grade" (see
+					// docs/claudemd-quality-precision.md).
+					parts[i] += " (informational, not scored)"
+				}
 			}
 			msg += " -- " + strings.Join(parts, "; ")
 		}

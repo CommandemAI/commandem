@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/Scarcrux/commandem/internal/brief"
 )
 
 // writeFixtureRepo creates a tiny repo tree under t.TempDir() with the given
@@ -27,12 +25,8 @@ func writeFixtureRepo(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-func managedBlock(directives string) string {
-	return brief.StartMarker + "\n" +
-		"<!-- Managed by `commandem brief`. Do not edit between these markers. -->\n\n" +
-		"### Standing directives\n\n" + directives + "\n\n" +
-		brief.EndMarker
-}
+// managedBlock is defined in corpus.go (a non-test file, since the
+// precision corpus needs it too).
 
 // ---- empty / sparse: must grade F -----------------------------------
 
@@ -112,23 +106,31 @@ func TestAudit_RichCurrentDoc_GradesA(t *testing.T) {
 
 // ---- stale path reference --------------------------------------------
 
+// stale_path is Informational (demoted after measuring 0% real-world
+// precision, docs/claudemd-quality-precision.md): a genuine hit still
+// surfaces as a finding, but -- unlike before that demotion -- it must NOT
+// move Score/Grade, since the same heuristic fires just as readily on a
+// Go symbol reference or an API route as on an actually-moved file.
 func TestAudit_StalePathReference_Flagged(t *testing.T) {
 	dir := writeFixtureRepo(t, map[string]string{
 		"go.mod": "module example\n",
 	})
 	content := richDocContentWithPath("internal/gone/gone.go")
 	rep := Audit(dir, content)
-	var found bool
-	for _, f := range rep.Findings {
+	var found *Finding
+	for i, f := range rep.Findings {
 		if f.Check == "stale_path" && strings.Contains(f.Message, "internal/gone/gone.go") {
-			found = true
+			found = &rep.Findings[i]
 		}
 	}
-	if !found {
-		t.Errorf("expected a stale_path finding naming internal/gone/gone.go; findings=%+v", rep.Findings)
+	if found == nil {
+		t.Fatalf("expected a stale_path finding naming internal/gone/gone.go; findings=%+v", rep.Findings)
 	}
-	if rep.Grade == GradeA {
-		t.Errorf("grade = A, want it degraded by the stale path (score %d)", rep.Score)
+	if !found.Informational {
+		t.Error("stale_path finding must be Informational (not counted in the grade)")
+	}
+	if rep.Grade != GradeA {
+		t.Errorf("grade = %s, want A -- an Informational finding must not degrade the grade (score %d)", rep.Grade, rep.Score)
 	}
 }
 
@@ -179,14 +181,17 @@ func TestAudit_DeadMarkdownLink_Flagged(t *testing.T) {
 		"## Architecture\n\nSee [the design doc](docs/DESIGN.md) for details.\n\n" +
 		"## Conventions\n\nConventional Commits; `gofmt`.\n"
 	rep := Audit(dir, content)
-	var found bool
-	for _, f := range rep.Findings {
+	var found *Finding
+	for i, f := range rep.Findings {
 		if f.Check == "dead_link" && strings.Contains(f.Message, "docs/DESIGN.md") {
-			found = true
+			found = &rep.Findings[i]
 		}
 	}
-	if !found {
-		t.Errorf("expected a dead_link finding naming docs/DESIGN.md; findings=%+v", rep.Findings)
+	if found == nil {
+		t.Fatalf("expected a dead_link finding naming docs/DESIGN.md; findings=%+v", rep.Findings)
+	}
+	if !found.Informational {
+		t.Error("dead_link finding must be Informational (not counted in the grade; see docs/claudemd-quality-precision.md)")
 	}
 }
 
@@ -239,14 +244,17 @@ func TestAudit_ContradictionWithManagedBlock_Flagged(t *testing.T) {
 		"If you need to set work aside quickly, run `git stash` and restore it when you are ready.\n\n" +
 		managed
 	rep := Audit(dir, content)
-	var found bool
-	for _, f := range rep.Findings {
+	var found *Finding
+	for i, f := range rep.Findings {
 		if f.Check == "contradiction" {
-			found = true
+			found = &rep.Findings[i]
 		}
 	}
-	if !found {
-		t.Errorf("expected a contradiction finding; findings=%+v", rep.Findings)
+	if found == nil {
+		t.Fatalf("expected a contradiction finding; findings=%+v", rep.Findings)
+	}
+	if !found.Informational {
+		t.Error("contradiction finding must be Informational (not counted in the grade; see docs/claudemd-quality-precision.md)")
 	}
 }
 
