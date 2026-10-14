@@ -277,13 +277,23 @@ final class NotificationCenterTests: XCTestCase {
 
     // MARK: notification-center redesign (docs/design-notification-center.md)
 
-    // The merge-level half of the redesign: a killed run and status-kind
-    // board chatter must arrive marked notify=false (an actionable plan and
-    // an addressed note must not). This is what the owner reported as noise
-    // (40 of 43 live inbox items were killed runs; 1,200+ board rows were
-    // status chatter) -- pinned at the pure `merge` boundary so the
-    // classification can never silently drift back to "notify everything".
-    func testMergeMarksKilledRunsAndStatusBoardChatterNonNotifying() {
+    // The merge-level half of the redesign: a killed run must arrive marked
+    // notify=false (an actionable plan must not). This is what the owner
+    // reported as noise (40 of 43 live inbox items were killed runs) --
+    // pinned at the pure `merge` boundary so the classification can never
+    // silently drift back to "notify everything".
+    //
+    // OWNER DECISION 2026-10-14 widened the board half of this test: EVERY
+    // board message is notify=false now, not only `status`. A real
+    // board.jsonl audit (2,253 posts) found 2,025 sent agent/project-to-
+    // project-or-`all` and 228 From=="" (the owner/orchestrator posting to
+    // itself); zero recipients were ever a person. So this covers all four
+    // combinations the owner named: status/note crossed with agent-sent/
+    // owner-sent (empty `from`) -- none notify, and the board stays a full
+    // audit/tracking record regardless (commandem board / BoardPaneView /
+    // the Activity feed still show every one of these unchanged; this test
+    // only pins the notification-surface gate).
+    func testMergeMarksKilledRunsAndEveryBoardMessageNonNotifying() {
         let killed = Self.inboxItem(kind: "killed", urgency: 65, project: "demo",
                                     ref: "run-1", notify: false, episode: "ep-killed")
         let plan = Self.inboxItem(kind: "plan", urgency: 70, project: "demo2",
@@ -291,13 +301,20 @@ final class NotificationCenterTests: XCTestCase {
         let status = CommandemBoard.Message(id: "b1", from: "lane", to: "Commandem",
                                             kind: "status", body: "building...",
                                             at: "2026-10-13T00:00:00Z")
-        let note = CommandemBoard.Message(id: "b2", from: "api", to: "Commandem",
-                                          kind: "note", body: "ready for review",
-                                          at: "2026-10-13T00:05:00Z")
+        let agentNote = CommandemBoard.Message(id: "b2", from: "api", to: "Commandem",
+                                               kind: "note", body: "ready for review",
+                                               at: "2026-10-13T00:05:00Z")
+        let ownerHandoff = CommandemBoard.Message(id: "b3", from: "", to: "Commandem",
+                                                  kind: "handoff", body: "picking up here",
+                                                  at: "2026-10-13T00:10:00Z")
+        let ownerNote = CommandemBoard.Message(id: "b4", from: "", to: "all",
+                                               kind: "note", body: "heads up fleet-wide",
+                                               at: "2026-10-13T00:15:00Z")
 
         let items = NotificationCenterView.merge(
             inbox: [killed, plan], approvals: [], attention: [], fleet: [],
-            board: [status, note], denials: [], updateAvailable: false)
+            board: [status, agentNote, ownerHandoff, ownerNote],
+            denials: [], updateAvailable: false)
 
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         XCTAssertEqual(byID["killed:demo:run-1"]?.notify, false,
@@ -305,17 +322,25 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(byID["plan:demo2:plan-1"]?.notify, true,
                        "an actionable plan keeps notifying")
         XCTAssertEqual(byID["message:b1"]?.notify, false,
-                       "status board chatter (agent-to-agent progress narration) must never notify")
-        XCTAssertEqual(byID["message:b2"]?.notify, true,
-                       "a note addressed to the owner keeps notifying")
+                       "status board chatter must never notify")
+        XCTAssertEqual(byID["message:b2"]?.notify, false,
+                       "an agent-sent note must never notify a human -- it is addressed to a project, not a person")
+        XCTAssertEqual(byID["message:b3"]?.notify, false,
+                       "an owner-sent (from=\"\") handoff must never notify -- notifying the owner about their own post is noise too")
+        XCTAssertEqual(byID["message:b4"]?.notify, false,
+                       "an owner-sent note must never notify")
     }
 
-    // The store-level half: a non-notifying killed run and status board
-    // message must not count toward the shared badge/pane projection, even
-    // though they still arrive in the raw merge (so Activity surfaces can
-    // still see them -- this is a filtering fix, not a source removal).
+    // The store-level half: a non-notifying killed run and EVERY board
+    // message (status/note/handoff, agent-sent and owner-sent alike --
+    // OWNER DECISION 2026-10-14) must not count toward the shared badge/pane
+    // projection, even though they still arrive in the raw merge (so
+    // Activity/board surfaces can still see them -- this is a filtering fix,
+    // never a source removal: `commandem board --json` / BoardPaneView /
+    // the Activity feed read the board store directly and never consult
+    // NotifItem.notify, so they are unaffected by construction).
     @MainActor
-    func testCountExcludesNonActionableKilledRunsAndStatusChatter() {
+    func testCountExcludesNonActionableKilledRunsAndEveryBoardMessage() {
         let (store, defaults, suite) = isolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel(notificationCenter: store)
@@ -329,12 +354,18 @@ final class NotificationCenterTests: XCTestCase {
             CommandemBoard.Message(id: "b1", from: "lane", to: "Commandem",
                                    kind: "status", body: "building...",
                                    at: "2026-10-13T00:00:00Z"),
+            CommandemBoard.Message(id: "b2", from: "api", to: "Commandem",
+                                   kind: "note", body: "ready for review",
+                                   at: "2026-10-13T00:05:00Z"),
+            CommandemBoard.Message(id: "b3", from: "", to: "all",
+                                   kind: "handoff", body: "picking up here",
+                                   at: "2026-10-13T00:10:00Z"),
         ]
 
         XCTAssertEqual(store.count(model: model), 1,
-                       "killed runs and status board chatter must never count toward the badge")
-        XCTAssertEqual(store.rawItems(model: model).count, 3,
-                       "the raw merge still carries all three -- only the badge/pane projection filters")
+                       "killed runs and every board message (any kind, any sender) must never count toward the badge")
+        XCTAssertEqual(store.rawItems(model: model).count, 5,
+                       "the raw merge still carries all five -- only the badge/pane projection filters")
     }
 
     // The episode-dedupe half (deferred item 2): the server-computed
@@ -414,6 +445,13 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     @MainActor
+    // OWNER DECISION 2026-10-14 changed this test's premise: a board message
+    // (any kind, including handoff) never notifies, so it can no longer
+    // inflate the badge or be "cleared" out of it. The badge now counts only
+    // the plan + approval; marking the board thread read still works (the
+    // board pane's OWN unread state is untouched by this redesign), it just
+    // has no effect on the notification count because the handoff was never
+    // counted in the first place.
     func testSharedStoreCountMatchesUnifiedFeedAndBadgeCapsAt99Plus() {
         let model = CommandemModel()
         model.notificationCenter.forgetAllSeen()
@@ -428,11 +466,15 @@ final class NotificationCenterTests: XCTestCase {
         ]
         model.pendingApprovals = [Self.approval("a1", project: "another")]
 
-        XCTAssertEqual(model.notificationCenter.count(model: model), 3,
-                       "the badge must use the same merged rows as Notifications")
+        XCTAssertEqual(model.notificationCenter.count(model: model), 2,
+                       "the badge counts the plan + approval; a board handoff never notifies")
+        XCTAssertTrue(model.notificationCenter.hasUnreadBoardMessages,
+                      "the board pane's own unread tracking is independent of the notification badge")
         model.notificationCenter.markBoardProjectRead("Mobile")
         XCTAssertEqual(model.notificationCenter.count(model: model), 2,
-                       "opening a board must clear its unread badge immediately")
+                       "marking a board thread read must not change a count it never contributed to")
+        XCTAssertFalse(model.notificationCenter.hasUnreadBoardMessages,
+                       "the board pane's own read-state transition still works unchanged")
         XCTAssertEqual(NotificationBadgeIcon.label(for: 3), "3")
         XCTAssertEqual(NotificationBadgeIcon.label(for: 128), "99+")
     }

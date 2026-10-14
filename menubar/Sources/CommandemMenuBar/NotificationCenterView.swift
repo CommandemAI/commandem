@@ -1103,13 +1103,14 @@ struct NotificationCenterView: View {
         // Board messages use the canonical unread state shared with Home. The
         // merge still filters read rows defensively so a successful clear can
         // update cached values synchronously without waiting for the next poll.
-        // `status` is agent-to-agent progress narration (concurrent codex/
-        // claude workbench lanes narrating their own build/install progress
-        // to their OWN project's thread), never addressed to the owner for a
-        // decision -- notify=false, mirroring internal/notifications.
-        // ClassifyBoardMessage exactly. `note`/`handoff` ARE addressed, so
-        // they stay notify=true. The message stays fully browsable via
-        // BoardPaneView regardless; this only gates the notification surface.
+        // OWNER DECISION 2026-10-14: no board message notifies a human, of any
+        // kind (status/note/handoff alike) -- mirrors internal/notifications.
+        // ClassifyBoardMessage / NotificationClassification.classifyBoardMessage
+        // exactly. The board is an agent-to-agent audit/tracking/graph record,
+        // not a human inbox: a real board.jsonl audit found every recipient is
+        // a project or `all`, never a person. The message stays fully
+        // browsable via `commandem board` / BoardPaneView / the Activity feed
+        // regardless -- this only gates the notification surface.
         for message in board where !message.read {
             let target = CommandemBoard.targetProject(for: message) ?? ""
             let route = "\(message.sender) → \(message.to)"
@@ -1119,7 +1120,7 @@ struct NotificationCenterView: View {
                 project: target, title: message.body, detail: kind,
                 age: String(message.at.prefix(16)), ref: message.id,
                 url: nil, node: nil, pattern: nil,
-                notify: message.kind.lowercased().trimmingCharacters(in: .whitespaces) != "status"))
+                notify: NotificationClassification.classifyBoardMessage(message.kind)))
         }
 
         // Recently-blocked denials: the no-dead-ends offers, at the bottom.
