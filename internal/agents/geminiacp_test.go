@@ -28,7 +28,7 @@ func TestGeminiACPFixture(t *testing.T) {
 	dec := json.NewDecoder(os.Stdin)
 	var promptID json.RawMessage
 	for {
-		var msg geminiACPRPC
+		var msg acpRPC
 		if dec.Decode(&msg) != nil {
 			os.Exit(0)
 		}

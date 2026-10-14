@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -194,6 +195,20 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 	}
 	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
 		return newAPIProviderAgent(trimmed[len("api:"):]), true
+	}
+	// acp:<name> routes to a user-declared custom ACP CLI (internal/acpagent,
+	// roadmap Mission 806) -- resolved here, not cached, so an edit to
+	// acp_agents.toml takes effect on the next chat start without a restart.
+	// An unregistered name falls through to false, same "unknown/not-yet-
+	// supported" contract every other branch uses. The prefix match is
+	// case-insensitive like "api:" above; the profile name keeps its
+	// original case (acpagent.Profile names are validated lowercase-only,
+	// so a differently-cased name simply will not be found by Get).
+	if strings.HasPrefix(strings.ToLower(trimmed), "acp:") && len(trimmed) > len("acp:") {
+		name := trimmed[len("acp:"):]
+		if _, err := acpagent.Get(name); err == nil {
+			return newACPCustomAgent(name), true
+		}
 	}
 	return nil, false
 }
@@ -689,6 +704,17 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if apiAgent, ok := agent.(*apiProviderAgent); ok && APIProviderToolEnabled(agent.Name(), opts) {
 		return runAPIProviderToolTurn(ctx, apiAgent, opts, text, emit)
+	}
+	if customAgent, ok := agent.(*acpCustomAgent); ok {
+		// Unlike codex/gemini/local, a custom ACP CLI has no verified plain
+		// transport to fall back to (see acpcustom.go) -- it always speaks
+		// ACP, interactive or not; runACPApprovalTurn itself folds a
+		// permission request to deny when no approval channel is watching.
+		profile, err := acpagent.Get(customAgent.profile)
+		if err != nil {
+			return "", fmt.Errorf("acp agent %q: %w", customAgent.profile, err)
+		}
+		return runCustomACPTurn(ctx, profile, opts, resumeID, text, emit)
 	}
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)

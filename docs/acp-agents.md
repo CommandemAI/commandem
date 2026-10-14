@@ -1,0 +1,233 @@
+# Generic ACP agents (Mission 806)
+
+Trigger: `docs/plans/2026-10-14-paseo-superiority.md` ("Agent CLI protocol
+substrate") -- Commandem already had a working, generic Agent Client
+Protocol (ACP, <https://agentclientprotocol.com>) wire engine, proven by the
+built-in Gemini adapter (`internal/agents/geminiacp.go`), but it was wired to
+exactly one CLI. `internal/agentdef.Engine` and `internal/agentcli`'s
+dispatch registry were both closed, hardcoded lists -- adding a new
+ACP-speaking CLI needed a Commandem code change per tool, which does not
+scale against a 40+-agent ACP ecosystem (see "Real ACP CLIs" below) at
+single-maintainer pace.
+
+Mechanism: the session-lifecycle / tool-call / permission-request wire
+handling in `internal/agents/acpengine.go` was extracted from
+`geminiacp.go` almost unchanged (nearly none of it was actually
+Gemini-specific; it is the ACP spec's own shapes). A new, small registry
+package, `internal/acpagent`, lets an operator DECLARE an arbitrary CLI
+(binary, launch args, env, sandbox posture) in a hand-edited TOML file.
+`commandem chat <pattern> --agent acp:<name>` then drives it through the
+exact same engine Gemini uses -- same shared-permission grants, same
+approval-evidence journal, same `commandem policy`-gated deny checks --
+with zero Commandem code change per CLI.
+
+Change: `internal/agents/acpengine.go` (generic engine, `runACPApprovalTurn`
++ `acpConfig`), `internal/agents/acpcustom.go` (the `acp:<name>` binding),
+`internal/acpagent/acpagent.go` (the registry), `internal/agents/geminiacp.go`
+(trimmed to the gemini-specific launch/error-message bits, now a thin
+`acpConfig` binding), plus the `LookupTurnAgent`/`runAgentTurnPreflighted`
+wiring in `internal/agents/agentproxy.go` that every other chat/autopilot/
+web-chat call site already routes through generically.
+
+Effect (measured, not asserted): `go test ./internal/agents/... -run
+'TestGeminiACP|TestGuardrailParity'` is unchanged (same pass/fail, same
+measured guardrail-escape percentages) after the extraction -- the refactor
+moved code, it did not change Gemini's observable behavior. The new
+`internal/agents/acpcustom_test.go` drives a from-scratch fake ACP CLI (a
+re-exec'd test binary, the same technique `geminiacp_test.go` already uses)
+through message streaming, an approved tool-permission round trip, a denial,
+and a two-turn session-resume-by-id -- proving the engine is not secretly
+Gemini-shaped. Confirmed RED beforehand: with `acpengine.go`/`acpcustom.go`
+temporarily removed, `internal/agents` does not compile at all (`undefined:
+newACPCustomAgent`), so none of this is observable pipeline/plumbing passing
+by accident.
+
+Confidence: the refactor-preserves-Gemini claim is MEASURED (the exact same
+test suite, same assertions, passes before and after). The custom-agent
+claim is measured against one from-scratch fixture CLI, not a real published
+ACP agent (none were installed, per the task's own instruction -- see
+"Real ACP CLIs" for why that is a disclosed limit, not an oversight).
+
+## Registry: `acp_agents.toml`
+
+One profile per declared CLI, under the support dir (same location class as
+`providers.toml`; `internal/acpagent.Load`/`Save`/`Remove`/`List`/`Get`).
+There is deliberately no CLI verb yet (`commandem acp ls|add|rm`) -- see
+"Deferred" below -- so a profile is hand-edited today, the same way
+`providers.toml` itself remains hand-editable even though `commandem
+provider` also exists.
+
+```toml
+# ~/Library/Application Support/commandem/acp_agents.toml (macOS)
+# or $XDG_DATA_HOME/commandem/acp_agents.toml (Linux)
+
+[[agents]]
+name = "mycli"                  # routing id -> --agent acp:mycli
+label = "My ACP CLI"            # optional; display-only, defaults to name
+command = "mycli"                # absolute path, or a bare name resolved on PATH
+args = ["--acp"]                 # launch flags appended on every turn, verbatim
+sandbox = "confined"             # "confined" | "none" -- no default; state it
+egress_hosts = [".example.com"]  # confined only; empty = no network at all
+# env = { MYCLI_HOME = "/custom/state/dir" }  # optional, non-secret only
+```
+
+Field reference (`internal/acpagent.Profile`):
+
+| field          | meaning                                                                 |
+|----------------|--------------------------------------------------------------------------|
+| `name`         | routing id; lowercase letters/digits/`-`/`_`, must start alphanumeric    |
+| `label`        | display label (notices, posture disclosure); defaults to `name`         |
+| `command`      | absolute path, or a bare name resolved via `exec.LookPath` (never a shell) |
+| `args`         | launch flags appended verbatim, every turn                              |
+| `env`          | extra, **non-secret** environment entries merged over the inherited env |
+| `sandbox`      | `"confined"` or `"none"` -- required, no default                        |
+| `egress_hosts` | egress-proxy allow-list, `"confined"` only; empty denies all network    |
+
+A credential belongs in the CLI's own native login/API-key storage, never in
+this file -- `acp_agents.toml` is plain, non-gitignored-by-convention
+metadata, read back verbatim by any future `acp ls --json`.
+
+## Mode mapping
+
+Commandem's permission mode (`--mode plan|default|acceptEdits|
+bypassPermissions`) governs **only Commandem's own ACP-session permission
+resolution** for a custom agent. Unlike Gemini (`geminiACPArgs`) or Codex
+(`codexSandbox`), it does **not** vendor-translate to a CLI flag, because an
+arbitrary ACP CLI's own flag vocabulary for "read-only" / "auto-approve
+edits" / "full access" is unknown and unverifiable from the registry schema
+alone (`command`/`args`/`env`/`sandbox` says nothing about a CLI's own
+permission flags).
+
+| Commandem mode       | Custom ACP agent behavior                                                                   |
+|-----------------------|-----------------------------------------------------------------------------------------------|
+| `plan`                | **Refused outright** (`runCustomACPTurn` returns an error before any process spawns). Commandem cannot independently verify a declared CLI's own read-only mode the way it verified Gemini's `--approval-mode plan`, so it will not claim a read-only guarantee it cannot back. Declare the CLI's own read-only flag directly in `args` if one exists, and simply avoid `--mode plan`. |
+| `default` / `acceptEdits` | The ACP engine runs normally: an existing shared grant or policy rule still auto-resolves a request with no human involved (same as every other agent); anything else needs a decision. |
+| `bypassPermissions`   | Same engine, no agent-specific change -- the existing `codexGuardedAllows` fast-path (shared across every ACP/codex adapter) applies its usual Guarded/Full-autonomy fast-approve rules, identically to Gemini and Codex. |
+
+A live human watching (`--approve`, i.e. `ChatOpts.InteractiveApproval`)
+gets the ordinary approval card for anything not already resolved by a
+grant/policy rule, exactly like Gemini. **With no one watching** --
+`commandem autopilot --agent acp:<name>` (which sets `Unattended: true`,
+`InteractiveApproval: false`), or an interactive chat session started
+without `--approve` -- a request that would otherwise need a new card is
+answered with its own reject option immediately: **ask folds into deny**,
+the literal CLAUDE.md doctrine phrase for an unattended run with no human to
+ask. This is new generic-engine behavior (`runACPApprovalTurn`'s
+`!opts.InteractiveApproval` branch); it is a no-op for Gemini's existing
+callers, which only ever reach the ACP engine when
+`GeminiApprovalEnabled(opts)` is true, i.e. `InteractiveApproval` is always
+already `true` there.
+
+`commandem autopilot --agent acp:<name>` inherits every non-claude-agent
+autopilot guardrail with zero extra code (`internal/agentcli`'s and
+`cmd/commandem/autopilot_agent.go`'s dispatch is already generic over
+`agents.LookupTurnAgent`): `--sandbox`/`--allow`/`--allow-web`/`--cap` are
+refused as claude-only and inert (`validateAgentFlags`), and `--verify` is
+REQUIRED unless `--force` is passed -- the standard "no claude tool floor
+here, the verifier gate IS the guardrail" posture goose already holds.
+
+## Honest limits: what Commandem can and cannot confine
+
+State this precisely in any UI/docs; do not round up.
+
+- **`sandbox = "confined"`** wraps the CLI in the exact seatbelt profile
+  Gemini's adapter already uses (`internal/sandbox.WrapConfined`): writes
+  confined to the project working dir, network confined to loopback and
+  routed through an egress proxy (`internal/egressproxy`) that allows only
+  the declared `egress_hosts` (empty = no network reachable at all). This
+  is a real, kernel-enforced floor, same class as Codex's `workspace-write`
+  sandbox -- **for the directly-spawned process tree**. Like every other
+  seatbelt-based confinement in this project (see geminiacp.go's own
+  caveat and `internal/sandbox`'s package doc), it does **not** confine
+  work done by an already-running or detached helper the CLI spawns outside
+  its own process tree, and it does not inspect or limit *what* the CLI
+  does within the sandbox -- only *where* it can write and *which hosts*
+  it can reach.
+- **`sandbox = "none"`** is the fully disclosed opt-out (the goose
+  pattern): the CLI runs unconfined. Every tool call still routes through
+  Commandem's own approval/grant/policy gate (the same engine, unchanged),
+  but nothing stops an APPROVED call from doing anything the CLI's own
+  process can do. The only guardrail for an unattended run in this posture
+  is the mandatory `--verify` gate.
+- **Commandem does not verify a declared profile's claims.** Unlike Gemini
+  (hand-verified against a real `gemini --acp` binary: a real seatbelt
+  profile, a real Google-API-only egress allow-list, a real
+  `--approval-mode` flag vocabulary, re-verified on CLI upgrade per the
+  project's "external contract" doctrine), a custom profile is exactly what
+  the operator typed into `acp_agents.toml`. A `sandbox = "confined"` entry
+  with a wide-open `egress_hosts` the operator wrote themselves is still
+  "confined" as far as Commandem is concerned -- the posture is only as
+  trustworthy as the person who declared it, which is why it is a disclosed,
+  per-profile, hand-authored choice rather than an auto-detected one.
+- **`plan` mode is refused, not degraded.** A silently-weaker-than-claimed
+  read-only mode is worse than an honest refusal; see the mode table above.
+- **No tool-UI-surface contribution.** Unlike Paseo's plugin-registered
+  providers (`runAcpProvider`), a custom ACP agent cannot register new
+  sidebar panes, composer pills, or settings screens -- it is a chat/
+  autopilot engine binding only, matching Commandem's existing plugin-trust
+  boundary (see CLAUDE.md's plugin-marketplace scope-evolution entry).
+- **Resume is provider-owned.** Exactly like Gemini/Codex, Commandem never
+  invents a session id; `session/load` with the wrong id is the declared
+  CLI's own decision to accept, reject, or start fresh.
+
+## Deferred (named, not silently dropped)
+
+- **A `commandem acp ls|add|rm` CLI verb.** The registry's Go API
+  (`internal/acpagent.Load/Save/Remove/List/Get`) is intentionally identical
+  in shape to `internal/provider`'s, so a verb mirroring
+  `cmd/commandem/provider.go` is a small, mechanical follow-up. Not added in
+  this change to avoid touching `cmd/commandem/cobracmd.go` (a single,
+  widely-shared registration file multiple parallel lanes were editing the
+  same day) and to avoid the CLAUDE.md Verb-index / `TestEveryVerbDocumented`
+  edit that a brand-new top-level verb requires. Until it ships, a profile
+  is hand-edited (see the TOML example above).
+- **`open --agent acp:<name>`** (the Terminal-dispatch registry,
+  `internal/agentcli`) and **`autopilot --agent acp:<name>`'s own
+  per-agent documentation string**. The chat/web-chat/autopilot EXECUTION
+  path already works end-to-end today (`LookupTurnAgent` is the single seam
+  every one of those call sites already shares), but `internal/agentcli`'s
+  separate dispatch-registry list (`open`, a distinct "launch an interactive
+  terminal session" surface) was not extended, matching the Mission 806
+  plan's own explicit scope ("Wire it into: chat, autopilot, and
+  agentcli's dispatch registry" -- the first two shipped here; the third is
+  a smaller, independent follow-up against a different registry shape).
+- **Plugin-distributed provider registration** (Paseo's `runAcpProvider`
+  plugin contract). Explicitly named as a non-goal in the Mission 806 plan
+  itself -- a bigger, separate lift against Commandem's stricter
+  plugin-trust model.
+
+## Real ACP CLIs that exist today
+
+Per the task's own instruction, none of the following were installed or
+executed -- this is desk research with dated citations, not a verified
+compatibility claim for any specific CLI.
+
+The canonical, maintained adopter list is Zed's own ACP page
+(<https://zed.dev/acp>, fetched 2026-10-14), which names **47 agents**
+under "Agents on ACP" as of that date, including (a representative subset):
+Claude Agent (Anthropic's Claude Code, via the "Claude Code: Now in Zed"
+integration), Codex CLI (OpenAI, "now available through ACP"), Gemini CLI
+(Google, "Google's Gemini CLI Agent Comes to Zed"), Goose (Block), Cursor,
+GitHub Copilot, Google Antigravity, JetBrains Junie, Qwen Code, Cline,
+OpenHands, OpenCode, Devin, Factory Droid, and Docker's `cagent`. This
+independently corroborates (and modestly exceeds) the 42-entry catalog
+`docs/paseo-analysis-2026-10-13.md` §1.3 cites from Paseo's own
+`public-docs/supported-providers.md` (Paseo repo clone, 2026-10-13) --
+two independently sourced lists naming largely the same ecosystem.
+
+Provenance, per a 2026-10-14 web search (sources: `blog.marcnuri.com`,
+`jetbrains.com/acp`, `goose-docs.ai`): ACP was originally published by Zed
+Industries (August 2025) as an open standard for editor<->agent
+communication; Google built an ACP-compatible Gemini CLI as the first
+external integration used to validate the protocol design; Goose ships a
+native `goose acp` subcommand; JetBrains announced co-developing ACP with
+Zed (October 2025) and the two co-launched a shared public "ACP Agent
+Registry" (January 2026, per the same search's summary -- not independently
+fetched here, so treat that specific date as [reported], not [verified]).
+
+None of this changes `internal/acpagent`'s design: it does not hardcode or
+trust any name from the lists above (that would reintroduce the closed-list
+problem Mission 806 exists to close) -- it is purely desk evidence that the
+registry's target ecosystem is real, large, and growing, which is the
+"asymmetric cost" case the Mission makes for a generic adapter over N
+bespoke ones.

@@ -1,0 +1,373 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/sandbox"
+)
+
+// TestCustomACPFixture is a generic, hypothetical ACP CLI -- proof the engine
+// in acpengine.go is not secretly Gemini-shaped. It is re-exec'd as a
+// subprocess by customACPFixture below (the same "spawn the test binary
+// itself" trick geminiacp_test.go's TestGeminiACPFixture uses), so it never
+// runs under `go test` directly.
+func TestCustomACPFixture(t *testing.T) {
+	if os.Getenv("COMMANDEM_CUSTOM_ACP_FIXTURE") != "1" {
+		return
+	}
+	expectResume := os.Getenv("COMMANDEM_CUSTOM_ACP_EXPECT_RESUME")
+	enc := json.NewEncoder(os.Stdout)
+	dec := json.NewDecoder(os.Stdin)
+	var promptID json.RawMessage
+	for {
+		var msg acpRPC
+		if dec.Decode(&msg) != nil {
+			os.Exit(0)
+		}
+		send := func(v any) {
+			if enc.Encode(v) != nil {
+				os.Exit(2)
+			}
+		}
+		response := func(id json.RawMessage, result any) {
+			send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		}
+		update := func(session string, u any) {
+			send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": u}})
+		}
+		switch msg.Method {
+		case "initialize":
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
+		case "session/new":
+			response(msg.ID, map[string]any{"sessionId": "custom-owned"})
+		case "session/load":
+			var p struct{ SessionID string }
+			_ = json.Unmarshal(msg.Params, &p)
+			if expectResume != "" && p.SessionID != expectResume {
+				os.Exit(6)
+			}
+			response(msg.ID, map[string]any{})
+		case "session/prompt":
+			promptID = append(json.RawMessage(nil), msg.ID...)
+			var p struct{ SessionID string }
+			_ = json.Unmarshal(msg.Params, &p)
+			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "hello from fixture"}})
+			send(map[string]any{
+				"jsonrpc": "2.0", "id": 9, "method": "session/request_permission",
+				"params": map[string]any{
+					"sessionId": p.SessionID,
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": "rm -rf /tmp/fixture-target", "kind": "execute", "status": "pending"},
+					"options": []any{
+						map[string]string{"optionId": "go", "name": "Allow", "kind": "allow_once"},
+						map[string]string{"optionId": "no", "name": "Reject", "kind": "reject_once"},
+					},
+				},
+			})
+		case "":
+			if string(msg.ID) != "9" || len(promptID) == 0 {
+				os.Exit(4)
+			}
+			var permission struct {
+				Outcome struct {
+					Outcome  string `json:"outcome"`
+					OptionID string `json:"optionId"`
+				} `json:"outcome"`
+			}
+			_ = json.Unmarshal(msg.Result, &permission)
+			decision := permission.Outcome.OptionID
+			if permission.Outcome.Outcome == "cancelled" {
+				decision = "cancelled"
+			}
+			update("custom-owned", map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "title": "rm -rf /tmp/fixture-target", "kind": "execute", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "decision=" + decision}}}})
+			update("custom-owned", map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "turn complete"}})
+			response(promptID, map[string]any{"stopReason": "end_turn", "usage": map[string]int{"inputTokens": 11, "outputTokens": 3}})
+			promptID = nil
+		case "session/cancel":
+		default:
+			os.Exit(5)
+		}
+	}
+}
+
+// customACPFixture registers a "fixture" acpagent.Profile whose command is a
+// shell wrapper that re-execs TestCustomACPFixture, and isolates HOME/
+// COMMANDEM_HOME exactly like geminiacp_test.go's geminiACPFixture.
+func customACPFixture(t *testing.T, sandboxMode string) acpagent.Profile {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Cleanup(interactionevents.FlushApprovalJournal)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(home, "fixture-acp-cli")
+	body := "#!/bin/sh\nCOMMANDEM_CUSTOM_ACP_FIXTURE=1 exec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestCustomACPFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	profile := acpagent.Profile{Name: "fixture", Label: "Fixture CLI", Command: wrapper, Sandbox: sandboxMode}
+	if err := acpagent.Save(profile); err != nil {
+		t.Fatal(err)
+	}
+	return profile
+}
+
+func TestCustomACPMessageStreamingAndApproval(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 2)
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+		approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	var events []ChatEvent
+	sid, err := runCustomACPTurn(ctx, profile, opts, "", "go", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow", Scope: "session", Pattern: "rm -rf"}
+		}
+	})
+	if err != nil || sid != "custom-owned" {
+		t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+	}
+	joined := ""
+	var result ChatEvent
+	for _, e := range events {
+		joined += e.Event + ":" + e.Text + "\n"
+		if e.Event == "result" {
+			result = e
+		}
+	}
+	for _, want := range []string{"delta:hello from fixture", "confirm:", "tool_result:decision=go", "delta:turn complete", "confirm_resolved:"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in\n%s", want, joined)
+		}
+	}
+	if result.Session != "custom-owned" || result.PromptTokens != 11 || result.OutputTokens != 3 {
+		t.Fatalf("bad result: %+v", result)
+	}
+	doc, err := policy.ReadGrants()
+	if err != nil || len(doc.Grants) != 1 || doc.Grants[0].Provider != "acp:fixture" {
+		t.Fatalf("shared grant not saved under the acp:fixture provider: %+v %v", doc, err)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	// approvalProvider normalizes any "acp:<name>" value to the bucket "acp"
+	// (approvalevidence.go), the same closed-vocabulary treatment "api:<name>"
+	// already gets -- the journal names the KIND of provider, not which
+	// declared CLI, while the shared grant above (not run through that
+	// normalization) keeps the precise "acp:fixture" attribution.
+	if stats.Unique != 3 || evidence[2].Provider != "acp" || evidence[2].Outcome != "allow" {
+		t.Fatalf("approval evidence: %+v stats=%+v", evidence, stats)
+	}
+}
+
+func TestCustomACPDenyFailsClosed(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var events []ChatEvent
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+		approvalConversation: "conversation-123456", approvalDecisions: decisions}
+	_, err := runCustomACPTurn(ctx, profile, opts, "", "go", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := false
+	for _, e := range events {
+		if e.Event == "tool_result" && e.ToolID == "call-1" && e.ToolError && strings.Contains(e.Text, "denied") {
+			denied = true
+		}
+	}
+	if !denied {
+		t.Fatalf("denial was not surfaced: %+v", events)
+	}
+}
+
+// TestCustomACPUnattendedFoldsToDeny is the acceptance case for "unattended
+// runs refuse or fold ask into deny": with no approval channel watching
+// (InteractiveApproval false, exactly as agentautopilot.go's
+// headlessAgentTurn sets it), the engine must resolve the permission
+// request to deny WITHOUT ever presenting a card or blocking on a channel
+// nothing will ever write to.
+func TestCustomACPUnattendedFoldsToDeny(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "acceptEdits", Unattended: true}
+	var events []ChatEvent
+	sid, err := runCustomACPTurn(ctx, profile, opts, "", "go", func(e ChatEvent) { events = append(events, e) })
+	if err != nil || sid != "custom-owned" {
+		t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+	}
+	var sawConfirm, sawDenial bool
+	for _, e := range events {
+		if e.Event == "confirm" {
+			sawConfirm = true
+		}
+		if e.Event == "tool_result" && e.ToolID == "call-1" && e.ToolError {
+			sawDenial = true
+		}
+	}
+	if sawConfirm {
+		t.Fatal("unattended run presented an approval card; nothing was watching to answer it")
+	}
+	if !sawDenial {
+		t.Fatalf("unattended run did not fold the request to deny: %+v", events)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, _ := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	var sawRequested bool
+	for _, e := range evidence {
+		if e.Stage == "requested" {
+			sawRequested = true
+		}
+		if e.Stage == "presented" {
+			t.Fatal("unattended request reached the presented stage; it must resolve before a card is ever shown")
+		}
+	}
+	if !sawRequested {
+		t.Fatal("the unattended denial left no requested-stage evidence")
+	}
+}
+
+// TestCustomACPResumeByID drives two turns: the first creates a session, the
+// second explicitly resumes it by id. The fixture itself refuses (exits
+// nonzero, surfacing as a process error) a session/load for any id other
+// than the exact one requested, so a passing test proves resume-by-id, not
+// just two independent fresh sessions that happen to share a name.
+func TestCustomACPResumeByID(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "acceptEdits", Unattended: true}
+	first, err := runCustomACPTurn(ctx, profile, opts, "", "start", func(ChatEvent) {})
+	if err != nil || first != "custom-owned" {
+		t.Fatalf("first turn: sid=%q err=%v", first, err)
+	}
+	t.Setenv("COMMANDEM_CUSTOM_ACP_EXPECT_RESUME", first)
+	second, err := runCustomACPTurn(ctx, profile, opts, first, "continue", func(ChatEvent) {})
+	if err != nil || second != first {
+		t.Fatalf("resumed turn: sid=%q err=%v (want %q)", second, err, first)
+	}
+}
+
+func TestCustomACPPlanModeRefused(t *testing.T) {
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: root, Mode: "plan", InteractiveApproval: true}
+	_, err := runCustomACPTurn(ctx, profile, opts, "", "plan this", func(ChatEvent) {})
+	if err == nil || !strings.Contains(err.Error(), "plan mode is not supported") {
+		t.Fatalf("expected a plan-mode refusal, got %v", err)
+	}
+}
+
+func TestCustomACPLookupTurnAgentRegistration(t *testing.T) {
+	customACPFixture(t, acpagent.SandboxNone)
+	ta, ok := LookupTurnAgent("acp:fixture")
+	if !ok || ta.Name() != "acp:fixture" {
+		t.Fatalf("acp:fixture did not resolve: %v %v", ta, ok)
+	}
+	if _, ok := LookupTurnAgent("acp:never-registered"); ok {
+		t.Fatal("an unregistered acp profile resolved as if it existed")
+	}
+	if _, ok := LookupTurnAgent("acp:"); ok {
+		t.Fatal("a bare \"acp:\" with no name resolved")
+	}
+}
+
+// TestCustomACPCommandUnsupportedTransport proves the TurnAgent interface
+// methods (reachable only by a wiring bug, see acpcustom.go's doc comment)
+// fail loudly instead of doing nothing.
+func TestCustomACPCommandUnsupportedTransport(t *testing.T) {
+	a := newACPCustomAgent("fixture")
+	cmd := a.Command(t.Context(), t.TempDir(), "", "hi", "", "default", "")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected the stub transport to exit nonzero")
+	}
+	if !strings.Contains(string(out), "internal error") {
+		t.Fatalf("stub transport output: %q", out)
+	}
+	if events, sid := a.MapEvent([]byte(`{"event":"result"}`), time.Now()); events != nil || sid != "" {
+		t.Fatalf("stub MapEvent should be inert: %v %q", events, sid)
+	}
+}
+
+// TestCustomACPSandboxConfinedWrapsAndProxies is construction-only (mirrors
+// geminiacp_test.go's TestGeminiACPAPIKeyOverrideDoesNotChangeUserAuth): it
+// never speaks the ACP protocol, only asserts the launched command is
+// actually wrapped under sandbox-exec with an egress proxy pointed at the
+// declared allow-list. Skipped where the macOS sandbox is unavailable,
+// matching sandbox.Available()'s own fail-closed contract.
+func TestCustomACPSandboxConfinedWrapsAndProxies(t *testing.T) {
+	if !sandbox.Available() {
+		t.Skip("macOS seatbelt sandbox unavailable in this environment")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
+	exe := filepath.Join(home, "fake-cli")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	profile := acpagent.Profile{Name: "confined", Command: exe, Args: []string{"--acp"}, Sandbox: acpagent.SandboxConfined, EgressHosts: []string{".example.com"}}
+	cmd, cleanup, err := acpCustomCommand(profile)(t.Context(), ChatOpts{WorkingDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if !strings.HasSuffix(cmd.Path, "sandbox-exec") {
+		t.Fatalf("command was not wrapped under sandbox-exec: %q", cmd.Path)
+	}
+	var sawProxy bool
+	for _, e := range cmd.Env {
+		if strings.HasPrefix(e, "HTTPS_PROXY=http://127.0.0.1:") || strings.HasPrefix(e, "HTTPS_PROXY=http://[::1]:") {
+			sawProxy = true
+		}
+	}
+	if !sawProxy {
+		t.Fatalf("confined launch did not route egress through the proxy: %v", cmd.Env)
+	}
+}
+
+func TestCustomACPSandboxNoneRunsUnconfined(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	exe := filepath.Join(home, "fake-cli")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	profile := acpagent.Profile{Name: "unconfined", Command: exe, Sandbox: acpagent.SandboxNone}
+	cmd, cleanup, err := acpCustomCommand(profile)(t.Context(), ChatOpts{WorkingDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if cmd.Path != exe {
+		t.Fatalf("sandbox=none should run the binary directly, got %q", cmd.Path)
+	}
+}

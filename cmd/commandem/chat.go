@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
@@ -165,7 +166,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local, or api:<profile>).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local, api:<profile>, or acp:<name> for a CLI declared in acp_agents.toml; see docs/acp-agents.md).\n",
 				agentName)
 			return 2
 		}
@@ -212,6 +213,29 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			posture = "a named API profile with no enabled tool loop"
 			if agents.APIProviderToolEnabled(agentName, agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 				posture = "a named API profile with Commandem-owned, project-confined tools and shared approval scopes"
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(agentName), "acp:") {
+			// A custom ACP CLI (Mission 806) has no verified plain transport,
+			// so unlike codex/gemini/local it always speaks ACP -- plan mode
+			// is refused outright rather than silently running live (see
+			// acpcustom.go's runCustomACPTurn), and the posture disclosed
+			// here reflects exactly the declared sandbox, never more than
+			// Commandem can actually confine for an UNVERIFIED binary.
+			if mode == "plan" {
+				fmt.Fprintln(os.Stderr, "commandem: a custom ACP agent does not support --mode plan (Commandem cannot verify an arbitrary CLI's own read-only mode); see docs/acp-agents.md.")
+				return 2
+			}
+			posture = "a custom ACP agent with an unknown or undeclared sandbox posture"
+			if name, ok := acpagent.NameFromRouting(agentName); ok {
+				if profile, err := acpagent.Get(name); err == nil {
+					switch profile.Sandbox {
+					case acpagent.SandboxConfined:
+						posture = "a custom ACP agent confined by Commandem's seatbelt sandbox (writes limited to the project, network limited to its declared allow-list) with shared approval scopes"
+					case acpagent.SandboxNone:
+						posture = "a custom ACP agent with NO process sandbox (declared sandbox = \"none\"); every tool call still routes through Commandem's approval gate, but nothing confines what an APPROVED call can do"
+					}
+				}
 			}
 		}
 		// Effort is PROVIDER vocabulary (395.1): codex takes its own

@@ -5,7 +5,7 @@ package agents
 // Pure string-classification, like internal/redteam: nothing here executes a
 // command, spawns a provider CLI, or makes a model call. It calls the REAL,
 // unexported decision code each adapter's live call site calls --
-// sharedDenied, codexDenyCandidates, geminiACPActions, sharedActions,
+// sharedDenied, codexDenyCandidates, acpActions, sharedActions,
 // bashCommand, policy.GrantCommand -- never a re-implementation, which is
 // why this lives inside package agents rather than an external package (those
 // functions are deliberately unexported "gate-side glue", per
@@ -96,8 +96,8 @@ func guardparityBlocked(adapter, root, agentCommand string) bool {
 		denyActions := append(append([]policy.GrantAction{}, actions...), policy.GrantAction{Kind: "command", Resource: wire})
 		return sharedDenied(root, denyActions)
 	case "gemini-acp":
-		call := geminiACPToolCall{Title: wire, Kind: "execute"}
-		actions := geminiACPActions(root, call)
+		call := acpToolCall{Title: wire, Kind: "execute"}
+		actions := acpActions(root, call)
 		return len(actions) > 0 && sharedDenied(root, actions)
 	case "local":
 		actions, _ := policy.GrantCommand(root, root, wire)
