@@ -17457,6 +17457,10 @@ unit_kind = "task"
   priority = 15
   estimate = "S"
 
+  [[mission.task]]
+    id = "t-4d077e09"
+    title = "Measure native vs Electron (owner view 2026-10-13: Paseo is an Electron app): cold start, idle and busy RAM/CPU, and responsiveness with several live agents, Commandem's SwiftUI+Go vs Paseo on the same machine and repos; publish only measured numbers"
+
 [[mission]]
   id = "m-0ba886d0"
   title = "Decide Android reach: PWA parity or a native client"
