@@ -48,6 +48,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +57,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -737,8 +740,9 @@ func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
 	to, _ := cmd.Flags().GetString("to")
 	useYAML, _ := cmd.Flags().GetBool("yaml")
 	output, _ := cmd.Flags().GetString("output")
+	deploy, _ := cmd.Flags().GetBool("deploy")
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --export <name> --to managed-agents [--yaml] [--output F]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --export <name> --to managed-agents [--yaml] [--output F] [--deploy [--execute] [--yes]]")
 		return 2
 	}
 	if to != string(agentdef.CompileManaged) {
@@ -755,6 +759,9 @@ func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
+	}
+	if deploy {
+		return cmdAgentsDeploy(cmd, doc.Definition)
 	}
 	format := agentdef.FormatJSON
 	if useYAML {
@@ -774,6 +781,80 @@ func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
 		return 0
 	}
 	os.Stdout.Write(data)
+	return 0
+}
+
+// cmdAgentsDeploy is `agents <project> --export <name> --to managed-agents
+// --deploy`: the create-from-local path (M3b, design-agent-builder.md
+// section 5.2's roadmap follow-up, t-8198669e). Unlike plain --export,
+// which overlays an edit onto an IMPORTED Managed object, this originates a
+// fresh "create agent" request from a locally authored definition
+// (agentdef.OriginateManaged) -- the path a template-created or
+// hand-authored definition (one that was never `--import`ed) needs to reach
+// Managed Agents at all.
+//
+// Dry-run by default, following the project's "spend LLM tokens / an
+// outward write confirms" convention (CLAUDE.md's "--execute = spend"):
+// without --execute this only PRINTS the exact request body it would send,
+// touching no network. --execute additionally requires the self-gate (an
+// unattended run or a plugin may not author/widen/publish its own agent
+// definitions, same as --compile --apply/--create --template/--convert/
+// --import --apply) and confirms once unless --yes, since creating a
+// hosted agent is an outward write even though the create call itself
+// spends no tokens (design section 5.2: "Creating an agent spends nothing,
+// but it is an outward write, so it confirms once unless --yes").
+//
+// Scope decision, recorded because the design doc's own CLI shape for this
+// ("agents <project> --deploy <slug> --to anthropic", section 5.2) names a
+// target fleet surface inline, which this unit's assigned CLI shape
+// (--export <name> --to managed-agents --deploy) has no flag slot left
+// for: --execute resolves the target by requiring EXACTLY ONE registered
+// `--kind managed-agents` fleet surface, refusing as ambiguous when more
+// than one is registered. Disambiguating among several is left for a
+// future unit (there is exactly one owner-facing need today: `fleet add
+// anthropic --kind managed-agents`).
+func cmdAgentsDeploy(cmd *cobra.Command, def agentdef.Definition) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	yes, _ := cmd.Flags().GetBool("yes")
+
+	object, err := agentdef.OriginateManaged(def)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: deploy %s: %v\n", def.Slug, err)
+		return 1
+	}
+	preview, err := json.MarshalIndent(object, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: deploy %s: %v\n", def.Slug, err)
+		return 1
+	}
+	if !execute {
+		fmt.Printf("Would create a Managed Agents agent from %q (dry run; add --execute to send):\n", def.Slug)
+		os.Stdout.Write(preview)
+		fmt.Println()
+		return 0
+	}
+	if agentDefSelfGateRefused("--deploy --execute") {
+		return 1
+	}
+	n, code := resolveSingleManagedSurface()
+	if n == nil {
+		return code
+	}
+	if !yes {
+		fmt.Printf("Create a Managed Agents agent %q on fleet surface %q? This is an outward write. [y/N] ", def.Name, n.Name)
+		if !confirmYes() {
+			fmt.Println("Aborted.")
+			return 1
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	agent, err := deployManagedAgent(ctx, *n, object)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: create managed agent: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: created Managed Agents agent %q (id=%s, version=%d) on %q.\n", def.Name, agent.ID, agent.Version, n.Name)
 	return 0
 }
 

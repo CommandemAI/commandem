@@ -72,7 +72,7 @@ Status & observation:
 Dispatch:
   ack                    Mute a project (or one of its failing checks) from the attention bucket until its state changes.
   announce               Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
-  approve                Execute the plan a prior `ask` stored, or runner-awaiting runs.
+  approve                Execute the plan a prior `ask` stored, runner-awaiting runs, or a Managed Agents tool confirmation.
   ask                    Run a headless claude agent in --mode plan (dry-run) by default.
   chat                   Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).
   check                  Run a project's check_command on demand (or --tag/--group to run a whole set).
@@ -89,7 +89,7 @@ Dispatch:
 
 Agent runtime:
   a2a                    Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.
-  agents                 List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--convert --to <toml|yaml|json>`.
+  agents                 List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--convert --to <toml|yaml|json>`.
   analyze                Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.
   approvals              List pending tool approvals across all live chats (cross-project inbox).
   approve-tool           Allow or deny a pending tool approval (from `commandem approvals`).
