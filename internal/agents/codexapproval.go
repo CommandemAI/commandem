@@ -199,6 +199,14 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				if msg.Method == "" && string(msg.ID) == string(encodedID) {
 					if msg.Error != nil {
+						// A matching error plus a non-null start result contradicts
+						// rejection. Do not manufacture unadmitted-input evidence.
+						// Scope this boundary to the watched start RPC; steering's
+						// existing rejection/ambiguity predicate is unchanged.
+						result := strings.TrimSpace(string(msg.Result))
+						if method == "turn/start" && result != "" && result != "null" {
+							return nil, fmt.Errorf("Codex turn/start returned contradictory result and error")
+						}
 						return nil, &codexRPCRejection{message: fmt.Sprintf("Codex %s: %s", method, msg.Error.Message)}
 					}
 					return msg.Result, nil
@@ -283,6 +291,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	turnParams["summary"] = "detailed"
 	result, err = rpc("turn/start", turnParams)
 	if err != nil {
+		var rejected *codexRPCRejection
+		if errors.As(err, &rejected) {
+			return sid, codexAdmissionFailure(codexTurnRejected, opts.Account, err)
+		}
+		// No response, failed write, or timeout leaves admission unknown.
 		return sid, err
 	}
 	var start struct {
@@ -892,7 +905,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if p.Turn.Error != nil {
 					detail = p.Turn.Error.Message
 				}
-				return sid, fmt.Errorf("Codex turn failed: %s", detail)
+				failure := fmt.Errorf("Codex turn failed: %s", detail)
+				if p.ThreadID == sid && p.Turn.Status == "failed" && p.Turn.Error != nil {
+					return sid, codexAdmissionFailure(codexTurnAdmitted, opts.Account, failure)
+				}
+				return sid, failure
 			}
 			tlog("turn/completed")
 			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})

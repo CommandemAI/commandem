@@ -18528,4 +18528,43 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-6bb76046"
     title = "Review archived: localmodels catalog/grade enrichments"
+[[mission]]
+  id = "m-983a102b"
+  design = "docs/design-codex-capacity-turn-admission.md"
+  title = "Retry watched Codex capacity refusals without losing unadmitted prompts"
+  status = "now"
+  note = "Trigger: owner queued capacity retry after Full-policy fixes and requires a real fake-app-server turn/start rejection control. Static evidence: watched transport establishes a thread before turn/start acknowledgement; historical retry assumes thread implies admitted prompt and substitutes continuation. Criteria written first in linked causal design; tests-only preparation, production unchanged, no controls/compiler/provider run yet. Preserve historical author Swift WIP. Scope bounded watched Codex admission; unknown timeout/disconnect/malformed acknowledgement fail closed, capacity classifier and Full/deny/child/steering policies unchanged. Historical retry m-00848ffb absent from main; this is a new bounded follow-up, not restored completion."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-bdc88b58"
+    title = "Qualify real watched fake-server rejected/accepted admission controls before minimal retry treatment; preserve originals, uncertain refusals and complete normal gates"
+
+  [[mission.comment]]
+    text = "Unchanged-main baseline fg-ff2cadf7 naturally exit1: five retry-required cases observed exactly one watched invocation and FAIL as intended; five healthy/unknownACK/auth/quota controls PASS, no compile error or unexpected case failure. This qualifies retry absence only, not historical original-prompt loss. Initial RPC traces were ephemeral and not exported before cleanup; actual argv retained. Test-only RPC/arm/event export now authored before assertions, pending explicit bounded requalification. Production unchanged, no provider/native/hook/land. Actual launcher census recorded unrelated Swift package/frontends (standing overlap), not whole-machine quiet."
+    at = "2026-10-14T14:56:52Z"
+
+  [[mission.comment]]
+    text = "Qualified private historical overlay fg-0b3d4b8d: rejected-start semanticRED1 (second actual input continuation before original admitted), opposite accepted-failure PASS1. Durable exact RPC/admission/client events retained; existing main baseline fg-290a81db preserves5intendedFAIL/5controlsPASS. Authorized narrow source-only admission-aware treatment now authored after RED, with deliberate safer continuation oracle; old bytes preserved. Public controls extended before compilation to cancellation and backoff correction attribution/one original input_started/one terminal, finite exhaustion and raw quota-exhausted plus capacity diagnostic. Composite quota is still a source hypothesis and no classifier precedence fix applied before its actual control. Current13-arm/helper source uncompiled, full gates/normal commit/land remain pending; no provider/native/policy changes."
+    at = "2026-10-14T15:22:39Z"
+
+  [[mission.comment]]
+    text = "Focused matching GREEN: fourteen watched fake-server public arms and three typed-cause controls PASS after historical ORIGINAL-loss RED and three preregistered quota/contradiction REDs. Actual backoff cancellation, exhaustion and steering delivery separately graded; awaiting-start timeout/wrong identity unqualified. Full affected package/race next, broad gates/normal hooks/land pending; task open. No provider/native/install."
+    at = "2026-10-14T15:57:39Z"
+
+  [[mission.comment]]
+    text = "Affected acceptance advanced: complete internal/agents and then same-package race naturally exit0, each700PASS/6disabled-liveSKIP/0FAIL, declared600s/private child022/jobs2; all7 owned and5 protected hashes unchanged. Named Go leaders joined/absent; descendant closure not established. Focused17 actualGREEN and historical/counterexample RED retained. Full CLI/e2e/normal hooks/commit/coordinator land remain pending; task open. No provider/native/install/push."
+    at = "2026-10-14T16:05:02Z"
+
+  [[mission.comment]]
+    text = "C5 focused qualification CLOSED: current4PASS and four private semantic countercontrol REDs (compiled valid): foreign resume/completion guards and deliberate false timeout rejection. Real start timer20.138405s made1original/no retry; private false rejection40.239897s made2original/1retry typed exhaustion under65s. ExactRPC/argv/publicevents retained;5Go leaders joined/namedabsent, descendant closure not established. Production/protected bytes unchanged. Wrong start RPCreplyID/omittedidentity/other shapes UNQUALIFIED. Prior700/race bind older test source; expanded-source fullpackage/CLI/e2e/hooks/normal land still pending, task open. No provider/native/commit/install."
+    at = "2026-10-14T17:56:07Z"
+
+  [[mission.comment]]
+    text = "Active scoped capacity acceptance under the coordinator full-slot grant; expanded final-source acceptance remains pending. This records no owner design approval."
+    at = "2026-10-14T20:58:34Z"
+
+  [[mission.comment]]
+    text = "Expanded capacity acceptance: the unfiltered full run failed with 13,531 passing nodes, four failed nodes and 22 skips. All 172 packages terminated. CLI 4,126 PASS; e2e 1,186 PASS with six skips; agents race 728 PASS with six live skips; vet and build PASS. Clean-main and one unchanged-candidate swarm controls passed: transient, cause unconvicted. Clean main reproduced the setgid storage_mode failure: inherited. The clean Git archive lacks VCS metadata and private paths differ; the pinned recipe and umask 022 match. Seals match; descendant closure is not established. Final hooks and accepted land remain pending; task t-bdc88b58 remains open."
+    at = "2026-10-14T21:27:25Z"
 # <<< commandem roadmap <<<

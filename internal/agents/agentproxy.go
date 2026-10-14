@@ -485,7 +485,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
 				} else {
 					manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
-					next, err = runAgentTurnPreflighted(turnCtx, agent, turnOpts, sid, prompt, emitTurn)
+					next, err = runAgentTurnWithRetry(turnCtx, agent, turnOpts, sid, prompt, emitTurn)
 				}
 				providerSession := next
 				if providerSession == "" {
@@ -555,7 +555,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				resumeID = result.sid
 			}
 			if result.err != nil {
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error()})
+				var capacity *CapacityError
+				isCapacity := errors.As(result.err, &capacity)
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity})
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
