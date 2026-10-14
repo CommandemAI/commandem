@@ -17317,6 +17317,10 @@ unit_kind = "task"
   priority = 1
   estimate = "M"
 
+  [[mission.task]]
+    id = "t-4ec81380"
+    title = "Paseo lesson: APNs payload carries only a deep-link id, never event content (Apple's relay is a third party), record it in docs/known-limitations.md; prune dead device tokens from APNs error codes from day one"
+
 [[mission]]
   id = "m-d13a35b6"
   title = "iOS chat: tappable options and options-multi chips"
@@ -17461,6 +17465,10 @@ unit_kind = "task"
     id = "t-4d077e09"
     title = "Measure native vs Electron (owner view 2026-10-13: Paseo is an Electron app): cold start, idle and busy RAM/CPU, and responsiveness with several live agents, Commandem's SwiftUI+Go vs Paseo on the same machine and repos; publish only measured numbers"
 
+  [[mission.task]]
+    id = "t-149d5246"
+    title = "Source-level facts are in docs/paseo-analysis-2026-10-13.md (Electron 44 desktop, Expo/React Native mobile, Node daemon with no common sandbox abstraction, agent-session-only attention, no published guardrail measurements); verify the remaining matrix cells hands-on"
+
 [[mission]]
   id = "m-0ba886d0"
   title = "Decide Android reach: PWA parity or a native client"
@@ -17584,4 +17592,32 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9dd74491"
     title = "Surface it: a doctor signal and a health check that names the failing check and its fix, and an Owner's Eye persona definition once Agent Builder lands"
+
+[[mission]]
+  id = "m-262fa915"
+  title = "Per-worktree dev-server ports and stable local URLs for --verify"
+  status = "later"
+  note = "Trigger: Paseo source analysis 2026-10-13 (docs/paseo-analysis-2026-10-13.md). Parallel worktrees collide on one dev-server port, and --verify only checks exit codes. Scope: named service scripts in the manifest, a port allocator, and a stdlib reverse proxy at a deterministic <service>--<branch>--<project>.localhost hostname, so autopilot --verify and analyze --against can hit a live URL per worktree. Acceptance: two worktrees run the same dev script concurrently, each reachable at its own URL; allocator collision tests."
+  issue = 0
+  priority = 17
+  estimate = "M"
+
+[[mission]]
+  id = "m-a74357c0"
+  title = "Scoped pairing tokens: read-only vs dispatch per device"
+  status = "next"
+  note = "Trigger: Paseo source analysis 2026-10-13 (docs/paseo-analysis-2026-10-13.md). Paseo separates principal, credential and grant per paired device. Commandem's pair mints per-device revocable tokens, but mutation is gated by one server-wide --allow-dispatch. Scope: pair --scope read|dispatch, enforced server-side per token on every /api route, with a devices list showing scope. Acceptance: a read-only token gets 403 on every mutating route (table test over the route list), dispatch tokens unchanged."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 18
+  estimate = "M"
+
+[[mission]]
+  id = "m-10a6507f"
+  title = "COMPAT-tagged back-compat shims with removal dates"
+  status = "later"
+  note = "Trigger: Paseo source analysis 2026-10-13 (docs/paseo-analysis-2026-10-13.md). Paseo tags each compatibility shim at its deletion site ('COMPAT(name): added vX, remove after <date>') and greps them as a cleanup backlog. Commandem has schema ceilings and vocab tests but no expiry convention. Scope: document the tag in CLAUDE.md contract resilience, tag existing shims (stream schema, legacy state readers, polaris-to-commandem migrations), and add a test that lists expired tags. Acceptance: the expiry test fails on a seeded past-dated tag."
+  issue = 0
+  priority = 19
+  estimate = "S"
 # <<< commandem roadmap <<<
