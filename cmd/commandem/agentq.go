@@ -442,6 +442,21 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// still resolves locally (the colon alone doesn't hijack it).
 	if nodeName, project, ok := fleet.SplitRunID(args[0]); ok {
 		if n, found := fleet.FindNode(nodeName); found {
+			// Managed Agents surface (M3, design-agent-builder.md section
+			// 5.2): unlike an Outpost node, enqueue makes NO HTTP call at
+			// all -- Managed Agents has no server-side "queued" state of
+			// its own (session creation starts the agent immediately), so
+			// commandem's own local queue IS the queue here, exactly like
+			// an ordinary project enqueue. `commandem runner` is what
+			// dispatches it later (runnerExecuteManaged, runner.go).
+			if n.IsManaged() {
+				if gateID != "" || cmd.Flags().Changed("account") || agentName != "" {
+					fmt.Fprintln(os.Stderr, "commandem: --gate/--account/--agent are not supported for a managed-agents enqueue target yet; refusing to drop them")
+					return 2
+				}
+				task := strings.Join(args[1:], " ")
+				return enqueueManaged(n, project, task)
+			}
 			if gateID != "" {
 				fmt.Fprintln(os.Stderr, "commandem: --gate is not yet carried by the fleet-node enqueue contract; refusing to drop it")
 				return 2
@@ -554,6 +569,58 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println(i18n.T("agent.enqueued", shorten(task, 60), cfg.Name, mode, r.RunID))
 	fmt.Println(i18n.T("agent.enqueued_hint"))
+	return 0
+}
+
+// enqueueManaged stages a Managed Agents task as a DURABLE LOCAL AgentRun --
+// no HTTP call at all (M3 acceptance: "enqueue stages with no POST"), unlike
+// fleet.EnqueueRemote's immediate dispatch to an Outpost node's own queue.
+// `project` is a free-form label (commandem_project metadata on the eventual
+// session), not required to be a locally registered project: a hosted
+// session runs in Anthropic's own sandboxed environment, never the local
+// checkout, so none of the local health/worktree/role machinery applies.
+//
+// Node stays set on the persisted record even after the runner later
+// dispatches it (runnerExecuteManaged) -- a deliberate, disclosed exception
+// to AgentRun.Node's doc comment ("never persisted... only in-memory for
+// runs folded in from `commandem fleet` nodes"), which predates Managed
+// Agents: a Managed run has no remote queue of its own to delegate to the
+// way an Outpost node does, so commandem's local store IS its queue for the
+// run's entire pre-dispatch lifetime, exactly like an ordinary local
+// project's queued run.
+func enqueueManaged(n fleet.Node, project, task string) int {
+	project = strings.TrimSpace(project)
+	task = strings.TrimSpace(task)
+	if project == "" {
+		fmt.Fprintln(os.Stderr, "commandem: enqueue needs a project label after the fleet surface name, e.g. `enqueue anthropic:myproject \"...\"`.")
+		return 2
+	}
+	if task == "" {
+		fmt.Fprintln(os.Stderr, "commandem: enqueue needs a task.")
+		return 2
+	}
+	agentStore, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if rerr := agents.ReconcileStaleRuns(agentStore); rerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
+	}
+	r := &agents.AgentRun{
+		RunID:      agents.NewRunID(),
+		Node:       n.Name,
+		Project:    project,
+		Task:       task,
+		Phase:      agents.Queued,
+		Unattended: true,
+		EnqueuedAt: time.Now().UTC(),
+	}
+	if err := agentStore.PutRun(r); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: staged a managed-agents task for %q on %q (run %s); `commandem runner` will create the session.\n", project, n.Name, r.RunID)
 	return 0
 }
 
