@@ -2533,9 +2533,9 @@ override pins the fake ahead of the search (a stale value falls through, so
 it can't silently break chat). It doubles as a way to force a
 non-standard / version-pinned `claude` install.
 
-The native iOS app is the phone dispatch/command surface going forward (the
-PWA stays STATUS + web-push only -- see the richer-remote-dashboard scope
-bullet); both consume these same endpoints.
+The native iOS app and the mobile-first WEB CLIENT (owner decision
+2026-10-14, reversing the 2026-07 PWA de-scope -- see the
+richer-remote-dashboard scope bullet) both consume these same endpoints.
 
 ## Positioning (the thesis every feature is tested against)
 
@@ -2986,11 +2986,18 @@ standard `brief` was held to):
   assigns -- plan-binding, a bare goal is refused -- and detaches the
   fleet, watchable via /api/queue). Free-form shell (`exec`) stays OFF
   this surface: a bearer token must not be a remote shell. Otherwise a
-  status-surface extension, in scope. PWA DE-SCOPE (decided 2026-07): the
-  PWA stays STATUS + WEB-PUSH only; the NATIVE iOS app is the phone
-  dispatch/command surface going forward (fleet monitor, enqueue, conduct
-  all live there). The PWA will NOT gain conduct/groups UI -- one honest
-  phone surface beats two drifting ones.
+  status-surface extension, in scope. PWA DE-SCOPE REVERSED (owner decision
+  2026-10-14): the 2026-07 rule kept the PWA status + web-push only, and it
+  drifted far behind (a 2026-10-14 headless capture over real data measured a
+  ~25s first paint from unguarded overlapping polls, raw CLI strings and
+  shell commands as row text, unlabeled icon buttons, and a 227-run queue
+  dump), while Paseo (React Native web + Electron) showed the value of one
+  client on any browser. The web becomes a proper MOBILE-FIRST client that
+  also answers Android (Mission 799): it renders the same Go endpoints the
+  iOS app uses, with the same dispatch gate (--allow-dispatch, >=32-char
+  tokens) and still no free-form shell. iOS stays native SwiftUI (widgets,
+  Live Activities and App Intents are Swift-only even in React Native), and
+  the Mac app stays native. Design: docs/design-web-client.md.
 - **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
