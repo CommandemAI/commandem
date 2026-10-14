@@ -139,11 +139,19 @@ extension CommandemAPI {
         removeProfileLocally(id)
     }
 
+    // Returns the server's RAW provider/model catalog -- possibly empty --
+    // rather than silently substituting ChatProviderOption.fallbacks here.
+    // That substitution used to erase the one signal callers need to show a
+    // staleness affordance: "the live list came back empty/failed" and "the
+    // live list is populated" became indistinguishable once this function
+    // had already picked a non-empty answer either way. Callers decide the
+    // fallback (and whether to disclose it); demo mode is the one
+    // legitimate exception, since there is no live server to ask.
     func chatOptions(project: String? = nil) async throws -> [ChatProviderOption] {
         if demo { return ChatProviderOption.fallbacks }
         let suffix = project.map { "?project=\(urlEscape($0))" } ?? ""
         let response: ChatOptionsResponse = try await getChat("/api/chat/options\(suffix)")
-        return response.providers.isEmpty ? ChatProviderOption.fallbacks : response.providers
+        return response.providers
     }
 
     func sessions(project: String, provider: String = "claude") async throws -> [ChatSession] {
