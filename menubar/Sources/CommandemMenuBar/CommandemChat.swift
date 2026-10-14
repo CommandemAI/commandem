@@ -1646,7 +1646,14 @@ final class CommandemChat {
         // alarm-red, because nothing distinguished them. `exit` and
         // `not_found` (a missing PATH binary, e.g. before the stashguard
         // timeout/tac shims) are judged benign and render in neutral
-        // secondary styling with a short "exit N" label; every other
+        // secondary styling with a short "exit N" label.
+        //
+        // FOLLOW-UP (owner, 2026-10-14, "i still see the red bash commands
+        // for simple operations like read"): `usage` joined the neutral set
+        // -- the harness's own sleep-chain housekeeping guard and non-Bash
+        // tool precondition rejections (unread-before-Edit, an oversized
+        // Read, a stale replace string, ...) the agent self-corrects next
+        // turn, not a guardrail/approval/sandbox denial. Every OTHER
         // FailureKind (blocked/denied/sandbox/timeout/error) -- INCLUDING
         // an empty failureKind on a toolError event from a path that
         // hasn't been taught to classify -- keeps the red treatment,
@@ -1654,6 +1661,7 @@ final class CommandemChat {
         // as benign.
         static let neutralFailureKinds: Set<String> = [
             ToolFailureKindVocab.exit.rawValue, ToolFailureKindVocab.notFound.rawValue,
+            ToolFailureKindVocab.usage.rawValue,
         ]
 
         var isNeutralToolFailure: Bool {
@@ -1680,6 +1688,17 @@ final class CommandemChat {
                 return "exit"
             }
             return "exit \(text[numberRange])"
+        }
+
+        /// The short label a neutral-failure tool row shows, picked by
+        /// `failureKind` rather than always parsing an exit code: `usage`
+        /// (the sleep-chain guard, a precondition rejection) reads as
+        /// "retried" -- the agent corrects itself and moves on -- while
+        /// `exit`/`not_found` keep the existing "exit N" parse. Shared by
+        /// the live row (ChatTranscriptViews) and the settled document
+        /// (ChatTranscriptDoc) so the two never drift.
+        static func neutralLabel(failureKind: String, text: String?) -> String {
+            failureKind == ToolFailureKindVocab.usage.rawValue ? "retried" : exitLabel(text)
         }
     }
 

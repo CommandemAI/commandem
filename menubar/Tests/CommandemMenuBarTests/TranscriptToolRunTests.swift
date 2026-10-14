@@ -284,14 +284,18 @@ extension TranscriptToolRunTests {
         XCTAssertTrue(folded.string.contains("1 failed"), "unclassified failures default to alarming")
     }
 
-    func testIsNeutralToolFailureJudgesOnlyExitAndNotFoundBenign() {
+    func testIsNeutralToolFailureJudgesOnlyExitNotFoundAndUsageBenign() {
         var m = tool()
         m.toolError = true
-        for neutral in ["exit", "not_found"] {
+        for neutral in ["exit", "not_found", "usage"] {
             m.failureKind = neutral
             XCTAssertTrue(m.isNeutralToolFailure, "\(neutral) should be judged benign")
         }
-        for alarming in ["blocked", "denied", "sandbox", "timeout", "error", ""] {
+        // "usage" (2026-10-14 follow-up): the harness's own sleep-chain
+        // guard and non-Bash tool precondition rejections. An UNKNOWN kind
+        // (never taught to this classifier) must still stay alarming --
+        // fail-safe, same as an empty failureKind.
+        for alarming in ["blocked", "denied", "sandbox", "timeout", "error", "", "totally-unrecognized-kind"] {
             m.failureKind = alarming
             XCTAssertFalse(m.isNeutralToolFailure, "\(alarming) must stay alarming")
         }
@@ -325,5 +329,41 @@ extension TranscriptToolRunTests {
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
         XCTAssertTrue(doc.string.contains("\u{2715}"), "a real denial keeps the alarm mark")
+    }
+
+    // 2026-10-14 follow-up (owner: "i still see the red bash commands for
+    // simple operations like read"): the harness's own sleep-chain guard
+    // and non-Bash tool precondition rejections (failureKind "usage") must
+    // render exactly like an ordinary exit -- neutral, "retried" label, no
+    // alarm mark, and no "failed" in a folded group's header.
+    func testFoldedHeaderOmitsFailedForAHarnessUsageOnlyGroup() {
+        var calls = (0..<6).map { _ in tool() }
+        calls[0] = failingTool(
+            result: "<tool_use_error>Blocked: sleep 45 followed by: tail -3 log.txt.</tool_use_error>",
+            failureKind: "usage")
+        let messages = [msg("user", "go")] + calls + [msg("assistant", "ok")]
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("6 steps"), "folds as usual")
+        XCTAssertFalse(folded.string.contains("failed"),
+                       "the harness's own sleep-chain guard must not read as a failed step")
+    }
+
+    func testSingleRowRendersRetriedLabelForUsageFailureNotTheAlarmMark() {
+        let m = failingTool(result: "File has not been read yet. Read it first.", failureKind: "usage")
+        let messages = [msg("user", "go"), m, msg("assistant", "ok")]
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("retried"), "a usage precondition rejection shows the retried label")
+        XCTAssertFalse(doc.string.contains("\u{2715}"), "not the red alarm mark")
+    }
+
+    func testNeutralLabelPicksRetriedForUsageAndExitParseOtherwise() {
+        XCTAssertEqual(CommandemChat.ChatMessage.neutralLabel(failureKind: "usage", text: "Blocked: sleep 45..."),
+                       "retried")
+        XCTAssertEqual(CommandemChat.ChatMessage.neutralLabel(failureKind: "exit", text: "Exit code 1\nx"),
+                       "exit 1")
+        XCTAssertEqual(CommandemChat.ChatMessage.neutralLabel(failureKind: "not_found", text: "command not found"),
+                       "exit")
     }
 }

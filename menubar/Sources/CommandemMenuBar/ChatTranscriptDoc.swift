@@ -370,7 +370,7 @@ enum TranscriptDoc {
             // failures keep. See ChatMessage.isNeutralToolFailure.
             let neutralFailure = m.isNeutralToolFailure
             let mark = m.toolResult == nil ? "…"
-                : (declined ? "?" : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(m.toolResult)
+                : (declined ? "?" : (neutralFailure ? CommandemChat.ChatMessage.neutralLabel(failureKind: m.failureKind, text: m.toolResult)
                                      : (m.toolError ? "✕" : "✓")))
             // Built from RUNS so the FILENAME is itself the clickable open-link
             // (underlined), not a separate "Open file" text action, and the
