@@ -208,3 +208,39 @@ func TestRateLimitEstimateAndVerdict(t *testing.T) {
 		t.Errorf("verdict budget/cap = %d/%d, want 2500/5000", v.SafeCap, v.Budget)
 	}
 }
+
+// Fix 5: a stale one-shot (never consumed because the two sides converged) is
+// pruned on a clean pass via the mission-scoped prefix, while OTHER missions'
+// one-shots and the persistent by-kind rule survive -- so a later unrelated
+// conflict on the same mission is not silently auto-resolved by the stale entry.
+func TestClearMissionOneShotRulesByPrefix(t *testing.T) {
+	isolate(t)
+	// Mission m-1 has a one-shot and a by-kind rule; mission m-2 has its own
+	// one-shot.
+	if err := RememberConflict("P", "m-1:task_state:x", roadmap.ConflictSideApp); err != nil {
+		t.Fatal(err)
+	}
+	if err := RememberKind("P", roadmap.ConflictTaskState, roadmap.ConflictSideGitHub); err != nil {
+		t.Fatal(err)
+	}
+	if err := RememberConflict("P", "m-2:task_state:y", roadmap.ConflictSideApp); err != nil {
+		t.Fatal(err)
+	}
+	if err := ClearMissionOneShotRules("P", "m-1:", LoadRules("P").ByConflict); err != nil {
+		t.Fatal(err)
+	}
+	r := LoadRules("P")
+	if _, ok := r.ByConflict["m-1:task_state:x"]; ok {
+		t.Error("m-1 one-shot should have been pruned")
+	}
+	if r.ByConflict["m-2:task_state:y"] != roadmap.ConflictSideApp {
+		t.Errorf("m-2 one-shot must survive, got %+v", r.ByConflict)
+	}
+	if r.ByKind[roadmap.ConflictTaskState] != roadmap.ConflictSideGitHub {
+		t.Errorf("by-kind rule must survive a one-shot prune, got %+v", r.ByKind)
+	}
+	// An empty prefix is a benign no-op.
+	if err := ClearMissionOneShotRules("P", "", nil); err != nil {
+		t.Fatalf("empty prefix must be a no-op, got %v", err)
+	}
+}
