@@ -1,0 +1,15 @@
+{
+  "event": "approvals",
+  "ts": "2026-10-14T12:01:00Z",
+  "items": [
+    {
+      "id": "apv_1b77",
+      "project": "Pathem",
+      "tool": "Edit",
+      "preview": "edit internal/foo.py",
+      "socket": "/var/folders/xx/commandem-approve-1b77.sock",
+      "owner_pid": 5190,
+      "created_at": "2026-10-14T12:01:00Z"
+    }
+  ]
+}

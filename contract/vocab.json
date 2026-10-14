@@ -65,6 +65,23 @@
     "not_found",
     "error"
   ],
+  "suggestion_action_kinds": [
+    "none",
+    "open",
+    "nudge",
+    "approve",
+    "monitor",
+    "vulns",
+    "links",
+    "check",
+    "log",
+    "review",
+    "workbench_land",
+    "custom",
+    "ack",
+    "snooze",
+    "kill"
+  ],
   "autonomy_tiers": [
     "standard",
     "guarded",

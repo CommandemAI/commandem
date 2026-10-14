@@ -70,6 +70,21 @@ func validFixtures() []fixtureCase {
 		{"status", "missing_optionals.json"},
 		{"inbox", "zero_time.json"},
 		{"inbox", "oversized_string.json"},
+		{"stream_hello", "normal.json"},
+		{"stream_hello", "unknown_fields.json"},
+		{"stream_snapshot", "normal.json"},
+		{"stream_snapshot", "unknown_fields.json"},
+		{"stream_snapshot", "missing_optionals.json"},
+		{"stream_snapshot", "oversized_string.json"},
+		{"stream_attention_enter", "normal.json"},
+		{"stream_attention_leave", "normal.json"},
+		{"stream_error", "normal.json"},
+		{"stream_approvals", "normal.json"},
+		{"stream_approvals", "missing_optionals.json"},
+		{"chat_event", "normal.json"},
+		{"chat_event", "missing_optionals.json"},
+		{"chat_event", "unknown_fields.json"},
+		{"chat_event", "tool_result_failure.json"},
 	}
 }
 
@@ -164,10 +179,8 @@ func validateJSONSchema(instance any, schema map[string]any) error {
 }
 
 func validateSchemaNode(instance any, schema map[string]any, path string) error {
-	if want, ok := schema["type"].(string); ok {
-		if err := checkSchemaType(instance, want, path); err != nil {
-			return err
-		}
+	if err := checkSchemaTypeUnion(instance, schema["type"], path); err != nil {
+		return err
 	}
 	switch v := instance.(type) {
 	case map[string]any:
@@ -208,6 +221,46 @@ func validateSchemaNode(instance any, schema map[string]any, path string) error 
 	return nil
 }
 
+// checkSchemaTypeUnion handles both this generator's plain single-string
+// "type" AND the array form makeNullable (schema.go) emits for a
+// no-omitempty pointer field, e.g. {"type": ["integer", "null"]} for
+// project.Project's RunningPID/CheckOK/ProgressDone/ProgressTotal. A
+// missing "type" keyword (typeVal is nil, e.g. the reflect.Interface leaf
+// case) constrains nothing, matching the prior behavior.
+func checkSchemaTypeUnion(instance any, typeVal any, path string) error {
+	switch t := typeVal.(type) {
+	case string:
+		return checkSchemaType(instance, t, path)
+	case []any:
+		if instance == nil {
+			for _, v := range t {
+				if v == "null" {
+					return nil
+				}
+			}
+			return fmt.Errorf("%s: want one of %v, got null", path, t)
+		}
+		var lastErr error
+		for _, v := range t {
+			name, _ := v.(string)
+			if name == "null" {
+				continue
+			}
+			if err := checkSchemaType(instance, name, path); err == nil {
+				return nil
+			} else {
+				lastErr = err
+			}
+		}
+		if lastErr == nil {
+			lastErr = fmt.Errorf("%s: no matching type among %v", path, t)
+		}
+		return lastErr
+	default:
+		return nil
+	}
+}
+
 func checkSchemaType(instance any, want, path string) error {
 	switch want {
 	case "object":
@@ -238,6 +291,12 @@ func checkSchemaType(instance any, want, path string) error {
 			}
 		default:
 			return fmt.Errorf("%s: want integer, got %T", path, instance)
+		}
+	case "number":
+		switch instance.(type) {
+		case float64, json.Number:
+		default:
+			return fmt.Errorf("%s: want number, got %T", path, instance)
 		}
 	}
 	return nil

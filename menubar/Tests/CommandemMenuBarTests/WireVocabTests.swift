@@ -18,6 +18,7 @@ final class WireVocabTests: XCTestCase {
         let policy_tiers: [String]
         let continuity_reasons: [String]
         let tool_failure_kinds: [String]
+        let suggestion_action_kinds: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -100,6 +101,7 @@ extension WireVocabTests {
         assertSetForExtension("policy_tiers", PolicyTierVocab.allCases.map(\.rawValue), v.policy_tiers)
         assertSetForExtension("continuity_reasons", ContinuityReasonVocab.allCases.map(\.rawValue), v.continuity_reasons)
         assertSetForExtension("tool_failure_kinds", ToolFailureKindVocab.allCases.map(\.rawValue), v.tool_failure_kinds)
+        assertSetForExtension("suggestion_action_kinds", SuggestionActionKindVocab.allCases.map(\.rawValue), v.suggestion_action_kinds)
     }
 
     func loadFixtureForExtension() throws -> Vocab {
