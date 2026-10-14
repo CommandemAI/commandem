@@ -17470,4 +17470,118 @@ unit_kind = "task"
   issue = 0
   priority = 16
   estimate = "S"
+
+[[mission]]
+  id = "m-ac920c5c"
+  title = "UX audit + owner feedback fixes (2026-10-13 merged backlog)"
+  status = "now"
+  note = "Trigger: owner, 2026-10-13: 'HOW DID YOUR AUDIT MISS THAT' after red 'failed' Bash rows, 1,270 notifications (about 500 repeats of deliberate kills) and a dead 'Use N selected'. Evidence: a whole-app audit over real data and screenshots, plus a ledger of 4 months of owner feedback (2,558 Claude and 1,505 Codex owner turns, 119 roadmap owner reports). Merged by impact x repetition; items already in flight (notification redesign, neutral exit display, options-multi, iOS TestFlight fixes, sidebar activity sort, per-check ack) are tracked in their own Missions and excluded here."
+  issue = 0
+  priority = 1
+  estimate = "L"
+
+  [[mission.task]]
+    id = "t-eebfdc60"
+    title = "P0 Hide agent workbench lanes from the sidebar, status and fleet listings by default (191 of 264 registered projects are workbenches); a Workbenches view or filter shows them on demand"
+
+  [[mission.task]]
+    id = "t-2b0c5fe5"
+    title = "P0 Never render a Go zero time: 0001-01-01 shows as '739897d ago' (project compliance; activityDate guards only the empty string). Omit zero times Go-side and treat year 1 as unknown Swift-side; sweep every Go time to Swift Date path"
+
+  [[mission.task]]
+    id = "t-19d365a6"
+    title = "P0 Inbox: collapse repeated owner-initiated kills into one line and rank them below blocked and review items (40 of 43 inbox items are kills at urgency 65)"
+
+  [[mission.task]]
+    id = "t-af2f6449"
+    title = "P0 Class guard for dead buttons: every memoized document or cached surface invalidates on a generation bump, with an identity test per surface (roadmap reload, notification dismiss, options after relaunch, Approve all recurred)"
+
+  [[mission.task]]
+    id = "t-419ff633"
+    title = "P1 Dock mascot: debounce the offline mood so stream reconnects stop flipping it between Reconnecting and N failed every 1-5 minutes (30 flips in mood_updates.log)"
+
+  [[mission.task]]
+    id = "t-4bdec99b"
+    title = "P1 Bound agents.json (1.37 MB, 227 runs, no pruning): archive finished runs past a count or age to receipts, and cap the Agents/Queue list with Show more"
+
+  [[mission.task]]
+    id = "t-a917921a"
+    title = "P1 Chat sessions missing (reported in Aug, Sep and Oct, three different causes): a standing regression check that every project with sessions shows them after relaunch and after a workbench switch"
+
+  [[mission.task]]
+    id = "t-3678bba0"
+    title = "P1 Second pane sticks on the wrong project (Aug 12, Oct 11): pin its project binding with a test"
+
+  [[mission.task]]
+    id = "t-ffd10d9d"
+    title = "P1 Roadmap pane design contract: a snapshot test that cards, pulse and comments render, so a perf fix cannot silently strip the design again (happened twice)"
+
+  [[mission.task]]
+    id = "t-03f8afd8"
+    title = "P1 Chat-tab drag between panes: verify the real OS drag gesture with an Accessibility-driven probe (5 reports in one week; never verified beyond the transport)"
+
+  [[mission.task]]
+    id = "t-e7e59015"
+    title = "P1 Gemini resume missing transcript (open since 9/13) and Antigravity sign-in not working (9/14-15): reproduce, convict, fix or record as blocked upstream"
+
+  [[mission.task]]
+    id = "t-3c348eb0"
+    title = "P2 One number for 'needs you': bell shows 99+/146 while inbox says 43; converge on one Go-computed count or label them differently"
+
+  [[mission.task]]
+    id = "t-3f3d688f"
+    title = "P2 Sidebar Idle section: collapse past about 20 rows with Show all N"
+
+  [[mission.task]]
+    id = "t-c34cf4d1"
+    title = "P2 Blank sidebar row showing only an aws-fleet tag (live-09 screenshot): reproduce and fix"
+
+  [[mission.task]]
+    id = "t-0f7c5659"
+    title = "P2 Stale fleet node outpost-rehearsal warns on every queue call: demote after repeated misses and offer fleet rm"
+
+  [[mission.task]]
+    id = "t-995e1e05"
+    title = "P2 Approval card overflows the pane width and blocks sending (8/22, unconfirmed fixed): verify at narrow widths"
+
+  [[mission.task]]
+    id = "t-e071bedd"
+    title = "P2 Shift+2 inserts .claude/settings.json instead of @ (reported 4 times 8/22): reproduce and fix"
+
+  [[mission.task]]
+    id = "t-01a2d6e4"
+    title = "P2 Settings search (asked 7/5 and 8/28): confirm whether shipped; build if not"
+
+[[mission]]
+  id = "m-59b6972f"
+  title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
+  status = "next"
+  note = "Trigger: owner, 2026-10-13, approved building automatic checks after the audits. Evidence: the merged backlog shows the same failure classes recur because tests are added per fix, not per class, and audits checked mechanics instead of what renders (memory: feedback-check-what-owner-sees). Each check runs over REAL local state read-only (doctor-style, never writes or spends) and over fixtures in tests, and each must be seen RED on a seeded bad case before it is trusted."
+  issue = 0
+  priority = 2
+  estimate = "L"
+
+  [[mission.task]]
+    id = "t-37f3cd60"
+    title = "Notification budget: per-kind volume over the last 24h and 7d against a budget, repeats collapsed, and every notification kind maps to a concrete action (fails today: about 500 kill repeats)"
+
+  [[mission.task]]
+    id = "t-e38236aa"
+    title = "Truthful status: red or 'failed' only for real failures (guardrail block, tool error, test failure), never an ordinary non-zero exit; checked over real transcripts"
+
+  [[mission.task]]
+    id = "t-37448c23"
+    title = "Render sentinels over every --json surface the apps read: no zero times, no NaN or negative ages, no empty display names, counts consistent across bell, inbox and sidebar"
+
+  [[mission.task]]
+    id = "t-374787bf"
+    title = "Assembled-window review: scripted live-snapshots of the key states plus an Owner's Eye agent review of the PNGs against a checklist, results filed as evidence-backed issues"
+
+  [[mission.task]]
+    id = "t-9f51b19c"
+    title = "Class regression tests for every issue raised 3+ times in the owner ledger (sessions visible, roadmap design contract, generation invalidation, second-pane binding)"
+
+  [[mission.task]]
+    id = "t-9dd74491"
+    title = "Surface it: a doctor signal and a health check that names the failing check and its fix, and an Owner's Eye persona definition once Agent Builder lands"
 # <<< commandem roadmap <<<
