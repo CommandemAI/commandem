@@ -52,10 +52,13 @@ ACP agent (none were installed, per the task's own instruction -- see
 
 One profile per declared CLI, under the support dir (same location class as
 `providers.toml`; `internal/acpagent.Load`/`Save`/`Remove`/`List`/`Get`).
-There is deliberately no CLI verb yet (`commandem acp ls|add|rm`) -- see
-"Deferred" below -- so a profile is hand-edited today, the same way
-`providers.toml` itself remains hand-editable even though `commandem
-provider` also exists.
+**`commandem acp ls|add|rm` shipped** (wave 3 follow-up to this Mission;
+`cmd/commandem/acp.go`, mirroring `cmd/commandem/provider.go` exactly as
+"Deferred" below predicted) -- `acp add` validates the command exists and
+refuses a `--command` containing a shell metacharacter before writing, and is
+refused inside an unattended run or a plugin (see "Deferred" below for what
+stays actually deferred). Hand-editing the TOML directly still works too, the
+same way `providers.toml` stays hand-editable alongside `commandem provider`.
 
 ```toml
 # ~/Library/Application Support/commandem/acp_agents.toml (macOS)
@@ -172,25 +175,26 @@ State this precisely in any UI/docs; do not round up.
 
 ## Deferred (named, not silently dropped)
 
-- **A `commandem acp ls|add|rm` CLI verb.** The registry's Go API
-  (`internal/acpagent.Load/Save/Remove/List/Get`) is intentionally identical
-  in shape to `internal/provider`'s, so a verb mirroring
-  `cmd/commandem/provider.go` is a small, mechanical follow-up. Not added in
-  this change to avoid touching `cmd/commandem/cobracmd.go` (a single,
-  widely-shared registration file multiple parallel lanes were editing the
-  same day) and to avoid the CLAUDE.md Verb-index / `TestEveryVerbDocumented`
-  edit that a brand-new top-level verb requires. Until it ships, a profile
-  is hand-edited (see the TOML example above).
-- **`open --agent acp:<name>`** (the Terminal-dispatch registry,
-  `internal/agentcli`) and **`autopilot --agent acp:<name>`'s own
-  per-agent documentation string**. The chat/web-chat/autopilot EXECUTION
-  path already works end-to-end today (`LookupTurnAgent` is the single seam
-  every one of those call sites already shares), but `internal/agentcli`'s
-  separate dispatch-registry list (`open`, a distinct "launch an interactive
-  terminal session" surface) was not extended, matching the Mission 806
-  plan's own explicit scope ("Wire it into: chat, autopilot, and
-  agentcli's dispatch registry" -- the first two shipped here; the third is
-  a smaller, independent follow-up against a different registry shape).
+Two items this section originally deferred have since shipped (wave 3 follow-
+up, recorded here rather than silently deleted, per CLAUDE.md's causal-design
+directive):
+
+- ~~A `commandem acp ls|add|rm` CLI verb~~ -- **shipped**, see the Registry
+  section above.
+- ~~`open --agent acp:<name>`~~ -- **shipped**: `internal/agentcli.Lookup`
+  now resolves an `acp:<name>` routing id dynamically against
+  `acp_agents.toml` (falling through to the static built-in registry first),
+  so `open`, `ResolveWithDefault`, and `--print` all launch the identical
+  declared binary a `chat`/`autopilot` session would, with zero new
+  per-CLI code in `internal/agentcli` itself -- the Mission 806 plan's own
+  "Wire it into: chat, autopilot, and agentcli's dispatch registry" is now
+  fully closed. `autopilot --agent acp:<name>` already worked before this
+  (it goes through `LookupTurnAgent`, not `internal/agentcli`); its own
+  per-agent documentation string was not revisited in this follow-up and
+  remains a smaller, independent polish item if it ever reads as stale.
+
+Still actually deferred:
+
 - **Plugin-distributed provider registration** (Paseo's `runAcpProvider`
   plugin contract). Explicitly named as a non-goal in the Mission 806 plan
   itself -- a bigger, separate lift against Commandem's stricter
