@@ -17633,6 +17633,18 @@ unit_kind = "task"
     id = "t-01a2d6e4"
     title = "P2 Settings search (asked 7/5 and 8/28): confirm whether shipped; build if not"
 
+  [[mission.task]]
+    id = "t-6eec24b6"
+    title = "trace/sessiontrace still label ordinary non-zero exits as failures (owner's-eye: 174/468); route them through failure_kind like chat"
+
+  [[mission.task]]
+    id = "t-ab2aae25"
+    title = "stash-guard git wrapper runs git config --get alias.<cmd> before every git call (doubles agents' git processes); git ignores aliases that shadow builtins, so only check non-builtin subcommands"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (167060a5, ee9c91c6, ea121a8c): workbench lanes hidden by default (--include-workbenches; status fan-out 26.3s->13.0s and 17.0s->9.1s on the real registry), stale-while-revalidate /api/status, stale fleet node demoted to one warning per hour plus a fleet rm hint. In flight: zero-time omission + agents.json archive + inbox kill collapse (ux-go-b), Swift lanes A/B, bug lane."
+    at = "2026-10-14T09:45:40Z"
+
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
@@ -17665,6 +17677,10 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9dd74491"
     title = "Surface it: a doctor signal and a health check that names the failing check and its fix, and an Owner's Eye persona definition once Agent Builder lands"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
+    at = "2026-10-14T09:45:39Z"
 
 [[mission]]
   id = "m-262fa915"
@@ -17929,12 +17945,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-a48ba829"
   title = "Windows: Fix Windows' state-dir path and the four-package vet/test-compile gap"
-  status = "now"
+  status = "done"
   note = "Plan: docs/plans/2026-10-14-android-windows.md. Why: Two concrete, previously-unrecorded-or-flagged-but-unfixed gaps, both cheap. (1) **Found by reading source for this plan**: `internal/support/support.go`'s `resolveDir` (lines 87-111) branches on `runtime.GOOS == \"darwin\"` for the macOS path and otherwise falls through to the Linux/XDG branch (`$XDG_DATA_HOME/commandem` else `~/.local/share/commandem`) -- there is NO Windows case. Since `os.UserHomeDir()` resolves to `%USERPROFILE%` on Windows, this silently creates a dotfile-style `C:\\Users\\<name>\\.local\\share\\commandem\\` tree, which is not where Windows state belongs and not where a Windows user or installer would look. Per Microsoft's own guidance (and corroborated by 2026 developer references, e.g. hass.de/content/developers-best-practice- windows-user-profiles): persistent local app state that must NOT roam across machines or be exposed to slow network-profile sync belongs in `%LOCALAPPDATA%`, not `%APPDATA%` (Roaming) and not a borrowed Unix convention -- notable because Commandem's state includes `flock`-style lock files (`internal/store`), and file locking over a roaming/network profile share is actively unsafe. (2) **Already named but deferred**: `docs/known-limitations.md`'s Windows entry states plainly that four test packages (`internal/collabsync`, `internal/capbroker`, `internal/agents`, `cmd/commandem`'s `notes_test.go`) \"still embed genuinely Unix-only test helpers... without a build constraint, so `go vet ./...` / `go test -c` under `GOOS=windows` fails in those four packages even though `go build ./...` is clean\" -- meaning Windows cannot be vet-gated or test-compiled in CI today even though it builds, a real and currently- open gap the doc itself calls \"deferred, not an oversight (Mission 586).\" Scope: Add a `runtime.GOOS == \"windows\"` branch to `resolveDir` resolving `%LOCALAPPDATA%\\commandem` (via `os.Getenv(\"LOCALAPPDATA\")`, falling back to the existing behavior if unset, matching the existing override-first/ home-fallback pattern already used for `COMMANDEM_HOME`). Add Windows build-tag variants (or `//go:build !windows` + a Windows-specific stub) for the Unix-only test helpers in the four named packages so `GOOS=windows go vet ./...` and `go test -c ./...` succeed. Acceptance: `GOOS=windows go vet ./...` and `GOOS=windows go test -c ./...` both exit 0 across the whole module -- they fail today in exactly the four named packages. A unit test (built under a Windows-only file, cross-compiled and asserted via the existing cross-compile test pattern already used for `internal/filelock`/`internal/process`) asserts `resolveDir()` contains `LOCALAPPDATA` rather than `.local/share` on `GOOS=windows`. Depends: Mission 586 task 1 (the base Windows build lane, already shipped `e8193643`); none beyond that"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 42
   estimate = "XS"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (b4d4336f): Windows state dir resolves to %LOCALAPPDATA%\\commandem; GOOS=windows build/vet/test-compile clean module-wide (6 independent failures, not 4); webpush title Polaris -> Commandem."
+    at = "2026-10-14T09:45:29Z"
 
 [[mission]]
   id = "m-af9901ad"
@@ -17966,6 +17986,10 @@ unit_kind = "task"
   priority = 1
   estimate = "XL"
 
+  [[mission.task]]
+    id = "t-2456f3a1"
+    title = "Suggestion strings embed CLI commands (Android P0 rendered 'commandem approve catalyst-ui'); the contract needs plain-language suggestion_text + a structured action {kind, ref, label} per item (contract-ext lane in progress)"
+
 [[mission]]
   id = "m-de50a0d6"
   title = "Android: Native Kotlin + Jetpack Compose client at iOS parity"
@@ -17975,6 +17999,10 @@ unit_kind = "task"
   issue = 0
   priority = 2
   estimate = "XL"
+
+  [[mission.comment]]
+    text = "P0 landed 2026-10-14 (1cb30d55): android/ Kotlin + Compose skeleton, fixture-driven status screen, tolerant decoder (10 unit tests, unknown-field tolerance seen red), instrumented Compose test on an arm64 emulator, make android-test, README for USB install. Debug APK 9.3 MB."
+    at = "2026-10-14T09:45:38Z"
 
 [[mission]]
   id = "m-eced4d8a"
@@ -17999,7 +18027,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-f4579220"
   title = "Core: Expand the MCP catalog with the best-evidenced missing presets (incl. Linear, GitLab)"
-  status = "now"
+  status = "done"
   note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Playwright/browser-automation is the single strongest, most consistent demand signal found anywhere in this research (PulseMCP #1 at 76.9M visitors; CC marketplace `playwright` at 367,020 installs, the whole official \"testing\" category's entire volume; Cline Puppeteer/Browser Automation at 90,998/38,092; search volume #1 at 82,000/mo) and `mcpCatalog` has zero browser-automation entry today. Postgres/Supabase (CC marketplace `supabase` 129,065 installs; Cline SQLite/PostgreSQL Reader both ~91,100), Sentry (Cline 90,566; PulseMCP PostHog proxy-signal 10.7M; though the weakest-evidenced of the five — see section F.7), Slack (Cursor's own #1 featured integration; search volume 17,700/mo), and Linear (Raycast 404,749 installs, rivaling GitHub's 211,576) round out the five clearest gaps against real, cited usage. Scope: add 5 `mcpCatalogEntry` rows to `cmd/commandem/mcpcatalog.go` (playwright via `@modelcontextprotocol/server-playwright` or `microsoft/playwright-mcp`, postgres via a pinned reference server, sentry's official `getsentry/toolkit` MCP mode, slack's community/official server, linear's official MCP endpoint if one exists else the best-maintained community one) with the same `Category`/`NeedsToken`/ `TokenHint`/`DocsURL` shape the existing 6 entries use; no new mechanism. Also (merged): 2 more `mcpCatalogEntry` rows (`linear`, `gitlab`), same shape as the existing 6; explicitly distinct from and complementary to the existing one-way `commandem sync linear` (status push OUT) — this preset lets an AGENT read/write Linear live during a chat, which `sync linear` does not do. Why (Linear/GitLab): Linear's Raycast install count (404,749) rivals GitHub's (211,576) in the SAME store (section E1) — a concrete, individually-cited signal that Linear specifically, not just \"PM tools\" generically, is high-demand. GitLab sits in Cline's default-tier band (91,120, section E2) and is entirely absent from Commandem today (no verb, no preset) despite Commandem's GitHub coverage being deep (`pr`, `review --pr`, `issue`, `roadmap --sync`). This closes the one real gap identified under theme F.3 (\"Source control / issue tracking\") without touching the already-strong GitHub side. Acceptance: `commandem mcp catalog --json` includes all 5 new preset names; a new test alongside the existing catalog test asserts the count and that each entry resolves via `mcpCatalogLookup`. Depends: none (extends the shipped `mcpCatalogEntry`/`mcp add` mechanism, CLAUDE.md \"MCP server phase 2\" Mission m-a76bf581)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -18017,6 +18045,14 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-52e80162"
     title = "MCP catalog: host-templated URLs for self-hosted, per-instance servers (GitLab). Scope: define a `{{host}}` placeholder convention in `mcpCatalogEntry.URL` (a preset-level opt-in — only entries that declare one are affected, so this is purely additive for every existing entry); add a `--host <hostname>` flag to `mcp add`, defaulting to a preset's own `DefaultHost` field (new, e.g. `\"gitlab.com\"` for the gitlab entry) when omitted; `mcpCatalogTarget`/`mcpSpecFor` substitute `{{host}}` before building the spec. A preset with no `{{host}}` in its URL ignores `--host` with a clear \"this preset has no configurable host\" message rather than silently no-op'ing. Acceptance: a test asserts `mcp add <proj> gitlab --host gitlab.example.com` writes `https://gitlab.example.com/api/v4/mcp`; a second test asserts `mcp add <proj> gitlab` (no `--host`) defaults to `https://gitlab.com/api/v4/mcp`; a third asserts `mcp add <proj> github --host anything` errors (github has no templated host). Fails today: no `{{host}}`/`DefaultHost` concept exists, and the gitlab preset can't be added correctly at all without it. (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+
+  [[mission.task]]
+    id = "t-5ebf9a3d"
+    title = "Follow-up: mcp add writes only .mcp.json, which only Claude Code reads. Codex uses ~/.codex/config.toml (env_vars) and Gemini uses .gemini/settings.json (no .mcp.json support; Google closed the request as not planned). Write per-agent configs and correct CLAUDE.md's 'every agent speaks MCP natively, one verb' claim."
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (d2e0a0ef): 9 verified presets (playwright, chrome-devtools, github-readonly, linear, linear-readonly, gitlab, supabase, sentry, community slack), --env NAME writes ${NAME} refs only and refuses literal secrets, --host validated templating, catalog --json facets."
+    at = "2026-10-14T09:45:35Z"
 
 [[mission]]
   id = "m-e942587e"
@@ -18049,12 +18085,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-d62e9d79"
   title = "Core: commandem skills new <name>: scaffold a SKILL.md + eval.toml"
-  status = "now"
+  status = "done"
   note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Anthropic's own `skill-creator` plugin is the #5-most-installed plugin in the ENTIRE official Claude Code marketplace at 440,508 installs (section B1) — more than `playwright` (367,020) or `github` (354,371). Commandem ships `commandem skills` (list/observe), `skills install` (fleet distribute), and the skill registry client (`skill_registry.go`, publish/search) but has no scaffold/\"new\" command anywhere in the skills surface (confirmed by source read: only `cmdSkills` and `cmdSkillsInstall` exist in `cmd/commandem/skills.go` / `skills_install.go`) — authoring a skill from scratch today has no Commandem-provided starting point, despite distribution and measurement (`measure --skill`) both already existing. Scope: `commandem skills new <name> [<project>]` writes a `.claude/skills/<name>/SKILL.md` with the standard YAML frontmatter (`name`/`description`) and body placeholders, plus a starter `eval.toml` (since `skill_registry.go`'s publish path already warns \"no eval.toml -- this skill can't be measured\" when absent) so a scaffolded skill is measure-ready from creation, not just publish-ready. Acceptance: a golden-output test (`test/e2e`, matching the project's existing golden-test doctrine) asserts the exact SKILL.md + eval.toml content scaffolded for a fixed `<name>`, and that `commandem skills` immediately lists the new skill. Depends: Skills pillar (m-ce42cc6d, m-71421533 — both shipped; this extends the shipped observe/distribute/measure chain with the missing author step)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 43
   estimate = "XS"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (ccedb09f): commandem skills new <name> scaffolds SKILL.md + eval.toml (dry-run default, --apply, --user, kebab-case, refuses overwrite, --json); also fixed parseAgentFrontmatter for strip-chomped >- / |- descriptions. Red/green: dispatch revert + regression test; e2e TestSkillsNewScaffoldsSkillPackage."
+    at = "2026-10-14T09:45:27Z"
 
 [[mission]]
   id = "m-4d53e26d"
@@ -18089,22 +18129,30 @@ unit_kind = "task"
 [[mission]]
   id = "m-3bea2193"
   title = "Core: Confidence-scored finding filter for review/audit"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-claude-code.md. Why: `code-review` is the #3 marketplace plugin (492K installs, `commands/code-review.md`, read in full) and its core differentiator from Commandem's own `audit`/`review --structured` is a SECOND PASS: every finding gets scored 0/25/50/75/100 by a cheap model against an explicit false-positive rubric (pre-existing issue, linter-catchable, silenced by an inline ignore comment, issue on a line the user didn't touch), and anything under 80 is dropped before the human ever sees it. Commandem's `audit --judges claude,local` already runs a MULTI-MODEL committee and synthesizes consensus/disagreement, but nothing filters a single judge's OWN findings by confidence before synthesis — a noisy judge's low- confidence guesses currently reach the synthesis step undifferentiated. Scope: `internal/audit` (or wherever the committee synthesis lives) gains a confidence pass: after each judge returns findings, a cheap/free-routed model (reusing the existing local/apple-first cost routing) scores each 0-100 against the SAME false-positive rubric (ported, attributed, Apache-2.0), and the synthesis step drops sub-80 findings before consensus/disagreement naming, with the raw pre-filter count disclosed (never silently fewer findings with no explanation — matches the project's \"no silent skip\" doctrine). Acceptance: a fixture with one high-confidence real bug and one low-confidence stylistic nitpick (e.g. a pre-existing pattern) shows the nitpick in the RAW judge output but absent from the final `audit --json` findings, with a `filtered_count` field; a regression test pins the rubric text so a future prompt change doesn't silently loosen it. Depends: none (extends the existing committee-audit synthesis step)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 52
   estimate = "S"
 
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (03d1bc4b): 0-100 confidence pass in audit (findings < --min-confidence 80 hidden and counted, kept marked in --json, scorer failure fails open); review opt-in via --min-confidence. Behavioral mutant (threshold forced to 0) confirmed red at integration."
+    at = "2026-10-14T09:45:30Z"
+
 [[mission]]
   id = "m-cce5d41f"
   title = "Core: Silent-failure review lens"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-claude-code.md. Why: `pr-review-toolkit`'s `silent-failure-hunter` agent (126K installs at the toolkit level; the lens itself, read in full) names a specific, well-scoped review angle Commandem's `review`/`audit` findings don't call out explicitly: empty catch blocks (zero tolerance), overly-broad exception catching that could mask unrelated errors, fallback-to-mock behavior surviving into production code, and silent optional-chaining (`?.`) around a failable operation. This is a genuinely NEW lens, not a duplicate of claude's own default review behavior (the plugin's own pitch is that this needs to be invoked DELIBERATELY as its own aspect, which is exactly why `/review-pr` treats it as an a-la-carte option rather than folding it into the general reviewer). Scope: `commandem review --aspect silent-failures` (new flag value, alongside the existing `--structured` contract) runs a dedicated prompt (ported/adapted from the plugin's severity taxonomy: CRITICAL empty catch, HIGH unjustified fallback, MEDIUM missing context) against the diff, free-routed by default like the rest of `--structured`. Acceptance: a labelled fixture diff containing one empty catch block and one legitimate, logged, narrow catch must be flagged CRITICAL and NOT flagged respectively — a precision/recall assertion in the same style as the `waste`/`cachehitrate` detector docs, gating the aspect's accuracy before it ships (per CLAUDE.md's \"scored evals not vibes\" doctrine). Depends: none; composes naturally with the confidence-filter Mission above but ships independently"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 53
   estimate = "S"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (03d1bc4b): review --lens silent-failure with a Go AST pre-pass over changed lines (_ = err discards, empty error branches, mock/fallback markers) feeding the model; folded into the default audit panel when a free judge is seated."
+    at = "2026-10-14T09:45:32Z"
 
 [[mission]]
   id = "m-6a4907b3"
@@ -18115,6 +18163,10 @@ unit_kind = "task"
   issue = 0
   priority = 54
   estimate = "XS"
+
+  [[mission.comment]]
+    text = "Prep landed 2026-10-14 (59c50769): frontend-design SKILL.md vendored with Apache-2.0 notice at a pinned commit, 4 deterministic checker tasks incl. an off-topic control, preregistration, offline discrimination controls green. Sample run awaits owner spend decision (~$0.05-0.08 on Claude API credits; Apple on-device free but helper not installed)."
+    at = "2026-10-14T09:45:38Z"
 
 [[mission]]
   id = "m-4d07268c"
