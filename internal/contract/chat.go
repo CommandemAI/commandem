@@ -1,0 +1,119 @@
+package contract
+
+// ChatEvent mirrors internal/agents.ChatEvent (chat.go): one
+// commandem-framed NDJSON line emitted by the chat proxy (served live by
+// the native macOS/iOS chat panes and by POST /api/chat --
+// cmd/commandem/web_chat.go). It is a MIRROR, not a type alias: unlike
+// StatusResponse/InboxResponse (relocated from cmd/commandem, a thin verb
+// layer), agents.ChatEvent lives in internal/agents -- a package with a
+// heavy subprocess/business-logic dependency graph (os/exec, claudebin,
+// contextmanifest, ...) that this package deliberately does not pull in
+// (see this package's doc comment in types.go: "imports nothing
+// project-specific"). Aliasing would also need ContinuityReason itself
+// relocated (agents.ChatEvent's ContinuityReason field has underlying type
+// agents.ContinuityReason, a distinct named type from plain string, so a
+// field of a different package's type can't be assigned without either an
+// explicit cast at every call site or importing agents here -- the exact
+// cycle this package exists to avoid).
+//
+// Given that, correctness here rests on TestChatEventMirrorsAgentsType
+// (cmd/commandem/contract_chatevent_test.go) rather than the compiler: a
+// reflection-based structural-parity test asserting every exported field
+// (name, JSON tag, kind) matches agents.ChatEvent 1:1 in both directions,
+// run from cmd/commandem (which already imports both packages). This is
+// the SAME "honest duplication, named rather than hidden" call this unit's
+// design doc already made once for the minimal JSON Schema validator
+// (section 1): internal/agents/chat.go is a large, actively-evolving file
+// (continuity reasons, failure-kind classification, and the elevated/
+// floor/policy_ask confirm fields were all added recently per CLAUDE.md's
+// own changelog), and a parallel lane may be editing it concurrently with
+// this unit -- so this mirrors rather than relocates, and a reflection
+// test closes the drift gap a type alias would have closed for free.
+// Revisit (replace this mirror with a real relocation + alias, like
+// StatusResponse/InboxResponse) once ChatEvent's package has settled and
+// ContinuityReason itself is a good next extraction into this package.
+//
+// ContinuityReason's wire values are plain string here (not a named type),
+// matching how every other enum-like field in this package is represented
+// (StatusProject.Bucket, InboxItem.Kind, ...): the ALLOWED values are
+// pinned separately in contract/vocab.json's continuity_reasons array
+// (already asserted against agents.AllContinuityReasons() by
+// cmd/commandem/contract_test.go's TestContinuityReasonsMatchContract), so
+// this package does not need its own copy of the enum to describe the wire
+// shape -- shape is the whole contract (see schema.go's doc comment).
+type ChatEvent struct {
+	Capabilities  []string `json:"capabilities,omitempty"`
+	Provider      string   `json:"provider,omitempty"`
+	Account       string   `json:"account,omitempty"`
+	Event         string   `json:"event"`
+	Ts            string   `json:"ts"`
+	Text          string   `json:"text,omitempty"`
+	Role          string   `json:"role,omitempty"`
+	Tool          string   `json:"tool,omitempty"`
+	Message       string   `json:"message,omitempty"`
+	ConfirmID     string   `json:"confirm_id,omitempty"`
+	ToolInput     string   `json:"tool_input,omitempty"`
+	FilePath      string   `json:"file_path,omitempty"`
+	Diff          string   `json:"diff,omitempty"`
+	Elevated      bool     `json:"elevated,omitempty"`
+	ElevatedNote  string   `json:"elevated_note,omitempty"`
+	Floor         bool     `json:"floor,omitempty"`
+	FloorNote     string   `json:"floor_note,omitempty"`
+	PolicyAsk     bool     `json:"policy_ask,omitempty"`
+	PolicyAskNote string   `json:"policy_ask_note,omitempty"`
+	Pattern       string   `json:"pattern,omitempty"`
+	ToolID        string   `json:"tool_id,omitempty"`
+	ToolError     bool     `json:"tool_error,omitempty"`
+	// FailureKind classifies a failed tool_result (ToolError true) into the
+	// closed FailureKind vocabulary (contract/vocab.json's
+	// tool_failure_kinds: exit/blocked/denied/sandbox/timeout/not_found/
+	// error). Empty when ToolError is false or for an adapter that doesn't
+	// classify. See CLAUDE.md's 2026-10-13 evidence note.
+	FailureKind   string               `json:"failure_kind,omitempty"`
+	Images        []ChatImageReference `json:"images,omitempty"`
+	RateStatus    string               `json:"rate_status,omitempty"`
+	RateType      string               `json:"rate_type,omitempty"`
+	ResetsAt      string               `json:"resets_at,omitempty"`
+	Overage       bool                 `json:"overage,omitempty"`
+	CostUSD       float64              `json:"cost_usd,omitempty"`
+	UsageReported *bool                `json:"usage_reported,omitempty"`
+	PromptTokens  int                  `json:"prompt_tokens,omitempty"`
+	OutputTokens  int                  `json:"output_tokens,omitempty"`
+	ContextWindow int                  `json:"context_window,omitempty"`
+	Flagged       bool                 `json:"flagged,omitempty"`
+	StopReason    string               `json:"stop_reason,omitempty"`
+	RefusalPath   string               `json:"refusal_path,omitempty"`
+	SeedInjected  bool                 `json:"seed_injected,omitempty"`
+	Session       string               `json:"session_id,omitempty"`
+	Schema        int                  `json:"schema_version,omitempty"`
+	Mode          string               `json:"mode,omitempty"`
+	Project       string               `json:"project,omitempty"`
+	Resumed       string               `json:"resumed,omitempty"`
+	SkippedResume string               `json:"skipped_resume,omitempty"`
+	Incognito     bool                 `json:"incognito,omitempty"`
+	Historical    bool                 `json:"historical,omitempty"`
+	Pending       int                  `json:"pending,omitempty"`
+	UserMessageID string               `json:"user_message_id,omitempty"`
+	TurnID        string               `json:"turn_id,omitempty"`
+	SidecarID     string               `json:"id,omitempty"`
+	SlashCommands []string             `json:"slash_commands,omitempty"`
+	Model         string               `json:"model,omitempty"`
+	// ContinuityReason: see the package-level doc comment above for why
+	// this is a plain string rather than a named ContinuityReason type.
+	ContinuityReason string `json:"continuity_reason,omitempty"`
+	Transient        bool   `json:"transient,omitempty"`
+	Capacity         bool   `json:"capacity,omitempty"`
+	Attempt          int    `json:"attempt,omitempty"`
+	MaxAttempts      int    `json:"max_attempts,omitempty"`
+	RetryInSeconds   int    `json:"retry_in_seconds,omitempty"`
+}
+
+// ChatImageReference mirrors internal/agents.ChatImageReference: a
+// bounded, local reference to an image emitted by a tool (never the raw
+// bytes, never a remote URL).
+type ChatImageReference struct {
+	ID        string `json:"id"`
+	Path      string `json:"path"`
+	MediaType string `json:"media_type"`
+	SizeBytes int    `json:"size_bytes"`
+}

@@ -136,6 +136,26 @@ func TestFailureKindsMatchContract(t *testing.T) {
 	assertSetEqual(t, "tool_failure_kinds", agents.AllFailureKinds(), v.ToolFailureKinds)
 }
 
+// TestSuggestionActionKindsMatchContract pins internal/rules'
+// AllSuggestActionKinds() (the closed vocabulary StatusProject/StreamProject's
+// additive `action.kind` field draws from -- see docs/design-api-contract.md's
+// "Structured suggestion actions" addendum) against contract/vocab.json's
+// suggestion_action_kinds array; the Swift side asserts the same fixture in
+// WireVocabTests.
+func TestSuggestionActionKindsMatchContract(t *testing.T) {
+	var v struct {
+		SuggestionActionKinds []string `json:"suggestion_action_kinds"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "suggestion_action_kinds", rules.AllSuggestActionKinds(), v.SuggestionActionKinds)
+}
+
 // Audit H7: three enum-like sets crossed the Go/Swift boundary with NO
 // lockstep guard -- chat modes, autonomy tiers, and the floor/policy
 // vocabularies (PolicySettingsPane.swift hand-mirrors all 27 DefaultFloor

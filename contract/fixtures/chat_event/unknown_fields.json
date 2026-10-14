@@ -1,0 +1,9 @@
+{
+  "event": "message",
+  "ts": "2026-10-14T12:00:01Z",
+  "text": "I've updated the handler; tests pass.",
+  "role": "assistant",
+  "session_id": "abc123",
+  "model": "claude-opus-4-8",
+  "thinking_summary": "checked the failing test, patched the off-by-one"
+}

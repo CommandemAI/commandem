@@ -1,0 +1,7 @@
+{
+  "event": "hello",
+  "ts": "2026-10-14T12:00:00Z",
+  "schema_version": 2,
+  "server_build": "v1.4.2",
+  "capabilities": ["resume"]
+}

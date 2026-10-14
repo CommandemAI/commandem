@@ -1,0 +1,24 @@
+{
+  "$id": "https://commandem.app/contract/stream_error.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "NDJSON line reporting a source-level failure during a stream tick (internal/stream.Encoder.Error). Generated from internal/contract.StreamErrorEvent; do not hand-edit.",
+  "properties": {
+    "event": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "message",
+    "ts"
+  ],
+  "title": "commandem stream `error` event v1",
+  "type": "object"
+}

@@ -22,73 +22,26 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
-// Entry is one pending tool approval. Socket is the proxy's permission
-// rendezvous socket: `commandem approve-tool` dials it to deliver the
-// decision. OwnerPID + ProcStarted identify the owning proxy so a stale
-// entry (proxy crashed) can be reconciled away (pid-reuse defended by
-// the process start time).
-type Entry struct {
-	ID      string `json:"id"`
-	Project string `json:"project"`
-	Tool    string `json:"tool"`
-	Preview string `json:"preview"`
-	Diff    string `json:"diff,omitempty"` // bounded -/+ preview for Edit/Write
-	Socket  string `json:"socket"`
-	// Nonce authenticates a decision written to the owning socket (audit
-	// H1): the socket accepted any {"decision":"allow"} from any process
-	// on the box. The nonce lives ONLY in this 0600 registry entry and in
-	// the gate's memory, so answering requires the same read privilege the
-	// human surfaces already have. For kind=cap it is routing only: Allow
-	// still requires a fresh Touch ID ceremony in the run supervisor. Not a
-	// defense against root or the
-	// user's own agent reading the file -- it closes the "any process can
-	// approve" hole, which is the one the audit found.
-	Nonce       string    `json:"nonce,omitempty"`
-	OwnerPID    int       `json:"owner_pid"`
-	ProcStarted string    `json:"proc_started,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	// Pattern is the exact always-allow pattern an "Always" action would
-	// write for this call, derived by the gate (suggestAllowPattern). The
-	// UI must show it VERBATIM before writing it -- the floor doctrine's
-	// disclosure invariant; a surface deriving its own (broader) pattern
-	// was the home-review C1 hole. Additive; empty from an older core.
-	Pattern string `json:"pattern,omitempty"`
-	// Kind is the gate's classification of the call (gate | ask |
-	// elevated | override), so a surface can suppress standing grants on
-	// per-call-only cards (floor/elevated) the way the chat card does.
-	Kind string `json:"kind,omitempty"`
-	// ArgsHash replaces Preview/Diff for an incognito session: the pending
-	// approval must still be answerable and auditable, but its arguments are
-	// conversational content that Incognito promises not to retain on disk.
-	ArgsHash  string `json:"args_hash,omitempty"`
-	Incognito bool   `json:"incognito,omitempty"`
-	// CapBroker pause-and-page cards persist only routing/display metadata.
-	// ArgvHash binds the card to the exact in-memory argv without writing that
-	// argv or any reusable authority to disk. ExpiresAt lets every reader prune
-	// the card even while its owning supervisor remains alive.
-	RunID     string    `json:"run_id,omitempty"`
-	ArgvHash  string    `json:"argv_hash,omitempty"`
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
-}
-
-// MarshalJSON omits ExpiresAt when zero (most approvals never expire) --
-// the struct tag already said `,omitempty`, which never fires for a plain
-// time.Time field.
-func (e Entry) MarshalJSON() ([]byte, error) {
-	type wire Entry
-	return json.Marshal(struct {
-		wire
-		ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	}{
-		wire:      wire(e),
-		ExpiresAt: wiretime.Ptr(e.ExpiresAt),
-	})
-}
+// Entry is an alias onto internal/contract.ApprovalEntry, the canonical Go
+// type the `commandem stream` `approvals` event's schema
+// (contract/schema/stream_approvals.v1.json) is reflected from -- see
+// docs/design-api-contract.md. Aliased (not redefined) so every existing
+// reference compiles unchanged and JSON output is byte-identical. One
+// pending tool approval: Socket is the proxy's permission rendezvous
+// socket (`commandem approve-tool` dials it to deliver the decision);
+// OwnerPID + ProcStarted identify the owning proxy so a stale entry (proxy
+// crashed) can be reconciled away (pid-reuse defended by the process start
+// time); Nonce authenticates a decision written to the owning socket
+// (audit H1); Pattern is the exact always-allow pattern an "Always" action
+// would write; Kind is the gate's classification (gate | ask | elevated |
+// override); ArgsHash/Incognito replace Preview/Diff for an incognito
+// session; RunID/ArgvHash/ExpiresAt back CapBroker pause-and-page cards.
+type Entry = contract.ApprovalEntry
 
 // Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.
 func Dir() string { return support.Path("approvals") }

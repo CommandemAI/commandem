@@ -1,0 +1,213 @@
+{
+  "$id": "https://commandem.app/contract/chat_event.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One commandem-framed line from the chat proxy (served live and by POST /api/chat): delta/message/tool/tool_result/result/confirm/error/... Mirrors internal/agents.ChatEvent (see chat.go's doc comment for why this is a mirror, not a type alias). Generated from internal/contract.ChatEvent; do not hand-edit.",
+  "properties": {
+    "account": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "capacity": {
+      "type": "boolean"
+    },
+    "confirm_id": {
+      "type": "string"
+    },
+    "context_window": {
+      "type": "integer"
+    },
+    "continuity_reason": {
+      "type": "string"
+    },
+    "cost_usd": {
+      "type": "number"
+    },
+    "diff": {
+      "type": "string"
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "elevated_note": {
+      "type": "string"
+    },
+    "event": {
+      "type": "string"
+    },
+    "failure_kind": {
+      "type": "string"
+    },
+    "file_path": {
+      "type": "string"
+    },
+    "flagged": {
+      "type": "boolean"
+    },
+    "floor": {
+      "type": "boolean"
+    },
+    "floor_note": {
+      "type": "string"
+    },
+    "historical": {
+      "type": "boolean"
+    },
+    "id": {
+      "type": "string"
+    },
+    "images": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "media_type",
+          "path",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "incognito": {
+      "type": "boolean"
+    },
+    "max_attempts": {
+      "type": "integer"
+    },
+    "message": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "output_tokens": {
+      "type": "integer"
+    },
+    "overage": {
+      "type": "boolean"
+    },
+    "pattern": {
+      "type": "string"
+    },
+    "pending": {
+      "type": "integer"
+    },
+    "policy_ask": {
+      "type": "boolean"
+    },
+    "policy_ask_note": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "prompt_tokens": {
+      "type": "integer"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "rate_status": {
+      "type": "string"
+    },
+    "rate_type": {
+      "type": "string"
+    },
+    "refusal_path": {
+      "type": "string"
+    },
+    "resets_at": {
+      "type": "string"
+    },
+    "resumed": {
+      "type": "string"
+    },
+    "retry_in_seconds": {
+      "type": "integer"
+    },
+    "role": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "seed_injected": {
+      "type": "boolean"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "skipped_resume": {
+      "type": "string"
+    },
+    "slash_commands": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "stop_reason": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "tool": {
+      "type": "string"
+    },
+    "tool_error": {
+      "type": "boolean"
+    },
+    "tool_id": {
+      "type": "string"
+    },
+    "tool_input": {
+      "type": "string"
+    },
+    "transient": {
+      "type": "boolean"
+    },
+    "ts": {
+      "type": "string"
+    },
+    "turn_id": {
+      "type": "string"
+    },
+    "usage_reported": {
+      "type": "boolean"
+    },
+    "user_message_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "ts"
+  ],
+  "title": "commandem chat proxy NDJSON event v1",
+  "type": "object"
+}

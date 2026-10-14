@@ -20,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/lastaction"
@@ -710,12 +711,12 @@ func wrapSourcesJSONWithFleetAndSummary(
 	return json.MarshalIndent(top, "", "  ")
 }
 
-// smartGroupMembership is one rule + the projects that match it right now.
-type smartGroupMembership struct {
-	Name    string   `json:"name"`
-	Expr    string   `json:"expr"`
-	Matches []string `json:"matches"`
-}
+// smartGroupMembership is an alias onto internal/contract.SmartGroupMembership
+// -- one rule + the projects that match it right now, relocated so the
+// `commandem stream` snapshot event's additive "smart_groups" array has a
+// checked-in schema (contract/schema/stream_snapshot.v1.json). See
+// docs/design-api-contract.md.
+type smartGroupMembership = contract.SmartGroupMembership
 
 // smartGroupMemberships evaluates every configured smart group against the
 // merged projects, using the SAME rules.Bucket/AttentionReason facts the
@@ -1227,35 +1228,16 @@ var fetchedAtRE = regexp.MustCompile(`"fetched_at":"[^"]*"`)
 // projects with the volatile fetched_at timestamps normalized out, plus
 // the offline flag. The wire still carries the real fetched_at; only the
 // signature ignores it so an unchanged project doesn't churn the stream.
-// projectWithBucket is the wire shape of a project in the stream
-// `snapshot` event: the merged project fields plus the attention
-// `bucket` (rules.Bucket) computed Go-side. The menubar renders the
-// same attention/active/idle grouping as `commandem status` by reading
-// this field instead of re-implementing rules.Bucket in Swift. The
-// field is additive -- consumers that ignore unknown keys (the stream
-// contract) are unaffected, so no stream SchemaVersion bump is needed.
-type projectWithBucket struct {
-	project.Project
-	Bucket string `json:"bucket"`
-	// Suggest is the one-line actionable reason (rules.Suggest), carried on the
-	// wire ONLY for attention projects so the menubar can show WHAT needs
-	// attention -- not just that the count is N. Additive field (omitempty),
-	// no schema bump (consumers ignore unknown keys).
-	Suggest string `json:"suggest,omitempty"`
-	// Urgency is rules.Urgency for an attention project (higher = more urgent),
-	// so the menubar can rank attention rows most-urgent-first without
-	// re-implementing the heuristic. Additive/omitempty; 0 for non-attention.
-	Urgency int `json:"urgency,omitempty"`
-	// SmartGroups: filter-defined group names this project matches
-	// (additive; rules.SmartMatch, computed per tick so every shell
-	// inherits the same sections). omitempty keeps old consumers clean.
-	SmartGroups []string `json:"smart_groups,omitempty"`
-	// Stalled: a Claude session commandem owns went quiet past its window
-	// (rules.Stalled). Carried so the sidebar row template's {stall} token
-	// renders without the menubar re-deriving the stall heuristic. Additive/
-	// omitempty; no schema bump (consumers ignore unknown keys).
-	Stalled bool `json:"stalled,omitempty"`
-}
+// projectWithBucket is an alias onto internal/contract.StreamProject, the
+// canonical Go type the `commandem stream` `snapshot` event's per-project
+// schema (contract/schema/stream_snapshot.v1.json) is reflected from -- see
+// docs/design-api-contract.md. Aliased (not redefined) so every existing
+// reference compiles unchanged and the stream's JSON output is
+// byte-identical; see contract.StreamProject's doc comment for field
+// meanings (the merged project fields plus the attention `bucket`
+// (rules.Bucket) computed Go-side, Suggest/SuggestionText/Action, Urgency,
+// SmartGroups, Stalled).
+type projectWithBucket = contract.StreamProject
 
 // marshalProjectsWithBucket marshals the snapshot project list with each
 // project's attention bucket attached. Used by both the initial stream
@@ -1301,6 +1283,10 @@ func marshalProjectsWithBucket(projects []project.Project, state *State, now tim
 		}
 		if b == rules.BucketAttention {
 			wb.Suggest = rules.Suggest(p)
+			wb.SuggestionText = wb.Suggest
+			if action := rules.SuggestAction(p); action.Kind != rules.SuggestActionNone {
+				wb.Action = &action
+			}
 			wb.Urgency = rules.Urgency(p)
 		}
 		wrapped[i] = wb

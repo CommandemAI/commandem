@@ -1,0 +1,579 @@
+{
+  "$id": "https://commandem.app/contract/stream_snapshot.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "NDJSON line carrying the full attention-bucketed project list (internal/stream.Encoder.SnapshotFull/SnapshotStale). Generated from internal/contract.StreamSnapshotEvent; do not hand-edit.",
+  "properties": {
+    "as_of": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "event": {
+      "type": "string"
+    },
+    "fleet_attention": {
+      "items": {
+        "properties": {
+          "err": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "phase",
+          "project",
+          "reason",
+          "run"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "offline": {
+      "type": "boolean"
+    },
+    "projects": {
+      "items": {
+        "properties": {
+          "acknowledged_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "acknowledged_count": {
+            "type": "integer"
+          },
+          "action": {
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "agent": {
+            "properties": {
+              "phase": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "task": {
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "phase",
+              "task",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "agent_cli": {
+            "type": "string"
+          },
+          "attention_rules": {
+            "properties": {
+              "max_uncommitted_files": {
+                "type": "integer"
+              },
+              "require_recent_commit": {
+                "type": "string"
+              },
+              "stale_branch_days": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "board_unread": {
+            "type": "integer"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "check_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "check_results": {
+            "items": {
+              "properties": {
+                "acknowledged": {
+                  "type": "boolean"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "ok"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "claude": {
+            "properties": {
+              "last_activity": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "last_assistant_tail": {
+                "type": "string"
+              },
+              "last_model": {
+                "type": "string"
+              },
+              "last_role": {
+                "type": "string"
+              },
+              "last_turn_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "owned_session": {
+                "type": "string"
+              },
+              "session_count": {
+                "type": "integer"
+              },
+              "standing_goal": {
+                "type": "string"
+              },
+              "waiting_input": {
+                "type": "boolean"
+              },
+              "waiting_since": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "last_activity",
+              "session_count"
+            ],
+            "type": "object"
+          },
+          "codescan": {
+            "properties": {
+              "critical": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "scanned_at": {
+                "type": "string"
+              },
+              "skip_reason": {
+                "type": "string"
+              },
+              "skipped": {
+                "type": "boolean"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "dir_missing": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "gh": {
+            "properties": {
+              "awaiting_my_review": {
+                "type": "integer"
+              },
+              "fetched_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "my_open_prs": {
+                "type": "integer"
+              },
+              "open_prs": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "awaiting_my_review",
+              "fetched_at",
+              "my_open_prs",
+              "open_prs"
+            ],
+            "type": "object"
+          },
+          "git": {
+            "properties": {
+              "ahead": {
+                "type": "integer"
+              },
+              "behind": {
+                "type": "integer"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "dirty": {
+                "type": "boolean"
+              },
+              "dirty_file_count": {
+                "type": "integer"
+              },
+              "fetched_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "last_commit_subject": {
+                "type": "string"
+              },
+              "last_commit_time": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ahead",
+              "behind",
+              "branch",
+              "dirty",
+              "fetched_at"
+            ],
+            "type": "object"
+          },
+          "group": {
+            "type": "string"
+          },
+          "icon_color": {
+            "type": "string"
+          },
+          "icon_emoji": {
+            "type": "string"
+          },
+          "icon_image": {
+            "type": "string"
+          },
+          "is_periodic": {
+            "type": "boolean"
+          },
+          "last_action": {
+            "type": "string"
+          },
+          "last_action_summary": {
+            "type": "string"
+          },
+          "last_action_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_completion": {
+            "type": "string"
+          },
+          "links": {
+            "properties": {
+              "broken_count": {
+                "type": "integer"
+              },
+              "errored": {
+                "type": "boolean"
+              },
+              "last_checked": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "type": "object"
+          },
+          "log_glob": {
+            "type": "string"
+          },
+          "monitor": {
+            "properties": {
+              "consecutive_down": {
+                "type": "integer"
+              },
+              "last_checked": {
+                "type": "string"
+              },
+              "latency_ms": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "url"
+            ],
+            "type": "object"
+          },
+          "monogram": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_approvals": {
+            "type": "integer"
+          },
+          "progress_done": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "progress_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "running_elapsed": {
+            "type": "string"
+          },
+          "running_pid": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "smart_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stalled": {
+            "type": "boolean"
+          },
+          "suggest": {
+            "type": "string"
+          },
+          "suggestion_text": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "token_budget": {
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "measured_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "partial": {
+                "type": "boolean"
+              },
+              "percent": {
+                "type": "integer"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "unreported_runs": {
+                "type": "integer"
+              },
+              "used": {
+                "type": "integer"
+              },
+              "window": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "limit",
+              "measured_at",
+              "partial",
+              "percent",
+              "scope",
+              "used",
+              "window"
+            ],
+            "type": "object"
+          },
+          "unlanded_workbenches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "urgency": {
+            "type": "integer"
+          },
+          "vscode_open": {
+            "type": "boolean"
+          },
+          "vuln": {
+            "properties": {
+              "critical": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "scanned_at": {
+                "type": "string"
+              },
+              "skip_reason": {
+                "type": "string"
+              },
+              "skipped": {
+                "type": "boolean"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "unknown": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "workbench_count": {
+            "type": "integer"
+          },
+          "working_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "check_ok",
+          "check_results",
+          "error",
+          "is_periodic",
+          "last_completion",
+          "name",
+          "progress_done",
+          "progress_total",
+          "running_elapsed",
+          "running_pid",
+          "working_dir"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "smart_groups": {
+      "items": {
+        "properties": {
+          "expr": {
+            "type": "string"
+          },
+          "matches": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expr",
+          "matches",
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "stale": {
+      "type": "boolean"
+    },
+    "ts": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "projects",
+    "ts"
+  ],
+  "title": "commandem stream `snapshot` event v1",
+  "type": "object"
+}

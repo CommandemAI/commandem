@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -615,3 +615,84 @@ android-test:
 	else \
 		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
 	fi
+
+# --- API contract client codegen (docs/design-api-contract.md section 5) --
+#
+# DEV-TIME ONLY, never a `go install` dependency: every target below runs
+# `npx` against the CHECKED-IN contract/schema/*.json files, never against
+# a live server, and `go install github.com/Scarcrux/commandem/cmd/commandem@latest`
+# never touches npx/node (verify with `go list -deps ./cmd/commandem` --
+# internal/contract/gen, the Go schema generator, is its own `package main`
+# invoked by `go generate`/`contract-schema` below and is likewise never
+# imported by cmd/commandem). Output lands in the gitignored contract/gen/
+# tree -- regenerable, not committed, the same "generated, never hand-
+# edited" posture as contract/schema/*.json itself.
+#
+# Each npx call pins an exact version so a fresh machine reproduces the
+# same generator without a global install (`--yes` auto-confirms the
+# one-time download into npm's own ~/.npm/_npx cache, never this repo).
+# If the network or npx is unavailable, the target fails loudly with a
+# pointer back here rather than silently producing nothing -- per the
+# Mission 830 task 3 instruction, this is written and documented either
+# way; a CI/offline run simply doesn't get fresh output until network is
+# available (the committed schema files are the source of truth either
+# way, so a stale/missing contract/gen/ tree never breaks the build).
+CONTRACT_SCHEMA_DIR := contract/schema
+CONTRACT_GEN_DIR := contract/gen
+
+# Regenerate the checked-in JSON Schema files from the Go types
+# (internal/contract.Payloads()). This is the Go-only half (no npx); the
+# two targets below consume its OUTPUT, so run this first when a
+# contract.go type changed.
+generate-contract-schema:
+	go generate ./internal/contract/...
+
+# TypeScript interfaces for the React web client (Mission 805). Not yet a
+# consumer with its own package.json (web/ doesn't exist in this tree
+# yet -- see docs/design-api-contract.md section 5's TypeScript row), so
+# this stays a top-level Make target rather than an `npm run generate`
+# inside web/; move/alias it there once web/package.json exists.
+generate-contract-ts:
+	@mkdir -p $(CONTRACT_GEN_DIR)/typescript
+	@for f in $(CONTRACT_SCHEMA_DIR)/*.v1.json; do \
+		name=$$(basename "$$f" .v1.json); \
+		echo "commandem: generating TypeScript for $$name"; \
+		npx --yes json-schema-to-typescript@15.0.3 "$$f" \
+			--cwd $(CONTRACT_SCHEMA_DIR) \
+			-o $(CONTRACT_GEN_DIR)/typescript/$$name.ts \
+			--bannerComment "// AUTO-GENERATED from contract/schema/$$name.v1.json by \`make generate-contract-ts\`. Do not hand-edit." \
+			|| { echo "commandem: json-schema-to-typescript failed for $$name (npx/network unavailable? see docs/design-api-contract.md section 5)" >&2; exit 1; }; \
+	done
+	@echo "commandem: wrote $(CONTRACT_GEN_DIR)/typescript/*.ts"
+
+# Kotlin (kotlinx.serialization) data classes for Android (Mission
+# m-de50a0d6, P0 landed in a parallel lane: android/app, package
+# app.commandem.android). Package name below is a placeholder
+# (app.commandem.contract) -- a sibling namespace under the same root, not
+# yet the Android module's own package -- because wiring this generator
+# INTO android/ (editing its Gradle source set, picking the exact
+# generated-sources path) is real follow-up work for whoever owns that
+# module next, not applied here (this slice generates into the neutral
+# contract/gen/kotlin/ tree and stops there, per the Mission 830 task 3
+# instruction). See the Android follow-up note below for the concrete path.
+generate-contract-kotlin:
+	@mkdir -p $(CONTRACT_GEN_DIR)/kotlin
+	@for f in $(CONTRACT_SCHEMA_DIR)/*.v1.json; do \
+		name=$$(basename "$$f" .v1.json); \
+		echo "commandem: generating Kotlin for $$name"; \
+		npx --yes quicktype@23.0.170 "$$f" \
+			--src-lang schema --lang kotlin --framework kotlinx \
+			--package app.commandem.contract \
+			-o $(CONTRACT_GEN_DIR)/kotlin/$$name.kt \
+			|| { echo "commandem: quicktype failed for $$name (npx/network unavailable? see docs/design-api-contract.md section 5)" >&2; exit 1; }; \
+	done
+	@echo "commandem: wrote $(CONTRACT_GEN_DIR)/kotlin/*.kt"
+	@echo "commandem: Android follow-up (not applied here -- see docs/design-api-contract.md):"
+	@echo "  android/app/src/main/kotlin/app/commandem/android/ already hand-decodes /api/status"
+	@echo "  (StatusDecoder.kt); point a generated-sources dir at $(CONTRACT_GEN_DIR)/kotlin/ (or copy"
+	@echo "  these files in) and set --package to app.commandem.android.contract to match it."
+
+# Both client generators. Swift codegen (internal/contract/gen -lang swift)
+# is a separate Go-only emitter per docs/design-api-contract.md section 5
+# and ships with the Shared Swift Package (CommandemKit) unit, not here.
+generate-clients: generate-contract-ts generate-contract-kotlin

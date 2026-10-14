@@ -83,3 +83,9 @@ android/*/*.keystore
 android/*/*.jks
 android/captures/
 android/.kotlin/
+
+# Generated TypeScript/Kotlin API-contract client types (make generate-
+# contract-ts / generate-contract-kotlin / generate-clients) -- dev-time
+# output regenerated from the checked-in contract/schema/*.json, never
+# committed (see docs/design-api-contract.md section 5).
+contract/gen/

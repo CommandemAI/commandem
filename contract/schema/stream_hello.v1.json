@@ -1,0 +1,24 @@
+{
+  "$id": "https://commandem.app/contract/stream_hello.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "First NDJSON line on every `commandem stream` connection (internal/stream.Encoder.Hello). Generated from internal/contract.StreamHelloEvent; do not hand-edit.",
+  "properties": {
+    "event": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "ts": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "schema_version",
+    "ts"
+  ],
+  "title": "commandem stream `hello` event v1",
+  "type": "object"
+}

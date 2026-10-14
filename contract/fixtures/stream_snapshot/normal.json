@@ -1,0 +1,59 @@
+{
+  "event": "snapshot",
+  "ts": "2026-10-14T12:00:00Z",
+  "projects": [
+    {
+      "name": "Commandem",
+      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "is_periodic": true,
+      "check_ok": false,
+      "check_results": [
+        { "name": "go vet", "ok": false, "msg": "exit status 1" },
+        { "name": "go test", "ok": true }
+      ],
+      "error": "",
+      "running_pid": null,
+      "running_elapsed": "",
+      "progress_done": null,
+      "progress_total": null,
+      "last_completion": "",
+      "last_action_time": "0001-01-01T00:00:00Z",
+      "git": {
+        "branch": "main",
+        "dirty": true,
+        "ahead": 1,
+        "behind": 0,
+        "fetched_at": "2026-10-14T12:00:00Z",
+        "last_commit_time": "0001-01-01T00:00:00Z"
+      },
+      "attention_rules": {},
+      "bucket": "attention",
+      "suggest": "investigate failing check(s): go vet - `commandem check Commandem`",
+      "suggestion_text": "investigate failing check(s): go vet - `commandem check Commandem`",
+      "action": {
+        "kind": "check",
+        "ref": "Commandem",
+        "label": "Run checks"
+      },
+      "urgency": 50
+    }
+  ],
+  "fleet_attention": [
+    {
+      "run": "homelab:run_42",
+      "node": "homelab",
+      "project": "Pathem",
+      "task": "add retry logic",
+      "phase": "failed",
+      "reason": "failed",
+      "err": "exit status 1"
+    }
+  ],
+  "smart_groups": [
+    {
+      "name": "needs-review",
+      "expr": "dirty and stalled",
+      "matches": ["Commandem"]
+    }
+  ]
+}

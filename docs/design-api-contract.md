@@ -433,3 +433,127 @@ evidence in the commit body and the task's final report):
 Everything else in this document (sections 3's priority-3-and-below
 surfaces, section 5's non-Swift codegen, section 6's per-client decoder
 conformance) is a DESIGN for a later unit, not claimed as built here.
+
+## Deliverable 3: stream + chat schemas, structured suggestions, TS/Kotlin codegen
+
+Roadmap Mission 830's next slice after Deliverable 2, ships in this unit.
+
+**1. Stream protocol + chat NDJSON schemas (section 3's priority-3 row).**
+Seven new `internal/contract.Payloads()` entries, each a real Go type a
+real emission path produces -- not an invented wrapper:
+
+- `StreamHelloEvent`, `StreamSnapshotEvent`, `StreamAttentionEnterEvent`,
+  `StreamAttentionLeaveEvent`, `StreamErrorEvent`, `StreamApprovalsEvent`
+  (`internal/contract/stream.go`). Each carries its own `event`/`ts`
+  fields rather than being wrapped by a shared envelope type, because
+  that is the REAL wire shape `stream.Encoder.Emit` produces (payload
+  fields + `event` + `ts`, flat, one JSON object per line).
+  `StreamProject`/`FleetAttentionItem`/`SmartGroupMembership`/
+  `ApprovalEntry` are RELOCATED (verbatim, then type-aliased back) from
+  `cmd/commandem/status.go`'s `projectWithBucket`/`smartGroupMembership`,
+  `cmd/commandem/fleet.go`'s `fleetAttnItem`, and
+  `internal/approvals.Entry` -- the exact same relocate-and-alias pattern
+  Deliverable 2 used for `StatusProject`/`InboxItem`, so existing code and
+  JSON output are unchanged.
+- `ChatEvent`/`ChatImageReference` (`internal/contract/chat.go`) are a
+  deliberate exception to that pattern: a MIRROR, not a type alias.
+  `agents.ChatEvent` lives in `internal/agents`, a package with a heavy
+  subprocess/business-logic dependency graph this package exists to stay
+  out of (see the "Precedent" section above), and aliasing would also
+  require relocating `agents.ContinuityReason` itself (a named string
+  type `contract.ChatEvent.ContinuityReason` can't assign across package
+  boundaries without one importing the other). `chat.go`'s doc comment
+  states the tradeoff in full; correctness rests on
+  `cmd/commandem/contract_chatevent_test.go`'s
+  `TestChatEventMirrorsAgentsType`, a reflection-based structural-parity
+  test (name, JSON tag, kind) in both directions -- seen RED by
+  temporarily changing `FailureKind`'s json tag, GREEN after reverting.
+  This is the SAME "honest duplication, named rather than hidden" call
+  section 1 already made once for the minimal validator, applied again
+  here because `internal/agents/chat.go` is large and actively evolving
+  (continuity reasons, `failure_kind`, and the elevated/floor/policy_ask
+  confirm fields all landed recently per CLAUDE.md's changelog) and a
+  parallel lane may touch it concurrently with any given unit.
+
+**Generator fix, found by this slice, not invented speculatively.**
+`StreamProject` embeds `project.Project` with no JSON tag (the field
+promotes to the parent object on the wire, encoding/json's standard
+anonymous-embedding behavior) -- the first registered payload to use
+embedding. The reflection walker's property loop used to `continue`
+(skip) any field whose JSON tag has an empty name, which silently
+DROPPED every promoted field. Fixed in `schema.go`'s `addStructFields`:
+an anonymous, untagged struct field now recurses and merges its own
+fields into the parent's `properties`/`required`, matching
+encoding/json's field promotion. Also found via a REAL fixture (not
+invented): `project.Project`'s `RunningPID`/`CheckOK`/`ProgressDone`/
+`ProgressTotal` (`*int`/`*bool`, no `omitempty`) and `CheckResults`
+(`[]CheckResult`, no `omitempty`) all marshal to a literal JSON `null`
+for an idle/non-running project -- a real shape
+`contract/fixtures/stream_snapshot/missing_optionals.json` hit
+immediately. The schema used to say plain `"integer"`/`"boolean"`/
+`"array"`, rejecting that real, unremarkable output. Fixed via
+`makeNullable` (JSON Schema 2020-12's `"type"` as an array, e.g.
+`["array", "null"]`) for any no-`omitempty` pointer/slice/map field; the
+minimal validator (duplicated in `internal/contract/schema_test.go` and
+`cmd/commandem/contract_schema_test.go`, per section 1's "honest
+duplication" policy) gained matching union-type handling
+(`checkSchemaTypeUnion`/`checkContractTypeUnion`) plus a `"number"` case
+(`ChatEvent.CostUSD float64`, the first float-kind field any payload
+has). Both fixes apply to every future payload with these shapes, not
+just the ones that surfaced them.
+
+**Conformance.** `internal/contract/schema_test.go`'s
+`TestFixturesValidateAgainstSchema` gained 15 new fixtures across the 7
+new payloads (normal / unknown_fields / missing_optionals /
+oversized_string, distributed per payload the way Deliverable 2's
+status/inbox fixtures were -- not mechanically 4-per-payload).
+`stream_snapshot`'s and `chat_event`'s fixtures are built from REAL Go
+output (a throwaway scratch test exercised `rules.Bucket`/`rules.Suggest`/
+`rules.SuggestAction` and `agents.ChatEvent` directly, then was deleted),
+per section 6.1's standard.
+`cmd/commandem/contract_stream_test.go`'s
+`TestRealStreamOutputValidatesAgainstContractSchema` drives the REAL
+`stream.Encoder` + `marshalProjectsWithBucket` (the exact functions
+`streamTickOptions` calls), decodes the NDJSON lines it emits, and
+validates each against its schema -- the stream-protocol sibling of
+Deliverable 2's `TestRealHandlerOutputValidatesAgainstContractSchema`.
+
+**2. Structured suggestion actions.** `rules.Suggest` returns a
+free-text string that embeds a literal CLI command ("`commandem approve
+catalyst-ui`"), rendered verbatim by the Android P0 client (2026-10-14
+screenshot) with no way to turn it into a tappable button short of
+parsing shell syntax. `internal/rules.SuggestAction` (`rules.go`) is the
+additive, structured counterpart: it walks the EXACT SAME priority chain
+as `Suggest`, branch for branch, returning `contract.SuggestionAction{
+Kind, Ref, Label}` instead of a sentence. `Kind` is a closed vocabulary
+(`SuggestActionNone/Open/Nudge/Approve/Monitor/Vulns/Links/Check/Log/
+Review/WorkbenchLand/Custom/Ack/Snooze/Kill`, `AllSuggestActionKinds()`)
+pinned in `contract/vocab.json`'s new `suggestion_action_kinds` array and
+asserted against the Go consts
+(`cmd/commandem/contract_test.go`'s `TestSuggestionActionKindsMatchContract`,
+seen RED by dropping `kill` from the Go side) and a new Swift enum
+(`SuggestionActionKindVocab`, `WireVocabTests.testModeTierAndFloorVocab`).
+`StatusProject`/`StreamProject` both gain two additive fields:
+`suggestion_text` (identical to `suggest`, under a name that doesn't
+imply "this is a shell command") and `action` (nil when nothing is
+dispatchable -- a client renders a button only when present). `Suggest`/
+`suggest` are UNCHANGED and stay on the wire for back-compat; nothing
+currently reading them breaks.
+
+**3. TypeScript + Kotlin generators (section 5).** `make
+generate-contract-ts` (`npx json-schema-to-typescript@15.0.3`, pinned)
+and `make generate-contract-kotlin` (`npx quicktype@23.0.170 --lang
+kotlin --framework kotlinx`, pinned) run against the checked-in
+`contract/schema/*.v1.json` files and write into the gitignored
+`contract/gen/{typescript,kotlin}/` tree -- both verified end to end
+against all 9 payloads in this unit (real network, real output; see the
+commit body). `go list -deps ./cmd/commandem | grep contract/gen` and
+`| grep agentdef/gen` both return nothing, confirming neither Go schema
+generator (nor, trivially, the npx-only TS/Kotlin path) is a `go install`
+dependency. `web/` and `android/` don't exist in this tree yet (both are
+P0-in-progress in parallel workbenches per section 5's table), so the TS
+target stays a top-level `make` target rather than `web/`'s own `npm run
+generate` (move it once `web/package.json` exists), and the Kotlin
+target writes a documented, NOT-applied follow-up note naming where
+Android's generated-sources path should point once that module exists --
+`android/` is deliberately untouched by this unit.

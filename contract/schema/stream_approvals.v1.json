@@ -1,0 +1,94 @@
+{
+  "$id": "https://commandem.app/contract/stream_approvals.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "NDJSON line carrying the full pending tool-approval list (internal/stream.Encoder.Approvals). Generated from internal/contract.StreamApprovalsEvent; do not hand-edit.",
+  "properties": {
+    "event": {
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "properties": {
+          "args_hash": {
+            "type": "string"
+          },
+          "argv_hash": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "diff": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "incognito": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "owner_pid": {
+            "type": "integer"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "proc_started": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "socket": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "owner_pid",
+          "preview",
+          "project",
+          "socket",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "ts": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "items",
+    "ts"
+  ],
+  "title": "commandem stream `approvals` event v1",
+  "type": "object"
+}

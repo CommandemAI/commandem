@@ -1,0 +1,83 @@
+package main
+
+// TestChatEventMirrorsAgentsType is the drift guard for contract.ChatEvent
+// (see internal/contract/chat.go's doc comment for why it's a MIRROR of
+// agents.ChatEvent rather than a type alias -- agents.ChatEvent lives in a
+// package internal/contract deliberately does not import). It asserts
+// field-for-field parity -- JSON name, full tag (so an omitempty drift is
+// caught too), and underlying kind -- in BOTH directions via reflection,
+// so an added/removed/renamed/retyped field on either side fails here
+// instead of silently drifting. This runs from cmd/commandem because it's
+// the first package that already imports both internal/agents and
+// internal/contract.
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contract"
+)
+
+func TestChatEventMirrorsAgentsType(t *testing.T) {
+	agentsFields := jsonFields(reflect.TypeOf(agents.ChatEvent{}))
+	contractFields := jsonFields(reflect.TypeOf(contract.ChatEvent{}))
+
+	for name, af := range agentsFields {
+		cf, ok := contractFields[name]
+		if !ok {
+			t.Errorf("agents.ChatEvent field %s (json %q) has no contract.ChatEvent counterpart -- add it to internal/contract/chat.go", af.goName, name)
+			continue
+		}
+		if af.tag != cf.tag {
+			t.Errorf("json tag for %q: agents.ChatEvent.%s has %q, contract.ChatEvent.%s has %q",
+				name, af.goName, af.tag, cf.goName, cf.tag)
+		}
+		if af.kind != cf.kind {
+			t.Errorf("kind for %q: agents.ChatEvent.%s is %s, contract.ChatEvent.%s is %s",
+				name, af.goName, af.kind, cf.goName, cf.kind)
+		}
+	}
+	for name, cf := range contractFields {
+		if _, ok := agentsFields[name]; !ok {
+			t.Errorf("contract.ChatEvent field %s (json %q) has no agents.ChatEvent counterpart -- it describes a shape agents.ChatEvent doesn't have", cf.goName, name)
+		}
+	}
+}
+
+type jsonField struct {
+	goName string
+	tag    string
+	kind   reflect.Kind
+}
+
+// jsonFields maps JSON field name -> {goName, tag, kind} for every
+// EXPORTED, json-tagged field of t. Pointer kinds normalize to their
+// element's kind (reflect.Pointer alone can't distinguish *bool from
+// *int). A named string type (e.g. agents.ContinuityReason) and plain
+// string both report reflect.String via Kind() -- Kind() reflects the
+// underlying representation, not the named type -- which is exactly why
+// kind (not exact reflect.Type) is the right comparison for a mirror that
+// deliberately uses plain string where the original uses a named type
+// (see contract.ChatEvent's doc comment).
+func jsonFields(t reflect.Type) map[string]jsonField {
+	out := map[string]jsonField{}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.PkgPath != "" {
+			continue // unexported (agents.ChatEvent.thinkingBlock)
+		}
+		tag := f.Tag.Get("json")
+		parts := strings.Split(tag, ",")
+		name := parts[0]
+		if name == "" || name == "-" {
+			continue
+		}
+		kind := f.Type.Kind()
+		if kind == reflect.Pointer {
+			kind = f.Type.Elem().Kind()
+		}
+		out[name] = jsonField{goName: f.Name, tag: tag, kind: kind}
+	}
+	return out
+}

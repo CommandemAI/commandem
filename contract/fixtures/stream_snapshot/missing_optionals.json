@@ -1,0 +1,22 @@
+{
+  "event": "snapshot",
+  "ts": "2026-10-14T12:00:00Z",
+  "projects": [
+    {
+      "name": "research-notes",
+      "working_dir": "/Users/scarcrux/Documents/research-notes",
+      "is_periodic": false,
+      "check_ok": null,
+      "check_results": null,
+      "error": "",
+      "running_pid": null,
+      "running_elapsed": "",
+      "progress_done": null,
+      "progress_total": null,
+      "last_completion": "",
+      "last_action_time": "0001-01-01T00:00:00Z",
+      "attention_rules": {},
+      "bucket": "quiet"
+    }
+  ]
+}

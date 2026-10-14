@@ -1,0 +1,24 @@
+{
+  "$id": "https://commandem.app/contract/stream_attention_enter.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "NDJSON line emitted when a project enters the attention bucket (internal/stream.Encoder.AttentionEnter). Generated from internal/contract.StreamAttentionEnterEvent; do not hand-edit.",
+  "properties": {
+    "event": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "project",
+    "ts"
+  ],
+  "title": "commandem stream `attention_enter` event v1",
+  "type": "object"
+}

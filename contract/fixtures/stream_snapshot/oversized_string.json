@@ -1,0 +1,30 @@
+{
+  "event": "snapshot",
+  "ts": "2026-10-14T12:00:00Z",
+  "projects": [
+    {
+      "name": "Commandem",
+      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "is_periodic": false,
+      "check_ok": null,
+      "check_results": [],
+      "error": "run_command exited 1: goroutine 1 [running]: panic: runtime error: invalid memory address or nil pointer dereference [signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x104f3a2b4] -- full trace in ~/Library/Logs/commandem/Commandem-20261014-120000.log; re-run `commandem log Commandem --lines 200` for the surrounding output before the crash",
+      "running_pid": null,
+      "running_elapsed": "",
+      "progress_done": null,
+      "progress_total": null,
+      "last_completion": "",
+      "last_action_time": "0001-01-01T00:00:00Z",
+      "attention_rules": {},
+      "bucket": "attention",
+      "suggest": "debug the error in Commandem",
+      "suggestion_text": "debug the error in Commandem",
+      "action": {
+        "kind": "log",
+        "ref": "Commandem",
+        "label": "View log"
+      },
+      "urgency": 55
+    }
+  ]
+}

@@ -51,6 +51,48 @@ func Payloads() []PayloadSpec {
 			Description: "Body of GET /api/inbox: the unified, urgency-ranked review inbox. Generated from internal/contract.InboxResponse by `go generate ./internal/contract/...`; do not hand-edit.",
 			Type:        reflect.TypeOf(InboxResponse{}),
 		},
+		{
+			ID:          "stream_hello",
+			Title:       "commandem stream `hello` event v1",
+			Description: "First NDJSON line on every `commandem stream` connection (internal/stream.Encoder.Hello). Generated from internal/contract.StreamHelloEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamHelloEvent{}),
+		},
+		{
+			ID:          "stream_snapshot",
+			Title:       "commandem stream `snapshot` event v1",
+			Description: "NDJSON line carrying the full attention-bucketed project list (internal/stream.Encoder.SnapshotFull/SnapshotStale). Generated from internal/contract.StreamSnapshotEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamSnapshotEvent{}),
+		},
+		{
+			ID:          "stream_attention_enter",
+			Title:       "commandem stream `attention_enter` event v1",
+			Description: "NDJSON line emitted when a project enters the attention bucket (internal/stream.Encoder.AttentionEnter). Generated from internal/contract.StreamAttentionEnterEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamAttentionEnterEvent{}),
+		},
+		{
+			ID:          "stream_attention_leave",
+			Title:       "commandem stream `attention_leave` event v1",
+			Description: "NDJSON line emitted when a project leaves the attention bucket (internal/stream.Encoder.AttentionLeave). Generated from internal/contract.StreamAttentionLeaveEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamAttentionLeaveEvent{}),
+		},
+		{
+			ID:          "stream_error",
+			Title:       "commandem stream `error` event v1",
+			Description: "NDJSON line reporting a source-level failure during a stream tick (internal/stream.Encoder.Error). Generated from internal/contract.StreamErrorEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamErrorEvent{}),
+		},
+		{
+			ID:          "stream_approvals",
+			Title:       "commandem stream `approvals` event v1",
+			Description: "NDJSON line carrying the full pending tool-approval list (internal/stream.Encoder.Approvals). Generated from internal/contract.StreamApprovalsEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(StreamApprovalsEvent{}),
+		},
+		{
+			ID:          "chat_event",
+			Title:       "commandem chat proxy NDJSON event v1",
+			Description: "One commandem-framed line from the chat proxy (served live and by POST /api/chat): delta/message/tool/tool_result/result/confirm/error/... Mirrors internal/agents.ChatEvent (see chat.go's doc comment for why this is a mirror, not a type alias). Generated from internal/contract.ChatEvent; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatEvent{}),
+		},
 	}
 }
 
@@ -105,6 +147,10 @@ func schemaForTypeRec(t reflect.Type, seen map[reflect.Type]bool) (map[string]an
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		return map[string]any{"type": "integer"}, nil
+	case reflect.Float32, reflect.Float64:
+		// agents.ChatEvent.CostUSD is the first contract payload field with a
+		// float kind; agentdef's generator never needed this case.
+		return map[string]any{"type": "number"}, nil
 	case reflect.Slice, reflect.Array:
 		items, err := schemaForTypeRec(t.Elem(), seen)
 		if err != nil {
@@ -129,53 +175,164 @@ func schemaForTypeRec(t reflect.Type, seen map[reflect.Type]bool) (map[string]an
 		}
 		nested[t] = true
 		props := map[string]any{}
-		var required []string
-		for i := 0; i < t.NumField(); i++ {
-			field := t.Field(i)
-			if field.PkgPath != "" {
-				continue // unexported
-			}
-			tag := field.Tag.Get("json")
-			parts := strings.Split(tag, ",")
-			name := parts[0]
-			if name == "" || name == "-" {
-				continue
-			}
-			omitempty := false
-			for _, opt := range parts[1:] {
-				if opt == "omitempty" {
-					omitempty = true
-				}
-			}
-			sub, err := schemaForTypeRec(field.Type, nested)
-			if err != nil {
-				return nil, err
-			}
-			props[name] = sub
-			// "required" is read straight off the json tag's omitempty,
-			// same as agentdef's generator. This is known to UNDER-state
-			// requiredness for a struct-typed field tagged omitempty
-			// (e.g. InboxItem.Created time.Time `json:"created,omitempty"`):
-			// encoding/json's omitempty does nothing for struct types, so
-			// the field is always actually present on the wire, but the
-			// schema marks it optional because that is what the tag says.
-			// Permissive-but-not-wrong: a client built against this schema
-			// treats the field as optional, which is a safe (if slightly
-			// loose) stance on data that is in practice always there. See
-			// contract/fixtures/inbox/zero_time.json and
-			// docs/design-api-contract.md section 6.1.
-			if !omitempty && field.Type.Kind() != reflect.Pointer {
-				required = append(required, name)
-			}
+		requiredSet := map[string]bool{}
+		if err := addStructFields(t, nested, props, requiredSet); err != nil {
+			return nil, err
 		}
 		obj := map[string]any{"type": "object", "properties": props}
-		if len(required) > 0 {
+		if len(requiredSet) > 0 {
+			required := make([]string, 0, len(requiredSet))
+			for name := range requiredSet {
+				required = append(required, name)
+			}
 			sort.Strings(required)
 			obj["required"] = toAnySlice(required)
 		}
 		return obj, nil
 	default:
 		return nil, fmt.Errorf("unsupported kind %s for %s", t.Kind(), t)
+	}
+}
+
+// addStructFields walks t's fields into props/requiredSet, mutating both in
+// place. It mirrors encoding/json's field-promotion rule for an ANONYMOUS
+// (embedded) field with no explicit JSON name: such a field's own fields are
+// PROMOTED to the parent object rather than nested under a key -- the real
+// wire shape of e.g. contract.StreamProject, which embeds project.Project
+// with no json tag so every Project field rides at the snapshot event's top
+// level (projectWithBucket's actual wire shape, not a "project": {...}
+// sub-object). A named field (including a named embedded field, e.g. a
+// future `Foo project.Project \`json:"foo"\“) is NOT promoted; it is
+// recorded as an ordinary property, the pre-existing behavior.
+//
+// Fields are walked in declaration order, so a later field (the outer
+// struct's own, declared after its embedded type by Go convention) silently
+// overwrites a same-named promoted field in props -- the same "shallower
+// wins" precedence encoding/json applies, sufficient for this generator's
+// real inputs (none of the covered payloads collide on purpose; a genuine
+// ambiguous collision is encoding/json's problem to resolve at runtime, not
+// this generator's to model exhaustively -- see the "no $ref/oneOf/anyOf"
+// scope note in docs/design-api-contract.md section 1).
+func addStructFields(t reflect.Type, seen map[reflect.Type]bool, props map[string]any, requiredSet map[string]bool) error {
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		if field.PkgPath != "" {
+			continue // unexported
+		}
+		tag := field.Tag.Get("json")
+		parts := strings.Split(tag, ",")
+		name := parts[0]
+		if name == "-" {
+			continue
+		}
+		if name == "" && field.Anonymous {
+			embedded := field.Type
+			for embedded.Kind() == reflect.Pointer {
+				embedded = embedded.Elem()
+			}
+			if embedded.Kind() == reflect.Struct {
+				if seen[embedded] {
+					return fmt.Errorf("recursive type %s is not supported by this generator", embedded)
+				}
+				embeddedSeen := make(map[reflect.Type]bool, len(seen)+1)
+				for k := range seen {
+					embeddedSeen[k] = true
+				}
+				embeddedSeen[embedded] = true
+				if err := addStructFields(embedded, embeddedSeen, props, requiredSet); err != nil {
+					return err
+				}
+				continue
+			}
+			// An anonymous non-struct (or untyped-empty-name non-anonymous)
+			// field with no usable JSON name: nothing to promote or key on.
+			continue
+		}
+		if name == "" {
+			continue
+		}
+		omitempty := false
+		for _, opt := range parts[1:] {
+			if opt == "omitempty" {
+				omitempty = true
+			}
+		}
+		sub, err := schemaForTypeRec(field.Type, seen)
+		if err != nil {
+			return err
+		}
+		// A POINTER, SLICE, or MAP field with NO omitempty is a real,
+		// observed-in-production wire hazard distinct from the
+		// struct-omitempty-noop case below: encoding/json DOES honor
+		// omitempty for these kinds (a nil *int/[]T/map[K]V IS omitted
+		// when tagged omitempty), but when the tag has no omitempty, a
+		// NIL value of any of these three kinds marshals to a literal
+		// JSON `null` rather than the type's normal shape -- the field is
+		// always PRESENT, but its value can be null OR the real type.
+		// Proven against real output (contract/fixtures/stream_snapshot/
+		// missing_optionals.json): project.Project's RunningPID/CheckOK/
+		// ProgressDone/ProgressTotal (pointers) AND CheckResults (a
+		// `[]CheckResult json:"check_results"` with no omitempty) all
+		// serialize as null for an unregistered-check, non-running
+		// project -- a schema that said plain "integer"/"boolean"/"array"
+		// rejected that real, unremarkable JSON. Nullable (JSON Schema
+		// 2020-12's "type" as an array) fixes it. An omitempty field of
+		// any of these kinds is unaffected (it is OMITTED, never null, so
+		// its sub-schema needs no change); nor does a STRING/BOOL/INT/
+		// FLOAT field need this (their Go zero value marshals to ""/
+		// false/0, never null).
+		if !omitempty {
+			switch field.Type.Kind() {
+			case reflect.Pointer, reflect.Slice, reflect.Map:
+				makeNullable(sub)
+			}
+		}
+		props[name] = sub
+		delete(requiredSet, name) // a later same-named field redecides requiredness
+		// "required" is read straight off the json tag's omitempty, same as
+		// agentdef's generator. This is known to UNDER-state requiredness for
+		// a struct-typed field tagged omitempty (e.g. InboxItem.Created
+		// time.Time `json:"created,omitempty"`): encoding/json's omitempty
+		// does nothing for struct types, so the field is always actually
+		// present on the wire, but the schema marks it optional because that
+		// is what the tag says. Permissive-but-not-wrong: a client built
+		// against this schema treats the field as optional, which is a safe
+		// (if slightly loose) stance on data that is in practice always
+		// there. See contract/fixtures/inbox/zero_time.json and
+		// docs/design-api-contract.md section 6.1.
+		//
+		// A no-omitempty POINTER field is required too (unlike an omitempty
+		// one): it is ALWAYS present on the wire, just sometimes null (see
+		// makeNullable above) -- so the field.Type.Kind() != reflect.Pointer
+		// exclusion that used to blanket-skip every pointer from "required"
+		// was too broad; only an OMITTED (omitempty) pointer should be
+		// excluded.
+		if !omitempty {
+			requiredSet[name] = true
+		}
+	}
+	return nil
+}
+
+// makeNullable widens sub's "type" keyword to also accept JSON null, in
+// place. JSON Schema 2020-12 allows "type" to be an array of allowed
+// types; {"type": ["integer", "null"]} validates both 7 and null. Used
+// only for a no-omitempty pointer field (see addStructFields) -- the one
+// case this generator's Go source genuinely allows a null wire value
+// alongside the real type, a gap a plain, single-string "type" cannot
+// express. No-op for the reflect.Interface leaf case (sub has no "type"
+// key at all, meaning "any value including null" already).
+func makeNullable(sub map[string]any) {
+	switch t := sub["type"].(type) {
+	case string:
+		sub["type"] = []any{t, "null"}
+	case []any:
+		for _, v := range t {
+			if v == "null" {
+				return
+			}
+		}
+		sub["type"] = append(t, "null")
 	}
 }
 

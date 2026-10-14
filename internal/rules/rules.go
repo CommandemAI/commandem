@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/project"
 )
@@ -745,6 +746,130 @@ func Suggest(p project.Project) string {
 		return s
 	}
 	return "no action suggested"
+}
+
+// Structured suggestion-action kinds: a closed vocabulary (pinned in
+// contract/vocab.json's suggestion_action_kinds, asserted against
+// AllSuggestActionKinds by cmd/commandem/contract_test.go and against a
+// Swift enum by WireVocabTests) a client maps to its own dispatch button
+// instead of parsing Suggest's embedded CLI command. Each maps to an
+// EXISTING commandem dispatch verb (see CLAUDE.md's verb index) except
+// "none" (no dispatchable action -- an advisory-only suggestion) and
+// "custom" (a user-configured attention_rules.* message with no fixed
+// verb).
+const (
+	SuggestActionNone          = "none"
+	SuggestActionOpen          = "open"
+	SuggestActionNudge         = "nudge"
+	SuggestActionApprove       = "approve"
+	SuggestActionMonitor       = "monitor"
+	SuggestActionVulns         = "vulns"
+	SuggestActionLinks         = "links"
+	SuggestActionCheck         = "check"
+	SuggestActionLog           = "log"
+	SuggestActionReview        = "review"
+	SuggestActionWorkbenchLand = "workbench_land"
+	SuggestActionCustom        = "custom"
+	// Standing affordances every attention card offers regardless of the
+	// specific reason (see docs/design-api-contract.md's "Structured
+	// suggestion actions" addendum) -- SuggestAction below never RETURNS
+	// these (they are not reason-specific recommendations), but they are
+	// part of the closed vocabulary because a client renders them as
+	// always-available buttons alongside whatever SuggestAction recommends.
+	SuggestActionAck    = "ack"
+	SuggestActionSnooze = "snooze"
+	SuggestActionKill   = "kill"
+)
+
+// AllSuggestActionKinds is the closed set, for the vocab lockstep test.
+func AllSuggestActionKinds() []string {
+	return []string{
+		SuggestActionNone, SuggestActionOpen, SuggestActionNudge,
+		SuggestActionApprove, SuggestActionMonitor, SuggestActionVulns,
+		SuggestActionLinks, SuggestActionCheck, SuggestActionLog,
+		SuggestActionReview, SuggestActionWorkbenchLand, SuggestActionCustom,
+		SuggestActionAck, SuggestActionSnooze, SuggestActionKill,
+	}
+}
+
+// SuggestAction is the structured, closed-vocabulary counterpart to
+// Suggest: {kind, ref, label} a client renders as a button/chip instead of
+// parsing Suggest's free-text, CLI-command-embedding string (the Android
+// P0 screenshot, 2026-10-14, showed `commandem approve catalyst-ui`
+// rendered verbatim on a phone -- the trigger for this function). It walks
+// the EXACT SAME priority chain as Suggest, branch for branch, using the
+// same shared predicates -- so the two can never disagree about which
+// reason applies to a given project. This is the same lockstep discipline
+// Urgency already follows against Suggest ("Keep this in lockstep with
+// Suggest: a new reason added there gets a rank here" -- the same rule
+// applies to a new branch here).
+//
+// Kind is never empty (SuggestActionNone when nothing is actionable); Ref
+// is the dispatch target (almost always the project name/pattern, exactly
+// what a client would already pass to `commandem <action> <ref>`), empty
+// for SuggestActionNone. Suggest's own text remains the source of the
+// Label where one exists, so the two surfaces read consistently.
+func SuggestAction(p project.Project) contract.SuggestionAction {
+	if p.PendingApprovals > 0 {
+		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Open chat"}
+	}
+	if stalledSession(p, time.Now()) {
+		if p.Claude != nil && p.Claude.OwnedSession != "" {
+			return contract.SuggestionAction{Kind: SuggestActionNudge, Ref: p.Name, Label: "Nudge"}
+		}
+		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Adopt session"}
+	}
+	if idleAfterReply(p, time.Now()) {
+		if p.Claude != nil && p.Claude.OwnedSession != "" {
+			return contract.SuggestionAction{Kind: SuggestActionNudge, Ref: p.Name, Label: "Nudge"}
+		}
+		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Pick up chat"}
+	}
+	if monitorDown(p) {
+		return contract.SuggestionAction{Kind: SuggestActionMonitor, Ref: p.Name, Label: "View monitor history"}
+	}
+	if vulnCritical(p) {
+		return contract.SuggestionAction{Kind: SuggestActionVulns, Ref: p.Name, Label: "View vulnerabilities"}
+	}
+	if linksBroken(p) {
+		return contract.SuggestionAction{Kind: SuggestActionLinks, Ref: p.Name, Label: "View broken links"}
+	}
+	if budgetExceeded(p) {
+		// Advisory only: Suggest's text is "pause or raise budget_tokens_week
+		// after review" -- no single dispatch verb does that.
+		return contract.SuggestionAction{Kind: SuggestActionNone}
+	}
+	if phaseIs(p, agents.AwaitingContextReview) {
+		return contract.SuggestionAction{Kind: SuggestActionOpen, Ref: p.Name, Label: "Resolve context review"}
+	}
+	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
+		return contract.SuggestionAction{Kind: SuggestActionApprove, Ref: p.Name, Label: "Approve plan"}
+	}
+	if phaseIs(p, agents.Killed) {
+		return contract.SuggestionAction{Kind: SuggestActionReview, Ref: p.Name, Label: "Review killed run"}
+	}
+	if reviewRequested(p) {
+		return contract.SuggestionAction{Kind: SuggestActionReview, Ref: p.Name, Label: "Review PRs"}
+	}
+	if budgetWarning(p) {
+		return contract.SuggestionAction{Kind: SuggestActionNone}
+	}
+	if p.Error != "" {
+		return contract.SuggestionAction{Kind: SuggestActionLog, Ref: p.Name, Label: "View log"}
+	}
+	if failingChecks(p) {
+		return contract.SuggestionAction{Kind: SuggestActionCheck, Ref: p.Name, Label: "Run checks"}
+	}
+	if p.LastCompletion != "" && p.RunningPID == nil {
+		return contract.SuggestionAction{Kind: SuggestActionLog, Ref: p.Name, Label: "Review finished run"}
+	}
+	if workbenchNeedsLand(p) {
+		return contract.SuggestionAction{Kind: SuggestActionWorkbenchLand, Ref: p.Name, Label: "Land workbench"}
+	}
+	if s := customSuggest(p); s != "" {
+		return contract.SuggestionAction{Kind: SuggestActionCustom, Ref: p.Name, Label: s}
+	}
+	return contract.SuggestionAction{Kind: SuggestActionNone}
 }
 
 // customSuggest returns a suggestion for the first custom attention

@@ -45,10 +45,8 @@ func validateAgainstContractSchema(instance any, schemaBytes []byte) error {
 }
 
 func validateContractNode(instance any, schema map[string]any, path string) error {
-	if want, ok := schema["type"].(string); ok {
-		if err := checkContractType(instance, want, path); err != nil {
-			return err
-		}
+	if err := checkContractTypeUnion(instance, schema["type"], path); err != nil {
+		return err
 	}
 	switch v := instance.(type) {
 	case map[string]any:
@@ -88,6 +86,49 @@ func validateContractNode(instance any, schema map[string]any, path string) erro
 	return nil
 }
 
+// checkContractTypeUnion handles both this generator's plain single-string
+// "type" AND the array form internal/contract's makeNullable (schema.go)
+// emits for a no-omitempty pointer/slice/map field, e.g.
+// {"type": ["array", "null"]} for project.Project's CheckResults. See
+// internal/contract/schema_test.go's identical checkSchemaTypeUnion for
+// the full rationale (this is the third copy of the minimal validator in
+// the repo -- internal/agentdef, internal/contract, and this package --
+// the deliberately-deferred extraction docs/design-api-contract.md
+// section 1 already names).
+func checkContractTypeUnion(instance any, typeVal any, path string) error {
+	switch t := typeVal.(type) {
+	case string:
+		return checkContractType(instance, t, path)
+	case []any:
+		if instance == nil {
+			for _, v := range t {
+				if v == "null" {
+					return nil
+				}
+			}
+			return fmt.Errorf("%s: want one of %v, got null", path, t)
+		}
+		var lastErr error
+		for _, v := range t {
+			name, _ := v.(string)
+			if name == "null" {
+				continue
+			}
+			if err := checkContractType(instance, name, path); err == nil {
+				return nil
+			} else {
+				lastErr = err
+			}
+		}
+		if lastErr == nil {
+			lastErr = fmt.Errorf("%s: no matching type among %v", path, t)
+		}
+		return lastErr
+	default:
+		return nil
+	}
+}
+
 func checkContractType(instance any, want, path string) error {
 	switch want {
 	case "object":
@@ -113,6 +154,10 @@ func checkContractType(instance any, want, path string) error {
 		}
 		if n != math.Trunc(n) {
 			return fmt.Errorf("%s: want integer, got non-integral %v", path, n)
+		}
+	case "number":
+		if _, ok := instance.(float64); !ok {
+			return fmt.Errorf("%s: want number, got %T", path, instance)
 		}
 	}
 	return nil

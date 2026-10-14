@@ -1,0 +1,5 @@
+{
+  "event": "error",
+  "ts": "2026-10-14T12:00:00Z",
+  "message": "state load failed; acks/snoozes disabled until fixed: unexpected end of JSON input"
+}
