@@ -144,7 +144,7 @@ func TestWorkbenchPruneDryRunSkipsUnsafeAndWritesNothing(t *testing.T) {
 			t.Fatalf("dry-run removed %s's worktree: %v", agent, err)
 		}
 	}
-	_, projects := execVerb(t, "projects")
+	_, projects := execVerb(t, "projects", "--include-workbenches")
 	for _, agent := range []string{"idle", "dirty", "unlanded", "recent"} {
 		if !strings.Contains(projects, "alpha-"+agent) {
 			t.Fatalf("dry-run removed %s's registry entry:\n%s", agent, projects)
@@ -195,7 +195,7 @@ func TestWorkbenchPruneAppliesOnlyEligible(t *testing.T) {
 		t.Fatalf("unlanded workbench's own commit content was disturbed: %v %q", err, b)
 	}
 
-	_, projects := execVerb(t, "projects")
+	_, projects := execVerb(t, "projects", "--include-workbenches")
 	if strings.Contains(projects, "beta-idle") {
 		t.Fatalf("registry entry for removed workbench survived:\n%s", projects)
 	}
@@ -281,7 +281,7 @@ func TestWorkbenchLandRmRemovesAfterLand(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "feature.txt")); err != nil {
 		t.Fatalf("landed work missing from trunk: %v", err)
 	}
-	_, projects := execVerb(t, "projects")
+	_, projects := execVerb(t, "projects", "--include-workbenches")
 	if strings.Contains(projects, "delta-codex") {
 		t.Fatalf("registry entry survived land --rm:\n%s", projects)
 	}
@@ -314,7 +314,7 @@ func TestWorkbenchLandRmRefusesWhenDirty(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(wt, "scratch.txt")); err != nil || string(b) != "uncommitted\n" {
 		t.Fatalf("refused land --rm disturbed the agent's work: %v %q", err, b)
 	}
-	_, projects := execVerb(t, "projects")
+	_, projects := execVerb(t, "projects", "--include-workbenches")
 	if !strings.Contains(projects, "epsilon-codex") {
 		t.Fatalf("registry entry vanished on a refused land --rm:\n%s", projects)
 	}

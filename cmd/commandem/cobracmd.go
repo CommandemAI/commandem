@@ -231,6 +231,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("by-group", false, "Section the output by project group.")
 				fs.Duration("since", 0, "Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.")
 				fs.Int("top", 0, "Show only the N most-urgent attention items (0 = all).")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (`commandem workbench new`) in the listing; hidden by default.")
 			}, cmdStatus)),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
@@ -265,6 +266,7 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "3s", "Polling interval (floor 250ms).")
 				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
 				fs.Bool("monitor", false, "Add typed Monitor snapshots and deltas at a bounded cadence.")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (`commandem workbench new`) in every snapshot; hidden by default.")
 			}, cmdStream),
 		leafCobra("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
 			func(fs *pflag.FlagSet) {
@@ -404,6 +406,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("projects", "List all projects in polaris's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (`commandem workbench new`) as their own rows; hidden by default (shown as a per-base count instead).")
 			}, cmdProjects),
 		leaf("migrate", "Import beacon's project registry into polaris's.", cmdMigrate),
 		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
