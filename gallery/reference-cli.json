@@ -212,6 +212,13 @@
       "takes_project": false
     },
     {
+      "name": "codescan",
+      "short": "Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.",
+      "group": "status",
+      "group_title": "Status & observation",
+      "takes_project": true
+    },
+    {
       "name": "comment",
       "short": "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
       "group": "status",
