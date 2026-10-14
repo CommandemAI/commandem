@@ -2993,11 +2993,16 @@ standard `brief` was held to):
   shell commands as row text, unlabeled icon buttons, and a 227-run queue
   dump), while Paseo (React Native web + Electron) showed the value of one
   client on any browser. The web becomes a proper MOBILE-FIRST client that
-  also answers Android (Mission 799): it renders the same Go endpoints the
+  also stands in for Android until the native client ships (Mission 799, revised 2026-10-14): it renders the same Go endpoints the
   iOS app uses, with the same dispatch gate (--allow-dispatch, >=32-char
-  tokens) and still no free-form shell. iOS stays native SwiftUI (widgets,
-  Live Activities and App Intents are Swift-only even in React Native), and
-  the Mac app stays native. Design: docs/design-web-client.md.
+  tokens) and still no free-form shell. CLIENT ARCHITECTURE (owner decision
+  2026-10-14, docs/design-client-architecture.md): native UI per platform
+  (SwiftUI on macOS and iOS, Kotlin + Compose on Android, WinUI 3 on
+  Windows; Linux gets the CLI, TUI and installable web app) held together by
+  ONE versioned API contract with generated client types and a conformance
+  suite, built first; the React + TypeScript web client serves any browser
+  and stands in on every platform before its native client ships. Design:
+  docs/design-web-client.md.
 - **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
