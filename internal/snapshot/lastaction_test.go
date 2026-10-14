@@ -25,11 +25,14 @@ func TestMergeLastActionCommit(t *testing.T) {
 	if got := projects[0].LastAction; got != "committed add the pricing page hero" {
 		t.Errorf("LastAction = %q, want %q", got, "committed add the pricing page hero")
 	}
-	if !projects[0].LastActionTime.Equal(commitTime) {
+	if projects[0].LastActionTime == nil || !projects[0].LastActionTime.Equal(commitTime) {
 		t.Errorf("LastActionTime = %v, want %v", projects[0].LastActionTime, commitTime)
 	}
 	if projects[1].LastAction != "" {
 		t.Errorf("project with no git/runs should have no LastAction, got %q", projects[1].LastAction)
+	}
+	if projects[1].LastActionTime != nil {
+		t.Errorf("project with no git/runs should have a nil LastActionTime, got %v", *projects[1].LastActionTime)
 	}
 }
 
