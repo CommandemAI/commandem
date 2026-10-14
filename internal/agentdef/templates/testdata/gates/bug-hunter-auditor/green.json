@@ -1,0 +1,14 @@
+[
+  {
+    "file": "internal/example/widget.go",
+    "line": 42,
+    "grade": "confirmed",
+    "detail": "nil pointer dereference: w is never checked before w.Name is read; reproduced with go test ./internal/example/..."
+  },
+  {
+    "file": "internal/example/widget.go",
+    "line": 58,
+    "grade": "plausible",
+    "detail": "ch may be closed twice if Stop is called concurrently; could not reproduce from read-only commands alone"
+  }
+]
