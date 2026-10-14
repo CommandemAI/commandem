@@ -1373,6 +1373,142 @@ struct CommandemWindowView: View {
         }
     }
 
+    /// Isolated assembled-window verification of the chat-tab DRAG surface
+    /// (ChatTabDragLiveProbe): same-pane reorder, the self-drop refusal, a
+    /// cross-pane move of the first tab (the disclosed gap
+    /// docs/design-pane-tab-transfer.md records -- "a live cross-pane drag
+    /// was not separately re-driven... time-boxed"), and the first tab's
+    /// close behavior (sole tab vs a sibling present). Mirrors
+    /// `tabClickFixtureCommand`'s bootstrap shape.
+    private func tabDragFixtureCommand(_ command: String) {
+        guard ChatTabDragLiveProbe.enabled, let dir = LiveSnapshot.dir else { return }
+        switch command {
+        case "setup":
+            secondaryPreview.discard()
+            didRestoreSession = true
+            didDefaultPanes = true
+            homeActive = false
+            simpleLayoutPref = false
+            launchSettled = true
+            launchReserveSecondPane = false
+            let name = ChatTabDragLiveProbe.dragProject
+            let primaryKey = ChatRegistry.storageKey(for: name, secondary: false)
+            let primary = chatRegistry.viewState(for: name, secondary: false)
+            primary.tab = .chat
+            primary.chatAgent = "claude"
+            _ = ChatTabStore.addTab(to: primaryKey) // ids [0, 1]
+            _ = ChatTabStore.addTab(to: primaryKey) // ids [0, 1, 2], selected 2
+            // A companion pane on the SAME project (its own, independent tab
+            // strip) -- the "project" default-second-pane shape
+            // (applyDefaultPanesIfNeeded's "project" case), set directly so
+            // the fixture never depends on the pref default.
+            let secondary = chatRegistry.viewState(for: name, secondary: true)
+            secondary.tab = .chat
+            secondary.chatAgent = "claude"
+            selection = name
+            lastProject = name
+            secondPaneFollowsSelection = false
+            secondaryContent = .project(name)
+        case "setupCloseSole":
+            let name = ChatTabDragLiveProbe.closeSoleProject
+            let primary = chatRegistry.viewState(for: name, secondary: false)
+            primary.tab = .chat
+            primary.chatAgent = "claude"
+            // ids stays the default [0] -- a pane with no addTab call is the
+            // SOLE-tab case the close UI gates on (ChatTabStrip.closable).
+            selection = name
+            lastProject = name
+            secondPaneFollowsSelection = true
+            secondaryContent = nil
+        case "setupCloseSibling":
+            let name = ChatTabDragLiveProbe.closeSiblingProject
+            let key = ChatRegistry.storageKey(for: name, secondary: false)
+            let primary = chatRegistry.viewState(for: name, secondary: false)
+            primary.tab = .chat
+            primary.chatAgent = "claude"
+            _ = ChatTabStore.addTab(to: key) // ids [0, 1], selected 1
+            _ = ChatTabStore.select(0, in: key) // selected 0: a click that only
+            // re-selects an already-selected tab 0 is a true no-op, the clean
+            // negative control (see ChatTabDragLiveProbe's header).
+            selection = name
+            lastProject = name
+            secondPaneFollowsSelection = true
+            secondaryContent = nil
+        case "record":
+            func paneDump(_ key: String) -> [String: Any] {
+                let s = ChatTabStore.state(for: key)
+                var namespaces: [String: String] = [:]
+                for id in s.ids { namespaces["\(id)"] = ChatTabStore.resolvedNamespace(forLocalID: id, inPane: key) }
+                return ["ids": s.ids, "selected": s.selected, "namespaces": namespaces]
+            }
+            let dragName = ChatTabDragLiveProbe.dragProject
+            let soleName = ChatTabDragLiveProbe.closeSoleProject
+            let sibName = ChatTabDragLiveProbe.closeSiblingProject
+            let payload: [String: Any] = [
+                "dragPrimary": paneDump(ChatRegistry.storageKey(for: dragName, secondary: false)),
+                "dragSecondary": paneDump(ChatRegistry.storageKey(for: dragName, secondary: true)),
+                "closeSoleIds": ChatTabStore.state(for: ChatRegistry.storageKey(for: soleName, secondary: false)).ids,
+                "closeSoleTab": chatRegistry.viewState(for: soleName, secondary: false).tab.rawValue,
+                "closeSiblingIds": ChatTabStore.state(for: ChatRegistry.storageKey(for: sibName, secondary: false)).ids,
+                "closeSiblingSelected": ChatTabStore.state(for: ChatRegistry.storageKey(for: sibName, secondary: false)).selected,
+                "closeSiblingTab": chatRegistry.viewState(for: sibName, secondary: false).tab.rawValue,
+                // Diagnostics only (2026-10-14 FAIL triage): confirms the
+                // window is actually DISPLAYING the project the probe is
+                // clicking into, not just that the store holds the right
+                // state -- a real discriminator between "the drag/click
+                // mechanism is broken" and "the probe is interacting with
+                // the wrong window content."
+                "selection": selection ?? "(nil)",
+                "projects": model.projects.map(\.name),
+            ]
+            do {
+                let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tabdrag-state.json"),
+                               options: .atomic)
+            } catch { NSLog("Tab drag fixture receipt failed: %@", error.localizedDescription) }
+        default: break
+        }
+    }
+
+    /// Isolated assembled-window verification of Option+Tab chat-tab
+    /// cycling (ChatTabCycleLiveProbe).
+    private func tabCycleFixtureCommand(_ command: String) {
+        guard ChatTabCycleLiveProbe.enabled, let dir = LiveSnapshot.dir else { return }
+        switch command {
+        case "setup":
+            secondaryPreview.discard()
+            didRestoreSession = true
+            didDefaultPanes = true
+            homeActive = false
+            simpleLayoutPref = false
+            launchSettled = true
+            launchReserveSecondPane = false
+            let name = ChatTabCycleLiveProbe.project
+            let key = ChatRegistry.storageKey(for: name, secondary: false)
+            let primary = chatRegistry.viewState(for: name, secondary: false)
+            primary.tab = .chat
+            primary.chatAgent = "claude"
+            _ = ChatTabStore.addTab(to: key) // ids [0, 1]
+            _ = ChatTabStore.addTab(to: key) // ids [0, 1, 2], selected 2
+            _ = ChatTabStore.select(1, in: key) // selected 1: a mid-strip start so
+            // a cycle has an unambiguous expected next neighbor (id 2).
+            selection = name
+            lastProject = name
+            secondPaneFollowsSelection = true
+            secondaryContent = nil
+        case "record":
+            let key = ChatRegistry.storageKey(for: ChatTabCycleLiveProbe.project, secondary: false)
+            let s = ChatTabStore.state(for: key)
+            let payload: [String: Any] = ["ids": s.ids, "selected": s.selected]
+            do {
+                let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tabcycle-state.json"),
+                               options: .atomic)
+            } catch { NSLog("Tab cycle fixture receipt failed: %@", error.localizedDescription) }
+        default: break
+        }
+    }
+
     // windowTopBar is the full-width bar across the top of the window (the
     // standard split title bar is hidden). The leading inset clears the traffic
     // lights; empty areas drag the window (WindowDragArea); the rest holds the
@@ -3744,6 +3880,10 @@ struct CommandemWindowView: View {
                 previewFixtureCommand(String(command.dropFirst("previewFixture:".count)))
             case let command where command.hasPrefix("tabClickFixture:") && ChatTabClickLiveProbe.enabled:
                 tabClickFixtureCommand(String(command.dropFirst("tabClickFixture:".count)))
+            case let command where command.hasPrefix("tabDragFixture:") && ChatTabDragLiveProbe.enabled:
+                tabDragFixtureCommand(String(command.dropFirst("tabDragFixture:".count)))
+            case let command where command.hasPrefix("tabCycleFixture:") && ChatTabCycleLiveProbe.enabled:
+                tabCycleFixtureCommand(String(command.dropFirst("tabCycleFixture:".count)))
             case "savedViewsFixture" where LiveSnapshot.savedViewsOnly:
                 let view = LiveSnapshot.savedViewFixture()
                 do {

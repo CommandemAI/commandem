@@ -466,7 +466,7 @@ private struct ChatTabPill: View, Equatable {
         // isolated live-click verification harness only (never intercepts
         // input; see ChatTabClickLiveProbe.swift). A plain gate, not a
         // ViewBuilder branch, so the normal render path carries zero cost.
-        .background(ChatTabClickLiveProbe.enabled
+        .background((ChatTabClickLiveProbe.enabled || ChatTabDragLiveProbe.enabled)
             ? ChatTabPillFrameProbe(paneKey: paneKey, id: item.id) : nil)
         .contentShape(Capsule())
         .onTapGesture { onSelect(item.id) }
