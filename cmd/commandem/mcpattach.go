@@ -326,6 +326,13 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		return true, 0
 
 	default: // add
+		// `mcp add <project> --bundle <name>` -- a named starter group of
+		// verified presets (mcpbundle.go), handled before any preset/manual
+		// target parsing since it supplies its own member list.
+		if bundle, _ := cmd.Flags().GetString("bundle"); strings.TrimSpace(bundle) != "" {
+			return true, cmdMCPBundle(cmd, p, bundle, jsonOut, force)
+		}
+
 		agentFlag, _ := cmd.Flags().GetString("agent")
 		agents, aerr := mcpResolveAgents(agentFlag)
 		if aerr != nil {
@@ -379,7 +386,7 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 			}
 		}
 		if len(rest) < 3 {
-			fmt.Fprintln(os.Stderr, "commandem: `mcp add` needs <project> <name> <https://... | command args...>, or <project> <preset> (see `mcp catalog`).")
+			fmt.Fprintln(os.Stderr, "commandem: `mcp add` needs <project> <name> <https://... | command args...>, or <project> <preset> (see `mcp catalog`), or <project> --bundle <name> (see `mcp catalog` for bundles).")
 			mcpUsage()
 			return true, 2
 		}
