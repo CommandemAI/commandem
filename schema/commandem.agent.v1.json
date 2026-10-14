@@ -1,0 +1,351 @@
+{
+  "$id": "https://raw.githubusercontent.com/Scarcrux/commandem/main/schema/commandem.agent.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Portable Commandem agent definition (schema \"commandem.agent\", version 1). Generated from internal/agentdef Go types by `go generate ./internal/agentdef/...`; do not hand-edit.",
+  "properties": {
+    "description": {
+      "maxLength": 2048,
+      "type": "string"
+    },
+    "managed": {
+      "properties": {
+        "raw": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "mcp_servers": {
+      "items": {
+        "properties": {
+          "commandem": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "model": {
+      "properties": {
+        "effort": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inference_geo": {
+          "type": "string"
+        },
+        "speed": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "multiagent": {
+      "properties": {
+        "advisor": {
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "type": "object"
+        },
+        "subagents": {
+          "properties": {
+            "agents": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "inline": {
+              "type": "boolean"
+            },
+            "swarm_template": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled",
+            "inline"
+          ],
+          "type": "object"
+        },
+        "workflows": {
+          "properties": {
+            "agents": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "inline": {
+              "type": "boolean"
+            },
+            "swarm_template": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled",
+            "inline"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 256,
+      "type": "string"
+    },
+    "permissions": {
+      "properties": {
+        "allow_web": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "plan",
+            "ask",
+            "edit"
+          ],
+          "type": "string"
+        },
+        "policy": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "properties": {
+      "properties": {
+        "artifact": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "markdown",
+                "json",
+                "csv",
+                "png"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        "outcome": {
+          "properties": {
+            "gate": {
+              "type": "string"
+            },
+            "goal": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "goal"
+          ],
+          "type": "object"
+        },
+        "schedule": {
+          "properties": {
+            "cron": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cron",
+            "mode"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "provenance": {
+      "properties": {
+        "imported_from": {
+          "type": "string"
+        },
+        "managed": {
+          "properties": {
+            "agent_id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "agent_id",
+            "version"
+          ],
+          "type": "object"
+        },
+        "source_sha256": {
+          "type": "string"
+        },
+        "template": {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "routing": {
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "claude",
+            "codex",
+            "gemini",
+            "antigravity",
+            "local"
+          ],
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "schema": {
+      "type": "string"
+    },
+    "skills": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "slug": {
+      "maxLength": 128,
+      "type": "string"
+    },
+    "system": {
+      "maxLength": 100000,
+      "type": "string"
+    },
+    "tools": {
+      "properties": {
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "custom": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "schema",
+    "slug",
+    "version"
+  ],
+  "title": "commandem.agent v1",
+  "type": "object"
+}
