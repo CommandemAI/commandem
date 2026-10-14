@@ -164,6 +164,16 @@ type Preferences struct {
 	// by ApplyEnv so the app's spawned proxies honor it too.
 	ChatAllowOverride bool `json:"chat_allow_override,omitempty" toml:"chat_allow_override,omitzero"`
 
+	// StashGuardDisabled turns OFF internal/stashguard's `git` wrapper (the
+	// guard that refuses `git stash` for every agent-spawned child: claude's
+	// RunTurn family + interactive chat, codex, gemini, and the local tool
+	// executor). Zero value (false) keeps the guard ON by default -- unlike
+	// the opt-IN guards above, this one is opt-OUT, so an absent key in
+	// settings.toml means the floor applies. Exported to COMMANDEM_NO_STASH_GUARD
+	// by ApplyEnv; the per-invocation env still wins (same discipline every
+	// other pref-backed toggle follows).
+	StashGuardDisabled bool `json:"stash_guard_disabled,omitempty" toml:"stash_guard_disabled,omitzero"`
+
 	// Local-model selection. These live in settings.toml rather than only in the
 	// environment for a load-bearing reason: the menubar app is a GUI process, so
 	// it inherits launchd's environment, NOT your shell's. A COMMANDEM_LOCAL_LLM_MODEL
@@ -630,6 +640,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setBool("power_mode", p.PowerMode, cur.PowerMode)
 	setBool("a2a_enabled", p.A2AEnabled, cur.A2AEnabled)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
+	setBool("stash_guard_disabled", p.StashGuardDisabled, cur.StashGuardDisabled)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
@@ -823,6 +834,9 @@ func (p Preferences) ApplyEnv() {
 	}
 	if p.ChatAllowOverride {
 		setIfUnset("COMMANDEM_CHAT_ALLOW_OVERRIDE", "1")
+	}
+	if p.StashGuardDisabled {
+		setIfUnset("COMMANDEM_NO_STASH_GUARD", "1")
 	}
 }
 

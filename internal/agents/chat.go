@@ -42,6 +42,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 	"github.com/CommandemAI/commandem/internal/reseed"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/stashguard"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbench"
@@ -1967,6 +1968,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// + `policy ls` keep the lift visible without it.
 	eff := policyEffectiveFor(opts.WorkingDir)
 	for _, line := range eff.DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+	if line := stashguard.DisclosureLine(); line != "" {
 		fmt.Fprintln(os.Stderr, line)
 	}
 
