@@ -107,22 +107,41 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     func sessionModel(_ persisted: String?) -> String? {
         guard let persisted, !persisted.isEmpty else { return nil }
         if models.contains(persisted) { return persisted }
-        guard id == "claude" else { return nil }
-        // claude's transcript stores the full model id (e.g.
-        // "claude-opus-5-5" or "claude-fable-5-1"), not the short alias the
-        // composer picker and /api/chat send. Match against the server's
-        // OWN discovered catalog (`models`, from /api/chat/options) rather
-        // than a fixed short-name list here -- a hard-coded ["sonnet",
-        // "opus", "haiku"] silently stopped resolving the instant a new
-        // family (Fable) shipped, which is the exact "model list isn't
-        // accurate" TestFlight report this fixes.
-        let lower = persisted.lowercased()
-        return models.first { $0 != "default" && lower.contains($0) }
+        if id == "claude" {
+            // claude's transcript stores the full model id (e.g.
+            // "claude-opus-5-5" or "claude-fable-5-1"), not the short alias
+            // the composer picker and /api/chat send. Match against the
+            // server's OWN discovered catalog (`models`, from
+            // /api/chat/options) rather than a fixed short-name list here --
+            // a hard-coded ["sonnet", "opus", "haiku"] silently stopped
+            // resolving the instant a new family (Fable) shipped, which is
+            // the exact "model list isn't accurate" TestFlight report this
+            // fixes.
+            let lower = persisted.lowercased()
+            if let match = models.first(where: { $0 != "default" && lower.contains($0) }) {
+                return match
+            }
+        }
+        // Neither an exact catalog match nor (for claude) an alias match
+        // was found -- this build's provider/model catalog (live OR the
+        // static ChatProviderOption.fallbacks it falls back to) simply
+        // doesn't know about this model yet. GENERALIZED beyond claude
+        // (2026-10-14 TestFlight: "the list of models doesn't update and
+        // isn't accurate. I thought we had some string to use the same
+        // agent and model as the desktop session"): every provider's
+        // session now trusts its OWN persisted model over the local
+        // catalog rather than silently collapsing the picker to "default"
+        // -- a codex session on "gpt-5.1-codex-max" shows exactly that,
+        // never a generic "Codex decides" the session never actually ran.
+        return persisted
     }
 
     func sessionEffort(_ persisted: String?, model: String) -> String? {
-        guard let persisted, !persisted.isEmpty,
-              effortChoices(model: model).contains(persisted) else { return nil }
+        guard let persisted, !persisted.isEmpty else { return nil }
+        // Same trust-the-session principle as sessionModel above: an effort
+        // the local effortChoices(model:) list doesn't recognize (because
+        // the model itself wasn't recognized, or the catalog is stale) is
+        // still the session's real effort, not grounds to show "default".
         return persisted
     }
 
