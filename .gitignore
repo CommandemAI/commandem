@@ -83,3 +83,8 @@ android/*/*.keystore
 android/*/*.jks
 android/captures/
 android/.kotlin/
+
+# internal/store's flock sidecar for a project-owned gate contract
+# (internal/store.Lock opens path+".lck" as a persistent lock target;
+# harmless and regenerated on demand, not meaningful tracked content).
+.commandem/gates/*.lck
