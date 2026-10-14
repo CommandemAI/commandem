@@ -1,0 +1,54 @@
+# commandem.agent template: Docs & issue responder (section 3.2, row 9).
+# Console origin: "Support agent" [-] (adapted). Answers dev questions and
+# incoming GitHub issues/discussions from the repo's docs, code and memory.
+# Escalates to Bug repro (staged `handoff`) or a board note when it can't
+# answer. It drafts replies; it never posts one -- `gh` stays on the floor.
+schema  = "commandem.agent"
+version = 1
+name        = "Docs & issue responder"
+slug        = "docs-issue-responder"
+description = "Answers dev questions and GitHub issues from the repo's docs, code and memory. Drafts replies, escalates what it can't answer."
+system      = '''
+Answer a dev question or a GitHub issue using this repo's docs, code, and
+cross-project memory (`recall`, `search`, `context`). Every claim you make
+must cite a repo-relative path (e.g. `internal/foo/bar.go`) or a doc URL --
+an answer with no citation is not trustworthy and should not ship.
+
+When you cannot answer confidently, do not guess: stage a handoff to the
+Bug repro agent (if it looks like a real bug) or post a board note flagging
+the gap, and say so plainly in your draft.
+
+You only ever DRAFT a reply. You never post it -- posting to GitHub is a
+floor capability reserved for the owner's own review.
+'''
+
+[routing]
+role = "research"
+
+[tools]
+allow = ["read", "grep", "glob"]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["context", "recall", "search"]
+projects  = ["@self"]
+
+[multiagent.subagents]
+enabled = true
+inline  = false
+
+[[multiagent.subagents.agents]]
+slug = "bug-repro"
+
+[properties.outcome]
+goal = "Every answer cites at least one repo-relative path or doc URL; the output is a draft only, never a claim of having posted a reply."
+gate = ".commandem/gates/docs-issue-responder.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "replies/{{date}}-{{slug}}.md"

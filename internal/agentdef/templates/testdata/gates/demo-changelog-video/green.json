@@ -1,0 +1,12 @@
+[
+  {
+    "caption": "Open the attention view",
+    "frame_path": "demo/frames/01-attention.png",
+    "frame_captured": true
+  },
+  {
+    "caption": "Dispatch a task from the inbox",
+    "frame_path": "demo/frames/02-inbox.png",
+    "frame_captured": true
+  }
+]
