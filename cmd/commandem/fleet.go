@@ -29,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/swarm"
@@ -451,20 +452,15 @@ func fleetRemove(args []string) int {
 // /api/queue. Returns the runs, a live-activity line per namespaced run id, and
 // the names of any UNREACHABLE nodes (for a non-fatal note). With no nodes
 // registered it is a cheap no-op (nil, nil, nil).
-// fleetAttnItem is one remote execution-surface run that needs YOU -- a fleet
-// node's run that failed or awaits approval. It's the "attention view" half of
-// the Outpost fold-in: the queue already SHOWS remote runs, but a failed/
-// awaiting one never raised attention on the Mac. Namespaced run id, so
-// `commandem kill --run <run>` targets it.
-type fleetAttnItem struct {
-	Run     string `json:"run"` // namespaced <node>:<run_id>
-	Node    string `json:"node"`
-	Project string `json:"project"`
-	Task    string `json:"task,omitempty"`
-	Phase   string `json:"phase"`  // failed | awaiting-approval | planned
-	Reason  string `json:"reason"` // human phrase for the status line
-	Err     string `json:"err,omitempty"`
-}
+// fleetAttnItem is an alias onto internal/contract.FleetAttentionItem: one
+// remote execution-surface run that needs YOU -- a fleet node's run that
+// failed or awaits approval. It's the "attention view" half of the Outpost
+// fold-in: the queue already SHOWS remote runs, but a failed/awaiting one
+// never raised attention on the Mac. Namespaced run id, so `commandem kill
+// --run <run>` targets it. Relocated so the `commandem stream` snapshot
+// event's additive "fleet_attention" array has a checked-in schema
+// (contract/schema/stream_snapshot.v1.json). See docs/design-api-contract.md.
+type fleetAttnItem = contract.FleetAttentionItem
 
 // fleetAttention pulls every registered node's runs (bounded + offline-tolerant,
 // a NO-OP when no nodes are registered) and keeps the ones that need you:

@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "kind": "review",
+      "urgency": 60,
+      "project": "Commandem",
+      "title": "#415 wip",
+      "detail": "feature/agent/claude-contract-rework-the-unified-review-inbox-urgency-ranking-pipeline-so-a-roadmap-sync-conflict-batches-into-one-card-instead-of-one-per-conflict-and-also-fix-the-flaky-fanout-timeout",
+      "ref": "415",
+      "action": "pr Commandem --number 415 --view",
+      "url": "https://github.com/Scarcrux/commandem/pull/415",
+      "age": "6d",
+      "created": "0001-01-01T00:00:00Z",
+      "notify": true
+    }
+  ],
+  "total": 1,
+  "by_kind": {
+    "review": 1
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "attention": [
+    {
+      "name": "Commandem",
+      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "bucket": "attention",
+      "summary": "2 checks failing",
+      "tags": "go, cli",
+      "suggest": "investigate failing checks",
+      "git_branch": "main",
+      "git_dirty": true,
+      "git_ahead": 1
+    }
+  ],
+  "active": [
+    {
+      "name": "Pathem",
+      "working_dir": "/Users/scarcrux/Code/Pathem",
+      "bucket": "active",
+      "summary": "working ... (Claude session active)",
+      "tags": "python",
+      "suggest": "",
+      "git_branch": "main",
+      "git_dirty": false
+    }
+  ],
+  "idle": [
+    {
+      "name": "leakcheck",
+      "working_dir": "/Users/scarcrux/Code/leakcheck",
+      "bucket": "idle",
+      "summary": "clean",
+      "tags": "python, cli",
+      "suggest": "",
+      "git_branch": "main",
+      "git_dirty": false
+    }
+  ],
+  "ts": "2026-10-14T12:00:00Z",
+  "generated_at": "2026-10-14T12:00:00Z",
+  "refresh_ms": 3000
+}

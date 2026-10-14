@@ -1,0 +1,86 @@
+{
+  "$id": "https://commandem.app/contract/inbox.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/inbox: the unified, urgency-ranked review inbox. Generated from internal/contract.InboxResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "by_kind": {
+      "type": "object"
+    },
+    "items": {
+      "items": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "age": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "episode": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "integer"
+          },
+          "risk_why": {
+            "type": "string"
+          },
+          "swarm_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "kind",
+          "notify",
+          "project",
+          "ref",
+          "title",
+          "urgency"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "total": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "by_kind",
+    "items",
+    "total"
+  ],
+  "title": "commandem /api/inbox v1",
+  "type": "object"
+}

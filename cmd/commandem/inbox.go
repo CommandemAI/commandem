@@ -38,12 +38,12 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
-	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Urgency tiers, mirroring the rules.Urgency reason chain. Kept as local
@@ -82,52 +82,14 @@ const (
 	urgencyKilled = 40
 )
 
-// inboxItem is one thing that needs review, normalized across surfaces.
-type inboxItem struct {
-	SwarmID string    `json:"swarm_id,omitempty"`
-	Kind    string    `json:"kind"` // approval | plan | killed | review | run
-	Urgency int       `json:"urgency"`
-	Project string    `json:"project"`
-	Title   string    `json:"title"`
-	Detail  string    `json:"detail,omitempty"`
-	Ref     string    `json:"ref"`           // approval id / run id / PR number
-	Action  string    `json:"action"`        // the commandem command that acts on it
-	URL     string    `json:"url,omitempty"` // review items: the PR URL (open in browser)
-	Age     string    `json:"age,omitempty"`
-	Created time.Time `json:"created,omitempty"`
-	Node    string    `json:"node,omitempty"` // remote Outpost origin, if any
-	// Notify is the Go-side notification-center classification (internal/
-	// notifications, the 2026-10-13 redesign): whether this item defaults to
-	// a real NOTIFICATION (true) or stays ACTIVITY ONLY (false) -- the shell
-	// renders this rather than re-deriving it. Always emitted (no omitempty:
-	// false is meaningful data, not absence). Episode is the matching dedup
-	// key a notification surface should key on so the SAME condition is
-	// never re-announced.
-	Notify  bool   `json:"notify"`
-	Episode string `json:"episode,omitempty"`
-	// Risk orders items WITHIN their urgency tier (never across tiers -- the
-	// tier chain mirrors rules.Urgency and stays authoritative). Derived
-	// deterministically from the run's own receipt: no model, no spend, no
-	// cache dependency. RiskWhy names the reason so a bumped item explains
-	// itself rather than just appearing higher.
-	Risk    int    `json:"risk,omitempty"`
-	RiskWhy string `json:"risk_why,omitempty"`
-}
-
-// MarshalJSON omits Created when zero instead of rendering the Go zero
-// sentinel "0001-01-01T00:00:00Z" into `commandem inbox --json`. The
-// struct tag already said `,omitempty`, which never fires for a plain
-// time.Time field (see package wiretime); this closes that gap.
-func (it inboxItem) MarshalJSON() ([]byte, error) {
-	type wire inboxItem
-	return json.Marshal(struct {
-		wire
-		Created *time.Time `json:"created,omitempty"`
-	}{
-		wire:    wire(it),
-		Created: wiretime.Ptr(it.Created),
-	})
-}
+// inboxItem is an alias onto internal/contract.InboxItem, the canonical Go
+// type the API contract's generated schema (contract/schema/inbox.v1.json)
+// is reflected from -- see docs/design-api-contract.md. Field meanings
+// (Risk/RiskWhy ordering within an urgency tier, Node for a remote Outpost
+// origin, Notify/Episode for the notification-center classification, etc.)
+// are documented on the canonical type; aliased here so every existing
+// reference in this file keeps compiling unchanged.
+type inboxItem = contract.InboxItem
 
 var inboxKinds = map[string]bool{
 	"approval": true, "plan": true, "blocked": true, "killed": true, "review": true, "run": true, "conflict": true,
@@ -250,6 +212,12 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	items := gatherInbox(ctx, cutoff, kind, noPRs)
+	if items == nil {
+		// Same "[] not null" normalization mcpToolInbox and handleInbox
+		// apply -- see web_inbox.go's handleInbox for the schema-conformance
+		// finding this traces back to.
+		items = []inboxItem{}
+	}
 	if swarmID != "" {
 		kept := make([]inboxItem, 0, len(items))
 		for _, it := range items {

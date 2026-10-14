@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "kind": "review",
+      "urgency": 60,
+      "project": "Commandem",
+      "title": "#412 add the API contract conformance suite",
+      "detail": "agent/claude-contract",
+      "ref": "412",
+      "action": "pr Commandem --number 412 --view",
+      "url": "https://github.com/Scarcrux/commandem/pull/412",
+      "age": "2h",
+      "created": "0001-01-01T00:00:00Z",
+      "notify": true
+    }
+  ],
+  "total": 1,
+  "by_kind": {
+    "review": 1
+  }
+}

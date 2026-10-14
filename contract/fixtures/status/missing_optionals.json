@@ -1,0 +1,17 @@
+{
+  "attention": [],
+  "active": [],
+  "idle": [
+    {
+      "name": "research-notes",
+      "working_dir": "/Users/scarcrux/Documents/research-notes",
+      "bucket": "idle",
+      "summary": "no commands configured",
+      "tags": "",
+      "suggest": ""
+    }
+  ],
+  "ts": "2026-10-14T12:00:00Z",
+  "generated_at": "2026-10-14T12:00:00Z",
+  "refresh_ms": 3000
+}

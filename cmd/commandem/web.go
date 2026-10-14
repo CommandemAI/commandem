@@ -47,6 +47,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/project"
@@ -600,68 +601,21 @@ func (s *webServer) handlePlanningSync(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-type webProjectJSON struct {
-	Name       string `json:"name"`
-	WorkingDir string `json:"working_dir"`
-	Bucket     string `json:"bucket"`
-	Summary    string `json:"summary"`
-	Tags       string `json:"tags"`
-	Suggest    string `json:"suggest"`
-	GitBranch  string `json:"git_branch,omitempty"`
-	GitDirty   bool   `json:"git_dirty,omitempty"`
-	GitAhead   int    `json:"git_ahead,omitempty"`
-	GitBehind  int    `json:"git_behind,omitempty"`
-	// Urgency/AttentionReason/PendingApprovals are additive (the mobile
-	// attention-first home redesign): the SAME rules.Urgency/rules.
-	// AttentionReason the CLI stream's projectWithBucket already carries,
-	// reused here rather than re-derived, so the phone can rank attention
-	// rows most-urgent-first and explain WHY without re-implementing the
-	// heuristic ("shell owns no business logic"). Populated only for
-	// attention-bucket projects, matching that existing convention; zero/
-	// empty (and omitted) elsewhere.
-	Urgency          int    `json:"urgency,omitempty"`
-	AttentionReason  string `json:"attention_reason,omitempty"`
-	PendingApprovals int    `json:"pending_approvals,omitempty"`
-	// WorkbenchOf mirrors project.Project.WorkbenchOf (set by snapshot.
-	// mergeWorkbenchState): the BASE project this project is an agent
-	// workbench LANE for, empty for an ordinary project. Additive -- a
-	// client that doesn't know the field ignores it; the iOS app uses it to
-	// fold ~100 workbench-lane "projects" under their base in the Chat/
-	// Status lists instead of listing each as its own chat (the mobile
-	// workbench-clutter TestFlight-style report, 2026-10-13).
-	WorkbenchOf string `json:"workbench_of,omitempty"`
-}
-
-type webStatusResponse struct {
-	Attention []webProjectJSON `json:"attention"`
-	Active    []webProjectJSON `json:"active"`
-	Idle      []webProjectJSON `json:"idle"`
-	TS        string           `json:"ts"`
-	// RefreshMS lets the browser honor the server's --interval instead of a
-	// hardcoded client poll (the two used to disagree).
-	RefreshMS int64 `json:"refresh_ms"`
-	// GeneratedAt is when the PROJECT DATA below was produced (not when this
-	// response was written, which TS already covers) -- additive, so an old
-	// client that ignores it is unaffected. Lets a client compute its own
-	// staleness even if it missed the stale/stale_seconds pair below.
-	GeneratedAt string `json:"generated_at"`
-	// Stale/StaleSeconds implement stale-while-revalidate (Mission 800,
-	// 2026-10-14): a cold cache otherwise blocks the FIRST /api/status call
-	// after every server restart on the full ~20-30s source fan-out
-	// (measured on the owner's registry -- see internal/snapshot's
-	// FetchFresh timing). When set, this response served the last PERSISTED
-	// snapshot instead of waiting, and a background refresh is already
-	// warming the cache for the next call. Never silently serve stale data:
-	// Stale is always explicit, never inferred from GeneratedAt's age alone.
-	Stale        bool  `json:"stale,omitempty"`
-	StaleSeconds int64 `json:"stale_seconds,omitempty"`
-	// FleetAttention mirrors `status --json`'s top-level fleet_attention key
-	// (cmd/commandem/fleet.go): registered Outpost-node runs that need you
-	// (failed / awaiting approval), folded into the ONE attention view every
-	// shell renders. Additive/omitempty -- absent when no nodes are
-	// registered (the common case), so an older client is unaffected.
-	FleetAttention []fleetAttnItem `json:"fleet_attention,omitempty"`
-}
+// webProjectJSON and webStatusResponse are aliases onto internal/contract's
+// StatusProject/StatusResponse, the canonical Go types the API contract's
+// generated schema (contract/schema/status.v1.json) is reflected from --
+// see docs/design-api-contract.md. Aliased (not redefined) so every
+// existing reference in this file and its tests keeps compiling, and so
+// the wire shape and the schema can never drift apart: there is exactly
+// one type, just two names for it during the migration. GeneratedAt/Stale/
+// StaleSeconds (Mission 800 stale-while-revalidate), Urgency/
+// AttentionReason/PendingApprovals/WorkbenchOf, and FleetAttention are all
+// documented on the canonical StatusProject/StatusResponse types in
+// internal/contract/types.go (carried forward from main's parallel-landed
+// lanes when this alias was introduced -- see the group-1 integration
+// notes in plan.md).
+type webProjectJSON = contract.StatusProject
+type webStatusResponse = contract.StatusResponse
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 	wj := webProjectJSON{

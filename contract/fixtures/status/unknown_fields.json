@@ -1,0 +1,24 @@
+{
+  "attention": [
+    {
+      "name": "Commandem",
+      "working_dir": "/Users/scarcrux/Code/Commandem",
+      "bucket": "attention",
+      "summary": "2 checks failing",
+      "tags": "go, cli",
+      "suggest": "investigate failing checks",
+      "git_branch": "main",
+      "git_dirty": true,
+      "git_ahead": 1,
+      "last_opened_at": "2026-10-14T11:58:03Z",
+      "icon_emoji": "\ud83e\udd16"
+    }
+  ],
+  "active": [],
+  "idle": [],
+  "ts": "2026-10-14T12:00:00Z",
+  "generated_at": "2026-10-14T12:00:00Z",
+  "refresh_ms": 3000,
+  "fleet_attention": [],
+  "server_build": "dev+abc1234 (dirty)"
+}
