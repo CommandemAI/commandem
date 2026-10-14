@@ -12322,6 +12322,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-14433ad4"
     title = "Preserve newly written conflict choices during clean sync pruning"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
@@ -12534,6 +12535,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-14 actual frozen617 chain rg-e7ecff2a CLOSED15:35:38Z on whole accepted e190/own2a88012: full RAW FAILED13250PASS5FAIL22SKIP nodes (three parents startup legacy, WebStatus, platformimport parent_setgid); failing test sources exact base. Complete e2e1185PASS6SKIP0FAIL, required new617 tests and affected67/race67PASS, vet/build0; all source guards exact/private022/jobs2. No repair/replay or automatic admission. Task t-14433ad4 pending until coordinator grade/land ACK; ABA/UI/live limits retained in design617. Original four author branch and private RED/GREEN/fresh-reload receipts preserved."
     at = "2026-10-14T15:37:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-14 bounded conflict-choice pruning accepted and normally landed as b46c806917a9033d9d9cb49de3e95e4768136396 after coordinator grading. Full rg-e7ecff2a remains RAW FAILED: legacy startup/WebStatus isolation failures inherited (isofix9189aaec queued in integrate3), environmental parent_setgid inherited; coordinator explicitly admitted this unit. Complete e2e1185PASS6SKIP, new controls and affected/race67PASS, vet/build0, normal hooks and land0. Mark only t-14433ad4 done. Same-value ABA, consumed-key cleanup, live/UI and broader original objectives remain open. Normal land hook refreshed installed CLI; no app restart."
+    at = "2026-10-14T17:23:11Z"
 
 [[mission]]
   id = "m-afb52f79"
