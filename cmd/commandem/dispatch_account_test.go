@@ -850,3 +850,42 @@ func TestQuotaWaitStopsAfterTheConsecutiveCap(t *testing.T) {
 		t.Fatalf("calls = %d, want the first attempt plus %d bounded retries", calls, maxConsecutiveQuotaWaits)
 	}
 }
+
+// TestCapacityFallbackOnlyWhenOptedIn is unit G6's dispatch-surface
+// acceptance test: a turn refused because the provider's model backend is
+// "at capacity" must come back TYPED as a CapacityError (so a future, opted
+// -in fallback has something to key on -- docs/design-accounts-wizard.md
+// D4), but this quick win adds NO automatic fallback/wait/retry behavior.
+// base() must be called exactly once, agents.QuotaDetails must never treat
+// it as quota-exhausted, and the wrapped turn returns the capacity error
+// straight through -- the SAME shape an unclassified error always had,
+// just now with a name.
+func TestCapacityFallbackOnlyWhenOptedIn(t *testing.T) {
+	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{}, limitpolicy.Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	turn := func(context.Context, string, string) (string, string, float64, error) {
+		calls++
+		return "", "", 0, errors.New("Selected model is at capacity. Please try a different model.")
+	}
+	wrapped := withQuotaWait(turn, rule, quotaWaitHooks{
+		Wait: func(context.Context, time.Duration) bool {
+			t.Fatal("a capacity refusal must never enter the quota wait loop in this unit")
+			return false
+		},
+	})
+	_, _, _, gotErr := wrapped(context.Background(), "task", "")
+
+	var capacityErr *agents.CapacityError
+	if !errors.As(gotErr, &capacityErr) {
+		t.Fatalf("err = %v, want a *agents.CapacityError", gotErr)
+	}
+	if _, _, _, exhausted := agents.QuotaDetails(gotErr); exhausted {
+		t.Fatal("a capacity refusal must never read as quota-exhausted")
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want exactly 1 (no automatic fallback/retry yet)", calls)
+	}
+}

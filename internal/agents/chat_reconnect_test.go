@@ -204,6 +204,64 @@ exit 1
 	}
 }
 
+// TestChatReconnectGivesUpOnCapacityNamesItTransientAndCapacity is unit G6's
+// chat-surface acceptance test: a claude turn that always fails with HTTP
+// 529 "Overloaded" must, once reconnect attempts are exhausted, end in a
+// terminal error that is BOTH Transient (unit the DNS-resume fix already
+// gives any infra failure) AND the narrower Capacity=true (unit G6) -- and
+// the human-readable Message must say the failure is transient, not a quota
+// limit, so the chat UI can render "try again in a moment" instead of a
+// bare unexplained error.
+func TestChatReconnectGivesUpOnCapacityNamesItTransientAndCapacity(t *testing.T) {
+	fastReconnectEnv(t, 2)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	repo := t.TempDir()
+
+	workDir := t.TempDir()
+	countFile := filepath.Join(workDir, "count")
+	bin := filepath.Join(workDir, "claude")
+	// Always refuses the same overloaded way, no matter how many times it is
+	// respawned -- the real shape an Anthropic-side capacity wave produces.
+	script := `#!/bin/sh
+N=0
+if [ -f "` + countFile + `" ]; then N=$(cat "` + countFile + `"); fi
+N=$((N+1))
+echo "$N" > "` + countFile + `"
+printf '%s\n' '{"type":"system","subtype":"init","session_id":"sess-cap"}'
+echo "API Error: 529 overloaded" 1>&2
+exit 1
+`
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	var out bytes.Buffer
+	err := Chat(context.Background(), ChatOpts{Project: "capacity-giveup", WorkingDir: repo}, strings.NewReader(""), &out)
+	if err == nil {
+		t.Fatalf("Chat should give up and return an error once attempts are exhausted:\n%s", out.String())
+	}
+
+	stream := out.String()
+	if !strings.Contains(stream, `"event":"error"`) {
+		t.Fatalf("no terminal error event emitted:\n%s", stream)
+	}
+	if !strings.Contains(stream, `"transient":true`) {
+		t.Fatalf("terminal error should disclose transient=true (it IS an infrastructure-class failure):\n%s", stream)
+	}
+	if !strings.Contains(stream, `"capacity":true`) {
+		t.Fatalf("terminal error should disclose capacity=true (unit G6, distinct from quota exhaustion):\n%s", stream)
+	}
+	if !strings.Contains(stream, "this is transient") {
+		t.Fatalf("terminal error message should say the failure is transient:\n%s", stream)
+	}
+	if !strings.Contains(stream, "not a quota limit") {
+		t.Fatalf("terminal error message should explicitly disclaim a quota limit:\n%s", stream)
+	}
+}
+
 // TestChatReconnectNeverFiresOnATerminalError proves the OTHER discriminating
 // control the validation directive requires: a non-transient failure (an
 // invalid API key, here) must end the chat on the FIRST failure, with no
