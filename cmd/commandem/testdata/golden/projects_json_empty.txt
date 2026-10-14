@@ -1,4 +1,6 @@
 {
-  "projects": null,
-  "registry_dir": "$COMMANDEM_SUPPORT/projects"
+  "hidden_workbenches": 0,
+  "projects": [],
+  "registry_dir": "$COMMANDEM_SUPPORT/projects",
+  "workbench_counts": {}
 }
