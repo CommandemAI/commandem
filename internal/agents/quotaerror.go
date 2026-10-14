@@ -83,6 +83,13 @@ func ClassifyQuotaError(provider, account string, err error) error {
 // exhaustion produced a typed refusal on codex and an untyped failure on
 // gemini. Markers are lowercase substrings; add a provider's wording here
 // rather than branching on the provider, so the classification stays uniform.
+//
+// CAPACITY is a disjoint failure class, deliberately absent from this table:
+// "at capacity" (codex), HTTP 529 / "overloaded" (claude) name the PROVIDER
+// BACKEND being momentarily overloaded, not this Profile's own quota -- see
+// CapacityError / ClassifyCapacityError (capacityerror.go) for that
+// classification and why gemini's RESOURCE_EXHAUSTED/429 stays quota-only
+// rather than moving there too.
 var quotaMarkers = []string{
 	"usage limit",          // claude (and the converted blocked rate_limit_event)
 	"session limit",        // claude CLI 2.1.x: "You've hit your session limit · resets 9am (...)"
