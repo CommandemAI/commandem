@@ -860,7 +860,26 @@ section above or in `commandem <verb> -h`.
   this project (cwd/`--from`) to another -- stages an unattended run on the
   target with the origin's context attached AND posts a board handoff note
   (agent-to-agent interop via the shared queue+board substrate, phase 157;
-  pull-based, nothing runs until the runner); `queue` list runs; `runner`
+  pull-based, nothing runs until the runner). `handoff <target> <task>
+  --type investigate|fix|refactor|build` (Mission 809, paseo-analysis
+  §1.10) upgrades the attached context into a STRUCTURED, auto-populated
+  briefing instead of the plain provenance line: the origin project's
+  current roadmap `now` Mission, recent commits + working-tree diffstat,
+  open tasks under its now/next Missions, failing checks, relevant
+  cross-project memory lessons, and its last run receipt -- assembled
+  DETERMINISTICALLY from commandem's own already-persisted state
+  (`internal/handoff`; no model call, no new data source) the way Paseo's
+  `paseo-handoff` skill makes its orchestrating agent author by hand.
+  Every section states an explicit ok/empty/unknown status so a source
+  that was never queried (e.g. checks that have simply never run) renders
+  as "unknown", never as a fabricated "nothing to report". `--type` also
+  appends a type-appropriate constraint line (investigate -> do not edit
+  files; mirrors Paseo's own disclosed phrasing) and wraps the whole
+  briefing in an unverified-reference envelope preamble, the same
+  untrusted-content framing `board`'s `EnvelopePreamble` uses. Omitting
+  `--type` reproduces the plain-task behavior byte-for-byte (purely
+  additive); `--json` emits the full structured `Briefing` under a
+  `briefing` key regardless of `--type`. `queue` list runs; `runner`
   plan-only queue drainer; `kill` hard-stop the runtime; `a2a` the
   governed agent-to-agent bus (phase 388) -- `a2a send <to-project> "<msg>"`
   stages a Tier-1 ADVISORY peer message, `a2a ask <project> "<question>"` is

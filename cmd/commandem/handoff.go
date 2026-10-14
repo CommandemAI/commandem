@@ -8,9 +8,22 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/handoff"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/spf13/cobra"
 )
+
+// handoffResult is the `--json` shape for a staged handoff: the dispatch
+// facts (run id, mode, project) plus the full structured Briefing (Mission
+// 809) so a caller gets the stable, additive JSON shape directly rather
+// than having to scrape it back out of the rendered task text.
+type handoffResult struct {
+	Project  string           `json:"project"`
+	Origin   string           `json:"origin,omitempty"`
+	RunID    string           `json:"run_id"`
+	Mode     string           `json:"mode"`
+	Briefing handoff.Briefing `json:"briefing"`
+}
 
 // cmdHandoff hands a task from the ORIGIN project (the cwd's project, or
 // --from) to a TARGET project. It is the "handoff as a first-class verb" half of
@@ -43,6 +56,14 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	note, _ := cmd.Flags().GetString("note")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	typeFlag, _ := cmd.Flags().GetString("type")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	typeFlag = strings.TrimSpace(typeFlag)
+	if !handoff.ValidType(typeFlag) {
+		fmt.Fprintf(os.Stderr, "commandem: --type must be one of investigate|fix|refactor|build (got %q).\n", typeFlag)
+		return 2
+	}
 
 	task := strings.TrimSpace(strings.Join(args[1:], " "))
 	if task == "" {
@@ -81,7 +102,18 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 		originLabel = "the owner"
 	}
 	ctxTask := task + "\n\n---\nHanded off from " + originLabel + "."
-	if strings.TrimSpace(note) != "" {
+
+	// Build the structured briefing (Mission 809) regardless of --type: it's
+	// cheap and deterministic (no model call), and a --json caller wants it
+	// even in plain mode. It only changes the STAGED task text when --type
+	// is given -- omitting --type reproduces today's exact output, so this
+	// stays purely additive (the roadmap Mission's own acceptance bar).
+	briefing := handoff.Build(handoff.Input{
+		Origin: origin, Target: cfg.Name, Task: task, Type: typeFlag, Note: note,
+	})
+	if typeFlag != "" {
+		ctxTask += "\n\n" + handoff.EnvelopePreamble + handoff.Render(briefing)
+	} else if strings.TrimSpace(note) != "" {
 		ctxTask += " Context: " + strings.TrimSpace(note)
 	}
 
@@ -123,6 +155,12 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 			body += " (" + strings.TrimSpace(note) + ")"
 		}
 		_, _ = bs.Post(board.Message{From: origin, To: cfg.Name, Kind: board.KindHandoff, Body: body})
+	}
+
+	if jsonOut {
+		return emitJSON(handoffResult{
+			Project: cfg.Name, Origin: origin, RunID: r.RunID, Mode: mode, Briefing: briefing,
+		})
 	}
 
 	who := origin
