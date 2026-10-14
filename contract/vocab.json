@@ -154,5 +154,44 @@
     "merge_landed",
     "merge_conflict",
     "merge_assist"
+  ],
+  "agentdef_engines": [
+    "claude",
+    "codex",
+    "gemini",
+    "antigravity",
+    "local"
+  ],
+  "agentdef_permission_modes": [
+    "plan",
+    "ask",
+    "edit"
+  ],
+  "agentdef_property_kinds": [
+    "outcome",
+    "schedule",
+    "artifact"
+  ],
+  "agentdef_artifact_kinds": [
+    "markdown",
+    "json",
+    "csv",
+    "png"
+  ],
+  "agentdef_compile_targets": [
+    "claude",
+    "codex",
+    "gemini",
+    "antigravity",
+    "local",
+    "managed-agents"
+  ],
+  "agentdef_mapping_classes": [
+    "exact",
+    "mapped",
+    "lossy-export",
+    "lossy-import",
+    "cmd-only",
+    "passthrough"
   ]
 }
