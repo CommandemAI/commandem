@@ -40,7 +40,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -320,6 +319,9 @@ type webServer struct {
 	fleetAttnMu    sync.Mutex
 	fleetAttnAt    time.Time
 	fleetAttnCache []fleetAttnItem
+	// statusRefresh singleflights handleStatus's background cache warm;
+	// see triggerBackgroundStatusRefresh. Zero value is a valid, idle state.
+	statusRefresh statusRefreshState
 }
 
 // webFleetCache is the shared-across-requests memo of the last fleet-node
@@ -685,24 +687,94 @@ func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 	return wj
 }
 
-// webStatusRefreshing singleflights the background cache warm a stale
+// statusRefreshState singleflights the background cache warm a stale
 // /api/status response triggers below, so several browser tabs (or the PWA
 // + a phone + a laptop) polling right after a cold start don't each spawn
 // their OWN ~20-30s source fan-out -- one refresh warms the cache for all
 // of them.
-var webStatusRefreshing atomic.Bool
+//
+// This is a field on *webServer (NOT a package-level var, as it shipped
+// originally) because of a convicted cross-test leak: every web_test.go
+// case builds its OWN *webServer under its OWN isolated COMMANDEM_HOME, but
+// a package-level atomic.Bool is shared by every webServer in the process
+// regardless. A prior test's un-awaited background refresh goroutine (a
+// real ~20-30s-shaped snapshot.FetchFresh fan-out, here fast but not
+// instant) could still be in flight -- holding the flag true -- when the
+// NEXT test called triggerBackgroundStatusRefresh for its OWN cache; that
+// test's own CompareAndSwap then silently lost the race, no refresh ever
+// started for ITS cache, and TestWebStatusBackgroundRefreshWarmsCacheForNextCall's
+// 5s polling loop timed out waiting for a fresh response that nothing was
+// ever going to produce. Scoping the flag (and the goroutine's completion
+// signal) to the server instance removes the shared state entirely:
+// production is unaffected (a real process runs exactly one *webServer for
+// its life, so this is still one singleflight slot per server, same as
+// the package-level var), while two webServer instances -- concurrent or
+// sequential -- now never contend over each other's in-flight refresh.
+type statusRefreshState struct {
+	mu      sync.Mutex
+	running bool
+	done    chan struct{} // closed when the in-flight refresh completes
+}
+
+// statusRefreshInFlight tracks every outstanding background status refresh
+// goroutine ACROSS every *webServer instance in the process -- mirroring
+// devices.go's lastSeenInFlight for an identical reason. The per-instance
+// statusRefreshState above fixes SINGLEFLIGHT correctness (each server gets
+// its own slot), but it does not by itself stop a spawned goroutine from
+// OUTLIVING the test that spawned it: snapshot.FetchFresh resolves its cache
+// path from the CURRENT process HOME/COMMANDEM_HOME at the moment it
+// actually runs, not at the moment the goroutine was spawned, and HOME is a
+// process-global mutable value every web_test.go case swaps via
+// t.Setenv. A goroutine from test A that is still mid-flight when test A
+// returns (HOME reverted) can therefore race test B's OWN t.Setenv'd HOME
+// and write test A's STALE, unrelated snapshot into test B's cache file --
+// convicted via a full `go test ./cmd/commandem` run,
+// TestWebStatusBackgroundRefreshWarmsCacheForNextCall failing with a
+// "fresh" response populated by fixture projects (existing/goproj/testproj)
+// belonging to unrelated `commandem new` tests, never this test's own
+// "demo" project. waitForStatusRefreshes (wired into every
+// newTestWebServer's t.Cleanup, LIFO-ordered before that test's own
+// t.Setenv restores) drains every outstanding refresh before the test
+// returns, so no goroutine can ever still be running once a LATER test
+// changes HOME. Add/Done only bracket the goroutine triggerBackgroundStatusRefresh
+// already spawns; nothing outside a test ever calls Wait, so production
+// pays nothing extra.
+var statusRefreshInFlight sync.WaitGroup
+
+// waitForStatusRefreshes blocks until every background status refresh
+// triggered so far (by any *webServer) has finished. Test-only.
+func waitForStatusRefreshes() { statusRefreshInFlight.Wait() }
 
 // triggerBackgroundStatusRefresh starts a FetchFresh in the background
-// unless one is already in flight. Fire-and-forget: the only observable
-// effect is the shared snapshot cache being warm for the NEXT request.
-func triggerBackgroundStatusRefresh() {
-	if !webStatusRefreshing.CompareAndSwap(false, true) {
-		return // a refresh is already running; this request rides it
+// unless one is already in flight for this server, and returns a channel
+// that closes when that refresh (whichever goroutine owns it) completes --
+// JOINABLE, so a caller that cares (a test, or a future caller) can wait
+// deterministically instead of racing a fire-and-forget goroutine. The
+// HTTP response path below still treats it as fire-and-forget: the only
+// observable effect for a browser poll is the shared snapshot cache being
+// warm for the NEXT request.
+func (s *webServer) triggerBackgroundStatusRefresh() <-chan struct{} {
+	s.statusRefresh.mu.Lock()
+	defer s.statusRefresh.mu.Unlock()
+	if s.statusRefresh.running {
+		return s.statusRefresh.done // a refresh is already running; this request rides it
 	}
+	s.statusRefresh.running = true
+	done := make(chan struct{})
+	s.statusRefresh.done = done
+	statusRefreshInFlight.Add(1)
 	go func() {
-		defer webStatusRefreshing.Store(false)
+		defer statusRefreshInFlight.Done()
+		defer close(done)
+		defer func() {
+			s.statusRefresh.mu.Lock()
+			s.statusRefresh.running = false
+			s.statusRefresh.done = nil
+			s.statusRefresh.mu.Unlock()
+		}()
 		_, _ = snapshot.FetchFresh(context.Background())
 	}()
+	return done
 }
 
 func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -720,7 +792,7 @@ func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	// background refresh so the next call is fresh.
 	if cache.Read(snapshot.FreshTTL) == nil {
 		if staleProjects, asOf, ok := snapshot.LastPersisted(); ok {
-			triggerBackgroundStatusRefresh()
+			s.triggerBackgroundStatusRefresh()
 			s.writeStatusResponse(w, staleProjects, true, asOf)
 			return
 		}

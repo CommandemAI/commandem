@@ -69,7 +69,28 @@ const dirName = "commandem"
 // legacyDirName is the pre-rename base directory name, migrated from once.
 const legacyDirName = "polaris"
 
-var migrateOnce sync.Once
+// migrateAttempts tracks, per resolved destination directory, whether the
+// one-time Polaris -> Commandem migration has already been attempted in
+// this process. Keyed by newDir rather than a single global sync.Once
+// (shipped `c2df16a`-era, replaced here): HOME -- and therefore the
+// resolved base/newDir pair -- can legitimately change within one process.
+// Every `go test` binary in cmd/commandem runs many test functions that
+// each isolate their OWN HOME via t.Setenv, and a single global sync.Once,
+// once consumed by whichever directory pair asked FIRST (which can be an
+// entirely incidental caller, e.g. a test-harness PATH check that happens
+// to run before a test's own HOME override), silently skipped migration
+// for every OTHER directory pair for the rest of the process -- even
+// though migrateLegacyDir is itself idempotent per call (it bails
+// immediately once newDir exists), so the only thing sync.Once bought was
+// avoiding a redundant stat on a REPEAT call for the SAME directory. A
+// per-key map preserves exactly that optimization while giving a
+// DIFFERENT key (a different resolved HOME) its own independent first
+// attempt -- matching the real invariant: migrate each concrete directory
+// at most once, not "migrate at most once ever, for whichever directory
+// happened to ask first." Production is unaffected: a real process
+// resolves one HOME for its whole life, so this is still exactly one
+// attempt per directory, same as before.
+var migrateAttempts sync.Map // newDir (string) -> *sync.Once
 
 // Dir is Commandem's application-support base. Resolution, in order:
 //   - COMMANDEM_HOME (or legacy POLARIS_HOME): use it verbatim -- the explicit
@@ -96,7 +117,8 @@ func resolveDir(migrate bool) string {
 		base := filepath.Join(home, "Library", "Application Support")
 		newDir := filepath.Join(base, dirName)
 		if migrate {
-			migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
+			onceAny, _ := migrateAttempts.LoadOrStore(newDir, &sync.Once{})
+			onceAny.(*sync.Once).Do(func() { migrateLegacyDir(base, newDir) })
 		} else if _, err := os.Stat(newDir); os.IsNotExist(err) {
 			legacy := filepath.Join(base, legacyDirName)
 			if info, err := os.Stat(legacy); err == nil && info.IsDir() {

@@ -101,6 +101,12 @@ func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
 	// LIFO, and every caller creates its temp HOME before calling this
 	// constructor, so registering here runs BEFORE that directory's removal.
 	t.Cleanup(waitForLastSeenFlushes)
+	// Same reasoning, same pattern, for the OTHER fire-and-forget background
+	// goroutine a webServer can spawn: handleStatus's stale-while-revalidate
+	// refresh (see statusRefreshInFlight in web.go). Without this, a refresh
+	// still running when this test returns can race a LATER test's own
+	// t.Setenv'd HOME and write into that test's cache file.
+	t.Cleanup(waitForStatusRefreshes)
 	return newWebServer(cfg)
 }
 
