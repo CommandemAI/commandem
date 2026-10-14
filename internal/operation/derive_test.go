@@ -1,111 +1,111 @@
-package campaign
+package operation
 
 import "testing"
 
-func TestDeriveGroupStatusPendingWhenAllPlanned(t *testing.T) {
-	g := Group{Lanes: []Lane{{State: LanePlanned}, {State: LanePlanned}}}
-	if got := DeriveGroupStatus(&g); got != GroupPending {
-		t.Fatalf("DeriveGroupStatus() = %s, want pending", got)
+func TestDeriveStageStatusPendingWhenAllPlanned(t *testing.T) {
+	g := Stage{Lanes: []Lane{{State: LanePlanned}, {State: LanePlanned}}}
+	if got := DeriveStageStatus(&g); got != StagePending {
+		t.Fatalf("DeriveStageStatus() = %s, want pending", got)
 	}
 }
 
-func TestDeriveGroupStatusSkippedWhenEveryLaneSkipped(t *testing.T) {
-	g := Group{Lanes: []Lane{{State: LaneSkipped}, {State: LaneSkipped}}}
-	if got := DeriveGroupStatus(&g); got != GroupSkipped {
-		t.Fatalf("DeriveGroupStatus() = %s, want skipped", got)
+func TestDeriveStageStatusSkippedWhenEveryLaneSkipped(t *testing.T) {
+	g := Stage{Lanes: []Lane{{State: LaneSkipped}, {State: LaneSkipped}}}
+	if got := DeriveStageStatus(&g); got != StageSkipped {
+		t.Fatalf("DeriveStageStatus() = %s, want skipped", got)
 	}
 }
 
-func TestDeriveGroupStatusRunningWhenALaneIsDispatched(t *testing.T) {
-	g := Group{Lanes: []Lane{{State: LaneDispatched}, {State: LanePlanned}}}
-	if got := DeriveGroupStatus(&g); got != GroupRunning {
-		t.Fatalf("DeriveGroupStatus() = %s, want running", got)
+func TestDeriveStageStatusRunningWhenALaneIsDispatched(t *testing.T) {
+	g := Stage{Lanes: []Lane{{State: LaneDispatched}, {State: LanePlanned}}}
+	if got := DeriveStageStatus(&g); got != StageRunning {
+		t.Fatalf("DeriveStageStatus() = %s, want running", got)
 	}
 }
 
-func TestDeriveGroupStatusDoneWhenEveryLaneIntegratedOrSkipped(t *testing.T) {
-	g := Group{Lanes: []Lane{{State: LaneIntegrated}, {State: LaneSkipped}}}
-	if got := DeriveGroupStatus(&g); got != GroupDone {
-		t.Fatalf("DeriveGroupStatus() = %s, want done", got)
+func TestDeriveStageStatusDoneWhenEveryLaneIntegratedOrSkipped(t *testing.T) {
+	g := Stage{Lanes: []Lane{{State: LaneIntegrated}, {State: LaneSkipped}}}
+	if got := DeriveStageStatus(&g); got != StageDone {
+		t.Fatalf("DeriveStageStatus() = %s, want done", got)
 	}
 }
 
-func TestDeriveGroupStatusFollowsIntegrationStatusWhenPresent(t *testing.T) {
+func TestDeriveStageStatusFollowsIntegrationStatusWhenPresent(t *testing.T) {
 	for _, tc := range []struct {
 		integrationStatus string
-		want              GroupStatus
+		want              StageStatus
 	}{
-		{"passed", GroupDone},
-		{"partial", GroupDegraded},
-		{"failed", GroupDegraded},
-		{"conflict", GroupDegraded},
-		{"running", GroupIntegrating},
+		{"passed", StageDone},
+		{"partial", StageDegraded},
+		{"failed", StageDegraded},
+		{"conflict", StageDegraded},
+		{"running", StageIntegrating},
 	} {
-		g := Group{
+		g := Stage{
 			Lanes:       []Lane{{State: LaneDispatched}},
 			Integration: &Integration{Status: tc.integrationStatus},
 		}
-		if got := DeriveGroupStatus(&g); got != tc.want {
-			t.Fatalf("DeriveGroupStatus() with Integration.Status=%q = %s, want %s", tc.integrationStatus, got, tc.want)
+		if got := DeriveStageStatus(&g); got != tc.want {
+			t.Fatalf("DeriveStageStatus() with Integration.Status=%q = %s, want %s", tc.integrationStatus, got, tc.want)
 		}
 	}
 }
 
-func TestGroupDisplayStatusesResolvesReadyOnlyWhenUnblocked(t *testing.T) {
+func TestStageDisplayStatusesResolvesReadyOnlyWhenUnblocked(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{Index: 0, Lanes: []Lane{{State: LanePlanned}}},
 		{Index: 1, Lanes: []Lane{{State: LanePlanned}}},
 		{Index: 2, Lanes: []Lane{{State: LanePlanned}}},
 	}
-	got := GroupDisplayStatuses(c)
-	if got[0] != GroupReady {
-		t.Fatalf("group 0 = %s, want ready (nothing blocks the first group)", got[0])
+	got := StageDisplayStatuses(c)
+	if got[0] != StageReady {
+		t.Fatalf("stage 0 = %s, want ready (nothing blocks the first stage)", got[0])
 	}
-	if got[1] != GroupPending || got[2] != GroupPending {
-		t.Fatalf("groups 1/2 = %s/%s, want pending (blocked behind an unfinished group 0)", got[1], got[2])
+	if got[1] != StagePending || got[2] != StagePending {
+		t.Fatalf("stages 1/2 = %s/%s, want pending (blocked behind an unfinished stage 0)", got[1], got[2])
 	}
 
-	// Once group 0 is done, group 1 (and only group 1) becomes ready.
-	c.Groups[0].Lanes[0].State = LaneIntegrated
-	got = GroupDisplayStatuses(c)
-	if got[0] != GroupDone {
-		t.Fatalf("group 0 = %s, want done", got[0])
+	// Once stage 0 is done, stage 1 (and only stage 1) becomes ready.
+	c.Stages[0].Lanes[0].State = LaneIntegrated
+	got = StageDisplayStatuses(c)
+	if got[0] != StageDone {
+		t.Fatalf("stage 0 = %s, want done", got[0])
 	}
-	if got[1] != GroupReady {
-		t.Fatalf("group 1 = %s, want ready once group 0 is done", got[1])
+	if got[1] != StageReady {
+		t.Fatalf("stage 1 = %s, want ready once stage 0 is done", got[1])
 	}
-	if got[2] != GroupPending {
-		t.Fatalf("group 2 = %s, want still pending behind group 1", got[2])
+	if got[2] != StagePending {
+		t.Fatalf("stage 2 = %s, want still pending behind stage 1", got[2])
 	}
 }
 
-func TestReadyGroupsMatchesGroupDisplayStatuses(t *testing.T) {
+func TestReadyStagesMatchesStageDisplayStatuses(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{Index: 0, Lanes: []Lane{{State: LaneIntegrated}}},
 		{Index: 1, Lanes: []Lane{{State: LanePlanned}}},
 	}
-	ready := ReadyGroups(c)
+	ready := ReadyStages(c)
 	if len(ready) != 1 || ready[0] != 1 {
-		t.Fatalf("ReadyGroups() = %v, want [1]", ready)
+		t.Fatalf("ReadyStages() = %v, want [1]", ready)
 	}
 }
 
 func TestDeriveDraftNeverAutoTransitions(t *testing.T) {
 	c := New("draft", "2026-W42", t0)
-	c.Groups = []Group{{Index: 0, Lanes: []Lane{{State: LaneIntegrated}}}}
+	c.Stages = []Stage{{Index: 0, Lanes: []Lane{{State: LaneIntegrated}}}}
 	if got := Derive(c, t0); got != StatusDraft {
-		t.Fatalf("Derive() of a draft with a fully-integrated group = %s, want draft (never auto-authorized)", got)
+		t.Fatalf("Derive() of a draft with a fully-integrated stage = %s, want draft (never auto-authorized)", got)
 	}
 }
 
-func TestDeriveFinishedWhenEveryGroupDoneOrSkipped(t *testing.T) {
+func TestDeriveFinishedWhenEveryStageDoneOrSkipped(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{Index: 0, Lanes: []Lane{{State: LaneIntegrated}}},
 		{Index: 1, Lanes: []Lane{{State: LaneSkipped}}},
 	}
@@ -114,10 +114,10 @@ func TestDeriveFinishedWhenEveryGroupDoneOrSkipped(t *testing.T) {
 	}
 }
 
-func TestDeriveRunningWhileAGroupIsInFlight(t *testing.T) {
+func TestDeriveRunningWhileAStageIsInFlight(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{Index: 0, Lanes: []Lane{{State: LaneDispatched}}},
 		{Index: 1, Lanes: []Lane{{State: LanePlanned}}},
 	}
@@ -126,10 +126,10 @@ func TestDeriveRunningWhileAGroupIsInFlight(t *testing.T) {
 	}
 }
 
-func TestDeriveDegradedWhenAGroupFailedAndNothingLaterIsRunning(t *testing.T) {
+func TestDeriveDegradedWhenAStageFailedAndNothingLaterIsRunning(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{Index: 0, Lanes: []Lane{{State: LaneDispatched}}, Integration: &Integration{Status: "failed"}},
 	}
 	if got := Derive(c, t0); got != StatusDegraded {
@@ -140,29 +140,29 @@ func TestDeriveDegradedWhenAGroupFailedAndNothingLaterIsRunning(t *testing.T) {
 func TestDeriveStopRequestedBecomesStoppingThenStopped(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{{Index: 0, Lanes: []Lane{{State: LaneDispatched}}}}
+	c.Stages = []Stage{{Index: 0, Lanes: []Lane{{State: LaneDispatched}}}}
 	stopAt := t0
 	c.StopRequested = &stopAt
 	if got := Derive(c, t0); got != StatusStopping {
-		t.Fatalf("Derive() with an in-flight group and StopRequested = %s, want stopping", got)
+		t.Fatalf("Derive() with an in-flight stage and StopRequested = %s, want stopping", got)
 	}
-	c.Groups[0].Lanes[0].State = LaneIntegrated
+	c.Stages[0].Lanes[0].State = LaneIntegrated
 	if got := Derive(c, t0); got != StatusStopped {
-		t.Fatalf("Derive() once the active group finishes = %s, want stopped", got)
+		t.Fatalf("Derive() once the active stage finishes = %s, want stopped", got)
 	}
 }
 
 func TestDeriveKillRequestedBecomesStoppingThenStopped(t *testing.T) {
 	c := New("n", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{{Index: 0, Lanes: []Lane{{State: LaneDispatched}}}}
+	c.Stages = []Stage{{Index: 0, Lanes: []Lane{{State: LaneDispatched}}}}
 	killAt := t0
 	c.KillRequested = &killAt
 	if got := Derive(c, t0); got != StatusStopping {
-		t.Fatalf("Derive() with an in-flight group and KillRequested = %s, want stopping", got)
+		t.Fatalf("Derive() with an in-flight stage and KillRequested = %s, want stopping", got)
 	}
-	c.Groups[0].Lanes[0].State = LaneIntegrated
+	c.Stages[0].Lanes[0].State = LaneIntegrated
 	if got := Derive(c, t0); got != StatusStopped {
-		t.Fatalf("Derive() once the active group finishes = %s, want stopped", got)
+		t.Fatalf("Derive() once the active stage finishes = %s, want stopped", got)
 	}
 }
