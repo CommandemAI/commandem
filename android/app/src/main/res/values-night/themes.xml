@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Dark half of the values/values-night PAIR (see values/themes.xml for
+      why: no AppCompat "DayNight" style exists at the platform level, so
+      day/night resolution for this pre-Compose window theme is done the
+      classic way: the SAME style name, a different parent, selected by
+      the system's night-mode resource qualifier).
+    -->
+    <style name="Theme.Commandem" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

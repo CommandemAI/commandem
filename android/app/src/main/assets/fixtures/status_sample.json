@@ -1,0 +1,96 @@
+{
+  "attention": [
+    {
+      "name": "aurora-api",
+      "working_dir": "/Users/example/Code/aurora-api",
+      "bucket": "attention",
+      "summary": "2 failing checks: lint, integration",
+      "tags": "backend,go",
+      "suggest": "Investigate failing checks",
+      "git_branch": "main",
+      "git_dirty": true,
+      "git_ahead": 1
+    },
+    {
+      "name": "beacon-sync",
+      "working_dir": "/Users/example/Code/beacon-sync",
+      "bucket": "attention",
+      "summary": "PR #58 awaiting review",
+      "tags": "sync",
+      "suggest": "Review PR #58",
+      "git_branch": "feature/retry-backoff",
+      "git_behind": 2
+    },
+    {
+      "name": "catalyst-ui",
+      "working_dir": "/Users/example/Code/catalyst-ui",
+      "bucket": "attention",
+      "summary": "Agent plan ready for approval",
+      "tags": "frontend,react",
+      "suggest": "commandem approve catalyst-ui",
+      "git_branch": "main",
+      "git_dirty": true
+    }
+  ],
+  "active": [
+    {
+      "name": "driftwood-cli",
+      "working_dir": "/Users/example/Code/driftwood-cli",
+      "bucket": "active",
+      "summary": "Running long task (started 4m ago)",
+      "tags": "cli",
+      "suggest": "",
+      "git_branch": "main"
+    },
+    {
+      "name": "embergate",
+      "working_dir": "/Users/example/Code/embergate",
+      "bucket": "active",
+      "summary": "Open in VS Code",
+      "tags": "",
+      "suggest": "",
+      "git_branch": "develop",
+      "git_dirty": true
+    }
+  ],
+  "idle": [
+    {
+      "name": "fjord-docs",
+      "working_dir": "/Users/example/Code/fjord-docs",
+      "bucket": "idle",
+      "summary": "No activity in 12 days",
+      "tags": "docs",
+      "suggest": "",
+      "git_branch": "main"
+    },
+    {
+      "name": "glacier-notes",
+      "working_dir": "/Users/example/Code/glacier-notes",
+      "bucket": "idle",
+      "summary": "Idle",
+      "tags": "",
+      "suggest": "",
+      "git_branch": "main"
+    },
+    {
+      "name": "harbor-mobile",
+      "working_dir": "/Users/example/Code/harbor-mobile",
+      "bucket": "idle",
+      "summary": "Idle",
+      "tags": "mobile,swift",
+      "suggest": "",
+      "git_branch": "main",
+      "git_ahead": 3
+    },
+    {
+      "name": "isla-research",
+      "working_dir": "/Users/example/Code/isla-research",
+      "bucket": "idle",
+      "summary": "Folder-scoped workspace, no git repo",
+      "tags": "research",
+      "suggest": ""
+    }
+  ],
+  "ts": "2026-10-14T05:30:00Z",
+  "refresh_ms": 3000
+}

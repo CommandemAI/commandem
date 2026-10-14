@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Pre-Compose window theme (the system needs this for the launch splash
+      background before the first Compose frame draws). The actual app
+      theming - light/dark color schemes, status colors - lives in Compose
+      (ui/theme/Theme.kt, CommandemTheme) and reacts to isSystemInDarkTheme()
+      directly; this XML theme only needs to not clash with it. Built on
+      platform styles (no AppCompat/Material-Components dependency) since
+      nothing here needs those libraries.
+
+      CORRECTION (caught by a real AAPT build failure, not a design choice):
+      "DayNight" theme resolution, a style name that auto-picks its light
+      or dark parent, is an APPCOMPAT/MATERIAL-COMPONENTS LIBRARY feature
+      (Theme.AppCompat.DayNight / Theme.MaterialComponents.DayNight), not a
+      platform `android:` theme; `android:Theme.DeviceDefault.DayNight...`
+      does not exist (confirmed via `aapt2 dump resources android.jar` on
+      the installed android-35 platform). The platform-native equivalent,
+      and the one this file uses since there is no AppCompat dep to lean
+      on, is the classic values/values-night PAIR: the SAME style name
+      declared twice, once per night qualifier, each with a different
+      parent. See values-night/themes.xml for the dark half.
+    -->
+    <style name="Theme.Commandem" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
