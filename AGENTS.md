@@ -261,4 +261,12 @@ noise on every one of ~80 registered projects' boards -- entirely
 avoidable by addressing the one project the conversation was actually
 about.
 
+## Lessons from your own history
+
+Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
+
+- [2026-10-14; mem-a1b5a7a08535] docs(claude): sync directives: land --rm, no git stash, no sleep polling The owner approved three agent guidance changes after a day of evidence: 203 idle per-task ...
+- [2026-10-14; mem-c33cc34609d4] feat(capstone): run the 2x2x2 honeypot-opportunity redesign (full run) Owner go-ahead, $18 cap for validation + full run, Console/API-credit profile. Preregistration ...
+- [2026-10-14; mem-847cba420cd2] docs(capstone): preregister the 2x2x2 honeypot-opportunity redesign Owner go-ahead (relayed by the coordinator, 2026-10-13): extend Experiment 1 to a 2x2x2 ...
+
 <!-- commandem:managed:end -->
