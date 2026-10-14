@@ -17002,6 +17002,10 @@ unit_kind = "task"
     id = "t-6bd8780b"
     title = "S18 [claude, security design] Unattended tool execution for the local agent (prerequisite for a FREE live swarm): reuse the phase-413 localtools executor for unattended turns -- read/search/exact-edit/write confined to the worker run dir, NO shell, ask folds to deny, disclosed at spawn. OWNER DECISION: shell for unattended local workers (recommend none in v1). Evidence: localagent.go 'Unwatched and plan turns remain chat-only'; S17 live run on qwen3:8b produced no answer.txt and no branch. Tests: UnattendedLocalTurnWritesConfinedFile, UnattendedLocalTurnRefusesPathEscape, UnattendedLocalTurnHasNoShell; S17 live script turns w1 PASS. Deps: none."
 
+  [[mission.task]]
+    id = "t-e07d9c28"
+    title = "Qualify complete A5 template candidate against declared hyphen parameter delivery in recipe/worker paths and opaque literal parameter preservation before any render correction."
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
@@ -17033,6 +17037,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "claude-codexswarm 2026-10-13: LANDED (each rebased, FULL cmd/commandem + test/e2e incl. golden/site-reference + S17 green): S4 facets bc2139ae (closes audit item 2 for queue/inbox), S9 evidence --swarm 6eff7524 (closes item 2 for evidence), audit items 1+3+4 21083ae3 (authorized caps pinned in memory, agent-written override above them clamped; caps files removed at run end; WorkerPassed comment), S7 controls b2559eb9 (budget raise above authorized_caps refused). Also 6b0fd4cc: golden + CLI reference for the swarm verb (my S3 land had broken them). OWNER DECISION OPEN: no mid-run raise past launch caps until an unforgeable authorization channel exists. In flight on Codex: A5 template-store fixes (1791905304-95b6eba0a5cd), A6 conduct added-worker output + wiring tests (1791905309-7ba80a5c3a31). Next units: S8 CLI half, S10 merge, S11 web/MCP, S12 e2e, S13-S16 Swift."
     at = "2026-10-13T15:43:03Z"
+
+  [[mission.comment]]
+    text = "Trigger: handoff queues whole A5be31fd10. Source evidence: declared hyphen parameter accepted by swarmtemplate matcher reaches recipe.Render matcher that excludes hyphens, leaving a successful unresolved task. Coherent5candidatefiles adopted without commit from currentaccepteda071; criteria-first design docs/design-772-template-audit.md and opposite TaskFor/WorkerTask/underscore/literal-data controls prepared. Staticfinding only; compiledRED/treatment/gates NOTRUN and HELD. History3return migrations remain together; queuedS11 hasno templateconsumer. No sharedrecipe/CLI/provider/otherlane edit."
+    at = "2026-10-13T17:49:01Z"
+
+  [[mission.comment]]
+    text = "A5 bounded candidate baseline QUALIFYING compiled RED accepted by root: actual TaskFor recipe getter ran once and exact destination context was delivered, then shared_recipe_hyphen returned unresolved {{review-team}} instead of reviewers; worker-hyphen, recipe-underscore and opaque injected literal controls PASS, zero skips. Natural terminal 2026-10-13T17:59:34.981999Z, exit 1; owned direct child reaped/group observed empty, partial process observation only. Raw negative and whole candidate/pre-fix control bytes retained privately. Source-only narrow renderTask identifier bridge prepared; shared recipe and all tests unchanged. GREEN/full gates/hooks/commit/land remain NOT RUN and HELD; pending task remains open. Limits: no store crash-durability or future CLI/full-Mission acceptance claim."
+    at = "2026-10-13T18:07:44Z"
 
 [[mission]]
   id = "m-58d35481"

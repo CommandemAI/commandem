@@ -30,10 +30,18 @@ func (v Version) Ref() swarm.TemplateRef {
 	return swarm.TemplateRef{Name: v.Name, Version: v.Version, Revision: v.Revision}
 }
 
+// VersionProblem preserves the identity and cause of an unreadable version.
+type VersionProblem struct {
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	Error   string `json:"error"`
+}
+
 type Summary struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description,omitempty"`
-	Latest      Version `json:"latest"`
+	Name        string           `json:"name"`
+	Description string           `json:"description,omitempty"`
+	Latest      Version          `json:"latest"`
+	Problems    []VersionProblem `json:"problems,omitempty"`
 }
 
 type Store struct{ dir string }
@@ -101,9 +109,9 @@ func versionNumbers(dir string, includeCorrupt bool) ([]int, error) {
 	return numbers, nil
 }
 
-// Save preserves the exact TOML bytes, including comments. Exclusive create
-// deliberately replaces the usual overwrite-by-rename state writer: immutable
-// versions must never replace an existing file, even across concurrent saves.
+// Save preserves exact TOML bytes. Stage and fsync before exclusive hard-link
+// publication: a crash cannot expose half a roster, and concurrent saves cannot
+// overwrite a version. Ordinary overwrite-by-rename is unsuitable here.
 func (s *Store) Save(name string, data []byte) (Version, error) {
 	dir, err := s.directory(name)
 	if err != nil {
@@ -138,36 +146,48 @@ func (s *Store) Save(name string, data []byte) (Version, error) {
 	if len(numbers) > 0 {
 		n = numbers[len(numbers)-1] + 1
 	}
+	f, err := os.CreateTemp(dir, ".template-*.tmp")
+	if err != nil {
+		return Version{}, fmt.Errorf("stage template version: %w", err)
+	}
+	temp := f.Name()
+	defer os.Remove(temp)
+	_, writeErr := f.Write(data)
+	if writeErr == nil {
+		writeErr = f.Sync()
+	}
+	info, statErr := f.Stat()
+	closeErr := f.Close()
+	if err := errors.Join(writeErr, statErr, closeErr); err != nil {
+		return Version{}, fmt.Errorf("write staged template: %w", err)
+	}
 	for attempts := 0; attempts < 1024; attempts++ {
 		if n <= 0 {
 			return Version{}, fmt.Errorf("template version number exhausted")
 		}
 		path := filepath.Join(dir, fmt.Sprintf("v%d.toml", n))
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		err := os.Link(temp, path)
 		if errors.Is(err, os.ErrExist) {
 			n++
 			continue
 		}
 		if err != nil {
-			return Version{}, fmt.Errorf("create template version: %w", err)
+			return Version{}, fmt.Errorf("publish template version: %w", err)
 		}
-		_, writeErr := f.Write(data)
-		if writeErr == nil {
-			writeErr = f.Sync()
+		if err := os.Remove(temp); err != nil {
+			return Version{}, fmt.Errorf("remove staged template: %w", err)
 		}
-		info, statErr := f.Stat()
-		closeErr := f.Close()
-		if err := errors.Join(writeErr, statErr, closeErr); err != nil {
-			return Version{}, fmt.Errorf("write template version %d: %w", n, err)
-		}
-		d, err := os.Open(dir)
-		if err != nil {
-			return Version{}, fmt.Errorf("open template directory for sync: %w", err)
-		}
-		syncErr := d.Sync()
-		closeErr = d.Close()
-		if err := errors.Join(syncErr, closeErr); err != nil {
-			return Version{}, fmt.Errorf("sync template directory: %w", err)
+		// Persist both publication and a newly created template directory.
+		for _, directory := range []string{dir, s.dir} {
+			d, err := os.Open(directory)
+			if err != nil {
+				return Version{}, fmt.Errorf("open template directory for sync: %w", err)
+			}
+			syncErr := d.Sync()
+			closeErr := d.Close()
+			if err := errors.Join(syncErr, closeErr); err != nil {
+				return Version{}, fmt.Errorf("sync template directory: %w", err)
+			}
 		}
 		return versionOf(name, n, data, info.ModTime()), nil
 	}
@@ -225,12 +245,10 @@ func (s *Store) Load(name string, version int) (*Template, Version, []byte, erro
 		err = fmt.Errorf("stored template name %q does not match %q", t.Name, name)
 	}
 	if err != nil {
-		// Only bytes that are not TOML at all are corruption. A file that
-		// decodes but fails validation (an unknown key a NEWER binary added, a
-		// rule this binary does not know) is refused, never quarantined:
-		// contract resilience says reads tolerate a future version.
+		// Invalid TOML and missing identity are corruption (including an empty
+		// interrupted legacy write). Preserve named future templates verbatim.
 		var generic map[string]any
-		if _, syntaxErr := toml.Decode(string(data), &generic); syntaxErr == nil {
+		if _, syntaxErr := toml.Decode(string(data), &generic); syntaxErr == nil && generic["name"] != nil && generic["name"] != "" {
 			return nil, Version{}, nil, fmt.Errorf("template %q version %d is not supported by this binary: %w", name, version, err)
 		}
 		if guardErr := support.GuardTestWrite(path); guardErr != nil {
@@ -250,29 +268,37 @@ func (s *Store) Load(name string, version int) (*Template, Version, []byte, erro
 	return t, v, data, nil
 }
 
-// History is ordered oldest first. Corrupt versions return an error rather
-// than silently presenting an incomplete history as complete.
-func (s *Store) History(name string) ([]Version, error) {
+// History is ordered oldest first. Unreadable versions are reported separately
+// so one future or damaged version cannot hide usable history.
+func (s *Store) History(name string) ([]Version, []VersionProblem, error) {
 	dir, err := s.directory(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	nums, err := versionNumbers(dir, false)
+	nums, err := versionNumbers(dir, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	result := make([]Version, 0, len(nums))
+	problems := []VersionProblem{}
+	previous := 0
 	for _, n := range nums {
+		if n == previous {
+			continue
+		}
+		previous = n
 		_, v, _, err := s.Load(name, n)
 		if err != nil {
-			return nil, err
+			problems = append(problems, VersionProblem{Name: name, Version: n, Error: err.Error()})
+			continue
 		}
 		result = append(result, v)
 	}
-	return result, nil
+	return result, problems, nil
 }
 
-// List returns the latest version of each template, sorted by name.
+// List returns each template's latest usable version, sorted by name.
+// Problems disclose newer unusable versions; Latest is zero when none load.
 func (s *Store) List() ([]Summary, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -286,18 +312,25 @@ func (s *Store) List() ([]Summary, error) {
 		if !entry.IsDir() || !nameRE.MatchString(entry.Name()) {
 			continue
 		}
-		history, err := s.History(entry.Name())
+		name := entry.Name()
+		history, problems, err := s.History(name)
 		if err != nil {
-			return nil, err
-		}
-		if len(history) == 0 {
+			result = append(result, Summary{Name: name, Problems: []VersionProblem{{Name: name, Error: err.Error()}}})
 			continue
 		}
-		t, v, _, err := s.Load(entry.Name(), history[len(history)-1].Version)
-		if err != nil {
-			return nil, err
+		if len(history) == 0 && len(problems) == 0 {
+			continue
 		}
-		result = append(result, Summary{Name: t.Name, Description: t.Description, Latest: v})
+		summary := Summary{Name: name, Problems: problems}
+		if len(history) > 0 {
+			t, v, _, err := s.Load(name, history[len(history)-1].Version)
+			if err != nil {
+				summary.Problems = append(summary.Problems, VersionProblem{Name: name, Version: history[len(history)-1].Version, Error: err.Error()})
+			} else {
+				summary.Description, summary.Latest = t.Description, v
+			}
+		}
+		result = append(result, summary)
 	}
 	return result, nil
 }

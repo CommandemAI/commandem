@@ -13,7 +13,7 @@ func TestTemplateStoreReadOnly(t *testing.T) {
 	if list, err := st.List(); err != nil || len(list) != 0 {
 		t.Fatalf("empty list: %v %v", list, err)
 	}
-	if history, err := st.History("dep-audit"); err != nil || len(history) != 0 {
+	if history, _, err := st.History("dep-audit"); err != nil || len(history) != 0 {
 		t.Fatalf("empty history: %v %v", history, err)
 	}
 	if _, _, _, err := st.Load("dep-audit", 0); err == nil {
@@ -60,7 +60,7 @@ func TestTemplateStoreReadOnly(t *testing.T) {
 	if _, err := Render(loaded, map[string]string{"group": "g"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.History("dep-audit"); err != nil {
+	if _, _, err := st.History("dep-audit"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.List(); err != nil {

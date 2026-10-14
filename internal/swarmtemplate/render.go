@@ -23,6 +23,7 @@ type Plan struct {
 	Task        Task               `json:"task"`
 	Routing     Routing            `json:"routing"`
 	Workers     []Worker           `json:"workers,omitempty"`
+	Params      map[string]string  `json:"params,omitempty"`
 	Template    *swarm.TemplateRef `json:"template,omitempty"`
 }
 
@@ -65,7 +66,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 		}
 		return result
 	}
-	p := &Plan{Name: t.Name, Description: sub(t.Description), Targets: t.Targets, Task: t.Task, Routing: t.Routing, Workers: append([]Worker(nil), t.Workers...)}
+	p := &Plan{Params: values, Name: t.Name, Description: sub(t.Description), Targets: t.Targets, Task: t.Task, Routing: t.Routing, Workers: append([]Worker(nil), t.Workers...)}
 	if t.source != nil {
 		ref := t.source.Ref()
 		p.Template = &ref
@@ -146,15 +147,65 @@ func (p *Plan) TaskFor(project, cwd string, getRecipe func(string) (recipe.Recip
 	if text == "" {
 		return "", fmt.Errorf("plan has no shared task")
 	}
+	return p.renderTask(text, project, cwd)
+}
+
+func (p *Plan) renderTask(text, project, cwd string) (string, error) {
+	custom := p.Params
+	aliases := map[string]string{}
+	nextAlias := 0
 	for _, match := range placeholderRE.FindAllStringSubmatch(text, -1) {
 		key := strings.TrimSpace(match[1])
-		if !reserved[key] {
+		_, declared := p.Params[key]
+		if !reserved[key] && !declared {
 			return "", fmt.Errorf("unresolved placeholder %q", key)
 		}
+		if !declared || !strings.Contains(key, "-") || aliases[key] != "" {
+			continue
+		}
+		if len(aliases) == 0 {
+			custom = make(map[string]string, len(p.Params))
+			for name, value := range p.Params {
+				custom[name] = value
+			}
+		}
+		// The recipe matcher excludes hyphens. Bridge only declared keys to
+		// unused recipe identifiers, never substitute their values into text:
+		// the recipe engine's single pass must keep returned values opaque.
+		for {
+			alias := fmt.Sprintf("swarm_param_%d", nextAlias)
+			nextAlias++
+			if _, exists := custom[alias]; exists {
+				continue
+			}
+			aliases[key] = alias
+			custom[alias] = p.Params[key]
+			break
+		}
 	}
-	result := recipe.Render(text, recipe.Vars{Project: project, CWD: cwd, Input: p.Task.Input})
+	if len(aliases) > 0 {
+		text = placeholderRE.ReplaceAllStringFunc(text, func(token string) string {
+			key := strings.TrimSpace(placeholderRE.FindStringSubmatch(token)[1])
+			if alias := aliases[key]; alias != "" {
+				return "{{" + alias + "}}"
+			}
+			return token
+		})
+	}
+	result := recipe.Render(text, recipe.Vars{Project: project, CWD: cwd, Input: p.Task.Input, Custom: custom})
 	if len(result) > swarm.MaxTaskBytes {
 		return "", fmt.Errorf("rendered task exceeds %d bytes", swarm.MaxTaskBytes)
 	}
 	return result, nil
+}
+
+// WorkerTask renders an explicit roster task for its destination project.
+func (p *Plan) WorkerTask(i int, project, cwd string) (string, error) {
+	if p == nil {
+		return "", fmt.Errorf("plan is nil")
+	}
+	if i < 0 || i >= len(p.Workers) {
+		return "", fmt.Errorf("worker index %d out of range", i)
+	}
+	return p.renderTask(p.Workers[i].Task, project, cwd)
 }
