@@ -306,6 +306,81 @@ func TestFrontmatter(t *testing.T) {
 	})
 }
 
+// TestRecipeYAMLFrontMatter pins the `--- YAML ---` alternative to `+++
+// TOML +++` (owner decision D1, 2026-10-13): same facets, same strip
+// contract, same non-fatal-malformed handling -- plus the Norway-problem
+// refusal that is new to this encoding (TOML has no such ambiguity).
+func TestRecipeYAMLFrontMatter(t *testing.T) {
+	t.Run("parsed and stripped, same facets as the TOML equivalent", func(t *testing.T) {
+		tomlRaw := "+++\ntags = [\"a\", \"b\"]\nstack = \"go\"\nlevel = \"advanced\"\n+++\n<!-- desc here -->\nBody {{project}}.\n"
+		yamlRaw := "---\ntags: [a, b]\nstack: go\nlevel: advanced\n---\n<!-- desc here -->\nBody {{project}}.\n"
+		tr := parse("x", tomlRaw, true)
+		yr := parse("x", yamlRaw, true)
+		if yr.Description != tr.Description || yr.Stack != tr.Stack || yr.Level != tr.Level {
+			t.Errorf("yaml facets differ from toml: yaml=%+v toml=%+v", yr, tr)
+		}
+		if len(yr.Tags) != len(tr.Tags) || yr.Tags[0] != tr.Tags[0] || yr.Tags[1] != tr.Tags[1] {
+			t.Errorf("yaml tags = %v, want %v", yr.Tags, tr.Tags)
+		}
+		if yr.Template != tr.Template {
+			t.Errorf("yaml template = %q, want %q", yr.Template, tr.Template)
+		}
+		if strings.Contains(yr.Template, "---") || strings.Contains(yr.Template, "desc here") {
+			t.Errorf("YAML frontmatter/desc leaked into template: %q", yr.Template)
+		}
+	})
+
+	t.Run("block-style tags list also parses", func(t *testing.T) {
+		raw := "---\ntags:\n  - a\n  - b\nstack: go\n---\nBody.\n"
+		r := parse("x", raw, true)
+		if len(r.Tags) != 2 || r.Tags[0] != "a" || r.Tags[1] != "b" || r.Stack != "go" {
+			t.Errorf("facets = %+v", r)
+		}
+	})
+
+	t.Run("absent is back-compatible (no change from the TOML-only contract)", func(t *testing.T) {
+		r := parse("x", "<!-- d -->\nBody.\n", true)
+		if r.Description != "d" || len(r.Tags) != 0 || r.Stack != "" || r.Level != "" {
+			t.Errorf("no-frontmatter recipe changed: %+v", r)
+		}
+	})
+
+	t.Run("malformed YAML is non-fatal and still stripped", func(t *testing.T) {
+		raw := "---\ntags: [a, b\n---\nBody.\n"
+		r := parse("x", raw, true)
+		if len(r.Tags) != 0 || r.Stack != "" {
+			t.Errorf("malformed frontmatter yielded facets: %+v", r)
+		}
+		if strings.Contains(r.Template, "---") {
+			t.Errorf("malformed frontmatter not stripped: %q", r.Template)
+		}
+	})
+
+	t.Run("the Norway problem: bare no/yes is refused, not silently coerced into a facet", func(t *testing.T) {
+		// Plain yaml.Unmarshal (no strict type check) WOULD set Stack to the
+		// string "no" here -- confirmed empirically against this exact
+		// dependency version while designing frontmatter.DecodeYAML. The
+		// strict decoder refuses it instead, which (per the non-fatal
+		// contract) means the facet comes back empty rather than "no".
+		raw := "---\nstack: no\n---\nBody.\n"
+		r := parse("x", raw, true)
+		if r.Stack != "" {
+			t.Errorf("stack = %q, want empty: the bare `no` must be refused as ambiguous, never silently read as the string \"no\"", r.Stack)
+		}
+		if strings.Contains(r.Template, "---") || !strings.HasPrefix(r.Template, "Body") {
+			t.Errorf("template = %q", r.Template)
+		}
+	})
+
+	t.Run("quoted no is accepted as the literal string", func(t *testing.T) {
+		raw := "---\nstack: \"no\"\n---\nBody.\n"
+		r := parse("x", raw, true)
+		if r.Stack != "no" {
+			t.Errorf("stack = %q, want the quoted literal \"no\"", r.Stack)
+		}
+	})
+}
+
 // TestLoadBuiltinExcludesUser guards the gallery-export contract: LoadBuiltin
 // returns only the shipped corpus, never a user's private local recipe (which
 // would otherwise leak into a published index).
