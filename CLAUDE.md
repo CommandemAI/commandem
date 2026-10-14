@@ -334,7 +334,22 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   roadmap ([[mission]] or ROADMAP.md); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
-                              #   dry-run. FORGE + HOOK PREFS (phase 122):
+                              #   dry-run. CLAUDE.MD CONTENT QUALITY
+                              #   (Mission 840, `claudemd_quality`):
+                              #   `internal/claudemdaudit` grades the
+                              #   NON-managed prose of CLAUDE.md/AGENTS.md
+                              #   (deterministic, no LLM call) -- build/test
+                              #   commands present, stale path references,
+                              #   dead markdown links, contradictions with
+                              #   the brief-managed block, secrets (via
+                              #   internal/secrets), a size budget, and
+                              #   missing sections -- into an A-F grade +
+                              #   per-finding fixes; report-only, never
+                              #   auto-fixed. `--check claudemd_quality
+                              #   --json` across every project is a
+                              #   fleet-wide rollup (the --check flag now
+                              #   scopes DISPLAY too, not just --apply).
+                              #   FORGE + HOOK PREFS (phase 122):
                               #   a project manifest `forge = 'github'|
                               #   'none'` (global default in settings.toml
                               #   as `forge`) makes the forge-coupled
@@ -355,7 +370,10 @@ commandem health --apply        # auto-fix fixable checks: scaffold a
                               #   patterns, sync CLAUDE.md brief, scaffold
                               #   linter configs (ruff.toml/.eslintrc.json).
                               #   --check <name> scopes --apply to one
-                              #   check (the app's per-check Fix button).
+                              #   check (the app's per-check Fix button);
+                              #   --check <name> ALONE (no --apply) scopes
+                              #   the displayed/--json rollup to that one
+                              #   check across every project.
                               #   --json for machine output.
                               #   Tracked in health.json. RESPECTS the
                               #   forge/hook prefs: it NEVER installs a
