@@ -31,6 +31,8 @@ targets:
         product: GestureSupport
       - package: CommandemMenuBar
         product: CollaborationSyncContract
+      - package: CommandemMenuBar
+        product: DesignTokens
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.commandem.ios
