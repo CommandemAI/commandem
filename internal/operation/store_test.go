@@ -1,4 +1,4 @@
-package campaign
+package operation
 
 import (
 	"encoding/json"
@@ -11,12 +11,12 @@ import (
 	"time"
 )
 
-func newStoredCampaign(t *testing.T, st *Store, name string, created time.Time) *Campaign {
+func newStoredOperation(t *testing.T, st *Store, name string, created time.Time) *Operation {
 	t.Helper()
 	c := New(name, "2026-W42", created)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
-		{Index: 0, Lanes: []Lane{{ID: "g0-l1", Project: "alpha", MissionRef: "alpha@m-0000000a", Title: "t", Task: "do it", State: LanePlanned}}},
+	c.Stages = []Stage{
+		{Index: 0, Lanes: []Lane{{ID: "s0-l1", Project: "alpha", MissionRef: "alpha@m-0000000a", Title: "t", Task: "do it", State: LanePlanned}}},
 	}
 	if err := st.Create(c); err != nil {
 		t.Fatalf("Create(%s): %v", name, err)
@@ -26,10 +26,10 @@ func newStoredCampaign(t *testing.T, st *Store, name string, created time.Time) 
 
 // TestStoreCreateLoadRoundTrip is the P1 acceptance test "round-trip
 // durability": a record written by Create reads back byte-for-byte
-// equivalent (id, name, schema, groups/lanes) with mode 0600.
+// equivalent (id, name, schema, stages/lanes) with mode 0600.
 func TestStoreCreateLoadRoundTrip(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	c := newStoredCampaign(t, st, "week-42", t0)
+	c := newStoredOperation(t, st, "week-42", t0)
 	got, err := st.Load(c.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -37,8 +37,8 @@ func TestStoreCreateLoadRoundTrip(t *testing.T) {
 	if got.ID != c.ID || got.Name != "week-42" || got.SchemaVersion != CurrentSchemaVersion {
 		t.Fatalf("round trip lost top-level data: %+v", got)
 	}
-	if len(got.Groups) != 1 || len(got.Groups[0].Lanes) != 1 || got.Groups[0].Lanes[0].MissionRef != "alpha@m-0000000a" {
-		t.Fatalf("round trip lost group/lane data: %+v", got.Groups)
+	if len(got.Stages) != 1 || len(got.Stages[0].Lanes) != 1 || got.Stages[0].Lanes[0].MissionRef != "alpha@m-0000000a" {
+		t.Fatalf("round trip lost stage/lane data: %+v", got.Stages)
 	}
 	info, err := os.Stat(filepath.Join(st.Dir(), c.ID+".json"))
 	if err != nil {
@@ -51,7 +51,7 @@ func TestStoreCreateLoadRoundTrip(t *testing.T) {
 
 func TestStoreCreateRefusesDuplicateIDAndPathEscape(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	c := newStoredCampaign(t, st, "a", t0)
+	c := newStoredOperation(t, st, "a", t0)
 	dup := *c
 	if err := st.Create(&dup); !errors.Is(err, ErrExists) {
 		t.Fatalf("duplicate Create err = %v, want ErrExists", err)
@@ -59,18 +59,18 @@ func TestStoreCreateRefusesDuplicateIDAndPathEscape(t *testing.T) {
 	bad := New("g", "2026-W42", t0)
 	bad.ID = "../escape"
 	if err := st.Create(bad); err == nil {
-		t.Fatal("Create accepted a non-campaign id (path traversal)")
+		t.Fatal("Create accepted a non-operation id (path traversal)")
 	}
 }
 
 func TestStoreCreateRefusesStructuralOverflow(t *testing.T) {
 	st := OpenAt(t.TempDir())
 	c := New("big", "2026-W42", t0)
-	for i := 0; i < MaxGroups+1; i++ {
-		c.Groups = append(c.Groups, Group{Index: i})
+	for i := 0; i < MaxStages+1; i++ {
+		c.Stages = append(c.Stages, Stage{Index: i})
 	}
-	if err := st.Create(c); !errors.Is(err, ErrTooManyGroups) {
-		t.Fatalf("Create() err = %v, want ErrTooManyGroups", err)
+	if err := st.Create(c); !errors.Is(err, ErrTooManyStages) {
+		t.Fatalf("Create() err = %v, want ErrTooManyStages", err)
 	}
 	if _, err := os.Stat(filepath.Join(st.Dir(), c.ID+".json")); err == nil {
 		t.Fatal("Create() wrote a file despite refusing the record")
@@ -83,7 +83,7 @@ func TestStoreCreateRefusesStructuralOverflow(t *testing.T) {
 // never strip fields a newer one wrote.
 func TestStoreUpdateRefusesNewerSchema(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	c := newStoredCampaign(t, st, "a", t0)
+	c := newStoredOperation(t, st, "a", t0)
 	p := filepath.Join(st.Dir(), c.ID+".json")
 	raw, _ := os.ReadFile(p)
 	var m map[string]any
@@ -99,7 +99,7 @@ func TestStoreUpdateRefusesNewerSchema(t *testing.T) {
 		t.Fatalf("Load of a newer-schema record failed: %v", err)
 	}
 	// ...but a read-modify-write must refuse.
-	err := st.Update(c.ID, func(cc *Campaign) error { cc.Name = "clobbered"; return nil })
+	err := st.Update(c.ID, func(cc *Operation) error { cc.Name = "clobbered"; return nil })
 	if !errors.Is(err, ErrNewerSchema) {
 		t.Fatalf("Update err = %v, want ErrNewerSchema", err)
 	}
@@ -115,8 +115,8 @@ func TestStoreUpdateRefusesNewerSchema(t *testing.T) {
 // re-saved over.
 func TestStoreQuarantinesCorruptRecord(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	good := newStoredCampaign(t, st, "good", t0)
-	bad := newStoredCampaign(t, st, "bad", t0.Add(time.Minute))
+	good := newStoredOperation(t, st, "good", t0)
+	bad := newStoredOperation(t, st, "bad", t0.Add(time.Minute))
 	p := filepath.Join(st.Dir(), bad.ID+".json")
 	if err := os.WriteFile(p, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
@@ -137,14 +137,14 @@ func TestStoreQuarantinesCorruptRecord(t *testing.T) {
 	}
 	// And an Update of the quarantined id reports it missing rather than
 	// seeding an empty record over recoverable bytes.
-	if err := st.Update(bad.ID, func(*Campaign) error { return nil }); !errors.Is(err, ErrNotFound) {
+	if err := st.Update(bad.ID, func(*Operation) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Update(corrupt) err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestStoreUpdateSerializesConcurrentWriters(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	c := newStoredCampaign(t, st, "race", t0)
+	c := newStoredOperation(t, st, "race", t0)
 	const n = 24
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
@@ -152,7 +152,7 @@ func TestStoreUpdateSerializesConcurrentWriters(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- st.Update(c.ID, func(cc *Campaign) error {
+			errs <- st.Update(c.ID, func(cc *Operation) error {
 				cc.AppendEvent(Event{At: t0, Kind: EventResumed, Actor: "owner"})
 				return nil
 			})
@@ -179,8 +179,8 @@ func TestStoreUpdateSerializesConcurrentWriters(t *testing.T) {
 
 func TestResolveByIDPrefixAndName(t *testing.T) {
 	st := OpenAt(t.TempDir())
-	a := newStoredCampaign(t, st, "Week Of Oct", t0)
-	b := newStoredCampaign(t, st, "catchup week", t0.Add(time.Hour))
+	a := newStoredOperation(t, st, "Week Of Oct", t0)
+	b := newStoredOperation(t, st, "catchup week", t0.Add(time.Hour))
 	if got, err := st.Resolve(a.ID); err != nil || got.ID != a.ID {
 		t.Fatalf("exact id: %v %v", got, err)
 	}
@@ -190,7 +190,7 @@ func TestResolveByIDPrefixAndName(t *testing.T) {
 	if got, err := st.Resolve(b.ID[:len(b.ID)-4]); err != nil || got.ID != b.ID {
 		t.Fatalf("id prefix: %v %v", got, err)
 	}
-	_, err := st.Resolve("camp-")
+	_, err := st.Resolve("op-")
 	if !errors.Is(err, ErrAmbiguous) || !strings.Contains(err.Error(), a.ID) || !strings.Contains(err.Error(), b.ID) {
 		t.Fatalf("ambiguous err = %v", err)
 	}
@@ -203,29 +203,29 @@ func TestResolveByIDPrefixAndName(t *testing.T) {
 	}
 }
 
-// TestCampaignSurvivesReloadFromDisk is the P1 acceptance test "a restart
-// test proving state alone reconstructs the plan": build a campaign with
-// group 0 already integrated and group 1 still planned, persist it, then
+// TestOperationSurvivesReloadFromDisk is the P1 acceptance test "a restart
+// test proving state alone reconstructs the plan": build an operation with
+// stage 0 already integrated and stage 1 still planned, persist it, then
 // open a BRAND NEW Store value (no shared Go state with the writer beyond
 // the directory path -- the same shape a fresh `commandem runner` process
-// would see after a crash/restart) and confirm Derive/GroupDisplayStatuses
+// would see after a crash/restart) and confirm Derive/StageDisplayStatuses
 // on the reloaded record agree with the pre-restart view, using nothing but
 // the bytes on disk.
-func TestCampaignSurvivesReloadFromDisk(t *testing.T) {
+func TestOperationSurvivesReloadFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	st := OpenAt(dir)
 
 	c := New("restart", "2026-W42", t0)
 	c.Status = StatusScheduled
-	c.Groups = []Group{
+	c.Stages = []Stage{
 		{
 			Index:       0,
-			Lanes:       []Lane{{ID: "g0-l1", Project: "alpha", MissionRef: "alpha@m-0000000a", Title: "A", Task: "x", State: LaneIntegrated}},
-			Integration: &Integration{Status: "passed", Landed: []string{"g0-l1"}},
+			Lanes:       []Lane{{ID: "s0-l1", Project: "alpha", MissionRef: "alpha@m-0000000a", Title: "A", Task: "x", State: LaneIntegrated}},
+			Integration: &Integration{Status: "passed", Landed: []string{"s0-l1"}},
 		},
 		{
 			Index: 1,
-			Lanes: []Lane{{ID: "g1-l1", Project: "beta", MissionRef: "beta@m-0000000b", Title: "B", Task: "y", State: LanePlanned}},
+			Lanes: []Lane{{ID: "s1-l1", Project: "beta", MissionRef: "beta@m-0000000b", Title: "B", Task: "y", State: LanePlanned}},
 		},
 	}
 	if err := st.Create(c); err != nil {
@@ -233,7 +233,7 @@ func TestCampaignSurvivesReloadFromDisk(t *testing.T) {
 	}
 
 	wantStatus := Derive(c, t0)
-	wantGroupStatuses := GroupDisplayStatuses(c)
+	wantStageStatuses := StageDisplayStatuses(c)
 
 	// Simulate a process restart: a fresh Store value, a fresh Load -- no
 	// Go-level state survives from the writer above except the file on disk.
@@ -243,26 +243,26 @@ func TestCampaignSurvivesReloadFromDisk(t *testing.T) {
 	}
 
 	gotStatus := Derive(reloaded, t0)
-	gotGroupStatuses := GroupDisplayStatuses(reloaded)
+	gotStageStatuses := StageDisplayStatuses(reloaded)
 
 	if gotStatus != wantStatus {
 		t.Fatalf("status after reload = %s, want %s (derived purely from disk must match the pre-restart view)", gotStatus, wantStatus)
 	}
-	if len(gotGroupStatuses) != len(wantGroupStatuses) {
-		t.Fatalf("group status count after reload = %d, want %d", len(gotGroupStatuses), len(wantGroupStatuses))
+	if len(gotStageStatuses) != len(wantStageStatuses) {
+		t.Fatalf("stage status count after reload = %d, want %d", len(gotStageStatuses), len(wantStageStatuses))
 	}
-	for i := range wantGroupStatuses {
-		if gotGroupStatuses[i] != wantGroupStatuses[i] {
-			t.Fatalf("group %d status after reload = %s, want %s", i, gotGroupStatuses[i], wantGroupStatuses[i])
+	for i := range wantStageStatuses {
+		if gotStageStatuses[i] != wantStageStatuses[i] {
+			t.Fatalf("stage %d status after reload = %s, want %s", i, gotStageStatuses[i], wantStageStatuses[i])
 		}
 	}
 	if gotStatus != StatusScheduled {
-		t.Fatalf("status = %s, want scheduled (group 1 still has work left)", gotStatus)
+		t.Fatalf("status = %s, want scheduled (stage 1 still has work left)", gotStatus)
 	}
-	if gotGroupStatuses[0] != GroupDone {
-		t.Fatalf("group 0 = %s, want done", gotGroupStatuses[0])
+	if gotStageStatuses[0] != StageDone {
+		t.Fatalf("stage 0 = %s, want done", gotStageStatuses[0])
 	}
-	if gotGroupStatuses[1] != GroupReady {
-		t.Fatalf("group 1 = %s, want ready: unblocked because group 0 is done, reconstructed from the reloaded record alone", gotGroupStatuses[1])
+	if gotStageStatuses[1] != StageReady {
+		t.Fatalf("stage 1 = %s, want ready: unblocked because stage 0 is done, reconstructed from the reloaded record alone", gotStageStatuses[1])
 	}
 }

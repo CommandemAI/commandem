@@ -1,22 +1,22 @@
-package campaign
+package operation
 
 import "time"
 
-// DeriveGroupStatus computes one group's GroupStatus purely from its own
-// persisted lanes and Integration -- never from campaign-level ordering
-// context ("ready" is Derive/GroupDisplayStatuses' job: a group alone cannot
-// know whether an earlier group has cleared the way for it).
+// DeriveStageStatus computes one stage's StageStatus purely from its own
+// persisted lanes and Integration -- never from operation-level ordering
+// context ("ready" is Derive/StageDisplayStatuses' job: a stage alone cannot
+// know whether an earlier stage has cleared the way for it).
 //
 // P1 ships no dispatch (P2) or integrator (P4) yet, so in practice every
 // lane the planner builds starts -- and stays -- LanePlanned, and every
-// group derives Pending until a later phase starts writing
+// stage derives Pending until a later phase starts writing
 // Dispatched/Integrated lane states and Integration records. The logic below
 // is written against the FULL vocabulary now so this function's shape does
 // not change once P2/P4 start producing those states; only new code paths
 // get exercised.
-func DeriveGroupStatus(g *Group) GroupStatus {
+func DeriveStageStatus(g *Stage) StageStatus {
 	if len(g.Lanes) == 0 {
-		return GroupPending
+		return StagePending
 	}
 	allSkipped := true
 	for _, l := range g.Lanes {
@@ -26,16 +26,16 @@ func DeriveGroupStatus(g *Group) GroupStatus {
 		}
 	}
 	if allSkipped {
-		return GroupSkipped
+		return StageSkipped
 	}
 	if g.Integration != nil {
 		switch g.Integration.Status {
 		case "passed":
-			return GroupDone
+			return StageDone
 		case "partial", "failed", "conflict":
-			return GroupDegraded
+			return StageDegraded
 		case "running":
-			return GroupIntegrating
+			return StageIntegrating
 		}
 	}
 	dispatched, integrated, skipped := 0, 0, 0
@@ -51,78 +51,78 @@ func DeriveGroupStatus(g *Group) GroupStatus {
 	}
 	switch {
 	case integrated+skipped == len(g.Lanes) && integrated > 0:
-		return GroupDone
+		return StageDone
 	case dispatched > 0:
-		return GroupRunning
+		return StageRunning
 	case g.DispatchedAt != nil:
-		return GroupDispatching
+		return StageDispatching
 	default:
-		return GroupPending
+		return StagePending
 	}
 }
 
-// GroupDisplayStatuses returns the per-group status IN EXECUTION ORDER, with
-// "ready" resolved from campaign-level context: a Pending group whose every
-// earlier group is Done or Skipped is shown Ready (eligible to dispatch now)
-// rather than Pending (blocked behind an earlier group). This is the only
-// place ordering context enters -- DeriveGroupStatus itself stays pure per
-// group, matching swarm's "status is derived, never trusted" discipline one
+// StageDisplayStatuses returns the per-stage status IN EXECUTION ORDER, with
+// "ready" resolved from operation-level context: a Pending stage whose every
+// earlier stage is Done or Skipped is shown Ready (eligible to dispatch now)
+// rather than Pending (blocked behind an earlier stage). This is the only
+// place ordering context enters -- DeriveStageStatus itself stays pure per
+// stage, matching swarm's "status is derived, never trusted" discipline one
 // level up.
-func GroupDisplayStatuses(c *Campaign) []GroupStatus {
-	out := make([]GroupStatus, len(c.Groups))
+func StageDisplayStatuses(c *Operation) []StageStatus {
+	out := make([]StageStatus, len(c.Stages))
 	unblocked := true
-	for i := range c.Groups {
-		gs := DeriveGroupStatus(&c.Groups[i])
-		if gs == GroupPending && unblocked {
-			gs = GroupReady
+	for i := range c.Stages {
+		gs := DeriveStageStatus(&c.Stages[i])
+		if gs == StagePending && unblocked {
+			gs = StageReady
 		}
 		out[i] = gs
-		if gs != GroupDone && gs != GroupSkipped {
+		if gs != StageDone && gs != StageSkipped {
 			unblocked = false
 		}
 	}
 	return out
 }
 
-// ReadyGroups returns the indices of groups GroupDisplayStatuses reports
-// Ready right now -- the group(s) a scheduler tick (P5) would consider
+// ReadyStages returns the indices of stages StageDisplayStatuses reports
+// Ready right now -- the stage(s) a scheduler tick (P5) would consider
 // dispatching next, and what the dry-run renderer highlights.
-func ReadyGroups(c *Campaign) []int {
+func ReadyStages(c *Operation) []int {
 	var out []int
-	for i, gs := range GroupDisplayStatuses(c) {
-		if gs == GroupReady {
+	for i, gs := range StageDisplayStatuses(c) {
+		if gs == StageReady {
 			out = append(out, i)
 		}
 	}
 	return out
 }
 
-// Derive computes the campaign LIFECYCLE Status from its groups, mirroring
-// swarm.Derive one level up (docs/design-campaign-runner.md section 3.3).
+// Derive computes the operation LIFECYCLE Status from its stages, mirroring
+// swarm.Derive one level up (docs/design-operation-runner.md section 3.3).
 // Pure: no I/O, no swarm/agents lookup needed in P1 because nothing has
-// dispatched yet -- a group's state is read entirely from what the planner
+// dispatched yet -- a stage's state is read entirely from what the planner
 // (or, from P2 on, the scheduler) already wrote into the record. This is the
 // function the "a restart survives from disk alone" doctrine rests on: call
 // it again after a fresh Store.Load and the answer is identical, because
 // nothing it reads lives only in process memory.
 //
-// A draft campaign (never authorized via the future `campaign start
+// A draft operation (never authorized via the future `operation start
 // --execute`) is never auto-transitioned by Derive -- a draft's own stored
 // Status is definitive until the owner authorizes it, mirroring "a swarm
 // never starts itself."
-func Derive(c *Campaign, now time.Time) Status {
+func Derive(c *Operation, now time.Time) Status {
 	if c.Status == StatusDraft {
 		return StatusDraft
 	}
 
-	statuses := make([]GroupStatus, len(c.Groups))
-	for i := range c.Groups {
-		statuses[i] = DeriveGroupStatus(&c.Groups[i])
+	statuses := make([]StageStatus, len(c.Stages))
+	for i := range c.Stages {
+		statuses[i] = DeriveStageStatus(&c.Stages[i])
 	}
 
 	activeIndex := -1
 	for i, gs := range statuses {
-		if gs == GroupDispatching || gs == GroupRunning || gs == GroupIntegrating {
+		if gs == StageDispatching || gs == StageRunning || gs == StageIntegrating {
 			activeIndex = i
 		}
 	}
@@ -148,10 +148,10 @@ func Derive(c *Campaign, now time.Time) Status {
 	allDone := true
 	anyDegraded := false
 	for _, gs := range statuses {
-		if gs != GroupDone && gs != GroupSkipped {
+		if gs != StageDone && gs != StageSkipped {
 			allDone = false
 		}
-		if gs == GroupDegraded {
+		if gs == StageDegraded {
 			anyDegraded = true
 		}
 	}
@@ -160,8 +160,8 @@ func Derive(c *Campaign, now time.Time) Status {
 		return StatusFinished
 	case anyDegraded:
 		// activeTerminal is true here (we returned above otherwise), so by
-		// construction no group after the degraded one is running -- the
-		// design's "with no group after it running" qualifier always holds
+		// construction no stage after the degraded one is running -- the
+		// design's "with no stage after it running" qualifier always holds
 		// at this point in the branch.
 		return StatusDegraded
 	default:

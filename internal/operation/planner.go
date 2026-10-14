@@ -1,5 +1,5 @@
 // Planner: a pure function from already-resolved roadmap/inbox/quota DATA to
-// a draft Campaign. It performs no I/O of its own -- reading the live
+// a draft Operation. It performs no I/O of its own -- reading the live
 // roadmap, the inbox, and provider quota state is a cmd/commandem concern
 // deferred until the owner's CLI-noun-shape decision lands (`commandem week
 // plan` will assemble a []Candidate the way `saturate.go`'s
@@ -8,7 +8,7 @@
 // is what makes "planner ordering respects dependencies and quota caps" a
 // deterministic, no-registry, no-provider unit test instead of an
 // integration test.
-package campaign
+package operation
 
 import (
 	"fmt"
@@ -19,7 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
-// Tier is a candidate's priority band (docs/design-campaign-runner.md
+// Tier is a candidate's priority band (docs/design-operation-runner.md
 // section 4 step 2): carryover first (it already slipped once), then
 // explicit weekly commitments, then roadmap "now" Missions, then "next".
 type Tier int
@@ -75,7 +75,7 @@ type Candidate struct {
 	Task string
 }
 
-// AccountBudget bounds how many campaign lanes may draw on one account this
+// AccountBudget bounds how many operation lanes may draw on one account this
 // week. Passed in as DATA by the caller -- the planner itself polls no
 // provider; a future `week plan` resolves this from saturate's headroom
 // heuristic for claude and the quota view for other providers (section 4
@@ -141,21 +141,21 @@ type PlanInput struct {
 	// RunsPerWindow, when > 0, sizes the dry-run renderer's "likely spans N
 	// windows" estimate (section 4 step 5); it changes no admission decision.
 	RunsPerWindow int
-	Fanout        int // per-group concurrency; 0 defaults to 3 (the fleet-wide fan-out ceiling convention)
+	Fanout        int // per-stage concurrency; 0 defaults to 3 (the fleet-wide fan-out ceiling convention)
 	Now           time.Time
 }
 
-// PlanResult is the planner's full, inspectable output: the draft Campaign
+// PlanResult is the planner's full, inspectable output: the draft Operation
 // ready for Store.Create, plus every warning and exclusion so a dry-run
 // preview never has to guess why a candidate is missing.
 type PlanResult struct {
-	Campaign *Campaign
-	Warnings []PlanWarning
+	Operation *Operation
+	Warnings  []PlanWarning
 	// Excluded holds candidates a dependency CYCLE removed from consideration
-	// entirely (never grouped, never sized).
+	// entirely (never stageed, never sized).
 	Excluded []Candidate
 	// Deferred holds candidates that survived dependency validation and
-	// grouping but did not make it into the plan: quota-capped, or blocked
+	// stageing but did not make it into the plan: quota-capped, or blocked
 	// because a dependency itself was deferred/excluded.
 	Deferred []Candidate
 	// RunsPerWindow carries PlanInput.RunsPerWindow through to Render, which
@@ -165,7 +165,7 @@ type PlanResult struct {
 	RunsPerWindow int
 }
 
-// Plan proposes a draft Campaign from in. Pure: identical input always
+// Plan proposes a draft Operation from in. Pure: identical input always
 // produces an identical output (including the generated ID, which the
 // caller may overwrite before Store.Create if determinism down to the ID
 // matters to a test).
@@ -216,11 +216,11 @@ func Plan(in PlanInput) PlanResult {
 		}
 	}
 
-	groupOf := assignStructuralGroups(survivors, byRef)
+	stageOf := assignStructuralStages(survivors, byRef)
 
 	order := append([]Candidate(nil), survivors...)
 	sort.SliceStable(order, func(i, j int) bool {
-		gi, gj := groupOf[order[i].MissionRef], groupOf[order[j].MissionRef]
+		gi, gj := stageOf[order[i].MissionRef], stageOf[order[j].MissionRef]
 		if gi != gj {
 			return gi < gj
 		}
@@ -285,20 +285,20 @@ func Plan(in PlanInput) PlanResult {
 		admitted[c.MissionRef] = true
 	}
 
-	groups := buildGroups(order, admitted, groupOf)
+	stages := buildStages(order, admitted, stageOf)
 
 	camp := New(in.Name, in.Week, now)
 	if camp.Name == "" {
 		camp.Name = "Week of " + in.Week
 	}
-	camp.Groups = groups
+	camp.Stages = stages
 	camp.Caps = Caps{Fanout: fanout}
 	camp.Status = StatusDraft
 
-	return PlanResult{Campaign: camp, Warnings: warnings, Excluded: excluded, Deferred: deferred, RunsPerWindow: in.RunsPerWindow}
+	return PlanResult{Operation: camp, Warnings: warnings, Excluded: excluded, Deferred: deferred, RunsPerWindow: in.RunsPerWindow}
 }
 
-// lessByPriority orders two candidates within the same structural group:
+// lessByPriority orders two candidates within the same structural stage:
 // Tier first (carryover < committed < now < next), then explicit Priority
 // (lower = more urgent, nil sorts last), then Project/Title for a fully
 // deterministic tie-break.
@@ -361,16 +361,16 @@ func removeCyclicCandidates(candidates []Candidate) (survivors []Candidate, warn
 	return survivors, warnings, excluded
 }
 
-// assignStructuralGroups is the topological pass of docs/
-// design-campaign-runner.md section 4 step 3: a candidate with no in-batch
-// dependency starts in group 0; a candidate depending on one in group K is
-// placed no earlier than group K+1. Safe against unbounded recursion because
+// assignStructuralStages is the topological pass of docs/
+// design-operation-runner.md section 4 step 3: a candidate with no in-batch
+// dependency starts in stage 0; a candidate depending on one in stage K is
+// placed no earlier than stage K+1. Safe against unbounded recursion because
 // removeCyclicCandidates already guarantees the surviving graph is acyclic.
-func assignStructuralGroups(survivors []Candidate, byRef map[string]*Candidate) map[string]int {
-	groupOf := make(map[string]int, len(survivors))
+func assignStructuralStages(survivors []Candidate, byRef map[string]*Candidate) map[string]int {
+	stageOf := make(map[string]int, len(survivors))
 	var resolve func(ref string) int
 	resolve = func(ref string) int {
-		if g, ok := groupOf[ref]; ok {
+		if g, ok := stageOf[ref]; ok {
 			return g
 		}
 		c := byRef[ref]
@@ -384,21 +384,21 @@ func assignStructuralGroups(survivors []Candidate, byRef map[string]*Candidate) 
 			}
 		}
 		g := maxDep + 1
-		groupOf[ref] = g
+		stageOf[ref] = g
 		return g
 	}
 	for i := range survivors {
 		resolve(survivors[i].MissionRef)
 	}
-	return groupOf
+	return stageOf
 }
 
-// buildGroups lays out the admitted candidates (in `order`, already
-// group-then-priority sorted) into dense Group records: a structural group
+// buildStages lays out the admitted candidates (in `order`, already
+// stage-then-priority sorted) into dense Stage records: a structural stage
 // with zero admitted candidates is dropped rather than persisted empty, and
-// the remaining groups are renumbered 0..N-1 so Campaign.Groups has no gaps
+// the remaining stages are renumbered 0..N-1 so Operation.Stages has no gaps
 // for the scheduler (P5) to special-case.
-func buildGroups(order []Candidate, admitted map[string]bool, groupOf map[string]int) []Group {
+func buildStages(order []Candidate, admitted map[string]bool, stageOf map[string]int) []Stage {
 	type bucket struct {
 		structuralIndex int
 		lanes           []Lane
@@ -409,7 +409,7 @@ func buildGroups(order []Candidate, admitted map[string]bool, groupOf map[string
 		if !admitted[c.MissionRef] {
 			continue
 		}
-		si := groupOf[c.MissionRef]
+		si := stageOf[c.MissionRef]
 		b, ok := byStructural[si]
 		if !ok {
 			b = &bucket{structuralIndex: si}
@@ -435,23 +435,23 @@ func buildGroups(order []Candidate, admitted map[string]bool, groupOf map[string
 	}
 	sort.Slice(buckets, func(i, j int) bool { return buckets[i].structuralIndex < buckets[j].structuralIndex })
 
-	groups := make([]Group, 0, len(buckets))
+	stages := make([]Stage, 0, len(buckets))
 	for gi, b := range buckets {
 		for li := range b.lanes {
-			b.lanes[li].ID = fmt.Sprintf("g%d-l%d", gi, li+1)
+			b.lanes[li].ID = fmt.Sprintf("s%d-l%d", gi, li+1)
 		}
-		groups = append(groups, Group{
+		stages = append(stages, Stage{
 			Index:  gi,
 			Lanes:  b.lanes,
-			Status: GroupPending,
+			Status: StagePending,
 		})
 	}
-	return groups
+	return stages
 }
 
 // taskFor returns the candidate's explicit Task, or the default synthesized
 // prompt (the same voice `saturate`'s computeSaturation already uses, so a
-// campaign lane and a saturate-staged run read identically to whoever
+// operation lane and a saturate-staged run read identically to whoever
 // reviews the queue).
 func taskFor(c Candidate) string {
 	if strings.TrimSpace(c.Task) != "" {

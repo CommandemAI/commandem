@@ -1,4 +1,4 @@
-package campaign
+package operation
 
 import (
 	"encoding/json"
@@ -14,15 +14,15 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// Store persists one file per campaign under a directory: <dir>/<id>.json,
+// Store persists one file per operation under a directory: <dir>/<id>.json,
 // each guarded by its own flock (<id>.json.lck) -- the exact internal/swarm
 // Store pattern (itself the internal/steer precedent), so a corrupt record
-// quarantines only itself and a control on one campaign never contends with
+// quarantines only itself and a control on one operation never contends with
 // another's scheduler tick.
 type Store struct{ dir string }
 
-// DefaultDir is <support>/campaigns.
-func DefaultDir() string { return support.Path("campaigns") }
+// DefaultDir is <support>/operations.
+func DefaultDir() string { return support.Path("operations") }
 
 // Open returns the store at DefaultDir.
 func Open() *Store { return &Store{dir: DefaultDir()} }
@@ -35,7 +35,7 @@ func (st *Store) Dir() string { return st.dir }
 
 func (st *Store) path(id string) (string, error) {
 	if !IsID(id) {
-		return "", fmt.Errorf("%w: %q is not a campaign id", ErrNotFound, id)
+		return "", fmt.Errorf("%w: %q is not an operation id", ErrNotFound, id)
 	}
 	return filepath.Join(st.dir, id+".json"), nil
 }
@@ -43,7 +43,7 @@ func (st *Store) path(id string) (string, error) {
 // Create persists a NEW record. Refuses an id that already exists (ErrExists),
 // a malformed id, or a structurally invalid record (Validate). The record is
 // bounded and stamped with the current schema before the write.
-func (st *Store) Create(c *Campaign) error {
+func (st *Store) Create(c *Operation) error {
 	p, err := st.path(c.ID)
 	if err != nil {
 		return err
@@ -52,7 +52,7 @@ func (st *Store) Create(c *Campaign) error {
 		return err
 	}
 	if err := os.MkdirAll(st.dir, 0o755); err != nil {
-		return fmt.Errorf("campaign: mkdir %s: %w", st.dir, err)
+		return fmt.Errorf("operation: mkdir %s: %w", st.dir, err)
 	}
 	return store.WithLock(p, func() error {
 		if _, err := os.Stat(p); err == nil {
@@ -66,7 +66,7 @@ func (st *Store) Create(c *Campaign) error {
 // (its bytes survive for recovery) and reported as ErrNotFound -- never
 // returned empty for a caller to save over. A newer-schema record reads fine
 // (unknown fields are ignored); only writes are refused.
-func (st *Store) Load(id string) (*Campaign, error) {
+func (st *Store) Load(id string) (*Operation, error) {
 	p, err := st.path(id)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (st *Store) Load(id string) (*Campaign, error) {
 // a newer commandem wrote, and refuses a structurally invalid result
 // (Validate) before anything touches disk. If fn returns an error nothing is
 // written.
-func (st *Store) Update(id string, fn func(*Campaign) error) error {
+func (st *Store) Update(id string, fn func(*Operation) error) error {
 	p, err := st.path(id)
 	if err != nil {
 		return err
@@ -105,15 +105,15 @@ func (st *Store) Update(id string, fn func(*Campaign) error) error {
 
 // List returns every readable record, newest first (CreatedAt, then id). A
 // corrupt record is quarantined and skipped; a missing directory is empty.
-func (st *Store) List() ([]*Campaign, error) {
+func (st *Store) List() ([]*Operation, error) {
 	entries, err := os.ReadDir(st.dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("campaign: list %s: %w", st.dir, err)
+		return nil, fmt.Errorf("operation: list %s: %w", st.dir, err)
 	}
-	var out []*Campaign
+	var out []*Operation
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".json") || !IsID(strings.TrimSuffix(name, ".json")) {
@@ -136,8 +136,8 @@ func (st *Store) List() ([]*Campaign, error) {
 
 // Resolve finds a record by exact id, then unique id prefix, then unique name
 // (case-insensitive) -- the resolveProject/swarm ladder applied to
-// campaigns. An ambiguous reference is ErrAmbiguous naming every candidate.
-func (st *Store) Resolve(ref string) (*Campaign, error) {
+// operations. An ambiguous reference is ErrAmbiguous naming every candidate.
+func (st *Store) Resolve(ref string) (*Operation, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return nil, fmt.Errorf("%w: empty reference", ErrNotFound)
@@ -151,8 +151,8 @@ func (st *Store) Resolve(ref string) (*Campaign, error) {
 	if err != nil {
 		return nil, err
 	}
-	pick := func(match func(*Campaign) bool) ([]*Campaign, []string) {
-		var hits []*Campaign
+	pick := func(match func(*Operation) bool) ([]*Operation, []string) {
+		var hits []*Operation
 		var ids []string
 		for _, c := range all {
 			if match(c) {
@@ -162,9 +162,9 @@ func (st *Store) Resolve(ref string) (*Campaign, error) {
 		}
 		return hits, ids
 	}
-	for _, match := range []func(*Campaign) bool{
-		func(c *Campaign) bool { return strings.HasPrefix(c.ID, ref) },
-		func(c *Campaign) bool { return c.Name != "" && strings.EqualFold(c.Name, ref) },
+	for _, match := range []func(*Operation) bool{
+		func(c *Operation) bool { return strings.HasPrefix(c.ID, ref) },
+		func(c *Operation) bool { return c.Name != "" && strings.EqualFold(c.Name, ref) },
 	} {
 		hits, ids := pick(match)
 		switch len(hits) {
@@ -173,44 +173,44 @@ func (st *Store) Resolve(ref string) (*Campaign, error) {
 		case 1:
 			return hits[0], nil
 		default:
-			return nil, fmt.Errorf("%w %q matches %d campaigns: %s", ErrAmbiguous, ref, len(hits), strings.Join(ids, ", "))
+			return nil, fmt.Errorf("%w %q matches %d operations: %s", ErrAmbiguous, ref, len(hits), strings.Join(ids, ", "))
 		}
 	}
 	return nil, fmt.Errorf("%w: %q", ErrNotFound, ref)
 }
 
-func read(p string) (*Campaign, error) {
+func read(p string) (*Operation, error) {
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, filepath.Base(p))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("campaign: read %s: %w", p, err)
+		return nil, fmt.Errorf("operation: read %s: %w", p, err)
 	}
-	var c Campaign
+	var c Operation
 	if err := json.Unmarshal(b, &c); err != nil || !IsID(c.ID) {
 		if err == nil {
 			err = fmt.Errorf("missing or malformed id %q", c.ID)
 		}
 		if q, qerr := store.QuarantineCorrupt(p); qerr == nil {
-			log.Errorf("campaign: corrupt %s quarantined to %s: %v", p, q, err)
+			log.Errorf("operation: corrupt %s quarantined to %s: %v", p, q, err)
 		} else {
-			log.Errorf("campaign: corrupt %s (quarantine failed: %v): %v", p, qerr, err)
+			log.Errorf("operation: corrupt %s (quarantine failed: %v): %v", p, qerr, err)
 		}
 		return nil, fmt.Errorf("%w: %s was corrupt and is quarantined", ErrNotFound, filepath.Base(p))
 	}
-	if c.Groups == nil {
-		c.Groups = []Group{}
+	if c.Stages == nil {
+		c.Stages = []Stage{}
 	}
 	return &c, nil
 }
 
-func write(p string, c *Campaign) error {
+func write(p string, c *Operation) error {
 	c.SchemaVersion = CurrentSchemaVersion
 	c.Bound()
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
-		return fmt.Errorf("campaign: encode %s: %w", c.ID, err)
+		return fmt.Errorf("operation: encode %s: %w", c.ID, err)
 	}
 	return store.WriteAtomic(p, b, 0o600)
 }

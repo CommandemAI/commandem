@@ -1,4 +1,4 @@
-package campaign
+package operation
 
 import (
 	"errors"
@@ -15,10 +15,10 @@ func TestNewIDFormatAndIsID(t *testing.T) {
 	if !IsID(id) {
 		t.Fatalf("NewID() = %q does not match IsID", id)
 	}
-	if !strings.HasPrefix(id, "camp-") {
+	if !strings.HasPrefix(id, "op-") {
 		t.Fatalf("NewID() = %q, want camp- prefix", id)
 	}
-	for _, bad := range []string{"", "camp-", "sw-1234567890-abcdef012345", "camp-1234567890-xyz", "../escape", "camp-1234567890-abcdef012345/../x"} {
+	for _, bad := range []string{"", "op-", "sw-1234567890-abcdef012345", "op-1234567890-xyz", "../escape", "op-1234567890-abcdef012345/../x"} {
 		if IsID(bad) {
 			t.Fatalf("IsID(%q) = true, want false", bad)
 		}
@@ -40,11 +40,11 @@ func TestNewSeedsDraftWithCreatedEvent(t *testing.T) {
 
 func TestValidateRefusesStructuralOverflow(t *testing.T) {
 	c := New("big", "2026-W42", t0)
-	for i := 0; i < MaxGroups+1; i++ {
-		c.Groups = append(c.Groups, Group{Index: i})
+	for i := 0; i < MaxStages+1; i++ {
+		c.Stages = append(c.Stages, Stage{Index: i})
 	}
-	if err := c.Validate(); !errors.Is(err, ErrTooManyGroups) {
-		t.Fatalf("Validate() err = %v, want ErrTooManyGroups", err)
+	if err := c.Validate(); !errors.Is(err, ErrTooManyStages) {
+		t.Fatalf("Validate() err = %v, want ErrTooManyStages", err)
 	}
 }
 
@@ -54,7 +54,7 @@ func TestValidateRefusesTooManyLanes(t *testing.T) {
 	for i := 0; i < MaxLanesTotal+1; i++ {
 		lanes = append(lanes, Lane{ID: fmt.Sprintf("g0-l%d", i), Project: "p", MissionRef: "p@m-0000000a", State: LanePlanned})
 	}
-	c.Groups = []Group{{Index: 0, Lanes: lanes}}
+	c.Stages = []Stage{{Index: 0, Lanes: lanes}}
 	if err := c.Validate(); !errors.Is(err, ErrTooManyLanes) {
 		t.Fatalf("Validate() err = %v, want ErrTooManyLanes", err)
 	}
@@ -62,9 +62,9 @@ func TestValidateRefusesTooManyLanes(t *testing.T) {
 
 func TestValidateRefusesDuplicateLaneID(t *testing.T) {
 	c := New("dup", "2026-W42", t0)
-	c.Groups = []Group{
-		{Index: 0, Lanes: []Lane{{ID: "g0-l1", Project: "a", MissionRef: "a@m-0000000a", State: LanePlanned}}},
-		{Index: 1, Lanes: []Lane{{ID: "g0-l1", Project: "b", MissionRef: "b@m-0000000b", State: LanePlanned}}},
+	c.Stages = []Stage{
+		{Index: 0, Lanes: []Lane{{ID: "s0-l1", Project: "a", MissionRef: "a@m-0000000a", State: LanePlanned}}},
+		{Index: 1, Lanes: []Lane{{ID: "s0-l1", Project: "b", MissionRef: "b@m-0000000b", State: LanePlanned}}},
 	}
 	if err := c.Validate(); !errors.Is(err, ErrDuplicateLane) {
 		t.Fatalf("Validate() err = %v, want ErrDuplicateLane", err)
@@ -73,7 +73,7 @@ func TestValidateRefusesDuplicateLaneID(t *testing.T) {
 
 func TestValidateAcceptsAWellFormedRecord(t *testing.T) {
 	c := New("ok", "2026-W42", t0)
-	c.Groups = []Group{{Index: 0, Lanes: []Lane{{ID: "g0-l1", Project: "a", MissionRef: "a@m-0000000a", State: LanePlanned}}}}
+	c.Stages = []Stage{{Index: 0, Lanes: []Lane{{ID: "s0-l1", Project: "a", MissionRef: "a@m-0000000a", State: LanePlanned}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("Validate() of a well-formed record = %v, want nil", err)
 	}
@@ -101,9 +101,9 @@ func TestBoundTruncatesNameAndCapsEvents(t *testing.T) {
 
 func TestLaneCount(t *testing.T) {
 	c := New("n", "2026-W42", t0)
-	c.Groups = []Group{
-		{Index: 0, Lanes: []Lane{{ID: "g0-l1"}, {ID: "g0-l2"}}},
-		{Index: 1, Lanes: []Lane{{ID: "g1-l1"}}},
+	c.Stages = []Stage{
+		{Index: 0, Lanes: []Lane{{ID: "s0-l1"}, {ID: "s0-l2"}}},
+		{Index: 1, Lanes: []Lane{{ID: "s1-l1"}}},
 	}
 	if got := c.LaneCount(); got != 3 {
 		t.Fatalf("LaneCount() = %d, want 3", got)
