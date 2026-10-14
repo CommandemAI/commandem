@@ -1410,7 +1410,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid pairing request"}`, http.StatusBadRequest)
 		return
 	}
-	suggested, ok := consumePairing(strings.TrimSpace(req.Code))
+	suggested, scope, ok := consumePairing(strings.TrimSpace(req.Code))
 	if !ok {
 		// Deliberately generic: no signal whether a pairing is armed at all.
 		http.Error(w, `{"error":"pairing failed"}`, http.StatusForbidden)
@@ -1420,15 +1420,61 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = suggested
 	}
-	token, finalName, err := mintDeviceToken(name)
+	// scope travels from the owner's `commandem pair --scope` choice through
+	// consumePairing, already normalized -- the phone never chooses its own
+	// power (Mission 803).
+	token, finalName, err := mintDeviceTokenWithScope(name, scope)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, map[string]any{
-		"token": token, "name": finalName,
+		"token": token, "name": finalName, "scope": scope,
 		"allow_dispatch": s.cfg.AllowDispatch,
 	})
+}
+
+// --- GET /api/pair/devices: read-only paired-device roster -----------------
+//
+// The web client's device-management screen (and Android's) needs the same
+// roster `commandem pair --list` shows on the Mac, without shelling the CLI.
+// Deliberately available to EVERY authenticated principal, including a
+// read-scoped device: seeing who else is paired is status data, the same
+// trust tier as seeing project status, and there is no write here -- minting,
+// revoking, or rescoping a device stays a Mac-side `commandem pair` action
+// (or DELETE /api/pair/current for self-revoke). Never includes the token
+// hash.
+func (s *webServer) handlePairDevices(w http.ResponseWriter, _ *http.Request) {
+	ds, err := loadDevices()
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	ls, _ := loadLastSeen() // best-effort, same as pairList
+	type pairedDevice struct {
+		Name     string `json:"name"`
+		Created  string `json:"created"`
+		LastSeen string `json:"last_seen,omitempty"`
+		Scope    string `json:"scope"`
+	}
+	out := struct {
+		SchemaVersion int            `json:"schema_version"`
+		Devices       []pairedDevice `json:"devices"`
+	}{SchemaVersion: 1, Devices: []pairedDevice{}}
+	for _, d := range ds.Devices {
+		e := pairedDevice{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339), Scope: deviceEffectiveScope(d.Scope)}
+		seen := d.LastSeen
+		if ls != nil {
+			if t, ok := ls.Seen[d.Name]; ok {
+				seen = t
+			}
+		}
+		if !seen.IsZero() {
+			e.LastSeen = seen.UTC().Format(time.RFC3339)
+		}
+		out.Devices = append(out.Devices, e)
+	}
+	writeJSON(w, out)
 }
 
 // --- DELETE /api/pair/current: revoke the calling paired device -----------
