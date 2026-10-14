@@ -6,6 +6,23 @@
     "active": {
       "items": {
         "properties": {
+          "action": {
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
           "attention_reason": {
             "type": "string"
           },
@@ -31,6 +48,9 @@
             "type": "integer"
           },
           "suggest": {
+            "type": "string"
+          },
+          "suggestion_text": {
             "type": "string"
           },
           "summary": {
@@ -59,11 +79,31 @@
         ],
         "type": "object"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "attention": {
       "items": {
         "properties": {
+          "action": {
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
           "attention_reason": {
             "type": "string"
           },
@@ -89,6 +129,9 @@
             "type": "integer"
           },
           "suggest": {
+            "type": "string"
+          },
+          "suggestion_text": {
             "type": "string"
           },
           "summary": {
@@ -117,7 +160,10 @@
         ],
         "type": "object"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "fleet_attention": {
       "items": {
@@ -161,6 +207,23 @@
     "idle": {
       "items": {
         "properties": {
+          "action": {
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
           "attention_reason": {
             "type": "string"
           },
@@ -186,6 +249,9 @@
             "type": "integer"
           },
           "suggest": {
+            "type": "string"
+          },
+          "suggestion_text": {
             "type": "string"
           },
           "summary": {
@@ -214,7 +280,10 @@
         ],
         "type": "object"
       },
-      "type": "array"
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "refresh_ms": {
       "type": "integer"
