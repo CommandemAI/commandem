@@ -1,0 +1,17 @@
+target: gemini
+=== file: .gemini/agents/blank.md (hash 868c248c26ea) ===
+---
+# commandem:agent blank rev 868c248c26ea (generated; edit .commandem/agents/blank.toml)
+name: blank
+description: Core toolset under the fleet policy.
+tools:
+  - read_file
+  - grep_search
+  - glob
+  - replace
+  - write_file
+  - run_shell_command
+---
+
+You are a general-purpose agent. Read, edit, and run commands as the task needs.
+WARNING[permissions.mode]: gemini has no per-agent permission field; the session's approval policy applies

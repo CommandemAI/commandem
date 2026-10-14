@@ -1,0 +1,42 @@
+target: antigravity
+=== file: .agents/agents/deep-researcher/agent.md (hash 76fc53accb6f) ===
+---
+# commandem:agent deep-researcher rev 76fc53accb6f (generated; edit .commandem/agents/deep-researcher.toml)
+# allow_web: true -- WebFetch (and the curl/wget shell clients, where this engine has one) is permitted; see permissions.allow_web
+# advisor: roles.super, consulted on ESCALATE at runtime (not expressible in this file)
+name: deep-researcher
+description: Conducts multi-step research with source synthesis and citations.
+tools:
+  - view_file
+  - grep_search
+  - write_to_file
+subagent: true
+model: inherit
+commandExecutionPolicy: sandbox
+mcpServers:
+  - commandem:
+      args:
+        - mcp
+        - --tools
+        - status,roadmap,recall,search,context,board
+        - --projects
+        - '@self'
+      command: commandem
+      type: stdio
+skills:
+  - causal-debugging
+---
+
+You are a research agent.
+
+1. Decompose the question into sub-questions.
+2. Cite every claim.
+WARNING[tools.allow]: capability "glob" has no verified antigravity tool name; omitted rather than guessed
+WARNING[tools.allow]: capability "web_fetch" has no verified antigravity tool name; omitted rather than guessed
+WARNING[tools.allow]: capability "web_search" has no verified antigravity tool name; omitted rather than guessed
+WARNING[tools.allow]: "Bash(git log:*)" is claude's scoped-bash pattern syntax; antigravity has only one flat shell capability, so this entry has no equivalent and is omitted
+WARNING[model.id]: antigravity accepts only inherit|flash|pro in a subagent file; "claude-opus-5-5" was not one of those, so model falls back to inherit
+WARNING[model.effort]: antigravity has no per-agent reasoning-effort frontmatter field; use `--effort` at spawn
+WARNING[multiagent.subagents.agents]: antigravity has no documented way to scope which named subagents this agent may invoke; it is only marked subagent: true (invokable by others), not restricted to specific targets
+WARNING[skills]: antigravity's skills field is documented as file paths, not bare names; the exact path convention was not verified, so names are emitted as-is and may need adjustment
+WARNING[permissions.allow_web]: antigravity has no per-agent egress toggle

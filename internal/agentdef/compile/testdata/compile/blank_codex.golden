@@ -1,0 +1,8 @@
+target: codex
+=== file: .codex/agents/blank.toml (hash fda16507637d) ===
+# commandem:agent blank rev fda16507637d (generated; edit .commandem/agents/blank.toml)
+name = "blank"
+description = "Core toolset under the fleet policy."
+developer_instructions = "You are a general-purpose agent. Read, edit, and run commands as the task needs."
+WARNING[tools.allow]: codex subagent files have no per-tool capability list; the only expressible lever is features.shell_tool (on/off), derived from permissions.mode and whether "bash" is allowed
+WARNING[permissions.mode]: codex subagent files cannot set approval_policy; ask and edit both inherit the parent session's approval policy unchanged

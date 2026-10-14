@@ -322,9 +322,9 @@ Classes:
 | Engine | Target file | Verified format (2026-10-13) |
 |---|---|---|
 | claude (2.1.281) | `.claude/agents/<slug>.md` | YAML frontmatter + body; `name, description, tools, disallowedTools, model, effort, permissionMode, maxTurns, skills, mcpServers, isolation, memory, ...` ([sub-agents](https://code.claude.com/docs/en/sub-agents)) |
-| codex (0.160.0) | `.codex/agents/<slug>.toml` | TOML config layer; required `name, description, developer_instructions`; optional `model, model_reasoning_effort, sandbox_mode, mcp_servers, skills.config` ([subagents](https://developers.openai.com/codex/agent-configuration/subagents)) |
+| codex (0.160.0) | `.codex/agents/<slug>.toml` | TOML table; required `name, description, developer_instructions`; optional `model, model_reasoning_effort, model_reasoning_summary, model_verbosity, features.{shell_tool,apps,plugins,memories,request_permissions_tool}, skills.config, skills.bundled.enabled, skills.include_instructions` ([subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents); `developers.openai.com` 308-redirects there as of this date). **A3 CORRECTION:** `sandbox_mode`, `approval_policy`, `model_provider` and `mcp_servers` are NOT valid optional fields of this file -- the docs state verbatim that these "don't override the parent configuration when placed in a custom agent file" and "[a] custom agent file can't replace those settings." Independently confirmed against the installed codex-darwin-arm64 0.160.0 native binary's own validation-error strings ("agent role file at <path> must contain a TOML table", "must define a non-empty `name`", "% must define `developer_instructions`"). |
 | gemini (0.59.0) | `.gemini/agents/<slug>.md` | YAML frontmatter; `name, description, kind, tools, mcpServers, model, temperature, max_turns, timeout_mins` ([subagents](https://geminicli.com/docs/core/subagents/)) |
-| antigravity (agy 1.2.3) | `.agents/agents/<slug>.md` | YAML frontmatter; `name, description, tools, mainAgent, subagent, model (inherit\|flash\|pro), commandExecutionPolicy, mcpServers, skills, plugins` ([subagents](https://antigravity.google/docs/subagents/)) |
+| antigravity (agy 1.3.4) | `.agents/agents/<slug>/agent.md` | YAML frontmatter; `name, description, tools, mainAgent, subagent, model (inherit\|flash\|pro), commandExecutionPolicy, mcpServers, skills, plugins` ([subagents](https://antigravity.google/docs/subagents/)). **A3 CORRECTION:** the target is a PER-AGENT DIRECTORY, not a flat `<slug>.md` file -- confirmed against the installed agy binary's own format string `"{workspace}/.agents/agents/{agent_name}/"` plus its `"failed to write agent.md"`/`"failed to format agent.md"` error strings; the file inside that directory is always literally named `agent.md`. (Also note: the design doc's Appendix A cited agy 1.2.3; this install had auto-updated to 1.3.4 by the time A3 verified it, recorded rather than silently overwritten.) |
 | local | none | Compiled at dispatch into the system prompt plus the tool schemas Commandem owns (the `local` adapter) |
 | Managed Agents | `POST /v1/agents` JSON | section 5 |
 
@@ -359,17 +359,23 @@ compiler emits a warning row for it rather than dropping it silently.
 | system | body | `developer_instructions` | body | body | system message |
 | model.id | full id or alias | model string (a claude id is refused: engine mismatch) | model string, else `inherit` | `inherit\|flash\|pro` only; other ids become `inherit` + warning | local model |
 | effort | `effort` (low..max) | `model_reasoning_effort` (low..max; `ultra` unused) | n/a (warning) | n/a in file; `--effort` at spawn | n/a |
-| tools.allow | `tools:` translated (2.3) | n/a: no tool list; expressed only via `sandbox_mode` (lossy) | `tools:` translated | `tools:` translated | Commandem's own schemas, filtered |
-| permissions.mode plan | `permissionMode: plan` | `sandbox_mode = "read-only"` | n/a: no per-agent field; session policy applies (warning) | `commandExecutionPolicy: off` (to verify, A3) | no tools sent |
-| permissions.mode ask/edit | `permissionMode: default` | `sandbox_mode = "workspace-write"`; never `danger-full-access` | n/a (session) | `commandExecutionPolicy: sandbox` | Commandem confirms each call |
-| fleet floor (deny set) | `disallowedTools:` = effective deny (floor + project deny), so the floor travels with the file into raw `claude --agent` | n/a in file (sandbox blocks network; disclosed) | n/a in file | n/a in file | enforced by Commandem |
-| allow_web | drops WebFetch from `disallowedTools`; disclosed in marker comment | n/a (workspace-write blocks network) | n/a | n/a | n/a |
-| mcp_servers | `mcpServers:` inline | `[mcp_servers.<id>]` | `mcpServers:` inline | `mcpServers:` inline | n/a v1 |
-| skills | `skills:` (preloaded) | `[[skills.config]] path=` | n/a in agent file (`.gemini/skills/` exists, separate) | `skills:` paths | n/a |
-| subagents | `tools: Agent(<slugs>)` | parent fan-out only (n/a) | n/a: subagents cannot call subagents | `subagent: true` + nested (<=10) | n/a |
+| tools.allow | `tools:` translated (2.3) | n/a: no per-tool capability list at all (**A3 CORRECTION:** not `sandbox_mode`, which cannot be set here -- see 2.1; the only real lever is the boolean `features.shell_tool`) | `tools:` translated | `tools:` translated | Commandem's own schemas, filtered |
+| permissions.mode plan | `permissionMode: plan` | `features.shell_tool = false` (**A3 CORRECTION**, replaces the design's original `sandbox_mode = "read-only"`, which is not a settable field -- see 2.1) | n/a: no per-agent field; session policy applies (warning) | `commandExecutionPolicy: off` (A3-verified: the field and its four values -- off/auto/eager/sandbox -- are docs-confirmed; the off/sandbox MAPPING is the design's own choice, not independently re-derived) | no tools sent |
+| permissions.mode ask/edit | `permissionMode: default` | n/a in file: approval_policy inherits the parent session unchanged for both (**A3 CORRECTION**, replaces `sandbox_mode = "workspace-write"`, which cannot be set here) | n/a (session) | `commandExecutionPolicy: sandbox` | Commandem confirms each call |
+| fleet floor (deny set) | `disallowedTools:` = effective deny (floor + project deny), so the floor travels with the file into raw `claude --agent` | n/a in file; inherits whatever sandbox the PARENT session was spawned under (Commandem's own spawn-time `-s` flag, unrelated to this file) | n/a in file | n/a in file | enforced by Commandem |
+| allow_web | drops WebFetch from `disallowedTools`; disclosed as a comment line in the generated file | n/a: no sandbox_mode here to lift; network access is controlled by the inherited parent-session sandbox | n/a | n/a | n/a |
+| mcp_servers | `mcpServers:` inline | **A3 CORRECTION:** NOT settable here either -- the same docs sentence names `mcp_servers` alongside `sandbox_mode` as inherited-and-unoverridable; a definition's MCP servers are not applied to this target (warned), and must instead be configured in `~/.codex/config.toml` / the project's `.codex/config.toml` | `mcpServers:` inline | `mcpServers:` inline | n/a v1 |
+| skills | `skills:` (preloaded) | n/a: `skills.config` DISABLES specific bundled skills (default on); it has no mechanism to preload an additional named one, so commandem's skills list (which names skills to enable) has no faithful translation here (warned) | n/a in agent file (`.gemini/skills/` exists, separate) | `skills:` -- A3 note: the official docs describe this as file PATHS, not bare names; the exact path convention was not verified, so names are emitted as-is with a warning | n/a |
+| subagents | `tools: Agent(<slugs>)` (A3 note: the name-list ONLY restricts spawning when the file runs as `claude --agent`'s main thread, per the docs' own documented limitation; as an ordinary Task-dispatched subagent the list is ignored, which the compiler discloses as a warning) | parent fan-out only (n/a) | n/a: subagents cannot call subagents | `subagent: true` (A3 note: docs give no way to scope which NAMED subagents may be invoked, only whether this agent itself is invokable; warned) | n/a |
 | advisor | n/a in file; `roles.super` + ESCALATE at runtime | same | same | same | same |
 | workflows | n/a in file; a swarm template link (3.3) | same | same | same | same |
 | maxTurns | `maxTurns` | n/a | `max_turns` | n/a | Commandem cap |
+
+**A3 note on maxTurns:** none of the five columns above actually emit this
+field, for every engine, because `internal/agentdef`'s shipped v1
+`Definition` (A1) has no corresponding value to read -- a schema gap the
+compiler found rather than a translation loss, so it is never emitted and
+never warned about. Revisit if/when a future schema revision adds it.
 
 Two invariants:
 1. **When Commandem launches a run, the fleet policy applies at spawn
@@ -384,27 +390,59 @@ Two invariants:
    engine can express, and the gap is disclosed in the compile
    report.**
    - claude can carry it (`disallowedTools`).
-   - codex carries network isolation via `sandbox_mode`.
+   - codex carries NOTHING in the file itself (**A3 CORRECTION**: the
+     original wording here said codex "carries network isolation via
+     `sandbox_mode`", conflating the subagent FILE with Commandem's own
+     spawn-time `-s` flag from bullet 1 above. The file cannot set
+     `sandbox_mode` at all -- section 2.1/2.2. A codex agent file used
+     standalone, outside Commandem, inherits whatever sandbox the user's
+     own `codex` session happens to be running under at the time, which is
+     exactly as strong or weak as that session's OWN posture, not
+     something this file contributes).
    - gemini and antigravity cannot carry a deny list.
 
 ### 2.3 Capability vocabulary
+
+All cells below are now A3-VERIFIED (2026-10-13) -- against the installed
+CLI itself, not only its docs, per the "never a guessed name" instruction.
+Method per engine: claude and antigravity's four already-verified cells
+came from official docs plus this repo's own `.claude/agents/commander.md`;
+gemini's full eight-capability row was re-verified against the INSTALLED
+gemini-cli 0.59.0 bundle's own exported `*_TOOL_NAME` constants
+(`/opt/homebrew/lib/node_modules/@google/gemini-cli/bundle/*.js`), the
+strongest possible evidence since it is the exact code that runs; `write`
+for antigravity came from the installed agy 1.3.4 binary's own embedded
+system-prompt text and a literal few-shot tool-call example (the official
+docs do not name it). `glob`/`web_fetch`/`web_search` for antigravity
+remain UNVERIFIED and are deliberately left blank: neither the official
+docs nor the binary's own canonical tool enumeration
+("grep_search, find_by_name, view_file, write_to_file, edit_file,
+multi_replace_file_content, and list_dir") names them, so the compiler
+warns instead of guessing (candidates glimpsed once in the binary outside
+that list -- `find_by_name`, `search_web` -- were not strong enough
+evidence to call verified).
 
 | Capability | claude | gemini | antigravity | Managed toolset |
 |---|---|---|---|---|
 | read | `Read` | `read_file` (verified) | `view_file` (verified) | `read` |
 | grep | `Grep` | `grep_search` (verified) | `grep_search` (verified) | `grep` |
-| glob | `Glob` | to verify (A3) | to verify | `glob` |
-| edit | `Edit` | to verify | `replace_file_content` (verified) | `edit` |
-| write | `Write` | to verify | to verify | `write` |
-| bash | `Bash` (+ `Bash(cmd:*)` patterns) | to verify | `run_command` (verified) | `bash` |
-| web_fetch | `WebFetch` | to verify | to verify | `web_fetch` |
-| web_search | `WebSearch` | to verify | to verify | `web_search` |
+| glob | `Glob` | `glob` (verified via `GLOB_TOOL_NAME`) | unverified -- no literal "glob" tool found; the closest analogue is `find_by_name`, not interchangeable, so the compiler warns rather than emitting either | `glob` |
+| edit | `Edit` | `replace` (verified via `EDIT_TOOL_NAME`; NOT "replace_file_content" -- that is Antigravity's name, a different product) | `replace_file_content` (verified, official docs example) | `edit` |
+| write | `Write` | `write_file` (verified via `WRITE_FILE_TOOL_NAME`) | `write_to_file` (verified via the installed binary; absent from the official docs) | `write` |
+| bash | `Bash` (+ `Bash(cmd:*)` patterns) | `run_shell_command` (verified via `SHELL_TOOL_NAME`; NOT "run_command", which is antigravity's name) | `run_command` (verified) | `bash` |
+| web_fetch | `WebFetch` | `web_fetch` (verified via `WEB_FETCH_TOOL_NAME`) | unverified -- no single fetch-a-URL tool was found; antigravity's browser-page tools (`read_browser_page`, ...) are a different shape, not a drop-in equivalent, so the compiler warns | `web_fetch` |
+| web_search | `WebSearch` | `google_web_search` (verified via `WEB_SEARCH_TOOL_NAME`; NOT the literal string "web_search") | unverified -- the one candidate seen (`search_web`, in a safety-monitor's read-only tool allowlist) was not corroborated by the docs or the canonical tool-enumeration string, so the compiler warns rather than emit it | `web_search` |
 
-Codex has no per-agent tool list. Bash patterns (`Bash(git show:*)`, as in
-the audit script) are claude-only. Other engines get the bare capability
-plus a warning. Unit A3 must verify each "to verify" cell from the
-installed CLI before emitting it. An unverified cell is emitted as a
-warning, never as a guessed name.
+Codex has no per-agent tool list (A3-confirmed; see 2.1/2.2 -- its own
+docs state the inherited parent session's tools apply unchanged, with no
+file-level list at all). Bash patterns (`Bash(git show:*)`, as in the
+audit script) are claude-only; a `Bash(...)` entry has no equivalent on
+gemini or antigravity (their shell capability is a single flat tool, no
+pattern syntax) and is warned rather than passed through or collapsed to
+a guessed bare name. Other engines get the bare capability plus a
+warning. An unverified cell is emitted as a warning, never as a guessed
+name (TestUnverifiedCapabilityIsWarningNotName,
+`internal/agentdef/compile`).
 
 ## 3. Templates
 
@@ -476,9 +514,16 @@ originals stay importable and round-trip losslessly, but are not shipped.
 ### 4.1 Local engines (stdio)
 
 - Compile adds the `commandem` server (`commandem mcp`, stdio) to the
-  agent's MCP block for every engine that supports one: claude
-  `mcpServers`, codex `[mcp_servers.commandem]`, gemini and antigravity
-  `mcpServers`.
+  agent's MCP block for every engine whose PER-AGENT FILE can actually
+  carry one: claude and gemini and antigravity's `mcpServers`. **A3
+  CORRECTION:** codex is NOT in that list -- a codex subagent TOML file
+  cannot scope MCP servers at all (section 2.1/2.2; they inherit the
+  parent session's and "can't override" them), so compile emits a
+  warning instead of a `[mcp_servers.commandem]` table that would have no
+  effect. Reaching codex sessions needs the server configured once in
+  `~/.codex/config.toml` or the project's `.codex/config.toml`, outside
+  any individual agent file -- out of this unit's scope, noted for
+  whichever unit owns codex MCP wiring.
 - An agent in any repo can then orient on the fleet:
   - tools: status, roadmap, board, recall, search;
   - recipes as prompts;
@@ -798,8 +843,13 @@ Sections:
 
 - **Not a security boundary beyond the existing ones.**
   - A compiled file used outside Commandem carries only what its
-    engine can express. claude carries the deny list; codex carries
-    network isolation; gemini and antigravity carry neither. The
+    engine can express. claude carries the deny list; codex, gemini,
+    and antigravity carry NOTHING in the file itself (**A3
+    CORRECTION:** the original wording said codex "carries network
+    isolation via sandbox_mode" -- that field cannot be set in a codex
+    subagent file at all, section 2.1/2.2; a codex agent file used
+    standalone inherits whatever sandbox the invoking session happens
+    to be running under, contributing no isolation of its own). The
     compile report says this per file.
 - **Managed `auto` permissions and hosted egress are Anthropic's.**
   Commandem shows them and cannot enforce the local hard floor inside a
@@ -807,11 +857,20 @@ Sections:
 - **The advisor is not the same mechanism locally.** Super-on-ESCALATE
   is a turn, not a mid-turn consult. Export carries the model id, not
   the behavior.
-- **Some engine fields are unverified.** Several gemini/antigravity
-  tool names, antigravity's `commandExecutionPolicy` for plan mode,
-  and codex per-server tool filtering. Unit A3 verifies each from the
-  installed CLI. An unverified mapping is a warning, never a guessed
-  name.
+- **Some engine fields remain unverified, by design rather than
+  oversight (A3, 2026-10-13).** Gemini's full capability vocabulary is
+  now verified against the installed CLI's own bundled source, and
+  antigravity's `commandExecutionPolicy` field + its four values
+  (off/auto/eager/sandbox) are docs-confirmed. What is STILL
+  unverified: antigravity's glob/web_fetch/web_search tool names (no
+  equivalent was found with enough confidence to call verified --
+  section 2.3), and the exact file-path convention antigravity's
+  `skills:` field expects (names are emitted as-is, with a warning).
+  Codex per-server tool filtering is now moot rather than unverified: a
+  codex subagent file has no per-tool list OR per-agent MCP servers at
+  all (section 2.1/2.2), so there is no filtering surface to verify.
+  An unverified mapping is a warning, never a guessed name
+  (`TestUnverifiedCapabilityIsWarningNotName`).
 - **Gemini CLI's future is uncertain.** Its docs banner says the unpaid
   and Google One tiers moved to Antigravity CLI on 2026-06-18 (D8).
 - **Byte-identical YAML round-trip is not claimed.** Semantic equality
@@ -838,7 +897,7 @@ claude's. Each unit lists disjoint files and a red/green test.
 |---|---|---|---|
 | **A1** agentdef core | codex | `internal/agentdef/{agentdef,store,validate}.go`, `contract/vocab.json` (+ Go consts, Swift `WireVocab` follow-up in U1) | `TestLoadSaveRoundTrip`, `TestRefusesNewerSchemaOnWrite`, `TestLibraryVersionImmutable` (save twice gives v1 and v2, never an overwrite), `TestValidateRejectsHardFloorLift` (a def whose tools name `ssh` with `allow` fails validation). Each test fails on a stub returning nil |
 | **A2** Managed import/export | codex | `internal/agentdef/managed.go`, `internal/agentdef/testdata/managed/{blank-agent,deep-researcher}.yaml` + `.json` twins (Appendix A, byte-exact) | `TestManagedRoundTripGolden` (both fixtures deep-equal after import->export, absent stays absent, model and effort forms preserved). `TestDeepResearcherNoMultiagentEmitted` (red if export adds default `multiagent`). `TestAdvisorPairingPreserved` (the opus+haiku pair survives unvalidated). `TestUnknownFieldPassthrough` (an invented `tools[0].configs[0].foo` survives). YAML and JSON cases both ship (D1 decided: both) |
-| **A3** engine compilers | claude | `internal/agentdef/compile/{claude,codex,gemini,antigravity,local,caps}.go` + `testdata/compile/*` goldens | Per-engine golden files. `TestCodexRefusesClaudeModel`. `TestCompileRefusesUnmarkedTarget`. `TestClaudeCarriesFloorInDisallowedTools` (red if a floor entry is missing). `TestUnverifiedCapabilityIsWarningNotName`. Includes the CLI verification of every "to verify" cell, recorded in the golden header |
+| **A3** engine compilers | claude | `internal/agentdef/compile/{claude,codex,gemini,antigravity,local,caps}.go` + `testdata/compile/*` goldens | SHIPPED (`internal/agentdef/compile`). Per-engine golden files (`blank`/`deep-researcher` fixtures x 5 targets, `COMMANDEM_UPDATE_GOLDEN=1` to regenerate). `TestCodexRefusesClaudeModel`. `TestCompileRefusesUnmarkedTarget`. `TestClaudeCarriesFloorInDisallowedTools` (red if a floor entry is missing). `TestUnverifiedCapabilityIsWarningNotName`. The CLI verification of every "to verify" cell is recorded in `caps.go`'s package doc comment and section 2.3 above; it found three real corrections against this doc (codex's `sandbox_mode`/`mcp_servers` are not settable per-agent; antigravity's target is a per-agent directory, not a flat file; gemini's full 8-capability vocabulary is now binary-verified), each fixed in place rather than silently shipped wrong. Exposes `Compile`/`CompileMany` (pure: `Definition` -> `Plan{Files, Warnings}`, paths relative to the project root) and `ClassifyExisting`/`FileStatus.Writable` (the refuse-unmarked/report-drift decision); A4 owns the actual disk write |
 | **A4** CLI modes | claude | `cmd/commandem/agentsdef.go`, `cmd/commandem/cobracmd.go` (flags once), `test/e2e/agentdef_test.go`, CLAUDE.md verb index | e2e: `--templates --json` is an object; `--import fixture --json` maps rows; `--compile --engine all` without `--apply` writes nothing (red if any file appears); `--compile --apply` writes four marked files; a second run is idempotent; `--check` exits 1 after a hand edit; self-gate refuses `--apply` under `COMMANDEM_AGENT_RUN=1`. `TestEveryVerbDocumented` and the flag-naming test stay green |
 
 ### Phase 2: templates
@@ -1029,7 +1088,17 @@ user-facing strings, not to imported content.
   - antigravity: [subagents](https://antigravity.google/docs/subagents/),
     [skills](https://antigravity.google/docs/skills/).
 - Installed versions: claude 2.1.281, codex-cli 0.160.0, gemini 0.59.0,
-  agy 1.2.3, ollama 0.40.2.
+  agy 1.2.3, ollama 0.40.2. (A3, re-verifying 2026-10-13: agy had
+  auto-updated to 1.3.4 by then; codex-darwin-arm64 confirmed at 0.160.0.)
+- A3's verification sources (2026-10-13, for section 2 and Appendix B):
+  code.claude.com/docs/en/sub-agents;
+  learn.chatgpt.com/docs/agent-configuration/subagents (developers.openai.com
+  308-redirects here as of this date); geminicli.com/docs/core/subagents/;
+  antigravity.google/docs/subagents/; the installed gemini-cli 0.59.0
+  bundle's own source
+  (`/opt/homebrew/lib/node_modules/@google/gemini-cli/bundle/*.js`); `strings`
+  over the installed agy 1.3.4 and codex-darwin-arm64 0.160.0 native
+  binaries.
 - Managed Agents: the section 5.1 links, fetched 2026-10-13.
 - Commandem source at `d3e0332e`:
   - `cmd/commandem/agents.go`, `internal/agents/tiergate.go`;

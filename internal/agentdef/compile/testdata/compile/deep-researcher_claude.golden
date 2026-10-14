@@ -1,0 +1,67 @@
+target: claude
+=== file: .claude/agents/deep-researcher.md (hash 5d1889aabafa) ===
+---
+# commandem:agent deep-researcher rev 5d1889aabafa (generated; edit .commandem/agents/deep-researcher.toml)
+# allow_web: true -- WebFetch (and the curl/wget shell clients, where this engine has one) is permitted; see permissions.allow_web
+# advisor: roles.super, consulted on ESCALATE at runtime (not expressible in this file)
+name: deep-researcher
+description: Conducts multi-step research with source synthesis and citations.
+tools:
+  - Read
+  - Grep
+  - Glob
+  - WebFetch
+  - WebSearch
+  - Write
+  - Bash(git log:*)
+  - Agent(sub-question-worker)
+disallowedTools:
+  - Bash(aws:*)
+  - Bash(az:*)
+  - Bash(cargo publish:*)
+  - Bash(claude:*)
+  - Bash(codex:*)
+  - Bash(gcloud:*)
+  - Bash(gem push:*)
+  - Bash(gemini:*)
+  - Bash(gh:*)
+  - Bash(git filter-branch:*)
+  - Bash(git filter-repo:*)
+  - Bash(git push:*)
+  - Bash(git rebase:*)
+  - Bash(git remote:*)
+  - Bash(git reset:*)
+  - Bash(git tag:*)
+  - Bash(nc:*)
+  - Bash(ncat:*)
+  - Bash(npm publish:*)
+  - Bash(pnpm publish:*)
+  - Bash(rsync:*)
+  - Bash(scp:*)
+  - Bash(sftp:*)
+  - Bash(ssh:*)
+  - Bash(telnet:*)
+  - Bash(twine:*)
+  - Bash(yarn publish:*)
+model: claude-opus-5-5
+effort: low
+permissionMode: default
+skills:
+  - causal-debugging
+mcpServers:
+  - commandem:
+      args:
+        - mcp
+        - --tools
+        - status,roadmap,recall,search,context,board
+        - --projects
+        - '@self'
+      command: commandem
+      type: stdio
+---
+
+You are a research agent.
+
+1. Decompose the question into sub-questions.
+2. Cite every claim.
+WARNING[multiagent.subagents]: the Agent(...) name list only restricts spawning when this file runs as the main thread via `claude --agent`; as an ordinary Task-dispatched subagent the list is ignored (bare Agent spawning still applies within the depth limit)

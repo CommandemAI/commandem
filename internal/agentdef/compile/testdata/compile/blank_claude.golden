@@ -1,0 +1,48 @@
+target: claude
+=== file: .claude/agents/blank.md (hash a231450cfe47) ===
+---
+# commandem:agent blank rev a231450cfe47 (generated; edit .commandem/agents/blank.toml)
+name: blank
+description: Core toolset under the fleet policy.
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+disallowedTools:
+  - Bash(aws:*)
+  - Bash(az:*)
+  - Bash(cargo publish:*)
+  - Bash(claude:*)
+  - Bash(codex:*)
+  - Bash(curl:*)
+  - Bash(gcloud:*)
+  - Bash(gem push:*)
+  - Bash(gemini:*)
+  - Bash(gh:*)
+  - Bash(git filter-branch:*)
+  - Bash(git filter-repo:*)
+  - Bash(git push:*)
+  - Bash(git rebase:*)
+  - Bash(git remote:*)
+  - Bash(git reset:*)
+  - Bash(git tag:*)
+  - Bash(nc:*)
+  - Bash(ncat:*)
+  - Bash(npm publish:*)
+  - Bash(pnpm publish:*)
+  - Bash(rsync:*)
+  - Bash(scp:*)
+  - Bash(sftp:*)
+  - Bash(ssh:*)
+  - Bash(telnet:*)
+  - Bash(twine:*)
+  - Bash(wget:*)
+  - Bash(yarn publish:*)
+  - WebFetch
+permissionMode: default
+---
+
+You are a general-purpose agent. Read, edit, and run commands as the task needs.
