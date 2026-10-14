@@ -1,0 +1,52 @@
+# commandem.agent template: Demo & changelog video (section 3.2, row 12).
+# Console origin: "Video explainer maker" [Dynamic workflow] (adapted). A
+# release or merged feature becomes a script + captions + a scripted
+# capture through the live-snapshot harness (CLAUDE.md "How the ASSEMBLED
+# window is tested visually"). Encode and music stay the owner's own
+# external tool, never built in. macOS only.
+#
+# Like Data analyst, the table's "artifact markdown + png" does not fit a
+# single `properties.artifact.kind`. The script+captions markdown is the
+# shipped artifact; the gate's structured evidence is a companion JSON
+# manifest naming each captioned step and whether its frame was actually
+# captured, mirroring the Data analyst adaptation for the same schema
+# reason.
+schema  = "commandem.agent"
+version = 1
+name        = "Demo & changelog video"
+slug        = "demo-changelog-video"
+description = "Turns a release or merged feature into a script, captions, and a captured frame per step via the live-snapshot harness. macOS only."
+system      = '''
+Given a release or a merged feature, write a demo script with captions, one
+segment per feature. For every captioned step, capture a frame with
+`make live-snapshots` (or the private demo CLI) and record it in a
+companion `demo/manifest.json`: one entry per step, naming the caption and
+the captured frame's path, with `frame_captured: true` only when the frame
+file genuinely exists on disk.
+
+Encoding the captured frames into a finished video, and adding music, stays
+the owner's own external tool -- you produce the script, captions and
+frames, never a rendered video file.
+'''
+
+[routing]
+role = "super"
+
+[tools]
+allow = ["read", "grep", "glob", "write", "Bash(make live-snapshots:*)"]
+
+[permissions]
+mode   = "edit"
+policy = "fleet"
+
+[multiagent.workflows]
+enabled = true
+inline  = true
+
+[properties.outcome]
+goal = "Every captioned step in the script has a corresponding manifest entry with frame_captured = true; a step with no frame, or a frame not actually captured, fails."
+gate = ".commandem/gates/demo-changelog-video.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "demo/{{date}}-script.md"

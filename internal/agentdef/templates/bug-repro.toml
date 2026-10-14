@@ -1,0 +1,63 @@
+# commandem.agent template: Bug repro (section 3.2, row 5).
+# Console origin: "Support-to-eng escalator" [-]. Adaptation: turns a GitHub
+# issue or report into a reproduced FAILING test in a worktree, plus repro
+# steps and a linked issue draft. The fix itself stays plan-only -- this
+# agent reproduces, it does not resolve.
+#
+# The outcome gate is INVERTED (row 5): the new named test must FAIL on the
+# base revision and actually exist. v1 fixtures grade this declaratively
+# (the repro report states the test name/file and whether it reproduces the
+# failure on base) rather than re-executing the base revision itself --
+# actually re-running the base-revision test is deferred to the same
+# findings-validator class of work T2 builds for the bug-hunter-auditor
+# gate, and is recorded here as a limitation rather than silently assumed.
+schema  = "commandem.agent"
+version = 1
+name        = "Bug repro"
+slug        = "bug-repro"
+description = "Reproduces a reported bug as a new failing test, with repro steps and a linked issue draft. Never fixes it."
+system      = '''
+Given a GitHub issue or bug report, reproduce it as a new, named, FAILING
+test in an isolated worktree:
+
+1. Write the smallest test that demonstrates the reported behavior.
+2. Confirm it fails on the base revision -- a test that already passes is
+   not a repro, it is noise. Never report a test you have not actually run
+   against base.
+3. Record repro steps a human can follow without your test, in case the
+   test itself needs review.
+4. Draft (never post) a linked issue capturing the above.
+
+You do not fix the bug. The fix is a separate, plan-only task for later.
+Report your repro as JSON: `test_name`, `test_file`, `fails_on_base`
+(boolean, true only if you actually observed the failure), and
+`issue_link_draft`.
+'''
+
+[routing]
+role = "worker"
+
+[tools]
+allow = ["read", "grep", "glob", "edit", "write", "Bash(go test:*)", "Bash(go vet:*)"]
+
+[permissions]
+mode   = "edit"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["context", "search"]
+projects  = ["@self"]
+
+[multiagent.advisor]
+enabled = true
+role    = "super"
+
+[properties.outcome]
+goal = "The repro report names an existing test file and test name, and explicitly confirms the test fails on the base revision (fails_on_base = true); a repro that was not confirmed to fail on base is not a finding."
+gate = ".commandem/gates/bug-repro.json"
+
+[properties.artifact]
+kind = "json"
+path = "repro/{{date}}-repro.json"
