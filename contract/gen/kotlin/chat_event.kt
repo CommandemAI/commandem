@@ -1,0 +1,163 @@
+// To parse the JSON, install kotlin's serialization plugin and do:
+//
+// val json      = Json { allowStructuredMapKeys = true }
+// val chatEvent = json.parse(ChatEvent.serializer(), jsonString)
+
+package app.commandem.contract
+
+import kotlinx.serialization.*
+import kotlinx.serialization.json.*
+import kotlinx.serialization.descriptors.*
+import kotlinx.serialization.encoding.*
+
+/**
+ * One commandem-framed line from the chat proxy (served live and by POST /api/chat):
+ * delta/message/tool/tool_result/result/confirm/error/... Mirrors internal/agents.ChatEvent
+ * (see chat.go's doc comment for why this is a mirror, not a type alias). Generated from
+ * internal/contract.ChatEvent; do not hand-edit.
+ */
+@Serializable
+data class ChatEvent (
+    val account: String? = null,
+    val attempt: Long? = null,
+    val capabilities: List<String>? = null,
+    val capacity: Boolean? = null,
+
+    @SerialName("confirm_id")
+    val confirmID: String? = null,
+
+    @SerialName("context_window")
+    val contextWindow: Long? = null,
+
+    @SerialName("continuity_reason")
+    val continuityReason: String? = null,
+
+    @SerialName("cost_usd")
+    val costUsd: Double? = null,
+
+    val diff: String? = null,
+    val elevated: Boolean? = null,
+
+    @SerialName("elevated_note")
+    val elevatedNote: String? = null,
+
+    val event: String,
+
+    @SerialName("failure_kind")
+    val failureKind: String? = null,
+
+    @SerialName("file_path")
+    val filePath: String? = null,
+
+    val flagged: Boolean? = null,
+    val floor: Boolean? = null,
+
+    @SerialName("floor_note")
+    val floorNote: String? = null,
+
+    val historical: Boolean? = null,
+    val id: String? = null,
+    val images: List<Image>? = null,
+    val incognito: Boolean? = null,
+
+    @SerialName("max_attempts")
+    val maxAttempts: Long? = null,
+
+    val message: String? = null,
+    val mode: String? = null,
+    val model: String? = null,
+
+    @SerialName("output_tokens")
+    val outputTokens: Long? = null,
+
+    val overage: Boolean? = null,
+    val pattern: String? = null,
+    val pending: Long? = null,
+
+    @SerialName("policy_ask")
+    val policyAsk: Boolean? = null,
+
+    @SerialName("policy_ask_note")
+    val policyAskNote: String? = null,
+
+    val project: String? = null,
+
+    @SerialName("prompt_tokens")
+    val promptTokens: Long? = null,
+
+    val provider: String? = null,
+
+    @SerialName("rate_status")
+    val rateStatus: String? = null,
+
+    @SerialName("rate_type")
+    val rateType: String? = null,
+
+    @SerialName("refusal_path")
+    val refusalPath: String? = null,
+
+    @SerialName("resets_at")
+    val resetsAt: String? = null,
+
+    val resumed: String? = null,
+
+    @SerialName("retry_in_seconds")
+    val retryInSeconds: Long? = null,
+
+    val role: String? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    @SerialName("seed_injected")
+    val seedInjected: Boolean? = null,
+
+    @SerialName("session_id")
+    val sessionID: String? = null,
+
+    @SerialName("skipped_resume")
+    val skippedResume: String? = null,
+
+    @SerialName("slash_commands")
+    val slashCommands: List<String>? = null,
+
+    @SerialName("stop_reason")
+    val stopReason: String? = null,
+
+    val text: String? = null,
+    val tool: String? = null,
+
+    @SerialName("tool_error")
+    val toolError: Boolean? = null,
+
+    @SerialName("tool_id")
+    val toolID: String? = null,
+
+    @SerialName("tool_input")
+    val toolInput: String? = null,
+
+    val transient: Boolean? = null,
+    val ts: String,
+
+    @SerialName("turn_id")
+    val turnID: String? = null,
+
+    @SerialName("usage_reported")
+    val usageReported: Boolean? = null,
+
+    @SerialName("user_message_id")
+    val userMessageID: String? = null
+)
+
+@Serializable
+data class Image (
+    val id: String,
+
+    @SerialName("media_type")
+    val mediaType: String,
+
+    val path: String,
+
+    @SerialName("size_bytes")
+    val sizeBytes: Long
+)
