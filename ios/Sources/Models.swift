@@ -16,6 +16,17 @@ struct Project: Codable, Identifiable, Hashable {
     let gitDirty: Bool?
     let gitAhead: Int?
     let gitBehind: Int?
+    // urgency/attentionReason/pendingApprovals are additive (the attention-
+    // first mobile home, phase 2 of the 2026-10-13 iOS UX audit): the SAME
+    // rules.Urgency/rules.AttentionReason the Go core's CLI stream already
+    // carries, reused by /api/status so the phone ranks and explains "Needs
+    // you" rows without re-deriving the heuristic. Present (non-nil/non-
+    // zero) only for attention-bucket projects; nil/absent elsewhere.
+    // Defaulted to nil (not just Optional) so every existing memberwise
+    // Project(...) call site (DemoData, tests) keeps compiling unchanged.
+    let urgency: Int? = nil
+    let attentionReason: String? = nil
+    let pendingApprovals: Int? = nil
 
     var id: String { name }
 
@@ -26,7 +37,25 @@ struct Project: Codable, Identifiable, Hashable {
         case gitDirty = "git_dirty"
         case gitAhead = "git_ahead"
         case gitBehind = "git_behind"
+        case urgency
+        case attentionReason = "attention_reason"
+        case pendingApprovals = "pending_approvals"
     }
+}
+
+// FleetAttentionItem mirrors the Go core's fleetAttnItem (cmd/commandem/
+// fleet.go): one registered Outpost node's run that needs you (failed or
+// awaiting approval), namespaced <node>:<run_id> so `kill --run` targets it.
+struct FleetAttentionItem: Codable, Identifiable, Hashable {
+    let run: String
+    let node: String
+    let project: String
+    let task: String?
+    let phase: String
+    let reason: String
+    let err: String?
+
+    var id: String { run }
 }
 
 struct StatusResponse: Codable {
@@ -35,10 +64,16 @@ struct StatusResponse: Codable {
     let idle: [Project]
     let ts: String?
     let refreshMs: Int?
+    // fleetAttention mirrors `status --json`'s additive top-level
+    // fleet_attention key; absent/empty when no Outpost nodes are
+    // registered (the common case). Defaulted so existing memberwise
+    // StatusResponse(...) call sites (DemoData) keep compiling unchanged.
+    let fleetAttention: [FleetAttentionItem]? = nil
 
     enum CodingKeys: String, CodingKey {
         case attention, active, idle, ts
         case refreshMs = "refresh_ms"
+        case fleetAttention = "fleet_attention"
     }
 }
 

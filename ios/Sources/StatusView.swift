@@ -3,16 +3,33 @@ import SwiftUI
 import UIKit
 #endif
 
-// StatusView is the phone home screen: the attention-bucketed cross-project
-// view ("what needs me right now?"), pull-to-refresh, tap a project for detail
-// + dispatch. Mirrors the CLI/menubar grouping (Go computes the buckets).
+// StatusView is the phone home screen, redesigned attention-first (part 2 of
+// the 2026-10-13 iOS UX audit): "Needs you" merges attention projects with
+// the pending-approval and review-inbox queues into ONE urgency-ranked list
+// (the Go core's rules.Urgency/AttentionReason, never re-derived here), each
+// row carrying its own inline primary action so a quick decision never needs
+// a second screen. "Running" surfaces in-flight agent work with a Kill brake.
+// Everything else collapses into the existing searchable Active/Idle lists.
 struct StatusView: View {
     @EnvironmentObject var api: CommandemAPI
+    @EnvironmentObject var reach: ReachabilityModel
+    @EnvironmentObject var reviews: MobileReviewModel
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
+    @State private var queue: QueueResponse?
     @State private var error: String?
     @State private var loading = true
+    @State private var lastChecked: Date?
     @State private var searchText = ""
+    @State private var resolving: Set<String> = []
+    // UI acceptance uses synthetic presentation only; demo decisions are
+    // filtered locally (DemoData.approvals/inbox are a static fixture reread
+    // every poll tick, so writing through MobileReviewModel's shared remove
+    // would just reappear 5s later -- same pattern ApprovalsView uses).
+    @State private var resolvedDemo: Set<String> = []
+    @State private var actionMessage: String?
+    @State private var actionMessageIsError = false
+    @State private var killTarget: WebRun?
     // Idle is almost always the largest, least-actionable bucket (~80
     // projects renders flat without this); collapsed by default so the
     // list opens on what matters, expandable with a tap on its header.
@@ -26,7 +43,15 @@ struct StatusView: View {
         return false
         #endif
     }()
-    @EnvironmentObject var reach: ReachabilityModel
+
+    private var needsYouRows: [NeedsYouRow] {
+        NeedsYouRow.merged(attention: data?.attention ?? [], approvals: reviews.approvals, inbox: reviews.visibleInbox)
+            .filter { !resolvedDemo.contains($0.id) }
+    }
+
+    private var inFlightRuns: [WebRun] {
+        (queue?.runs ?? []).filter { ["queued", "planning", "executing"].contains($0.phase) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -35,7 +60,8 @@ struct StatusView: View {
                     ProgressView("Loading…")
                 } else if let data {
                     List {
-                        bucket("Needs attention", data.attention, tint: StatusPalette.warn(theme: mobileTheme), showSuggest: true)
+                        needsYouSection
+                        runningSection
                         bucket("Active", data.active, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
                         bucket("Idle", data.idle, tint: .secondary, showSuggest: false, collapsible: true)
                     }
@@ -44,15 +70,25 @@ struct StatusView: View {
                     .accessibilityIdentifier("status.list")
                     .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
                                 prompt: "Search projects")
-                    .overlay { if allEmpty(data) { emptyState } }
                 } else if let error {
                     ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
                                            description: Text(error))
                 }
             }
             .safeAreaInset(edge: .top) {
-                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
-                                   onRetry: { Task { await retry() } })
+                VStack(spacing: 8) {
+                    ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                       onRetry: { Task { await retry() } })
+                    if let actionMessage {
+                        Label(actionMessage, systemImage: actionMessageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(actionMessageIsError ? .red : .secondary)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.ultraThinMaterial)
+                            .accessibilityIdentifier("status.action.message")
+                    }
+                }
             }
             .navigationTitle("Commandem")
             .navigationDestination(for: Project.self) { p in
@@ -79,11 +115,70 @@ struct StatusView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
+            .confirmationDialog("Kill this run?", isPresented: killDialogShown, titleVisibility: .visible,
+                                presenting: killTarget) { run in
+                Button("Kill \(run.project)", role: .destructive) { killRun(run) }
+            } message: { _ in
+                Text("Stops this worker at its next turn boundary.")
+            }
             .refreshable { await load() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             // Auto-refresh honoring the server's refresh_ms (its --interval),
             // floor 3s. The .task dies with the view, so no loop outlives it.
             .task { await pollLoop() }
+        }
+    }
+
+    private var killDialogShown: Binding<Bool> {
+        Binding(get: { killTarget != nil }, set: { if !$0 { killTarget = nil } })
+    }
+
+    @ViewBuilder
+    private var needsYouSection: some View {
+        Section(needsYouRows.isEmpty ? "Needs you" : "Needs you (\(needsYouRows.count))") {
+            if needsYouRows.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Nothing needs you", systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                    if let lastChecked {
+                        StalenessLabel(date: lastChecked)
+                    } else {
+                        Text("Checking…").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("needsyou.empty")
+            } else {
+                ForEach(needsYouRows) { row in
+                    NeedsYouRowView(
+                        row: row, resolving: resolving.contains(row.id),
+                        onAck: { ack(row) },
+                        onApprovalDecision: { decideApproval(row, $0) },
+                        onPlanDecision: { decidePlan(row, $0) })
+                    .swipeActions {
+                        // Snooze is a PROJECT verb (defers the whole project
+                        // from attention for 24h); only a plain attention-
+                        // project row has an obvious target for it.
+                        if case .project(let project) = row.source {
+                            Button("Snooze", systemImage: "clock") { snooze(project) }
+                                .tint(.orange)
+                        }
+                    }
+                    .mobileThemedRowBackground()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var runningSection: some View {
+        if !inFlightRuns.isEmpty {
+            Section("Running (\(inFlightRuns.count))") {
+                ForEach(inFlightRuns) { run in
+                    RunRow(run: run) { killTarget = run }
+                        .mobileThemedRowBackground()
+                }
+            }
         }
     }
 
@@ -100,6 +195,96 @@ struct StatusView: View {
     private func retry() async {
         await reach.refresh(api)
         await load()
+    }
+
+    private func ack(_ row: NeedsYouRow) {
+        guard case .project(let project) = row.source, !resolving.contains(row.id) else { return }
+        resolving.insert(row.id)
+        actionMessage = nil
+        Task {
+            defer { resolving.remove(row.id) }
+            do {
+                try await api.dispatch(action: "ack", project: project.name)
+                MobileHaptics.notify(.success)
+                actionMessage = "Acknowledged \(project.name)."
+                actionMessageIsError = false
+                await load()
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
+    }
+
+    private func snooze(_ project: Project) {
+        actionMessage = nil
+        Task {
+            do {
+                try await api.dispatch(action: "snooze", project: project.name)
+                MobileHaptics.notify(.success)
+                actionMessage = "Snoozed \(project.name) for 24h."
+                actionMessageIsError = false
+                await load()
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
+    }
+
+    private func decideApproval(_ row: NeedsYouRow, _ decision: String) {
+        guard case .approval(let approval) = row.source, !resolving.contains(row.id) else { return }
+        resolving.insert(row.id)
+        actionMessage = nil
+        Task {
+            defer { resolving.remove(row.id) }
+            do {
+                let accepted = try await api.approvalDecision(
+                    id: approval.id, decision: decision, scope: "", runID: approval.runID)
+                if api.demo { resolvedDemo.insert(row.id) } else { reviews.removeApproval(id: approval.id) }
+                MobileHaptics.notify(accepted == "deny" ? .warning : .success)
+                actionMessage = accepted == "deny" ? "Denied from this phone." : "Allowed from this phone."
+                actionMessageIsError = false
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
+    }
+
+    private func decidePlan(_ row: NeedsYouRow, _ decision: String) {
+        guard case .inbox(let item) = row.source, item.kind == "plan", !resolving.contains(row.id) else { return }
+        resolving.insert(row.id)
+        actionMessage = nil
+        Task {
+            defer { resolving.remove(row.id) }
+            do {
+                try await api.inboxDecision(ref: item.ref, decision: decision)
+                if api.demo { resolvedDemo.insert(row.id) } else { reviews.removeInboxItem(id: item.id) }
+                MobileHaptics.notify(decision == "deny" ? .warning : .success)
+                actionMessage = decision == "deny" ? "Plan denied." : "Plan approved."
+                actionMessageIsError = false
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
+    }
+
+    private func killRun(_ run: WebRun) {
+        actionMessage = nil
+        Task {
+            do {
+                try await api.dispatch(action: "kill", flags: ["run": run.id])
+                MobileHaptics.notify(.warning)
+                actionMessage = "Kill sent for \(run.project)."
+                actionMessageIsError = false
+                await load()
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
     }
 
     private func filtered(_ projects: [Project]) -> [Project] {
@@ -146,22 +331,9 @@ struct StatusView: View {
         }
     }
 
-    @ViewBuilder
-    private var emptyState: some View {
-        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
-                                   description: Text("No projects are in the attention bucket right now."))
-        } else {
-            ContentUnavailableView.search(text: searchText)
-        }
-    }
-
-    private func allEmpty(_ d: StatusResponse) -> Bool {
-        filtered(d.attention).isEmpty && filtered(d.active).isEmpty && filtered(d.idle).isEmpty
-    }
-
     private func load() async {
         if data == nil { loading = true }
+        async let queueResult: QueueResponse? = try? api.queue()
         do {
             let fresh = try await api.status()
             // Change-detected on the BUCKETS: ts changes every fetch, so a
@@ -171,10 +343,12 @@ struct StatusView: View {
                 data = fresh
             }
             error = nil
+            lastChecked = Date()
         } catch {
             // Keep stale data on a failed background poll.
             if data == nil { self.error = error.localizedDescription }
         }
+        queue = await queueResult
         loading = false
     }
 }

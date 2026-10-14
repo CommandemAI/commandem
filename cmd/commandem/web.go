@@ -226,6 +226,15 @@ type webServer struct {
 	// per fleetPullInterval across every /api/queue request this server
 	// handles, not once per request. Zero value is a valid, empty cache.
 	fleetCache webFleetCache
+	// fleetAttnMu/fleetAttnAt/fleetAttnCache throttle /api/status's fleet-node
+	// pull the SAME way the live `stream` already does (fleetPullInterval):
+	// a phone polls /api/status every few seconds, far more often than a
+	// registered Outpost node's attention state actually changes, so every
+	// concurrent request sharing one cache avoids paying fleetAttention's
+	// bounded network fan-out (cmd/commandem/fleet.go) on every poll.
+	fleetAttnMu    sync.Mutex
+	fleetAttnAt    time.Time
+	fleetAttnCache []fleetAttnItem
 }
 
 // webFleetCache is the shared-across-requests memo of the last fleet-node
@@ -268,6 +277,20 @@ func (s *webServer) remoteQueueCached() ([]*agents.AgentRun, map[string]string, 
 	s.fleetCache.runs, s.fleetCache.live, s.fleetCache.unreachable, s.fleetCache.at = runs, live, unreachable, time.Now()
 	s.fleetCache.mu.Unlock()
 	return runs, live, unreachable
+}
+
+// fleetAttentionCached returns the throttled fleet-attention list, refreshing
+// it at most every fleetPullInterval (mirrors streamTickOptions). Safe for
+// concurrent callers; a NO-OP network cost when no nodes are registered (the
+// common case -- fleetAttention() itself returns immediately then).
+func (s *webServer) fleetAttentionCached() []fleetAttnItem {
+	s.fleetAttnMu.Lock()
+	defer s.fleetAttnMu.Unlock()
+	if s.fleetAttnAt.IsZero() || time.Since(s.fleetAttnAt) >= fleetPullInterval {
+		s.fleetAttnCache = fleetAttention()
+		s.fleetAttnAt = time.Now()
+	}
+	return s.fleetAttnCache
 }
 
 func newWebServer(cfg webConfig) *webServer {
@@ -501,6 +524,17 @@ type webProjectJSON struct {
 	GitDirty   bool   `json:"git_dirty,omitempty"`
 	GitAhead   int    `json:"git_ahead,omitempty"`
 	GitBehind  int    `json:"git_behind,omitempty"`
+	// Urgency/AttentionReason/PendingApprovals are additive (the mobile
+	// attention-first home redesign): the SAME rules.Urgency/rules.
+	// AttentionReason the CLI stream's projectWithBucket already carries,
+	// reused here rather than re-derived, so the phone can rank attention
+	// rows most-urgent-first and explain WHY without re-implementing the
+	// heuristic ("shell owns no business logic"). Populated only for
+	// attention-bucket projects, matching that existing convention; zero/
+	// empty (and omitted) elsewhere.
+	Urgency          int    `json:"urgency,omitempty"`
+	AttentionReason  string `json:"attention_reason,omitempty"`
+	PendingApprovals int    `json:"pending_approvals,omitempty"`
 }
 
 type webStatusResponse struct {
@@ -526,6 +560,12 @@ type webStatusResponse struct {
 	// Stale is always explicit, never inferred from GeneratedAt's age alone.
 	Stale        bool  `json:"stale,omitempty"`
 	StaleSeconds int64 `json:"stale_seconds,omitempty"`
+	// FleetAttention mirrors `status --json`'s top-level fleet_attention key
+	// (cmd/commandem/fleet.go): registered Outpost-node runs that need you
+	// (failed / awaiting approval), folded into the ONE attention view every
+	// shell renders. Additive/omitempty -- absent when no nodes are
+	// registered (the common case), so an older client is unaffected.
+	FleetAttention []fleetAttnItem `json:"fleet_attention,omitempty"`
 }
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
@@ -542,6 +582,11 @@ func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 		wj.GitDirty = p.Git.Dirty
 		wj.GitAhead = p.Git.Ahead
 		wj.GitBehind = p.Git.Behind
+	}
+	if bucket == rules.BucketAttention {
+		wj.Urgency = rules.Urgency(p)
+		wj.AttentionReason = string(rules.AttentionReason(p))
+		wj.PendingApprovals = p.PendingApprovals
 	}
 	return wj
 }
@@ -620,12 +665,13 @@ func (s *webServer) writeStatusResponse(w http.ResponseWriter, projects []projec
 	}
 
 	resp := webStatusResponse{
-		Attention:   make([]webProjectJSON, 0, len(attention)),
-		Active:      make([]webProjectJSON, 0, len(active)),
-		Idle:        make([]webProjectJSON, 0, len(quiet)),
-		TS:          time.Now().UTC().Format(time.RFC3339),
-		RefreshMS:   s.cfg.Interval.Milliseconds(),
-		GeneratedAt: asOf.UTC().Format(time.RFC3339),
+		Attention:      make([]webProjectJSON, 0, len(attention)),
+		Active:         make([]webProjectJSON, 0, len(active)),
+		Idle:           make([]webProjectJSON, 0, len(quiet)),
+		TS:             time.Now().UTC().Format(time.RFC3339),
+		RefreshMS:      s.cfg.Interval.Milliseconds(),
+		GeneratedAt:    asOf.UTC().Format(time.RFC3339),
+		FleetAttention: s.fleetAttentionCached(),
 	}
 	if stale {
 		resp.Stale = true
