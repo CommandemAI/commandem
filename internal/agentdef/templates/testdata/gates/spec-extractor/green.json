@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Fix silent login failure on expired session",
+    "type": "bug",
+    "detail": "Login fails silently when the session token has expired; it should show an explicit re-authenticate prompt."
+  },
+  {
+    "title": "Add dark mode toggle",
+    "type": "feature",
+    "detail": "Add a dark mode toggle to the settings pane."
+  }
+]

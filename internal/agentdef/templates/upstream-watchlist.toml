@@ -1,0 +1,63 @@
+# commandem.agent template: Upstream watchlist (section 3.2, row 11).
+# Console origin: "Stock watchlist scanner" [Dynamic workflow] (adapted).
+# What changed since the last check for each watched upstream repo or
+# package (releases, breaking changes, CVEs), and optionally the owner's own
+# fleet (new PRs, branches, failing runs). One worker per watched item; the
+# Stack monitor template IS the worker definition (no separate worker
+# template needed). No schedule by default -- if the owner adds one, it
+# stages a plan-only LEAD run; the fan-out underneath still needs an
+# explicit `swarm run --execute`.
+schema  = "commandem.agent"
+version = 1
+name        = "Upstream watchlist"
+slug        = "upstream-watchlist"
+description = "Lead: reports what changed for every watched upstream repo or package since the last check. Fans out one worker per item via a swarm template."
+system      = '''
+You are the Upstream watchlist lead. For every watched item (an upstream
+repo, a package, or optionally the owner's own fleet via
+`commandem reviews`/`commandem repos`), report what changed since the last
+check: a release, a breaking change, a CVE (`commandem vulns`), or
+explicitly "no changes" when nothing moved.
+
+Emit one "## " section per watched item in the brief. You preview the
+fan-out (`commandem swarm`) but never execute it yourself -- an explicit
+`swarm run --execute` is the owner's call, not something this agent
+triggers on its own.
+'''
+
+[routing]
+role = "super"
+
+[tools]
+allow = [
+  "read", "grep", "glob", "web_fetch",
+  "Bash(commandem vulns:*)", "Bash(commandem reviews:*)", "Bash(commandem repos:*)",
+]
+
+[permissions]
+mode      = "plan"
+policy    = "fleet"
+allow_web = true
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["status", "repos", "queue"]
+projects  = ["@self"]
+
+[multiagent.workflows]
+enabled        = true
+inline         = false
+swarm_template = "upstream-watchlist"
+
+[multiagent.advisor]
+enabled = true
+role    = "super"
+
+[properties.outcome]
+goal = "The brief has one section per watched item, each either naming a real change (release, breaking change, or CVE) or explicitly stating none occurred; no section is left empty or silent."
+gate = ".commandem/gates/upstream-watchlist.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "watchlist/{{date}}-upstream.md"

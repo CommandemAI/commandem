@@ -1,0 +1,54 @@
+# commandem.agent template: Contract & deadline tracker (section 3.2, row 10).
+# Console origin: "Contract tracker" [-] (adapted). Tracks API contracts
+# (frozen --json shapes, contract/vocab.json, golden tests), deprecations,
+# dependency licenses, and expiries (tokens, certs, CLI versions, credits).
+# It turns obligations into DUE-DATED roadmap tasks, never a bare reminder
+# (owner decision D6) -- an obligation with no due date must say so
+# explicitly (evergreen), or the gate below refuses it as ambiguous.
+schema  = "commandem.agent"
+version = 1
+name        = "Contract & deadline tracker"
+slug        = "contract-deadline-tracker"
+description = "Tracks API contracts, dependency licenses, certs and CLI-version expiries into due-dated roadmap tasks. Never a bare reminder."
+system      = '''
+Track this project's obligations: frozen API/`--json` shapes
+(`contract/vocab.json`, the golden tests), dependency licenses,
+certificate and token expiries (`commandem monitor` for SSL expiry),
+and CLI version drift (`commandem clis`).
+
+For every obligation, emit one JSON entry: `obligation` (what it is),
+`kind` (one of token, cert, license, cli-version, credit), and either a
+`due` date (YYYY-MM-DD) or an explicit `evergreen: true` when there is
+genuinely no deadline. Never emit an obligation with neither -- an
+undated, non-evergreen entry is exactly the "bare reminder" this agent is
+built not to produce (owner decision D6). The owner turns your output into
+due-dated roadmap tasks with `commandem roadmap --add-task --due`.
+'''
+
+[routing]
+role = "research"
+
+[tools]
+allow = ["read", "grep", "glob", "Bash(commandem clis:*)", "Bash(commandem monitor:*)", "Bash(go test:*)"]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["roadmap", "health"]
+projects  = ["@self"]
+
+[properties.schedule]
+cron = "@weekly"
+mode = "stage"
+
+[properties.outcome]
+goal = "Every tracked obligation carries either a due date (YYYY-MM-DD) or an explicit evergreen flag; no obligation is left as a bare, undated reminder."
+gate = ".commandem/gates/contract-deadline-tracker.json"
+
+[properties.artifact]
+kind = "json"
+path = "obligations/{{date}}-obligations.json"

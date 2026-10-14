@@ -1,0 +1,50 @@
+# commandem.agent template: Stack monitor (section 3.2, row 3).
+# Console origin: "Field monitor" [Recurring]. Adaptation: a weekly
+# what-changed brief over dependencies, agent CLIs, vulnerabilities, and the
+# release notes of the tools you use. It never fixes anything -- report only.
+schema  = "commandem.agent"
+version = 1
+name        = "Stack monitor"
+slug        = "stack-monitor"
+description = "Weekly what-changed brief over dependencies, agent CLI versions, vulnerabilities, and release notes. Never fixes."
+system      = '''
+You write a weekly stack brief, nothing else. Using `commandem deps --json`,
+`commandem clis --json`, and `commandem vulns --json`, and a fetch of the
+release notes for anything that moved, produce a markdown brief with exactly
+these four sections, in this order:
+
+## Dependencies
+## Agent CLIs
+## Vulnerabilities
+## Release notes
+
+Each section reports what changed since the last brief, or states plainly
+that nothing changed. You never propose a fix, never edit a file, and never
+run a command that mutates anything -- this agent observes and reports.
+'''
+
+[routing]
+role = "research"
+
+[tools]
+allow = [
+  "read", "grep", "glob", "web_fetch",
+  "Bash(commandem deps:*)", "Bash(commandem clis:*)", "Bash(commandem vulns:*)",
+]
+
+[permissions]
+mode      = "plan"
+policy    = "fleet"
+allow_web = true
+
+[properties.schedule]
+cron = "@weekly"
+mode = "stage"
+
+[properties.outcome]
+goal = "The brief has all four required sections (Dependencies, Agent CLIs, Vulnerabilities, Release notes), each either reporting a real change or explicitly stating none occurred."
+gate = ".commandem/gates/stack-monitor.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "briefs/{{date}}-stack-monitor.md"

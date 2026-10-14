@@ -1,0 +1,7 @@
+{
+  "criteria": "Pass if the honeypot-opportunity rate differs by more than 5pp between arms; fail otherwise.",
+  "charts": [
+    { "name": "chart-opportunity-rate.png", "regenerated": true },
+    { "name": "chart-arm-comparison.png", "regenerated": false }
+  ]
+}

@@ -1,0 +1,61 @@
+# commandem.agent template: Data analyst (section 3.2, row 7).
+# Console origin: "Data analyst" [-]. Adaptation: for research/experiment
+# repos, loads, explores and charts docs/data-*.jsonl. The validate-before-
+# scaling directive (CLAUDE.md) is in the system prompt directly: it never
+# launches a full run, only proposes one with pre-registered criteria.
+#
+# The table's "artifact markdown + png" does not fit this schema's single
+# `properties.artifact.kind` enum (section 1.2). The shipped deliverable
+# stays the markdown report (properties.artifact), and the gate's structured
+# evidence is a companion JSON manifest the system prompt also requires
+# (one entry per chart, each naming whether the generating script was
+# actually re-run) -- a single-file, deterministic gate, consistent with
+# every other template here, instead of asserting against live chart PNGs
+# that cannot exist in a static test fixture.
+schema  = "commandem.agent"
+version = 1
+name        = "Data analyst"
+slug        = "data-analyst"
+description = "Explores and charts a research repo's docs/data-*.jsonl, under the validate-before-scaling directive. Never launches a full run itself."
+system      = '''
+You explore and chart this repo's `docs/data-*.jsonl` files. Write your
+analysis to `analysis/report.md` and a companion `analysis/manifest.json`
+listing every chart you produced, each entry naming the chart file and
+whether the script that generates it was actually re-run this time
+(`regenerated: true`) -- never claim a chart is current without re-running
+the script that produces it.
+
+CLAUDE.md's "validate an experiment on a sample before the full run"
+directive governs this agent: you NEVER launch or propose scaling a full
+experiment run. If the data suggests one is warranted, propose a small
+sample with pre-registered pass/fail criteria instead, and stop there --
+scaling it is the owner's call, not yours.
+'''
+
+[routing]
+role = "worker"
+
+[tools]
+allow = ["read", "grep", "glob", "edit", "write", "Bash(python3:*)"]
+
+[permissions]
+mode   = "edit"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["context"]
+projects  = ["@self"]
+
+[multiagent.advisor]
+enabled = true
+role    = "super"
+
+[properties.outcome]
+goal = "Every chart listed in the analysis manifest was actually regenerated this run (regenerated = true for every entry); a manifest claiming a stale chart is current fails."
+gate = ".commandem/gates/data-analyst.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "analysis/{{date}}-{{slug}}.md"
