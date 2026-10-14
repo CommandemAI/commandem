@@ -29,12 +29,36 @@ final class ModelsTests: XCTestCase {
             defaultModel: nil, defaultEffort: nil, isDefault: nil)
         XCTAssertEqual(codex.sessionModel("gpt-6-astra"), "gpt-6-astra")
         XCTAssertEqual(codex.sessionEffort("xhigh", model: "gpt-6-astra"), "xhigh")
-        XCTAssertNil(codex.sessionModel("unknown"))
+        // An unrecognized model is still the SESSION's real model, not
+        // grounds to show "default" -- see
+        // testPickerReflectsTheRealSessionModelEvenWhenAbsentFromTheFallbackCatalog.
+        XCTAssertEqual(codex.sessionModel("unknown"), "unknown")
 
         let claude = ChatProviderOption.fallbacks[0]
         XCTAssertEqual(claude.sessionModel("claude-sonnet-5"), "sonnet")
         XCTAssertEqual(claude.sessionModel("claude-haiku-4-5-20251001"), "haiku")
         XCTAssertEqual(claude.sessionEffort("low", model: "sonnet"), "low")
+    }
+
+    // Live TestFlight feedback (2026-10-14): "The list of models doesn't
+    // update and isn't accurate. I thought we had some string to use the
+    // same agent and model as the desktop session." Root cause:
+    // sessionModel's non-exact-match path was gated `id == "claude"`, so
+    // every other provider silently returned nil (-> the picker shows
+    // "<Agent> decides") whenever its session's real model wasn't already
+    // in ChatProviderOption.fallbacks' static, short model list -- which a
+    // real codex/gemini/antigravity/local model id almost never is. This
+    // reproduces the exact scenario: a codex session persisted
+    // "gpt-5.1-codex-max", a model newer than this build's fallback catalog
+    // (ChatProviderOption.fallbacks' codex entry only lists "default").
+    // Before the fix this returned nil, resolving the picker to "default"
+    // ("Codex decides") instead of the session's real model.
+    func testPickerReflectsTheRealSessionModelEvenWhenAbsentFromTheFallbackCatalog() {
+        let codex = ChatProviderOption.fallbacks.first { $0.id == "codex" }!
+        XCTAssertFalse(codex.models.contains("gpt-5.1-codex-max"),
+                        "fixture invalid: the fallback catalog already lists this model")
+        XCTAssertEqual(codex.sessionModel("gpt-5.1-codex-max"), "gpt-5.1-codex-max")
+        XCTAssertEqual(codex.sessionEffort("xhigh", model: "gpt-5.1-codex-max"), "xhigh")
     }
 
     // TestFlight report: continuing a desktop session showed "Claude decides"

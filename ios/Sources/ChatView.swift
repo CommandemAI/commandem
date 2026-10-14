@@ -383,6 +383,13 @@ struct ChatSessionView: View {
     // server-side until we POST a decision; this drives the Allow/Deny sheet.
     @State private var pendingApproval: PendingApproval?
     @State private var providers = ChatProviderOption.fallbacks
+    // true whenever `providers` is the static fallback list because the
+    // live /api/chat/options call either failed or came back genuinely
+    // empty -- distinct from "providers == fallbacks because that's just
+    // what the server reported" (TestFlight: "the list of models doesn't
+    // update and isn't accurate"). Drives a visible staleness label +
+    // retry instead of letting a stale picker masquerade as a live one.
+    @State private var optionsStale = false
     // A notice shown once per session switch: the Mac silently starts a NEW
     // session when `--resume` targets one it already holds open (claude
     // can't resume a session another process is live-holding), so the phone
@@ -540,7 +547,7 @@ struct ChatSessionView: View {
             }
         }
         .task {
-            if let loaded = try? await api.chatOptions(project: project), !loaded.isEmpty { providers = loaded }
+            await refreshOptions()
             normalizeSelections()
             await loadTranscript()
             #if DEBUG
@@ -625,28 +632,57 @@ struct ChatSessionView: View {
             ?? ChatProviderOption.fallbacks[0]
     }
 
+    // sessionModel/sessionEffort (ChatModels.swift) now surface a session's
+    // REAL model/effort even when this build's known catalog (live or the
+    // static ChatProviderOption.fallbacks) doesn't list it -- so the picker
+    // must be able to DISPLAY that value too, not just hold it in `model`/
+    // `effort` with no matching Picker row (which would render as an
+    // unselected-looking control). Inject the current value into its own
+    // options list when the catalog doesn't already contain it.
+    private var modelOptions: [String] {
+        let known = selectedProvider.models
+        return known.contains(model) ? known : known + [model]
+    }
+    private var effortOptionsForCurrentModel: [String] {
+        let known = selectedProvider.effortChoices(model: model)
+        return known.contains(effort) ? known : known + [effort]
+    }
+
     private var providerControls: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Picker("Agent", selection: $provider) {
-                    ForEach(providers) { Text($0.label).tag($0.id) }
-                }
-                .disabled(!sessionID.isEmpty || streaming)
-                Picker("Model", selection: $model) {
-                    ForEach(selectedProvider.models, id: \.self) { value in
-                        Text(selectedProvider.modelLabel(value)).tag(value)
+        VStack(alignment: .leading, spacing: 2) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Picker("Agent", selection: $provider) {
+                        ForEach(providers) { Text($0.label).tag($0.id) }
                     }
-                }
-                .disabled(streaming)
-                Picker("Effort", selection: $effort) {
-                    ForEach(selectedProvider.effortChoices(model: model), id: \.self) { value in
-                        Text(selectedProvider.effortLabel(value)).tag(value)
+                    .disabled(!sessionID.isEmpty || streaming)
+                    Picker("Model", selection: $model) {
+                        ForEach(modelOptions, id: \.self) { value in
+                            Text(selectedProvider.modelLabel(value)).tag(value)
+                        }
                     }
+                    .disabled(streaming)
+                    Picker("Effort", selection: $effort) {
+                        ForEach(effortOptionsForCurrentModel, id: \.self) { value in
+                            Text(selectedProvider.effortLabel(value)).tag(value)
+                        }
+                    }
+                    .disabled(streaming || effortOptionsForCurrentModel.count == 1)
                 }
-                .disabled(streaming || selectedProvider.effortChoices(model: model).count == 1)
+                .pickerStyle(.menu)
+                .font(.caption)
             }
-            .pickerStyle(.menu)
-            .font(.caption)
+            if optionsStale {
+                Button {
+                    Task { await refreshOptions() }
+                } label: {
+                    Label("Agent list may be outdated. Tap to refresh.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.orange)
+                .accessibilityIdentifier("chat.options.stale")
+            }
         }
         .padding(.horizontal, 10).padding(.top, 8)
         .onChange(of: provider) { _, _ in
@@ -662,6 +698,28 @@ struct ChatSessionView: View {
         if !providers.contains(where: { $0.id == provider }) { provider = "claude" }
         if !selectedProvider.models.contains(model) { model = "default" }
         if !selectedProvider.effortChoices(model: model).contains(effort) { effort = "default" }
+    }
+
+    // Fetches the live /api/chat/options catalog, marking `optionsStale`
+    // whenever the picker ends up showing the static fallback list instead
+    // of a real one -- a failed request AND a genuinely empty response both
+    // count (TestFlight: "the list of models doesn't update and isn't
+    // accurate" -- a silently stale list reading as live was exactly the
+    // complaint). `chatOptions` itself no longer substitutes fallbacks
+    // internally for a non-demo empty response, so this is the one place
+    // that decides when to fall back AND whether to disclose it.
+    private func refreshOptions() async {
+        do {
+            let loaded = try await api.chatOptions(project: project)
+            if loaded.isEmpty {
+                optionsStale = true
+            } else {
+                providers = loaded
+                optionsStale = false
+            }
+        } catch {
+            optionsStale = true
+        }
     }
 
     private func loadTranscript() async {
@@ -759,9 +817,18 @@ struct ChatSessionView: View {
         if let resolvedModel = selectedProvider.sessionModel(snapshot.model) {
             model = resolvedModel
         }
-        if let resolvedEffort = selectedProvider.sessionEffort(snapshot.effort, model: model) {
-            effort = resolvedEffort
-        }
+        guard let resolvedEffort = selectedProvider.sessionEffort(snapshot.effort, model: model) else { return }
+        // Deferred one run-loop turn, deliberately: assigning `effort`
+        // synchronously here races providerControls' own
+        // `.onChange(of: model)`, which resets `effort` to "default"
+        // whenever it isn't in `effortChoices(model:)` for the (just-set)
+        // model -- and since sessionModel/sessionEffort now surface a
+        // session's REAL, possibly catalog-unknown model/effort (the
+        // generalization this fixes), that handler would otherwise fire
+        // right after this function returns and immediately clobber the
+        // value back to "default". Running after lets the session's real
+        // effort win, which is the whole point.
+        Task { @MainActor in effort = resolvedEffort }
     }
 
     private func startSend() {
