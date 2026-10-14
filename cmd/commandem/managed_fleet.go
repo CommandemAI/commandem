@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -144,4 +145,114 @@ func killManagedSession(ctx context.Context, n fleet.Node, sessionID string) err
 	}
 	_, err := client.ArchiveSession(ctx, sessionID)
 	return err
+}
+
+// approveManagedSession answers a Managed Agents session parked at
+// idle/requires_action -- the design's "Approve and kill" (section 5.2):
+// "The owner's approve sends user.tool_confirmation. This is never
+// automatic: an unattended loop never answers a hosted confirmation." (the
+// caller, cmdApprove in verbs.go, is what enforces the never-automatic
+// half via agentDefSelfGateRefused; this function only does the network
+// call once a human invocation already cleared that gate).
+//
+// It reads the session's stop_reason.event_ids -- the blocking tool-call
+// event ids events-and-streaming.md's "Respond to confirmation requests"
+// names -- and answers every one of them in a SINGLE POST
+// /v1/sessions/{id}/events request ("You can send several confirmations in
+// a single events request"), never one request per call. allow=false sends
+// result:"deny", with denyMessage carried as the deny_message field
+// (empty is fine; the API treats it as optional) so the agent's own tool
+// result can explain why, per the same doc section.
+func approveManagedSession(ctx context.Context, n fleet.Node, sessionID string, allow bool, denyMessage string) error {
+	client := managedClientFor(n)
+	sess, err := client.GetSession(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("read session: %w", err)
+	}
+	stop := "none"
+	if sess.StopReason != nil {
+		stop = sess.StopReason.Type
+	}
+	if sess.Status != managedagents.SessionStatusIdle || stop != managedagents.StopReasonRequiresAction {
+		return fmt.Errorf("session %s is not awaiting a tool confirmation (status=%s stop_reason=%s)", sessionID, sess.Status, stop)
+	}
+	if len(sess.StopReason.EventIDs) == 0 {
+		return fmt.Errorf("session %s has no pending tool-confirmation event ids", sessionID)
+	}
+	result := "allow"
+	if !allow {
+		result = "deny"
+	}
+	events := make([]map[string]any, 0, len(sess.StopReason.EventIDs))
+	for _, id := range sess.StopReason.EventIDs {
+		ev := map[string]any{"type": managedagents.EventTypeUserToolConfirm, "tool_use_id": id, "result": result}
+		if !allow && denyMessage != "" {
+			ev["deny_message"] = denyMessage
+		}
+		events = append(events, ev)
+	}
+	return client.SendEvents(ctx, sessionID, events)
+}
+
+// resolveSingleManagedSurface is the deploy-target resolver `agents
+// --deploy --execute` uses (agentsdef.go's cmdAgentsDeploy): it requires
+// EXACTLY ONE registered `--kind managed-agents` fleet surface, refusing
+// outright when none or more than one is registered rather than guessing.
+// See cmdAgentsDeploy's own doc comment for why this scope limit was
+// chosen (the assigned CLI shape has no flag slot left to name a target
+// surface inline the way design-agent-builder.md section 5.2's own
+// "--deploy <slug> --to anthropic" shape does).
+func resolveSingleManagedSurface() (*fleet.Node, int) {
+	nodes, err := fleet.List()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: list fleet surfaces: %v\n", err)
+		return nil, 1
+	}
+	_, managed := splitManagedNodes(nodes)
+	switch len(managed) {
+	case 0:
+		fmt.Fprintln(os.Stderr, "commandem: no Managed Agents fleet surface registered; `commandem fleet add <name> --kind managed-agents --credential-ref <ref>` first.")
+		return nil, 1
+	case 1:
+		return &managed[0], 0
+	default:
+		names := make([]string, len(managed))
+		for i, n := range managed {
+			names[i] = n.Name
+		}
+		fmt.Fprintf(os.Stderr, "commandem: more than one Managed Agents surface is registered (%s); `agents --deploy` cannot disambiguate yet -- `fleet rm` the ones you don't mean to deploy to.\n", strings.Join(names, ", "))
+		return nil, 1
+	}
+}
+
+// deployManagedAgent sends the originated wire object (agentdef.
+// OriginateManaged's output, a POST /v1/agents request body) through the
+// typed managedagents.CreateAgent -- rather than a second raw-JSON POST
+// path -- so agent creation always goes through the one place this
+// package's credential resolution and base-URL override live.
+func deployManagedAgent(ctx context.Context, n fleet.Node, object map[string]any) (*managedagents.Agent, error) {
+	client := managedClientFor(n)
+	p := managedagents.CreateAgentParams{Metadata: map[string]string{}}
+	p.Name, _ = object["name"].(string)
+	p.Model = object["model"]
+	p.System, _ = object["system"].(string)
+	p.Description, _ = object["description"].(string)
+	if tools, ok := object["tools"].([]any); ok {
+		p.Tools = tools
+	}
+	if servers, ok := object["mcp_servers"].([]any); ok {
+		p.MCPServers = servers
+	}
+	p.Multiagent = object["multiagent"]
+	if md, ok := object["metadata"].(map[string]any); ok {
+		for k, v := range md {
+			if s, ok := v.(string); ok {
+				p.Metadata[k] = s
+			}
+		}
+	}
+	if len(p.Metadata) == 0 {
+		p.Metadata = nil
+	}
+	return client.CreateAgent(ctx, p)
 }
