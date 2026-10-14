@@ -44,6 +44,12 @@
 // alias whose value is a shell snippet (`!...stash...`) is refused
 // UNCONDITIONALLY rather than parsed further (a conservative
 // over-refusal, not a bypass -- see "known conservative behavior" below).
+// The config lookup itself is skipped entirely when the subcommand is a
+// RECOGNIZED GIT BUILTIN (gitBuiltinSubcommands): git itself always
+// prefers a builtin over a same-named alias, so an alias named e.g.
+// "status" can never actually run, and checking for one anyway doubled
+// real git process counts for every agent-spawned call -- the common
+// case, since nearly every git invocation is a builtin.
 //
 // HONEST SCOPE (a best-effort floor, exactly like agents.RiskyToolDenylist
 // -- raising the floor, not an airtight wall):
@@ -321,20 +327,35 @@ case "$subcommand" in
         alias_action=$(second_word "$pending_alias_value")
       fi
     else
-      # One read-only config lookup through the REAL git (never the shim)
-      # to resolve a repo/global-configured alias, e.g. [alias] s = stash.
-      # Paid on every non-stash subcommand that reaches here; a config
-      # read is cheap (no network), and correctness here matters more
-      # than shaving one subprocess off an already-spawned git call.
-      cfgval=$("$real_git" config --get "alias.$subcommand" 2>/dev/null) || cfgval=""
-      case "$cfgval" in
-        stash*)
-          is_stash=1
-          alias_action=$(second_word "$cfgval")
+      # A subcommand git itself would resolve as a builtin can never
+      # actually be a user alias (see below); everything else gets the
+      # one-time config lookup to check.
+      case "$subcommand" in
+        {{GIT_BUILTINS}})
+          # Git itself always prefers a builtin over a same-named
+          # configured alias (an "alias.status = stash" can never
+          # actually run -- the builtin always wins), so there is nothing
+          # stash-shaped to resolve. Skip the config lookup entirely
+          # instead of spawning a second real git process for every
+          # single non-stash call this shim sees.
           ;;
-        '!'*stash*)
-          is_stash=1
-          force_refuse=1
+        *)
+          # One read-only config lookup through the REAL git (never the
+          # shim) to resolve a repo/global-configured alias, e.g.
+          # [alias] s = stash. Only reached for a subcommand git itself
+          # could actually treat as an alias (i.e. not a recognized
+          # builtin, per the case above).
+          cfgval=$("$real_git" config --get "alias.$subcommand" 2>/dev/null) || cfgval=""
+          case "$cfgval" in
+            stash*)
+              is_stash=1
+              alias_action=$(second_word "$cfgval")
+              ;;
+            '!'*stash*)
+              is_stash=1
+              force_refuse=1
+              ;;
+          esac
           ;;
       esac
     fi
@@ -374,9 +395,68 @@ fi
 exec "$real_git" "$@"
 `
 
+// gitBuiltinSubcommands lists git's own built-in subcommand names (`git
+// --list-cmds=builtins`, captured against git 2.51). It exists ONLY to let
+// the generated shim skip its alias-resolution config lookup for a name
+// git would never treat as a configurable alias in the first place: git
+// always prefers a builtin over a same-named alias, so "alias.status =
+// stash" can never actually run, and checking for one before EVERY single
+// non-stash call was a wasted `git config --get` subprocess -- doubling
+// real git process counts for every agent-spawned git invocation
+// (orchestration plan.md follow-up, 2026-10-14).
+//
+// This list only needs to be a SUBSET of the real git's builtins, never a
+// superset: TestGitBuiltinsAreRealBuiltins asserts every entry here is
+// still reported by the installed git, so a stale/wrong entry would be
+// caught rather than silently skipping a lookup that should have run. An
+// entry we're MISSING (a newer git version added a builtin after this list
+// was captured) just costs one extra, harmless lookup for that
+// subcommand -- exactly today's pre-fix behavior for everything -- never a
+// false "this must be a builtin" that bypasses a real alias check.
+var gitBuiltinSubcommands = []string{
+	"add", "am", "annotate", "apply", "archive", "backfill", "bisect",
+	"blame", "branch", "bugreport", "bundle", "cat-file", "check-attr",
+	"check-ignore", "check-mailmap", "check-ref-format", "checkout",
+	"checkout--worker", "checkout-index", "cherry", "cherry-pick", "clean",
+	"clone", "column", "commit", "commit-graph", "commit-tree", "config",
+	"count-objects", "credential", "credential-cache",
+	"credential-cache--daemon", "credential-store", "describe", "diagnose",
+	"diff", "diff-files", "diff-index", "diff-pairs", "diff-tree",
+	"difftool", "fast-export", "fast-import", "fetch", "fetch-pack",
+	"fmt-merge-msg", "for-each-ref", "for-each-repo", "format-patch",
+	"fsck", "fsck-objects", "fsmonitor--daemon", "gc", "get-tar-commit-id",
+	"grep", "hash-object", "help", "hook", "index-pack", "init", "init-db",
+	"interpret-trailers", "log", "ls-files", "ls-remote", "ls-tree",
+	"mailinfo", "mailsplit", "maintenance", "merge", "merge-base",
+	"merge-file", "merge-index", "merge-ours", "merge-recursive",
+	"merge-recursive-ours", "merge-recursive-theirs", "merge-subtree",
+	"merge-tree", "mktag", "mktree", "multi-pack-index", "mv", "name-rev",
+	"notes", "pack-objects", "pack-redundant", "pack-refs", "patch-id",
+	"pickaxe", "prune", "prune-packed", "pull", "push", "range-diff",
+	"read-tree", "rebase", "receive-pack", "reflog", "refs", "remote",
+	"remote-ext", "remote-fd", "repack", "replace", "replay", "rerere",
+	"reset", "restore", "rev-list", "rev-parse", "revert", "rm",
+	"send-pack", "shortlog", "show", "show-branch", "show-index",
+	"show-ref", "sparse-checkout", "stage", "stash", "status",
+	"stripspace", "submodule--helper", "switch", "symbolic-ref", "tag",
+	"unpack-file", "unpack-objects", "update-index", "update-ref",
+	"update-server-info", "upload-archive", "upload-archive--writer",
+	"upload-pack", "var", "verify-commit", "verify-pack", "verify-tag",
+	"version", "whatchanged", "worktree", "write-tree",
+}
+
+// gitBuiltinsCasePattern renders gitBuiltinSubcommands as a POSIX sh case
+// pattern alternation (name|name|...), baked into the generated script at
+// render time -- not a runtime git invocation, so this adds no subprocess
+// cost to Dir() (which already has none).
+func gitBuiltinsCasePattern() string {
+	return strings.Join(gitBuiltinSubcommands, "|")
+}
+
 func renderScript(realGit, logFile string) string {
 	s := strings.ReplaceAll(scriptTemplate, "{{REAL_GIT}}", shQuote(realGit))
 	s = strings.ReplaceAll(s, "{{LOG_FILE}}", shQuote(logFile))
+	s = strings.ReplaceAll(s, "{{GIT_BUILTINS}}", gitBuiltinsCasePattern())
 	return s
 }
 
