@@ -36,7 +36,9 @@ import (
 	"os/signal"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -217,6 +219,53 @@ type webServer struct {
 	// request limit (60/min) is too generous a quota-drain ceiling for a
 	// leaked token. 6/min matches human usage (preview, tweak, re-preview).
 	planLimiter *rateLimiter
+	// fleetCache memoizes the remote fleet-node /api/queue pull (see
+	// remoteQueueCached) so a dead or slow node costs at most one timeout
+	// per fleetPullInterval across every /api/queue request this server
+	// handles, not once per request. Zero value is a valid, empty cache.
+	fleetCache webFleetCache
+}
+
+// webFleetCache is the shared-across-requests memo of the last fleet-node
+// pull /api/queue made. A phone/browser poller hits /api/queue every few
+// seconds; without this, each of those calls re-pulled every registered
+// `commandem fleet` node (bounded to nodeTimeout=5s per node, but paid in
+// full on EVERY request) even though the node set changes rarely. Reusing
+// the result for fleetPullInterval matches the throttle `commandem stream`
+// already applies to the same pull (status.go's streamState.fleetAt).
+type webFleetCache struct {
+	mu          sync.Mutex
+	runs        []*agents.AgentRun
+	live        map[string]string
+	unreachable []string
+	at          time.Time
+}
+
+// remoteQueueCached returns the registered fleet nodes' runs, refreshing at
+// most once per fleetPullInterval. The refresh itself is bounded by
+// fleetQueueTimeout and runs against context.Background() (not the
+// triggering request's context): it is shared, cached state for every
+// future caller within the window, so one browser tab closing mid-refresh
+// must not abort it for the others. A cache miss on an otherwise-busy
+// server therefore costs one bounded pull; every other request in the
+// window costs a mutex lock.
+func (s *webServer) remoteQueueCached() ([]*agents.AgentRun, map[string]string, []string) {
+	s.fleetCache.mu.Lock()
+	if !s.fleetCache.at.IsZero() && time.Since(s.fleetCache.at) < fleetPullInterval {
+		runs, live, unreachable := s.fleetCache.runs, s.fleetCache.live, s.fleetCache.unreachable
+		s.fleetCache.mu.Unlock()
+		return runs, live, unreachable
+	}
+	s.fleetCache.mu.Unlock()
+
+	fctx, cancel := context.WithTimeout(context.Background(), fleetQueueTimeout)
+	defer cancel()
+	runs, live, unreachable := remoteRunsForQueue(fctx)
+
+	s.fleetCache.mu.Lock()
+	s.fleetCache.runs, s.fleetCache.live, s.fleetCache.unreachable, s.fleetCache.at = runs, live, unreachable, time.Now()
+	s.fleetCache.mu.Unlock()
+	return runs, live, unreachable
 }
 
 func newWebServer(cfg webConfig) *webServer {
@@ -568,10 +617,83 @@ type webQueueResponse struct {
 	Runs      []webRunJSON     `json:"runs"`
 	Receipts  []agents.Receipt `json:"receipts"`
 	Readiness fleet.Readiness  `json:"readiness"`
+	// Total is the full run count across every phase, local + remote,
+	// BEFORE the terminal-run cap below is applied -- additive so an older
+	// client that ignores it still renders len(Runs) as before.
+	Total int `json:"total,omitempty"`
+	// Counts is the full per-phase breakdown, local + remote, also
+	// uncapped -- lets a client show "227 runs (200 done)" even when most
+	// of those "done" rows were never sent.
+	Counts map[string]int `json:"counts,omitempty"`
+}
+
+// webQueueErrCap bounds the `err` field's wire length. It is diagnostic
+// text only -- no caller (the web page, the iOS fleet view) renders it
+// today -- but it was shipped uncapped and one failed run's captured
+// output (a build/test log) reached 109KB, more than a third of the whole
+// 305KB /api/queue payload on its own. shorten() mirrors the existing
+// Task cap (80 chars) at a size that still reads as a failure reason.
+const webQueueErrCap = 200
+
+// webQueueDefaultLimit is how many TERMINAL (done/failed/killed) runs
+// /api/queue returns by default, most-recent-first. In-flight runs
+// (queued/planning/executing/waiting_quota/...) are NEVER capped: a
+// client (the iOS fleet view, the web page's queue section) depends on
+// seeing every run that still needs attention, and an old queued run can
+// sort behind many newer completions. Only the history that nobody
+// currently renders in full is bounded. ?limit=N overrides; 0 or absent
+// uses the default, and the value is clamped to webQueueMaxLimit.
+const webQueueDefaultLimit = 50
+
+// webQueueMaxLimit is the hard ceiling on ?limit=N, so a client can ask
+// for more history without being able to force the full unbounded dump
+// back onto the wire.
+const webQueueMaxLimit = 500
+
+// queueLimitFromRequest parses ?limit=N, defaulting and clamping it.
+// Pure function of the raw query value so it's unit-tested without a
+// request.
+func queueLimitFromRequest(raw string) int {
+	if raw == "" {
+		return webQueueDefaultLimit
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return webQueueDefaultLimit
+	}
+	if n > webQueueMaxLimit {
+		return webQueueMaxLimit
+	}
+	return n
+}
+
+// isTerminalRunPhase matches internal/agents' own (unexported) definition
+// of "finished work kept only as history": done, failed, killed. Runs in
+// any other phase are always-included in-flight/actionable state.
+func isTerminalRunPhase(p agents.Phase) bool {
+	return p == agents.Done || p == agents.Failed || p == agents.Killed
+}
+
+// runToWebJSON converts one agents.AgentRun (local or remote-namespaced)
+// to its wire shape, applying the shared err-length cap. node and live are
+// empty for a local run.
+func runToWebJSON(run *agents.AgentRun, node, live string) webRunJSON {
+	return webRunJSON{
+		RunID: run.RunID, Project: run.Project,
+		Task: shorten(run.Task, 80), Phase: string(run.Phase),
+		Kind: run.Kind, Account: run.Account, Err: shorten(run.Err, webQueueErrCap),
+		OutTokens: run.OutTokens, Node: node, Live: live,
+		StartedAt: rfc3339OrEmpty(run.StartedAt),
+		SwarmID:   run.SwarmID, SwarmWorker: run.SwarmWorker,
+	}
 }
 
 func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}, Readiness: fleet.Readiness{Status: fleet.ReadinessUnknown}}
+	limit := queueLimitFromRequest(r.URL.Query().Get("limit"))
+	counts := map[string]int{}
+	termSent := 0
+
 	var localRuns []*agents.AgentRun
 	if store, err := agents.LoadStore(); err == nil {
 		runs := store.ListRuns()
@@ -579,39 +701,45 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 		sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
 		dirByName := projectDirMap()
 		for _, run := range runs {
-			rj := webRunJSON{
-				RunID: run.RunID, Project: run.Project,
-				Task: shorten(run.Task, 80), Phase: string(run.Phase),
-				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
-				SwarmID: run.SwarmID, SwarmWorker: run.SwarmWorker,
+			counts[string(run.Phase)]++
+			resp.Total++
+			if isTerminalRunPhase(run.Phase) {
+				termSent++
+				if termSent > limit {
+					continue // counted above; just not sent over the wire
+				}
 			}
-			if !run.StartedAt.IsZero() {
-				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
-			}
+			var live string
 			// Live activity for in-flight runs only, resolved through the
 			// registry working-dir map (same enrichment as `commandem queue
 			// --json` -- reuses liveActivityPlain, no second implementation).
 			switch run.Phase {
 			case agents.Queued, agents.Planning, agents.Executing, agents.WaitingQuota:
-				rj.Live = liveActivityPlain(dirByName[run.Project])
+				live = liveActivityPlain(dirByName[run.Project])
 			}
-			resp.Runs = append(resp.Runs, rj)
+			resp.Runs = append(resp.Runs, runToWebJSON(run, "", live))
 		}
 	}
 	// Fold in runs from registered remote Outpost nodes (phase 3), so the phone
 	// / web dashboard sees the whole fleet -- not just this host. No-op when no
-	// fleet nodes are registered; offline-tolerant.
-	if remote, live, _ := remoteRunsForQueue(r.Context()); len(remote) > 0 {
+	// fleet nodes are registered; offline-tolerant. Cached across requests (see
+	// remoteQueueCached) so a dead/slow node costs at most one timeout per
+	// fleetPullInterval, not once per poll.
+	if remote, live, _ := s.remoteQueueCached(); len(remote) > 0 {
 		for _, run := range remote {
-			resp.Runs = append(resp.Runs, webRunJSON{
-				RunID: run.RunID, Project: run.Project,
-				Task: shorten(run.Task, 80), Phase: string(run.Phase),
-				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
-				StartedAt: rfc3339OrEmpty(run.StartedAt),
-				Live:      live[run.RunID], Node: run.Node,
-				SwarmID: run.SwarmID, SwarmWorker: run.SwarmWorker,
-			})
+			counts[string(run.Phase)]++
+			resp.Total++
+			if isTerminalRunPhase(run.Phase) {
+				termSent++
+				if termSent > limit {
+					continue
+				}
+			}
+			resp.Runs = append(resp.Runs, runToWebJSON(run, run.Node, live[run.RunID]))
 		}
+	}
+	if len(counts) > 0 {
+		resp.Counts = counts
 	}
 	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
 		// newest-first for display

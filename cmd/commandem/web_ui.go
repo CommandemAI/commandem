@@ -409,9 +409,9 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     <div class="section queue">
       <div class="section-header" data-section="queue">
         <span>Agent Queue <span class="count" id="count-queue"></span></span>
-        <span class="chevron">&#9660;</span>
+        <span class="chevron collapsed">&#9660;</span>
       </div>
-      <div class="section-body" id="body-queue"></div>
+      <div class="section-body hidden" id="body-queue"></div>
     </div>
     <div class="section roadmap">
       <div class="section-header" data-section="roadmap">
@@ -479,9 +479,12 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     document.getElementById('dashboard').style.display = 'block';
     document.getElementById('filter-row').style.display = 'block';
     refreshAll();
-    // Queue + roadmaps are visible by default now, so load them up front
-    // rather than only on first expand.
-    loadQueue();
+    // Roadmaps are visible by default, so load them up front. The agent
+    // queue section now starts COLLAPSED (see the "queue" section-body's
+    // "hidden" class): /api/queue can return hundreds of historical runs
+    // on a long-lived registry, so first paint must depend only on the
+    // (small, fast) /api/status call -- loadQueue() fires on first expand,
+    // the same lazy path "roadmap" already documented for itself below.
     loadRoadmap();
     startTimer();
   }
@@ -493,7 +496,15 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   }
 
   // refreshAll polls status every tick, plus the queue/roadmap sections when
-  // they're expanded (so their at-a-glance state stays live).
+  // they're expanded (so their at-a-glance state stays live). Each load*
+  // function below guards its own in-flight request, so a slow response
+  // (a big queue payload, a loaded node) makes refreshAll skip that one
+  // endpoint for a tick rather than stacking a second request behind the
+  // first -- unbounded pile-up of overlapping polls is what starved
+  // /api/status for ~25s on a loaded registry (see queuetimeline/web perf
+  // investigation): every 5s tick fired a fresh /api/queue whether or not
+  // the previous one had returned, and the browser's small per-origin
+  // connection pool let the backlog crowd out the cheap status poll.
   function refreshAll() {
     loadStatus();
     if (!document.getElementById('body-queue').classList.contains('hidden')) loadQueue();
@@ -508,7 +519,10 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   }
 
   // ---- Status loading ----
+  var statusInFlight = false;
   function loadStatus() {
+    if (statusInFlight) return; // in-flight guard: skip this tick, don't pile up
+    statusInFlight = true;
     apiFetch('/api/status').then(function(resp) {
       setConnected(resp.ok);
       if (!resp.ok) return null;
@@ -518,7 +532,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
       render(data);
     }).catch(function() {
       setConnected(false);
-    });
+    }).then(function() { statusInFlight = false; });
   }
 
   function setConnected(ok) {
@@ -795,17 +809,28 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   }
 
   // ---- Agent queue (/api/queue) ----
+  var queueInFlight = false;
   function loadQueue() {
-    apiFetch('/api/queue').then(function(r) { return r.json(); }).then(renderQueue).catch(function() {});
+    if (queueInFlight) return; // in-flight guard: skip this tick, don't pile up
+    queueInFlight = true;
+    apiFetch('/api/queue').then(function(r) { return r.json(); }).then(renderQueue).catch(function() {})
+      .then(function() { queueInFlight = false; });
   }
   function renderQueue(d) {
     var el = document.getElementById('body-queue');
-    document.getElementById('count-queue').textContent = '(' + ((d.runs && d.runs.length) || 0) + ')';
+    var runs = d.runs || [];
+    // The server caps historical (done/failed/killed) runs by default and
+    // reports the true uncapped total separately, so the header count
+    // reads "227" even when only the most recent ~50 are actually sent.
+    document.getElementById('count-queue').textContent = '(' + (d.total || runs.length) + ')';
     var h = '';
-    if (d.runs && d.runs.length) {
-      for (var i = 0; i < d.runs.length; i++) {
-        var r = d.runs[i];
+    if (runs.length) {
+      for (var i = 0; i < runs.length; i++) {
+        var r = runs[i];
         h += '<div class="qrun"><span class="qphase">' + esc(r.phase) + '</span> <b>' + esc(r.project) + '</b> ' + esc(r.task) + '</div>';
+      }
+      if (d.total && d.total > runs.length) {
+        h += '<div class="qhead muted">+' + (d.total - runs.length) + ' older run' + (d.total - runs.length === 1 ? '' : 's') + ' not shown</div>';
       }
     } else {
       h += '<div class="empty">(no agent runs)</div>';
@@ -828,8 +853,12 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   }
 
   // ---- Roadmap rollup (/api/roadmap) ----
+  var roadmapInFlight = false;
   function loadRoadmap() {
-    apiFetch('/api/roadmap').then(function(r) { return r.json(); }).then(renderRoadmap).catch(function() {});
+    if (roadmapInFlight) return; // in-flight guard: skip this tick, don't pile up
+    roadmapInFlight = true;
+    apiFetch('/api/roadmap').then(function(r) { return r.json(); }).then(renderRoadmap).catch(function() {})
+      .then(function() { roadmapInFlight = false; });
   }
   function renderRoadmap(d) {
     var el = document.getElementById('body-roadmap');
