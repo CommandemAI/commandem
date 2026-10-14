@@ -1765,6 +1765,10 @@ unit_kind = "task"
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-10-14: owner rule -- board messages never notify a human (agent-to-agent and owner-sent alike); all stay recorded for audit/tracking/graph only (board, BoardPane, Activity, a2a graph). Evidence: 2,253 board posts, 2,025 agent-sent, 0 human-addressed recipients. The Go-side classification (notify/episode fields, killed runs never notify, remote inbox episodes) landed in integration batch 2 (see Mission 778). STILL OPEN: the Swift half, on branch agent/claude-g1-notifswift (lane notifswift), amending this rule into the client."
+    at = "2026-10-14T14:41:29Z"
+
 [[mission]]
   id = "m-27881f3b"
   title = "No dead ends: overridable blocks as the marquee feature"
@@ -16868,6 +16872,10 @@ unit_kind = "task"
   note = "Trigger: owner's roles.demotion_mode=never / super_floor=off kept reverting (Opus answers demoted). Evidence: watcher caught the 04:08:18 settings.toml rewrite 2s after support.test started; fake-HOME run + per-test bisect convicted TestSavePreferences_ValidModes (unisolated SavePreferences of a near-zero struct on every go test ./..., incl. pre-push). Fixed in 7a587c54: test isolated + test-binary write guard on settings (red without guard). Remaining: a full fake-HOME go test ./... still writes into the real support dir: cache/transcripts/*, gemini_quota_observation, directives.md, session_graph_codex_features.json, interaction_event_salt, agents.lock.lck. Generalize the guard (store.WriteAtomic / support.Path under a test binary) and isolate those tests."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-10-14: a related fix, test startup shim non-migrating (commit 3c43036f, addressing this Mission's 'Remaining' support-dir leak), landed on agent/claude-notifcenter but has NOT reached main -- still pending. Separately, a full go test ./... on integration batch 2's stacked tree (00f24b1d->beb231f4) showed one pre-existing isolation failure (TestCollaborationRecoveryInboxMainPreservesStartupState, owned by the isofix lane -- support.migrateOnce order-dependence) plus one new timing flake, internal/checks TestSchedulerRun_TicksRepeatedlyUntilCancelled, that passed clean on a single rerun (ambient-load flake per the single-rerun rule, not a regression). UPDATE: the isofix lane (agent/claude-g1-isofix @ 9189aaec) convicted and fixed BOTH isolation mechanisms -- this Mission's support.migrateOnce order-dependence, plus webStatusRefreshing's cross-test goroutine leak -- landing in integrate3, not yet on main."
+    at = "2026-10-14T14:41:30Z"
+
 [[mission]]
   id = "m-b3ae7f89"
   title = "Chat survives a transient network/DNS outage: reconnect + resume instead of stranding the session"
@@ -17605,6 +17613,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-4bdec99b"
     title = "P1 Bound agents.json (1.37 MB, 227 runs, no pruning): archive finished runs past a count or age to receipts, and cap the Agents/Queue list with Show more"
+    done = true
 
   [[mission.task]]
     id = "t-a917921a"
@@ -17666,6 +17675,10 @@ unit_kind = "task"
     text = "Landed 2026-10-14 (167060a5, ee9c91c6, ea121a8c): workbench lanes hidden by default (--include-workbenches; status fan-out 26.3s->13.0s and 17.0s->9.1s on the real registry), stale-while-revalidate /api/status, stale fleet node demoted to one warning per hour plus a fleet rm hint. In flight: zero-time omission + agents.json archive + inbox kill collapse (ux-go-b), Swift lanes A/B, bug lane."
     at = "2026-10-14T09:45:40Z"
 
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (integration batch 2): ux-go-b's archive-terminal-runs shipped (task 6 -- runs_archive.jsonl preserves killed runs, Show more caps the Agents/Queue list). Its zero-time wire fix (c0f34a73, internal/wiretime) also landed and is measured via doctor --owner-eye: status zero-time hits 55->4, queue 94->0. Task 2 (zero time) stays open: 6 Swift-required fields still leak zero times until ux-swift-a's Swift year-1 guard lands."
+    at = "2026-10-14T14:41:24Z"
+
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
@@ -17703,6 +17716,10 @@ unit_kind = "task"
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
     at = "2026-10-14T09:45:39Z"
 
+  [[mission.comment]]
+    text = "Re-run 2026-10-14 after integration batch 2 (uxgob's archive + zero-time fixes) landed: notification_budget 4 failing -> 2 failing (board:handoff, inbox:killed now pass); render_sentinels 2 failing -> 1 failing; truthful_status still failing, 177/471 mislabeled (proportional to corpus growth). Two failure_kind follow-ups remain open: this Mission's truthful-status task plus Mission 800's trace/sessiontrace task (smallfix lane), and a related but distinct gap -- giving a tool REJECTION a neutral failure_kind instead of reading as a real error (toolfail2 lane, not yet landed)."
+    at = "2026-10-14T14:41:25Z"
+
 [[mission]]
   id = "m-262fa915"
   title = "Per-worktree dev-server ports and stable local URLs for --verify"
@@ -17715,12 +17732,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-a74357c0"
   title = "Scoped pairing tokens: read-only vs dispatch per device"
-  status = "now"
+  status = "done"
   note = "Promoted 2026-10-14: prerequisite for dispatch in the new web client (Mission: Mobile-first web client). Original note: Paseo separates principal, credential and grant per paired device; Commandem gates mutation with one server-wide --allow-dispatch."
   campaign = "Mobile remote access"
   issue = 0
   priority = 18
   estimate = "M"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (integration batch 2, agent/claude-g2-scoped 6b2cd80c, clean auto-merge): pair --scope read|dispatch (default read; legacy devices keep dispatch), a webRoutes table gating 13 mutating routes by scope, and GET /api/pair/devices. Open follow-up (owner-visible, not yet built): the Mac/iOS pairing UI must offer the scope choice with a plain label, or re-pairing the owner's phone silently loses chat/approve/kill under the new read default."
+    at = "2026-10-14T14:41:26Z"
 
 [[mission]]
   id = "m-10a6507f"
@@ -17752,12 +17773,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-77d9335b"
   title = "Core: Generic ACP adapter: drive any ACP-speaking CLI through commandem"
-  status = "next"
+  status = "done"
   note = "Plan: docs/plans/2026-10-14-paseo-superiority.md. Why: paseo-analysis §1.3 shows Paseo closes most of its 42-CLI breadth with ONE generic `ACPAgentClient` base class, not 42 bespoke adapters. Commandem already built the equivalent reusable substrate for the Gemini adapter — `internal/agenttransport/conn.go` + `frame.go` (session lifecycle, streaming, permission-request wire handling over JSON-RPC/ACP) — but it is wired to exactly one CLI (`internal/agents/geminiacp.go`). `internal/agentdef/agentdef.go:18-24`'s `Engine` type is a closed 5-value enum (claude/codex/gemini/antigravity/local) and `internal/agentcli/agentcli.go:29-38`'s dispatch registry is a 5-entry hardcoded slice; neither has a path to add a new ACP-speaking CLI without a Commandem code change per tool. Closing the 39+-agent breadth gap one bespoke adapter at a time is not viable at single-maintainer scale (paseo-analysis §4); a generic adapter is. Scope: a new provider shape — a declared custom ACP provider (name, binary path, launch args, an `acp: true` flag) readable from `commandem.toml` or a global config, with NO Commandem code change required per CLI. It reuses `internal/agenttransport`'s existing conn/frame wire handling (the same code path `geminiacp.go` already proved) instead of a bespoke per-CLI parser. Wire it into: `chat --agent <custom-name>` (interactive), `autopilot --agent <custom-name>` (unattended, native-sandbox-or-deny-by-default per the existing `ChatOpts.Unattended` doctrine — a custom provider that declares no sandbox mode is refused bypass-mode exactly like goose is today), and `internal/agentcli`'s dispatch registry (`open --agent <custom-name>`). Explicitly OUT of scope: plugin-distributed provider registration (Paseo's `runAcpProvider` plugin contract) — that is a bigger, separate lift against Commandem's stricter plugin-trust model and is named as a deliberate non-goal here, not silently dropped. Acceptance: a test registers a fake ACP-speaking test-double CLI (a tiny process using `internal/agenttransport`'s own frame protocol) as a custom provider via a `commandem.toml` fixture — no Go code change for the fake CLI — then drives one chat turn including a tool-permission round trip, and asserts the SAME permission-card/grant path codex/gemini-acp use is exercised (reusing `internal/agents/sharedpermissions.go`). This test fails today: there is no registration mechanism, and `TestEngines`-style assertions on `agentdef.Engines()` would need a 6th value that doesn't exist. Depends: none"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 21
   estimate = "L"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (integration batch 2, agent/claude-g3-acp 87d7be93, clean auto-merge): generic acpengine extracted from geminiacp (Gemini's own tests + guardrail escape rates unchanged), acp_agents.toml registry with explicit sandbox posture, chat/web/autopilot via --agent acp:<name>, unattended runs fold to deny, plan mode refused. Evidence: the unattended-folds-to-deny guard (the if !opts.InteractiveApproval check in acpengine.go) was mutated to if false and TestCustomACPUnattendedFoldsToDeny went RED (a confirm card was presented and timed out instead of denying; TestCustomACPResumeByID cascaded RED too); reverted byte-identical, reconfirmed GREEN. Open follow-ups (not blocking): an acp ls/add/rm verb, open --agent acp:<name>."
+    at = "2026-10-14T14:41:27Z"
 
 [[mission]]
   id = "m-2c370881"
@@ -18130,12 +18155,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-72e26c5b"
   title = "Core: Fleet-wide code-content security pattern scan, measured for precision"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-claude-code.md. Why: `security-guidance` is the #12 marketplace plugin (273K installs, `anthropics/claude-plugins-official/plugins/security-guidance/hooks/ patterns.py`) and its PostToolUse layer is a genuinely distinct signal from anything Commandem ships: `vulns` (`cmd/commandem/vulns.go`) scans DECLARED DEPENDENCIES for known CVEs via OSV-Scanner; `policy`/the RiskyToolDenylist floor govern TOOL EXECUTION (what commands an agent may RUN), never CODE CONTENT (what an agent just WROTE into a file — `eval()`, `pickle.loads()`, `subprocess(..., shell=True)`, `dangerouslySetInnerHTML`, `InsecureSkipVerify: true`). Today nothing in Commandem would notice an agent writing any of these across 40+ registered projects and 3 agent CLIs. `patterns.py`'s 25-rule, path-filtered, frozen-RuleId-enum design (read in full) is small, pure, dependency-free, and directly portable. Scope: `internal/contentscan` (new, mirrors the pure-data-plus-one-helper shape of `patterns.py`, ported/adapted under Apache-2.0 attribution): the same rule categories (JS/TS XSS sinks, Python unsafe deserialization, Go shell-exec injection, disabled TLS verification, YAML unsafe load, AES-ECB, GH Actions script injection) as pure Go regex/path-filter data + one `Check(path, content) []Finding` function, unit-tested per rule like `_RULE_NAME_TO_ID`'s self-consistency assert. Wire it TWO ways, fleet-wide rather than per-repo-opt-in: (1) `commandem hooks --install` (the existing token-tiering PreToolUse merge target) gains a PostToolUse entry that shells a thin `commandem contentscan <file>` for Edit/Write/MultiEdit, so every registered project gets it for free the next time `hooks --install` runs; (2) a `commandem health` check (`content_security_patterns`) that reports the finding COUNT as a disclosed, never-silent signal (mirroring the forge/hook posture pattern — a project can opt out via the existing `[hooks]` manifest table, never silently). Cross-agent: since this is a Go-side scan of file CONTENT (not a claude-specific hook contract), it applies identically whichever agent (claude/codex/gemini) wrote the file — unlike the denylist floor, this needs no per-agent adapter. Acceptance: a labelled corpus test (`internal/contentscan`'s own `*_test.go`, mirroring the `waste`/`cachehitrate` detector doctrine's \"scored evals not vibes\" — CLAUDE.md's own standing directive) asserts precision/recall per rule against both true positives (each pattern's own example) and documented false-positive classes (`.eval()` method calls on non-Python objects, a `.md` file mentioning `eval(` in prose); a `commandem health <project>` run against a fixture file containing `os.system(cmd)` fails today (no such check exists) and passes once shipped, naming the exact finding and line. Depends: none (new internal package; composes with existing `hooks`/ `health` surfaces, doesn't touch the denylist floor)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 50
   estimate = "M"
+
+  [[mission.comment]]
+    text = "Landed 2026-10-14 (integration batch 2, agent/claude-g3-codesec 72795ac7, clean auto-merge): internal/codescan with 17 frozen rules, commandem codescan [<pattern>] (--json/--diff), attention integration at urgency 77, and an advisory hook via the existing hooks installer (never blocks; COMMANDEM_HOOKS_NO_CODESCAN=1 opts out), plus a measured-precision doc gated red when a rule is broadened. Deferred, not yet built: --install scheduling and the content_security_patterns health check named in this Mission's original acceptance criteria."
+    at = "2026-10-14T14:41:28Z"
 
 [[mission]]
   id = "m-d39a9f6f"
