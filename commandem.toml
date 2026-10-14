@@ -17186,6 +17186,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b8545ced"
     title = "A3 (claude): per-engine compilers (claude md, codex toml, gemini md, antigravity md, local) + capability table verified from installed CLIs"
+    done = true
 
   [[mission.task]]
     id = "t-faa3937e"
@@ -17202,6 +17203,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ce5f714b"
     title = "T3 (codex): property glue - schedule to stage-only trigger rule, outcome to gate contract, artifact path confinement"
+    done = true
 
   [[mission.task]]
     id = "t-688ba4f4"
@@ -17222,6 +17224,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d4b26a05"
     title = "M1 (claude): stdlib Managed Agents client (beta header, versioned updates, budget-required sessions, SSE dedupe)"
+    done = true
 
   [[mission.task]]
     id = "t-56e9b30a"
@@ -17251,6 +17254,21 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-8198669e"
     title = "M3b originate export: ExportManaged only overlays an IMPORTED Managed object (A4 finding 2026-10-14: a locally authored definition is refused, 'lacks an explicit modeled configuration'). Build a create-from-local path that maps a commandem.agent definition to a new Managed agent (tools, permission policy per D7, model, system prompt) so agents --deploy (M3) can publish a locally authored agent; acceptance: a template-created agent exports to a valid Managed create payload checked against the documented schema, and the D7 permission mapping is tested"
+
+  [[mission.task]]
+    id = "t-28f63fe1"
+    title = "T1 bounded flagship slice: ship Blank, Deep researcher, Bug hunter auditor; actual embedded Claude compilation and red/green gate fixtures"
+    done = true
+
+  [[mission.task]]
+    id = "t-55102d96"
+    title = "F2/F3 bounded acceptance: format-preserving edits, canonical agent_format CLI preference lifecycle, generated v1 JSON Schema"
+    done = true
+
+  [[mission.task]]
+    id = "t-ff9793ef"
+    title = "F4 bounded acceptance: strict YAML recipe/plugin front matter and documented stdlib gallery subset"
+    done = true
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -17283,6 +17301,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-priority stack acceptance in progress: T3 compiled execute-action omission produced51 failed nodes/healthy stage-mode PASS then restored52PASS. T1 ships only three flagship templates; remaining eleven and real per-engine compilation stay open. F2/F3 format-preserving edits and schema, F4 YAML recipe/plugin front matter, and M1 fixture-only HTTP client are assembled on whole61553edf. M1 synthetic credential-echo API/SSE409/500 controls produced four failures before request-key redaction, then all9 matching controls passed; no real keys/providers. Eight gallery Python checks passed. Final stack full unfiltered suite/build/vet remains pending; no broad Agent Builder acceptance."
     at = "2026-10-14T03:34:30Z"
+
+  [[mission.comment]]
+    text = "Six-unit stack accepted and normally landed through source9bff5c09 on whole7fd86 roadmap; later1c8e web-client guidance preserved. Final complete core288/compiler35/templates5/frontmatter19/managed32/CLI3865PASS, E2E1168PASS6SKIP;22optional skips retained. Broad ./... FAILED only inherited parent_setgid, reproduced on clean615 with current saved env/fresh short roots/explicit022 and admitted under coordinator sameA2rule; no cause/full-suitePASS claim. Initial full rg-5616555d failed3 real agent_format completeness guards; minimal registry/get/set/clear repair qualified10FAIL4healthy->14PASS and actualCLI RED1->PASS. T3 execute-mutant51FAIL->52PASS; actual embedded-template compile mutant4FAIL->4PASS; M1 synthetic credential-echo4FAIL->9PASS with no realkeys/provider; affectedrace/build/vet and galleryPython8PASS. All six source benches normallyland--rm removed. Original14-template task staysOPEN (only3shipped), team-persona execution/integration, Managed live sample, CLI/UI/backend wiring and local-to-Managed export gap remainOPEN. No push/Swift/native/restart or provider spend; normal land CLI installs only."
+    at = "2026-10-14T04:31:24Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
