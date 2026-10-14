@@ -567,13 +567,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
 				fs.Bool("seed", true, "Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable.")
 			}, cmdAsk)),
-		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
+		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, runner-awaiting runs, or a Managed Agents tool confirmation.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
-				fs.String("run", "", "Execute exactly this AgentRun id.")
+				fs.String("run", "", "Execute exactly this AgentRun id, or answer a Managed Agents run id (<surface>:<session-id>) parked at a tool confirmation.")
 				fs.String("context", "", "For an awaiting context review: task_only | reviewed_matrix | cancel.")
 				fs.Bool("force", false, "Execute even if the project's checks are failing.")
 				fs.Bool("in-place", false, "Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock).")
+				fs.Bool("deny", false, "With --run on a Managed Agents session: deny the pending tool call(s) instead of allowing them.")
+				fs.String("reason", "", "With --run --deny on a Managed Agents session: the deny_message explaining the denial to the agent.")
 			}, cmdApprove)),
 		leafCobra("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
 			func(fs *pflag.FlagSet) {
@@ -1222,7 +1224,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--convert --to <toml|yaml|json>`.",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
@@ -1247,6 +1249,9 @@ func subcommands() []*cobra.Command {
 				fs.String("export", "", "Export this agent definition; requires --to managed-agents.")
 				fs.Bool("yaml", false, "With --export: emit YAML instead of JSON.")
 				fs.String("output", "", "With --export: write to this file instead of stdout.")
+				fs.Bool("deploy", false, "With --export --to managed-agents: originate a fresh Managed Agents create-agent request from this LOCAL definition (never an imported one) instead of printing the export; dry-run preview unless --execute.")
+				fs.Bool("execute", false, "With --deploy: actually create the agent on the registered Managed Agents fleet surface (default is a dry-run preview of the request).")
+				fs.Bool("yes", false, "With --deploy --execute: skip the confirmation prompt.")
 				fs.String("convert", "", "Convert this agent definition to a different encoding; requires --to.")
 				fs.String("encoding", "", "With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).")
 				fs.String("name", "", "With --import: override the imported definition's display name (and its derived slug).")

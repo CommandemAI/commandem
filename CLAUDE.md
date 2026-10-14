@@ -202,6 +202,20 @@ commandem runner                  # opt-in PLAN-ONLY unattended loop draining
                                 #   the queue (single-flight, quota-gated)
 commandem runner --auto-execute   # also execute (opt-in; denylist-confined)
 commandem approve --all|--run ID  # execute awaiting-approval runner output
+commandem approve --run <surface>:<id> [--deny] [--reason "..."]
+                              # M3c: answer a MANAGED AGENTS session parked
+                              #   at idle/requires_action (a live hosted
+                              #   session, never a locally staged run --
+                              #   ManagedSurface runs are never persisted).
+                              #   Sends user.tool_confirmation (allow by
+                              #   default, --deny + --reason as the
+                              #   deny_message) through internal/
+                              #   managedagents in ONE request even when
+                              #   several calls are pending at once. Never
+                              #   automatic: refused under
+                              #   COMMANDEM_AGENT_RUN/COMMANDEM_PLUGIN, the
+                              #   same "no human to gate" floor --deploy
+                              #   below shares.
 commandem autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
                                 #   auto-approve tools (bypassPermissions,
                                 #   under the egress denylist floor) +
@@ -264,12 +278,25 @@ commandem fleet add <name> --kind managed-agents --credential-ref <env-var|keych
                               #   only its id (v1 does not manage
                               #   environments). --agent-id names an existing
                               #   Managed Agent sessions run against -- an
-                              #   INTERIM stand-in until `agents --deploy`
-                              #   resolves one per project. Folds into the
+                              #   INTERIM stand-in: `agents <project> --export
+                              #   <name> --to managed-agents --deploy
+                              #   --execute` (M3b) can now PUBLISH a locally
+                              #   authored definition as a real Managed agent
+                              #   id, but linking the result back into THIS
+                              #   surface's --agent-id (one agent resolved
+                              #   per project, automatically, at session
+                              #   creation) is still a gap for a later unit.
+                              #   Folds into the
                               #   SAME queue/attention/activity/inbox merge
                               #   points Outpost nodes use, namespaced
                               #   <name>:<session_id>; a session parked at
-                              #   requires_action enters attention + `inbox`.
+                              #   requires_action enters attention + `inbox`,
+                              #   answered via `commandem approve --run
+                              #   <name>:<session_id> [--deny] [--reason
+                              #   "..."]` (M3c), which sends
+                              #   user.tool_confirmation and is refused
+                              #   outright for an unattended run or plugin
+                              #   (never answered automatically).
                               #   `enqueue <name>:<project> "<task>"` STAGES a
                               #   durable local run with NO HTTP call
                               #   (Managed Agents has no server-side queued
@@ -998,12 +1025,30 @@ section above or in `commandem <verb> -h`.
   as a mapping-row table; `--export <name> --to managed-agents [--yaml]
   [--output F]` prints (or writes) the Managed wire object for a
   previously-imported definition (not a from-scratch local one -- `export`
-  overlays edits onto the imported object, section 1.3); `--convert <name>
+  overlays edits onto the imported object, section 1.3); `--export <name>
+  --to managed-agents --deploy [--execute] [--yes]` (M3b, section 5.2's
+  follow-up) is the OTHER half: it ORIGINATES a fresh Managed "create
+  agent" request straight from a locally authored definition that was
+  never imported (`agentdef.OriginateManaged`, reusing `export`'s own
+  wire-shape helpers against a fresh object rather than inventing a
+  second translation), mapping `permissions.mode` + the declared
+  capability set to a `always_ask`/`always_allow` policy per the design's
+  own recommended D7 default (never `auto`, which stays reserved for an
+  imported-and-untouched policy this path never has). Dry-run by default
+  (prints the exact request body, zero network); `--execute` sends it to
+  the one registered `--kind managed-agents` fleet surface (refused as
+  ambiguous with more than one registered) and confirms once unless
+  `--yes`. Refused for a definition with no `model.id` (one that resolves
+  through `routing.role` instead, e.g. the Blank template, has no model
+  Managed can read) or one that already carries an imported Managed
+  object (use plain `--export` for that). `--convert <name>
   --to toml|yaml|json` re-encodes a definition's source, removing the old
   file so a slug never resolves ambiguously. `--apply`/`--create
-  --template`/`--convert`/`--import --apply` are refused inside an
-  unattended run or a plugin (`COMMANDEM_AGENT_RUN`/`COMMANDEM_PLUGIN`) --
-  a run may not author or widen its own agent definitions; `skills` list .claude/skills capability packages per project + user level (--json; the cross-fleet skills view); `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml (dry-run by default, `--apply` writes, `--user` for ~/.claude/skills, name validated kebab-case) -- measure-ready from creation since `measure --skill` can run the starter eval.toml immediately; `skills install`/`search`/`publish` distribute/discover/submit a skill across the fleet or marketplace; `approvals`
+  --template`/`--convert`/`--import --apply`/`--deploy --execute` are
+  refused inside an unattended run or a plugin
+  (`COMMANDEM_AGENT_RUN`/`COMMANDEM_PLUGIN`) -- a run may not author,
+  widen, or publish its own agent definitions (a plain `--deploy` preview
+  is NOT gated: it writes and spends nothing); `skills` list .claude/skills capability packages per project + user level (--json; the cross-fleet skills view); `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml (dry-run by default, `--apply` writes, `--user` for ~/.claude/skills, name validated kebab-case) -- measure-ready from creation since `measure --skill` can run the starter eval.toml immediately; `skills install`/`search`/`publish` distribute/discover/submit a skill across the fleet or marketplace; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,

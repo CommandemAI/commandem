@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -1802,6 +1803,53 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	inPlace, _ := cmd.Flags().GetBool("in-place")
 	contextDecision, _ := cmd.Flags().GetString("context")
+	deny, _ := cmd.Flags().GetBool("deny")
+	reason, _ := cmd.Flags().GetString("reason")
+
+	// Managed Agents tool-confirmation path (M3c, design-agent-builder.md
+	// section 5.2 "Approve and kill"): a namespaced run id whose node is a
+	// Managed Agents surface names a LIVE session parked at
+	// idle/requires_action, never a locally staged AgentRun --
+	// ManagedSurface.Runs is ephemeral (nothing is persisted locally for
+	// it, see its doc comment), so it would never be found by
+	// approveRuns' store.GetRun lookup below. Route it straight to the
+	// Managed API, mirroring `kill --run <node>:<id>`'s own namespaced
+	// branch in agentkill.go.
+	if runID != "" {
+		if nodeName, sessionID, ok := fleet.SplitRunID(runID); ok {
+			n, found := fleet.FindNode(nodeName)
+			if !found {
+				fmt.Fprintf(os.Stderr, "commandem: no fleet node %q registered for run %s (see `commandem fleet ls`).\n", nodeName, runID)
+				return 1
+			}
+			if n.IsManaged() {
+				// "Never automatic": an unattended run or a plugin must
+				// never answer a hosted confirmation on its own, the same
+				// invariant approveRuns already enforces for the
+				// pre-creation local-approval case.
+				if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+					fmt.Fprintf(os.Stderr, "commandem: a Managed Agents tool confirmation needs an exact owner `approve --run`; unattended and plugin approval refused.\n")
+					return 1
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				if err := approveManagedSession(ctx, n, sessionID, !deny, reason); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: approve managed session %s on %q: %v\n", sessionID, nodeName, err)
+					return 1
+				}
+				verb := "Allowed"
+				if deny {
+					verb = "Denied"
+				}
+				fmt.Printf("commandem: %s the pending tool call(s) on managed session %s (%q).\n", verb, sessionID, nodeName)
+				return 0
+			}
+		}
+	}
+	if deny {
+		fmt.Fprintln(os.Stderr, "commandem: --deny only applies to a Managed Agents run awaiting a tool confirmation (`approve --run <surface>:<session-id> --deny`).")
+		return 2
+	}
 
 	// AgentRun aggregated-approval path (runner output).
 	if allRuns || runID != "" {
