@@ -123,17 +123,23 @@ func cmdDoctorOwnerEye(asJSON bool) int {
 
 // ownerEyeSurfaceDisclosures states, as a plain fact about the real
 // codebase today, which real surfaces that present failed tool results
-// distinguish failure_kind. internal/sessiontrace.Event (the type backing
-// `commandem trace`/`trace --stats`) carries only a bare IsError bool --
-// no failure_kind field exists on it at all -- so `trace`'s "(N errored)"
-// count and its "x" mark paint every ordinary "Exit code 1" identically to
-// a real sandbox/policy denial. The live chat transcript (ChatEvent,
-// internal/agents/chat.go) is the one surface that DOES carry
-// failure_kind, per the 877f660b fix; it is not re-asserted here because
-// this audit is about OTHER surfaces catching up to it.
+// distinguish failure_kind.
+//
+// internal/sessiontrace.Event now carries a FailureKind (populated via
+// agents.ClassifyToolFailure, same as the live chat transcript), and
+// `commandem trace`/`trace --stats` render it: an ordinary command exit
+// (exit/not_found) gets a neutral mark instead of "x", every errored event
+// shows its kind, and the "(N errored)" headline breaks out how many were
+// ordinary. Fixed 2026-10 as the direct follow-up to the real-data finding
+// below (Mission 800/801): a `commandem doctor --owner-eye` run over the
+// real registry found trace/sessiontrace presenting 174/468 (37%) ordinary
+// exits identically to 294 real failures. The live chat transcript
+// (ChatEvent, internal/agents/chat.go) was the one surface that already
+// carried failure_kind, per the earlier 877f660b fix; trace/sessiontrace
+// now matches it.
 func ownerEyeSurfaceDisclosures() []ownereye.SurfaceDisclosure {
 	return []ownereye.SurfaceDisclosure{
-		{Surface: "trace / sessiontrace.Trace.Errors", DistinguishesFailureKind: false},
+		{Surface: "trace / sessiontrace.Trace.Errors", DistinguishesFailureKind: true},
 	}
 }
 
