@@ -17209,6 +17209,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-faa3937e"
     title = "A4 (claude): agents --templates/--create --template/--compile/--check/--validate/--import/--export modes + e2e + verb index"
+    done = true
 
   [[mission.task]]
     id = "t-facb3efd"
@@ -17226,6 +17227,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-688ba4f4"
     title = "T4 (claude): commandem mcp --tools/--projects server-enforced read-only allowlist + project clamp"
+    done = true
 
   [[mission.task]]
     id = "t-04075665"
@@ -17247,6 +17249,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-56e9b30a"
     title = "M2 (claude): ManagedSurface in internal/execsurface (phase mapping, receipts, attention on requires_action)"
+    done = true
 
   [[mission.task]]
     id = "t-141d3baa"
@@ -17292,6 +17295,16 @@ unit_kind = "task"
     id = "t-a947e044"
     title = "M3c approve Managed sessions: a requires_action Managed session shows in inbox/attention (M3) but commandem approve/approve-tool cannot answer it. Wire approve to send the user.tool_confirmation event (allow/deny) through the M1 client, audited like local approvals, refused under COMMANDEM_AGENT_RUN and for plugins; acceptance: fake-API e2e proves allow and deny send the right event and the inbox item clears"
 
+  [[mission.task]]
+    id = "t-9630e3b2"
+    title = "M3 bounded CLI/fleet acceptance: local staged Managed runs, default zero hosted requests, explicit owner approval/auto-execute with budget, interrupt then archive (deploy and hosted tool confirmation remain open)"
+    done = true
+
+  [[mission.task]]
+    id = "t-dde0b386"
+    title = "Notification Go integration: deterministic local/remote decision episodes and directive_sync preference; Swift notification-center adoption remains open"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -17327,6 +17340,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Six-unit stack accepted and normally landed through source9bff5c09 on whole7fd86 roadmap; later1c8e web-client guidance preserved. Final complete core288/compiler35/templates5/frontmatter19/managed32/CLI3865PASS, E2E1168PASS6SKIP;22optional skips retained. Broad ./... FAILED only inherited parent_setgid, reproduced on clean615 with current saved env/fresh short roots/explicit022 and admitted under coordinator sameA2rule; no cause/full-suitePASS claim. Initial full rg-5616555d failed3 real agent_format completeness guards; minimal registry/get/set/clear repair qualified10FAIL4healthy->14PASS and actualCLI RED1->PASS. T3 execute-mutant51FAIL->52PASS; actual embedded-template compile mutant4FAIL->4PASS; M1 synthetic credential-echo4FAIL->9PASS with no realkeys/provider; affectedrace/build/vet and galleryPython8PASS. All six source benches normallyland--rm removed. Original14-template task staysOPEN (only3shipped), team-persona execution/integration, Managed live sample, CLI/UI/backend wiring and local-to-Managed export gap remainOPEN. No push/Swift/native/restart or provider spend; normal land CLI installs only."
     at = "2026-10-14T04:31:24Z"
+
+  [[mission.comment]]
+    text = "Historical qualification note recorded 2026-10-14T05:31:28Z (superseded by current closeout): Next Agent Builder integration materially qualified but NOT LANDED: A4 CLI, M2/M3 fleet dispatch, T4 MCP allowlist, notification Go classification assembled and normal fix hooks passed. Real fake-API default Managed runner convicted one hosted POST under plan-only mode; zero-request pending guard plus exact atomic owner approval qualified RED2 -> default PASS/approval route RED -> all6 Managed parents PASS. Combined14 actualCLI parents pass including stable remote notification episodes and reviewed fleet reference description. Final completeCLI3893PASS, E2E1181PASS6SKIP0FAIL, core288/execsurface24/managed35/MCP10/notifications8/brief32PASS. Broad full rg-a185657e remains FAILED on existing swarm, chattransport, watcher and inherited setgid; high ambient load measured but cause unconvicted.22 skips retained. Exact-ID clean/candidate controls await quieter preflight; source branches frozen5ff153d2, no landing clearance. Full Managed tool confirmations/deploy/local-origin export/live credits and Swift notification UI remain open."
+    at = "2026-10-14T14:40:58Z"
+
+  [[mission.comment]]
+    text = "Coordinator-confirmed source already on accepted mainbeb231f4: A4 2e57a3b1, M2 3b24f3ba, M3 ddc147b2/af35a410, T4 e77e1151/c00d47d9/8455d280, notification4ee219ff/8672faee/c3b27517/8342cd4f. Root avoided duplicate landing. Actual frozen e1e66e6a full rg-054d5b52 finished FAILED: completeCLI3975PASS/1WebStatus leafFAIL, E2E1184PASS/6existingSKIP; allnewpackagesPASS,22skipIDs unchanged; inheritedarchiveparent_setgid retained. Exact WebStatus clean runtime and one unchanged candidate rerun bothPASS, causeunconvicted. Earlier1200s run rg-95aff238 INCOMPLETE, notPASS. Default Managed hosted POST and remote decision-field gaps had real fake-API RED/GREEN; no live provider API used. Test startup InspectionPath repair qualified clean legacyRED/restored12PASS but held unlanded for coordinator-owned isofix; mixed Managed health extension also unlanded, not included in completion. Main advanced via separately accepted archive/zero-time/paired-token/ACP/security-scan units; this root gate does not certify their whole tree. Original M3 deploy/local-origin export/hosted tool confirmations, 14templates/team personas, live sample and Swift UI objectives remainOPEN. Next bounded A5/617/capacity controls are separate; no push/native build."
+    at = "2026-10-14T14:41:09Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
