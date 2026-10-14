@@ -63,6 +63,7 @@
     "sandbox",
     "timeout",
     "not_found",
+    "usage",
     "error"
   ],
   "suggestion_action_kinds": [

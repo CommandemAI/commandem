@@ -7,9 +7,13 @@ import (
 
 // TestClassifyToolFailure pins classifyToolFailure against REAL wire text
 // pulled from live transcripts during the 2026-10-13 evidence sweep (see
-// CLAUDE.md / toolfailure.go's doc comment), so this is a regression test
-// against the actual signals the classifier must read, not invented
-// fixtures.
+// CLAUDE.md / toolfailure.go's doc comment), PLUS the 2026-10-14 follow-up
+// sweep (owner: "i still see the red bash commands for simple operations
+// like read") that found the sleep-chain guard, non-Bash tool precondition
+// rejections, and a permission/sandbox-substring precedence bug were still
+// rendering ordinary agent self-corrections in alarm red. Fixtures are
+// representative reconstructions of the quoted wire text, not verbatim
+// transcript excerpts (no path/host/account data is reproduced).
 func TestClassifyToolFailure(t *testing.T) {
 	cases := []struct {
 		name string
@@ -35,17 +39,28 @@ func TestClassifyToolFailure(t *testing.T) {
 		{
 			name: "sleep-chain harness guard",
 			text: "<tool_use_error>Blocked: sleep 90 followed by: echo done. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
-			want: FailureBlocked,
+			// CHANGED 2026-10-14: this is the harness's own housekeeping on
+			// an otherwise-simple read, not a guardrail denial -- the agent
+			// self-corrects next turn. Neutral FailureUsage, not FailureBlocked.
+			want: FailureUsage,
+		},
+		{
+			name: "sleep-chain harness guard on a plain read (trigger's own example)",
+			text: "<tool_use_error>Blocked: sleep 45 followed by: tail -3 log.txt. To wait for a condition, use Monitor with an until-loop.</tool_use_error>",
+			want: FailureUsage,
 		},
 		{
 			name: "claude disallowedTools denial with command",
 			text: "Permission to use Bash with command git remote -v has been denied.",
-			want: FailureBlocked,
+			// CHANGED 2026-10-14: a SPECIFIC call was refused, grouped with
+			// FailureDenied; FailureBlocked is now reserved for Commandem's
+			// own pre-emptive policy/floor strings (see those cases below).
+			want: FailureDenied,
 		},
 		{
 			name: "claude disallowedTools denial no command",
 			text: "Permission to use WebFetch has been denied.",
-			want: FailureBlocked,
+			want: FailureDenied,
 		},
 		{
 			name: "local tool policy denial",
@@ -132,6 +147,102 @@ func TestClassifyToolFailure(t *testing.T) {
 			name: "empty text with no exit code -- safe default",
 			text: "",
 			want: FailureError,
+		},
+
+		// --- 2026-10-14 follow-up: FailureUsage (non-Bash tool preconditions) ---
+		{
+			name: "edit before read",
+			text: "File has not been read yet. Read it first before using the Edit tool.",
+			want: FailureUsage,
+		},
+		{
+			name: "write before read",
+			text: "File has not been read yet. Read it first.",
+			want: FailureUsage,
+		},
+		{
+			name: "oversized read needs offset/limit",
+			text: "File content (82000 tokens) exceeds maximum allowed tokens (25000). Use offset and limit parameters to read specific portions of the file.",
+			want: FailureUsage,
+		},
+		{
+			name: "pdf too many pages",
+			text: "This PDF has 847 pages, which is too many to read at once. Please specify a smaller page range.",
+			want: FailureUsage,
+		},
+		{
+			name: "edit string to replace not found",
+			text: "String to replace not found in file.",
+			want: FailureUsage,
+		},
+		{
+			name: "edit ambiguous replace_all false",
+			text: "Found 3 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true.",
+			want: FailureUsage,
+		},
+		{
+			name: "file modified since read",
+			text: "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.",
+			want: FailureUsage,
+		},
+		{
+			name: "input validation error",
+			text: "InputValidationError: tool_use ids were found without tool_result blocks immediately after",
+			want: FailureUsage,
+		},
+		{
+			name: "sibling tool call errored",
+			text: "This tool call was cancelled because a sibling tool call errored.",
+			want: FailureUsage,
+		},
+		{
+			name: "cancelled parallel tool call",
+			text: "Cancelled: parallel tool call aborted because another call in the batch failed.",
+			want: FailureUsage,
+		},
+		{
+			name: "read target does not exist maps to not_found, not usage",
+			text: "File does not exist.",
+			want: FailureNotFound,
+		},
+
+		// --- 2026-10-14 follow-up: precedence fix (exit beats a permission/
+		// sandbox substring inside the command's OWN output) ---
+		{
+			name: "grep permission denied is the command's own output, not a denial",
+			text: "grep: /some/file: Permission denied\nExit code 2",
+			want: FailureExit,
+		},
+		{
+			name: "chmod operation not permitted is the command's own output, not a sandbox denial",
+			text: "chmod: /some/file: Operation not permitted\nExit code 1",
+			want: FailureExit,
+		},
+		{
+			name: "the word sandbox appearing in ordinary command output",
+			text: "error: sandbox violation logged to audit.log\nExit code 1",
+			want: FailureExit,
+		},
+		{
+			name: "structured exit code also beats a permission substring with no text wrapper",
+			text: "stderr: Permission denied while writing cache file",
+			exit: intp(2),
+			want: FailureExit,
+		},
+		{
+			name: "timeout still outranks exit even with an exit-code wrapper",
+			text: "Command timed out after 120000ms\nExit code 143",
+			want: FailureTimeout,
+		},
+		{
+			name: "explicit Commandem denial still outranks exit even with an exit-code wrapper",
+			text: "Permission denied: this command is on Commandem's hard guardrail.\nExit code 1",
+			want: FailureBlocked,
+		},
+		{
+			name: "real sandbox EPERM with no exit signal at all stays sandbox",
+			text: "EPERM: operation not permitted, connect",
+			want: FailureSandbox,
 		},
 	}
 	for _, tc := range cases {
