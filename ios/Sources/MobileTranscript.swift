@@ -68,9 +68,32 @@ struct MobileChatDetail: Codable, Hashable, Identifiable {
     var output: String?
     var filePath: String?
     var failed: Bool
+    // Mirrors the Mac menubar's ChatMessage.failureKind (Go's
+    // agents.FailureKind / contract/vocab.json's tool_failure_kinds): the
+    // closed classification of WHY `failed` is true. nil when not failed,
+    // or for a failed detail this transport hasn't classified.
+    //
+    // OPTIONAL, not a defaulted String: MobileChatDetail is cached to disk
+    // (the session-snapshot ETag cache), and Swift's synthesized Decodable
+    // does NOT honor a stored property's default value for a missing JSON
+    // key -- only an Optional type decodes a missing key as nil for free.
+    // A plain `= ""` default here would throw keyNotFound on every
+    // pre-existing cache entry written before this field existed
+    // (caught by testSessionSnapshotUsesETagAndHandlesNotModified).
+    var failureKind: String? = nil
 
     var id: String {
         "\(kind.rawValue)-\(correlationID ?? "")-\(title)-\(text.hashValue)"
+    }
+
+    // Same neutral-vs-alarm judgment as the Mac menubar (CLAUDE.md's
+    // 2026-10-13 evidence note): an ordinary non-zero exit or a missing
+    // PATH binary is not an alarming failure. Fail-safe: an unclassified
+    // failureKind (nil) stays alarming.
+    static let neutralFailureKinds: Set<String> = ["exit", "not_found"]
+
+    var isNeutralFailure: Bool {
+        failed && Self.neutralFailureKinds.contains(failureKind ?? "")
     }
 }
 
@@ -174,11 +197,13 @@ struct MobileTurnAccumulator: Equatable {
             }) {
                 details[index].output = event.text
                 details[index].failed = event.toolError ?? false
+                details[index].failureKind = event.failureKind
             } else {
                 details.append(.init(kind: .tool, correlationID: event.toolId,
                                      title: event.tool ?? "Tool result", text: "",
                                      output: event.text, filePath: event.filePath,
-                                     failed: event.toolError ?? false))
+                                     failed: event.toolError ?? false,
+                                     failureKind: event.failureKind))
             }
         case "result":
             let value = MobileChatUsage(inputTokens: event.promptTokens ?? 0,

@@ -435,7 +435,11 @@ struct ChatMessageRow: View, Equatable {
         // "asked a question" (the agent just carried on). A question that WAS
         // answered (interactive) isn't an error and stays green.
         let declinedQuestion = message.toolName == "AskUserQuestion" && message.toolError
-        let showError = message.toolError && !declinedQuestion
+        // Neutral-vs-alarm (CLAUDE.md 2026-10-13 evidence note): an
+        // ordinary non-zero exit or a missing PATH binary is not an
+        // alarming failure -- see ChatMessage.isNeutralToolFailure.
+        let neutralFailure = message.isNeutralToolFailure
+        let showError = message.toolError && !declinedQuestion && !neutralFailure
         return VStack(alignment: .leading, spacing: Space.xs) {
             Button {
                 actions.toggleTool(message.id)
@@ -495,13 +499,28 @@ struct ChatMessageRow: View, Equatable {
                     }
                     Spacer()
                     if hasResult {
-                        Image(systemName: declinedQuestion ? "questionmark.circle"
-                              : (showError ? "xmark.circle.fill" : "checkmark.circle"))
-                            .foregroundStyle(declinedQuestion ? Color.secondary
-                                             : (showError ? .red : .green))
-                            .font(.caption)
-                            .accessibilityLabel(declinedQuestion ? "Asked a question (auto-continued)"
-                                                : (showError ? "Tool failed" : "Tool succeeded"))
+                        Group {
+                            // A neutral failure (ordinary non-zero exit, or a
+                            // missing PATH binary) is still a failure -- not
+                            // the green checkmark a real success gets -- but
+                            // not the red alarm either. A short "exit N"
+                            // label in secondary styling says exactly what
+                            // happened without crying wolf.
+                            if neutralFailure {
+                                Text(CommandemChat.ChatMessage.exitLabel(message.toolResult))
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Image(systemName: declinedQuestion ? "questionmark.circle"
+                                      : (showError ? "xmark.circle.fill" : "checkmark.circle"))
+                                    .foregroundStyle(declinedQuestion ? Color.secondary
+                                                     : (showError ? .red : .green))
+                                    .font(.caption)
+                            }
+                        }
+                        .accessibilityLabel(declinedQuestion ? "Asked a question (auto-continued)"
+                                            : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(message.toolResult)
+                                               : (showError ? "Tool failed" : "Tool succeeded")))
                     } else {
                         ProgressView().controlSize(.mini)
                             .accessibilityLabel("Tool running")
@@ -513,7 +532,7 @@ struct ChatMessageRow: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (showError ? "failed" : "succeeded")) : "running")")
+            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (neutralFailure ? CommandemChat.ChatMessage.exitLabel(message.toolResult) : (showError ? "failed" : "succeeded"))) : "running")")
             .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
             if expanded, message.toolResult != nil || !message.toolImages.isEmpty {
                 ScrollView {

@@ -64,6 +64,9 @@ func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string,
 			Tool: e.Tool, ToolInput: e.ToolInput, ToolID: e.ToolID, ToolError: e.ToolError,
 			UsageReported: e.UsageReported, PromptTokens: e.PromptTokens, OutputTokens: e.OutputTokens,
 		}
+		if e.Event == "tool_result" && e.ToolError {
+			mapped.FailureKind = classifyToolFailure(e.Text, nil)
+		}
 		if e.Session != "" {
 			sessionMu.Lock()
 			sid = e.Session

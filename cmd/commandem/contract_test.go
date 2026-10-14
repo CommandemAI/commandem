@@ -118,6 +118,24 @@ func TestContinuityReasonsMatchContract(t *testing.T) {
 	assertSetEqual(t, "continuity_reasons", got, v.ContinuityReasons)
 }
 
+// TestFailureKindsMatchContract pins agents.AllFailureKinds() (the
+// tool_result FailureKind classification -- see internal/agents/
+// toolfailure.go) against contract/vocab.json's tool_failure_kinds array;
+// the Swift side asserts the same fixture in WireVocabTests.
+func TestFailureKindsMatchContract(t *testing.T) {
+	var v struct {
+		ToolFailureKinds []string `json:"tool_failure_kinds"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "tool_failure_kinds", agents.AllFailureKinds(), v.ToolFailureKinds)
+}
+
 // Audit H7: three enum-like sets crossed the Go/Swift boundary with NO
 // lockstep guard -- chat modes, autonomy tiers, and the floor/policy
 // vocabularies (PolicySettingsPane.swift hand-mirrors all 27 DefaultFloor
