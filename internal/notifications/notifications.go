@@ -31,6 +31,11 @@
 //   - RenderWatch's storm/hang diagnostics also defaulted to .critical
 //     delivery despite being a developer signal, not an owner decision.
 //
+// OWNER DECISION 2026-10-14 widened the board finding above: ClassifyBoardMessage
+// no longer carves out only "status" -- NO board message notifies a human,
+// of any kind (see its doc comment for the board.jsonl audit that found
+// every recipient is a project or `all`, never a person).
+//
 // See docs/design-notification-center.md for the full design this package
 // implements.
 package notifications
@@ -39,7 +44,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"sort"
-	"strings"
 )
 
 // Kind is the closed set of notification kinds. These mirror the macOS
@@ -72,9 +76,11 @@ const (
 // from their pre-redesign Swift default here: killed (was .critical
 // delivery; proven always a deliberate stop, never a crash -- see
 // ClassifyKilledRun) and system (was .critical; render/hang diagnostics are
-// a developer signal). message defaults true at the KIND level because
-// note/handoff posts ARE addressed to someone; the status-chatter carve-out
-// is per-item via ClassifyBoardMessage, not a kind-level off.
+// a developer signal). message stays true at the KIND level deliberately:
+// the per-item ClassifyBoardMessage is what actually gates every board row
+// to false (OWNER DECISION 2026-10-14 -- see its doc comment), so a future
+// genuinely human-addressed board recipient can flip that ONE item's
+// classification back on without first needing a kind-level reopening.
 var defaultOn = map[string]bool{
 	KindUpdate:        true,
 	KindApproval:      true,
@@ -164,15 +170,38 @@ func ClassifyFailedRun(runKind string) bool {
 }
 
 // ClassifyBoardMessage reports whether a board message kind is
-// notification-worthy. "status" is agent-to-agent progress narration (the
-// 2026-10-13 finding: 1,433 of 2,240 real board posts on the investigated
-// machine were kind=status, overwhelmingly concurrent codex/claude
-// workbench lanes narrating their own build/install progress to their OWN
-// project's thread -- never addressed to the owner for a decision). "note"
-// and "handoff" ARE addressed, so they remain notification-worthy. Board
-// messages stay fully browsable via `commandem board` / BoardPaneView
-// regardless of this classification -- this only gates the notification
-// surface, never visibility.
+// notification-worthy. OWNER DECISION 2026-10-14 (superseding the
+// 2026-10-13 "status only" carve-out below): NO board message notifies a
+// human, regardless of kind. The owner's words: "all of the board messages
+// should be recorded ... agent-to-agent ones shouldn't trigger a
+// notification for humans to review .. but the board messages should be
+// there for audit and tracking and graph purposes." The board is an
+// agent-to-agent (and agent-to-self) audit/tracking/graph record, not a
+// human inbox -- confirmed by a real board.jsonl audit (2,253 posts): 2,025
+// were sent by an agent/project to another project or `all`; 228 carried
+// From=="" (the owner/orchestrator posting to itself, e.g. a coordinator
+// session narrating its own plan -- notifying the owner about the owner's
+// own post is exactly the same noise class); and zero recipients ever
+// address a human (`To` is always a project name or `all`, never a person).
+// So "note"/"handoff" being ADDRESSED (the 2026-10-13 rationale below) was
+// true but not the relevant fact: addressed to a PROJECT is not addressed
+// to a PERSON. Board messages stay fully browsable via `commandem board` /
+// BoardPaneView / the Activity feed / the a2a graph regardless of this
+// classification -- this only gates the notification surface, never
+// visibility, recording, or the board's own unread state. The function
+// (and callers, and the item `notify` field) are kept rather than deleted
+// so a future genuinely human-addressed recipient (not yet modeled) can opt
+// back in deliberately, one case at a time, rather than this whole
+// classification being silently reintroduced.
+//
+// Superseded rationale (2026-10-13, kept for the historical record): "status"
+// is agent-to-agent progress narration (1,433 of 2,240 real board posts on
+// the investigated machine were kind=status, overwhelmingly concurrent
+// codex/claude workbench lanes narrating their own build/install progress to
+// their OWN project's thread); "note" and "handoff" were believed addressed
+// to the owner, so they stayed notification-worthy. The 2026-10-14 audit
+// above found that belief false -- a board recipient is always a project,
+// never a person.
 func ClassifyBoardMessage(kind string) bool {
-	return strings.ToLower(strings.TrimSpace(kind)) != "status"
+	return false
 }

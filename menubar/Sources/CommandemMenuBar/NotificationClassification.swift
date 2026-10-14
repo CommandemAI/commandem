@@ -42,4 +42,19 @@ enum NotificationClassification {
         default: return true
         }
     }
+
+    /// Mirrors internal/notifications.ClassifyBoardMessage. OWNER DECISION
+    /// 2026-10-14: no board message notifies a human, of any kind. A real
+    /// board.jsonl audit (2,253 posts) found 2,025 sent agent/project-to-
+    /// project-or-`all` and 228 From=="" (the owner/orchestrator posting to
+    /// itself); zero recipients were ever a person (`To` is always a project
+    /// name or `all`). The board stays a full audit/tracking/graph record
+    /// (commandem board / BoardPaneView / the Activity feed / the a2a graph
+    /// all keep showing every message unchanged) -- this only decides
+    /// whether a message ALSO raises a human notification. The `kind`
+    /// parameter is kept (not dropped) so a future genuinely human-addressed
+    /// recipient can be special-cased here without changing every call site.
+    static func classifyBoardMessage(_ kind: String) -> Bool {
+        false
+    }
 }

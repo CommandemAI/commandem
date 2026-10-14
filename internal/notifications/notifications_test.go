@@ -74,23 +74,21 @@ func TestClassifyFailedRunByKind(t *testing.T) {
 	}
 }
 
-// TestClassifyBoardMessageExcludesStatusChatter pins the Phase 1 finding:
-// 1,433 of 2,240 real board posts on the investigated machine were
-// kind=status (agent-to-agent progress narration, mostly concurrent
-// workbench lanes posting to their own project's thread), contributing the
-// bulk of 1,200 unread rows the in-app Notification pane counted
-// uncapped -- a near-exact match for the owner's reported "1270". "note"
-// and "handoff" are addressed to someone and remain notification-worthy.
-func TestClassifyBoardMessageExcludesStatusChatter(t *testing.T) {
-	if ClassifyBoardMessage("status") {
-		t.Fatal(`ClassifyBoardMessage("status") = true, want false`)
-	}
-	if ClassifyBoardMessage("STATUS") {
-		t.Fatal(`ClassifyBoardMessage("STATUS") = true, want false (case-insensitive)`)
-	}
-	for _, k := range []string{"note", "handoff"} {
-		if !ClassifyBoardMessage(k) {
-			t.Errorf("ClassifyBoardMessage(%q) = false, want true", k)
+// TestClassifyBoardMessageNeverNotifiesAnyKind pins the OWNER DECISION
+// 2026-10-14 (superseding the earlier "status only" carve-out this test
+// used to assert): a real board.jsonl audit (2,253 posts) found 2,025 sent
+// agent/project-to-project-or-`all` and 228 From=="" (the owner/orchestrator
+// posting to itself), with ZERO recipients ever a person -- so "note" and
+// "handoff" being addressed to someone was true but irrelevant, since that
+// someone is always a project, never a human. The board is an audit/
+// tracking/graph record (commandem board / BoardPaneView / the Activity
+// feed / the a2a graph all still show every message unchanged); this gate
+// only decides whether a message ALSO raises a human notification, and the
+// answer is now never, for any kind.
+func TestClassifyBoardMessageNeverNotifiesAnyKind(t *testing.T) {
+	for _, k := range []string{"status", "STATUS", "note", "handoff", "", "something-else"} {
+		if ClassifyBoardMessage(k) {
+			t.Errorf("ClassifyBoardMessage(%q) = true, want false (no board message notifies a human)", k)
 		}
 	}
 }
