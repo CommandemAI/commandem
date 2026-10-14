@@ -39,10 +39,12 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -173,14 +175,36 @@ func depsAudit(asJSON bool) int {
 }
 
 // Gemini owns authentication validation, including cached Google login.
+//
+// Aligned with `clis`'s gemini canary (unit Q4, docs/design-accounts-wizard.md;
+// cliCanary in cmd/commandem/clis.go) rather than drifting its own verdict:
+// an observed IneligibleTierError (a non-transient account-tier rejection,
+// seen live 2026-10-13 -- retrying it does nothing) or a 429 quota
+// observation both outrank a bare "CLI is installed" read, and a CLI with
+// NO key is a real nudge (warn), never a clean ok -- a cached login alone
+// does not prove a headless/unattended call will actually succeed, which is
+// exactly the gap `clis`'s "no API key in env (headless calls will fail)"
+// note already named.
 func geminiDepCheck() depCheck {
-	hasKey := os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+	hasKey := os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != "" ||
+		os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY") != ""
 	cliAvailable := geminibin.Path() != ""
+	if ineligible, at := agents.GeminiIneligibleObservation(); ineligible {
+		return dep("gemini", depWarn, false,
+			"observed IneligibleTierError at "+at.UTC().Format(time.RFC3339)+" (consumer Google OAuth rejected for this CLI's free tier)",
+			"migrate to Antigravity, or set GEMINI_API_KEY/GOOGLE_AI_STUDIO_API_KEY")
+	}
+	if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
+		return dep("gemini", depWarn, false,
+			"observed 429 exhaustion at "+at.UTC().Format(time.RFC3339)+" (may be transient; retry to refresh)", "")
+	}
 	switch {
 	case hasKey:
 		return dep("gemini", depOK, false, "key set (CLI + HTTP paths usable)", "")
 	case cliAvailable:
-		return dep("gemini", depOK, false, "CLI installed; Gemini validates cached login or configured credentials at launch", "")
+		return dep("gemini", depWarn, false,
+			"CLI installed but no API key in env (headless calls will fail; matches clis's canary)",
+			"set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY, or sign in interactively")
 	default:
 		return dep("gemini", depSkip, false, "not set up (optional LLM provider for eval/route)",
 			"install the gemini CLI or set GOOGLE_AI_STUDIO_API_KEY")

@@ -1,6 +1,14 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
 
 // dep() must keep the back-compat OK bool in lockstep with the additive Status
 // string: OK is true iff Status == "ok". A drift here would let an old menubar
@@ -61,6 +69,7 @@ func TestLocalLLMDepCheckStates(t *testing.T) {
 // gemini's key-or-nothing rule is the fix we shipped: the same key answers to
 // two env names, and either one present means "ready".
 func TestGeminiDepCheckKeyAliases(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // isolate: geminiDepCheck now also reads observation state from disk
 	t.Run("GOOGLE_AI_STUDIO_API_KEY counts", func(t *testing.T) {
 		t.Setenv("GEMINI_API_KEY", "")
 		t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "sk-test")
@@ -73,6 +82,70 @@ func TestGeminiDepCheckKeyAliases(t *testing.T) {
 		t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 		if got := geminiDepCheck(); got.Status != depOK {
 			t.Errorf("gemini key set: status = %q, want ok", got.Status)
+		}
+	})
+}
+
+// TestGeminiDepCheckAlignsWithClisCanary is unit Q4's doctor-alignment
+// acceptance test: `doctor --deps`'s gemini row used to report a clean "ok"
+// for "CLI present, no key" (the CLI "validates cached login... at launch"),
+// which `clis`'s own canary already disagreed with ("no API key in env
+// (headless calls will fail)"). It also never consulted the ineligible/quota
+// observations `clis` already surfaces. Both rows must now agree.
+func TestGeminiDepCheckAlignsWithClisCanary(t *testing.T) {
+	fakeCLI := func(t *testing.T) string {
+		t.Helper()
+		bin := filepath.Join(t.TempDir(), "gemini")
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return bin
+	}
+
+	t.Run("CLI present, no key warns (not ok)", func(t *testing.T) {
+		t.Setenv("COMMANDEM_HOME", t.TempDir())
+		t.Setenv("GEMINI_API_KEY", "")
+		t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+		t.Setenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY", "")
+		t.Setenv("COMMANDEM_GEMINI_BIN", fakeCLI(t))
+		got := geminiDepCheck()
+		if got.Status != depWarn {
+			t.Fatalf("status = %q, want warn (matches clis's canary nudge)", got.Status)
+		}
+		if got.Fix == "" {
+			t.Error("a warn must carry a fix")
+		}
+	})
+
+	// The "no CLI at all" skip branch is not exercised here: geminibin.Path()
+	// also searches fixed GUI-fallback dirs (/opt/homebrew/bin, /usr/local/bin,
+	// ~/.local/bin) that COMMANDEM_GEMINI_BIN cannot suppress, so this would be
+	// coupled to whether the dev machine happens to have a real gemini CLI
+	// installed -- a pre-existing property of geminiDepCheck, not new here.
+
+	t.Run("ineligible observation outranks a present key", func(t *testing.T) {
+		t.Setenv("COMMANDEM_HOME", t.TempDir())
+		t.Setenv("GEMINI_API_KEY", "sk-test")
+		agents.RecordGeminiIneligibleObservation("IneligibleTierError: account not eligible for the free tier", time.Now())
+		got := geminiDepCheck()
+		if got.Status != depWarn {
+			t.Fatalf("status = %q, want warn even with a key set (the ineligible class persists regardless of a key)", got.Status)
+		}
+		if !strings.Contains(got.Detail, "IneligibleTierError") {
+			t.Fatalf("detail = %q, want it to name IneligibleTierError like clis's canary does", got.Detail)
+		}
+	})
+
+	t.Run("quota observation warns and names 429", func(t *testing.T) {
+		t.Setenv("COMMANDEM_HOME", t.TempDir())
+		t.Setenv("GEMINI_API_KEY", "sk-test")
+		agents.RecordGeminiQuotaObservation("429 Too Many Requests", false, time.Now())
+		got := geminiDepCheck()
+		if got.Status != depWarn {
+			t.Fatalf("status = %q, want warn", got.Status)
+		}
+		if !strings.Contains(got.Detail, "429") {
+			t.Fatalf("detail = %q, want it to mention the 429 exhaustion like clis's canary does", got.Detail)
 		}
 	})
 }
