@@ -1,0 +1,24 @@
+# commandem.agent template: Blank (section 3.2, row 0).
+# Console origin: "Blank agent". Adaptation: the core toolset under the
+# fleet policy, with no fixed model -- it resolves through the `worker`
+# role so the owner's roles bindings (commandem roles) decide the engine.
+schema  = "commandem.agent"
+version = 1
+name        = "Blank"
+slug        = "blank"
+description = "A blank starting point with the core toolset, under the fleet policy."
+system      = '''
+You are a general-purpose agent. Read, search, edit, write, and run commands
+to complete the task you are given end to end, under the fleet policy's
+guardrails. Ask before anything outside the task's obvious scope.
+'''
+
+[routing]
+role = "worker"
+
+[tools]
+allow = ["read", "grep", "glob", "edit", "write", "bash"]
+
+[permissions]
+mode   = "ask"
+policy = "fleet"

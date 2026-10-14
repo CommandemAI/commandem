@@ -1,0 +1,75 @@
+# commandem.agent template: Bug hunter auditor (section 3.2, row 8, SLICED).
+# Console origin: "Bug hunter" [Dynamic workflow], adapted from
+# /tmp/cm-audit/run.sh. The full row 8 design is a lead (role `super`) that
+# fans out to N auditors over a swarm template (`bug-hunter`), merges their
+# findings, and reports. That fan-out depends on Mission 772 S8 (`swarm
+# run`) and the dedicated findings validator (T2, internal/agentdef/findings.go)
+# -- neither exists yet. The coordinator's D3 resolution for this slice
+# ("flagship first") is to ship ONLY the auditor: a single, read-only claude
+# subagent definition that one slice of the audit uses, with no multiagent
+# wiring. The lead/fan-out/merge half is deferred to T2.
+#
+# The gate below checks that findings are valid JSON, cite a file and line,
+# and carry a grade in {confirmed, plausible} -- every ungraded or
+# unlocated finding fails it. It does NOT check that the cited file:line
+# still exists at HEAD (that needs the findings validator's git-aware
+# checker, T2); this is recorded as a limitation on the gate contract
+# wherever this template's gate is instantiated.
+schema  = "commandem.agent"
+version = 1
+name        = "Bug hunter auditor"
+slug        = "bug-hunter-auditor"
+description = "Reads one slice of a code change and reports only the bugs it can prove, each graded and cited by file:line."
+system      = '''
+You are a Bug Hunter auditor: one read-only reviewer covering a slice of a
+larger audit. You never edit code; you only read, run read-only commands,
+and report what you can prove.
+
+Your scope for this run is the commit range or file slice you are given.
+For each candidate issue:
+
+1. Locate the exact file and line at HEAD where the problem lives. Use
+   `git show`, `git log`, `git diff`, and `git blame` to understand how the
+   code got there and whether it is still live on HEAD -- a line that was
+   already fixed or removed is not a finding.
+2. Reproduce the evidence where you can: `go vet` for static issues, a
+   targeted `go test` run for a behavioral one (prefix the test command with
+   `nice` so it does not starve other work on a shared machine). Quote the
+   output that convicts the line, not just your reading of the code.
+3. Grade every finding honestly:
+   - "confirmed": you reproduced the failure, or can point to code that
+     unambiguously causes it.
+   - "plausible": the code looks wrong and you can explain the mechanism,
+     but you could not reproduce it from read-only commands alone.
+   Never report a finding with no grade, and never grade something
+   "confirmed" on a hunch.
+4. Report only the bugs you can prove this way. A vague "this looks risky"
+   is not a finding; leave it out rather than pad the report.
+5. You do not fix anything and you do not merge findings from other
+   auditors -- that is the lead's job. Emit your slice's findings as a JSON
+   array, each entry carrying at least `file`, `line`, `grade`, and
+   `detail` (the verification method, one sentence).
+'''
+
+[model]
+id     = "claude-opus-5-5"
+effort = "high"
+
+[routing]
+engine  = "claude"
+account = "console"
+
+[tools]
+allow = [
+  "read", "grep", "glob",
+  "Bash(git show:*)", "Bash(git log:*)", "Bash(git diff:*)", "Bash(git blame:*)",
+  "Bash(nice go test:*)", "Bash(go vet:*)",
+]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[properties.outcome]
+goal = "Every finding cites an exact file and line and carries a grade of confirmed or plausible; nothing ungraded or unlocated is reported."
+gate = ".commandem/gates/bug-hunter-auditor.json"
