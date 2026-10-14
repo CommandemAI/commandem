@@ -347,6 +347,19 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 			fmt.Println(paint(banner, ansiBold, ansiYellow))
 			fmt.Println()
 		}
+		// Idle agent workbenches: a READ-ONLY cache lookup, never a
+		// recompute -- status must never pay the cost of scanning every
+		// registered project's workbenches on every call. The cache is
+		// populated by `commandem doctor` (computeFleetWorkbenchUsage);
+		// absent or stale (workbenchUsageCacheMaxAge), the banner simply
+		// doesn't show, same as a comfortable machine shows no pressure
+		// banner.
+		if usage, ok := readWorkbenchUsageCache(); ok {
+			if banner := workbenchIdleBannerLine(usage); banner != "" {
+				fmt.Println(paint(banner, ansiBold, ansiYellow))
+				fmt.Println()
+			}
+		}
 	}
 
 	// --top N: the "just the N things that need me most" view. Attention is

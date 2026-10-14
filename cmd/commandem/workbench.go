@@ -32,15 +32,27 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	// Project scoping is a trailing POSITIONAL, never --project (the CLI
 	// convention, enforced by TestFlagNamingConventions): `ls [<pattern>]`
 	// and `<action> <agent> [<pattern>]`. Absent, it is the project whose
-	// working_dir contains the cwd.
+	// working_dir contains the cwd. `prune` takes NO agent positional (like
+	// `ls`) -- its scope is every agent workbench under one project, or
+	// (pattern absent) every project's.
 	want := 1
-	if action == "ls" || action == "list" {
+	if action == "ls" || action == "list" || action == "prune" {
 		want = 0
 	}
 	project := ""
 	if len(rest) > want {
 		project = rest[want]
 		rest = rest[:want]
+	}
+
+	// `prune` is the one action that is meaningful with NO project at all
+	// (it then covers every registered project's workbenches), so it
+	// resolves its own scope instead of going through workbenchBase, which
+	// hard-errors when an empty pattern can't be inferred from the cwd.
+	if action == "prune" {
+		apply, _ := cmd.Flags().GetBool("apply")
+		olderThan, _ := cmd.Flags().GetString("older-than")
+		return workbenchPrune(project, olderThan, apply, jsonOut)
 	}
 
 	base, code := workbenchBase(project)
@@ -64,7 +76,8 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		push, _ := cmd.Flags().GetBool("push")
-		return workbenchLand(base, rest[0], push)
+		rm, _ := cmd.Flags().GetBool("rm")
+		return workbenchLand(base, rest[0], push, rm)
 	case "rm", "remove":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
@@ -72,7 +85,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		return workbenchRemove(base, rest[0], force)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|land|rm).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|land|rm|prune).\n", action)
 		return 2
 	}
 }
@@ -214,7 +227,11 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 	return 0
 }
 
-func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
+// workbenchLand lands agent's workbench onto trunk. When rm is set, a
+// successful (or already-in-sync) land is followed by removal through the
+// SAME safety path as `workbench rm` -- see landRemoveIfRequested -- so a
+// per-task workbench doesn't linger once its work has reached trunk.
+func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool) int {
 	repo := base.WorkingDir
 	st, code := workbenchState(repo, agent)
 	if st == nil {
@@ -232,7 +249,7 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
 	}
 	if act.NoOp {
 		fmt.Printf("commandem: %s is already in sync with %s; nothing to land.\n", st.Branch, st.Trunk)
-		return 0
+		return landRemoveIfRequested(base, agent, rm)
 	}
 	landed, mergeOutput, err := workbench.Land(*st, primary, act)
 	if err != nil {
@@ -244,7 +261,7 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
 	}
 	if landed == 0 {
 		fmt.Printf("commandem: %s caught up to %s (nothing of its own to land).\n", st.Branch, st.Trunk)
-		return 0
+		return landRemoveIfRequested(base, agent, rm)
 	}
 	fmt.Printf("commandem: landed %d commit(s) from %s onto %s; divergence is back to zero.\n",
 		landed, st.Branch, st.Trunk)
@@ -259,12 +276,40 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push bool) int {
 	if push {
 		if err := workbench.Push(primary, st.Trunk); err != nil {
 			// The land SUCCEEDED; only publishing failed. Say so precisely so
-			// nobody re-lands work that is already on local trunk.
+			// nobody re-lands work that is already on local trunk. Deliberately
+			// return before any --rm removal: a workbench whose trunk commits
+			// failed to publish is safer kept around to retry the push from.
 			fmt.Fprintf(os.Stderr, "commandem: landed locally, but push failed: %v\n", err)
 			return 1
 		}
 		fmt.Printf("commandem: pushed %s.\n", st.Trunk)
 	}
+	return landRemoveIfRequested(base, agent, rm)
+}
+
+// landRemoveIfRequested is `land --rm`'s tail. It RE-OBSERVES the workbench
+// fresh (the pre-land State is stale: Land just changed Ahead/Behind) and
+// removes it through removeWorkbenchState with force=false -- the exact same
+// safety path `workbench rm` uses, never a forced discard. If anything about
+// the freshly-observed workbench still looks unsafe (DecideRemove refuses),
+// this refuses too and leaves the workbench exactly as it is; it never
+// attempts removal at all when land itself failed, because the caller only
+// reaches here after a successful (or already-in-sync) land.
+func landRemoveIfRequested(base *registry.ProjectConfig, agent string, rm bool) int {
+	if !rm {
+		return 0
+	}
+	fresh, code := workbenchState(base.WorkingDir, agent)
+	if fresh == nil {
+		return code
+	}
+	if err := removeWorkbenchState(base, agent, fresh, false); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: landed, but --rm could not remove it: %v\n", err)
+		return 1
+	}
+	cache.Invalidate()
+	fmt.Printf("commandem: removed workbench %q (%s) after landing.\n",
+		workbench.ProjectFor(base.Name, agent), fresh.Branch)
 	return 0
 }
 
@@ -274,22 +319,31 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 	if st == nil {
 		return code
 	}
-	if err := workbench.DecideRemove(*st, force); err != nil {
+	if err := removeWorkbenchState(base, agent, st, force); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	if err := workbench.Remove(repo, st.Dir, st.Branch, force); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	name := workbench.ProjectFor(base.Name, agent)
-	if _, err := registry.Remove(name); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: worktree removed but registry entry %q remains: %v\n", name, err)
 		return 1
 	}
 	cache.Invalidate()
-	fmt.Printf("commandem: removed workbench %q (%s).\n", name, st.Branch)
+	fmt.Printf("commandem: removed workbench %q (%s).\n", workbench.ProjectFor(base.Name, agent), st.Branch)
 	return 0
+}
+
+// removeWorkbenchState is the ONE path that discards a workbench: DecideRemove's
+// safety check, then the worktree/branch removal, then the registry entry.
+// Shared by `workbench rm`, `land --rm`, and `workbench prune --apply` so
+// there is exactly one place that can delete a workbench's files.
+func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbench.State, force bool) error {
+	if err := workbench.DecideRemove(*st, force); err != nil {
+		return err
+	}
+	if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
+		return err
+	}
+	name := workbench.ProjectFor(base.Name, agent)
+	if _, err := registry.Remove(name); err != nil {
+		return fmt.Errorf("worktree removed but registry entry %q remains: %w", name, err)
+	}
+	return nil
 }
 
 // workbenchState finds one agent's workbench, or explains that it doesn't exist.

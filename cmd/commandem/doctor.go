@@ -401,6 +401,18 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		}
 	}
 
+	// Idle agent workbenches: one bounded stat/du pass across every
+	// registered project's workbenches (the same scan `workbench prune`
+	// does, shared via computeFleetWorkbenchUsage), reported as a health
+	// signal rather than a failure -- the trigger (2026-10-13, 203
+	// workbenches / 453 GB) was discovered by hand; doctor now says so, and
+	// also refreshes the cache `commandem status`'s banner reads, so the
+	// cheapest way to keep that banner current is simply running doctor.
+	idleWB, idleWBErr := computeFleetWorkbenchUsage()
+	if idleWBErr == nil {
+		_ = writeWorkbenchUsageCache(idleWB) // best-effort; a write failure never blocks doctor
+	}
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
@@ -414,6 +426,11 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 			"unfixable":           unfixable,
 			"invalid":             invalid,
 			"hook_build_failures": jsonBuildFails,
+			"idle_workbenches": map[string]any{
+				"count":   idleWB.IdleCount,
+				"bytes":   idleWB.IdleBytes,
+				"checked": idleWB.Checked,
+			},
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -507,6 +524,13 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 			fmt.Printf("   log:  %s\n", f.Log)
 			fmt.Printf("   fix:  fix the cause, then commit again (the hook retries that sha), or run './menubar/build.sh release install' by hand.\n")
 		}
+	}
+
+	if idleWB.IdleCount > 0 {
+		fmt.Println()
+		fmt.Printf("Idle agent workbenches: %d idle, %s -- not failing, but worth clearing:\n",
+			idleWB.IdleCount, humanBytes(idleWB.IdleBytes))
+		fmt.Println("   fix:  commandem workbench prune --apply")
 	}
 
 	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {

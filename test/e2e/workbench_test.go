@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 )
@@ -244,5 +245,114 @@ func TestWorkbenchRefusesDirtyLand(t *testing.T) {
 	// The uncommitted file must still be there, untouched.
 	if b, err := os.ReadFile(filepath.Join(wt, "scratch.txt")); err != nil || string(b) != "uncommitted\n" {
 		t.Fatalf("refused land disturbed the agent's work: %v %q", err, b)
+	}
+}
+
+// e2eBackdateCommit rewrites dir's HEAD commit date in place (amend, same
+// content) -- used on the BASE repo before any workbench branches off it, so
+// an unmodified (landed) workbench still inherits an old HEAD timestamp
+// instead of reading as "now".
+func e2eBackdateCommit(t *testing.T, dir string, age time.Duration) {
+	t.Helper()
+	ts := time.Now().Add(-age).Format(time.RFC3339)
+	cmd := exec.Command("git", "-C", dir, "commit", "--amend", "--no-edit", "--date="+ts)
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e.com",
+		"GIT_AUTHOR_DATE="+ts, "GIT_COMMITTER_DATE="+ts)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit --amend: %v\n%s", err, out)
+	}
+}
+
+func e2eBackdateDir(t *testing.T, dir string, age time.Duration) {
+	t.Helper()
+	old := time.Now().Add(-age)
+	if err := os.Chtimes(dir, old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestWorkbenchPruneRemovesOnlyIdleEligible drives the REAL binary through
+// `workbench prune`'s full lifecycle -- the trigger this verb exists for
+// (owner, 2026-10-13): 203 Commandem workbenches / 453 GB accumulated
+// because `land` deliberately keeps the worktree and nothing ever removed a
+// finished one. Dry-run must change nothing; --apply must remove only the
+// workbench that is clean, fully landed, and idle past --older-than, never
+// one with unlanded commits.
+func TestWorkbenchPruneRemovesOnlyIdleEligible(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("prunable")
+	// Backdate the repo's own base commit BEFORE any workbench branches off
+	// it, so a workbench with no commits of its own still inherits an old
+	// HEAD timestamp rather than reading as "now".
+	e2eBackdateCommit(t, repo, 72*time.Hour)
+
+	wt := func(agent string) string {
+		return filepath.Join(filepath.Dir(repo), "worktrees", "prunable-"+agent)
+	}
+
+	// idle: landed (no commits of its own) + both activity signals backdated
+	// past the default 48h bar -> eligible.
+	if _, stderr, code := c.run("workbench", "new", "idle", "prunable"); code != 0 {
+		t.Fatalf("new idle: %d %s", code, stderr)
+	}
+	e2eBackdateDir(t, wt("idle"), 72*time.Hour)
+
+	// unlanded: a real commit that never reached trunk -> must survive both
+	// the dry-run and the apply.
+	if _, stderr, code := c.run("workbench", "new", "unlanded", "prunable"); code != 0 {
+		t.Fatalf("new unlanded: %d %s", code, stderr)
+	}
+	unlandedDir := wt("unlanded")
+	writeF(t, filepath.Join(unlandedDir, "feature.txt"), "agent work\n")
+	for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "agent work"}} {
+		if o, err := exec.Command("git", append([]string{"-C", unlandedDir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, o)
+		}
+	}
+	e2eBackdateDir(t, unlandedDir, 72*time.Hour)
+
+	// Dry-run: report the eligible one, but remove NOTHING.
+	out, stderr, code := c.run("workbench", "prune", "prunable")
+	if code != 0 {
+		t.Fatalf("prune dry-run exited %d: %s%s", code, out, stderr)
+	}
+	if !strings.Contains(out, "prunable-idle") {
+		t.Fatalf("dry-run report missing the eligible workbench:\n%s", out)
+	}
+	if !strings.Contains(out, "not landed") {
+		t.Fatalf("dry-run report missing the unlanded skip reason:\n%s", out)
+	}
+	if strings.Contains(out, "removed workbench") {
+		t.Fatalf("dry-run must never remove anything:\n%s", out)
+	}
+	for _, agent := range []string{"idle", "unlanded"} {
+		if _, err := os.Stat(wt(agent)); err != nil {
+			t.Fatalf("dry-run disturbed %s's worktree: %v", agent, err)
+		}
+	}
+
+	// --apply: removes exactly the idle one.
+	out, stderr, code = c.run("workbench", "prune", "prunable", "--apply")
+	if code != 0 {
+		t.Fatalf("prune --apply exited %d: %s%s", code, out, stderr)
+	}
+	if _, err := os.Stat(wt("idle")); !os.IsNotExist(err) {
+		t.Fatalf("eligible workbench survived --apply (err=%v)", err)
+	}
+	if _, err := os.Stat(unlandedDir); err != nil {
+		t.Fatalf("unlanded workbench was wrongly removed: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(unlandedDir, "feature.txt")); err != nil || string(b) != "agent work\n" {
+		t.Fatalf("unlanded workbench's own commit was disturbed: %v %q", err, b)
+	}
+
+	projects, _, _ := c.run("projects")
+	if strings.Contains(projects, "prunable-idle") {
+		t.Fatalf("registry entry for the removed workbench survived:\n%s", projects)
+	}
+	if !strings.Contains(projects, "prunable-unlanded") {
+		t.Fatalf("registry entry for the kept workbench was removed:\n%s", projects)
 	}
 }
