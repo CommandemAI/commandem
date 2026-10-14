@@ -335,7 +335,11 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	for i, o := range outcomes {
 		fmt.Printf("  %-24s %s\n", o.Project, orchestrateStatus(results[i]))
 		if o.Branch != "" {
-			fmt.Printf("       branch %s (%s) in %s\n", o.Branch, o.DiffStat, byName[o.Project].WorkingDir)
+			dir := byName[o.Project].WorkingDir
+			if i >= len(plans) {
+				dir = results[i].WorkingDir
+			}
+			fmt.Printf("       branch %s (%s) in %s\n", o.Branch, o.DiffStat, dir)
 		}
 		if results[i].Note != "" {
 			fmt.Printf("       note: %s\n", results[i].Note)
@@ -428,9 +432,19 @@ func conductorBrief(p registry.ProjectConfig) conductor.ProjectBrief {
 // outcome. A non-fatal worker note (e.g. a kept worktree after a commit
 // failure) is appended to the reason so the synthesis and JSON consumers see
 // it -- Outcome carries no separate note field.
+// Added workers follow the original plan in results and carry their own
+// project/task. Include them so rows, JSON and synthesis cover the same work
+// as the completion count and total cost.
 func conductOutcomes(plans []conductor.SubPlan, results []orchestrate.SubResult) []conductor.Outcome {
-	outcomes := make([]conductor.Outcome, 0, len(plans))
-	for i, sp := range plans {
+	count := max(len(plans), len(results))
+	outcomes := make([]conductor.Outcome, 0, count)
+	for i := 0; i < count; i++ {
+		var sp conductor.SubPlan
+		if i < len(plans) {
+			sp = plans[i]
+		} else {
+			sp = conductor.SubPlan{Project: results[i].Project, Task: results[i].Task}
+		}
 		o := conductor.Outcome{Project: sp.Project, Task: sp.Task, Reason: "skipped"}
 		if i < len(results) {
 			r := results[i]
