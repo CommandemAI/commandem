@@ -80,6 +80,54 @@ func mcpToolHardExcluded(name string) bool {
 	return strings.HasPrefix(name, mcpPluginToolPrefix)
 }
 
+// mcpProjectClampAwareTools are the tools whose implementation has been
+// verified to filter its own output/arguments to the allowlist's permitted
+// project set -- see each tool's own doc comment in mcp.go for HOW
+// (mcpAllowlistConfigs / mcpAllowlistResolveProject / mcpClampRollupRows /
+// mcpClampSnapshotProjects / mcpClampByProjectField / mcpClampRecallResults).
+//
+// Under a REAL (non-fleet-wide) --projects scope, mcpToolAllowed admits ONLY
+// a tool in this set -- fail CLOSED for anything else, even when --tools
+// names it. This is the backstop a coordinator review asked for (2026-10-13)
+// against a future tool shipping without its own project clamp: silence is
+// refusal here, never an open door. TestMCPEveryToolCategorized gates that
+// every registered builtin tool is in this set or in
+// mcpProjectUnclampedTools (never neither -- a new, uncategorized tool fails
+// that test rather than silently bypassing the clamp).
+var mcpProjectClampAwareTools = map[string]bool{
+	"commandem_status":   true,
+	"commandem_projects": true,
+	"commandem_search":   true,
+	"commandem_health":   true,
+	"commandem_activity": true,
+	"commandem_roadmap":  true,
+	"commandem_repos":    true,
+	"commandem_context":  true,
+	"commandem_tokens":   true,
+	"commandem_stalled":  true,
+	"commandem_skills":   true,
+	"commandem_board":    true,
+	"commandem_recall":   true,
+	"commandem_queue":    true,
+	"commandem_inbox":    true,
+}
+
+// mcpProjectUnclampedTools are tools DELIBERATELY left fleet-wide even under
+// a --projects scope: each is a verdict/summary/cross-project view that
+// doesn't cleanly decompose per project (a swarm roster, a measurement
+// battery result, a quota-sized proposal). They are refused by
+// mcpToolAllowed whenever --projects names a real, non-fleet-wide scope --
+// NOT because they're dangerous (they stay in section 4.2's "Default
+// read-only set"), but because fail-closed is the only honest answer for a
+// tool nobody has taught to filter by project. Listed explicitly (rather
+// than left as "not in the clamp-aware set") so TestMCPEveryToolCategorized
+// can tell "deliberately unclamped" from "forgotten".
+var mcpProjectUnclampedTools = map[string]bool{
+	"commandem_saturate": true,
+	"commandem_measure":  true,
+	"commandem_swarms":   true,
+}
+
 // mcpAllowlist is the active server policy for one `commandem mcp` process,
 // built once from --tools/--projects by mcpAllowlistFromFlags.
 type mcpAllowlist struct {
@@ -150,6 +198,14 @@ func mcpAllowlistFromFlags(toolsFlag, projectsFlag string) *mcpAllowlist {
 // everything, unchanged from before T4. An active allowlist always refuses
 // the hard floor first, even when a name is explicitly present in --tools
 // (TestMCPAllowlistNeverAdmitsExcluded).
+//
+// A REAL (non-fleet-wide) --projects scope adds a second, independent gate
+// AFTER the --tools check: only a tool in mcpProjectClampAwareTools is
+// admitted. This is fail-CLOSED on purpose (coordinator review, 2026-10-13):
+// --tools naming a tool says "this agent may call it", not "this tool knows
+// how to respect --projects" -- those are different claims, and conflating
+// them would let any future tool shipped without its own clamp quietly leak
+// cross-project data the moment an operator typed its name into --tools.
 func mcpToolAllowed(al *mcpAllowlist, name string) bool {
 	if al == nil {
 		return true
@@ -157,10 +213,13 @@ func mcpToolAllowed(al *mcpAllowlist, name string) bool {
 	if mcpToolHardExcluded(name) {
 		return false
 	}
-	if al.allTools {
-		return true
+	if !al.allTools && !al.tools[name] {
+		return false
 	}
-	return al.tools[name]
+	if !al.allProjects && !mcpProjectClampAwareTools[name] {
+		return false
+	}
+	return true
 }
 
 // mcpFilterToolDefs drops every tool mcpToolAllowed refuses.

@@ -1446,6 +1446,10 @@ func mcpToolInbox(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	items := gatherInbox(ictx, cutoff, kind, args.NoPRs)
+	// T4 (coordinator follow-up, 2026-10-13): every inboxItem already carries
+	// its own Project, so the clamp is as cheap as queue's -- filter BEFORE
+	// recomputing by_kind so the counts stay consistent with what's returned.
+	items = mcpClampByProjectField(activeMCPAllowlist, items, func(it inboxItem) string { return it.Project })
 	if items == nil {
 		items = []inboxItem{} // [] not null
 	}

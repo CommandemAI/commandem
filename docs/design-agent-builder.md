@@ -614,6 +614,35 @@ project (e.g. a request for `"oobar"` resolving to an excluded `foobar`
 when only `foo` is allowed); test-pinned in
 `TestMCPProjectClampResolveRefusesExcluded`.
 
+**Fail-closed backstop (coordinator review, 2026-10-13).** The clamp above
+closes every tool this unit taught to respect `--projects`, but said nothing
+about a tool it DIDN'T touch -- `commandem_inbox`, `commandem_saturate`,
+`commandem_measure`, `commandem_swarms`, or any FUTURE tool shipped without
+its own clamp. Naming one of those in `--tools` would have silently admitted
+it, fleet-wide data and all, under a real project scope. `mcpToolAllowed`
+now has a second, independent gate: under a REAL (non-fleet-wide) `--projects`
+scope, a tool is admitted only if it is in the explicit
+`mcpProjectClampAwareTools` set (`cmd/commandem/mcp_allowlist.go`) --
+`--tools` naming it is necessary but no longer sufficient. Everything else
+is refused (`-32601`, absent from `tools/list`) even when `--tools` names it
+explicitly. `commandem_inbox` turned out cheap to clamp properly instead
+(every `inboxItem` already carries its own `Project`, same
+`mcpClampByProjectField` helper as `queue`/`stalled`) and moved into the
+aware set; `saturate`/`measure`/`swarms` stay fail-closed in the explicit
+`mcpProjectUnclampedTools` set (a verdict/proposal/roster that doesn't
+decompose per project) -- deliberately documented rather than left as "not
+in the aware set" so `TestMCPEveryToolCategorized` can tell "deliberately
+unclamped" from "a new tool nobody categorized yet" (every registered
+builtin tool must be in exactly one of the two sets, or that test fails).
+`--projects "*"` is the explicit fleet-wide escape hatch and bypasses this
+gate entirely, same token as D10. Test-pinned in
+`TestMCPAllowlistFailsClosedForUnawareTool`,
+`TestMCPEveryToolCategorized`, `TestMCPAllowlistInboxClamp`, and
+`TestMCPAllowlistStalledClamp` (the last seeds a real, backdated
+`internal/localchat` session rather than a claude transcript -- cheaper to
+construct, and `mcpToolStalled` has no injectable clock to synthesize "now"
+the way `collectStalledLocal`'s own unit tests do).
+
 Templates that benefit:
 - **Bug hunter**: recall prior lessons; roadmap of the audited project.
 - **Weekly retro**: activity, roadmap, tokens, queue.
