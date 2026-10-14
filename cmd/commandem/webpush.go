@@ -60,6 +60,21 @@ type pushPayload struct {
 	Project string `json:"project"`
 }
 
+// pushNotificationTitle is every push notification's displayed title.
+// Mission 360 found and fixed "Polaris" surviving the rename at six other
+// sites (the PWA shell, manifest, iOS home-screen title, push fallback);
+// this was a SEVENTH, previously-unrecorded site that slipped through --
+// every push this code sends to every subscribed phone displayed the dead
+// product name, found only by reading this file's source, not by a test.
+const pushNotificationTitle = "Commandem"
+
+// buildPushPayload is the pure payload builder, pulled out of broadcast so
+// the title fix above is unit-testable without a VAPID keypair or a network
+// call.
+func buildPushPayload(project, body string) pushPayload {
+	return pushPayload{Title: pushNotificationTitle, Body: body, Project: project}
+}
+
 // pushManager owns the VAPID keys, the subscription set, and the dedup state.
 // All mutable state is mutex-guarded (HTTP handlers + the watcher goroutine
 // touch it concurrently).
@@ -197,7 +212,7 @@ func (pm *pushManager) broadcast(ctx context.Context, project, body string) {
 	pm.lastSent[project] = time.Now()
 	pm.mu.Unlock()
 
-	payload, _ := json.Marshal(pushPayload{Title: "Polaris", Body: body, Project: project})
+	payload, _ := json.Marshal(buildPushPayload(project, body))
 	var dead []string
 	for i := range subs {
 		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -326,6 +341,6 @@ func (pm *pushManager) handleTest(w http.ResponseWriter, r *http.Request) {
 		webJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "no subscriptions yet"})
 		return
 	}
-	pm.broadcast(r.Context(), "Polaris", "Test notification -- push is working.")
+	pm.broadcast(r.Context(), "Commandem", "Test notification -- push is working.")
 	webJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

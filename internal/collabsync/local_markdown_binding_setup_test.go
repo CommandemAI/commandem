@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -763,9 +762,7 @@ func TestBindingSetupStatePathRefusesNamedPipeWithoutReadingIt(t *testing.T) {
 	t.Parallel()
 	request := BindingSetupRequestFixture(t)
 	fifo := filepath.Join(t.TempDir(), "operations.pipe")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	mkfifoForTest(t, fifo)
 	// This is a direct path-inspection control, not Apply or a store read:
 	// attempting os.ReadFile on an unwritten FIFO would block the test.
 	if path, err := localMarkdownSetupStatePath(fifo, request.Directory); err == nil {

@@ -143,14 +143,26 @@ miss.
   notifications, terminal/app dispatch, detached runs, and the private notes
   scratchpad all return an explicit "not supported on Windows yet" error
   instead of silently no-op'ing or pretending to work -- see
-  `docs/windows-port-seams.md` for the full seam-by-seam inventory. Four test
-  packages (`internal/collabsync`, `internal/capbroker`, `internal/agents`,
-  `cmd/commandem`'s `notes_test.go`) still embed genuinely Unix-only test
-  helpers (`syscall.Mkfifo`, `SysProcAttr.Setpgid`, `syscall.Flock`) without a
-  build constraint, so `go vet ./...` / `go test -c` under `GOOS=windows`
-  fails in those four packages even though `go build ./...` is clean --
-  deferred, not an oversight (Mission 586). This is still a build lane, not a
-  usable Windows agent runtime or shell (Mission 586 tasks 2-6 remain).
+  `docs/windows-port-seams.md` for the full seam-by-seam inventory. State now
+  resolves to `%LOCALAPPDATA%\commandem` on Windows (`internal/support`'s
+  `resolveDir` had no `windows` case at all before Mission 827; it silently
+  fell through to the Linux/XDG branch and would have created a dotfile-style
+  `.local/share` tree under `%USERPROFILE%` instead). FIXED (Mission 827):
+  `go vet ./...` / `go test -c` under `GOOS=windows` now succeed across the
+  WHOLE module, including the four packages that previously failed
+  (`internal/collabsync`, `internal/capbroker`, `internal/agents`,
+  `cmd/commandem`). The genuinely Unix-only test helpers each package used
+  (`syscall.Mkfifo`, `SysProcAttr.Setpgid`/`syscall.Kill` for process-group
+  reap, `syscall.Flock`) are now either isolated behind `//go:build !windows`
+  (mirroring the project's own existing `reap_test.go`/`reap_windows_test.go`
+  split) where no Windows equivalent exists yet, or switched to an already
+  cross-platform primitive (`internal/filelock`, a `pidGone`/`pidAlive` split
+  matching `internal/agents`/`internal/approvals`/`internal/incognito`'s
+  existing `alive_unix.go`/`alive_windows.go` pattern) where one did. This is
+  still a build + vet lane, not a usable Windows agent runtime or shell
+  (Mission 586 tasks 2-6 remain) -- the four packages' REAL functionality
+  (process-group kill, the memory watchdog, FIFO-based tests) is still
+  Unix-only; only the compile/vet gap closed.
 - **The VS Code focus source and iCloud-hygiene checks are Mac-only.** On
   Linux they return empty / no-op cleanly rather than erroring, but that
   means focus-based attention promotion and `doctor`'s iCloud sweep are

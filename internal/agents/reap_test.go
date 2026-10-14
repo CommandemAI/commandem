@@ -1,4 +1,15 @@
+//go:build !windows
+
 package agents
+
+// Isolated behind !windows (mirroring reap_windows_test.go's existing
+// //go:build windows counterpart in this same package): this test exercises
+// POSIX Setsid/process-group semantics (syscall.SysProcAttr.Setsid), which
+// has no field of that name on Windows's SysProcAttr. Found as a THIRD,
+// previously-unlisted GOOS=windows vet failure in internal/agents, surfaced
+// only once the prior two (lock_lease_release_test.go, memwatch_test.go)
+// were fixed -- go vet stops at a package's first unresolvable compile
+// error, so each fix revealed the next one.
 
 import (
 	"context"

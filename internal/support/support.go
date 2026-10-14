@@ -105,9 +105,36 @@ func resolveDir(migrate bool) string {
 		}
 		return newDir
 	}
+	if runtime.GOOS == "windows" {
+		return windowsStateDir(home, os.Getenv("LOCALAPPDATA"))
+	}
 	// Linux / other: XDG Base Directory.
 	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
 		return filepath.Join(xdg, dirName)
+	}
+	return filepath.Join(home, ".local", "share", dirName)
+}
+
+// windowsStateDir resolves commandem's Windows state directory to
+// %LOCALAPPDATA%\commandem. Persistent local app state that must not roam
+// across machines or be exposed to slow network-profile sync belongs in
+// LOCALAPPDATA, not APPDATA (Roaming) and not a borrowed Unix convention --
+// notable here because commandem's state includes flock-style lock files
+// (internal/store), and file locking over a roaming/network profile share is
+// actively unsafe. Before this, resolveDir had no "windows" case at all and
+// fell through to the Linux/XDG branch, silently creating a dotfile-style
+// `C:\Users\<name>\.local\share\commandem\` tree -- not where a Windows user
+// or installer would look.
+//
+// A pure function of its two inputs (no runtime.GOOS check, no syscall) so it
+// is unit-testable on any host without a build tag or an actual Windows
+// machine -- resolveDir is the only caller that supplies the live OS values.
+// Falls back to the pre-existing Unix-style path under home if LOCALAPPDATA
+// is unset, matching the override-first/home-fallback pattern COMMANDEM_HOME
+// already uses.
+func windowsStateDir(home, localAppData string) string {
+	if v := strings.TrimSpace(localAppData); v != "" {
+		return filepath.Join(v, dirName)
 	}
 	return filepath.Join(home, ".local", "share", dirName)
 }
