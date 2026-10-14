@@ -495,6 +495,8 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 				Action:  "approve --run " + r.RunID,
 				Created: r.EnqueuedAt,
 				Node:    r.Node,
+				Notify:  notifications.DefaultOn(notifications.KindPlan),
+				Episode: notifications.EpisodeKey(notifications.KindPlan, r.Project, r.RunID),
 			})
 		case agents.Failed:
 			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
@@ -508,6 +510,8 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
+				Notify:  notifications.ClassifyFailedRun(r.Kind),
+				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 			})
 		case agents.Killed:
 			items = append(items, inboxItem{
@@ -518,6 +522,8 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
+				Notify:  notifications.ClassifyKilledRun(),
+				Episode: notifications.EpisodeKey(notifications.KindKilled, r.Project, r.RunID),
 			})
 		}
 	}
