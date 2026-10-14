@@ -338,7 +338,7 @@ func TestPairingLoop(t *testing.T) {
 func TestPairingPreflightProvesSharedStoreWithoutConsumingCode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := newTestWebServer(t)
-	code, proof, err := armPairingWithPreflight("iPhone", time.Minute)
+	code, proof, err := armPairingWithPreflight("iPhone", time.Minute, deviceScopeDispatch)
 	if err != nil {
 		t.Fatal(err)
 	}

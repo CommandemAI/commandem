@@ -450,7 +450,18 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
                               #   STATUS-ONLY by default; mutating dispatch
                               #   (ack/snooze/open/run/stop) requires the
                               #   opt-in --allow-dispatch (+ a >=32-char
-                              #   token). Prefer a Tailscale/TLS front.
+                              #   token), which stays the server-wide
+                              #   CEILING. Per-device SCOPE (phase 803) sits
+                              #   under that ceiling: `commandem pair --scope
+                              #   read|dispatch` (default read) controls what
+                              #   a given paired device can do once dispatch
+                              #   is on -- a read-scoped device gets 403 on
+                              #   every mutating route even when the server
+                              #   allows dispatch; only a dispatch-scoped
+                              #   device or the static --token-file token can
+                              #   use it. A device paired before this shipped
+                              #   keeps whatever power it had (least-surprise
+                              #   upgrade). Prefer a Tailscale/TLS front.
                               #   Installable as a home-screen PWA (manifest
                               #   + service worker + runtime-generated icons,
                               #   offline shell cache) -- so "Commandem on my
@@ -1430,7 +1441,26 @@ section above or in `commandem <verb> -h`.
   phone with the web surface -- prints a QR + one-time code that mints a
   per-device REVOCABLE token (devices.json, hash-only; `--list`/`--revoke`),
   so pairing is a scan not a 64-char paste and a lost device is killed
-  individually (the static `--token-file` token still works); `node` the
+  individually (the static `--token-file` token still works). SCOPED
+  per-device (phase 803, docs/paseo-analysis-2026-10-13.md's separated
+  principal/credential/grant was the design input): `pair --scope read|
+  dispatch` sets what THIS device can do once dispatch is enabled --
+  `read` (the default for a NEW pairing) sees status/data only, `dispatch`
+  can also mutate (ack/snooze/open/run/stop/chat/steer/approve/...),
+  always capped by the server's own `--allow-dispatch` ceiling (a
+  dispatch-scoped device can never exceed it, and the server denies every
+  mutating route when it isn't running with `--allow-dispatch` at all,
+  regardless of device scope). `pair --list` (+ `--json`) and the
+  read-only `GET /api/pair/devices` endpoint (what the web/Android clients
+  render) both show each device's scope; never its token. Enforced
+  SERVER-SIDE, by HTTP method, through the single `webRoutes` table
+  `ServeHTTP` dispatches from (`cmd/commandem/web.go`): every non-GET
+  route requires dispatch scope except the one deliberate exemption,
+  `DELETE /api/pair/current` (self-revoke only ever reduces privilege, so
+  even a read-scoped device can unpair itself). LEAST-SURPRISE upgrade
+  path: a device paired BEFORE this shipped has no stored scope and is
+  treated as full dispatch power, never silently downgraded -- only a
+  newly-paired device defaults to read. `node` the
   Outpost -- run this SAME binary headless on hardware you own (a VPS, a home
   server, a closet Mac mini) so agents keep working with the laptop closed,
   WITHOUT a cloud relay: in one process it bootstraps repos (clone/pull each

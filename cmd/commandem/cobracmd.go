@@ -1405,6 +1405,7 @@ func subcommands() []*cobra.Command {
 				fs.String("revoke", "", "Revoke the device with this name.")
 				fs.Bool("json", false, "Emit the pairing url/code/payload/expiry as JSON (for a GUI to render its own QR) instead of the ANSI QR.")
 				fs.Bool("show-url", false, "Print the URL a phone should dial (Tailscale MagicDNS else <hostname>.local:7375) and exit, without arming a code.")
+				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 			}, cmdPair),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {

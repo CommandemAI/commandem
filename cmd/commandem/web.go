@@ -347,75 +347,127 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 
-	// Routes (all authenticated).
-	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/api/push/key":
-		s.push.handleKey(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/push/subscribe":
-		s.push.handleSubscribe(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/push/unsubscribe":
-		s.push.handleUnsubscribe(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/push/test":
-		s.push.handleTest(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
-		s.handleStatus(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/project":
-		s.handleProject(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/queue":
-		s.handleQueue(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
-		s.handleRoadmap(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/comments":
-		s.handleLocalComments(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/comments":
-		s.handleAddLocalComment(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/planning-sync":
-		s.handlePlanningSync(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/collaboration":
-		s.handleCollaborationCatalog(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/collaboration/recovery-inbox":
-		s.handleCollaborationRecoveryInbox(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
-		s.handleGroups(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/themes":
-		s.handleThemes(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
-		s.handleDispatch(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/plan":
-		s.handleConductPlan(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/execute":
-		s.handleConductExecute(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/health":
-		s.handleHealth(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/interaction-events":
-		s.handleMobileInteractionEvents(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/sessions":
-		s.handleSessions(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/session":
-		s.handleSessionMessages(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/chat/options":
-		s.handleChatOptions(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/approvals":
-		s.handleApprovals(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/approvals/decision":
-		s.handleApprovalDecision(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/inbox":
-		s.handleInbox(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/inbox/decision":
-		s.handleInboxDecision(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/chat":
-		s.handleChat(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/decision":
-		s.handleChatDecision(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/chat/steer":
-		s.handleChatSteer(w, r)
-	case r.Method == http.MethodDelete && r.URL.Path == "/api/pair/current":
-		s.handleUnpairCurrent(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/run/diff":
-		s.handleRunDiff(w, r)
-	default:
+	// Routes (all authenticated), dispatched through webRoutes -- the single
+	// source of truth for the authenticated route surface, also what
+	// TestWebDispatchScopeCoversEveryMutatingRoute enumerates so a route
+	// added here can't be missed by the scope gate (Mission 803).
+	route, ok := matchWebRoute(r.Method, r.URL.Path)
+	if !ok {
 		http.NotFound(w, r)
+		return
 	}
+	if route.requiresDispatchScope() {
+		if blocked, reason := s.deviceScopeBlocksMutation(r); blocked {
+			webJSON(w, http.StatusForbidden, webDispatchResponse{Error: reason})
+			return
+		}
+	}
+	route.Handler(s, w, r)
+}
+
+// webRoute is one entry in the authenticated route table. Method+Path are
+// matched exactly (no params/wildcards, mirroring the switch this replaced).
+type webRoute struct {
+	Method string
+	Path   string
+	// ReadOnly exempts a non-GET route from the per-device dispatch-scope
+	// gate below despite mutating state. Today this is ONLY DELETE
+	// /api/pair/current: a device revoking its OWN token only ever REDUCES
+	// privilege, never expands it, so even a read-scoped device may
+	// self-unpair.
+	ReadOnly bool
+	Handler  func(*webServer, http.ResponseWriter, *http.Request)
+}
+
+// requiresDispatchScope reports whether this route is gated behind a paired
+// device's effective dispatch scope (see deviceScopeBlocksMutation). GET is
+// always read; every other method requires dispatch scope unless explicitly
+// exempted via ReadOnly. This is deliberately MECHANICAL (method-derived, not
+// a manually-set-per-route flag defaulting to false) so a future route added
+// to webRoutes without an explicit ReadOnly:true is secure by default --
+// the "a new route can't be missed" property Mission 803 asked for.
+func (rt webRoute) requiresDispatchScope() bool {
+	return rt.Method != http.MethodGet && !rt.ReadOnly
+}
+
+// matchWebRoute finds the exact Method+Path entry in webRoutes.
+func matchWebRoute(method, path string) (webRoute, bool) {
+	for _, rt := range webRoutes {
+		if rt.Method == method && rt.Path == path {
+			return rt, true
+		}
+	}
+	return webRoute{}, false
+}
+
+// webRoutes is the authoritative list of every authenticated API route.
+// Adding a route here is the ONLY way to make it reachable past the auth
+// gate, which is what makes it safe for the scope gate to be mechanical:
+// there is no second switch to forget to update.
+var webRoutes = []webRoute{
+	{http.MethodGet, "/api/push/key", false, func(s *webServer, w http.ResponseWriter, r *http.Request) { s.push.handleKey(w, r) }},
+	{http.MethodPost, "/api/push/subscribe", false, func(s *webServer, w http.ResponseWriter, r *http.Request) { s.push.handleSubscribe(w, r) }},
+	{http.MethodPost, "/api/push/unsubscribe", false, func(s *webServer, w http.ResponseWriter, r *http.Request) { s.push.handleUnsubscribe(w, r) }},
+	{http.MethodPost, "/api/push/test", false, func(s *webServer, w http.ResponseWriter, r *http.Request) { s.push.handleTest(w, r) }},
+	{http.MethodGet, "/api/status", false, (*webServer).handleStatus},
+	{http.MethodGet, "/api/project", false, (*webServer).handleProject},
+	{http.MethodGet, "/api/queue", false, (*webServer).handleQueue},
+	{http.MethodGet, "/api/roadmap", false, (*webServer).handleRoadmap},
+	{http.MethodGet, "/api/comments", false, (*webServer).handleLocalComments},
+	{http.MethodPost, "/api/comments", false, (*webServer).handleAddLocalComment},
+	{http.MethodGet, "/api/planning-sync", false, (*webServer).handlePlanningSync},
+	{http.MethodGet, "/api/collaboration", false, (*webServer).handleCollaborationCatalog},
+	{http.MethodGet, "/api/collaboration/recovery-inbox", false, (*webServer).handleCollaborationRecoveryInbox},
+	{http.MethodGet, "/api/groups", false, (*webServer).handleGroups},
+	{http.MethodGet, "/api/themes", false, (*webServer).handleThemes},
+	// /api/pair/devices is new (Mission 803): the read-only paired-device
+	// roster the web/Android clients need to render device management.
+	{http.MethodGet, "/api/pair/devices", false, (*webServer).handlePairDevices},
+	{http.MethodPost, "/api/dispatch", false, (*webServer).handleDispatch},
+	{http.MethodPost, "/api/conduct/plan", false, (*webServer).handleConductPlan},
+	{http.MethodPost, "/api/conduct/execute", false, (*webServer).handleConductExecute},
+	{http.MethodGet, "/api/health", false, (*webServer).handleHealth},
+	{http.MethodPost, "/api/interaction-events", false, (*webServer).handleMobileInteractionEvents},
+	{http.MethodGet, "/api/sessions", false, (*webServer).handleSessions},
+	{http.MethodGet, "/api/session", false, (*webServer).handleSessionMessages},
+	{http.MethodGet, "/api/chat/options", false, (*webServer).handleChatOptions},
+	{http.MethodGet, "/api/approvals", false, (*webServer).handleApprovals},
+	{http.MethodPost, "/api/approvals/decision", false, (*webServer).handleApprovalDecision},
+	{http.MethodGet, "/api/inbox", false, (*webServer).handleInbox},
+	{http.MethodPost, "/api/inbox/decision", false, (*webServer).handleInboxDecision},
+	{http.MethodPost, "/api/chat", false, (*webServer).handleChat},
+	{http.MethodPost, "/api/chat/decision", false, (*webServer).handleChatDecision},
+	{http.MethodPost, "/api/chat/steer", false, (*webServer).handleChatSteer},
+	{http.MethodDelete, "/api/pair/current", true, (*webServer).handleUnpairCurrent},
+	{http.MethodGet, "/api/run/diff", false, (*webServer).handleRunDiff},
+}
+
+// deviceScopeDeniedMessage is the stable, self-describing 403 body for a
+// request blocked by the per-device dispatch-scope gate -- distinct from
+// every other reason a route can 403 (AllowDispatch off, a paired-device-only
+// endpoint, ...) so tests and clients can tell this specific denial apart.
+const deviceScopeDeniedMessage = "this paired device is read-only (scope=read); re-pair with `commandem pair --scope dispatch` to allow dispatch, chat, and other mutating actions"
+
+// deviceScopeBlocksMutation reports whether the ALREADY-authenticated
+// request in r lacks dispatch-level power, and if so a self-describing
+// reason for the response body. The static --token-file bearer predates
+// per-device scoping and is not itself a "device" -- it stays full-scope
+// always, exactly like before Mission 803. A paired-device token is checked
+// via deviceAuther.scopeFor + deviceEffectiveScope, so a device paired
+// before this feature shipped (an empty, legacy Scope) keeps whatever power
+// it already had rather than being silently downgraded by a server upgrade.
+// This is an ADDITIONAL, independent gate: the existing per-handler
+// AllowDispatch checks are untouched, so --allow-dispatch remains the
+// server-wide ceiling a dispatch-scoped token still cannot exceed.
+func (s *webServer) deviceScopeBlocksMutation(r *http.Request) (blocked bool, reason string) {
+	if bearerAuth(r, s.cfg.Token) {
+		return false, ""
+	}
+	scope, ok := s.devices.scopeFor(bearerToken(r))
+	if !ok || deviceEffectiveScope(scope) != deviceScopeDispatch {
+		return true, deviceScopeDeniedMessage
+	}
+	return false, ""
 }
 
 // --- /api/planning-sync: the same provider-neutral, versioned envelope as
