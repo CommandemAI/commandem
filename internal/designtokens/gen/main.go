@@ -4,14 +4,16 @@
 // directly, from the internal/designtokens directory:
 //
 //	go run ./gen -tokens ../../contract/tokens.json \
-//	  -swift-menubar ../../menubar/Sources/CommandemMenuBar/DesignTokens.generated.swift \
-//	  -swift-ios ../../ios/Sources/DesignTokens.generated.swift \
+//	  -swift ../../menubar/Sources/DesignTokens/DesignTokens.generated.swift \
 //	  -css ../../contract/gen/tokens.css \
 //	  -kotlin ../../contract/gen/DesignTokens.kt \
 //	  -csharp ../../contract/gen/DesignTokens.cs
 //
-// internal/designtokens.TestGeneratedArtifactsInSync fails the build when
-// any checked-in output drifts from this generator's current output.
+// The Swift output is ONE file, for the shared DesignTokens SwiftPM
+// product (menubar/Package.swift) both the menubar and iOS app targets
+// depend on -- not a per-target copy. internal/designtokens.
+// TestGeneratedArtifactsInSync fails the build when any checked-in output
+// drifts from this generator's current output.
 package main
 
 import (
@@ -25,8 +27,7 @@ import (
 
 func main() {
 	tokens := flag.String("tokens", "../../contract/tokens.json", "path to the source contract/tokens.json")
-	swiftMenubar := flag.String("swift-menubar", "../../menubar/Sources/CommandemMenuBar/DesignTokens.generated.swift", "output path for the menubar Swift artifact")
-	swiftIOS := flag.String("swift-ios", "../../ios/Sources/DesignTokens.generated.swift", "output path for the iOS Swift artifact")
+	swift := flag.String("swift", "../../menubar/Sources/DesignTokens/DesignTokens.generated.swift", "output path for the shared Swift artifact")
 	css := flag.String("css", "../../contract/gen/tokens.css", "output path for the CSS artifact")
 	kotlin := flag.String("kotlin", "../../contract/gen/DesignTokens.kt", "output path for the Kotlin artifact")
 	csharp := flag.String("csharp", "../../contract/gen/DesignTokens.cs", "output path for the C# artifact")
@@ -37,8 +38,7 @@ func main() {
 		fail(err)
 	}
 
-	writeOut(*swiftMenubar, ts.GenerateSwift())
-	writeOut(*swiftIOS, ts.GenerateSwift())
+	writeOut(*swift, ts.GenerateSwift())
 	writeOut(*css, ts.GenerateCSS())
 	writeOut(*kotlin, ts.GenerateKotlin())
 	writeOut(*csharp, ts.GenerateCSharp())

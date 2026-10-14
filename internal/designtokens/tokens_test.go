@@ -2,7 +2,10 @@ package designtokens
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -21,8 +24,7 @@ type artifact struct {
 
 func artifacts() []artifact {
 	return []artifact{
-		{"swift (menubar)", "../../menubar/Sources/CommandemMenuBar/DesignTokens.generated.swift", (*TokenSet).GenerateSwift},
-		{"swift (ios)", "../../ios/Sources/DesignTokens.generated.swift", (*TokenSet).GenerateSwift},
+		{"swift", "../../menubar/Sources/DesignTokens/DesignTokens.generated.swift", (*TokenSet).GenerateSwift},
 		{"css", "../../contract/gen/tokens.css", (*TokenSet).GenerateCSS},
 		{"kotlin", "../../contract/gen/DesignTokens.kt", (*TokenSet).GenerateKotlin},
 		{"csharp", "../../contract/gen/DesignTokens.cs", (*TokenSet).GenerateCSharp},
@@ -71,25 +73,6 @@ func TestGeneratedArtifactsInSync(t *testing.T) {
 				t.Fatalf("%s is stale against contract/tokens.json; run `go generate ./internal/designtokens/...` (or `go run ./gen` from internal/designtokens) and commit the result", a.path)
 			}
 		})
-	}
-}
-
-// TestSwiftCopiesAreIdentical directly asserts the menubar and iOS
-// .generated.swift files are byte-identical to each other, independent of
-// whether either matches the generator (TestGeneratedArtifactsInSync
-// already covers that). This is the literal "one shared source, two
-// targets" acceptance bar from Mission 817.
-func TestSwiftCopiesAreIdentical(t *testing.T) {
-	menubar, err := os.ReadFile("../../menubar/Sources/CommandemMenuBar/DesignTokens.generated.swift")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ios, err := os.ReadFile("../../ios/Sources/DesignTokens.generated.swift")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(menubar, ios) {
-		t.Fatal("menubar and ios DesignTokens.generated.swift differ; both must be the same generator output")
 	}
 }
 
@@ -158,6 +141,99 @@ func TestHandCopiedHexLiteralsRemoved(t *testing.T) {
 
 func containsQuoted(src, hex string) bool {
 	return bytes.Contains([]byte(src), []byte(`"`+hex+`"`))
+}
+
+// tokenSourceRoots + tokenSourceExclusions bound the repo-wide scan
+// TestTokenHexDefinedOnlyInDesignTokensTarget performs: the app targets
+// that actually render the palette (menubar's CommandemMenuBar, the
+// shared DesignTokens target itself, and the iOS app's Sources), not
+// every menubar sub-package (RelaunchSupport/GestureSupport/etc. never
+// touched this palette) or vendored third-party code.
+var tokenSourceRoots = []string{
+	"../../menubar/Sources/CommandemMenuBar",
+	"../../menubar/Sources/DesignTokens",
+	"../../ios/Sources",
+}
+
+// tokenSourceExclusions names files that legitimately contain one of the
+// retired hex strings for reasons UNRELATED to the design-token palette
+// (coincidental value collisions), so a bare substring scan would
+// false-positive on them. Snapshot.swift is the dev-only off-screen
+// rendering harness (CLAUDE.md "How the app is tested visually") that
+// uses arbitrary fixture/demo data, not production tokens: it has a
+// fixture project icon color "21BA45" (unrelated to the stoplight-good
+// status hue) and a demo accent tint "D55E00" (unrelated to the
+// colorBlind/accent palette) that happen to match by coincidence.
+var tokenSourceExclusions = map[string]bool{
+	"Snapshot.swift": true,
+}
+
+// TestTokenHexDefinedOnlyInDesignTokensTarget is the CommandemKit
+// follow-up's acceptance bar (owner decision: a real shared DesignTokens
+// SwiftPM product, not two generated file copies): every token hex
+// literal must be DEFINED exactly once across the menubar and iOS Swift
+// source trees, and that definition must live inside the DesignTokens
+// target (menubar/Sources/DesignTokens). A hex literal reappearing
+// anywhere else in menubar/Sources/CommandemMenuBar or ios/Sources is a
+// new hand-copy -- exactly the class of duplication this Mission exists
+// to prevent. (Two token hexes are intentionally reused WITHIN
+// DesignTokens itself -- e.g. accent.cbBlue and status.colorBlind.good
+// share a value by design -- so this asserts "zero copies outside the
+// target", not "exactly one textual occurrence total".)
+//
+// Proven to actually catch a reintroduced hand-copy, not just a missing
+// file: see the RED/GREEN record in the commit body (a hex literal was
+// temporarily reintroduced into AppTheme.swift, observed to fail this
+// test, then removed).
+func TestTokenHexDefinedOnlyInDesignTokensTarget(t *testing.T) {
+	designTokensDir, err := filepath.Abs("../../menubar/Sources/DesignTokens")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hexes := retiredHexLiterals()
+	found := make(map[string]bool, len(hexes))
+
+	for _, root := range tokenSourceRoots {
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		walkErr := filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || filepath.Ext(path) != ".swift" {
+				return nil
+			}
+			if tokenSourceExclusions[filepath.Base(path)] {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			src := string(b)
+			insideDesignTokens := strings.HasPrefix(path, designTokensDir+string(filepath.Separator)) || path == designTokensDir
+			for _, hex := range hexes {
+				if !containsQuoted(src, hex) {
+					continue
+				}
+				found[hex] = true
+				if !insideDesignTokens {
+					t.Errorf("%s defines %q outside the DesignTokens target; it should read DesignTokens.*Hex instead", path, hex)
+				}
+			}
+			return nil
+		})
+		if walkErr != nil {
+			t.Fatal(walkErr)
+		}
+	}
+	for _, hex := range hexes {
+		if !found[hex] {
+			t.Errorf("hex %q was not found anywhere under %v; expected it defined in DesignTokens.generated.swift", hex, tokenSourceRoots)
+		}
+	}
 }
 
 // TestValidateRejectsAMissingAccentKey proves Load's key-set validation

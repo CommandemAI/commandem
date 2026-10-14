@@ -6,11 +6,17 @@
 // (TestGeneratedArtifactsInSync) fails the build the moment a checked-in
 // generated file drifts from what this package would emit today.
 //
+// The Swift output is ONE file (menubar/Sources/DesignTokens), the source
+// for a real shared SwiftPM product (menubar/Package.swift's DesignTokens
+// library) both the menubar and iOS app targets depend on -- the
+// CommandemKit follow-up to Mission 817's original two-generated-copies
+// approach (owner decision).
+//
 // This package is a DEV-TIME tool only. Nothing in cmd/commandem imports
 // it -- generated artifacts are committed files, not something the shipped
 // CLI binary reads or embeds at runtime.
 //
-//go:generate go run ./gen -tokens ../../contract/tokens.json -swift-menubar ../../menubar/Sources/CommandemMenuBar/DesignTokens.generated.swift -swift-ios ../../ios/Sources/DesignTokens.generated.swift -css ../../contract/gen/tokens.css -kotlin ../../contract/gen/DesignTokens.kt -csharp ../../contract/gen/DesignTokens.cs
+//go:generate go run ./gen -tokens ../../contract/tokens.json -swift ../../menubar/Sources/DesignTokens/DesignTokens.generated.swift -css ../../contract/gen/tokens.css -kotlin ../../contract/gen/DesignTokens.kt -csharp ../../contract/gen/DesignTokens.cs
 package designtokens
 
 import (

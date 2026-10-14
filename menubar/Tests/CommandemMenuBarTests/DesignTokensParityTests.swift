@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import DesignTokens
 @testable import CommandemMenuBar
 
 // DesignTokensParityTests is Mission 817's "assert byte-equal values in a

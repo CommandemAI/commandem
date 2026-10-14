@@ -26,6 +26,7 @@ let package = Package(
         .library(name: "PlanningSyncContract", targets: ["PlanningSyncContract"]),
         .library(name: "CollaborationSyncContract", targets: ["CollaborationSyncContract"]),
         .library(name: "GestureContract", targets: ["GestureContract"]),
+        .library(name: "DesignTokens", targets: ["DesignTokens"]),
     ],
     dependencies: [
         // Independent system-framework-only helper; no private remote or
@@ -48,6 +49,18 @@ let package = Package(
             name: "CollaborationSyncContract",
             path: "Sources/CollaborationSyncContract"
         ),
+        // Generated from contract/tokens.json by internal/designtokens (go
+        // generate ./internal/designtokens/...; see DesignTokens.generated.swift's
+        // own header). Data-only, no dependencies (not even SwiftUI -- it
+        // exports hex strings, and callers build Color via their own
+        // Color(hex:) extension), so both the menubar and iOS app targets
+        // can depend on it without a circular or SwiftUI-in-a-library
+        // entanglement. Mission 817 / the CommandemKit follow-up: a real
+        // shared product, not a generated-twice file pair.
+        .target(
+            name: "DesignTokens",
+            path: "Sources/DesignTokens"
+        ),
         // Input recognition and value contracts only. Platform views keep
         // capture ownership and route through their existing action handlers.
         .target(
@@ -61,6 +74,7 @@ let package = Package(
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
                 "GestureContract",
+                "DesignTokens",
                 .product(name: "GestureRecording", package: "GestureSupport"),
                 .product(name: "CommandemRelaunch", package: "RelaunchSupport"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
@@ -116,7 +130,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract"],
+            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract", "DesignTokens"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]
