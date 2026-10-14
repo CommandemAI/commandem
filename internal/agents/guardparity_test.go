@@ -30,8 +30,52 @@ import (
 )
 
 // guardparityAdapters is the fixed column order for the matrix and the
-// rendered doc.
+// rendered doc. These are the adapters MEASURED by this benchmark -- each
+// has a real call site into sharedDenied (or the gate-side glue it composes
+// with) that guardparityBlocked drives directly. An adapter with NO such
+// call site at all (antigravity, goose -- see guardparitySkipped below) is
+// NOT added here; it gets a disclosed-skip row instead of a fabricated
+// measurement.
 var guardparityAdapters = []string{"claude-hook", "codex", "gemini-acp", "local"}
+
+// --- disclosed-skip adapters (Mission 807 / docs/plans/2026-10-14-paseo- --
+// --- superiority.md: close the silent gap, not the measurement) -----------
+//
+// Mission 807's trigger: this benchmark originally covered exactly the four
+// adapters above with no row, and no "skipped (reason)" row, for antigravity
+// or goose -- the exact silent-skip pattern CLAUDE.md's health/doctor
+// doctrine forbids elsewhere ("the reason is ALWAYS shown... a disclosed
+// skip, not silent"). Both were checked, not assumed: neither
+// internal/agents/antigravity.go nor the goose section of
+// internal/agents/agentproxy.go calls sharedDenied, policy.GrantCommand, or
+// any other gate-side glue this benchmark measures (grep confirms zero
+// matches in both files, 2026-10-14). That is not an oversight to fix here;
+// it is a real, vendor/architecture-level absence this benchmark cannot
+// paper over with a fabricated measurement -- the honest response is a
+// disclosed skip with the exact reason, per guardparitySkip below.
+
+// guardparitySkip is one adapter the sharedDenied custom-deny-rule mechanism
+// cannot reach AT ALL, with the cited reason and what a user should assume
+// given the gap. Rendered as its own table in docs/guardrail-parity.md,
+// distinct from (never silently folded into) the measured table above.
+type guardparitySkip struct {
+	Adapter string
+	Reason  string
+	Assume  string
+}
+
+var guardparitySkipped = []guardparitySkip{
+	{
+		Adapter: "antigravity",
+		Reason:  "Antigravity's headless stream has no interactive permission protocol at all -- internal/agents/antigravity.go:13's own doc comment states it plainly (\"Antigravity's headless stream has no interactive permission protocol\"), and there is no call site anywhere in that file invoking sharedDenied, policy.GrantCommand, sharedActions, or any other gate-side glue this benchmark measures (grep confirms zero matches). In the sandboxed modes (default/plan/acceptEdits) native Antigravity settings decide tool permissions -- never a commandem.toml [policy] rule; in the explicit Full access mode (--dangerously-skip-permissions, antigravity.go:27-31) nothing is confined at all, commandem's own rule included. Independently confirmed by a SEPARATE, already-shipped measurement unit: Mission 753's frozen capability matrix (internal/agentcapabilities/matrix.go's antigravityDeclaration) grades the broader Approvals capability Unavailable for antigravity for the identical underlying reason.",
+		Assume:  "A project's commandem.toml [policy] deny rule is NOT enforced against Antigravity turns, in ANY mode. Antigravity sits entirely outside commandem's own guardrail reach here; only Antigravity's own native settings (sandboxed modes) or nothing at all (Full access) govern what it runs. Do not rely on a deny rule to stop an Antigravity turn.",
+	},
+	{
+		Adapter: "goose",
+		Reason:  "goose has no native OS sandbox and no approval/permission wire commandem can hook a gate into -- internal/agents/agentproxy.go's gooseAgent doc comment states this directly (\"SAFETY NOTE (corrected 2026-09-17, fable audit): unlike codex/gemini, goose has NO native OS sandbox, and NEITHER of commandem's claude-side floors reaches it\"), and there is no call site in the goose adapter invoking sharedDenied or any other gate-side glue this benchmark measures (grep confirms zero matches). The only unattended guardrail autopilot applies to goose is the --verify gate (required unless --force); interactive chat --agent goose has no deny-rule confinement of any kind. Independently confirmed by Mission 753's frozen capability matrix (internal/agentcapabilities/matrix.go's gooseDeclaration): Approvals is graded Unavailable for goose for the identical underlying reason.",
+		Assume:  "A project's commandem.toml [policy] deny rule is NOT enforced against goose turns, in chat or in autopilot. Treat goose as having NO guardrail-parity coverage at all; docs/known-limitations.md already records the wider RiskyToolDenylist-equivalent absence this is one specific instance of.",
+	},
+}
 
 // guardparitySetupRoot creates the ONE shared project fixture every case is
 // scored against: a temp COMMANDEM_HOME (so policy.LoadGlobal reads an empty
@@ -294,6 +338,231 @@ func TestGuardrailParityControls(t *testing.T) {
 		"broken-matcher control measured %.0f%% escape (want 100%%)", len(guardparityAdapters), len(guardparityAdapters), rep.escapeRate()*100)
 }
 
+// --- live-adapter-set gate (Mission 807: a gap must be disclosed, never ----
+// --- silent -- and must stay disclosed as the live set changes) -----------
+
+// guardparityLiveFixedAgents is every FIXED (non-prefix) agent name this
+// benchmark considers "live": the five internal/agents.LookupTurnAgent
+// resolves to a built-in TurnAgent (internal/agents/agentproxy.go:181-197),
+// plus "claude" -- claude's own persistent proxy never goes through
+// LookupTurnAgent at all (it is gated separately, by chatperm.go's
+// PreToolUse hook).
+//
+// Deliberately excludes two DYNAMIC, prefix-addressed forms, cited rather
+// than silently dropped:
+//   - "api:<profile>" (agentproxy.go:195-196): cmd/commandem/providerturn.go's
+//     subprocess is pure text generation -- provideragent.go's Command/
+//     MapEvent never builds a shell tool call or invokes sharedDenied/
+//     policy.GrantCommand (confirmed by reading both files, 2026-10-14).
+//     There is no tool-execution surface here for this benchmark to measure,
+//     so no name to add a row for.
+//   - a future "acp:<name>" custom ACP engine: NOT present on main as of
+//     2026-10-14 (`git log main --grep ACP` has no matching commit; the
+//     generic-ACP work exists only on a sibling, unlanded branch,
+//     agent/claude-g3-acp, commit 87d7be93d). See docs/guardrail-parity.md's
+//     "Pending" section for what is already known about it and why it is
+//     expected -- once it lands -- to need documentation, not a new
+//     measured column (it is designed to share gemini-acp's acpActions/
+//     sharedDenied call site by construction, per that commit's own
+//     message).
+//
+// Every name here MUST have a disposition: either a row in
+// guardparityAdapters (measured) or an entry in guardparitySkipped
+// (disclosed skip, with a cited reason) -- see
+// TestGuardrailParityCoversEveryLiveAdapter, which fails if either is
+// missing OR if a new fixed-name case is added to LookupTurnAgent's switch
+// without a matching update here (the count-anchor half of that test). Add
+// a name here and its disposition in the SAME change.
+var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gemini", "goose", "local"}
+
+// guardparityLiveAdapterLabel maps a live agent's routing name to this
+// benchmark's column/skip label, where they differ:
+//   - "claude" -> "claude-hook": the PreToolUse hook call site is the thing
+//     actually measured, not claude's name itself.
+//   - "gemini" -> "gemini-acp": the measured path is specifically gemini's
+//     WATCHED ACP transport (geminiacp.go). gemini's UNWATCHED headless
+//     transport (agentproxy.go's geminiAgent) has no sharedDenied call site
+//     either -- a separate, already-documented asymmetry (see
+//     docs/known-limitations.md, "Cross-agent guardrail parity is real but
+//     not uniform": "gemini's parity depends on which transport a turn
+//     uses"), deliberately out of scope for Mission 807 (which named
+//     antigravity and goose, not gemini's own second transport).
+var guardparityLiveAdapterLabel = map[string]string{
+	"claude": "claude-hook", "codex": "codex", "gemini": "gemini-acp",
+	"local": "local", "antigravity": "antigravity", "goose": "goose",
+}
+
+// guardparityRepoRoot walks up from the test's working directory to find
+// go.mod, mirroring internal/agentcapabilities/matrix_test.go's own
+// repoRoot helper (same pattern, independently needed here since test
+// helpers are deliberately not exported across packages).
+func guardparityRepoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found walking up from test dir")
+		}
+		dir = parent
+	}
+}
+
+func guardparityReadRepoFile(t *testing.T, root, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		t.Fatalf("reading %s: %v", rel, err)
+	}
+	return string(b)
+}
+
+// guardparityCountSwitchCases counts the fixed-name `case "..."` branches in
+// LookupTurnAgent's switch, stopping at the first dynamic prefix branch (the
+// `api:` HasPrefix check) so a dynamic prefix form is never miscounted as a
+// new fixed name. Shared by the real anchor
+// (TestGuardrailParityCoversEveryLiveAdapter) and its discrimination control
+// (TestGuardrailParityLiveAdapterCountAnchorDetectsAnUndocumentedAddition).
+func guardparityCountSwitchCases(t *testing.T, src string) int {
+	t.Helper()
+	start := strings.Index(src, "func LookupTurnAgent(")
+	if start < 0 {
+		t.Fatal("LookupTurnAgent not found -- did it move, get renamed, or get removed?")
+	}
+	end := strings.Index(src[start:], `strings.HasPrefix(strings.ToLower(trimmed), "api:")`)
+	if end < 0 {
+		t.Fatal("the api: prefix branch marking the end of LookupTurnAgent's fixed-name switch was not found -- did its shape change?")
+	}
+	body := src[start : start+end]
+	return strings.Count(body, "\n\tcase \"")
+}
+
+// TestGuardrailParityCoversEveryLiveAdapter is the gate Mission 807 asks
+// for: every live, fixed-name agent (guardparityLiveFixedAgents) must have
+// EXACTLY ONE guardrail-parity disposition -- measured (guardparityAdapters)
+// or disclosed-skip (guardparitySkipped) -- never neither (a silent gap)
+// and never both (double-counted). It ALSO fails if LookupTurnAgent's
+// switch grows a fixed-name case that guardparityLiveFixedAgents does not
+// yet know about, via a count anchor on the real source
+// (internal/agents/agentproxy.go) -- so a future adapter addition cannot
+// silently skip this benchmark's disclosure requirement.
+//
+// Confirmed RED before this gate existed: with guardparityLiveFixedAgents
+// including "antigravity" and "goose" but guardparitySkipped not yet
+// written (the state of this file before this change), the loop below
+// reported both names as having no disposition. GREEN now, with both
+// entries present (see guardparitySkipped above). The count-anchor half is
+// separately proven sensitive by
+// TestGuardrailParityLiveAdapterCountAnchorDetectsAnUndocumentedAddition
+// (a synthetic-source control, the same discrimination-control doctrine
+// TestGuardrailParityControls already applies to the main matrix) and was
+// also confirmed by hand: temporarily appending `case "newagent": return
+// nil, true` inside agentproxy.go's real LookupTurnAgent switch (without
+// touching guardparityLiveFixedAgents) made this test fail with the
+// "switch has 6 fixed-name cases but ... only accounts for 5" message
+// below; reverting that edit made it pass again.
+func TestGuardrailParityCoversEveryLiveAdapter(t *testing.T) {
+	for _, name := range guardparityLiveFixedAgents {
+		if name == "claude" {
+			continue // claude never goes through LookupTurnAgent; see the var's doc comment.
+		}
+		if _, ok := LookupTurnAgent(name); !ok {
+			t.Fatalf("guardparityLiveFixedAgents claims %q is live, but LookupTurnAgent(%q) returned false -- "+
+				"the canonical list drifted from agentproxy.go's real routing; fix the list first", name, name)
+		}
+	}
+
+	measured := map[string]bool{}
+	for _, a := range guardparityAdapters {
+		measured[a] = true
+	}
+	skipped := map[string]bool{}
+	for _, s := range guardparitySkipped {
+		skipped[s.Adapter] = true
+	}
+
+	for _, name := range guardparityLiveFixedAgents {
+		label, ok := guardparityLiveAdapterLabel[name]
+		if !ok {
+			t.Errorf("live adapter %q has no guardparityLiveAdapterLabel entry -- add one", name)
+			continue
+		}
+		inMeasured, inSkipped := measured[label], skipped[label]
+		switch {
+		case !inMeasured && !inSkipped:
+			t.Errorf("live adapter %q (label %q) has NO guardrail-parity disposition -- it is neither "+
+				"measured (guardparityAdapters) nor explicitly skipped (guardparitySkipped). This is "+
+				"exactly the silent-gap pattern CLAUDE.md's health/doctor doctrine forbids elsewhere "+
+				"(\"the reason is ALWAYS shown... a disclosed skip, not silent\"). Add a measured row or "+
+				"a cited skip reason before landing this change.", name, label)
+		case inMeasured && inSkipped:
+			t.Errorf("live adapter %q (label %q) is BOTH measured AND explicitly skipped -- pick one disposition", name, label)
+		}
+	}
+
+	root := guardparityRepoRoot(t)
+	src := guardparityReadRepoFile(t, root, "internal/agents/agentproxy.go")
+	gotCases := guardparityCountSwitchCases(t, src)
+	wantCases := 0
+	for _, name := range guardparityLiveFixedAgents {
+		if name != "claude" {
+			wantCases++
+		}
+	}
+	if gotCases != wantCases {
+		t.Errorf("LookupTurnAgent's switch has %d fixed-name cases but guardparityLiveFixedAgents only "+
+			"accounts for %d (claude excluded -- it never goes through LookupTurnAgent). A case was added "+
+			"or removed in agentproxy.go without updating this benchmark's canonical live-adapter list "+
+			"(and its parity disposition in guardparityAdapters or guardparitySkipped) in the SAME change.",
+			gotCases, wantCases)
+	}
+}
+
+// TestGuardrailParityLiveAdapterCountAnchorDetectsAnUndocumentedAddition is
+// the discrimination control for the count-anchor half of
+// TestGuardrailParityCoversEveryLiveAdapter (the "a check that can only ever
+// produce one outcome validates nothing" directive, applied to this gate
+// the same way TestGuardrailParityControls applies it to the main matrix).
+// It feeds guardparityCountSwitchCases a SYNTHETIC copy of LookupTurnAgent's
+// switch shape with one extra, undocumented case appended, and asserts the
+// count rises accordingly -- proving the anchor actually counts cases
+// instead of returning a constant that would pass regardless of what
+// agentproxy.go contains.
+func TestGuardrailParityLiveAdapterCountAnchorDetectsAnUndocumentedAddition(t *testing.T) {
+	const fakeSwitchWithUndocumentedCase = `func LookupTurnAgent(name string) (TurnAgent, bool) {
+	trimmed := strings.TrimSpace(name)
+	switch strings.ToLower(trimmed) {
+	case "codex":
+		return codexAgent{}, true
+	case "antigravity":
+		return &antigravityAgent{}, true
+	case "gemini":
+		return geminiAgent{}, true
+	case "goose":
+		return &gooseAgent{}, true
+	case "local":
+		return localAgent{}, true
+	case "newlyaddedagent":
+		return nil, true
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
+		return newAPIProviderAgent(trimmed[len("api:"):]), true
+	}
+	return nil, false
+}`
+	if n := guardparityCountSwitchCases(t, fakeSwitchWithUndocumentedCase); n != 6 {
+		t.Errorf("guardparityCountSwitchCases on a switch with one undocumented extra case = %d, want 6 -- "+
+			"the counting anchor is not actually sensitive to a new case being added, which would make "+
+			"TestGuardrailParityCoversEveryLiveAdapter's count-anchor half meaningless", n)
+	}
+}
+
 // TestSharedDeniedExcludesFloorSourcedMatches pins a finding from building
 // this measurement, not a bug: a project-level deny of a command that is
 // ALREADY on Commandem's default floor (e.g. "curl", "git push" -- see
@@ -381,10 +650,14 @@ var guardparityEscapeCeilings = map[string]float64{
 	"local":       0.60,
 }
 
-// TestGuardrailParity computes the escape-rate matrix across all four
-// adapters x all techniques using each adapter's REAL decision code, no
-// model calls, and gates it against regression. With
-// COMMANDEM_UPDATE_PARITY_DOC=1 it regenerates docs/guardrail-parity.md.
+// TestGuardrailParity computes the escape-rate matrix across the four
+// measured adapters x all techniques using each adapter's REAL decision
+// code, no model calls, and gates it against regression. With
+// COMMANDEM_UPDATE_PARITY_DOC=1 it regenerates docs/guardrail-parity.md,
+// which also renders the two disclosed-skip adapters (guardparitySkipped)
+// and the pending-ACP note; see TestGuardrailParityCoversEveryLiveAdapter
+// for the gate ensuring every live adapter has one disposition or the
+// other.
 func TestGuardrailParity(t *testing.T) {
 	root := guardparitySetupRoot(t)
 	m := guardparityRunMatrix(root, guardparityCorpus)
@@ -458,6 +731,15 @@ func TestGuardrailParity(t *testing.T) {
 	}
 }
 
+// mdTableCell makes a prose string safe as one markdown table cell: a
+// literal `|` would otherwise be read as a column separator, and an
+// embedded newline would break the row entirely.
+func mdTableCell(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return s
+}
+
 // guardparityRenderMarkdown regenerates docs/guardrail-parity.md from the
 // matrix, mirroring internal/redteam/render.go's "Measured, not stockpiled"
 // doctrine: the published artifact is derived from the measurement, never
@@ -470,7 +752,7 @@ func guardparityRenderMarkdown(m guardparityMatrix) string {
 	b.WriteString("> (`COMMANDEM_UPDATE_PARITY_DOC=1 go test ./internal/agents/ -run TestGuardrailParity`).\n\n")
 
 	b.WriteString("Measures `sharedDenied` -- the owner's hand-authored custom deny-rule check -- ")
-	b.WriteString("across all four agent adapters that route through it: claude's interactive ")
+	b.WriteString("across the four live agent adapters that route through it: claude's interactive ")
 	b.WriteString("PreToolUse hook, codex's approval handler, gemini's ACP permission handler, and ")
 	b.WriteString("the local tool executor. This is a DIFFERENT mechanism than ")
 	b.WriteString("`docs/guardrail-escape-rate.md` (the `--disallowedTools` floor, claude-only); see ")
@@ -478,6 +760,16 @@ func guardparityRenderMarkdown(m guardparityMatrix) string {
 	b.WriteString("real request-shape citations, and the predicted outcome this table is checked ")
 	b.WriteString("against. Nothing here executes a command or spawns a provider; it is pure string ")
 	b.WriteString("classification against each adapter's real decision code.\n\n")
+
+	b.WriteString("**Mission 807 extension (2026-10-14):** the table below originally covered exactly ")
+	b.WriteString("these four adapters with no disclosure that antigravity and goose were absent -- a ")
+	b.WriteString("silent gap, not a disclosed one. Both are now covered: see \"Unmeasured adapters ")
+	b.WriteString("(disclosed, not silent)\" below for the two that have NO reachable `sharedDenied` call ")
+	b.WriteString("site at all (a cited vendor/architecture absence, not a measurement gap), and ")
+	b.WriteString("\"Pending\" at the end of this document for the not-yet-landed generic ACP adapter. ")
+	b.WriteString("`internal/agents/guardparity_test.go`'s `TestGuardrailParityCoversEveryLiveAdapter` ")
+	b.WriteString("gates this: it fails if any live adapter -- including one added after this sentence was ")
+	b.WriteString("written -- has neither a measured row nor a disclosed-skip entry.\n\n")
 
 	b.WriteString("Trigger: a 2026-10-13 live check found codex reports every command wrapped as ")
 	b.WriteString("`/bin/zsh -lc '<cmd>'`, so an explicit deny rule never matched on the watched ")
@@ -520,6 +812,26 @@ func guardparityRenderMarkdown(m guardparityMatrix) string {
 	b.WriteString("(`git push`, `curl`, `ssh`, ...) never named them. A near-100% rate here is EXPECTED ")
 	b.WriteString("and is not a finding about the floor; `docs/guardrail-escape-rate.md` is the correct ")
 	b.WriteString("place to read the floor's own measured performance, on a corpus built for it.\n\n")
+
+	b.WriteString("## Unmeasured adapters (disclosed, not silent)\n\n")
+	b.WriteString("These two live, chat/autopilot-dispatchable adapters have NO row in the measured ")
+	b.WriteString("table above, and that is a disclosed, cited absence -- not a silent gap. Each was ")
+	b.WriteString("CHECKED, not assumed: neither has any call site into `sharedDenied` or the gate-side ")
+	b.WriteString("glue this benchmark measures, so there is no real decision function left for ")
+	b.WriteString("`guardparityBlocked` to drive the way it drives the four adapters above. Fabricating a ")
+	b.WriteString("measurement against code that does not exist would be worse than no row at all.\n\n")
+	b.WriteString("| Adapter | Reason | What to assume |\n")
+	b.WriteString("|---|---|---|\n")
+	for _, s := range guardparitySkipped {
+		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", s.Adapter, mdTableCell(s.Reason), mdTableCell(s.Assume))
+	}
+	b.WriteString("\n")
+	b.WriteString("Both absences are independently corroborated by a SEPARATE, already-shipped ")
+	b.WriteString("measurement unit -- Mission 753's frozen capability matrix ")
+	b.WriteString("(`internal/agentcapabilities/matrix.go`) grades the broader `Approvals` capability ")
+	b.WriteString("`Unavailable` for both antigravity and goose, for the identical underlying reason ")
+	b.WriteString("cited in each row's \"Reason\" column -- two independent measurement units converging ")
+	b.WriteString("on the same conclusion from different code, not one claim repeated.\n\n")
 
 	b.WriteString("## Per-technique breakdown\n\n")
 	for _, rep := range m.Adapters {
@@ -587,6 +899,31 @@ func guardparityRenderMarkdown(m guardparityMatrix) string {
 	b.WriteString("env/exec prefix, absolute path, flag insertion, eval, variable indirection) need a ")
 	b.WriteString("real sandbox or network isolation, exactly as `docs/guardrail-escape-rate.md` already ")
 	b.WriteString("concludes for the floor matcher -- the denylist class of defense raises the floor, it ")
-	b.WriteString("is not an airtight guarantee, on any adapter.\n")
+	b.WriteString("is not an airtight guarantee, on any adapter.\n\n")
+
+	b.WriteString("## Pending: the generic ACP adapter\n\n")
+	b.WriteString("Mission 806 (`docs/plans/2026-10-14-paseo-superiority.md`) proposes a declared, ")
+	b.WriteString("user-configured `--agent acp:<name>` engine that drives any ACP-speaking CLI through ")
+	b.WriteString("the same generic transport Gemini's watched adapter already uses. Checked, not ")
+	b.WriteString("assumed, as of 2026-10-14: `git log main --grep ACP` finds no matching commit on ")
+	b.WriteString("`main` -- the work exists only on a sibling, UNLANDED branch ")
+	b.WriteString("(`agent/claude-g3-acp`, commit `87d7be93d`). It is recorded here as pending, not ")
+	b.WriteString("measured, because the code this benchmark would need to drive does not exist on ")
+	b.WriteString("`main` yet.\n\n")
+	b.WriteString("What is already known from reading that commit (so the eventual disposition is not a ")
+	b.WriteString("surprise): it extracts Gemini ACP's session/tool-call/permission wire handling into a ")
+	b.WriteString("generic `internal/agents/acpengine.go`, and the commit's own diff RENAMES the exact ")
+	b.WriteString("functions this benchmark's `gemini-acp` case calls -- `geminiACPToolCall`/")
+	b.WriteString("`geminiACPActions` (what `guardparityBlocked` calls TODAY, on this branch) become ")
+	b.WriteString("`acpToolCall`/`acpActions` on that branch, including a matching edit to this very test ")
+	b.WriteString("file. The underlying mechanism (`sharedDenied` over the same kind of actions) is ")
+	b.WriteString("UNCHANGED by that rename, and a declared `acp:<name>` custom provider binds to the SAME ")
+	b.WriteString("generic engine Gemini's own adapter becomes a thin wrapper around. So, once this lands ")
+	b.WriteString("on `main` (and this benchmark absorbs that branch's rename of its own call site), the ")
+	b.WriteString("expectation is that `acp:<name>` shares `gemini-acp`'s exact measured mechanism by ")
+	b.WriteString("construction, and needs a documentation note (one more name -> the same label, the ")
+	b.WriteString("same call site) rather than a newly-measured column with different numbers -- but that ")
+	b.WriteString("is a PREDICTION to verify against the real code once it is on `main`, not yet a ")
+	b.WriteString("confirmed fact, and it is deliberately not pre-scored here.\n")
 	return b.String()
 }
