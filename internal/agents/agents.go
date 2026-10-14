@@ -40,6 +40,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/stashguard"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -1347,6 +1348,9 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// internal/policy): any config-lifted floor entry is named on stderr at
 	// every spawn, and never silently.
 	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+	if line := stashguard.DisclosureLine(); line != "" {
 		fmt.Fprintln(os.Stderr, line)
 	}
 	tierEnv, tierCommand, tierErr := TierSpawn(workingDir, model)
