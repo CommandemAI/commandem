@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+/// DIAGNOSTIC: one stderr line per `commandem-chat://` link-click stage,
+/// gated by `COMMANDEM_TRACE_LINKS=1` (off by default, cheap when off -- one
+/// environment lookup). Added while chasing the owner's 2026-10-13 report
+/// that "Use N selected" renders and checking a box works, but the composer
+/// never receives the checked option's text. Names the exact stage a future
+/// link-dispatch bug drops at, instead of re-deriving it from scratch.
+func traceLinkEvent(_ message: @autoclosure () -> String) {
+    guard ProcessInfo.processInfo.environment["COMMANDEM_TRACE_LINKS"] == "1" else { return }
+    FileHandle.standardError.write(Data("commandem-trace-links: \(message())\n".utf8))
+}
+
 // AppKitTranscriptView -- the DOCUMENT chat transcript. Behind
 // COMMANDEM_APPKIT_CHAT=1 or the `commandem.appkitChat` preference (Settings >
 // Chat > Chat rendering); default OFF.
@@ -349,7 +360,12 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
                       at charIndex: Int) -> Bool {
-            guard let url = link as? URL else { return false }
+            guard let url = link as? URL else {
+                traceLinkEvent("clickedOnLink entry: link is not a URL (\(type(of: link)))")
+                return false
+            }
+            traceLinkEvent("clickedOnLink entry: url=\(url.absoluteString) charIndex=\(charIndex) "
+                + "actionsIsNil=\(actions == nil)")
             if url.scheme == "commandem-chat", url.host == "showall" {
                 onShowAllHistory?()
                 return true
@@ -397,13 +413,21 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // after a relaunch reseeds it).
             if url.scheme == "commandem-chat", url.host == "optionsend",
                let spec = url.pathComponents.filter({ $0 != "/" }).first {
-                let picked = spec.split(separator: ",").compactMap { Int($0) }
-                    .filter { TranscriptDoc.optionIsChecked($0) }
-                    .compactMap { TranscriptDoc.copyPayload($0) }
+                let allIDs = spec.split(separator: ",").compactMap { Int($0) }
+                let checkedIDs = allIDs.filter { TranscriptDoc.optionIsChecked($0) }
+                let picked = checkedIDs.compactMap { TranscriptDoc.copyPayload($0) }
+                traceLinkEvent("optionsend: spec=\(spec) allIDs=\(allIDs) checkedIDs=\(checkedIDs) "
+                    + "picked=\(picked) actionsIsNil=\(actions == nil)")
                 if !picked.isEmpty {
                     actions?.copyToComposer(picked.joined(separator: "\n"))
+                    traceLinkEvent("optionsend: copyToComposer called with \""
+                        + picked.joined(separator: "\\n") + "\"")
                     TranscriptDoc.clearOptionChecks()
                     rebuild?()
+                } else {
+                    traceLinkEvent("optionsend: picked is EMPTY, copyToComposer NOT called "
+                        + "(allIDs.count=\(allIDs.count) checkedIDs.count=\(checkedIDs.count) "
+                        + "picked.count=\(picked.count))")
                 }
                 return true
             }

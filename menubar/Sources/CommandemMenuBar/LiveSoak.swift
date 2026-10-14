@@ -137,6 +137,15 @@ enum LiveSoak {
         ownsProjects = true
     }
 
+    /// Same protection as `claimTabClickFixtureProjects`, for the
+    /// options-multi "Use N selected" real-click verification harness
+    /// (OptionSendLiveProbe): its one synthetic project must survive the
+    /// isolated support dir's real `commandem stream` polling.
+    static func claimOptionSendFixtureProjects() {
+        guard OptionSendLiveProbe.enabled else { return }
+        ownsProjects = true
+    }
+
     /// The harness's own git repo -- created under the throwaway support dir,
     /// never a user repo. It exists so the soak can EDIT files freely (the
     /// field's agent does) without writing a byte into real project state, and
@@ -934,7 +943,7 @@ enum LiveSoak {
 
     static func run(model: CommandemModel) {
         guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled,
-              !ChatTabClickLiveProbe.enabled else { return }
+              !ChatTabClickLiveProbe.enabled, !OptionSendLiveProbe.enabled else { return }
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async {

@@ -1315,14 +1315,39 @@ enum TranscriptDoc {
             // previously-positive id negative). A comma cannot appear inside
             // an Int's textual form, so it round-trips every sign.
             let joined = ids.map(String.init).joined(separator: ",")
-            out.append(NSAttributedString(
-                string: n > 0 ? "Use \(n) selected\n" : "(check one or more)\n",
+            // The trailing "\n" must NOT carry `.link` (owner report
+            // 2026-10-13: the button renders, checking a box works, but
+            // tapping "Use N selected" never reaches the composer). Measured
+            // root cause: this paragraph carries no `tailIndent` (unlike an
+            // option row's `tail: -14`), so its line extends to the FULL
+            // container width -- and a `.link` run ending in a newline makes
+            // `NSLayoutManager` size that attribute's bounding rect to that
+            // same full width (the newline's caret-placement "glyph" fills
+            // the rest of the line). A click aimed at the middle of what
+            // LOOKS like the clickable control -- the real geometry a user's
+            // click and `boundingRect(forGlyphRange:)` both land on -- was
+            // therefore landing well past the visible label, in the
+            // newline's phantom extension, where neither a person's eye nor
+            // AppKit's link dispatch finds anything to hit (live-window
+            // probe: OptionSendLiveProbe/verify-optionsend-click.sh measured
+            // a 303pt-wide rect for a label rendering nowhere near that
+            // wide, and a real NSEvent click at its midpoint never reached
+            // `clickedOnLink`). Splitting the newline into its own,
+            // unlinked run keeps the identical paragraph style (no layout
+            // change) but confines the `.link` attribute -- and therefore
+            // the geometry any reasonable click aims at -- to the rendered
+            // text only.
+            let labelStyle = para(before: 5, indent: 30)
+            let trailer = NSMutableAttributedString(
+                string: n > 0 ? "Use \(n) selected" : "(check one or more)",
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
                     .foregroundColor: n > 0 ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor,
                     .link: URL(string: "commandem-chat://optionsend/\(joined)")!,
-                    .paragraphStyle: para(before: 5, indent: 30),
-                ]))
+                    .paragraphStyle: labelStyle,
+                ])
+            trailer.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: labelStyle]))
+            out.append(trailer)
         }
         return out
     }
