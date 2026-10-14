@@ -88,6 +88,15 @@ func withQuotaWait(base autopilot.TurnFunc, rule limitpolicy.Resolved, hooks quo
 	}
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		result, session, cost, err := base(ctx, task, resumeID)
+		// Classify a capacity refusal ("at capacity" / HTTP 529 / overloaded,
+		// unit G6) here so it is TYPED on the same turn boundary a quota
+		// refusal already is -- classification only, no new behavior:
+		// agents.QuotaDetails never recognizes a *CapacityError, so the
+		// exhausted check just below still returns immediately for one,
+		// exactly as an unclassified error would have. A capacity error gets
+		// NO automatic fallback/wait here (docs/design-accounts-wizard.md D4
+		// -- that stays a deliberate, separate opt-in, not this quick win).
+		err = agents.ClassifyCapacityError("", err)
 		// One turn may span SEVERAL windows (owner 2026-09-27: "queuing
 		// tasks through multiple 5-hour limits"): a turn resumed at one
 		// reset can exhaust the next window too. Wait again, bounded by

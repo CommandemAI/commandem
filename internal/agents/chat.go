@@ -77,6 +77,11 @@ import (
 // unknown field and sees exactly what it saw before: a terminal `error` row
 // once the whole chat actually ends (now only when reconnection truly fails).
 //
+// NO BUMP (2026-10-13, unit G6): the `Capacity` field on `error` narrows
+// Transient to the provider-backend-overload cause specifically (vs. a
+// generic DNS/network Transient failure). Additive/omitempty; an old client
+// ignores it and renders the existing Transient-only error row.
+//
 // Additive: consumers ignore unknown events/fields and don't gate on the
 // hello version.
 const ChatSchemaVersion = 7
@@ -401,6 +406,15 @@ type ChatEvent struct {
 	// IsTransientChatError. Additive/omitempty; an older client ignores it and
 	// renders the same plain error row it always did.
 	Transient bool `json:"transient,omitempty"`
+	// Capacity narrows Transient to ONE specific cause: the PROVIDER'S MODEL
+	// BACKEND is momentarily overloaded (claude's HTTP 529 / "overloaded",
+	// codex's "at capacity" text) -- never the caller's own quota, and
+	// disjoint from a generic network/DNS Transient failure. See
+	// CapacityError / IsCapacityError (capacityerror.go). The window uses
+	// this to show "the model is busy, try again shortly" instead of a flat
+	// network-error banner. Additive/omitempty; an older client falls back
+	// to the Transient-only rendering it already had.
+	Capacity bool `json:"capacity,omitempty"`
 	// reconnecting: the proxy is backing off after a Transient failure before
 	// respawning claude to resume this same session. Attempt is 1-based;
 	// RetryInSeconds is how long THIS wait is (the client may render a
@@ -2420,7 +2434,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// (claude's own fatal diagnostic is reliably last), not the whole
 		// blob -- see ChatFailureClassificationText's doc comment. The
 		// user-facing message below still carries the FULL failureDetail.
-		transient := IsTransientChatError(ChatFailureClassificationText(failureDetail))
+		classifiedTail := ChatFailureClassificationText(failureDetail)
+		transient := IsTransientChatError(classifiedTail)
+		// capacity narrows transient to the specific "the model itself is
+		// overloaded" cause (unit G6) so the UI can say "try again in a
+		// moment" rather than a generic network-error banner. This loop is
+		// claude's OWN process (claude's capacity wording -- 529/overloaded
+		// -- is already in transientChatErrorPatterns), so in practice
+		// capacity is a subset of transient here; the two classifiers stay
+		// independent on purpose so neither has to special-case the other.
+		capacity := IsCapacityError(classifiedTail)
 		// OWNERSHIP SAFETY (the Kinemeter-incident guard, verifyResumeOwnership
 		// above): resumeTarget never needs its own ownership check. The common
 		// case, liveSessionID, is claude's OWN system/init report from THIS
@@ -2448,8 +2471,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			case transient:
 				msg += fmt.Sprintf(" (gave up after %d reconnect attempts)", reconnectAttempt)
 			}
+			if capacity {
+				msg += " -- this is transient: the model is temporarily at capacity, not a quota limit; try again shortly."
+			}
 			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
-				Message: msg, Transient: transient})
+				Message: msg, Transient: transient, Capacity: capacity})
 			if readFailure {
 				return fmt.Errorf("chat: read claude output: %w", scanErr)
 			}
