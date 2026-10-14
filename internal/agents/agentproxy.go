@@ -831,14 +831,18 @@ func acquireAgentTurnSlot(ctx context.Context, agentName string, opts ChatOpts, 
 		func() (func(), error) {
 			return Acquire(opts.WorkingDir, opts.Project, slot)
 		},
-		func(ctx context.Context) bool {
-			select {
-			case <-ctx.Done():
-				return false
-			case <-time.After(150 * time.Millisecond):
-				return true
-			}
-		}, emit)
+		agentTurnSlotGraceWait, emit)
+}
+
+// Tests observe a completed re-acquisition wait without altering its delay or
+// admission policy. Production retains the same 150ms/context behavior.
+var agentTurnSlotGraceWait = func(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(150 * time.Millisecond):
+		return true
+	}
 }
 
 func acquireAgentTurnSlotWith(
