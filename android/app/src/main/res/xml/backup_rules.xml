@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P0 persists no app state (the status screen reads a bundled fixture, not
+  a database or SharedPreferences token yet), so there is nothing to
+  include or exclude. Revisit when Keychain-equivalent credential storage
+  lands (the iOS app's Keychain.swift is the precedent - a paired Mac's
+  bearer token must NEVER ride auto backup).
+-->
+<full-backup-content>
+</full-backup-content>
