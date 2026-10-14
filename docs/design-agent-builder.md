@@ -625,6 +625,58 @@ All verified 2026-10-13 from platform.claude.com:
 [models](https://platform.claude.com/docs/en/models/overview),
 [API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
 
+**M1 corrections (re-verified 2026-10-13 against
+platform.claude.com/docs/en/managed-agents/{agent-setup,sessions,
+session-operations,events-and-streaming,reference} while building
+`internal/managedagents`; hard rule "if a design fact turns out false
+against reality, follow reality and record the correction").** Three
+facts in this section's first draft didn't survive a docs re-check, and
+the client follows the docs, not the draft:
+
+1. **Session creation also requires an `environment_id`,** which the
+   draft never named at all. `POST /v1/sessions` needs both `agent` and
+   `environment_id` (an environment is a separate resource, created
+   before the session); `managedagents.CreateSession` refuses
+   client-side, no HTTP call made, when either is missing. Environment
+   creation/management itself is out of M1's scope (no acceptance test
+   named it); M2/M3 need to decide where a commandem-managed
+   environment comes from.
+2. **The budget is a nested object, not a flat integer-cents field.**
+   The draft said `budget.max_list_cost` in integer USD cents. The real
+   shape is `budget: {type: "limit", max_list_cost: {amount: "<cents
+   as a decimal STRING>", currency: "USD"}}`; `amount` is a string
+   specifically so no float ever rounds real money (sessions.md: "so
+   no floating-point rounding is ever applied"). `managedagents.Budget`
+   / `NewUSDBudget` match the real shape. Separately: **the budget
+   requirement itself is a commandem policy, not an Anthropic one.**
+   The API accepts a session with no budget at all; `CreateSession`'s
+   client-side refusal (`ErrBudgetRequired`, zero requests reach the
+   server) is commandem choosing never to open an unbounded-spend
+   session, per section 5.2's "always set and never removed" and
+   CLAUDE.md's guardrails-before-autonomy doctrine. A future reader
+   should not cite the API docs as requiring this; they don't.
+3. **There is no documented `Last-Event-ID` stream resumption.** Every
+   example on events-and-streaming.md's "Reconnect without missing
+   events" does the same three steps: open a brand-new stream (events
+   before the open are never delivered to it), separately `GET
+   .../events` for the full history, and tail the new stream while
+   skipping any event id already in that history. Nothing in the docs
+   suggests the server honors a `Last-Event-ID` header or replays
+   anything on reconnect. `managedagents.Deduper` + `FollowSession`
+   implement exactly the documented procedure (history-seeded seen-set,
+   then live dedupe by id) rather than a header-based resume that
+   isn't documented to exist.
+
+One more finding worth recording even though it didn't change a design
+decision: the `/v1/sessions/{id}/events`, `.../events/stream`, and
+`.../events` (send) endpoints all append a `?beta=true` query parameter
+in every documented example, in addition to the `anthropic-beta`
+header; no other endpoint in this section (agents, session create/get/
+archive/delete, session budget update) carries it. `managedagents`
+sends `?beta=true` on exactly those three event endpoints and nowhere
+else, matching the docs literally rather than assuming it is needed
+everywhere or nowhere.
+
 - **Transport.** Raw HTTPS with headers `x-api-key`,
   `anthropic-version: 2023-06-01` and
   `anthropic-beta: managed-agents-2026-04-01`. Commandem uses stdlib
@@ -635,9 +687,12 @@ All verified 2026-10-13 from platform.claude.com:
   (permanent; there is no delete), and `GET .../versions`. The config
   lives only on the agent, never on the session.
 - **Sessions.**
-  - Calls: `POST /v1/sessions`; events via `GET/POST .../events`; an
-    SSE `.../events/stream` with no replay on reconnect (overlap with a
-    poll and dedupe by event id); `user.interrupt`; archive and delete.
+  - Calls: `POST /v1/sessions` (requires `agent` + `environment_id`,
+    correction 1 above); events via `GET/POST .../events?beta=true`; an
+    SSE `.../events/stream?beta=true` with no replay on reconnect
+    (correction 3 above: open a new stream, separately list history,
+    dedupe by event id -- not a `Last-Event-ID` resume); `user.interrupt`;
+    archive and delete.
   - Status values: `idle | running | rescheduling | terminated`, with
     `stop_reason` on idle (`end_turn`, `requires_action`,
     `budget_reached`).
@@ -651,10 +706,16 @@ All verified 2026-10-13 from platform.claude.com:
     pauses.
   - An `auto` deny cannot be overridden by the client.
   - Confirmations are `user.tool_confirmation {tool_use_id, result}`.
-- **Budgets.** `budget.max_list_cost` in integer USD cents, set at
+- **Budgets.** `budget: {type: "limit", max_list_cost: {amount, currency}}`,
+  `amount` a decimal string of US cents (correction 2 above), set at
   session creation. It is a pre-request gate, so overshoot is bounded
   to about one request per thread. On reaching the cap the session
-  goes `idle/budget_reached`. **Removing a budget is one-way.**
+  goes `idle/budget_reached`. **Removing a budget is one-way:** the API
+  accepts a non-null `budget` update only on a session that currently
+  has one, so a removed or never-set budget can't be added back.
+  Commandem requires a budget at creation as its own policy (correction
+  2 above), so a commandem-created session is never in the "never had
+  one" state in practice.
 - **Deployments.** Cron-fired sessions (`/v1/deployments`).
 - **Webhooks.** These need a public HTTPS:443 endpoint, with no
   guaranteed ordering and at most three attempts.
