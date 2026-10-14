@@ -69,3 +69,70 @@ func TestCheckLabel_UnknownName(t *testing.T) {
 		t.Errorf("checkLabel with unknown name = %q, want %q", got, want)
 	}
 }
+
+// ---- filterProjectsByCheck -----------------------------------------------
+//
+// Backs the fleet-wide rollup shape: `commandem health --check <name>
+// [--json]` scopes the DISPLAYED checks across every project to just the
+// named one(s), independent of --apply (which already scoped fixing). Pure
+// function so it's covered here without a registry/filesystem fixture.
+
+func sampleProjectsForFilterTest() []health.Project {
+	return []health.Project{
+		{
+			ProjectName: "alpha",
+			WorkingDir:  "/tmp/alpha",
+			Passed:      2,
+			Total:       3,
+			Checks: []health.Result{
+				{Name: "claudemd_quality", Status: health.StatusFail, Message: "grade D"},
+				{Name: "git_clean", Status: health.StatusPass, Message: "clean"},
+				{Name: "gitignore", Status: health.StatusPass, Message: "adequate coverage"},
+			},
+		},
+		{
+			ProjectName: "beta",
+			WorkingDir:  "/tmp/beta",
+			Passed:      1,
+			Total:       2,
+			Checks: []health.Result{
+				{Name: "claudemd_quality", Status: health.StatusPass, Message: "grade A"},
+				{Name: "git_clean", Status: health.StatusFail, Message: "1 uncommitted change(s)"},
+			},
+		},
+	}
+}
+
+func TestFilterProjectsByCheck_EmptyOnlySetReturnsUnchanged(t *testing.T) {
+	in := sampleProjectsForFilterTest()
+	got := filterProjectsByCheck(in, nil)
+	if len(got) != len(in) || got[0].Total != 3 || got[1].Total != 2 {
+		t.Fatalf("empty only-set must be a no-op; got %+v", got)
+	}
+}
+
+func TestFilterProjectsByCheck_ScopesToOneCheckAcrossProjects(t *testing.T) {
+	in := sampleProjectsForFilterTest()
+	got := filterProjectsByCheck(in, map[string]bool{"claudemd_quality": true})
+	if len(got) != 2 {
+		t.Fatalf("expected 2 projects, got %d", len(got))
+	}
+	for i, hp := range got {
+		if hp.Total != 1 {
+			t.Fatalf("project %d: Total = %d, want 1 (one scoped check)", i, hp.Total)
+		}
+		if len(hp.Checks) != 1 || hp.Checks[0].Name != "claudemd_quality" {
+			t.Fatalf("project %d: Checks = %+v, want only claudemd_quality", i, hp.Checks)
+		}
+	}
+	if got[0].Passed != 0 { // alpha's claudemd_quality is StatusFail
+		t.Errorf("alpha Passed = %d, want 0", got[0].Passed)
+	}
+	if got[1].Passed != 1 { // beta's claudemd_quality is StatusPass
+		t.Errorf("beta Passed = %d, want 1", got[1].Passed)
+	}
+	// ProjectName/WorkingDir must survive the filter untouched.
+	if got[0].ProjectName != "alpha" || got[0].WorkingDir != "/tmp/alpha" {
+		t.Errorf("alpha identity lost: %+v", got[0])
+	}
+}

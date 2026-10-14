@@ -206,10 +206,19 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		// Non-fatal; continue to print results.
 	}
 
+	// --check also scopes DISPLAY, independent of --apply: this is the
+	// fleet-wide rollup shape (`commandem health --check claudemd_quality
+	// --json` across every registered project). Persistence above already
+	// ran against the full, unfiltered check list (a scoped VIEW must never
+	// make an unrelated check look resolved); only what's counted/printed
+	// below is scoped. An empty onlySet is a no-op, so the default (no
+	// --check) path is byte-for-byte unchanged.
+	displayResults := filterProjectsByCheck(projectResults, onlySet)
+
 	// Count totals.
 	totalChecks := 0
 	anyFail := false
-	for _, hp := range projectResults {
+	for _, hp := range displayResults {
 		totalChecks += hp.Total
 		if hp.Passed < hp.Total {
 			anyFail = true
@@ -228,7 +237,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
-			"projects":  projectResults,
+			"projects":  displayResults,
 			"owner_eye": ownerEye,
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
@@ -240,9 +249,13 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	fmt.Printf("commandem: health audit -- %d project(s), %d checks\n\n",
-		len(projectResults), totalChecks)
-	for _, hp := range projectResults {
+	scopeNote := ""
+	if len(onlyChecks) > 0 {
+		scopeNote = fmt.Sprintf(" (check: %s)", strings.Join(onlyChecks, ", "))
+	}
+	fmt.Printf("commandem: health audit%s -- %d project(s), %d checks\n\n",
+		scopeNote, len(displayResults), totalChecks)
+	for _, hp := range displayResults {
 		fmt.Printf("  %-28s %d/%d pass\n", hp.ProjectName, hp.Passed, hp.Total)
 		for _, c := range hp.Checks {
 			glyph := colorizeGlyph(glyphFor(string(c.Status)), string(c.Status))
@@ -264,6 +277,44 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// filterProjectsByCheck returns a copy of projects with each project's
+// Checks trimmed to only the names in `only`, and Passed/Total recomputed
+// from the filtered set. A nil/empty `only` is a no-op (returns projects
+// unchanged) -- the default `commandem health` behavior stays exactly as
+// before. Non-empty, this is the fleet-wide ROLLUP shape: `commandem
+// health --check claudemd_quality --json` across every registered project
+// shows just that one check per project, reusing the existing --check
+// flag (which previously only scoped --apply) rather than adding a new
+// flag/verb.
+func filterProjectsByCheck(projects []health.Project, only map[string]bool) []health.Project {
+	if len(only) == 0 {
+		return projects
+	}
+	out := make([]health.Project, len(projects))
+	for i, hp := range projects {
+		var filtered []health.Result
+		for _, c := range hp.Checks {
+			if only[c.Name] {
+				filtered = append(filtered, c)
+			}
+		}
+		passed := 0
+		for _, c := range filtered {
+			if c.Status == health.StatusPass {
+				passed++
+			}
+		}
+		out[i] = health.Project{
+			ProjectName: hp.ProjectName,
+			WorkingDir:  hp.WorkingDir,
+			Checks:      filtered,
+			Passed:      passed,
+			Total:       len(filtered),
+		}
+	}
+	return out
 }
 
 func glyphFor(status string) string {
@@ -295,6 +346,7 @@ func checkLabel(c health.Result) string {
 		"trunk_based":          "trunk-based",
 		"git_clean":            "git",
 		"claudemd_brief":       "CLAUDE.md brief",
+		"claudemd_quality":     "CLAUDE.md quality",
 		"gitignore":            "gitignore",
 		"large_files":          "large files",
 		"backup_status":        "backup",
