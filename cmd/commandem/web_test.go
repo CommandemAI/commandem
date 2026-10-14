@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -685,6 +686,198 @@ func TestWebQueueReportsProviderReadinessSeparatelyFromReachability(t *testing.T
 	}
 	if resp.Readiness.Status != fleet.ReadinessBlocked || resp.Readiness.Provider != "claude" {
 		t.Fatalf("readiness = %+v, want blocked claude", resp.Readiness)
+	}
+}
+
+// ---- /api/queue perf fix: err cap, terminal-run paging, counts/total ----
+
+// A run's captured err text is NOT rendered by any client (the web page's
+// renderQueue only shows phase/project/task; iOS's RunRow never reads
+// run.err) but was shipped uncapped -- a real registry run carried a
+// 109KB captured-output err, more than a third of the whole payload on its
+// own. webQueueErrCap bounds it like the existing Task cap.
+func TestWebQueueCapsErrLength(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	huge := strings.Repeat("x", 5000)
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "huge-err", Project: "alpha", Task: "doomed",
+		Phase: agents.Failed, Err: huge,
+		EnqueuedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/queue", "test-web-token", "")
+	var resp struct {
+		Runs []map[string]any `json:"runs"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Runs) != 1 {
+		t.Fatalf("runs = %d, want 1", len(resp.Runs))
+	}
+	gotErr, _ := resp.Runs[0]["err"].(string)
+	if len(gotErr) >= len(huge) {
+		t.Fatalf("err length = %d, want capped well below the original %d", len(gotErr), len(huge))
+	}
+	// shorten() appends "..." to a truncated string, so the wire length is
+	// webQueueErrCap plus that 3-char suffix minus the 1 rune it trims to
+	// make room -- i.e. webQueueErrCap+2, matching the existing Task cap's
+	// same convention. Assert the generous, still-tight bound rather than
+	// hand-deriving shorten's exact off-by-N.
+	if len(gotErr) > webQueueErrCap+3 {
+		t.Errorf("err length = %d, want <= webQueueErrCap+3 (%d)", len(gotErr), webQueueErrCap+3)
+	}
+}
+
+// /api/queue used to return every run ever recorded (local test fixtures
+// aside, a real registry reached 227 -- 200 terminal plus 27 in-flight --
+// at 305KB). The default response now caps TERMINAL (done/failed/killed)
+// runs to webQueueDefaultLimit, most-recent-first, while keeping every
+// in-flight run and reporting the true total + per-phase counts so a
+// client can still show "227 runs (200 done)" without paying to receive
+// all 200.
+func TestWebQueueCapsTerminalRunsButKeepsInFlightAndCounts(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	const numDone = webQueueDefaultLimit + 20 // comfortably over the default cap
+	for i := 0; i < numDone; i++ {
+		if err := store.PutRun(&agents.AgentRun{
+			RunID: fmt.Sprintf("done-%03d", i), Project: "alpha", Task: "finished work",
+			Phase:      agents.Done,
+			EnqueuedAt: base.Add(time.Duration(i) * time.Minute), // ascending: higher i = more recent
+			EndedAt:    base.Add(time.Duration(i) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One old in-flight run, enqueued BEFORE every "done" run above -- it
+	// must still appear even though a naive top-N-by-recency cap would
+	// drop it; in-flight runs are never capped.
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "stuck-queued", Project: "beta", Task: "still waiting",
+		Phase:      agents.Queued,
+		EnqueuedAt: base.Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/queue", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Runs   []map[string]any `json:"runs"`
+		Total  int              `json:"total"`
+		Counts map[string]int   `json:"counts"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	wantSent := webQueueDefaultLimit + 1 // capped "done" + the one always-included "queued"
+	if len(resp.Runs) != wantSent {
+		t.Fatalf("runs sent = %d, want %d (capped done + the in-flight run)", len(resp.Runs), wantSent)
+	}
+	if resp.Total != numDone+1 {
+		t.Errorf("total = %d, want %d (uncapped)", resp.Total, numDone+1)
+	}
+	if resp.Counts["done"] != numDone {
+		t.Errorf("counts[done] = %d, want %d (uncapped)", resp.Counts["done"], numDone)
+	}
+	if resp.Counts["queued"] != 1 {
+		t.Errorf("counts[queued] = %d, want 1", resp.Counts["queued"])
+	}
+	var sawStuck bool
+	var doneSeen int
+	for _, r := range resp.Runs {
+		if r["run_id"] == "stuck-queued" {
+			sawStuck = true
+		}
+		if r["phase"] == "done" {
+			doneSeen++
+		}
+	}
+	if !sawStuck {
+		t.Error("the old in-flight run was dropped by the terminal-run cap; in-flight runs must never be capped")
+	}
+	if doneSeen != webQueueDefaultLimit {
+		t.Errorf("done runs sent = %d, want exactly the cap (%d)", doneSeen, webQueueDefaultLimit)
+	}
+	// Most-recent-first: the sent "done" runs must be the highest-numbered
+	// (most recently enqueued), not an arbitrary prefix.
+	var minDoneNum = -1
+	for _, r := range resp.Runs {
+		if r["phase"] != "done" {
+			continue
+		}
+		var n int
+		fmt.Sscanf(r["run_id"].(string), "done-%d", &n)
+		if minDoneNum == -1 || n < minDoneNum {
+			minDoneNum = n
+		}
+	}
+	if minDoneNum < numDone-webQueueDefaultLimit {
+		t.Errorf("oldest sent done run was done-%03d, want only the most recent %d kept", minDoneNum, webQueueDefaultLimit)
+	}
+}
+
+// ?limit= overrides the default cap (clamped to webQueueMaxLimit, floored
+// to the default on a non-positive/invalid value) -- queueLimitFromRequest
+// is the pure parser so this is tested without a request.
+func TestQueueLimitFromRequest(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want int
+	}{
+		{"", webQueueDefaultLimit},
+		{"0", webQueueDefaultLimit},
+		{"-5", webQueueDefaultLimit},
+		{"not-a-number", webQueueDefaultLimit},
+		{"10", 10},
+		{fmt.Sprint(webQueueMaxLimit + 1000), webQueueMaxLimit},
+	}
+	for _, c := range cases {
+		if got := queueLimitFromRequest(c.raw); got != c.want {
+			t.Errorf("queueLimitFromRequest(%q) = %d, want %d", c.raw, got, c.want)
+		}
+	}
+}
+
+// A registered-but-unreachable fleet node must cost at most one pull per
+// fleetPullInterval across however many /api/queue requests land in that
+// window -- not one pull per request. Proven with a counting fake node
+// server: five requests inside the window must see exactly one hit.
+func TestWebQueueCachesDeadFleetNodePull(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var hits int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusUnauthorized) // "dead" from this node's perspective: never authenticates
+	}))
+	t.Cleanup(fake.Close)
+	if err := fleet.Add(fleet.Node{Name: "outpost-rehearsal", BaseURL: fake.URL, Token: "wrong-token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestWebServer(t)
+	for i := 0; i < 5; i++ {
+		w := webReq(t, s, "GET", "/api/queue", "test-web-token", "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("request %d: status = %d", i, w.Code)
+		}
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Errorf("fake node hits = %d, want exactly 1 (cached across the fleetPullInterval window)", got)
 	}
 }
 
