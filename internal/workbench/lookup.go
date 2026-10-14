@@ -5,7 +5,9 @@ import "strings"
 // Lookup observes only the exact requested agent workbench. Metadata and trunk
 // failures still propagate, as do errors observing the selected directory. An
 // unrelated broken workbench cannot prevent resolving a healthy target; List
-// remains the explicit complete inventory with its existing failure behavior.
+// is the explicit complete inventory, and (like Lookup) no longer fails
+// outright over one entry whose working directory is simply gone -- it
+// reports that entry as Missing instead (see State.Missing).
 func Lookup(repo, agent string) (*State, error) {
 	out, err := git(repo, "worktree", "list", "--porcelain")
 	if err != nil {

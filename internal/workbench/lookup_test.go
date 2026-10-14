@@ -94,8 +94,31 @@ func TestTargetedWorkbenchIsolatesUnrelatedPrunableWorktree(t *testing.T) {
 	if !strings.Contains(run(t, repo, "worktree", "list", "--porcelain"), "prunable") {
 		t.Fatal("fixture must contain actual Git prunable metadata")
 	}
-	if states, err := List(repo); err == nil || states != nil {
-		t.Fatalf("full inventory must retain its existing failure: %+v, %v", states, err)
+	// List no longer fails outright over the one broken entry (Mission: List
+	// resilience) -- it reports the healthy codex-target workbench AND a
+	// Missing entry for the broken one, rather than losing visibility into
+	// every OTHER workbench because one directory vanished.
+	states, err := List(repo)
+	if err != nil {
+		t.Fatalf("one missing workbench must not fail the whole listing: %v", err)
+	}
+	var sawHealthy, sawMissing bool
+	for _, s := range states {
+		switch s.Agent {
+		case "codex-target":
+			sawHealthy = true
+			if s.Missing || s.Dir != target {
+				t.Fatalf("healthy entry corrupted: %+v", s)
+			}
+		case "broken":
+			sawMissing = true
+			if !s.Missing || s.Dir != broken {
+				t.Fatalf("broken entry must be reported Missing with its path: %+v", s)
+			}
+		}
+	}
+	if !sawHealthy || !sawMissing {
+		t.Fatalf("want both the healthy and the missing entry in the listing, got %+v", states)
 	}
 	state, err := Lookup(repo, "codex-target")
 	if err != nil || state == nil || state.Dir != target {

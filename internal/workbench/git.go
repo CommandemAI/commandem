@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -199,6 +200,20 @@ func Dirs(repo string) ([]string, error) {
 }
 
 // List returns every agent workbench git knows about, newest listing order.
+//
+// An entry whose working directory has been removed out from under git (git
+// itself still carries the administrative record -- the metadata needed to
+// name it, branch and dir, survives; `git worktree list --porcelain` marks
+// it "prunable") is reported as Missing=true rather than failing the ENTIRE
+// listing. Before this, one broken workbench -- observed intermittently on
+// this project during concurrent `workbench rm`s -- made `commandem
+// workbench ls` fail outright for every OTHER, healthy workbench too.
+//
+// Observe is tried first (so a transient/unrelated git failure on a PRESENT
+// directory still propagates as a hard error, unchanged from before); only
+// when it fails AND the directory itself is confirmed gone do we demote the
+// entry to Missing, rather than pre-checking os.Stat and racing a concurrent
+// removal between the check and the git calls.
 func List(repo string) ([]State, error) {
 	out, err := git(repo, "worktree", "list", "--porcelain")
 	if err != nil {
@@ -220,11 +235,22 @@ func List(repo string) ([]State, error) {
 			if !strings.HasPrefix(br, BranchPrefix) {
 				continue
 			}
+			agent := strings.TrimPrefix(br, BranchPrefix)
 			st, err := Observe(dir, br, trunk)
 			if err != nil {
+				if _, statErr := os.Stat(dir); statErr != nil {
+					found = append(found, State{
+						Agent:   agent,
+						Branch:  br,
+						Dir:     dir,
+						Trunk:   trunk,
+						Missing: true,
+					})
+					continue
+				}
 				return nil, err
 			}
-			st.Agent = strings.TrimPrefix(br, BranchPrefix)
+			st.Agent = agent
 			found = append(found, st)
 		}
 	}

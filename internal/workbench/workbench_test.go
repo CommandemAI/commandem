@@ -271,3 +271,72 @@ func TestListFindsOnlyAgentWorktrees(t *testing.T) {
 		t.Fatalf("want exactly the codex workbench, got %+v", got)
 	}
 }
+
+// TestListReportsMissingRatherThanFailing is the direct reproduction: a
+// worktree's directory is deleted out from under git (os.RemoveAll, not
+// `git worktree remove`), leaving git's administrative record behind --
+// exactly what was observed intermittently on this project during
+// concurrent `workbench rm`s. Before the fix, List failed OUTRIGHT the
+// instant it hit that one entry, hiding every other, healthy workbench from
+// `commandem workbench ls` too.
+func TestListReportsMissingRatherThanFailing(t *testing.T) {
+	repo := newRepo(t)
+	// git resolves symlinks when it reports a worktree's directory in
+	// `worktree list --porcelain` (realpath), so comparing against a
+	// Go-constructed path needs the same resolution -- the same workaround
+	// targetedFixture uses, since t.TempDir() on macOS sits under /var,
+	// itself a symlink to /private/var.
+	root, err := filepath.EvalSymlinks(filepath.Dir(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo = filepath.Join(root, "repo")
+
+	healthyDir := filepath.Join(filepath.Dir(repo), DirName, "repo-codex")
+	if err := Create(repo, healthyDir, BranchFor("codex")); err != nil {
+		t.Fatal(err)
+	}
+	goneDir := filepath.Join(filepath.Dir(repo), DirName, "repo-gemini")
+	if err := Create(repo, goneDir, BranchFor("gemini")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Delete the directory out from under git; the worktree's admin record
+	// (.git/worktrees/repo-gemini) survives, which is exactly what makes a
+	// subsequent git call against it fail rather than simply not list it.
+	if err := os.RemoveAll(goneDir); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := List(repo)
+	if err != nil {
+		t.Fatalf("one missing workbench must not fail the whole listing: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("want both entries reported, got %+v", got)
+	}
+	byAgent := map[string]State{}
+	for _, s := range got {
+		byAgent[s.Agent] = s
+	}
+	healthy, ok := byAgent["codex"]
+	if !ok || healthy.Missing || healthy.Dir != healthyDir {
+		t.Fatalf("healthy workbench must be reported intact, got %+v (present=%v)", healthy, ok)
+	}
+	gone, ok := byAgent["gemini"]
+	if !ok {
+		t.Fatalf("missing workbench must still appear in the listing, got %+v", got)
+	}
+	if !gone.Missing {
+		t.Fatalf("workbench with a deleted directory must be Missing=true, got %+v", gone)
+	}
+	if gone.Dir != goneDir {
+		t.Fatalf("missing entry must still carry its path so prune can be suggested, got %+v, want dir %q", gone, goneDir)
+	}
+	if gone.Branch != BranchFor("gemini") {
+		t.Fatalf("missing entry must still carry its branch, got %+v", gone)
+	}
+	if !strings.Contains(gone.Summary(), "git worktree prune") {
+		t.Fatalf("Summary() must suggest `git worktree prune`, got %q", gone.Summary())
+	}
+}
