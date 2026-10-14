@@ -17005,6 +17005,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e07d9c28"
     title = "Qualify complete A5 template candidate against declared hyphen parameter delivery in recipe/worker paths and opaque literal parameter preservation before any render correction."
+    done = true
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -17061,6 +17062,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-14 final A5 frozen8ed/accepted2f: original completeGo sa5-ec5f1ad2 RAW FAILED13265PASS6FAIL22SKIP (inherited parent_setgid plus FOUR roadmapguard failures from our private unsupportedPython PATH recipe). CompleteCLI4054PASS/ownfullrace35PASS/vetbuild0. Python-only shim continuation a5e-d3fec5f8 proves old3.9.6 missingtomllib vs pinned3.14.4 import; exactFOURnegative/positivegoalsPASS then completeE2E1185PASS0FAIL6unchangedskips. Sources/tool/index guards exact, leadersjoined; freshprivatepaths explicitlydiffer. No sourcefix or broaderreplay; originalfailure preserved. Task t-e07d9c28 stayspending until coordinatorgrade/land, no crashdurability/publicCLI/A6 claim."
     at = "2026-10-14T18:56:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-14 bounded A5 template qualification accepted and normally landed as 0de4b696460a3c5dde33be6b44907edb94d809d7 after coordinator grading. Declared hyphen recipe/worker delivery and shared-recipe opaque values qualified; actual ordinary Save write failure red/green and complete affected/race35 PASS. CLI4054 PASS; corrected full e2e1185 PASS/0 FAIL/6 unchanged skips; vet/build and normal hooks/land0. Original full sa5-ec5f1ad2 remains RAW FAILED: four Python3.9 runner setup failures resolved by a pinned private3.14 shim and four real guard controls, plus inherited environmental setgid child/parent. Coordinator admitted the unit. Mark only t-e07d9c28 done. Package behavior is proven; public template CLI wiring, crash/power-loss durability, live provider/UI and broader original objectives remain open. Land used DRYRUN; no install/restart/push."
+    at = "2026-10-14T19:04:40Z"
 
 [[mission]]
   id = "m-58d35481"
