@@ -101,6 +101,10 @@
             ],
             "type": "object"
           },
+          "agent_activity": {
+            "format": "date-time",
+            "type": "string"
+          },
           "agent_cli": {
             "type": "string"
           },
@@ -507,6 +511,9 @@
           },
           "workbench_count": {
             "type": "integer"
+          },
+          "workbench_of": {
+            "type": "string"
           },
           "working_dir": {
             "type": "string"
