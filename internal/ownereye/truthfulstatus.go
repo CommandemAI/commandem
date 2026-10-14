@@ -13,12 +13,16 @@ type ToolResultSample struct {
 }
 
 // OrdinaryFailureKinds are the kinds 877f660b decided are NOT alarming: the
-// command ran and returned a code, or the binary wasn't found. Everything
-// else (blocked/denied/sandbox/timeout/error) is a real disruption that
-// deserves the owner's attention.
+// command ran and returned a code, the binary wasn't found, or the agent's
+// own call didn't meet a tool's precondition (agents.FailureUsage --
+// unread-before-Edit, an oversized Read, a stale replace string, the
+// harness's own sleep-chain guard -- housekeeping the agent self-corrects,
+// not a guardrail denial or a real disruption). Everything else
+// (blocked/denied/sandbox/timeout/error) deserves the owner's attention.
 var OrdinaryFailureKinds = map[string]bool{
 	"exit":      true,
 	"not_found": true,
+	"usage":     true,
 }
 
 // SurfaceDisclosure names one surface that presents failed tool results to

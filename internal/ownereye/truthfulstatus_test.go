@@ -57,3 +57,41 @@ func TestScoreTruthfulStatus_EmptyCorpusPasses(t *testing.T) {
 		t.Fatalf("empty corpus should pass trivially: %+v", got)
 	}
 }
+
+// TestOrdinaryFailureKinds_IncludesUsage proves "usage" (agents.FailureUsage
+// -- the harness's own sleep-chain guard and non-Bash tool precondition
+// rejections, e.g. unread-before-Edit) is treated as ORDINARY housekeeping,
+// matching the chat proxy's neutral rendering, not a real disruption. Before
+// this change the entry was absent and this failed: commandem trace /
+// doctor --owner-eye would count a usage event as an alarming failure the
+// same way they count a blocked/denied one, contradicting chat's own
+// neutral treatment of the identical kind.
+func TestOrdinaryFailureKinds_IncludesUsage(t *testing.T) {
+	if !OrdinaryFailureKinds["usage"] {
+		t.Fatalf("OrdinaryFailureKinds must treat %q as ordinary, matching the chat proxy's neutralFailureKinds", "usage")
+	}
+}
+
+// TestScoreTruthfulStatus_UsageCountsAsOrdinaryNotAlarming is the
+// ScoreTruthfulStatus-level counterpart: a corpus mixing a real disruption
+// (blocked) with usage failures must only flag an undifferentiated surface
+// for conflating the GENUINELY ordinary kinds (exit/not_found/usage), the
+// same way it already does for exit/not_found.
+func TestScoreTruthfulStatus_UsageCountsAsOrdinaryNotAlarming(t *testing.T) {
+	samples := []ToolResultSample{
+		{Kind: "usage"}, {Kind: "usage"}, {Kind: "usage"},
+		{Kind: "blocked"},
+	}
+	red := ScoreTruthfulStatus(samples, []SurfaceDisclosure{
+		{Surface: "trace_stats_histogram", DistinguishesFailureKind: false},
+	})
+	if red.Status != StatusFail {
+		t.Fatalf("an undifferentiated surface over a usage+blocked corpus should fail (usage is ordinary, blocked is not): %+v", red)
+	}
+	green := ScoreTruthfulStatus(samples, []SurfaceDisclosure{
+		{Surface: "chat_transcript", DistinguishesFailureKind: true},
+	})
+	if green.Status != StatusPass {
+		t.Fatalf("a surface that distinguishes failure_kind should pass over the same corpus: %+v", green)
+	}
+}
