@@ -155,9 +155,17 @@ func Derive(c *Operation, now time.Time) Status {
 			anyDegraded = true
 		}
 	}
+	// Paused is checked only once nothing is in flight (pause is graceful:
+	// "finish the active stage, dispatch nothing new", so an in-flight stage
+	// still reports Running above until it actually finishes) AND only when
+	// there is still something left to pause -- an already-finished plan
+	// reports Finished regardless of a stale PausedAt (nothing to resume
+	// into).
 	switch {
 	case allDone:
 		return StatusFinished
+	case c.PausedAt != nil:
+		return StatusPaused
 	case anyDegraded:
 		// activeTerminal is true here (we returned above otherwise), so by
 		// construction no stage after the degraded one is running -- the

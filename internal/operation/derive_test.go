@@ -166,3 +166,35 @@ func TestDeriveKillRequestedBecomesStoppingThenStopped(t *testing.T) {
 		t.Fatalf("Derive() once the active stage finishes = %s, want stopped", got)
 	}
 }
+
+func TestDerivePausedOnceNothingIsActive(t *testing.T) {
+	c := New("n", "2026-W42", t0)
+	c.Status = StatusScheduled
+	// Two stages: 0 is in flight, 1 is still pending behind it -- the
+	// realistic "graceful pause" case (stage 0 finishes, pause holds stage
+	// 1 back from ever dispatching).
+	c.Stages = []Stage{
+		{Index: 0, Lanes: []Lane{{State: LaneDispatched}}},
+		{Index: 1, Lanes: []Lane{{State: LanePlanned}}},
+	}
+	pausedAt := t0
+	c.PausedAt = &pausedAt
+	if got := Derive(c, t0); got != StatusRunning {
+		t.Fatalf("Derive() with an in-flight stage and PausedAt set = %s, want running (graceful: finish the active stage)", got)
+	}
+	c.Stages[0].Lanes[0].State = LaneIntegrated
+	if got := Derive(c, t0); got != StatusPaused {
+		t.Fatalf("Derive() once the active stage finishes = %s, want paused (stage 1 is held, not dispatched)", got)
+	}
+}
+
+func TestDeriveFinishedOverridesStalePause(t *testing.T) {
+	c := New("n", "2026-W42", t0)
+	c.Status = StatusScheduled
+	c.Stages = []Stage{{Index: 0, Lanes: []Lane{{State: LaneIntegrated}}}}
+	pausedAt := t0
+	c.PausedAt = &pausedAt
+	if got := Derive(c, t0); got != StatusFinished {
+		t.Fatalf("Derive() of a fully-done plan with a stale PausedAt = %s, want finished (nothing left to resume into)", got)
+	}
+}

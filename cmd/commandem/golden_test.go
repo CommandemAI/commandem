@@ -104,6 +104,7 @@ var goldenCases = []goldenCase{
 	{name: "help_runner", args: []string{"runner", "--help"}},
 	{name: "help_queue", args: []string{"queue", "--help"}},
 	{name: "help_trace", args: []string{"trace", "--help"}},
+	{name: "help_op", args: []string{"op", "--help"}},
 
 	// ---- Empty-state outputs (no projects registered) --------------------
 	// queue --json: empty registry -> JSON "[]"; trivially stable, no paths.
@@ -111,6 +112,12 @@ var goldenCases = []goldenCase{
 
 	// queue (human): fixed "no runs" message; stable.
 	{name: "queue_empty", args: []string{"queue"}},
+
+	// op ls --json: empty registry -> {"operations":[]}; no paths, stable.
+	{name: "op_json_empty", args: []string{"op", "ls", "--json"}},
+
+	// op ls (human): fixed "no operations yet" message; stable.
+	{name: "op_empty", args: []string{"op", "ls"}},
 
 	// projects (human): embeds the registry dir path; normalize with HOME.
 	// Demonstrates the "FROZEN for back-compat" empty-state shape for the

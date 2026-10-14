@@ -1,0 +1,323 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+// opWriteProject writes a real commandem.toml (with an [op] eligibility
+// table and [[mission]] entries) and registers it -- the same pattern
+// TestRoadmapPlanningFieldsAndDependencyCanonicalization already uses, so
+// `op plan` exercises the REAL registry.LoadManifest/ManifestPath path, not
+// a mock.
+func opWriteProject(t *testing.T, name string, tags []string, opMissions []string, missionsTOML string) string {
+	t.Helper()
+	dir := t.TempDir()
+	var b strings.Builder
+	b.WriteString("name = \"" + name + "\"\nworking_dir = \"" + dir + "\"\n")
+	if len(tags) > 0 {
+		b.WriteString("tags = [\"" + strings.Join(tags, "\", \"") + "\"]\n")
+	}
+	if len(opMissions) > 0 {
+		b.WriteString("\n[op]\nmissions = [\"" + strings.Join(opMissions, "\", \"") + "\"]\n")
+	}
+	b.WriteString("\n" + missionsTOML)
+	if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// --tag filtering (candidateProjects/projectsMatchingTagGroup) reads the
+	// REGISTRY entry's Tags, not the in-repo manifest's `tags = [...]` line
+	// (the registry is read via registry.Load(), a separate store from
+	// LoadManifest) -- so Tags must be passed into Register() too, matching
+	// how the manifest line above is written for realism/LoadManifest.
+	if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: dir, Tags: tags}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestOpVerbRegistersAllFlags(t *testing.T) {
+	root := newRootCmd()
+	cmd, _, err := root.Find([]string{"op"})
+	if err != nil || cmd == root {
+		t.Fatal("op not registered")
+	}
+	if cmd.GroupID != "agent" {
+		t.Fatalf("op category: %q", cmd.GroupID)
+	}
+	for _, name := range []string{"tag", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all"} {
+		if cmd.Flags().Lookup(name) == nil {
+			t.Errorf("op missing flag %q", name)
+		}
+	}
+}
+
+// TestOpPlanDispatchesNothing is the P2 acceptance test the coordinator
+// named explicitly: `op plan` must spend nothing and dispatch nothing. The
+// proof has two independent legs. (1) a structural one: op plan's own code
+// (opsource.go, opPlan) never imports internal/agents/internal/autopilot or
+// shells out, so the fleet's execution queue (agents.Store) and swarm store
+// stay empty after even a --stage run -- asserted directly. (2) the
+// "fake runner that fails if called" the coordinator asked for: a
+// COMMANDEM_CLAUDE_BIN pointed at a script that writes a marker file and
+// exits 1 if ever executed. If any future change to op plan accidentally
+// added a dispatch call, this test would catch it two ways: a nonzero exit
+// (the fake script failing) or the marker file existing.
+func TestOpPlanDispatchesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	marker := filepath.Join(t.TempDir(), "fake-claude-was-called")
+	fakeBin := filepath.Join(t.TempDir(), "fake-claude")
+	script := "#!/bin/sh\ntouch " + marker + "\nexit 1\n"
+	if err := os.WriteFile(fakeBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fakeBin)
+
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage failed: %d %s", code, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("op plan invoked the fake claude binary -- it must dispatch NOTHING")
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.ListRuns()); n != 0 {
+		t.Fatalf("op plan --stage created %d AgentRun(s); want 0 (plan stages a DRAFT OPERATION record only)", n)
+	}
+}
+
+func TestOpPlanRespectsEligibilityAndTagFilter(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	// Eligible, no tag filter applied: should appear.
+	opWriteProject(t, "eligible", []string{"client-a"}, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Eligible now\"\nstatus = \"now\"\n")
+	// Has a Mission but NO [op] table at all: must not appear (opt-in).
+	opWriteProject(t, "not-opted-in", []string{"client-a"}, nil,
+		"[[mission]]\nid = \"m-0000000b\"\ntitle = \"Never marked eligible\"\nstatus = \"now\"\n")
+	// Eligible but status "later": must not appear (saturate's own
+	// now/next-only exclusion, reused).
+	opWriteProject(t, "not-now-or-next", []string{"client-a"}, []string{"m-0000000c"},
+		"[[mission]]\nid = \"m-0000000c\"\ntitle = \"Someday\"\nstatus = \"later\"\n")
+	// Eligible and now, but a DIFFERENT tag.
+	opWriteProject(t, "other-tag", []string{"client-b"}, []string{"m-0000000d"},
+		"[[mission]]\nid = \"m-0000000d\"\ntitle = \"Wrong tag\"\nstatus = \"now\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--json")
+	if code != 0 {
+		t.Fatalf("op plan: %d %s", code, out)
+	}
+	var env struct {
+		Plan struct {
+			Operation struct {
+				Stages []struct {
+					Lanes []struct {
+						Project string `json:"project"`
+					} `json:"lanes"`
+				} `json:"stages"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	var projects []string
+	for _, s := range env.Plan.Operation.Stages {
+		for _, l := range s.Lanes {
+			projects = append(projects, l.Project)
+		}
+	}
+	// No --tag filter: every eligible, now/next-status project qualifies,
+	// "eligible" (tag client-a) AND "other-tag" (tag client-b) both --
+	// "not-opted-in" (no [op] table) and "not-now-or-next" (status later)
+	// are the only two actually excluded.
+	wantUntagged := map[string]bool{"eligible": true, "other-tag": true}
+	if len(projects) != len(wantUntagged) {
+		t.Fatalf("untagged plan candidates = %v, want %v", projects, wantUntagged)
+	}
+	for _, p := range projects {
+		if !wantUntagged[p] {
+			t.Fatalf("untagged plan candidates = %v, want %v", projects, wantUntagged)
+		}
+	}
+
+	// Now scope with --tag client-b: only the "other-tag" project qualifies.
+	code, out = execVerb(t, "op", "plan", "--tag", "client-b", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --tag: %d %s", code, out)
+	}
+	env.Plan.Operation.Stages = nil
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	projects = nil
+	for _, s := range env.Plan.Operation.Stages {
+		for _, l := range s.Lanes {
+			projects = append(projects, l.Project)
+		}
+	}
+	if len(projects) != 1 || projects[0] != "other-tag" {
+		t.Fatalf("--tag client-b candidates = %v, want exactly [other-tag]", projects)
+	}
+}
+
+func TestOpPlanStageStartPauseResumeStop(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation struct {
+				ID string `json:"id"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	id := planEnv.Plan.Operation.ID
+	if id == "" {
+		t.Fatal("no operation id staged")
+	}
+
+	assertStatus := func(want string) {
+		t.Helper()
+		code, out := execVerb(t, "op", "status", id, "--json")
+		if code != 0 {
+			t.Fatalf("op status: %d %s", code, out)
+		}
+		var s struct {
+			Status struct {
+				Status string `json:"status"`
+			} `json:"status"`
+		}
+		if err := json.Unmarshal([]byte(out), &s); err != nil {
+			t.Fatalf("decode status: %v\n%s", err, out)
+		}
+		if s.Status.Status != want {
+			t.Fatalf("status = %q, want %q", s.Status.Status, want)
+		}
+	}
+	assertStatus("draft")
+
+	// Starting a second time (still draft the first time through) succeeds;
+	// starting again afterward must refuse (not draft anymore).
+	if code, out := execVerb(t, "op", "start", id, "--yes"); code != 0 {
+		t.Fatalf("op start: %d %s", code, out)
+	}
+	assertStatus("scheduled")
+	if code, out := execVerb(t, "op", "start", id, "--yes"); code == 0 {
+		t.Fatalf("second op start succeeded; want a refusal (not draft): %s", out)
+	}
+
+	if code, out := execVerb(t, "op", "pause", id); code != 0 {
+		t.Fatalf("op pause: %d %s", code, out)
+	}
+	assertStatus("paused")
+
+	if code, out := execVerb(t, "op", "resume", id); code != 0 {
+		t.Fatalf("op resume: %d %s", code, out)
+	}
+	assertStatus("scheduled")
+
+	if code, out := execVerb(t, "op", "stop", id); code != 0 {
+		t.Fatalf("op stop: %d %s", code, out)
+	}
+	assertStatus("stopped")
+}
+
+func TestOpSelfGateRefusesMutatingActionsInsideUnattendedRun(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation struct {
+				ID string `json:"id"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	_ = json.Unmarshal([]byte(out), &planEnv)
+	id := planEnv.Plan.Operation.ID
+
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	for _, args := range [][]string{
+		{"op", "start", id, "--yes"},
+		{"op", "pause", id},
+		{"op", "resume", id},
+		{"op", "adjust", id},
+	} {
+		if code, out := execVerb(t, args...); code == 0 || !strings.Contains(out, "refused inside an unattended agent") {
+			t.Fatalf("%v: expected a self-gate refusal, got code=%d out=%s", args, code, out)
+		}
+	}
+	// A brake is never gated.
+	if code, out := execVerb(t, "op", "stop", id); code != 0 {
+		t.Fatalf("op stop must never be self-gated: %d %s", code, out)
+	}
+	// Reads are never gated.
+	for _, args := range [][]string{{"op", "ls"}, {"op", "show", id}, {"op", "status", id}, {"op", "report", id}} {
+		if code, out := execVerb(t, args...); code != 0 {
+			t.Fatalf("%v: a read must never be self-gated: %d %s", args, code, out)
+		}
+	}
+}
+
+func TestOpAdjustIsANamedStub(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation struct {
+				ID string `json:"id"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	_ = json.Unmarshal([]byte(out), &planEnv)
+
+	code, out = execVerb(t, "op", "adjust", planEnv.Plan.Operation.ID)
+	if code == 0 || !strings.Contains(out, "not implemented yet (P3)") {
+		t.Fatalf("op adjust = %d %q, want a refusal naming P3", code, out)
+	}
+}
+
+func TestOpUnknownActionExitsTwo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	code, out := execVerb(t, "op", "bogus-action")
+	if code != 2 || !strings.Contains(out, "unknown op action") {
+		t.Fatalf("op bogus-action = %d %q", code, out)
+	}
+}

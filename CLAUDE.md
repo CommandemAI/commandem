@@ -625,6 +625,32 @@ surface). The detailed sections above are selective; the index is complete.
 ### Verb index (complete)
 
 - `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove/merge/run/template flags are registered for later action units.
+- `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust]`
+  (Mission 850, "the weekly planner") -- an ORDERED, quota-sized, dependency-
+  aware OPERATION over roadmap work: a STAGE is a dependency group, a LANE is
+  one agent working one Mission (`internal/operation`; was named "campaign"
+  during P1, renamed per owner decision -- see docs/design-operation-runner.md
+  section "Owner decisions, resolved" for the full trigger/evidence record).
+  `op plan` is a dry-run preview built from REAL data: eligible Missions
+  (additive opt-in -- a project marks them via its own commandem.toml
+  `[op]\nmissions = ["m-xxxxxxxx", ...]` table, least-invasive because it
+  needs no change to the shared registry.ProjectConfig/ tomlProject struct
+  family a dozen other lanes were touching concurrently), `--tag` as an
+  extra filter, and claude's real weekly headroom for quota-capped sizing
+  (cascading deferral when a lane's own dependency gets cut); `--stage`
+  persists it as a draft (still nothing authorized or spent -- PROVEN by
+  TestOpPlanDispatchesNothing, which points a fake claude binary that fails
+  if ever invoked and asserts it never is). `op start` is the ONE
+  authorization event: P2 only VALIDATES and PERSISTS the draft as
+  scheduled; dispatch is P3. `pause`/`resume` are self-gated (refused
+  inside an unattended agent or plugin, since they change future spend);
+  `stop` is a brake and is never gated, matching `kill`. `adjust` is a
+  named stub ("not implemented yet (P3)"). Four owner decisions (2026-10-14)
+  shape the whole surface: AUTO-MERGE-with-a-manual-override integration
+  gate (P3), the `op` noun itself (plain terms, no military jargon --
+  "campaign" collided with the existing roadmap Campaign and "week"/"plan"
+  were already real verbs), manifest-field eligibility, and a phased
+  rollout ending in an owner review before any unattended run.
 - `commandem roles [<pattern>]` shows agent/model@effort bindings and sources (`--json`); `roles set <role> <agent/model@effort> [<pattern>]` writes global or project overrides. `prefs --set roles.super_floor hard|moderate|off [<pattern>]` controls complexity demotion (default hard); explicit agent/model/role flags keep their binding. Review judges demote only below 20 changed lines. Simple conduct goals skip decomposition and need one unambiguous target. Worker ESCALATE lines summon one super turn within the existing run caps; chat exposes Summon super and @super. Seven-day demotion/escalation counts appear in fleet usage and the Roles pane. On-device trivial bindings fall back to claude/haiku@low for tool execution because Apple has no tool adapter.
 - `commandem hooks --install|--status|--uninstall` extends the same token-tiering gate to raw Claude sessions by merging one identifiable PreToolUse entry into the user's Claude settings; unrelated settings and hooks are preserved.
 

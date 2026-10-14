@@ -114,6 +114,7 @@ Agent runtime:
   measure                Measure whether injected context (directives, recipes, memory seeds, or this project's full brief) changes agent behavior: with/without A/B, deterministic checkers.
   model                  Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).
   nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
+  op                     Propose, authorize, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
   policy                 Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).

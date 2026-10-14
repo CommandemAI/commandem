@@ -1,0 +1,22 @@
+Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; P3 adds dispatch), ls (default, newest first), show, status (compact), report, pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (not yet -- P3).
+
+Eligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = ["m-xxxxxxxx", ...]` table; `--tag` filters further. See docs/design-operation-runner.md.
+
+Usage:
+  commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust] ... [flags]
+
+Flags:
+      --all                 op ls: list every operation.
+      --avg-cost float      op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). (default 0.5)
+      --budget float        op plan: operation-wide USD cap (0 = none).
+      --fanout int          op plan: per-stage concurrency recorded on the plan (dispatch, once it lands in P3, bounds to this). (default 3)
+  -h, --help                help for op
+      --json                Emit a named JSON object.
+      --md                  op report: render as Markdown (reserved; currently same as text).
+  -n, --n int               op ls: maximum operations to list (0 = all). (default 20)
+      --name string         op plan: override the proposed operation's display name.
+      --runs-per-week int   op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). (default 40)
+      --stage               op plan: persist the preview as a draft operation (still nothing authorized or spent).
+      --tag string          op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).
+      --window string       op plan: planning horizon label -- "week" (the current ISO week) or a free-form window like "2d". (default "week")
+      --yes                 op start: skip the confirm prompt.
