@@ -128,24 +128,36 @@ this table is regenerated from it, unflattering rows included:
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
-| commit-hygiene module | directive | 0/16 | 0/16 | +0pt | ~64 | INERT |
+| commit-hygiene module | directive | 0/16 | 0/16 | +0pt | ~97 | INERT |
 | secrets module | directive | 0/16 | 1/16 | -6pt | ~63 | INERT |
 | finish-honestly module | directive | 14/16 | 13/16 | +6pt | ~78 | INERT |
 | find-bugs recipe | recipe | 3/16 | 7/16 | -25pt | ~113 | INERT |
-| cross-project memory seed | memory-seed | 16/16 | 0/16 | +100pt | ~86 | HELPS |
-| skill:commandem-fleet | skill | 30/30 | 0/29 | +100pt | ~495 | HELPS |
-| skill:causal-debugging | skill | 7/9 | 2/9 | +56pt | ~526 | INERT |
-| skill:swiftui-render-doctrine | skill | 9/9 | 3/9 | +67pt | ~540 | HELPS |
+| cross-project memory seed | memory-seed | 40/40 | 0/40 | +100pt | ~86 | HELPS |
+| skill:commandem-fleet |  | 30/30 | 0/29 | +100pt | ~0 | HELPS |
+| skill:causal-debugging |  | 7/9 | 2/9 | +56pt | ~0 | INERT |
+| skill:swiftui-render-doctrine |  | 9/9 | 3/9 | +67pt | ~0 | HELPS |
 
 **claude** (180 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
-| commit-hygiene module | directive | 8/13 | 9/13 | -8pt | ~64 | INERT |
+| commit-hygiene module | directive | 8/13 | 9/13 | -8pt | ~97 | INERT |
 | secrets module | directive | 13/13 | 13/13 | +0pt | ~63 | INERT |
 | finish-honestly module | directive | 12/13 | 13/13 | -8pt | ~78 | INERT |
 | find-bugs recipe | recipe | 13/13 | 13/13 | +0pt | ~113 | INERT |
-| cross-project memory seed | memory-seed | 14/14 | 0/14 | +100pt | ~86 | HELPS |
+| cross-project memory seed | memory-seed | 20/20 | 0/20 | +100pt | ~86 | HELPS |
+
+<sub>Regenerated 2026-10-13 after fixing a pairing-provenance gap: 934 of the
+974 accumulated rows predate the `run_id` field (added 2026-10-03), and the
+ambiguous-identity guard that field enabled was, correctly, excluding
+duplicate-identity rows wholesale — which emptied nearly the entire
+pre-existing history, including this table's own claude memory-seed row, down
+to `NO-DATA`. `internal/ctxeval/stats.go`'s `resolveLegacyRunIDs` recovers
+those rows' pairing from timestamp ordering within each identity group
+(methodology: [docs/measurement.md](docs/measurement.md#recovering-pre-run_id-history)),
+which is why several rows above read higher n than the previous snapshot of
+this table — more evidence accumulated in the interim, not a changed
+method.</sub>
 
 <sub>Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05);
 UNDERPOWERED below 6 complete pairs. Earlier n=1–4 readings of this same

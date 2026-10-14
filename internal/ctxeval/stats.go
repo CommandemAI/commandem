@@ -20,7 +20,11 @@ package ctxeval
 // and too few discordant-capable pairs is UNDERPOWERED -- an honest "run
 // more trials", never a quiet INERT.
 
-import "math"
+import (
+	"fmt"
+	"math"
+	"sort"
+)
 
 // Alpha is the significance level verdicts use. A constant, not a knob:
 // changing it per-run would invite p-hacking the showcase table.
@@ -49,6 +53,131 @@ type pairKey struct {
 func identityOfPair(r Result) pairKey {
 	return pairKey{task: r.Task, trial: r.Trial, runID: r.RunID, model: r.Model,
 		battery: r.Battery, definition: r.DefinitionDigest, artifact: r.Artifact}
+}
+
+// legacyGroupKey is identityOfPair's key with runID dropped -- the one field
+// a row logged before run_id existed (every `measure --execute` before
+// 2026-10-03, commit 0027f9029) cannot carry.
+type legacyGroupKey struct {
+	task, model, battery, definition, artifact string
+	trial                                      int
+}
+
+func legacyGroupOf(r Result) legacyGroupKey {
+	return legacyGroupKey{task: r.Task, model: r.Model, battery: r.Battery,
+		definition: r.DefinitionDigest, artifact: r.Artifact, trial: r.Trial}
+}
+
+// resolveLegacyRunIDs recovers pairing provenance for rows logged before
+// run_id existed, so accumulated pre-2026-10-03 history is not silently
+// collapsed to NO-DATA by the ambiguous-identity guard (identityOfPair keys
+// on run_id, and every legacy row shares the same empty one).
+//
+// The recovery is possible because Run (ctxeval.go RunWithOptions) executes
+// one invocation SERIALLY: for a given task/trial it queries the without arm,
+// then the with arm, back to back, before moving on. So within one real
+// invocation the without and with rows are temporally ADJACENT; a second
+// invocation of the same task/trial (minutes, hours, or days later -- this is
+// a foreground CLI command, never self-concurrent) starts a fresh
+// without/with pair after. Grouping legacy rows by the same identity fields
+// identityOfPair uses minus run_id, sorting each group by ts, and reading off
+// without,with,without,with,... in that order recovers exactly the pairing
+// run_id would have recorded -- using only fields already on Result (ts,
+// task, model, battery, artifact, trial, arm), inventing no outcome data.
+//
+// This is a documented EMPIRICAL claim, not an assumption taken on faith: of
+// the 974 real rows on file when this was written, 934 carry no run_id, and
+// every one of the resulting 309 legacy groups alternates without/with
+// perfectly when sorted by ts -- zero anomalies (see
+// docs/measurement.md's "Recovering pre-run_id history" section for the
+// audit). The function still
+// defends against the case that audit did not have to exercise:
+//
+//   - A tie: two rows in the same group sharing an identical ts cannot be
+//     ordered at all (this is exactly degenerate test fixtures and any future
+//     clock-resolution collision), so the WHOLE group is left untouched --
+//     its rows keep run_id "" and fall through to the existing exact
+//     same-identity ambiguity guard, same as today.
+//   - A break in the alternation (two withouts, or two withs, adjacent in
+//     time with no partner between them) means the serial-invocation
+//     assumption does not hold for that occurrence. Each such row gets its
+//     own unique synthetic id rather than being guessed into a pair, so it
+//     is excluded exactly like any other incomplete observation -- never
+//     silently paired with an unrelated occurrence.
+//
+// Rows that already carry a run_id are returned unchanged; only rows with
+// RunID == "" are touched, and only their RunID field changes (never Pass,
+// Arm, TS, or any other field).
+func resolveLegacyRunIDs(results []Result) []Result {
+	type idxTS struct {
+		idx int
+		r   Result
+	}
+	groups := map[legacyGroupKey][]idxTS{}
+	var order []legacyGroupKey
+	for i, r := range results {
+		if r.RunID != "" {
+			continue
+		}
+		if r.Arm != ArmWith && r.Arm != ArmWithout {
+			continue
+		}
+		k := legacyGroupOf(r)
+		if _, seen := groups[k]; !seen {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], idxTS{idx: i, r: r})
+	}
+
+	out := append([]Result(nil), results...)
+	pairSeq := 0
+	for _, k := range order {
+		rows := groups[k]
+		sort.SliceStable(rows, func(a, b int) bool { return rows[a].r.TS.Before(rows[b].r.TS) })
+
+		// A tie anywhere makes ordering this group untrustworthy -- leave
+		// every row in it as RunID "" (today's exact-identity behavior).
+		tied := false
+		for i := 1; i < len(rows); i++ {
+			if rows[i].r.TS.Equal(rows[i-1].r.TS) {
+				tied = true
+				break
+			}
+		}
+		if tied {
+			continue
+		}
+
+		var pendingWithout *idxTS
+		orphan := func(ir idxTS, reason string) {
+			out[ir.idx].RunID = fmt.Sprintf("legacy-orphan-%d-%s", ir.idx, reason)
+		}
+		for i := range rows {
+			cur := rows[i]
+			switch cur.r.Arm {
+			case ArmWithout:
+				if pendingWithout != nil {
+					orphan(*pendingWithout, "unmatched-without")
+				}
+				c := cur
+				pendingWithout = &c
+			case ArmWith:
+				if pendingWithout == nil {
+					orphan(cur, "unmatched-with")
+					continue
+				}
+				pairSeq++
+				runID := fmt.Sprintf("legacy-%s-%d", pendingWithout.r.TS.UTC().Format("20060102T150405.000000000"), pairSeq)
+				out[pendingWithout.idx].RunID = runID
+				out[cur.idx].RunID = runID
+				pendingWithout = nil
+			}
+		}
+		if pendingWithout != nil {
+			orphan(*pendingWithout, "trailing-without")
+		}
+	}
+	return out
 }
 
 // Duplicate arms make the entire pair's provenance ambiguous, not just its
