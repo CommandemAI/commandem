@@ -110,6 +110,16 @@ type PluginVersion struct {
 	RejectNote  string         `json:"reject_note,omitempty"`
 }
 
+// NOTE: deliberately NOT given a MarshalJSON that omits ModeratedAt when
+// zero, unlike recipehub.Entry/SkillEntry's identical field in this same
+// sweep. PluginVersion is anonymously embedded in PendingPlugin (below) to
+// add Slug -- a method on PluginVersion would get PROMOTED to
+// PendingPlugin too, silently dropping Slug from the moderation-queue
+// listing (the same hazard confirmed on project.Project/agents.AgentRun/
+// swarm.Outcome; see their matching notes). No menubar/iOS surface
+// consumes the plugin marketplace moderation JSON yet, so left as a
+// disclosed gap.
+
 // PluginEntry is a plugin name plus all its versions. The approved view is
 // derived (latest approved version), never destroyed by a new submission.
 type PluginEntry struct {

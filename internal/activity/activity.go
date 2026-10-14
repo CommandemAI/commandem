@@ -52,6 +52,16 @@ type Event struct {
 	Comments []Comment `json:"comments,omitempty"`
 }
 
+// NOTE: deliberately NOT given a MarshalJSON that omits TS when zero, unlike
+// its siblings in this sweep. Every construction site (git commit time,
+// check-transition time, deploy time, or a joined receipt's FinishedAt,
+// which AppendReceipt always defaults) already guarantees a real timestamp,
+// so TS is never actually zero on the wire today -- and
+// menubar/Sources/CommandemMenuBar/CommandemActivity.swift's `Event.ts`
+// decodes it as a REQUIRED (non-optional) String. Omitting the key the one
+// time this ever legitimately went zero would fail that decode instead of
+// just mis-displaying a date. See the Mission 800 task 1 sweep notes.
+
 // Gather builds the merged, reverse-chron feed across the given projects,
 // capped at limit. git log is the only live subprocess (bounded per project);
 // runs/checks/deploys are file reads from the support dir.

@@ -25,6 +25,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
 // Branch is one recorded parent->child lineage edge (a rewind/fork/handoff).
@@ -241,6 +242,19 @@ type EvidenceEdge struct {
 	Label      string    `json:"label,omitempty"`
 	ObservedAt time.Time `json:"observed_at,omitempty"`
 	Confidence string    `json:"confidence"`
+}
+
+// MarshalJSON omits ObservedAt when zero -- the struct tag already said
+// `,omitempty`, which never fires for a plain time.Time field.
+func (e EvidenceEdge) MarshalJSON() ([]byte, error) {
+	type wire EvidenceEdge
+	return json.Marshal(struct {
+		wire
+		ObservedAt *time.Time `json:"observed_at,omitempty"`
+	}{
+		wire:       wire(e),
+		ObservedAt: wiretime.Ptr(e.ObservedAt),
+	})
 }
 
 // ReviewPair is a measured relationship candidate that did not become a
