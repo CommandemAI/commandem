@@ -56,6 +56,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/theme"
+	commandemweb "github.com/Scarcrux/commandem/web"
 )
 
 const (
@@ -415,7 +416,7 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 			return
 		}
-		s.servePublicAsset(w, r.URL.Path)
+		s.servePublicAsset(w, r, r.URL.Path)
 		return
 	}
 
@@ -1320,7 +1321,7 @@ func webRemoteIP(r *http.Request) string {
 // must be served WITHOUT the bearer token (the PWA shell + install assets).
 func webPublicAsset(path string) bool {
 	switch path {
-	case "/", "/manifest.json", "/sw.js",
+	case "/", "/manifest.json", "/sw.js", "/app.js", "/app.css",
 		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png":
 		return true
 	}
@@ -1329,7 +1330,7 @@ func webPublicAsset(path string) bool {
 
 // servePublicAsset writes one of the public PWA assets. Called only for paths
 // webPublicAsset accepts, so a missing case is unreachable.
-func (s *webServer) servePublicAsset(w http.ResponseWriter, path string) {
+func (s *webServer) servePublicAsset(w http.ResponseWriter, r *http.Request, path string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	i192, i512, iApple := webIcons()
 	switch path {
@@ -1346,6 +1347,10 @@ func (s *webServer) servePublicAsset(w http.ResponseWriter, path string) {
 		w.Header().Set("Content-Type", "application/javascript")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Write([]byte(webServiceWorkerJS))
+	case "/app.js":
+		serveWebClientAsset(w, r, "app.js", "application/javascript; charset=utf-8")
+	case "/app.css":
+		serveWebClientAsset(w, r, "app.css", "text/css; charset=utf-8")
 	case "/icon-192.png":
 		writePNG(w, i192)
 	case "/icon-512.png":
@@ -1353,6 +1358,40 @@ func (s *webServer) servePublicAsset(w http.ResponseWriter, path string) {
 	case "/apple-touch-icon.png":
 		writePNG(w, iApple)
 	}
+}
+
+// serveWebClientAsset writes one of the esbuild-built web/dist files
+// (embedded via web.FS, see web/assets.go), serving the PRE-COMPRESSED
+// .gz sibling directly when the client advertises gzip support (every
+// browser) -- avoiding any per-request compression CPU, the same
+// discipline gzipAPIResponses already applies to /api/* JSON (section 1.3
+// of docs/design-web-client.md's "Precompression"). Falls back to the
+// uncompressed bytes for a client that doesn't send Accept-Encoding: gzip
+// (practically never in a real browser, but keeps this correct for any
+// client).
+func serveWebClientAsset(w http.ResponseWriter, r *http.Request, name, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	// Static, content-addressed-enough in practice (the build is
+	// deterministic and dist/ is checked in at a known commit), but not
+	// literally hashed into the filename -- a short cache window balances
+	// "don't refetch on every poll tick" against "a new deploy's bundle is
+	// picked up reasonably soon", mirroring sw.js's own no-cache caution for
+	// the same class of "must not pin a stale shell" risk.
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		if data, err := commandemweb.FS.ReadFile("dist/" + name + ".gz"); err == nil {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Add("Vary", "Accept-Encoding")
+			w.Write(data)
+			return
+		}
+	}
+	data, err := commandemweb.FS.ReadFile("dist/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Write(data)
 }
 
 func writePNG(w http.ResponseWriter, b []byte) {
@@ -1384,8 +1423,8 @@ var webManifestJSON = `{
 // while NEVER caching the authenticated /api/* data (it always goes to the
 // network, headers intact). Navigations are network-first with a cached-shell
 // fallback so the app still opens with no connection.
-var webServiceWorkerJS = `const CACHE = 'polaris-v1';
-const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+var webServiceWorkerJS = `const CACHE = 'commandem-v2';
+const SHELL = ['/', '/app.js', '/app.css', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', function(e) {
   e.waitUntil(
