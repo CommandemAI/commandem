@@ -40,8 +40,9 @@ import (
 // only "node" needs distinguishing (its live line comes over the wire, a local
 // run's is derived at render time).
 const (
-	KindLocal = "local"
-	KindNode  = "node"
+	KindLocal   = "local"
+	KindNode    = "node"
+	KindManaged = "managed" // Anthropic's hosted Managed Agents API (design-agent-builder.md section 5.2)
 )
 
 // Run is one agent run from a surface, ready to fold into the queue/attention

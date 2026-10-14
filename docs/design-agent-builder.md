@@ -736,6 +736,51 @@ everywhere or nowhere.
 
 ### 5.2 Fold-in through `internal/execsurface`
 
+**M2 corrections (recorded 2026-10-13 while building
+`internal/execsurface/managed.go`; same hard rule as M1's section 5.1
+corrections: follow reality, record it here).**
+
+1. **Runs() namespaces by `<name>:<session_id>`, not `<name>:<run_id>`.**
+   The session is the thing ManagedSurface actually enumerates (there is no
+   API to list "runs"; see finding 2 below), so its id is the Anthropic-side
+   remote identifier -- the same role `NodeSurface`'s `<node>:<run_id>`
+   plays with the node's OWN run id. `commandem_run_id` (the LOCAL id M3
+   stamps into session metadata at creation, step 3 below) stays a
+   correlation key read out of `Metadata`, not the namespaced id itself.
+2. **M1 shipped no way to list sessions at all** (`CreateSession`/
+   `GetSession`/`ArchiveSession`/`DeleteSession` each need an id the caller
+   already has), so `Runs()`/`Receipts()` could not be implemented as
+   written without one. `internal/managedagents` gained `ListSessions`
+   (`GET /v1/sessions`, auto-paginating, verified 2026-10-13 against
+   session-operations.md: query params are `agent_id`/`limit`/`page`/
+   `order`, no `?beta=true`, and no documented metadata filter) -- a
+   disclosed, test-covered addition to M1's package, not a rewrite of it.
+   `ManagedSurface` filters the (potentially org-wide) listing to sessions
+   carrying `commandem_run_id` client-side.
+3. **`Receipts()` does not need to price tokens itself.** The first draft
+   below ("derives cost as tokens at list price, plus `active_seconds` x
+   $0.08/h, plus searches x $0.01") assumed Commandem must replicate
+   Anthropic's per-model pricing table. In reality the session resource
+   carries its own computed `usage.list_cost` (whole cents, the same
+   `{amount, currency}` shape as `budget.max_list_cost`; verified
+   2026-10-13 against session-observability.md's "Track usage", which gives
+   the exact JSON). `internal/managedagents.SessionUsage` is a second
+   disclosed M1-package addition; `Receipts()` reads `usage.list_cost`
+   directly rather than re-deriving it.
+4. **"`terminated`: done or failed, per a session GET" is underspecified.**
+   No field on the Session resource documents WHY a session terminated (no
+   error code, no "archived by" marker) -- session-operations.md's full
+   statement is "ended, either because of an unrecoverable error or because
+   it was archived." `ManagedSurface.managedPhase` falls back to the
+   session's last-reported `stop_reason` (`end_turn` -> done,
+   `budget_reached` -> failed/budget, anything else including absent ->
+   failed with an explicit "outcome undetermined" reason) rather than
+   guessing done. Whether a terminated session's `GetSession`/`ListSessions`
+   response still echoes its pre-termination `stop_reason` is UNVERIFIED (no
+   live terminated session was available to check); this is the one place
+   in M2 where the behavior is a documented best-effort default, not a
+   confirmed mapping.
+
 - **Registration.** `commandem fleet add anthropic --kind managed-agents
   --credential-ref keychain:anthropic-console` registers the surface.
   This reuses the fleet registry. The credential is a *reference*
@@ -760,9 +805,11 @@ everywhere or nowhere.
   The phase transition commits before the POST (crash-safe discipline).
 - **`ManagedSurface`** (`internal/execsurface/managed.go`) implements
   `Surface`:
-  - `Name()` is "anthropic" and `Kind()` is "managed".
+  - `Name()` defaults to "anthropic" (the fleet registration's own name is
+    echoed back, like `NodeSurface`) and `Kind()` is "managed".
   - `Runs()` lists sessions carrying `commandem_run_id` and maps them to
-    `agents.AgentRun`, namespaced `anthropic:<run_id>`:
+    `agents.AgentRun`, namespaced `anthropic:<session_id>` (correction 1
+    above):
 
     | Session state | Phase |
     |---|---|
@@ -770,14 +817,16 @@ everywhere or nowhere.
     | `idle`, `requires_action` | awaiting-approval (enters attention and the inbox) |
     | `idle`, `end_turn` | done |
     | `idle`, `budget_reached` | failed, reason `budget` |
-    | `terminated` | done or failed, per a session GET |
+    | `terminated`, last `stop_reason` `end_turn` | done |
+    | `terminated`, last `stop_reason` `budget_reached` | failed, reason `budget` |
+    | `terminated`, absent/other `stop_reason` | failed, reason "outcome undetermined" (correction 4 above) |
 
-  - `Receipts()` derives cost as tokens at list price, plus
-    `active_seconds` x $0.08/h, plus searches x $0.01, labelled an
-    estimate as in `tokens`/`cost`.
+  - `Receipts()` reads cost from the session's own `usage.list_cost`
+    (correction 3 above), labelled an estimate as in `tokens`/`cost`.
   - Pulls are bounded and offline-tolerant at the existing
     `fleetPullInterval` (20s). There are no webhooks: they need a
-    public endpoint.
+    public endpoint. A surface with no credential configured makes no
+    HTTP call at all (a registered-but-not-yet-credentialed `fleet add`).
 - **Approve and kill.**
   - An awaiting-approval Managed run appears in `inbox`. The owner's
     approve sends `user.tool_confirmation`. This is never automatic:

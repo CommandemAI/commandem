@@ -132,15 +132,64 @@ type CreateSessionParams struct {
 
 // Session is a Managed Agents session resource.
 type Session struct {
-	ID            string            `json:"id"`
-	Status        string            `json:"status"`
-	StopReason    *StopReason       `json:"stop_reason,omitempty"`
-	Agent         json.RawMessage   `json:"agent,omitempty"`
-	EnvironmentID string            `json:"environment_id,omitempty"`
-	Budget        *Budget           `json:"budget,omitempty"`
-	Metadata      map[string]string `json:"metadata,omitempty"`
-	CreatedAt     time.Time         `json:"created_at,omitempty"`
-	UpdatedAt     time.Time         `json:"updated_at,omitempty"`
+	ID            string          `json:"id"`
+	Status        string          `json:"status"`
+	StopReason    *StopReason     `json:"stop_reason,omitempty"`
+	Agent         json.RawMessage `json:"agent,omitempty"`
+	EnvironmentID string          `json:"environment_id,omitempty"`
+	Budget        *Budget         `json:"budget,omitempty"`
+	// Usage is the session's cumulative token/cost snapshot, present once the
+	// session has gone idle at least once (session-observability.md "Track
+	// usage"). M2 ADDITION (internal/execsurface/managed.go): M1's original
+	// Session type omitted this field entirely; without it a caller cannot
+	// read the session's own list-price cost at all. See SessionUsage's doc
+	// comment for why that matters.
+	Usage     *SessionUsage     `json:"usage,omitempty"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
+	CreatedAt time.Time         `json:"created_at,omitempty"`
+	UpdatedAt time.Time         `json:"updated_at,omitempty"`
+}
+
+// SessionUsage is a session's cumulative usage and tracked list cost
+// (session-observability.md "Track usage", exact shape verified
+// 2026-10-13: https://platform.claude.com/docs/en/managed-agents/session-observability#track-usage).
+// M2 ADDITION, and a correction to design-agent-builder.md section 5.2's
+// first draft ("Receipts() derives cost as tokens at list price, plus
+// active_seconds x $0.08/h, plus searches x $0.01" -- implying Commandem must
+// replicate Anthropic's per-model pricing table itself): the platform
+// already computes this and reports it directly on the session resource and
+// on every session.usage event. ListCost is that authoritative figure;
+// ManagedSurface.Receipts (internal/execsurface/managed.go) reads it rather
+// than re-deriving cost from token counts, which would duplicate pricing
+// logic Commandem doesn't own and could get wrong as models/rates change.
+type SessionUsage struct {
+	InputTokens          int64          `json:"input_tokens"`
+	OutputTokens         int64          `json:"output_tokens"`
+	CacheReadInputTokens int64          `json:"cache_read_input_tokens"`
+	CacheCreation        *CacheCreation `json:"cache_creation,omitempty"`
+	// ListCost is the session's cumulative consumption priced at public list
+	// rates: a whole number of cents, written as a decimal string (same
+	// shape as Budget.MaxListCost, and for the same reason -- see
+	// MonetaryAmount's doc comment).
+	ListCost      MonetaryAmount `json:"list_cost"`
+	ActiveSeconds float64        `json:"active_seconds"`
+	ServerToolUse *ServerToolUse `json:"server_tool_use,omitempty"`
+}
+
+// CacheCreation is SessionUsage's cache-creation token breakdown, by cache
+// lifetime (session-observability.md "Track usage").
+type CacheCreation struct {
+	Ephemeral5mInputTokens int64 `json:"ephemeral_5m_input_tokens"`
+	Ephemeral1hInputTokens int64 `json:"ephemeral_1h_input_tokens"`
+}
+
+// ServerToolUse is SessionUsage's server-executed tool request counts.
+// WebSearchRequests is priced into list cost per request; WebFetchRequests
+// carries no per-request charge and always reads 0 (session-observability.md
+// "Track usage").
+type ServerToolUse struct {
+	WebSearchRequests int64 `json:"web_search_requests"`
+	WebFetchRequests  int64 `json:"web_fetch_requests"`
 }
 
 // StopReason explains why an idle session stopped
@@ -182,6 +231,81 @@ func (c *Client) CreateSession(ctx context.Context, p CreateSessionParams) (*Ses
 		return nil, err
 	}
 	return &s, nil
+}
+
+// ListSessionsOptions filters ListSessions.
+type ListSessionsOptions struct {
+	// AgentID scopes the listing to one agent's sessions
+	// (session-operations.md "Listing sessions"). Empty lists every session
+	// in the organization.
+	AgentID string
+	// Limit bounds the page size fetched per request (the docs' own example
+	// uses limit=1 to demonstrate pagination; a real caller wants a larger
+	// page). Zero uses the API's default.
+	Limit int
+}
+
+type listSessionsResponse struct {
+	Data     []Session `json:"data"`
+	NextPage *string   `json:"next_page"`
+}
+
+// ListSessions returns sessions in the organization (optionally scoped to
+// one agent id), auto-following next_page (session-operations.md "Listing
+// sessions": GET /v1/sessions, paginated, newest-first by default). M2
+// ADDITION (internal/execsurface/managed.go): M1 shipped no way to enumerate
+// sessions at all -- CreateSession/GetSession/ArchiveSession/DeleteSession
+// each need an id the caller already has. ManagedSurface.Runs cannot fold
+// Managed Agents sessions into the unified queue/attention view without
+// discovering which sessions exist, so this method is the minimum addition
+// that makes design-agent-builder.md section 5.2's "Runs() lists sessions
+// carrying commandem_run_id" implementable at all.
+//
+// Unlike ListEvents/ListAgentVersions this is NOT scoped to one resource --
+// with no AgentID it can enumerate every session in the organization,
+// including ones Commandem never created. No metadata filter is documented
+// on this endpoint (verified 2026-10-13: the only query parameters shown
+// anywhere in session-operations.md are agent_id, limit, page, and order),
+// so this package makes no such claim; a caller that wants only its own
+// sessions filters the result afterward (ManagedSurface does this by keeping
+// only sessions whose Metadata carries its commandem_run_id marker). Unlike
+// the event-family endpoints (SendEvents/ListEvents/StreamSession), this one
+// carries no ?beta=true query parameter: every documented example omits it
+// here, matching the section 5.1 correction note that only the event
+// endpoints carry it.
+//
+// Known limitation, not exercised by this package's tests: this method
+// follows next_page to exhaustion like ListEvents/ListAgentVersions do, so
+// in an organization with many non-Commandem sessions a poll could paginate
+// through all of them every call. Bounding that (a max-pages cap, or a
+// narrower AgentID-scoped call per registered agent) is left for whoever
+// wires this into a production poll loop; it does not affect correctness.
+func (c *Client) ListSessions(ctx context.Context, opts ListSessionsOptions) ([]Session, error) {
+	q := url.Values{}
+	if opts.AgentID != "" {
+		q.Set("agent_id", opts.AgentID)
+	}
+	if opts.Limit > 0 {
+		q.Set("limit", strconv.Itoa(opts.Limit))
+	}
+	path := "/v1/sessions"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	var all []Session
+	for {
+		var page listSessionsResponse
+		if err := c.do(ctx, http.MethodGet, path, nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Data...)
+		if page.NextPage == nil || *page.NextPage == "" {
+			break
+		}
+		q.Set("page", *page.NextPage)
+		path = "/v1/sessions?" + q.Encode()
+	}
+	return all, nil
 }
 
 // GetSession sends GET /v1/sessions/{id}.
