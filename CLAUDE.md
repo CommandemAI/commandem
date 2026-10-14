@@ -1062,7 +1062,9 @@ section above or in `commandem <verb> -h`.
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via
   each session's `cwd`, merged across agents); `doctor` registry audit +
-  iCloud conflicted-copy sweep
+  iCloud conflicted-copy sweep + idle-agent-workbench count/size (one
+  bounded scan across every registered project, naming `workbench prune`
+  as the fix; also refreshes the cache `status`'s banner reads)
   (+ `--deps` is the full external-tool preflight: REQUIRED claude/git,
   plus every OPTIONAL provider (gh + auth, go, gemini/openai/local/apple)
   and app toolchain (node/swift/xcodegen). Optionals that aren't set up
@@ -1206,10 +1208,26 @@ section above or in `commandem <verb> -h`.
   evolution; PUBLIC recipes only, never your private data). `migrate` import from beacon; `workbench` DURABLE
   per-agent git worktrees -- the answer to "many agents concurrently" that
   does NOT give up trunk-based development (`ls [<pattern>]`/`new <agent>
-  [<pattern>]`/`land <agent> [<pattern>]`/`rm <agent> [<pattern>]` -- project scoping
+  [<pattern>]`/`land <agent> [<pattern>]`/`rm <agent> [<pattern>]`/`prune
+  [<pattern>] [--older-than D] [--apply]` -- project scoping
   is a trailing POSITIONAL per the CLI convention, never `--project`; `--force`,
   `--push`;
-  `internal/workbench`). Two agents on ONE checkout collide twice: the
+  `internal/workbench`). PRUNE (owner trigger 2026-10-13: 203
+  Commandem workbenches / 453 GB accumulated once every lane started
+  cutting one PER TASK instead of one durable lane per agent, with
+  nothing ever removing a finished one): `land --rm` removes a workbench
+  right after a successful land, through the SAME safe path as `rm`
+  (never `--force`, and never attempted if land itself failed); `prune`
+  is the batch sweep -- dry-run by default, covers one project's
+  workbenches or (no pattern) every registered project's, and removes
+  only a workbench `workbench.DecidePrune` clears: clean, fully landed,
+  not the cwd of a running process (one global `lsof -d cwd` call, not
+  one per workbench), and idle (newest of its HEAD commit time and
+  directory mtime) past `--older-than` (default 48h). `doctor` runs the
+  same bounded scan fleet-wide and reports idle-workbench count + size as
+  a non-failing signal naming `workbench prune` as the fix (also writes
+  the cache `status`'s one-line banner reads -- status never recomputes,
+  so the banner costs nothing per call). Two agents on ONE checkout collide twice: the
   per-project agent lock keys on the working DIR (watched chats share it
   uncapped since 2026-10-05, but any unattended run is single-flight), and
   pre-commit STASHES unstaged tracked changes, which splits one agent's
