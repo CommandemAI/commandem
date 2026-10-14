@@ -3,6 +3,7 @@ package triggers
 import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -280,5 +281,174 @@ func TestThresholdDedup(t *testing.T) {
 	// Once it drops below, it no longer matches -> the watcher re-arms it.
 	if len(cfg.MatchProject(below, false, "", time.Time{}, now)) != 0 {
 		t.Error("below-threshold state should stop matching so the rule re-arms")
+	}
+}
+
+// TestMatchRunsLifecycleEvents covers Mission 847: each agent-run-lifecycle
+// event matches only its own Phase (and, for budget_capped, Reason), reads
+// nothing beyond the RunState it's given, and never matches an unrelated
+// phase.
+func TestMatchRunsLifecycleEvents(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name  string
+		event string
+		run   RunState
+		want  bool
+	}{
+		{"started/match", "run_started", RunState{RunID: "r1", Project: "p", Phase: RunPhaseExecuting}, true},
+		{"started/no-match-queued", "run_started", RunState{RunID: "r1", Project: "p", Phase: "queued"}, false},
+		{"finished/match", "run_finished", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone}, true},
+		{"finished/no-match-failed", "run_finished", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed}, false},
+		{"failed/match", "run_failed", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed}, true},
+		{"failed/no-match-done", "run_failed", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone}, false},
+		{"budget/match", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone, Reason: "budget"}, true},
+		{"budget/no-match-plain-done", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone, Reason: ""}, false},
+		{"budget/no-match-wrong-phase", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed, Reason: "budget"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := Config{Rules: []Rule{{Name: "r", Event: c.event, Do: "notify"}}}
+			fs := cfg.MatchRuns([]RunState{c.run}, now)
+			if got := len(fs) == 1; got != c.want {
+				t.Fatalf("MatchRuns(%q, %+v) = %+v, want fired=%v", c.event, c.run, fs, c.want)
+			}
+			if c.want {
+				if fs[0].RunID != c.run.RunID {
+					t.Errorf("Firing.RunID = %q, want %q", fs[0].RunID, c.run.RunID)
+				}
+				if fs[0].Reason == "" {
+					t.Error("a run-lifecycle firing should carry a descriptive reason")
+				}
+			}
+		})
+	}
+
+	// A rule scoped to a different project never matches, same as every other
+	// event family's project filter.
+	cfg := Config{Rules: []Rule{{Name: "r", Project: "other", Event: "run_failed", Do: "notify"}}}
+	if fs := cfg.MatchRuns([]RunState{{RunID: "r1", Project: "p", Phase: RunPhaseFailed}}, now); len(fs) != 0 {
+		t.Errorf("project-scoped rule matched the wrong project: %+v", fs)
+	}
+}
+
+// TestMatchRunsOwnerKilledFilter covers the notification-redesign doctrine:
+// a run_killed rule excludes a DELIBERATE owner kill by default (so stopping
+// a run on purpose doesn't also spam a notification), and includes it only
+// when include_owner_killed is explicitly set.
+func TestMatchRunsOwnerKilledFilter(t *testing.T) {
+	now := time.Now()
+	ownerKilledDirect := RunState{RunID: "r1", Project: "p", Phase: RunPhaseKilled, Err: "killed via commandem kill"}
+	ownerKilledSwarm := RunState{RunID: "r2", Project: "p", Phase: RunPhaseKilled, Err: "killed via commandem kill --swarm"}
+	ownerCancelled := RunState{RunID: "r3", Project: "p", Phase: RunPhaseKilled, Reason: "context_review_cancelled"}
+	other := RunState{RunID: "r4", Project: "p", Phase: RunPhaseKilled, Err: "abandoned: worker pid 123 gone (crash/kill/reuse)"}
+
+	defaultCfg := Config{Rules: []Rule{{Name: "k", Event: "run_killed", Do: "notify"}}}
+	for _, r := range []RunState{ownerKilledDirect, ownerKilledSwarm, ownerCancelled} {
+		if fs := defaultCfg.MatchRuns([]RunState{r}, now); len(fs) != 0 {
+			t.Errorf("default run_killed should filter a deliberate owner kill %+v: %+v", r, fs)
+		}
+	}
+	if fs := defaultCfg.MatchRuns([]RunState{other}, now); len(fs) != 1 {
+		t.Errorf("a non-owner kill (abandoned worker) should still fire by default: %+v", fs)
+	}
+
+	includeCfg := Config{Rules: []Rule{{Name: "k", Event: "run_killed", Do: "notify", IncludeOwnerKilled: true}}}
+	for _, r := range []RunState{ownerKilledDirect, ownerKilledSwarm, ownerCancelled, other} {
+		if fs := includeCfg.MatchRuns([]RunState{r}, now); len(fs) != 1 {
+			t.Errorf("include_owner_killed=true should fire on %+v: %+v", r, fs)
+		}
+	}
+}
+
+// TestMatchRunsAwaitingApprovalFor pins the duration gate: `for` measures
+// time since the run started (the closest already-computed timestamp), the
+// same `For` mechanism attention/stalled/idle rules already use.
+func TestMatchRunsAwaitingApprovalFor(t *testing.T) {
+	now := time.Now()
+	cfg := Config{Rules: []Rule{{Name: "wait", Event: "awaiting_approval", For: "10m", Do: "notify"}}}
+	recent := RunState{RunID: "r1", Project: "p", Phase: RunPhaseAwaitingApproval, StartedAt: now.Add(-1 * time.Minute)}
+	aged := RunState{RunID: "r1", Project: "p", Phase: RunPhaseAwaitingApproval, StartedAt: now.Add(-15 * time.Minute)}
+	if fs := cfg.MatchRuns([]RunState{recent}, now); len(fs) != 0 {
+		t.Errorf("recent awaiting_approval fired early: %+v", fs)
+	}
+	if fs := cfg.MatchRuns([]RunState{aged}, now); len(fs) != 1 {
+		t.Errorf("aged awaiting_approval did not fire: %+v", fs)
+	}
+	// No `for`: fires immediately, regardless of StartedAt.
+	cfgNoFor := Config{Rules: []Rule{{Name: "wait-now", Event: "awaiting_approval", Do: "notify"}}}
+	if fs := cfgNoFor.MatchRuns([]RunState{recent}, now); len(fs) != 1 {
+		t.Errorf("awaiting_approval with no `for` should fire immediately: %+v", fs)
+	}
+	// The documented alias.
+	cfgAlias := Config{Rules: []Rule{{Name: "wait-alias", Event: "approval_pending", Do: "notify"}}}
+	if fs := cfgAlias.MatchRuns([]RunState{recent}, now); len(fs) != 1 {
+		t.Errorf("approval_pending alias did not match: %+v", fs)
+	}
+}
+
+// TestValidateRejectsUnknownEvent is the Load-time guard this Mission adds:
+// a typo'd or unrecognized event name is refused rather than silently never
+// firing (the prior behavior, still exercised by
+// TestMatchProjectConditions's "frobnicate" case at the MatchProject layer).
+func TestValidateRejectsUnknownEvent(t *testing.T) {
+	cases := []struct {
+		event string
+		ok    bool
+	}{
+		{"", true},
+		{"attention", true},
+		{"stalled", true},
+		{"idle", true},
+		{"failing_checks", false}, // threshold event without a count
+		{"run_started", true},
+		{"run_finished", true},
+		{"run_failed", true},
+		{"run_killed", true},
+		{"awaiting_approval", true},
+		{"approval_pending", true},
+		{"budget_capped", true},
+		{"frobnicate", false},
+		{"Run_Failed", true}, // case-insensitive
+	}
+	for _, c := range cases {
+		rule := Rule{Name: "x", Event: c.event, Do: "notify"}
+		if c.event == "failing_checks" {
+			rule.Count = 0 // deliberately invalid: exercises the OTHER validate() guard
+		}
+		err := validate(rule)
+		if (err == nil) != c.ok {
+			t.Errorf("validate(event=%q) err=%v, want ok=%v", c.event, err, c.ok)
+		}
+	}
+	// Load() itself refuses a config file with an unknown event.
+	t.Setenv("HOME", t.TempDir())
+	p := Path()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bad := []byte("[[rule]]\nname = \"x\"\nevent = \"frobnicate\"\ndo = \"notify\"\n")
+	if err := os.WriteFile(p, bad, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() should refuse an unknown event name")
+	} else if !strings.Contains(err.Error(), "unknown event") {
+		t.Errorf("Load() error = %v, want it to name the unknown event", err)
+	}
+}
+
+// TestClosedActionSetHoldsForRunLifecycleEvents re-verifies the closed
+// notify|slack|enqueue action set holds for every new event name -- adding a
+// new EVENT must never open a new ACTION. No lifecycle event can be
+// configured with an action outside the closed set.
+func TestClosedActionSetHoldsForRunLifecycleEvents(t *testing.T) {
+	for ev := range runEvents {
+		for _, do := range []string{"execute", "kill", "approve", "shell", ""} {
+			rule := Rule{Name: "x", Event: ev, Do: do}
+			if err := validate(rule); err == nil {
+				t.Errorf("event %q with do=%q should be refused (closed action set)", ev, do)
+			}
+		}
 	}
 }

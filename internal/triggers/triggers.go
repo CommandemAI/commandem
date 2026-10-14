@@ -87,6 +87,14 @@ type Rule struct {
 	Event string `toml:"event"`
 	For   string `toml:"for"`
 	Count int    `toml:"count"` // threshold for failing_checks|unpushed|behind|dirty_files
+
+	// IncludeOwnerKilled only matters for event = "run_killed". A DELIBERATE
+	// owner kill (`commandem kill`, `kill --swarm`, `swarm kill`, or a
+	// cancelled context review -- see isOwnerKilled) is excluded by default
+	// so an intentional stop doesn't spam a notify/slack rule; set this true
+	// to also fire on those (phase-46/notification-redesign doctrine:
+	// deliberate kills shouldn't spam).
+	IncludeOwnerKilled bool `toml:"include_owner_killed"`
 }
 
 // thresholdEvents are the event names whose firing is a `measured >= count`
@@ -97,6 +105,51 @@ var thresholdEvents = map[string]bool{
 	"unpushed":       true,
 	"behind":         true,
 	"dirty_files":    true,
+}
+
+// runEvents are AGENT-RUN-LIFECYCLE event names (Mission 847, borrowed from
+// Paseo's plugin lifecycle hook taxonomy but reading only state commandem's
+// own internal/agents run store already computes -- no new event source,
+// same closed notify/slack/enqueue action set). Unlike the bucket/threshold
+// events above (which read a project snapshot), these read one RUN's
+// phase/outcome; MatchRuns -- not MatchProject -- evaluates them, and the
+// caller dedups per (rule, project, run id) across polls the same way the
+// existing watcher dedups attention/threshold firings per (rule, project).
+//
+//	"run_started"       a queued run started executing (Phase -> executing)
+//	"run_finished"      a run reached Phase done
+//	"run_failed"        a run reached Phase failed
+//	"run_killed"        a run reached Phase killed (see IncludeOwnerKilled)
+//	"awaiting_approval" (alias "approval_pending") a run is waiting on
+//	                    `commandem approve`. `for` gates on time since the
+//	                    run STARTED -- AgentRun carries no exact
+//	                    phase-entry timestamp, so this is a best-effort
+//	                    floor on wait time, not an exact one.
+//	"budget_capped"     a run completed because it hit --max-budget-usd
+//	                    (Phase done, Reason "budget" -- the same Reason
+//	                    `queue`/`queue --receipts` already surfaces).
+var runEvents = map[string]bool{
+	"run_started":       true,
+	"run_finished":      true,
+	"run_failed":        true,
+	"run_killed":        true,
+	"awaiting_approval": true,
+	"approval_pending":  true, // alias for awaiting_approval
+	"budget_capped":     true,
+}
+
+// knownEvent reports whether ev (already lower-cased + trimmed) is a
+// recognized Rule.Event value -- the built-in bucket conditions, a
+// user-defined threshold, or an agent-run lifecycle event. Empty is always
+// valid (defaults to "attention"). Load refuses an unrecognized event rather
+// than silently never firing it, so a typo surfaces at config time instead
+// of as a rule that quietly never does anything.
+func knownEvent(ev string) bool {
+	switch ev {
+	case "", "attention", "stalled", "idle":
+		return true
+	}
+	return thresholdEvents[ev] || runEvents[ev]
 }
 
 // measure returns the value a threshold event reads from a project's state.
@@ -148,11 +201,15 @@ type Config struct {
 	Rules []Rule `toml:"rule"`
 }
 
-// Firing is a rule matched against a specific project + reason.
+// Firing is a rule matched against a specific project + reason. RunID is set
+// only for an agent-run-lifecycle Firing (from MatchRuns); empty for every
+// project/threshold/schedule Firing, so a caller can fold RunID into its
+// dedup key unconditionally without branching on which matcher produced it.
 type Firing struct {
 	Rule    Rule
 	Project string
 	Reason  string
+	RunID   string
 }
 
 // Path is the triggers.toml location ("" if the support dir can't resolve).
@@ -210,9 +267,13 @@ func validate(r Rule) error {
 	default:
 		return fmt.Errorf("unknown action %q (notify|slack|enqueue)", r.Do)
 	}
+	ev := strings.ToLower(strings.TrimSpace(r.Event))
+	if !knownEvent(ev) {
+		return fmt.Errorf("unknown event %q", r.Event)
+	}
 	// A threshold event needs a positive `count` -- catch the misconfiguration
 	// at Load time rather than let it silently never fire.
-	if ev := strings.ToLower(strings.TrimSpace(r.Event)); thresholdEvents[ev] && r.Count < 1 {
+	if thresholdEvents[ev] && r.Count < 1 {
 		return fmt.Errorf("event %q needs a positive `count` threshold", ev)
 	}
 	return nil
@@ -339,6 +400,136 @@ func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
 	return out
 }
 
+// Agent-run Phase string values MatchRuns compares against, mirrored from
+// internal/agents.Phase's wire values. Not imported directly: this package
+// deliberately stays decoupled from the (much heavier) agent-runtime
+// package, the same way it already reads project.Project rather than
+// anything claude/chat-specific. A cross-package test in cmd/commandem pins
+// these literals against the real agents.Phase constants so the two can't
+// silently drift.
+const (
+	RunPhaseExecuting        = "executing"
+	RunPhaseDone             = "done"
+	RunPhaseFailed           = "failed"
+	RunPhaseKilled           = "killed"
+	RunPhaseAwaitingApproval = "awaiting-approval"
+)
+
+// RunState is the minimal agent-run-lifecycle data a rule can react to. The
+// caller (cmd/commandem) adapts it from agents.AgentRun; kept as its own
+// small struct here rather than importing internal/agents directly.
+type RunState struct {
+	RunID     string
+	Project   string
+	Phase     string // one of the RunPhase* constants (others are ignored)
+	Reason    string // e.g. "budget" (agents.AgentRun.Reason)
+	Err       string // e.g. "killed via commandem kill" (agents.AgentRun.Err)
+	StartedAt time.Time
+}
+
+// ownerKilledPrefix is the common prefix every direct `commandem kill` /
+// `kill --swarm` / `swarm kill` call site stamps onto AgentRun.Err.
+const ownerKilledPrefix = "killed via commandem"
+
+// isOwnerKilled is a best-effort classification over every known Killed
+// call-site as of this writing: the direct kill paths stamp Err with
+// ownerKilledPrefix, and a cancelled context review stamps Reason
+// "context_review_cancelled" instead (it clears Err). Both are a human
+// deliberately stopping the run -- the exact case "deliberate kills
+// shouldn't spam" needs excluded by default. A future Killed call-site this
+// doesn't recognize degrades to "not owner-killed" (included by default),
+// matching the project's documented-escape-hatch-over-silent-gap doctrine.
+func isOwnerKilled(r RunState) bool {
+	return strings.HasPrefix(r.Err, ownerKilledPrefix) || r.Reason == "context_review_cancelled"
+}
+
+// MatchRuns returns the rules that fire for the given run states right now.
+// Pure + stateless like MatchProject -- the caller dedups across polls
+// (mirrors the fired-map pattern cmd/commandem's watcher already uses for
+// attention/threshold events), keyed by rule+project+run id instead of just
+// rule+project so two different runs of the same project never collide.
+func (c Config) MatchRuns(runs []RunState, now time.Time) []Firing {
+	var out []Firing
+	for _, r := range runs {
+		for _, rule := range c.Rules {
+			if rule.Disabled || strings.TrimSpace(rule.Schedule) != "" {
+				continue
+			}
+			ev := strings.ToLower(strings.TrimSpace(rule.Event))
+			if ev == "approval_pending" {
+				ev = "awaiting_approval"
+			}
+			if !runEvents[ev] {
+				continue
+			}
+			if !matchesProject(rule.Project, r.Project) {
+				continue
+			}
+			switch ev {
+			case "run_started":
+				if r.Phase != RunPhaseExecuting {
+					continue
+				}
+			case "run_finished":
+				if r.Phase != RunPhaseDone {
+					continue
+				}
+			case "run_failed":
+				if r.Phase != RunPhaseFailed {
+					continue
+				}
+			case "run_killed":
+				if r.Phase != RunPhaseKilled {
+					continue
+				}
+				if !rule.IncludeOwnerKilled && isOwnerKilled(r) {
+					continue
+				}
+			case "budget_capped":
+				if r.Phase != RunPhaseDone || r.Reason != "budget" {
+					continue
+				}
+			case "awaiting_approval":
+				if r.Phase != RunPhaseAwaitingApproval {
+					continue
+				}
+				need := rule.forDuration()
+				if need > 0 && (r.StartedAt.IsZero() || now.Sub(r.StartedAt) < need) {
+					continue
+				}
+			default:
+				continue
+			}
+			out = append(out, Firing{Rule: rule, Project: r.Project, RunID: r.RunID, Reason: runEventReason(ev, r)})
+		}
+	}
+	return out
+}
+
+// runEventReason builds the human-readable reason a run-lifecycle firing
+// reports (surfaced in --dry-run / notify / automation history).
+func runEventReason(event string, r RunState) string {
+	switch event {
+	case "run_started":
+		return fmt.Sprintf("run %s started", r.RunID)
+	case "run_finished":
+		return fmt.Sprintf("run %s finished", r.RunID)
+	case "run_failed":
+		reason := strings.TrimSpace(r.Err)
+		if reason == "" {
+			reason = "no error recorded"
+		}
+		return fmt.Sprintf("run %s failed: %s", r.RunID, reason)
+	case "run_killed":
+		return fmt.Sprintf("run %s was killed", r.RunID)
+	case "budget_capped":
+		return fmt.Sprintf("run %s hit its --max-budget-usd cap", r.RunID)
+	case "awaiting_approval":
+		return fmt.Sprintf("run %s is awaiting approval", r.RunID)
+	}
+	return fmt.Sprintf("run %s: %s", r.RunID, event)
+}
+
 func (c Config) Match(project, reason string) []Firing {
 	var out []Firing
 	for _, r := range c.Rules {
@@ -432,6 +623,32 @@ do      = "notify"
 # name  = "dirty-tree"
 # event = "dirty_files"
 # count = 20
+# do    = "notify"
+
+# AGENT-RUN-LIFECYCLE events (Mission 847) fire on one agent run's own
+# transitions, read from commandem's run store (the same data "queue" shows).
+# Events: run_started | run_finished | run_failed | run_killed |
+# awaiting_approval | budget_capped. Each fires once per (rule, project, run).
+
+# Notify whenever any fleet run fails.
+# [[rule]]
+# name  = "any-run-failed"
+# event = "run_failed"
+# do    = "notify"
+
+# Notify when a run sits awaiting your approval for 10+ minutes.
+# [[rule]]
+# name  = "approval-waiting"
+# event = "awaiting_approval"
+# for   = "10m"
+# do    = "notify"
+
+# run_killed skips a DELIBERATE "commandem kill" by default (so stopping a
+# run on purpose doesn't also spam a notification); set
+# include_owner_killed = true to be notified on those too.
+# [[rule]]
+# name  = "unexpected-kill"
+# event = "run_killed"
 # do    = "notify"
 
 # SCHEDULE rules use standard five-field cron or a macro. They share the same
