@@ -26,6 +26,10 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// requestPhaseDeadline is the existing connection deadline during peer capture,
+// the process snapshot and request handling, before an exec extends its budget.
+const requestPhaseDeadline = 15 * time.Second
+
 // Broker is the supervisor-side authorization + mediated-exec server. It owns
 // the in-memory grants and the Unix socket the `cap exec` client dials. It is
 // created by every run supervisor (autopilot), optionally seeded by grants a
@@ -228,7 +232,7 @@ func (b *Broker) handle(conn net.Conn, progress *requestProgress) {
 	// caller can't widen a pid-read -> snapshot window (re-audit 2026-09-11: the
 	// pid was read early but the snapshot was taken late, an attacker-extendable
 	// TOCTOU; closed here by capturing both together under a tight deadline).
-	conn.SetDeadline(time.Now().Add(15 * time.Second))
+	conn.SetDeadline(time.Now().Add(requestPhaseDeadline))
 	start := progress.stage("peer")
 	peerPID, peerErr := socketPeerPID(conn)
 	progress.completeStage("peer", start, nil)
