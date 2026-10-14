@@ -50,11 +50,25 @@ enum BearMood: Equatable {
     var isQuiet: Bool { if case .quiet = self { return true }; return false }
 }
 
-// bearMood derives the single most-important mood from live model state,
-// in priority order (offline > approvals > attention > waiting > working).
+// bearMood derives the single most-important mood from live model state, in
+// priority order (offline > failed > approvals > attention > waiting >
+// working > proud > quiet) -- subject to BearMoodDebouncer deciding whether
+// "offline" is actually allowed to win right now (see below).
 @MainActor
-func bearMood(_ model: CommandemModel) -> BearMood {
-    if !model.streamConnected { return .offline }
+func bearMood(_ model: CommandemModel, now: Date = Date()) -> BearMood {
+    BearMoodDebouncer.resolve(standing: standingBearMood(model),
+                              connected: model.streamConnected,
+                              disconnectedSince: model.streamDisconnectedAt,
+                              now: now)
+}
+
+// standingBearMood is bearMood's connectivity-UNAWARE core: the mood every
+// signal OTHER than "is the stream currently up" would pick. Split out so
+// BearMoodDebouncer can decide WHEN `.offline` is allowed to override it,
+// rather than offline short-circuiting everything else unconditionally --
+// see BearMoodDebouncer's doc comment for why that was the bug.
+@MainActor
+private func standingBearMood(_ model: CommandemModel) -> BearMood {
     // A failed agent run worries the robot -- ranked high (above generic
     // attention) so the distinct worried face shows, not the generic alert.
     let failed = model.projects.filter { $0.agent?.phase == "failed" }.count
@@ -69,4 +83,57 @@ func bearMood(_ model: CommandemModel) -> BearMood {
     // the robot is proud of the completed work instead of merely resting.
     if model.projects.contains(where: { $0.agent?.phase == "done" }) { return .proud }
     return .quiet
+}
+
+// BearMoodDebouncer decides whether a stream disconnect is allowed to
+// override the standing mood RIGHT NOW, as a pure function of elapsed
+// wall-clock time -- so the debounce itself is unit-testable without a
+// live model, a running `commandem stream` subprocess, or a sleep in the
+// test (see MascotMoodUpdateTests/BearMoodDebouncerTests).
+//
+// Trigger (owner report, 2026-10-14): the real, running app's
+// mood_updates.log showed the tray/Dock face flapping between
+// "Reconnecting..." (.offline) and "1 failed" roughly every 1-5 minutes --
+// 30 logged `body-onchange` transitions.
+// Evidence: that same log records each blip's actual duration -- between
+// 1 and 12 seconds from a `mood=offline` line to the next real-mood line
+// (e.g. "06:42:15Z mood=offline" -> "06:42:23Z mood=failed(1)", 8s;
+// "06:48:24Z" -> "06:48:36Z", 12s) -- i.e. `commandem stream`'s own
+// crash-loop/reconnect cycle (CommandemStream's 2s initial backoff,
+// doubling to a 30s cap) resolves itself well within a glance.
+// Mechanism: `bearMood` checked `!model.streamConnected` FIRST and
+// unconditionally, so every one of those sub-13-second blips repainted the
+// face -- a genuine, SwiftUI-observed MOOD change (not a repaint-
+// coalescing issue: MascotDock's separate 3s minGap already coalesces the
+// PAINT, but the `body-onchange` log lines prove the computed mood itself
+// flapped, upstream of that coalescing).
+// Fix: `.offline` only wins once the stream has been disconnected
+// CONTINUOUSLY for `offlineDebounceSeconds` -- comfortably above the
+// observed 12s maximum blip, so none of the logged flaps would have shown
+// offline at all. A genuinely sustained outage still surfaces it the next
+// time some tracked model property changes (see the honest limit below).
+enum BearMoodDebouncer {
+    static let offlineDebounceSeconds: TimeInterval = 15
+
+    /// resolve returns `standing` unless the stream has been disconnected
+    /// continuously for at least `offlineDebounceSeconds`, in which case
+    /// `.offline` wins over whatever the standing mood would be.
+    ///
+    /// Honest limit: there is no standalone timer here -- this is
+    /// re-evaluated only when SOME tracked model property next changes a
+    /// SwiftUI body that reads it, so a disconnect that persists in total
+    /// silence could keep showing the standing mood slightly past the
+    /// debounce window. In practice that's not the failure mode this
+    /// fixes: `streamConnected` itself edges on every reconnect attempt
+    /// and `lastError` updates on every retry, so a real outage still
+    /// surfaces within seconds, not minutes.
+    static func resolve(standing: BearMood, connected: Bool,
+                        disconnectedSince: Date?, now: Date = Date()) -> BearMood {
+        guard !connected else { return standing }
+        guard let since = disconnectedSince,
+              now.timeIntervalSince(since) >= offlineDebounceSeconds else {
+            return standing
+        }
+        return .offline
+    }
 }

@@ -290,6 +290,48 @@ final class CommandemAppTests: XCTestCase {
         XCTAssertNil(focusMarker(p))
     }
 
+    // MARK: - activityDate / recencyText zero-time guard
+    //
+    // Trigger (owner report): a project whose Go-emitted last_action_time /
+    // git.last_commit_time / claude.last_activity carries Go's zero
+    // time.Time ("0001-01-01T00:00:00Z" -- `omitempty` on a `time.Time`
+    // field does not suppress it) rendered as "739897d ago" instead of
+    // being treated as "no known activity". RED before the fix: this used
+    // ISODateCache.parse directly, which happily returns a real (year 1)
+    // Date for that stamp.
+
+    func testActivityDateIgnoresGoZeroTimeOnEveryCandidateField() {
+        let p = proj("X", lastActivity: "0001-01-01T00:00:00Z",
+                     lastActionTime: "0001-01-01T00:00:00Z",
+                     lastCommitTime: "0001-01-01T00:00:00Z")
+        XCTAssertNil(activityDate(p),
+                    "a project with ONLY zero-time stamps has no known activity")
+    }
+
+    func testActivityDatePicksARealCandidateOverAZeroOne() throws {
+        let real = isoAgo(seconds: 3600)
+        // lastActionTime (checked first) is the zero placeholder; the real
+        // git commit time must still win, not be shadowed by the zero one
+        // "parsing" and getting picked as the (bogus) best.
+        let p = proj("X", lastActionTime: "0001-01-01T00:00:00Z", lastCommitTime: real)
+        let d = try XCTUnwrap(activityDate(p))
+        XCTAssertEqual(d.timeIntervalSince1970,
+                       ISODateCache.parse(real)?.timeIntervalSince1970 ?? -1,
+                       accuracy: 1.0)
+    }
+
+    func testRecencyTextIsEmptyForGoZeroTimeNotA739897dAgoBug() {
+        let p = proj("X", lastActivity: "0001-01-01T00:00:00Z")
+        XCTAssertEqual(recencyText(p), "",
+                       "a zero-time stamp must never render as '<huge number>d ago'")
+    }
+
+    func testRecencyTextRendersARealRecentStamp() {
+        let p = proj("X", lastActivity: isoAgo(seconds: 30))
+        XCTAssertTrue(recencyText(p).hasSuffix(" ago"), "expected '<n>s ago'; got \(recencyText(p))")
+        XCTAssertFalse(recencyText(p).isEmpty)
+    }
+
     // MARK: - helpers
 
     /// Build a CommandemProject from JSON fields, same pattern as
@@ -307,11 +349,14 @@ final class CommandemAppTests: XCTestCase {
                       ahead: Int? = nil,
                       behind: Int? = nil,
                       dirty: Bool? = nil,
-                      lastActivity: String? = nil) -> CommandemProject {
+                      lastActivity: String? = nil,
+                      lastActionTime: String? = nil,
+                      lastCommitTime: String? = nil) -> CommandemProject {
         var fields = [
             "\"name\":\"\(name)\"",
             "\"working_dir\":\"/tmp/\(name)\"",
         ]
+        if let lat = lastActionTime { fields.append("\"last_action_time\":\"\(lat)\"") }
         if let runningPID { fields.append("\"running_pid\":\(runningPID)") }
         if let lastCompletion {
             fields.append("\"last_completion\":\"\(lastCompletion)\"")
@@ -330,12 +375,13 @@ final class CommandemAppTests: XCTestCase {
         }
         // Git status: build a nested object only when at least one
         // git field is provided.
-        if branch != nil || ahead != nil || behind != nil || dirty != nil {
+        if branch != nil || ahead != nil || behind != nil || dirty != nil || lastCommitTime != nil {
             var gitBits: [String] = []
             if let b = branch { gitBits.append("\"branch\":\"\(b)\"") }
             if let a = ahead { gitBits.append("\"ahead\":\(a)") }
             if let b = behind { gitBits.append("\"behind\":\(b)") }
             if let d = dirty { gitBits.append("\"dirty\":\(d)") }
+            if let c = lastCommitTime { gitBits.append("\"last_commit_time\":\"\(c)\"") }
             fields.append("\"git\":{" + gitBits.joined(separator: ",") + "}")
         }
         // Claude status with lastActivity (only when not already set
