@@ -620,6 +620,14 @@ type webProjectJSON struct {
 	Urgency          int    `json:"urgency,omitempty"`
 	AttentionReason  string `json:"attention_reason,omitempty"`
 	PendingApprovals int    `json:"pending_approvals,omitempty"`
+	// WorkbenchOf mirrors project.Project.WorkbenchOf (set by snapshot.
+	// mergeWorkbenchState): the BASE project this project is an agent
+	// workbench LANE for, empty for an ordinary project. Additive -- a
+	// client that doesn't know the field ignores it; the iOS app uses it to
+	// fold ~100 workbench-lane "projects" under their base in the Chat/
+	// Status lists instead of listing each as its own chat (the mobile
+	// workbench-clutter TestFlight-style report, 2026-10-13).
+	WorkbenchOf string `json:"workbench_of,omitempty"`
 }
 
 type webStatusResponse struct {
@@ -655,12 +663,13 @@ type webStatusResponse struct {
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 	wj := webProjectJSON{
-		Name:       p.Name,
-		WorkingDir: p.WorkingDir,
-		Bucket:     bucket,
-		Summary:    projectStateSummary(p),
-		Tags:       rules.Tags(p),
-		Suggest:    rules.Suggest(p),
+		Name:        p.Name,
+		WorkingDir:  p.WorkingDir,
+		Bucket:      bucket,
+		Summary:     projectStateSummary(p),
+		Tags:        rules.Tags(p),
+		Suggest:     rules.Suggest(p),
+		WorkbenchOf: p.WorkbenchOf,
 	}
 	if p.Git != nil {
 		wj.GitBranch = p.Git.Branch

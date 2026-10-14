@@ -51,9 +51,9 @@ struct ChatView: View {
                     ContentUnavailableView("Couldn't load projects", systemImage: "bubble.left.and.exclamationmark.bubble.right", description: Text(error))
                 } else if let data {
                     List {
-                        projectSection("Needs attention", data.attention)
-                        projectSection("Active", data.active)
-                        projectSection("Idle", data.idle, collapsible: true)
+                        projectSection("Needs attention", data.visibleAttention)
+                        projectSection("Active", data.visibleActive)
+                        projectSection("Idle", data.visibleIdle, collapsible: true)
                     }
                     .mobileThemedScrollableBackground()
                     .accessibilityIdentifier("chat.project.list")
@@ -108,7 +108,7 @@ struct ChatView: View {
 
     private func noSearchMatches(_ d: StatusResponse) -> Bool {
         guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
-        return matching(d.attention).isEmpty && matching(d.active).isEmpty && matching(d.idle).isEmpty
+        return matching(d.visibleAttention).isEmpty && matching(d.visibleActive).isEmpty && matching(d.visibleIdle).isEmpty
     }
 
     @ViewBuilder
@@ -236,7 +236,12 @@ struct SessionListView: View {
             if !sessions.isEmpty {
                 Section("Recent") {
                     ForEach(sessions) { s in
-                        NavigationLink(value: ChatRoute(project: project, sessionID: s.id, title: s.title ?? "Session",
+                        // A session folded in from a workbench lane (mobile
+                        // workbench-clutter fix) must resume against its OWN
+                        // project -- the lane's working dir, not the base's --
+                        // or /api/session|/api/chat can't find it.
+                        NavigationLink(value: ChatRoute(project: s.effectiveProject(fallback: project), sessionID: s.id,
+                                                        title: s.title ?? "Session",
                                                         provider: s.provider ?? provider,
                                                         model: "default", effort: "default")) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -246,6 +251,14 @@ struct SessionListView: View {
                                     Text(providerLabel(s.provider ?? provider))
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(.tint)
+                                    if let agent = s.workbenchAgent, !agent.isEmpty {
+                                        Text(agent)
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                                            .accessibilityLabel("workbench lane \(agent)")
+                                    }
                                     Text("\(s.messages) msgs").font(.caption).foregroundStyle(.secondary)
                                     if let d = s.lastActivity {
                                         StalenessLabel(date: d)
