@@ -622,6 +622,18 @@ and the verb files are the source of truth for the command set; the
 `TestEveryVerbDocumented` so the doc can't silently drift behind the
 surface). The detailed sections above are selective; the index is complete.
 
+Four top-level RENDERING SHELLS sit around the Go core, each thin (shell
+owns no business logic, per the menubar's own doctrine below): `cmd/
+commandem` (the CLI/TUI itself), `menubar/` (the macOS Swift app), `ios/`
+(the native iOS/iPadOS app), and -- the fourth, added by Mission 805,
+docs/design-web-client.md -- `web/` (the React + TypeScript mobile-first
+web client: `web/src` built by `web/gen`'s esbuild Go API into the
+committed `web/dist/`, `go:embed`ded and served by `commandem web` in
+place of the old inline-JS dashboard). All four consume the same `/api/*`
+surface (or, for the CLI, the same Go packages directly) and add no new
+authority of their own; the Go-core tree below (`cmd/commandem/` +
+`internal/`) predates `web/` and does not list it.
+
 ### Verb index (complete)
 
 - `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove/merge/run/template flags are registered for later action units.
@@ -3188,7 +3200,19 @@ standard `brief` was held to):
   ONE versioned API contract with generated client types and a conformance
   suite, built first; the React + TypeScript web client serves any browser
   and stands in on every platform before its native client ships. Design:
-  docs/design-web-client.md.
+  docs/design-web-client.md. P1 SHIPPED (Mission 805): `web/` (React +
+  TypeScript, bundled by `web/gen`'s esbuild Go API) with a guarded Poller
+  (in-flight + backoff, the direct fix for the measured overlapping-poll
+  bug), plain-language label formatting (no raw CLI strings survive to the
+  UI), and four screens -- Status, Needs You (merged `/api/inbox`), Fleet
+  (paged `/api/queue`, never an unbounded dump), and project detail. The
+  built `web/dist/app.js`/`app.css` are COMMITTED -- a disclosed, explicit
+  exception to the repo-wide `dist/` gitignore rule (`!web/dist/` in
+  `.gitignore`) -- because `commandem web` embeds them via `go:embed` and
+  `go install` must never need Node/esbuild to produce them
+  (`TestGoInstallExcludesWebBuildTooling`, see "Dependencies"). P2/P3 (chat
+  streaming, diff viewer, roadmap, scoped-pairing-gated dispatch, web-native
+  pairing, push opt-in) remain as designed, not yet built.
 - **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
@@ -3372,6 +3396,21 @@ old claim was wrong):
   VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep
   doctrine allows; pulls in `golang-jwt/jwt` + `x/crypto`. Justified by the
   push feature; the only place the web surface leaves stdlib.
+- `github.com/evanw/esbuild` (`pkg/api`) - the JS/TS/JSX bundler for
+  `web/gen` (Mission 805, docs/design-web-client.md), which builds the
+  mobile-first web client's `web/dist/app.js` + `app.css` at `go generate`
+  time. Stdlib has no bundler, minifier, or JSX transform, and hand-rolling
+  one is exactly the "don't reimplement what a library already solves" case;
+  esbuild is itself written in Go, so importing `pkg/api` directly is the
+  same bundler the npm `esbuild` package wraps, with zero Node and zero
+  per-platform native-binary fetch. GUARANTEE, made a test rather than an
+  assertion: `cmd/commandem` never imports it — `web/gen/main.go` is a
+  separate `package main` the shipped binary's import graph never reaches,
+  so `go install github.com/Scarcrux/commandem/cmd/commandem@latest` never
+  links or downloads it (`TestGoInstallExcludesWebBuildTooling`, shown
+  failing when the import was moved into `cmd/commandem` on purpose, then
+  passing once reverted). The built `web/dist/` output is committed, so
+  this dependency is a DEV-TIME tool only, never a runtime one.
 
 Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
 shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
