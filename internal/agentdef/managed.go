@@ -140,6 +140,152 @@ func ExportManaged(def Definition, format Format) ([]byte, error) {
 	return result, nil
 }
 
+// managedKnownCapabilities is managedCapability's vocabulary in a stable,
+// deterministic order, so an originated toolset's configs[] array (and
+// therefore its JSON bytes) don't vary run to run the way ranging a map
+// would.
+var managedKnownCapabilities = []string{"bash", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"}
+
+// OriginateManaged builds a FRESH Managed Agents "create agent" request body
+// (POST /v1/agents, agent-setup.md "Create an agent") directly from a
+// LOCALLY AUTHORED definition that carries no imported Managed.Raw -- the
+// create-from-local path `agents --deploy` needs (M3b, design-agent-
+// builder.md section 5.2's roadmap follow-up, t-8198669e).
+//
+// ExportManaged's overlay contract is deliberately narrower (its own doc
+// comment: "does not serialize the whole Definition... would invent
+// defaults"): it PATCHES an object the agent was imported from, and
+// correctly refuses a definition with no such object ("lacks an explicit
+// modeled configuration" -- an honest round-trip-safety boundary, pinned by
+// test/e2e's TestAgentdefValidateExportConvert, not a bug to route around).
+// This function is the other half, for the definition ExportManaged was
+// never meant to serve: one authored from a template or by hand, with
+// nothing to overlay onto. It reuses the SAME proven wire-shape helpers
+// ExportManaged's edit path uses (managedPatchModel/MCPServers/Multiagent)
+// against a fresh empty object and a zero-value "previous", which those
+// helpers already handle correctly when previous is nil/zero (see each
+// one's own doc comment) -- so no new wire-shape logic is invented here,
+// only a fresh starting object and the D7 permission mapping ExportManaged
+// structurally cannot make (it only ever carries an imported, already-
+// resolved policy forward, or refuses the edit via ErrManagedPermissionPolicy).
+func OriginateManaged(def Definition) (map[string]any, error) {
+	if err := writableVersion(def); err != nil {
+		return nil, err
+	}
+	if def.Managed.Raw != "" {
+		return nil, fmt.Errorf("agentdef: OriginateManaged is for a definition with no imported Managed object; ExportManaged edits an imported one")
+	}
+	if err := Validate(def); err != nil {
+		return nil, fmt.Errorf("validate agent definition: %w", err)
+	}
+	// Managed Agents has no concept of commandem's routing.role -- it is a
+	// Commandem-only field (section 1.3's mapping table: "none |
+	// routing.* | cmd-only"). A definition that resolves its model through
+	// a role (e.g. the Blank template, on purpose: "resolves through the
+	// `worker` role so the owner's roles bindings decide the engine") has
+	// no model id Managed can read. Refusing with a clear reason here
+	// mirrors the project's standing doctrine of never guessing a wire
+	// value (2.3's "An unverified cell is emitted as a warning, never as a
+	// guessed name") -- resolving a role to a concrete model id at deploy
+	// time is a real feature, deliberately left for a future unit.
+	if strings.TrimSpace(def.Model.ID) == "" {
+		return nil, fmt.Errorf("agent %q has no model.id (it resolves via routing.role=%q, a commandem-only routing concept Managed Agents cannot read); set [model] id explicitly before --deploy", def.Slug, def.Routing.Role)
+	}
+	if len(def.Tools.Custom) > 0 {
+		return nil, fmt.Errorf("hosted custom-tool edits have no local executor or verified wire mapping: %w", ErrManagedUnsupportedEdit)
+	}
+	if len(def.Skills) > 0 {
+		return nil, fmt.Errorf("skills require an explicit local-name to Managed-skill link: %w", ErrManagedUnsupportedEdit)
+	}
+
+	object := map[string]any{"name": def.Name}
+	if def.Description != "" {
+		object["description"] = def.Description
+	}
+	if def.System != "" {
+		object["system"] = def.System
+	}
+	if err := managedPatchModel(object, def.Model, Model{}); err != nil {
+		return nil, err
+	}
+	if len(def.Metadata) > 0 {
+		object["metadata"] = def.Metadata
+	}
+	// Attaching the agent_toolset_20260401 tool with NO configs[] grants
+	// the server's FULL default toolset (every capability), gated only by
+	// default_config.permission_policy -- the owner fixtures show this is
+	// what the Console itself emits (Appendix A.1/A.2, neither carries
+	// configs). Commandem's translation is deliberately more conservative:
+	// a definition that declared NO capabilities at all gets no toolset
+	// (least-surprise -- a locally-declared empty Tools.Allow must never
+	// silently become every Managed tool); one with a declared set gets
+	// exactly that set as explicit true/false configs (mapped, 1.3).
+	if len(def.Tools.Allow) > 0 {
+		toolset, err := managedOriginateToolset(def)
+		if err != nil {
+			return nil, err
+		}
+		object["tools"] = []any{toolset}
+	}
+	if err := managedPatchMCPServers(object, def.MCPServers, nil); err != nil {
+		return nil, err
+	}
+	if err := managedPatchMultiagent(object, def.Multiagent, nil); err != nil {
+		return nil, err
+	}
+	return object, nil
+}
+
+// managedOriginateToolset builds the single agent_toolset_20260401 tool
+// entry for a freshly originated agent: default_config.permission_policy
+// per D7 (section 9 -- the design's own recommended option, taken per the
+// unit's working agreement since D7 itself is still an open owner
+// decision), plus one explicit configs[] entry per KNOWN capability
+// (managedKnownCapabilities) when any are declared, so Tools.Allow
+// round-trips through managedProjection exactly the way an imported
+// agent's configs do (TestOriginateManagedCapabilityConfigsRoundTrip).
+func managedOriginateToolset(def Definition) (map[string]any, error) {
+	toolset := map[string]any{
+		"type":           managedToolsetType,
+		"default_config": map[string]any{"permission_policy": map[string]any{"type": managedOriginatePolicy(def)}},
+	}
+	if len(def.Tools.Allow) == 0 {
+		return toolset, nil
+	}
+	allowed := map[string]bool{}
+	for _, name := range def.Tools.Allow {
+		if !managedCapability(name) {
+			return nil, fmt.Errorf("capability %q has no verified Managed mapping: %w", name, ErrManagedUnsupportedEdit)
+		}
+		allowed[name] = true
+	}
+	configs := make([]any, 0, len(managedKnownCapabilities))
+	for _, name := range managedKnownCapabilities {
+		configs = append(configs, map[string]any{"type": name, "enabled": allowed[name]})
+	}
+	toolset["configs"] = configs
+	return toolset, nil
+}
+
+// managedOriginatePolicy is D7 (section 9): "always_ask for ask/edit modes
+// and always_allow only for read-only capability sets; never emit auto
+// unless it was imported and left untouched." auto never applies here by
+// construction -- this path has nothing imported to leave untouched.
+func managedOriginatePolicy(def Definition) string {
+	if def.Permissions.Mode == PermissionAsk || def.Permissions.Mode == PermissionEdit {
+		return "always_ask"
+	}
+	for _, name := range def.Tools.Allow {
+		switch name {
+		case "read", "grep", "glob", "web_fetch", "web_search":
+			continue
+		default:
+			return "always_ask"
+		}
+	}
+	return "always_allow"
+}
+
 func managedProjection(object map[string]any) (Definition, error) {
 	name, err := managedString(object, "name", true, "name")
 	if err != nil {
