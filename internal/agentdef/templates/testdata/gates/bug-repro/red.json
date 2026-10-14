@@ -1,0 +1,6 @@
+{
+  "test_name": "TestLoginExpiredSessionRedirect",
+  "test_file": "internal/auth/login_test.go",
+  "fails_on_base": false,
+  "issue_link_draft": "Draft: login silently fails on expired session token"
+}

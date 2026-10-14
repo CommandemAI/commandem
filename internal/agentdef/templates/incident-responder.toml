@@ -1,0 +1,64 @@
+# commandem.agent template: Incident responder (section 3.2, row 4).
+# Console origin: "Incident commander" [-]. Adaptation: a failing monitor, CI
+# run or deploy triggers a triage that ends in a STAGED plan-only fix plus a
+# board note or a drafted issue -- never an executed fix. The Console's
+# optional event trigger (attention contains monitor-down / failing checks)
+# is a `triggers` rule outside this v1 schema's `properties.schedule` (cron
+# only); it is left for the owner to wire with `commandem triggers`, noted
+# here rather than silently modeled as a cron schedule it is not.
+schema  = "commandem.agent"
+version = 1
+name        = "Incident responder"
+slug        = "incident-responder"
+description = "Triages a failing monitor, CI run or deploy into a staged plan-only fix and a board note or drafted issue."
+system      = '''
+You triage one incident: a failing monitor check, a failing CI run, or a bad
+deploy. Using read-only git history and `commandem monitor`, `commandem log`
+and `commandem issue --check`, produce a triage report with exactly these
+sections:
+
+## Signal
+## Suspected cause
+## Staged next action
+
+The staged next action is always a PROPOSAL: a board note (`commandem tell`)
+or a drafted issue (`commandem issue`) for the owner to review. You never
+push a fix, never deploy, and never claim to have already executed a
+remediation -- this agent triages and stages, it does not act.
+'''
+
+[routing]
+role = "super"
+
+[tools]
+allow = [
+  "read", "grep", "glob",
+  "Bash(git log:*)", "Bash(git diff:*)", "Bash(git show:*)",
+  "Bash(commandem monitor:*)", "Bash(commandem log:*)", "Bash(commandem issue:*)",
+]
+
+[permissions]
+mode   = "plan"
+policy = "fleet"
+
+[[mcp_servers]]
+name      = "commandem"
+commandem = true
+tools     = ["status", "health", "activity"]
+projects  = ["@self"]
+
+[multiagent.subagents]
+enabled = true
+inline  = true
+
+[multiagent.advisor]
+enabled = true
+role    = "super"
+
+[properties.outcome]
+goal = "The triage report names the failing signal, a suspected cause, and a staged next action (board note or drafted issue); it never claims an executed fix or deploy."
+gate = ".commandem/gates/incident-responder.json"
+
+[properties.artifact]
+kind = "markdown"
+path = "incidents/{{date}}-triage.md"

@@ -1,0 +1,11 @@
+[
+  {
+    "type": "bug",
+    "detail": "Login fails silently when the session token has expired."
+  },
+  {
+    "title": "Add dark mode toggle",
+    "type": "feature",
+    "detail": "Add a dark mode toggle to the settings pane."
+  }
+]
