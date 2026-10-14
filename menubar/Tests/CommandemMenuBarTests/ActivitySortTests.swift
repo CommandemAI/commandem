@@ -22,7 +22,9 @@ final class ActivitySortTests: XCTestCase {
     private func proj(name: String, waitingInput: Bool? = nil,
                       claudeLastActivity: String? = nil,
                       gitLastCommit: String? = nil,
-                      lastActionTime: String? = nil) -> CommandemProject {
+                      lastActionTime: String? = nil,
+                      agentActivity: String? = nil,
+                      pendingApprovals: Int? = nil) -> CommandemProject {
         var p = CommandemProject(
             name: name, workingDir: "/tmp/\(name)", isPeriodic: true,
             checkOK: true, checkResults: nil, error: nil, runningPID: nil,
@@ -35,6 +37,8 @@ final class ActivitySortTests: XCTestCase {
             vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet",
             suggest: nil, links: nil)
         p.lastActionTime = lastActionTime
+        p.agentActivity = agentActivity
+        p.pendingApprovals = pendingApprovals
         return p
     }
 
@@ -92,5 +96,71 @@ final class ActivitySortTests: XCTestCase {
 
         let empty = proj(name: "empty")
         XCTAssertEqual(activitySortDate(empty), .distantPast)
+    }
+
+    // --- 2026-10-13 report: codex/Gemini session activity + pending
+    // approvals were both invisible to the sidebar's Activity sort ---
+
+    // A project with ONLY a codex/Gemini session (no git commit, no claude
+    // activity at all) must still surface a recent activityDate -- the
+    // exact "Textem shows last action 10 days ago" bug: its stale git
+    // commit + claude.lastActivity were the ONLY inputs activityDate knew
+    // about, so a same-day codex session changed nothing.
+    func testCodexOnlyRecentActivitySortsRecent() {
+        let staleCommit = iso(10 * 86400)
+        let codexOnly = proj(name: "codex-only", gitLastCommit: staleCommit,
+                             agentActivity: iso(60))
+        let trulyStale = proj(name: "stale", gitLastCommit: staleCommit)
+
+        // Without agentActivity, both would tie at "10 days ago".
+        XCTAssertEqual(activityDate(trulyStale), ISODateCache.parse(staleCommit))
+        // With it, the codex write (1 minute ago) wins -- activityDate takes
+        // the FRESHEST of git/claude/agentActivity, not just git/claude.
+        XCTAssertEqual(activityDate(codexOnly)!.timeIntervalSinceNow, -60, accuracy: 2)
+        XCTAssertGreaterThan(activityDate(codexOnly)!, activityDate(trulyStale)!)
+
+        let sorted = [trulyStale, codexOnly].sorted { activitySortDate($0) > activitySortDate($1) }
+        XCTAssertEqual(sorted.map(\.name), ["codex-only", "stale"])
+    }
+
+    // A project with a blocking tool-approval gate ("Allow bash?") must sort
+    // to the top even when its raw activityDate is stale -- the owner's
+    // exact report: "a project stuck waiting for a notification approval
+    // ... didn't move to the top". pendingApprovals is rules.Bucket's
+    // TOP-ranked attention reason (outranks even failing checks), so this
+    // mirrors the existing waitingInput override, not a weaker one.
+    func testPendingApprovalSortsFirst() {
+        let blocked = proj(name: "blocked-on-approval", gitLastCommit: iso(10 * 86400),
+                           pendingApprovals: 1)
+        let busyElsewhere = proj(name: "fresher-but-not-blocked", gitLastCommit: iso(2 * 60))
+
+        // activityDate alone (the OLD sort key) would rank busyElsewhere
+        // first -- its raw timestamp genuinely is fresher.
+        XCTAssertGreaterThan(activityDate(busyElsewhere)!, activityDate(blocked)!)
+
+        // activitySortDate (the fix) reverses that: the blocked-on-approval
+        // project sorts to the top.
+        let sorted = [busyElsewhere, blocked].sorted { activitySortDate($0) > activitySortDate($1) }
+        XCTAssertEqual(sorted.map(\.name), ["blocked-on-approval", "fresher-but-not-blocked"])
+    }
+
+    // The pendingApprovals override must never leak into the DISPLAYED
+    // recency text, matching the existing waitingInput contract: a project
+    // whose approval has sat for 10 days should still say "10d ago"
+    // (recencyText), not "0s ago", even though it sorts as current.
+    func testPendingApprovalDisplayedRecencyStaysHonest() {
+        let staleCommit = iso(10 * 86400)
+        let blocked = proj(name: "blocked", gitLastCommit: staleCommit, pendingApprovals: 1)
+        XCTAssertEqual(activityDate(blocked), ISODateCache.parse(staleCommit))
+        XCTAssertNotEqual(activitySortDate(blocked), activityDate(blocked) ?? .distantPast)
+        XCTAssertEqual(activitySortDate(blocked).timeIntervalSinceNow, 0, accuracy: 2)
+    }
+
+    // A pendingApprovals of exactly zero (decoded from an older/non-blocked
+    // core) must NOT trip the override -- only a positive count does,
+    // matching the Go side's `PendingApprovals > 0` gate (rules.go:359).
+    func testZeroPendingApprovalsDoesNotOverride() {
+        let p = proj(name: "zero-approvals", gitLastCommit: iso(300), pendingApprovals: 0)
+        XCTAssertEqual(activitySortDate(p), activityDate(p) ?? .distantPast)
     }
 }
