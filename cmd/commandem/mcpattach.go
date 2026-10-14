@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -65,7 +66,9 @@ func writeMCP(workDir string, root, servers map[string]any) error {
 
 // mcpSpecFor builds the server entry. A target starting with http(s):// is a
 // REMOTE server; anything else is a stdio server (a command plus its args).
-func mcpSpecFor(target []string, headers map[string]string) map[string]any {
+// env is written only on a stdio spec -- see mcpEnvRefsFromFlags, whose
+// values are ALWAYS "${NAME}" references, never a real secret.
+func mcpSpecFor(target []string, headers map[string]string, env map[string]string) map[string]any {
 	if len(target) == 1 && (strings.HasPrefix(target[0], "https://") || strings.HasPrefix(target[0], "http://")) {
 		spec := map[string]any{"type": "http", "url": target[0]}
 		// Auth/other headers for an AUTHENTICATED remote MCP server (e.g. the
@@ -89,7 +92,99 @@ func mcpSpecFor(target []string, headers map[string]string) map[string]any {
 		}
 		spec["args"] = args
 	}
+	if len(env) > 0 {
+		e := make(map[string]any, len(env))
+		for k, v := range env {
+			e[k] = v
+		}
+		spec["env"] = e
+	}
 	return spec
+}
+
+// mcpEnvNameRe matches a POSIX-shell-valid environment variable name.
+var mcpEnvNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// mcpEnvRefsFromFlags builds the env-var REFERENCE map for a stdio MCP server
+// from repeatable --env <NAME> flags. Each flag names a variable; commandem
+// writes only a "${NAME}" reference the agent CLI resolves from its OWN
+// process environment at run time -- it never reads or stores the actual
+// secret. A NAME=VALUE form is refused outright: accepting a literal value
+// here would mean a secret lands in the project's checked-in .mcp.json,
+// exactly what this mechanism exists to avoid.
+//
+// Per-agent honesty: this reference form is resolved by Claude Code's own
+// .mcp.json loader (confirmed: ${VAR} / ${VAR:-default} expansion in
+// command/args/env/url/headers). Codex CLI does not read .mcp.json at all --
+// its MCP servers live in ~/.codex/config.toml / <project>/.codex/config.toml,
+// which has its own env_vars pass-through mechanism. Gemini CLI also does not
+// read .mcp.json (a 2026 feature request for it was closed as not-planned) --
+// its servers live in .gemini/settings.json. So a preset wired this way is a
+// Claude-Code-specific convenience today; a codex/gemini user needs the
+// equivalent wired in their own agent's native config.
+func mcpEnvRefsFromFlags(cmd *cobra.Command) (map[string]string, error) {
+	raw, _ := cmd.Flags().GetStringArray("env")
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	env := make(map[string]string, len(raw))
+	for _, e := range raw {
+		name := strings.TrimSpace(e)
+		if name == "" {
+			return nil, fmt.Errorf("bad --env %q (want a bare variable NAME, e.g. --env SLACK_BOT_TOKEN)", e)
+		}
+		if strings.Contains(name, "=") {
+			bare := strings.SplitN(name, "=", 2)[0]
+			return nil, fmt.Errorf("--env %q looks like a NAME=VALUE pair -- commandem never writes a secret VALUE into .mcp.json. "+
+				"Pass just the variable NAME (--env %s); the agent resolves ${%s} from your own shell/launch environment at run time", e, bare, bare)
+		}
+		if !mcpEnvNameRe.MatchString(name) {
+			return nil, fmt.Errorf("bad --env %q: a variable name may only contain letters, digits, and underscores, and must not start with a digit", e)
+		}
+		env[name] = "${" + name + "}"
+	}
+	return env, nil
+}
+
+// missingEnvVars returns the entries of declared that are not keys of got, in
+// declared order. A nil/empty declared list (a preset with no EnvVars
+// requirement) always returns nil -- nothing is required.
+func missingEnvVars(declared []string, got map[string]string) []string {
+	if len(declared) == 0 {
+		return nil
+	}
+	var missing []string
+	for _, name := range declared {
+		if _, ok := got[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// mcpHostRe matches a bare hostname (optionally with a :port): letters,
+// digits, hyphens, and dots, no scheme, no path, no userinfo. Deliberately
+// strict -- a --host value is spliced directly into a hardcoded "https://"
+// URL template (mcpHostPlaceholder), so anything resembling a scheme, path,
+// query string, or "@" could redirect the request or inject a path/query the
+// template never intended.
+var mcpHostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$`)
+
+// validMCPHost refuses anything that isn't a bare hostname (+ optional
+// port): no "://" scheme, no "/" path, no "?"/"#" query/fragment, no "@"
+// userinfo, no whitespace or control characters.
+func validMCPHost(host string) error {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return fmt.Errorf("--host must not be empty")
+	}
+	if strings.Contains(h, "://") {
+		return fmt.Errorf("--host %q must be a bare hostname, not a URL -- no scheme (the preset already supplies https://)", host)
+	}
+	if !mcpHostRe.MatchString(h) {
+		return fmt.Errorf("--host %q is not a valid hostname (letters, digits, hyphens, dots, and an optional :port only -- no path, query, or \"@\")", host)
+	}
+	return nil
 }
 
 // ensureMCPServer additively merges one server into the project's .mcp.json.
@@ -207,7 +302,34 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 					fmt.Fprintf(os.Stderr, "commandem: %q needs a token -- add --bearer <token>.\n  %s\n", e.Name, e.TokenHint)
 					return true, 2
 				}
-				spec := mcpSpecFor(e.target(), headers)
+				env, eerr := mcpEnvRefsFromFlags(cmd)
+				if eerr != nil {
+					fmt.Fprintf(os.Stderr, "commandem: %v\n", eerr)
+					return true, 2
+				}
+				if missing := missingEnvVars(e.EnvVars, env); len(missing) > 0 {
+					fmt.Fprintf(os.Stderr, "commandem: %q needs env vars -- add --env %s.\n"+
+						"  commandem never writes their value; the agent resolves ${VAR} from your own shell/launch environment at run time.\n",
+						e.Name, strings.Join(missing, " --env "))
+					return true, 2
+				}
+				host, _ := cmd.Flags().GetString("host")
+				target := e.target()
+				if e.requiresHost() {
+					if strings.TrimSpace(host) == "" {
+						fmt.Fprintf(os.Stderr, "commandem: %q needs a --host (e.g. --host gitlab.example.com); it has no fixed vendor URL.\n", e.Name)
+						return true, 2
+					}
+					if herr := validMCPHost(host); herr != nil {
+						fmt.Fprintf(os.Stderr, "commandem: %v\n", herr)
+						return true, 2
+					}
+					target = []string{strings.ReplaceAll(e.URL, mcpHostPlaceholder, host)}
+				} else if strings.TrimSpace(host) != "" {
+					fmt.Fprintf(os.Stderr, "commandem: %q has no configurable host; --host does not apply here.\n", e.Name)
+					return true, 2
+				}
+				spec := mcpSpecFor(target, headers, env)
 				wrote, err := ensureMCPServer(wd, e.Name, spec, force)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -226,16 +348,29 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 			mcpUsage()
 			return true, 2
 		}
+		if host, _ := cmd.Flags().GetString("host"); strings.TrimSpace(host) != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --host only applies when adding a catalog preset that needs one (see `mcp catalog`); ignoring here.")
+		}
 		name, target := rest[1], rest[2:]
 		headers, herr := mcpHeadersFromFlags(cmd)
 		if herr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", herr)
 			return true, 2
 		}
-		spec := mcpSpecFor(target, headers)
+		env, eerr := mcpEnvRefsFromFlags(cmd)
+		if eerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", eerr)
+			return true, 2
+		}
+		spec := mcpSpecFor(target, headers, env)
 		if len(headers) > 0 {
 			if _, isHTTP := spec["url"]; !isHTTP {
 				fmt.Fprintln(os.Stderr, "commandem: --header/--bearer apply only to a remote (https://) MCP server; ignoring for a stdio command.")
+			}
+		}
+		if len(env) > 0 {
+			if _, isHTTP := spec["url"]; isHTTP {
+				fmt.Fprintln(os.Stderr, "commandem: --env applies only to a stdio MCP server; ignoring for a remote (https://) one.")
 			}
 		}
 		wrote, err := ensureMCPServer(wd, name, spec, force)
@@ -303,7 +438,16 @@ func mcpSummary(v any) string {
 			parts = append(parts, fmt.Sprint(a))
 		}
 	}
-	return "stdio " + strings.Join(parts, " ")
+	s := "stdio " + strings.Join(parts, " ")
+	if e, ok := m["env"].(map[string]any); ok && len(e) > 0 {
+		keys := make([]string, 0, len(e))
+		for k := range e {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		s += "  [env: " + strings.Join(keys, ", ") + "]"
+	}
+	return s
 }
 
 func mcpUsage() {
@@ -314,9 +458,18 @@ usage: commandem mcp add|ls|rm <project> ...
   commandem mcp add <project> <name> -- npx -y @scope/pkg    stdio server (command + args)
   commandem mcp ls  <project> [--json]                       list wired servers
   commandem mcp rm  <project> <name>                         unwire one
+  commandem mcp add <project> <preset> --env NAME            declare an env var a stdio preset needs
+  commandem mcp add <project> <preset> --host <hostname>     fill in a per-instance preset's host (e.g. gitlab)
 
 NOTE: put "--" before a stdio command that has its own flags, so they are passed
 through to the server instead of being parsed by commandem (e.g. npx's -y).
+
+--env takes a bare variable NAME, never a value: commandem writes only a
+"${NAME}" reference, resolved from your own shell/launch environment at run
+time. That reference form is expanded by Claude Code's own .mcp.json loader;
+Codex CLI and Gemini CLI do not read .mcp.json at all (their MCP config lives
+in ~/.codex/config.toml and .gemini/settings.json respectively), so a preset
+needing --env is, today, a Claude-Code-specific convenience.
 
 Writes the project's .mcp.json additively (your other servers are preserved; a
 corrupt file is refused, never clobbered). Every agent commandem dispatches
