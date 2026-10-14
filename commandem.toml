@@ -17306,4 +17306,164 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner paired an iPhone (2026-10-13) and asked for a more generous timer, a visible refresh indicator, and auto-refresh while the panel stays open. Shipped: pair.go's pairingCodeTTL 2min->5min (re-arming already supersedes any unused code, so no check weakened); a pure PairingCountdownPolicy (phase/format/re-arm/cap) plus a ticking leaf (PairingCountdownView, explicit-state .task loop per the ChatElapsedClock precedent, not TimelineView) wired into PairingSection (covers both the Settings Mobile tab and the Connect-your-phone sheet); auto-refresh capped at 6 (~30 min) then a manual Generate-new-code button; stops the instant a device not present at session start appears, naming it. Also fixed, as a separate commit per a coordinator-flagged finding: authenticate() used to write last_seen into devices.json on every request, racing pair --revoke's RMW of that file; last_seen now lives in its own device_lastseen.json, written off the auth hot path and throttled in-memory to one write per device per 5 min. 11 new Swift unit tests (red-verified on two deliberate boundary bugs: the cap off-by-one, and paired-priority ordering) plus 3 new Go tests (TTL=300s; throttle holds the file unchanged on a second request within 5 min; a concurrent revoke+flush leaves the device revoked) all green. Unverified: live UI behavior in the running app (no make install/build.sh run per workbench rules) and the new snapshot case's actual pixels (make snapshots not run, per instruction)."
   issue = 0
+
+[[mission]]
+  id = "m-4781dfb8"
+  title = "iOS push notifications (APNs) for actionable events"
+  status = "next"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: every major competitor ships push; Commandem has PWA web push only. Scope: device-token registration endpoint (token-gated), stdlib Go APNs sender (HTTP/2 + ES256 JWT), reuse attention-entry dedupe, and send ONLY events that need the owner (approvals, blocked/failed-needs-decision, review), each with a deep link to its action. Depends on the notification-actionability redesign. Needs an APNs auth key from the owner (Apple Developer, Keys). Acceptance: a fake-APNs httptest proves payload, dedupe and no-push for informational events; a real device receives one approval push that opens the approval."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 1
+  estimate = "M"
+
+[[mission]]
+  id = "m-d13a35b6"
+  title = "iOS chat: tappable options and options-multi chips"
+  status = "next"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: the ask-with-options directive emits fenced options blocks, but the iOS ChatView renders them as text, so a phone decision needs typing. Scope: parse options/options-multi in the iOS renderer, one-tap send, checkboxes plus Use N selected. Acceptance: renderer unit tests for both block kinds and a malformed block; screenshot of a live session."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 2
+  estimate = "S"
+
+[[mission]]
+  id = "m-39dbb914"
+  title = "iOS: swipe to ack, snooze and approve on Status and Review rows"
+  status = "next"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: Linear Priority Inbox triages by swipe; Commandem rows need a tap-through. Scope: SwiftUI swipeActions on Status (ack, snooze) and Review/Inbox (approve, deny, open) through the existing allowlisted dispatch. Acceptance: action mapping tests; no new dispatch authority."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 3
+  estimate = "S"
+
+[[mission]]
+  id = "m-225354a9"
+  title = "iOS Live Activity and lock-screen run status"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: Cursor and Replit show running agents on the lock screen and Dynamic Island. Scope: ActivityKit extension for in-flight runs (state, elapsed, kill deep link), updated via APNs push-to-update. Depends on the APNs Mission. Acceptance: start, update and end driven by a fake push in tests; one real run observed on device."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 4
+  estimate = "M"
+
+[[mission]]
+  id = "m-a6d5a1bf"
+  title = "iOS home-screen widget: N things need you"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: ChatGPT ships Codex Usage/Tasks widgets. Scope: WidgetKit + app group sharing the cached inbox count and top 3 items, refreshed on app open and on push. Consider a Watch complication from the same timeline later. Acceptance: timeline provider tests over cached fixtures; widget snapshot."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 5
+  estimate = "M"
+
+[[mission]]
+  id = "m-1d712645"
+  title = "Phone: create and merge PRs with confirmation"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: GitHub Mobile and Cursor merge from the phone; Commandem dispatch has no PR actions. Scope: add pr-create and pr-merge to the allowlisted dispatch behind --allow-dispatch, wrapping the existing gh-backed pr verb, with an explicit confirm step and receipt. Outward-facing, so it confirms every time and never auto-merges. Acceptance: dispatch allowlist tests prove only these two shapes are admitted; e2e with a fake gh."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 6
+  estimate = "M"
+
+[[mission]]
+  id = "m-710dc369"
+  title = "Phone: inline diff comments and stage or discard hunks"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: the iOS diff viewer is read-only while Cursor, ChatGPT and Linear let you comment on a line. Scope: tap a line to attach it to the next chat turn as a review comment; stage/discard via a new allowlisted dispatch action that mirrors the desktop DiffDoc actions. Acceptance: comment-to-turn payload test; stage/discard round-trip test against a fixture repo."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 7
+  estimate = "M"
+
+[[mission]]
+  id = "m-572756d9"
+  title = "Phone chat: attach images and screenshots"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: Claude Remote Control accepts photos; Commandem phone chat is text only. Scope: extend POST /api/chat with a bounded image payload (size cap, type allowlist), saved under the run dir and passed to agents that accept images; refuse for agents that do not. Acceptance: httptest for cap, type refusal and a Claude turn carrying the image ref."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 8
+  estimate = "M"
+
+[[mission]]
+  id = "m-710a31fd"
+  title = "Phone: aggregate usage and quota view"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: ChatGPT shows remaining usage and reset countdown; Commandem phone shows per-turn cost only. Scope: one read-only token-gated route over the existing usage/tokens data plus a Usage screen with per-provider headroom and reset time. Acceptance: route JSON contract test; screen snapshot."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 9
+  estimate = "S"
+
+[[mission]]
+  id = "m-d9ef83d0"
+  title = "iOS chat composer voice input"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: Cursor and Replit accept dictation in the prompt box. Scope: on-device Speech framework dictation into the composer (never auto-send), with the permission prompt only on first use. Acceptance: composer state tests; device check that recognition stays on-device when supported."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 10
+  estimate = "S"
+
+[[mission]]
+  id = "m-7de4cde7"
+  title = "Phone: tail a run's log and follow live"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Weakness: Run status on the phone has no log tail (matrix: partial). Scope: token-gated read-only log tail endpoint reusing the log verb's bounded, redacted reader, plus a follow mode over the existing streaming pattern. Acceptance: redaction and byte-cap tests; follow stops when the client disconnects."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 11
+  estimate = "S"
+
+[[mission]]
+  id = "m-889343b6"
+  title = "iOS app lock with Face ID or passcode"
+  status = "next"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Weakness: the app holds a dispatch-capable bearer token but has no in-app lock, so an unlocked phone can kill or enqueue runs. Scope: optional LocalAuthentication lock on launch and after background timeout, required before mutating actions when enabled. Acceptance: lock-state tests; mutating actions refused while locked."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 12
+  estimate = "S"
+
+[[mission]]
+  id = "m-3b92095f"
+  title = "iOS Siri and Shortcuts (App Intents)"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: no competitor found shipping this, so it is an opening rather than parity. Scope: App Intents for What needs me, Ack project, Snooze project and Stage a task (enqueue only, never execute), all through existing allowlisted dispatch. Acceptance: intent handler tests prove the stage-only boundary."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 13
+  estimate = "M"
+
+[[mission]]
+  id = "m-36b0f442"
+  title = "iOS share sheet: send text, a link or an image into a staged task"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Gap: Claude and ChatGPT accept shared content. Scope: Share Extension that stages an enqueue on a chosen project with the shared content attached; nothing runs until the runner or the owner approves. Acceptance: extension payload tests; stage-only verified."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 14
+  estimate = "M"
+
+[[mission]]
+  id = "m-599172f8"
+  title = "Verified Paseo comparison and sharpened mobile positioning"
+  status = "next"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Weakness: Paseo (Apache 2.0, self-hosted daemon, iOS/Android/web/desktop, 39+ agent CLIs, worktrees, voice, MCP, schedules) is a real counter-example to the only-a-neutral-layer-spans-vendors claim, and leads on the mobile surface. Scope: install it, run it against two real repos, record a dated, sourced feature matrix (verified, not inferred), and update docs/ and README positioning to the claims that survive (non-agent signals in one attention view, measured guardrails, cross-project memory). Acceptance: matrix with a source or observation per cell; no competitor absolute without a dated citation."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 15
+  estimate = "S"
+
+[[mission]]
+  id = "m-0ba886d0"
+  title = "Decide Android reach: PWA parity or a native client"
+  status = "later"
+  note = "Trigger: mobile competitive snapshot 2026-10-13 (Claude Remote Control, Codex/ChatGPT, GitHub Mobile, Cursor, Devin, Replit, Linear, Paseo). Weakness: Paseo, Cursor and Replit ship Android; Commandem has iOS plus a status-only PWA. Scope: owner decision, written up with costs: keep PWA status-only, extend the PWA for Android users, or a native client. Acceptance: a decision record in the design docs; no build until decided."
+  campaign = "Mobile remote access"
+  issue = 0
+  priority = 16
+  estimate = "S"
 # <<< commandem roadmap <<<
