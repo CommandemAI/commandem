@@ -34,6 +34,15 @@ final class PrivateDemoViewStore: ObservableObject {
 
         // Go's non-pointer time.Time fields encode the canonical zero date.
         // Any other nonempty timestamp is outside queued-only scope.
+        //
+        // Deliberately an EXACT literal match, not the looser
+        // `!GoTime.hasRealYear(...)` guard other render paths use
+        // (ISODateCache.swift): this is a strict wire-shape validator for
+        // the private/demo admission boundary, not a display fallback --
+        // testQueuedGoZeroTimestampWireAdmitsOnlyUnstartedRuns pins that an
+        // offset-equivalent-but-differently-formatted zero
+        // ("0001-01-01T00:00:00+00:00") or any other non-canonical string
+        // must be REFUSED, not admitted as "close enough to unstarted".
         private static func isUnstarted(_ value: String?) -> Bool {
             value == nil || value == "" || value == "0001-01-01T00:00:00Z"
         }

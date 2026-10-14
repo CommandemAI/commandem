@@ -75,4 +75,26 @@ final class ProgressWatchTests: XCTestCase {
         XCTAssertTrue(line.contains("+2 more"), line) // 5 runs, 3 shown
         XCTAssertFalse(line.contains("P4"), line)      // clamped
     }
+
+    // Go's AgentRun.StartedAt is a `time.Time` tagged `omitempty`, which
+    // `encoding/json` does not actually suppress for a zero struct -- a
+    // queued run's wire JSON carries "0001-01-01T00:00:00Z" literally. RED
+    // before the guard: reading started_at through the ungated ISODateCache
+    // parser returns a real (year 1) Date instead of nil.
+    func testAgentRunJSONStartedDateNilsOutGoZeroTimestamp() {
+        let queued = AgentRunJSON(run_id: "r1", project: "P", task: "t", phase: "queued",
+                                  model: nil, out_tokens: nil,
+                                  started_at: "0001-01-01T00:00:00Z", live: nil)
+        XCTAssertNil(queued.startedDate, "a queued run has not actually started")
+
+        let running = AgentRunJSON(run_id: "r2", project: "P", task: "t", phase: "executing",
+                                   model: nil, out_tokens: nil,
+                                   started_at: "2026-07-21T17:29:20Z", live: nil)
+        XCTAssertEqual(running.startedDate?.timeIntervalSince1970,
+                       ISODateCache.parse("2026-07-21T17:29:20Z")?.timeIntervalSince1970)
+
+        let absent = AgentRunJSON(run_id: "r3", project: "P", task: "t", phase: "queued",
+                                  model: nil, out_tokens: nil, started_at: nil, live: nil)
+        XCTAssertNil(absent.startedDate)
+    }
 }

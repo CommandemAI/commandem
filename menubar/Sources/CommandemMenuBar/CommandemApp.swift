@@ -1775,10 +1775,12 @@ func activityDate(_ p: CommandemProject) -> Date? {
     // lastActionTime already merges commit + finished agent run (Go-side); pair
     // it with Claude session recency and codex/gemini session recency.
     // (git.lastCommitTime is a fallback for an older Go binary that doesn't
-    // emit lastActionTime.)
+    // emit lastActionTime.) parseGoTime (not parse) is load-bearing here:
+    // these are all Go-emitted timestamps, and a zero-value one
+    // ("0001-01-01T00:00:00Z") parses to a real Date that is NOT a real
+    // event -- see GoTime's doc comment in ISODateCache.swift.
     for iso in [p.lastActionTime, p.git?.lastCommitTime, p.claude?.lastActivity, p.agentActivity] {
-        guard let iso, !iso.isEmpty else { continue }
-        guard let d = ISODateCache.parse(iso) else { continue }
+        guard let d = ISODateCache.parseGoTime(iso) else { continue }
         if best == nil || d > best! { best = d }
     }
     return best
