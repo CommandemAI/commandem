@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentcli"
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -230,7 +231,10 @@ func globalDefaultAgent() string {
 
 // printAgents lists the coding-agent CLIs commandem can dispatch to and whether
 // each is installed -- the discovery surface for `open --agent` / the
-// per-project `agent =` field.
+// per-project `agent =` field. Also lists any declared acp_agents.toml
+// profile (`commandem acp add`): they route the same `--agent acp:<name>` way
+// (agentcli.Lookup resolves them dynamically), so this is the one place to
+// see every launchable agent, built-in and declared, in one listing.
 func printAgents() int {
 	fmt.Println("Coding-agent CLIs for `open --agent <name>`:")
 	for _, a := range agentcli.Registry() {
@@ -243,6 +247,16 @@ func printAgents() int {
 			marker = "  (default)"
 		}
 		fmt.Printf("  %-8s  %-20s  %s%s\n", a.Name, a.Label, status, marker)
+	}
+	if profiles, err := acpagent.List(); err == nil && len(profiles) > 0 {
+		fmt.Println("\nDeclared custom ACP agents (`commandem acp ls` for details):")
+		for _, p := range profiles {
+			status := "not installed"
+			if p.Available() {
+				status = "available"
+			}
+			fmt.Printf("  %-8s  %-20s  %s\n", acpagent.RoutingName(p.Name), p.DisplayLabel(), status)
+		}
 	}
 	fmt.Println("\nSet a per-project default with `agent = \"<name>\"` in its commandem.toml.")
 	return 0

@@ -10,6 +10,7 @@
 package agentcli
 
 import (
+	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"os/exec"
 	"strings"
@@ -53,14 +54,45 @@ func Names() []string {
 	return out
 }
 
-// Lookup returns the agent by routing name (case-insensitive).
+// Lookup returns the agent by routing name (case-insensitive). A name of the
+// form "acp:<profile>" -- the same routing id `commandem chat --agent
+// acp:<name>` already honors (Mission 806) -- resolves dynamically against a
+// declared custom ACP CLI profile (internal/acpagent, `commandem acp add`)
+// instead of the static registry above, so `open --agent acp:<name>` can
+// launch the identical declared binary a chat session would, with zero
+// per-CLI code here (the generic-adapter point of the acp_agents.toml
+// registry). An undeclared or malformed acp: name is a plain "not found",
+// handled identically to any other unknown routing id by every caller below.
 func Lookup(name string) (Agent, bool) {
 	for _, a := range registry {
 		if strings.EqualFold(a.Name, name) {
 			return a, true
 		}
 	}
-	return Agent{}, false
+	return lookupACP(name)
+}
+
+// lookupACP resolves "acp:<name>" against acp_agents.toml. Deliberately a
+// plain (Agent{}, false) on any failure -- an acpagent.Load decode error, a
+// missing profile -- so a broken or absent acp_agents.toml never panics or
+// wedges dispatch; it just means the acp: name resolves like any other
+// unknown agent.
+func lookupACP(name string) (Agent, bool) {
+	profileName, ok := acpagent.NameFromRouting(strings.ToLower(strings.TrimSpace(name)))
+	if !ok {
+		return Agent{}, false
+	}
+	profile, err := acpagent.Get(profileName)
+	if err != nil {
+		return Agent{}, false
+	}
+	return Agent{
+		Name:    acpagent.RoutingName(profile.Name),
+		Bin:     profile.Command,
+		Args:    append([]string(nil), profile.Args...),
+		Label:   profile.DisplayLabel(),
+		Install: "declared in acp_agents.toml -- see `commandem acp ls`",
+	}, true
 }
 
 // Resolve picks the agent to dispatch, in priority order: explicit flag value,

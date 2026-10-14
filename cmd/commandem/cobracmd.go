@@ -201,8 +201,8 @@ var verbGroupID = map[string]string{
 	"tell":   "agent",
 	"design": "agent",
 	// Registry & hygiene
-	"provider": "registry",
-	"add":      "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
+	"provider": "registry", "acp": "registry",
+	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
@@ -240,7 +240,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
 				fs.Bool("pathem", false, "Open the project in the Pathem file manager (if installed).")
-				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's commandem.toml `agent`.")
+				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml `agent`.")
 				fs.Bool("print", false, "Print the `cd <dir> && exec <agent>` launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
 				fs.String("cloud", "", "Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.")
@@ -960,6 +960,16 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
+		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a JSON object.")
+				fs.String("command", "", "Absolute path, or a bare name resolved via PATH -- never a shell expression (required, add).")
+				fs.String("label", "", "Display label shown in notices and acp ls (add; defaults to the name).")
+				fs.StringArray("arg", nil, "Launch flag appended verbatim on every turn, e.g. --acp (repeatable, add).")
+				fs.StringArray("env", nil, "Extra NON-SECRET environment entry key=value, merged over the inherited env (repeatable, add; a credential belongs in the CLI's own login/API-key storage, never here).")
+				fs.String("sandbox", "", "Sandbox posture: confined (Commandem's seatbelt write+network confinement) or none (fully disclosed, unconfined) -- required, no default (add).")
+				fs.StringArray("egress-host", nil, "Egress allow-list entry, exact host or a leading \".\" domain suffix (repeatable, add; sandbox=confined only, empty denies all network).")
+			}, cmdAcp),
 		leafCobra("fleet", "Register remote Outpost nodes or Managed Agents surfaces and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
