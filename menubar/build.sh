@@ -25,6 +25,32 @@ CONFIG="${1:-release}"
 DO_INSTALL="${2:-}"
 APP=".build/Commandem.app"
 
+# Refuse to INSTALL from a linked worktree (a `commandem workbench`): its
+# tree can be AHEAD of main with unreviewed work, and "install only from
+# main HEAD" is a doctrine the hooks enforce (scripts/git-hooks/post-commit
+# skips agent/* branches; post-merge installs the landed range) but this
+# script never did -- the Go equivalent (`make install` in the Makefile) had
+# the same hole, and a workbench install there silently reverted 3 fixes
+# already on main. Checked before the (several-minute) build starts, not
+# after. Plain `build.sh [debug|release]` (no install) is unaffected --
+# building in a workbench to iterate locally is fine; only the durable
+# /Applications/Commandem.app swap is gated. COMMANDEM_INSTALL_FROM_WORKTREE=1
+# is the named, logged override for a deliberate workbench-local install.
+if [ "${DO_INSTALL}" = "install" ]; then
+  git_dir="$(git rev-parse --git-dir 2>/dev/null || true)"
+  common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  if [ -n "${git_dir}" ] && [ -n "${common_dir}" ] && [ "${git_dir}" != "${common_dir}" ]; then
+    if [ -n "${COMMANDEM_INSTALL_FROM_WORKTREE:-}" ]; then
+      echo "build.sh: installing from a linked worktree ($(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2
+    else
+      echo "build.sh: refusing to install from a linked worktree ($(pwd))." >&2
+      echo "build.sh: install only from the primary checkout's main HEAD (see CLAUDE.md 'Install only from main HEAD')." >&2
+      echo "build.sh: set COMMANDEM_INSTALL_FROM_WORKTREE=1 to override deliberately." >&2
+      exit 1
+    fi
+  fi
+fi
+
 echo "Building (config=${CONFIG})..."
 # Keep the compiler and linker matched to the selected Xcode SDK. A bare
 # `swift` can resolve through swiftly to an older standalone toolchain whose
