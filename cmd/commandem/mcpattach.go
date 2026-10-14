@@ -38,12 +38,32 @@ func mcpPath(workDir string) string { return filepath.Join(workDir, ".mcp.json")
 // CORRUPT file is an error -- we refuse to touch JSON we can't parse rather than
 // silently overwrite a user's servers.
 func readMCP(workDir string) (root map[string]any, servers map[string]any, err error) {
+	return readMCPAt(mcpPath(workDir), ".mcp.json")
+}
+
+func writeMCP(workDir string, root, servers map[string]any) error {
+	return writeMCPAt(mcpPath(workDir), root, servers)
+}
+
+// readMCPAt / writeMCPAt generalize readMCP/writeMCP to an ARBITRARY path, so
+// the same additive-merge-never-clobber discipline backs every agent's MCP
+// config file, not just Claude's project-local .mcp.json. label names the
+// file in an error message (e.g. ".mcp.json", ".gemini/settings.json").
+//
+// This is also the per-agent writer for Gemini CLI: Gemini's own
+// `gemini mcp add --scope project` writes `.gemini/settings.json`'s
+// top-level "mcpServers" map with an entry shape BYTE-IDENTICAL to what
+// mcpSpecFor already builds for Claude (verified against the installed
+// gemini CLI 0.59.0: a remote entry is {"url","type","headers"}, a stdio
+// entry is {"command","args","env"}) -- so the exact same spec + this exact
+// same additive-merge writer covers both agents, only the path differs.
+func readMCPAt(path, label string) (root map[string]any, servers map[string]any, err error) {
 	root = map[string]any{}
-	b, rerr := os.ReadFile(mcpPath(workDir))
+	b, rerr := os.ReadFile(path)
 	if rerr == nil {
 		if jerr := json.Unmarshal(b, &root); jerr != nil {
-			return nil, nil, fmt.Errorf(".mcp.json exists but is not valid JSON; refusing to modify it "+
-				"(fix or remove it first): %v", jerr)
+			return nil, nil, fmt.Errorf("%s exists but is not valid JSON; refusing to modify it "+
+				"(fix or remove it first): %v", label, jerr)
 		}
 	} else if !os.IsNotExist(rerr) {
 		return nil, nil, rerr
@@ -55,13 +75,13 @@ func readMCP(workDir string) (root map[string]any, servers map[string]any, err e
 	return root, servers, nil
 }
 
-func writeMCP(workDir string, root, servers map[string]any) error {
+func writeMCPAt(path string, root, servers map[string]any) error {
 	root["mcpServers"] = servers
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomic(mcpPath(workDir), append(out, '\n'), 0o644)
+	return store.WriteAtomic(path, append(out, '\n'), 0o644)
 }
 
 // mcpSpecFor builds the server entry. A target starting with http(s):// is a
@@ -195,7 +215,13 @@ func validMCPHost(host string) error {
 // Returns false (no error) when it already exists and force is off -- we never
 // stomp a user's existing config silently.
 func ensureMCPServer(workDir, name string, spec map[string]any, force bool) (bool, error) {
-	root, servers, err := readMCP(workDir)
+	return ensureMCPServerAt(mcpPath(workDir), ".mcp.json", name, spec, force)
+}
+
+// ensureMCPServerAt is the path-generalized form behind ensureMCPServer (and
+// Gemini's settings.json writer, see readMCPAt).
+func ensureMCPServerAt(path, label, name string, spec map[string]any, force bool) (bool, error) {
+	root, servers, err := readMCPAt(path, label)
 	if err != nil {
 		return false, err
 	}
@@ -203,7 +229,7 @@ func ensureMCPServer(workDir, name string, spec map[string]any, force bool) (boo
 		return false, nil
 	}
 	servers[name] = spec
-	return true, writeMCP(workDir, root, servers)
+	return true, writeMCPAt(path, root, servers)
 }
 
 // cmdMCPAttach handles the add|ls|rm sub-actions. Returns (handled, exitcode) so
@@ -292,6 +318,13 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		return true, 0
 
 	default: // add
+		agentFlag, _ := cmd.Flags().GetString("agent")
+		agents, aerr := mcpResolveAgents(agentFlag)
+		if aerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", aerr)
+			return true, 2
+		}
+
 		// PRESET form: `mcp add <project> <preset>` -- a curated catalog server
 		// (the preset name is both the server name and the source). Append
 		// --bearer for the ones that need auth.
@@ -334,17 +367,7 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 					return true, 2
 				}
 				spec := mcpSpecFor(target, headers, env)
-				wrote, err := ensureMCPServer(wd, e.Name, spec, force)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-					return true, 1
-				}
-				if !wrote {
-					fmt.Printf("commandem: %s already has an MCP server named %q (use --force).\n", p.Name, e.Name)
-					return true, 0
-				}
-				fmt.Printf("commandem: wired %q (%s) into %s.\n  %s\n", e.Name, e.Title, p.Name, mcpSummary(spec))
-				return true, 0
+				return true, mcpApplyAgents(agents, wd, p.Name, e.Name, spec, force, jsonOut, e.Title)
 			}
 		}
 		if len(rest) < 3 {
@@ -377,21 +400,11 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 				fmt.Fprintln(os.Stderr, "commandem: --env applies only to a stdio MCP server; ignoring for a remote (https://) one.")
 			}
 		}
-		wrote, err := ensureMCPServer(wd, name, spec, force)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-			return true, 1
-		}
-		if !wrote {
-			fmt.Printf("commandem: %s already has an MCP server named %q (use --force to replace).\n", p.Name, name)
-			return true, 0
-		}
-		fmt.Printf("commandem: wired MCP server %q into %s (%s).\n", name, p.Name, mcpPath(wd))
-		fmt.Printf("  %s\n", mcpSummary(spec))
+		extra := ""
 		if t, _ := spec["type"].(string); t == "http" {
-			fmt.Println("  Remote server: run `/mcp` inside claude once to authenticate (one-time OAuth).")
+			extra = "Remote server: run `/mcp` inside claude once to authenticate (one-time OAuth)."
 		}
-		return true, 0
+		return true, mcpApplyAgents(agents, wd, p.Name, name, spec, force, jsonOut, extra)
 	}
 }
 
