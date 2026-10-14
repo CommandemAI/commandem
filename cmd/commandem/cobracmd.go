@@ -1217,20 +1217,35 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend).",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
-				fs.String("to", "", "New name for --rename (normalized to a kebab-case identifier).")
+				fs.String("to", "", "New name for --rename; target for --export (managed-agents) or --convert (toml|yaml|json).")
 				fs.String("show", "", "Print just this agent's instructions body (no frontmatter), read-only.")
-				fs.String("create", "", "Create a new agent with this name in the given project.")
+				fs.String("create", "", "Create a new agent with this name in the given project. With --template: a commandem.agent v1 definition instead of the legacy frontmatter-only file.")
 				fs.String("edit", "", "Edit this existing agent's frontmatter/instructions in the given project.")
 				fs.String("delete", "", "Delete this agent from the given project.")
 				fs.String("description", "", "With --create/--edit: the agent's description.")
 				fs.String("model", "", "With --create/--edit: the agent's model override.")
 				fs.String("tools", "", "With --create/--edit: comma-separated tool allowlist.")
 				fs.String("instructions", "", "With --create/--edit: the agent's instructions body (Markdown).")
-			}, cmdAgents)),
+				fs.Bool("templates", false, "List built-in Agent Builder templates (commandem.agent v1). No project pattern needed.")
+				fs.String("template", "", "With --create: instantiate this built-in template slug as the new agent definition.")
+				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
+				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
+				fs.String("engine", "", "With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.")
+				fs.Bool("apply", false, "With --compile/--import: write the previewed files/definition instead of a dry-run preview.")
+				fs.Bool("force", false, "With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.")
+				fs.Bool("check", false, "Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift.")
+				fs.String("import", "", "Import a Managed Agents definition from this file (- for stdin) into the project.")
+				fs.String("export", "", "Export this agent definition; requires --to managed-agents.")
+				fs.Bool("yaml", false, "With --export: emit YAML instead of JSON.")
+				fs.String("output", "", "With --export: write to this file instead of stdout.")
+				fs.String("convert", "", "Convert this agent definition to a different encoding; requires --to.")
+				fs.String("encoding", "", "With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).")
+				fs.String("name", "", "With --import: override the imported definition's display name (and its derived slug).")
+			}, cmdAgentsDispatch)),
 		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

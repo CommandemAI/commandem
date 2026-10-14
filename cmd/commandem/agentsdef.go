@@ -1,0 +1,949 @@
+package main
+
+// Agent Builder CLI modes (docs/design-agent-builder.md section 6.1 + the A4
+// row in section 8): `commandem agents` grows new mode flags on top of the
+// existing .claude/agents/*.md listing/rename/create/edit/delete surface
+// (cmd/commandem/agents.go, left byte-identical). cmdAgentsDispatch is the
+// new entry point cobracmd.go wires in place of cmdAgents: it intercepts the
+// new modes (--templates/--validate/--compile/--check/--import/--export/
+// --convert, and --create combined with --template) and falls through to
+// the original, unmodified cmdAgents for everything else -- so the existing
+// listing/rename/create(no template)/edit/delete paths, and their golden
+// output, are untouched.
+//
+// Design corrections recorded here (CLAUDE.md: "If a design fact turns out
+// false against reality... follow reality and record the correction"):
+//   - The design's flag name for a new definition's output encoding is
+//     "--format"; TestFlagNamingConventions refuses any flag literally named
+//     "format" project-wide ("machine output is always --json, never
+//     --format"). This ships as --encoding instead; same meaning, same
+//     default (the agent_format preference).
+//   - "--compile [<name>]" and "--check [<name>]" are documented with an
+//     optional name. This ships --compile <name> required (pflag has no
+//     clean optional-value string flag, and every other identifier-bearing
+//     mode on this verb -- --edit/--delete/--rename/--show -- already uses
+//     "the flag's value IS the identifier"). --check stays a bare bool and
+//     audits every definition in the project (there was no single name to
+//     make optional).
+//   - Self-gate scope is the union of the design's enumerated list
+//     (--compile --apply, --import --apply, --deploy, --create) and the
+//     coordinator's brief (--apply/--create/--convert): this ships gating
+//     --compile --apply, --create --template, --convert, and --import
+//     --apply. --deploy is M3's verb, not added here.
+//   - --convert uses agentdef.Convert (no schema-ref header), matching
+//     EncodeWithSchemaRef's own doc comment, which lists --create/--import/
+//     template-instantiation as its callers and deliberately excludes
+//     --convert.
+//   - A Managed import from stdin ("-") has no file extension to detect a
+//     wire encoding from. Rather than add a second format-selecting flag,
+//     the source bytes are sniffed (a '{' first non-whitespace byte is
+//     JSON, else YAML) -- Managed Agents' own two wire shapes are
+//     distinguishable this way, and a file with a real .json/.yaml/.yml
+//     extension still resolves by extension first.
+//   - --validate's "gate validation" is a light, side-effect-free parse of
+//     the referenced gate contract (gatecontract.DecodeContract) -- it
+//     reports whether the file exists and is a well-formed contract. It
+//     does not run `gate preflight`/`gate resolve`, which execute declared
+//     shell controls; a read-only validate command must not do that.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/agentdef"
+	"github.com/Scarcrux/commandem/internal/agentdef/compile"
+	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// cmdAgentsDispatch is what cobracmd.go now registers for the `agents` verb.
+// It owns only the NEW Agent Builder modes; every other combination of flags
+// (including a bare --create with no --template) delegates to the original
+// cmdAgents in agents.go, unchanged.
+func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
+	if on, _ := cmd.Flags().GetBool("templates"); on {
+		return cmdAgentsTemplates(cmd)
+	}
+	if name, _ := cmd.Flags().GetString("validate"); name != "" {
+		return cmdAgentsValidate(cmd, args, name)
+	}
+	if name, _ := cmd.Flags().GetString("compile"); name != "" {
+		return cmdAgentsCompile(cmd, args, name)
+	}
+	if on, _ := cmd.Flags().GetBool("check"); on {
+		return cmdAgentsCheck(cmd, args)
+	}
+	if source, _ := cmd.Flags().GetString("import"); source != "" {
+		return cmdAgentsImport(cmd, args, source)
+	}
+	if name, _ := cmd.Flags().GetString("export"); name != "" {
+		return cmdAgentsExport(cmd, args, name)
+	}
+	if name, _ := cmd.Flags().GetString("convert"); name != "" {
+		return cmdAgentsConvert(cmd, args, name)
+	}
+	if createName, _ := cmd.Flags().GetString("create"); createName != "" {
+		if templateSlug, _ := cmd.Flags().GetString("template"); templateSlug != "" {
+			return cmdAgentsCreateFromTemplate(cmd, args, createName, templateSlug)
+		}
+	}
+	return cmdAgents(cmd, args)
+}
+
+// agentDefSelfGateRefused mirrors agentSelfGate's pattern (cmd/commandem/
+// plugin.go) for the Agent Builder's own write operations: refused both
+// inside an unattended run (COMMANDEM_AGENT_RUN=1) and inside a
+// plugin-invoked commandem (COMMANDEM_PLUGIN=1). Best-effort, in the same
+// honesty class as agentSelfGate/pluginFleetGate (the env is strippable);
+// it raises the floor, it does not wall off a determined agent.
+func agentDefSelfGateRefused(action string) bool {
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+		fmt.Fprintf(os.Stderr, "commandem: `agents %s` is refused inside an unattended agent run -- a run may not author or widen its own agent definitions. Run it yourself.\n", action)
+		return true
+	}
+	return false
+}
+
+// resolveAgentDefProject is the shared project-pattern lookup every new mode
+// needs, sharing matchProject's exact/prefix/substring resolution and error
+// reporting (cmd/commandem/resolve.go) with every other pattern verb.
+func resolveAgentDefProject(pattern string) (*project.Project, int) {
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return nil, 1
+	}
+	hit := matchProject(pattern, registry.ToProjects(projects))
+	if hit == nil {
+		return nil, 1
+	}
+	return hit, 0
+}
+
+// writeAgentDefFile is the one write path every new mode's file output goes
+// through: parent directories created, GuardTestWrite's real-support-dir
+// trip wire (harmless here since these paths are always inside a project's
+// working_dir, never the commandem support dir, but cheap and consistent
+// with agentdef's own writers), then store.WriteAtomic (fsync + tmp+rename).
+func writeAgentDefFile(path string, data []byte) error {
+	if err := support.GuardTestWrite(path); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return store.WriteAtomic(path, data, 0o644)
+}
+
+// resolveAgentCreateEncoding picks the encoding a brand-new definition is
+// saved in: an explicit --encoding, else the agent_format preference
+// (default toml), per section 1.1 ("only a new definition picks a format").
+func resolveAgentCreateEncoding(explicit string) (agentdef.Format, error) {
+	if explicit != "" {
+		return agentdef.ParseFormatName(explicit)
+	}
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return agentdef.FormatTOML, nil
+	}
+	return agentdef.ParseFormatName(prefs.AgentFormatOr("toml"))
+}
+
+func agentDefFileExt(f agentdef.Format) string {
+	switch f {
+	case agentdef.FormatYAML:
+		return ".yaml"
+	case agentdef.FormatJSON:
+		return ".json"
+	default:
+		return ".toml"
+	}
+}
+
+// sniffManagedFormat distinguishes a Managed Agents JSON body from a Console
+// YAML one when there is no file extension to go by (stdin, or an
+// unrecognized extension): JSON's only valid top-level start is an object,
+// so a '{' first non-whitespace byte is conclusive; anything else is
+// treated as YAML, Managed's other documented wire shape.
+func sniffManagedFormat(data []byte) agentdef.Format {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		return agentdef.FormatJSON
+	}
+	return agentdef.FormatYAML
+}
+
+// listProjectAgentSlugs enumerates every recognized agent-definition slug
+// directly under dir (.commandem/agents), deduping a slug that resolves via
+// more than one recognized extension (ResolveSource is the single-slug,
+// ambiguity-refusing version of this; --check needs the whole set instead,
+// so an ambiguous pair is silently SKIPPED here rather than aborting the
+// whole audit -- each slug's own LoadProject call, in the caller, still
+// surfaces that ambiguity individually when it is reached).
+func listProjectAgentSlugs(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var slugs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if _, err := agentdef.DetectFormat(e.Name()); err != nil {
+			continue
+		}
+		slug := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
+		if !agentdef.IsSlug(slug) || seen[slug] {
+			continue
+		}
+		seen[slug] = true
+		slugs = append(slugs, slug)
+	}
+	sort.Strings(slugs)
+	return slugs, nil
+}
+
+// --- --templates ----------------------------------------------------------
+
+type agentTemplateSummary struct {
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Engine      string `json:"engine,omitempty"`
+	HasOutcome  bool   `json:"has_outcome,omitempty"`
+	HasSchedule bool   `json:"has_schedule,omitempty"`
+	HasArtifact bool   `json:"has_artifact,omitempty"`
+}
+
+func cmdAgentsTemplates(cmd *cobra.Command) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	tstore := agentdeftemplates.Store()
+	slugs, err := tstore.ListTemplates()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: list agent templates: %v\n", err)
+		return 1
+	}
+	rows := make([]agentTemplateSummary, 0, len(slugs))
+	for _, slug := range slugs {
+		doc, err := tstore.LoadTemplate(slug)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: load template %s: %v\n", slug, err)
+			return 1
+		}
+		d := doc.Definition
+		rows = append(rows, agentTemplateSummary{
+			Slug: d.Slug, Name: d.Name, Description: d.Description,
+			Engine:      string(d.Routing.Engine),
+			HasOutcome:  d.Properties.Outcome != nil,
+			HasSchedule: d.Properties.Schedule != nil,
+			HasArtifact: d.Properties.Artifact != nil,
+		})
+	}
+	if asJSON {
+		return emitJSON(map[string]any{"templates": rows})
+	}
+	if len(rows) == 0 {
+		fmt.Println("(no built-in agent templates)")
+		return 0
+	}
+	for _, r := range rows {
+		fmt.Printf("%-22s %s\n", r.Slug, r.Name)
+		if r.Description != "" {
+			fmt.Printf("  %s\n", oneLine(r.Description))
+		}
+	}
+	return 0
+}
+
+// --- --validate -------------------------------------------------------
+
+type agentGateResult struct {
+	Path   string `json:"path"`
+	Valid  bool   `json:"valid"`
+	Error  string `json:"error,omitempty"`
+	Claims int    `json:"claims,omitempty"`
+}
+
+type agentValidateResult struct {
+	Slug  string           `json:"slug"`
+	Valid bool             `json:"valid"`
+	Error string           `json:"error,omitempty"`
+	Gate  *agentGateResult `json:"gate,omitempty"`
+}
+
+// validateAgentGate is a read-only parse of the referenced gate contract
+// (gatecontract.DecodeContract): it never runs `gate preflight`/`resolve`,
+// which execute the contract's declared shell controls -- a validate
+// command must stay side-effect-free.
+func validateAgentGate(workingDir, gatePath string) agentGateResult {
+	result := agentGateResult{Path: gatePath}
+	data, err := os.ReadFile(filepath.Join(workingDir, gatePath))
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	contract, err := gatecontract.DecodeContract(data)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	result.Valid = true
+	result.Claims = len(contract.Claims)
+	return result
+}
+
+func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --validate <name> [--json]")
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	slug := agentdef.NormalizeSlug(name)
+	result := agentValidateResult{Slug: slug}
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	doc, err := defStore.LoadProject(slug)
+	if err != nil {
+		result.Error = err.Error()
+	} else {
+		result.Valid = true
+		if o := doc.Definition.Properties.Outcome; o != nil && o.Gate != "" {
+			gateResult := validateAgentGate(hit.WorkingDir, o.Gate)
+			result.Gate = &gateResult
+			if !gateResult.Valid {
+				result.Valid = false
+			}
+		}
+	}
+	if asJSON {
+		if code := emitJSON(map[string]any{"validate": result}); code != 0 {
+			return code
+		}
+		if result.Valid {
+			return 0
+		}
+		return 1
+	}
+	if result.Valid {
+		fmt.Printf("%s: valid\n", slug)
+		return 0
+	}
+	if result.Error != "" {
+		fmt.Printf("%s: invalid: %s\n", slug, result.Error)
+	} else if result.Gate != nil {
+		fmt.Printf("%s: invalid: outcome gate %s: %s\n", slug, result.Gate.Path, result.Gate.Error)
+	}
+	return 1
+}
+
+// --- --compile ----------------------------------------------------------
+
+type agentCompileWarning struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+type agentCompileFile struct {
+	Path       string `json:"path"`
+	Status     string `json:"status"`
+	MarkerHash string `json:"marker_hash,omitempty"`
+	Written    bool   `json:"written,omitempty"`
+	Refused    bool   `json:"refused,omitempty"`
+}
+
+type agentCompileTarget struct {
+	Target   string                `json:"target"`
+	Files    []agentCompileFile    `json:"files,omitempty"`
+	Warnings []agentCompileWarning `json:"warnings,omitempty"`
+}
+
+type agentCompileResult struct {
+	Slug    string               `json:"slug"`
+	Applied bool                 `json:"applied"`
+	Targets []agentCompileTarget `json:"targets"`
+}
+
+func parseCompileEngines(raw string) ([]agentdef.CompileTarget, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "all" {
+		return nil, nil
+	}
+	all := compile.EngineTargets()
+	var targets []agentdef.CompileTarget
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		t := agentdef.CompileTarget(part)
+		ok := false
+		for _, et := range all {
+			if et == t {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return nil, fmt.Errorf("unknown --engine %q (want claude, codex, gemini, antigravity, local, or all)", part)
+		}
+		targets = append(targets, t)
+	}
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("--engine must name at least one engine")
+	}
+	return targets, nil
+}
+
+func cmdAgentsCompile(cmd *cobra.Command, args []string, name string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	apply, _ := cmd.Flags().GetBool("apply")
+	force, _ := cmd.Flags().GetBool("force")
+	engineRaw, _ := cmd.Flags().GetString("engine")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --compile <name> [--engine claude,codex,...|all] [--apply] [--force] [--json]")
+		return 2
+	}
+	targets, err := parseCompileEngines(engineRaw)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if apply && agentDefSelfGateRefused("--compile --apply") {
+		return 1
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	slug := agentdef.NormalizeSlug(name)
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	doc, err := defStore.LoadProject(slug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	plans, err := compile.CompileMany(doc.Definition, targets, hit.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: compile %s: %v\n", slug, err)
+		return 1
+	}
+	result := agentCompileResult{Slug: slug, Applied: apply}
+	refused := false
+	for _, plan := range plans {
+		tr := agentCompileTarget{Target: string(plan.Target)}
+		for _, w := range plan.Warnings {
+			tr.Warnings = append(tr.Warnings, agentCompileWarning{Field: w.Field, Message: w.Message})
+		}
+		for _, f := range plan.Files {
+			full := filepath.Join(hit.WorkingDir, f.Path)
+			existing, readErr := os.ReadFile(full)
+			found := readErr == nil
+			status := compile.ClassifyExisting(existing, found)
+			fr := agentCompileFile{Path: f.Path, Status: string(status), MarkerHash: f.MarkerHash}
+			if apply {
+				switch {
+				case !status.Writable(force):
+					fr.Refused = true
+					refused = true
+				case found && bytes.Equal(existing, f.Data):
+					// Already current; nothing to write (idempotent re-run).
+				default:
+					if err := writeAgentDefFile(full, f.Data); err != nil {
+						fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", full, err)
+						return 1
+					}
+					fr.Written = true
+				}
+			}
+			tr.Files = append(tr.Files, fr)
+		}
+		result.Targets = append(result.Targets, tr)
+	}
+	exit := 0
+	if refused {
+		exit = 1
+	}
+	if asJSON {
+		if code := emitJSON(map[string]any{"compile": result}); code != 0 {
+			return code
+		}
+		return exit
+	}
+	printAgentCompileResult(result)
+	if refused {
+		fmt.Fprintln(os.Stderr, "commandem: one or more compiled files are hand-authored (unmarked); refused without --force.")
+	}
+	return exit
+}
+
+func printAgentCompileResult(result agentCompileResult) {
+	fmt.Printf("Compile plan for %s:\n", result.Slug)
+	for _, t := range result.Targets {
+		fmt.Printf("  [%s]\n", t.Target)
+		if len(t.Files) == 0 {
+			fmt.Println("    (no file for this target)")
+		}
+		for _, f := range t.Files {
+			line := fmt.Sprintf("    %s (%s)", f.Path, f.Status)
+			if result.Applied {
+				switch {
+				case f.Refused:
+					line += " REFUSED"
+				case f.Written:
+					line += " written"
+				default:
+					line += " unchanged"
+				}
+			}
+			fmt.Println(line)
+		}
+		for _, w := range t.Warnings {
+			fmt.Printf("    warning: %s: %s\n", w.Field, w.Message)
+		}
+	}
+	if !result.Applied {
+		fmt.Println("(dry run; pass --apply to write)")
+	}
+}
+
+// --- --check --------------------------------------------------------------
+
+type agentDriftEntry struct {
+	Slug   string `json:"slug"`
+	Target string `json:"target"`
+	Path   string `json:"path"`
+}
+
+func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --check [--json]")
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	slugs, err := listProjectAgentSlugs(defStore.Dir())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	drift := make([]agentDriftEntry, 0)
+	for _, slug := range slugs {
+		doc, err := defStore.LoadProject(slug)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", slug, err)
+			continue
+		}
+		plans, err := compile.CompileMany(doc.Definition, nil, hit.WorkingDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: compile %s: %v\n", slug, err)
+			continue
+		}
+		for _, plan := range plans {
+			for _, f := range plan.Files {
+				full := filepath.Join(hit.WorkingDir, f.Path)
+				existing, readErr := os.ReadFile(full)
+				if readErr != nil {
+					continue // StatusNew: nothing on disk to drift from.
+				}
+				if compile.ClassifyExisting(existing, true) == compile.StatusDrifted {
+					drift = append(drift, agentDriftEntry{Slug: slug, Target: string(plan.Target), Path: f.Path})
+				}
+			}
+		}
+	}
+	ok := len(drift) == 0
+	if asJSON {
+		if code := emitJSON(map[string]any{"check": map[string]any{"ok": ok, "drift": drift}}); code != 0 {
+			return code
+		}
+	} else if ok {
+		fmt.Println("agents: no drift.")
+	} else {
+		for _, d := range drift {
+			fmt.Printf("drifted: %s (%s) %s (hand-edited since the last compile)\n", d.Slug, d.Target, d.Path)
+		}
+	}
+	if ok {
+		return 0
+	}
+	return 1
+}
+
+// --- --import / --export ---------------------------------------------
+
+type agentImportMappingRow struct {
+	Field string `json:"field"`
+	Class string `json:"class"`
+	Note  string `json:"note"`
+}
+
+type agentImportResult struct {
+	Slug    string                  `json:"slug"`
+	Name    string                  `json:"name"`
+	Applied bool                    `json:"applied"`
+	Mapping []agentImportMappingRow `json:"mapping"`
+}
+
+// managedModeledTopLevelKeys names the Managed Agents wire object's
+// top-level keys internal/agentdef/managed.go models into Definition
+// fields (section 1.3's import/export map, top-level only -- the per-field
+// nuance there, e.g. toolset permission_policy being lossy-import, is a
+// finer grain than a one-row-per-top-level-key preview needs). Anything
+// else is retained verbatim in managed.raw (passthrough).
+var managedModeledTopLevelKeys = map[string]string{
+	"name": "exact", "description": "exact", "system": "exact",
+	"model": "exact", "tools": "mapped", "mcp_servers": "exact",
+	"skills": "lossy-import", "multiagent": "mapped", "metadata": "exact",
+}
+
+func buildManagedImportMapping(data []byte, format agentdef.Format) []agentImportMappingRow {
+	obj, err := agentdef.DecodeObject(data, format)
+	if err != nil {
+		return nil
+	}
+	keys := make([]string, 0, len(obj))
+	for k := range obj {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	rows := make([]agentImportMappingRow, 0, len(keys))
+	for _, k := range keys {
+		class, ok := managedModeledTopLevelKeys[k]
+		note := "modeled field"
+		if !ok {
+			class = "passthrough"
+			note = "retained verbatim in managed.raw"
+		}
+		rows = append(rows, agentImportMappingRow{Field: k, Class: class, Note: note})
+	}
+	return rows
+}
+
+func cmdAgentsImport(cmd *cobra.Command, args []string, source string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	apply, _ := cmd.Flags().GetBool("apply")
+	nameOverride, _ := cmd.Flags().GetString("name")
+	encodingRaw, _ := cmd.Flags().GetString("encoding")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --import <file|-> [--name N] [--apply] [--json]")
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+
+	var data []byte
+	var format agentdef.Format
+	if source == "-" {
+		b, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: read stdin: %v\n", err)
+			return 1
+		}
+		data = b
+		format = sniffManagedFormat(data)
+	} else {
+		b, err := os.ReadFile(source)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", source, err)
+			return 1
+		}
+		data = b
+		if f, err := agentdef.DetectFormat(source); err == nil && f != agentdef.FormatTOML {
+			format = f
+		} else {
+			format = sniffManagedFormat(data)
+		}
+	}
+
+	def, err := agentdef.ImportManaged(data, format)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: import: %v\n", err)
+		return 1
+	}
+	if nameOverride != "" {
+		def.Name = nameOverride
+		def.Slug = agentdef.NormalizeSlug(nameOverride)
+		if err := agentdef.Validate(def); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: import --name: %v\n", err)
+			return 1
+		}
+	}
+
+	result := agentImportResult{Slug: def.Slug, Name: def.Name, Mapping: buildManagedImportMapping(data, format)}
+
+	if apply {
+		if agentDefSelfGateRefused("--import --apply") {
+			return 1
+		}
+		encFmt, err := resolveAgentCreateEncoding(encodingRaw)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		out, err := agentdef.EncodeWithSchemaRef(def, encFmt)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: encode imported agent: %v\n", err)
+			return 1
+		}
+		defStore := agentdef.OpenProject(hit.WorkingDir)
+		if err := defStore.SaveProjectFormat(def.Slug, out, encFmt); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: save %s: %v\n", def.Slug, err)
+			return 1
+		}
+		result.Applied = true
+	}
+
+	if asJSON {
+		return emitJSON(map[string]any{"import": result})
+	}
+	if result.Applied {
+		fmt.Printf("Imported %q as %s (saved).\n", def.Name, def.Slug)
+	} else {
+		fmt.Printf("Imported %q as %s (dry run; use --apply to save).\n", def.Name, def.Slug)
+	}
+	for _, m := range result.Mapping {
+		fmt.Printf("  %-14s %-12s %s\n", m.Field, m.Class, m.Note)
+	}
+	return 0
+}
+
+func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
+	to, _ := cmd.Flags().GetString("to")
+	useYAML, _ := cmd.Flags().GetBool("yaml")
+	output, _ := cmd.Flags().GetString("output")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --export <name> --to managed-agents [--yaml] [--output F]")
+		return 2
+	}
+	if to != string(agentdef.CompileManaged) {
+		fmt.Fprintf(os.Stderr, "commandem: --export requires --to managed-agents (got %q).\n", to)
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	slug := agentdef.NormalizeSlug(name)
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	doc, err := defStore.LoadProject(slug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	format := agentdef.FormatJSON
+	if useYAML {
+		format = agentdef.FormatYAML
+	}
+	data, err := agentdef.ExportManaged(doc.Definition, format)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: export %s: %v\n", slug, err)
+		return 1
+	}
+	if output != "" {
+		if err := writeAgentDefFile(output, data); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", output, err)
+			return 1
+		}
+		fmt.Printf("Exported %s to %s.\n", slug, output)
+		return 0
+	}
+	os.Stdout.Write(data)
+	return 0
+}
+
+// --- --convert --------------------------------------------------------
+
+func cmdAgentsConvert(cmd *cobra.Command, args []string, name string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	to, _ := cmd.Flags().GetString("to")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --convert <name> --to toml|yaml|json [--json]")
+		return 2
+	}
+	if to == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --convert requires --to toml|yaml|json.")
+		return 2
+	}
+	target, err := agentdef.ParseFormatName(to)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	slug := agentdef.NormalizeSlug(name)
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	doc, err := defStore.LoadProject(slug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	oldPath, oldFormat, err := agentdef.ResolveSource(defStore.Dir(), slug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if oldFormat == target {
+		if asJSON {
+			return emitJSON(map[string]any{"convert": map[string]any{"slug": slug, "changed": false, "path": oldPath}})
+		}
+		fmt.Printf("%s is already %s.\n", slug, target)
+		return 0
+	}
+	if agentDefSelfGateRefused("--convert") {
+		return 1
+	}
+	data, err := agentdef.Convert(doc.Definition, target)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: convert %s: %v\n", slug, err)
+		return 1
+	}
+	newPath := filepath.Join(defStore.Dir(), slug+agentDefFileExt(target))
+	if err := writeAgentDefFile(newPath, data); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", newPath, err)
+		return 1
+	}
+	if err := os.Remove(oldPath); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: wrote %s but could not remove old %s: %v (two definitions now exist for %s; remove one by hand)\n", newPath, oldPath, err, slug)
+		return 1
+	}
+	if asJSON {
+		return emitJSON(map[string]any{"convert": map[string]any{"slug": slug, "changed": true, "from": oldPath, "to": newPath}})
+	}
+	fmt.Printf("Converted %s: %s -> %s.\n", slug, oldPath, newPath)
+	return 0
+}
+
+// --- --create --template ----------------------------------------------
+
+func cmdAgentsCreateFromTemplate(cmd *cobra.Command, args []string, rawName, templateSlug string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --create <name> --template <slug> [--engine E] [--encoding toml|yaml|json] [--force]")
+		return 2
+	}
+	name := normalizeAgentName(rawName)
+	if name == "" {
+		fmt.Fprintf(os.Stderr, "commandem: %q is not a usable agent name (need letters/digits).\n", rawName)
+		return 2
+	}
+	if agentDefSelfGateRefused("--create --template") {
+		return 1
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+
+	tpl, err := agentdeftemplates.Store().LoadTemplate(templateSlug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: template %q: %v\n", templateSlug, err)
+		return 1
+	}
+	def := tpl.Definition
+	def.Name = strings.TrimSpace(rawName)
+	if def.Name == "" {
+		def.Name = name
+	}
+	def.Slug = name
+	def.Provenance.Template = &agentdef.TemplateRef{Name: templateSlug, Version: 1}
+	if engineRaw, _ := cmd.Flags().GetString("engine"); engineRaw != "" && engineRaw != "all" {
+		eng := agentdef.Engine(engineRaw)
+		valid := false
+		for _, e := range agentdef.Engines() {
+			if e == eng {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			fmt.Fprintf(os.Stderr, "commandem: unknown --engine %q.\n", engineRaw)
+			return 2
+		}
+		def.Routing.Engine = eng
+	}
+	if err := agentdef.Validate(def); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	if _, _, err := agentdef.ResolveSource(defStore.Dir(), def.Slug); err == nil {
+		fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists in %s; use --compile/--convert to change it.\n", def.Slug, hit.Name)
+		return 1
+	}
+	encodingRaw, _ := cmd.Flags().GetString("encoding")
+	format, err := resolveAgentCreateEncoding(encodingRaw)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	data, err := agentdef.EncodeWithSchemaRef(def, format)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: encode %s: %v\n", def.Slug, err)
+		return 1
+	}
+	if err := defStore.SaveProjectFormat(def.Slug, data, format); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: save %s: %v\n", def.Slug, err)
+		return 1
+	}
+
+	// "+ claude target, as --create does today" (section 6.1): the legacy
+	// --create always wrote a .claude/agents/<name>.md alongside its
+	// implicit frontmatter-only shape. The agentdef-backed --create keeps
+	// that parity by also compiling + writing the richer claude target.
+	force, _ := cmd.Flags().GetBool("force")
+	plan, err := compile.Compile(def, agentdef.CompileClaude, hit.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: compile claude target for %s: %v\n", def.Slug, err)
+		return 1
+	}
+	for _, f := range plan.Files {
+		full := filepath.Join(hit.WorkingDir, f.Path)
+		existing, readErr := os.ReadFile(full)
+		status := compile.ClassifyExisting(existing, readErr == nil)
+		if !status.Writable(force) {
+			fmt.Fprintf(os.Stderr, "commandem: %s already has a hand-authored %s; the agent definition was saved, but its claude target was not overwritten (use --force).\n", hit.Name, f.Path)
+			continue
+		}
+		if err := writeAgentDefFile(full, f.Data); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", full, err)
+			return 1
+		}
+	}
+
+	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+		return emitJSON(map[string]any{"create": map[string]any{
+			"slug": def.Slug, "name": def.Name, "template": templateSlug, "project": hit.Name,
+		}})
+	}
+	fmt.Printf("Created agent %q in %s from template %q (invoke it as `%s`).\n", def.Name, hit.Name, templateSlug, def.Slug)
+	return 0
+}

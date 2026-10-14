@@ -1,0 +1,432 @@
+// Agent Builder CLI mode coverage (A4, docs/design-agent-builder.md section
+// 6.1 + the A4 row in section 8). These drive the REAL shipped binary
+// (cmd/commandem/agentsdef.go's cmdAgentsDispatch) through the full
+// create-from-template -> compile (dry-run then --apply) -> check -> drift
+// lifecycle, plus import/export/convert and the unattended self-gate -- the
+// behavior a unit test on agentdef's internal package can't prove (that the
+// shipped `commandem agents` verb actually wires these flags end to end).
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
+	c := newCLI(t)
+	out, stderr, code := c.run("agents", "--templates", "--json")
+	if code != 0 {
+		t.Fatalf("agents --templates --json exit %d: %s", code, stderr)
+	}
+	var resp struct {
+		Templates []struct {
+			Slug string `json:"slug"`
+			Name string `json:"name"`
+		} `json:"templates"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode --templates --json (want an object under \"templates\"): %v\n%s", err, out)
+	}
+	if len(resp.Templates) == 0 {
+		t.Fatal("expected at least one built-in agent template")
+	}
+	found := map[string]bool{}
+	for _, tpl := range resp.Templates {
+		found[tpl.Slug] = true
+		if tpl.Name == "" {
+			t.Errorf("template %q has an empty display name", tpl.Slug)
+		}
+	}
+	for _, want := range []string{"blank", "deep-researcher", "bug-hunter-auditor"} {
+		if !found[want] {
+			t.Errorf("--templates is missing the T1 flagship template %q: %+v", want, resp.Templates)
+		}
+	}
+	// --templates needs no project pattern.
+	if _, stderr, code := c.run("agents", "--templates"); code != 0 {
+		t.Fatalf("agents --templates (text mode, no project) exit %d: %s", code, stderr)
+	}
+}
+
+// TestAgentdefCreateCompileCheckLifecycle is the main acceptance path from
+// the A4 brief: --create --template writes a project definition (+ its
+// claude target, legacy --create parity); --compile without --apply writes
+// NOTHING (checked RED by asserting the engine files are absent both before
+// AND after the dry-run call); --compile --apply writes the marked files; a
+// second --apply is idempotent (no file rewritten, every status "current");
+// and --check exits 1 only after a file drifts from its own marker.
+func TestAgentdefCreateCompileCheckLifecycle(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-demo")
+
+	if _, stderr, code := c.run("agents", "agentdef-demo", "--create", "Reviewer Bot", "--template", "blank"); code != 0 {
+		t.Fatalf("create --template blank: exit %d: %s", code, stderr)
+	}
+
+	defPath := filepath.Join(dir, ".commandem", "agents", "reviewer-bot.toml")
+	if _, err := os.Stat(defPath); err != nil {
+		t.Fatalf("expected a commandem.agent definition at %s: %v", defPath, err)
+	}
+	claudePath := filepath.Join(dir, ".claude", "agents", "reviewer-bot.md")
+	if _, err := os.Stat(claudePath); err != nil {
+		t.Fatalf("expected --create to also compile the claude target (legacy parity): %v", err)
+	}
+	codexPath := filepath.Join(dir, ".codex", "agents", "reviewer-bot.toml")
+	geminiPath := filepath.Join(dir, ".gemini", "agents", "reviewer-bot.md")
+	antigravityPath := filepath.Join(dir, ".agents", "agents", "reviewer-bot", "agent.md")
+	otherTargets := []string{codexPath, geminiPath, antigravityPath}
+	for _, p := range otherTargets {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("--create wrote %s; it must only touch the claude target, not every engine", p)
+		}
+	}
+
+	// RED: a dry-run --compile across every engine must write nothing.
+	out, stderr, code := c.run("agents", "agentdef-demo", "--compile", "reviewer-bot", "--engine", "all", "--json")
+	if code != 0 {
+		t.Fatalf("dry-run compile: exit %d: %s", code, stderr)
+	}
+	for _, p := range otherTargets {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("a dry-run `--compile` (no --apply) wrote %s; it must write nothing", p)
+		}
+	}
+	var preview struct {
+		Compile struct {
+			Applied bool `json:"applied"`
+			Targets []struct {
+				Target string `json:"target"`
+				Files  []struct {
+					Path   string `json:"path"`
+					Status string `json:"status"`
+				} `json:"files"`
+			} `json:"targets"`
+		} `json:"compile"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatalf("decode compile preview JSON: %v\n%s", err, out)
+	}
+	if preview.Compile.Applied {
+		t.Fatal("a dry-run --compile reported applied=true")
+	}
+	if len(preview.Compile.Targets) != 5 {
+		t.Fatalf("expected the 5 engine targets (claude/codex/gemini/antigravity/local), got %d: %+v", len(preview.Compile.Targets), preview.Compile.Targets)
+	}
+
+	// GREEN: --apply writes the marked (new) files.
+	if _, stderr, code := c.run("agents", "agentdef-demo", "--compile", "reviewer-bot", "--engine", "all", "--apply", "--json"); code != 0 {
+		t.Fatalf("--compile --apply: exit %d: %s", code, stderr)
+	}
+	for _, p := range otherTargets {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("expected %s to exist after --compile --apply: %v", p, err)
+		}
+	}
+
+	// A second --apply run is idempotent: nothing is rewritten, every file
+	// classifies "current".
+	out2, stderr2, code2 := c.run("agents", "agentdef-demo", "--compile", "reviewer-bot", "--engine", "all", "--apply", "--json")
+	if code2 != 0 {
+		t.Fatalf("second --compile --apply: exit %d: %s", code2, stderr2)
+	}
+	var second struct {
+		Compile struct {
+			Targets []struct {
+				Files []struct {
+					Status  string `json:"status"`
+					Written bool   `json:"written"`
+				} `json:"files"`
+			} `json:"targets"`
+		} `json:"compile"`
+	}
+	if err := json.Unmarshal([]byte(out2), &second); err != nil {
+		t.Fatalf("decode second compile JSON: %v\n%s", err, out2)
+	}
+	for _, tgt := range second.Compile.Targets {
+		for _, f := range tgt.Files {
+			if f.Written {
+				t.Errorf("a second --compile --apply run rewrote a file; not idempotent: %+v", f)
+			}
+			if f.Status != "current" {
+				t.Errorf("expected status \"current\" on an idempotent re-run, got %q", f.Status)
+			}
+		}
+	}
+
+	// --check is clean before any hand edit.
+	if _, stderr, code := c.run("agents", "agentdef-demo", "--check"); code != 0 {
+		t.Fatalf("--check before any hand edit should be clean (exit 0): got %d: %s", code, stderr)
+	}
+
+	// Hand-edit a compiled file without touching its marker line -- the
+	// drift --check must catch.
+	data, err := os.ReadFile(claudePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(claudePath, append(data, []byte("\nhand edited after compile\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out3, stderr3, code3 := c.run("agents", "agentdef-demo", "--check", "--json")
+	if code3 != 1 {
+		t.Fatalf("--check after a hand edit should exit 1, got %d: %s", code3, stderr3)
+	}
+	var checkResp struct {
+		Check struct {
+			OK    bool `json:"ok"`
+			Drift []struct {
+				Slug   string `json:"slug"`
+				Target string `json:"target"`
+				Path   string `json:"path"`
+			} `json:"drift"`
+		} `json:"check"`
+	}
+	if err := json.Unmarshal([]byte(out3), &checkResp); err != nil {
+		t.Fatalf("decode --check JSON: %v\n%s", err, out3)
+	}
+	if checkResp.Check.OK || len(checkResp.Check.Drift) == 0 {
+		t.Fatalf("expected --check to report drift for the hand-edited claude target: %+v", checkResp.Check)
+	}
+	foundDrift := false
+	for _, d := range checkResp.Check.Drift {
+		if d.Slug == "reviewer-bot" && d.Target == "claude" {
+			foundDrift = true
+		}
+	}
+	if !foundDrift {
+		t.Fatalf("expected the hand-edited claude file to be named in the drift list: %+v", checkResp.Check.Drift)
+	}
+}
+
+// TestAgentdefCompileRefusesUnmarkedFileWithoutForce confirms A3's
+// ClassifyExisting/Writable refusal is actually honored by the --apply
+// writer: a hand-authored file at a compile target's path (no commandem
+// marker) is refused, and a file left untouched proves nothing was written
+// over it.
+func TestAgentdefCompileRefusesUnmarkedFileWithoutForce(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-unmarked")
+	if _, stderr, code := c.run("agents", "agentdef-unmarked", "--create", "Legacy Bot", "--template", "blank"); code != 0 {
+		t.Fatalf("create: exit %d: %s", code, stderr)
+	}
+	// Hand-author the codex target before any compile ever reaches it.
+	codexDir := filepath.Join(dir, ".codex", "agents")
+	if err := os.MkdirAll(codexDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	codexPath := filepath.Join(codexDir, "legacy-bot.toml")
+	handAuthored := "# a hand-written codex agent file, no commandem marker\n"
+	if err := os.WriteFile(codexPath, []byte(handAuthored), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, stderr, code := c.run("agents", "agentdef-unmarked", "--compile", "legacy-bot", "--engine", "codex", "--apply", "--json")
+	if code != 1 {
+		t.Fatalf("expected --compile --apply to refuse the unmarked file (exit 1), got %d: %s\n%s", code, stderr, out)
+	}
+	after, err := os.ReadFile(codexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != handAuthored {
+		t.Fatal("the hand-authored codex file was overwritten despite having no commandem marker")
+	}
+
+	// --force lifts the refusal.
+	if _, stderr, code := c.run("agents", "agentdef-unmarked", "--compile", "legacy-bot", "--engine", "codex", "--apply", "--force"); code != 0 {
+		t.Fatalf("--compile --apply --force: exit %d: %s", code, stderr)
+	}
+	after2, err := os.ReadFile(codexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after2) == handAuthored {
+		t.Fatal("--force should have overwritten the hand-authored file")
+	}
+}
+
+// TestAgentdefSelfGateRefusesApplyAndCreate is the unattended self-gate
+// acceptance: COMMANDEM_AGENT_RUN=1 refuses both --compile --apply and
+// --create --template, before any write.
+func TestAgentdefSelfGateRefusesApplyAndCreate(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-gate")
+	if _, stderr, code := c.run("agents", "agentdef-gate", "--create", "Gate Bot", "--template", "blank"); code != 0 {
+		t.Fatalf("create: exit %d: %s", code, stderr)
+	}
+
+	_, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "agentdef-gate", "--compile", "gate-bot", "--engine", "codex", "--apply")
+	if code != 1 {
+		t.Fatalf("expected the self-gate to refuse --compile --apply under COMMANDEM_AGENT_RUN=1 (exit 1), got %d: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "refused") {
+		t.Fatalf("expected a refusal message on stderr, got: %s", stderr)
+	}
+	codexPath := filepath.Join(dir, ".codex", "agents", "gate-bot.toml")
+	if _, err := os.Stat(codexPath); err == nil {
+		t.Fatal("the self-gate should have refused before any write")
+	}
+
+	_, stderr, code = c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "agentdef-gate", "--create", "Other Bot", "--template", "blank")
+	if code != 1 {
+		t.Fatalf("expected the self-gate to refuse --create --template under COMMANDEM_AGENT_RUN=1 (exit 1), got %d: %s", code, stderr)
+	}
+	otherPath := filepath.Join(dir, ".commandem", "agents", "other-bot.toml")
+	if _, err := os.Stat(otherPath); err == nil {
+		t.Fatal("the self-gate should have refused --create --template before any write")
+	}
+}
+
+// TestAgentdefImportManagedFixtureMapsRows uses the owner fixture A2 ships
+// (internal/agentdef/testdata/managed/blank-agent.json) to prove --import
+// maps the Managed wire object into preview rows without writing anything,
+// then that --apply saves the resulting definition.
+func TestAgentdefImportManagedFixtureMapsRows(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-import")
+	fixture, err := filepath.Abs(filepath.Join("..", "..", "internal", "agentdef", "testdata", "managed", "blank-agent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(fixture); err != nil {
+		t.Fatalf("owner fixture missing: %v", err)
+	}
+
+	out, stderr, code := c.run("agents", "agentdef-import", "--import", fixture, "--json")
+	if code != 0 {
+		t.Fatalf("import: exit %d: %s", code, stderr)
+	}
+	var resp struct {
+		Import struct {
+			Slug    string `json:"slug"`
+			Name    string `json:"name"`
+			Applied bool   `json:"applied"`
+			Mapping []struct {
+				Field string `json:"field"`
+				Class string `json:"class"`
+				Note  string `json:"note"`
+			} `json:"mapping"`
+		} `json:"import"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode --import --json (want an object under \"import\"): %v\n%s", err, out)
+	}
+	if resp.Import.Applied {
+		t.Fatal("--import without --apply must not have saved anything")
+	}
+	if len(resp.Import.Mapping) == 0 {
+		t.Fatal("expected --import --json to map at least one field row")
+	}
+	foundName := false
+	for _, row := range resp.Import.Mapping {
+		if row.Field == "name" {
+			foundName = true
+			if row.Class == "" || row.Note == "" {
+				t.Errorf("mapping row for \"name\" is missing class/note: %+v", row)
+			}
+		}
+	}
+	if !foundName {
+		t.Fatalf("expected a mapping row for the \"name\" field: %+v", resp.Import.Mapping)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".commandem", "agents")); err == nil {
+		t.Fatal("--import without --apply must not create .commandem/agents")
+	}
+
+	out, stderr, code = c.run("agents", "agentdef-import", "--import", fixture, "--apply", "--json")
+	if code != 0 {
+		t.Fatalf("import --apply: exit %d: %s", code, stderr)
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode --import --apply --json: %v\n%s", err, out)
+	}
+	if !resp.Import.Applied {
+		t.Fatal("expected applied=true after --import --apply")
+	}
+	saved := filepath.Join(dir, ".commandem", "agents", resp.Import.Slug+".toml")
+	if _, err := os.Stat(saved); err != nil {
+		t.Fatalf("expected a saved definition at %s: %v", saved, err)
+	}
+
+	// The self-gate also refuses --import --apply.
+	if _, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "agentdef-import", "--import", fixture, "--name", "Gated Import", "--apply"); code != 1 {
+		t.Fatalf("expected the self-gate to refuse --import --apply, got %d: %s", code, stderr)
+	}
+}
+
+// TestAgentdefValidateExportConvert rounds out A4's remaining modes:
+// --validate on a freshly created definition, --export --to managed-agents
+// (raw JSON on stdout, not wrapped in a commandem --json envelope), and
+// --convert switching encodings (which must leave exactly one source file
+// behind -- never the ambiguous toml+yaml pair section 1.1 refuses).
+func TestAgentdefValidateExportConvert(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-vec")
+	if _, stderr, code := c.run("agents", "agentdef-vec", "--create", "Valid Bot", "--template", "blank"); code != 0 {
+		t.Fatalf("create: exit %d: %s", code, stderr)
+	}
+
+	out, stderr, code := c.run("agents", "agentdef-vec", "--validate", "valid-bot", "--json")
+	if code != 0 {
+		t.Fatalf("validate: exit %d: %s", code, stderr)
+	}
+	var v struct {
+		Validate struct {
+			Valid bool `json:"valid"`
+		} `json:"validate"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("decode --validate --json: %v\n%s", err, out)
+	}
+	if !v.Validate.Valid {
+		t.Fatalf("expected a freshly created agent to validate clean: %s", out)
+	}
+
+	// --export overlays CHANGED modeled fields onto the IMPORTED Managed wire
+	// object (managed.go's doc comment); a definition with populated
+	// Tools.Allow that was never imported has no per-capability toolset
+	// config to toggle and is correctly refused ("lacks an explicit modeled
+	// configuration") -- an honest A2 boundary, not a bug to route around.
+	// So export the round-trip case the feature is actually for: import the
+	// owner fixture, then export it unedited.
+	fixture, err := filepath.Abs(filepath.Join("..", "..", "internal", "agentdef", "testdata", "managed", "blank-agent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := c.run("agents", "agentdef-vec", "--import", fixture, "--apply"); code != 0 {
+		t.Fatalf("import for export round-trip: exit %d: %s", code, stderr)
+	}
+	exported, stderr, code := c.run("agents", "agentdef-vec", "--export", "untitled-agent", "--to", "managed-agents")
+	if code != 0 {
+		t.Fatalf("export: exit %d: %s", code, stderr)
+	}
+	var managed map[string]any
+	if err := json.Unmarshal([]byte(exported), &managed); err != nil {
+		t.Fatalf("--export --to managed-agents did not print raw Managed JSON: %v\n%s", err, exported)
+	}
+	if managed["name"] != "Untitled agent" {
+		t.Fatalf("expected the exported Managed object to carry name \"Untitled agent\", got %v", managed["name"])
+	}
+
+	tomlPath := filepath.Join(dir, ".commandem", "agents", "valid-bot.toml")
+	yamlPath := filepath.Join(dir, ".commandem", "agents", "valid-bot.yaml")
+	if _, stderr, code := c.run("agents", "agentdef-vec", "--convert", "valid-bot", "--to", "yaml", "--json"); code != 0 {
+		t.Fatalf("convert: exit %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(tomlPath); err == nil {
+		t.Fatal("--convert should remove the old-encoding source, never leave an ambiguous pair")
+	}
+	if _, err := os.Stat(yamlPath); err != nil {
+		t.Fatalf("expected a new YAML source after --convert: %v", err)
+	}
+	if _, stderr, code := c.run("agents", "agentdef-vec", "--validate", "valid-bot"); code != 0 {
+		t.Fatalf("validate after convert: exit %d: %s", code, stderr)
+	}
+
+	if _, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "agentdef-vec", "--convert", "valid-bot", "--to", "json"); code != 1 {
+		t.Fatalf("expected the self-gate to refuse --convert, got %d: %s", code, stderr)
+	}
+}
