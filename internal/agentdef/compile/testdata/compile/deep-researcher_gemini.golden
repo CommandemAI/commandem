@@ -1,0 +1,38 @@
+target: gemini
+=== file: .gemini/agents/deep-researcher.md (hash 10ba24168a4a) ===
+---
+# commandem:agent deep-researcher rev 10ba24168a4a (generated; edit .commandem/agents/deep-researcher.toml)
+# allow_web: true -- WebFetch (and the curl/wget shell clients, where this engine has one) is permitted; see permissions.allow_web
+# advisor: roles.super, consulted on ESCALATE at runtime (not expressible in this file)
+name: deep-researcher
+description: Conducts multi-step research with source synthesis and citations.
+tools:
+  - read_file
+  - grep_search
+  - glob
+  - web_fetch
+  - google_web_search
+  - write_file
+model: claude-opus-5-5
+mcpServers:
+  - commandem:
+      args:
+        - mcp
+        - --tools
+        - status,roadmap,recall,search,context,board
+        - --projects
+        - '@self'
+      command: commandem
+      type: stdio
+---
+
+You are a research agent.
+
+1. Decompose the question into sub-questions.
+2. Cite every claim.
+WARNING[tools.allow]: "Bash(git log:*)" is claude's scoped-bash pattern syntax; gemini has only one flat shell capability, so this entry has no equivalent and is omitted
+WARNING[model.effort]: gemini has no per-agent reasoning-effort field
+WARNING[permissions.mode]: gemini has no per-agent permission field; the session's approval policy applies
+WARNING[permissions.allow_web]: gemini has no per-agent egress toggle; the session's policy applies
+WARNING[skills]: gemini subagent files have no skills field (skills live separately under .gemini/skills/); not applied to this target
+WARNING[multiagent.subagents]: gemini subagents cannot invoke their own subagents
