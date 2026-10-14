@@ -1956,7 +1956,8 @@ extension ChatPaneView {
                 rewindBeforeIndex = canEditWithRewind ? n : nil
                 model.flash(ChatEditPolicy.notice(message: n, canRewind: canEditWithRewind))
             },
-            copyToComposer: { draft = $0; composerFocusNonce += 1 },
+            copyToComposer: { traceLinkEvent("copyToComposer closure invoked with \"\($0)\" "
+                + "(draft was \"\(draft)\")"); draft = $0; composerFocusNonce += 1 },
             resend: { chat.send($0) },
             retry: { if let last = lastUserText() { chat.send(last) } },
             toggleTool: { id in
