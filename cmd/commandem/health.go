@@ -216,12 +216,20 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	// Owner's-eye signal (Mission 801): a cheap, in-process notification-
+	// budget check (board + inbox only; see health_ownereye.go), surfaced
+	// additively like doctor's idle_workbenches -- informational, never
+	// gating health's own exit code, so a new signal can't silently turn
+	// into a new hard failure for every project's health run.
+	ownerEye := ownerEyeHealthSignal()
+
 	// Output.
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
-			"projects": projectResults,
+			"projects":  projectResults,
+			"owner_eye": ownerEye,
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
@@ -248,6 +256,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	} else if apply {
 		fmt.Println("commandem: --apply: nothing fixable to apply.")
 	}
+
+	fmt.Printf("\nowner's-eye (notification budget): %s -- %s (full audit: `commandem doctor --owner-eye`)\n",
+		colorizeGlyph(glyphFor(string(ownerEye.Status)), string(ownerEye.Status)), ownerEye.Message)
 
 	if anyFail {
 		return 1

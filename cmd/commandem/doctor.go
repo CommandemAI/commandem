@@ -373,8 +373,15 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	deps, _ := cmd.Flags().GetBool("deps")
 	missions, _ := cmd.Flags().GetBool("missions")
-	if deps && missions {
-		fmt.Fprintln(os.Stderr, "commandem: doctor --deps and --missions are mutually exclusive.")
+	ownerEye, _ := cmd.Flags().GetBool("owner-eye")
+	exclusive := 0
+	for _, b := range []bool{deps, missions, ownerEye} {
+		if b {
+			exclusive++
+		}
+	}
+	if exclusive > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: doctor --deps, --missions, and --owner-eye are mutually exclusive.")
 		return 2
 	}
 
@@ -384,6 +391,12 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	}
 	if missions {
 		return cmdDoctorMissions(apply, asJSON)
+	}
+	// --owner-eye is Mission 801's presentation audit: notification
+	// budget, truthful failure status, and render sentinels over real
+	// local state. Read-only like every other doctor mode; never applies.
+	if ownerEye {
+		return cmdDoctorOwnerEye(asJSON)
 	}
 
 	projects, invalid, err := registry.LoadFromCollect(registry.Dir())

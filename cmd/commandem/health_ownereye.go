@@ -1,0 +1,57 @@
+package main
+
+// `commandem health`'s owner_eye signal: a cheap, in-process SUBSET of the
+// full `commandem doctor --owner-eye` audit (notification budget only,
+// board + inbox, no subprocess fan-out and no session-transcript scan), so
+// a routine health run surfaces a taste of the presentation audit without
+// paying for the full sweep. See docs/owners-eye.md.
+
+import (
+	"context"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/ownereye"
+)
+
+// ownerEyeHealthSignal builds the notification-budget check from in-process
+// data only: every board message (any kind) and every inbox item from the
+// last 7 days, gathered WITHOUT the gh PR fan-out (noPRs=true) so this never
+// blocks on network. It is the same pure scorer `doctor --owner-eye` uses,
+// just fed a cheaper, board+inbox-only slice of events -- activity (the
+// third source) and the transcript-based truthful-status / render-sentinel
+// checks are deliberately NOT part of this signal; they need the subprocess
+// fan-out `commandem doctor --owner-eye` does.
+func ownerEyeHealthSignal() ownereye.Check {
+	var events []ownereye.NotificationEvent
+
+	if s, err := board.Open(); err == nil {
+		if msgs, err := s.List(0); err == nil {
+			for _, m := range msgs {
+				at, _ := time.Parse(time.RFC3339Nano, m.At)
+				kind := m.Kind
+				if kind == "" {
+					kind = board.KindNote
+				}
+				proj := m.From
+				if proj == "" {
+					proj = m.To
+				}
+				events = append(events, ownereye.NotificationEvent{
+					Source: "board", Kind: kind, Project: proj, Title: m.Body, At: at,
+				})
+			}
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	for _, it := range gatherInbox(ctx, cutoff, "", true /* noPRs: never block health on gh */) {
+		events = append(events, ownereye.NotificationEvent{
+			Source: "inbox", Kind: it.Kind, Project: it.Project, Title: it.Title, At: it.Created,
+		})
+	}
+
+	return ownereye.ScoreNotificationBudget(events, time.Now(), nil)
+}

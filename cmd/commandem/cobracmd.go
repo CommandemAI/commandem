@@ -1251,6 +1251,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Write the proposed registry or Mission-reference fixes.")
 				fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
 				fs.Bool("missions", false, "Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.")
+				fs.Bool("owner-eye", false, "Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDoctor)),
 		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
