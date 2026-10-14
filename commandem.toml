@@ -9793,6 +9793,10 @@ unit_kind = "task"
     text = "2026-10-13 evidence-first re-check (Claude workbench claude-win586; groundwork only, no shell/VM work started): the Mission's own trigger text above is now STALE -- it says \"GOOS=windows fails on internal/store's syscall.Flock, Setpgid process groups and Unix signals\", but task 586.1's commit e8193643 (2026-10-09) already fixed that four days before this check. Re-verified at main HEAD (0bff76f8): `GOOS=windows GOARCH=amd64 go build ./...` and `GOOS=windows GOARCH=arm64 go build ./...` both exit 0 with no output. `GOOS=linux` amd64/arm64 also both build clean (no existing check had verified that claim either). docs/known-limitations.md and CLAUDE.md's \"Migration trigger status\" section carried the same stale \"Windows does NOT compile\" claim; both corrected in this session, citing e8193643 and docs/windows-port-seams.md.\n\nWHAT COMPILES: the whole module, both archs, `go build ./...` clean.\n\nWHAT'S REAL (verified by reading each _windows.go file at HEAD, not just trusting docs/windows-port-seams.md's table): internal/filelock (LockFileEx/UnlockFileEx, full-range lock over empty sentinels) backing internal/store, internal/policy grants, internal/agents state locks, cmd/commandem's roadmap sync lock (roadmap_lock_windows.go) -- all real cross-process locking. internal/process (OpenProcess + WaitForSingleObject liveness, GetProcessTimes creation identity) backing internal/agents/internal/approvals/internal/incognito PID probes. internal/lowpri (SetPriorityClass IDLE_PRIORITY_CLASS) is real background-priority demotion.\n\nWHAT'S STUBBED (explicit \"not supported on Windows yet\" error, never silently no-ops or fakes success): agent process spawning + process-group cancel/reap (internal/agents/reap_windows.go), the memory watchdog (internal/agents/memwatch_windows.go), internal/checks.Run (shell execution), internal/launchd (service install/uninstall/status/logs -- NO service files get written), internal/actions (terminal/app open, provider sign-in exec), cmd/commandem/notify_windows.go (desktop notifications), cmd/commandem/run_windows.go (detached runs, usage-probe PTY, background roadmap auto-sync), cmd/commandem/notes_private_windows.go (private scratchpad append), internal/webverify/chrome_windows.go (browser verify). internal/privatedemo/ownership_windows.go fails CLOSED by design (no Windows UID/hardlink equivalent exists via fs.FileInfo, so ownership checks always refuse rather than approximate).\n\nWHAT WOULD BREAK AT RUNTIME TODAY: any command that needs to spawn an agent, run a project check, install a launchd/systemd-equivalent service, send a notification, open a terminal/app, or detach a background process would return a clean error immediately -- it would NOT hang, corrupt state, or silently do nothing. status/doctor/health/search-type read-only verbs and anything going through internal/store/internal/policy/internal/agents-state locking should work for real. This is a build lane, not a usable CLI yet.\n\nTEST-COMPILATION GAP (separate from the build claim, found during this check, not previously documented anywhere): `go vet ./...` / `go test -c` under GOOS=windows still fails in 4 packages because their test files call genuinely Unix-only syscalls without a build constraint -- internal/collabsync (syscall.Mkfifo, 3 call sites), internal/capbroker (SysProcAttr.Setpgid), internal/agents (syscall.Flock), and cmd/commandem/notes_test.go (unix.Mkfifo, testing the already-stubbed private-notes feature). Fixed one adjacent, purely-accidental instance of this same class in this session: 3 cmd/commandem test files (import_archive_inspect/setup/read_test.go) called a helper whose defining file (import_cursor_preview_test.go) was already darwin||linux-tagged, while they themselves weren't -- added the matching tag, mirroring the sibling import_cursor_apply_test.go that already had it. The remaining 4 are genuine Unix-only test logic tied to already-stubbed Windows features, not oversights; left undone as out of scope for evidence-first groundwork (would need test splitting, not a tag).\n\nREGRESSION GUARD ADDED: `make cross-check` (new Makefile target) cross-builds all four combos (windows/amd64, windows/arm64, linux/amd64, linux/arm64) via `go build ./...`. Deliberately build-only (not vet), so it's green today and only reds on a FUTURE syscall/build-tag regression, not on the 4 known test-compile gaps above. Not wired into pre-commit/pre-push (cold run measured ~80s, warm ~7s; this repo's hooks were deliberately kept lean after the 2026-08 hooks-latency audit) -- run it standalone, same \"before a release tag\" cadence as `make ci-local`.\n\nNEXT CONCRETE STEP for the post-v1.0 work (586.2 onward, NOT started here): task 586.2's shell-stack prototype needs 586.3's bridges before it has anything real to drive -- process-group containment (Job Objects) for agent spawn/check execution, ConPTY for terminal/usage-probe, real service lifecycle via Task Scheduler (not launchd/systemd), Credential Manager/DPAPI, and notification/tray. Until those land, a Windows shell prototype would be driving a core that refuses nearly every mutating operation. docs/windows-port-seams.md's own \"Remaining Mission 586 tasks 2-3\" section already describes this ordering; this comment just reconfirms it's still accurate and that the build-only claim it rests on is now independently re-verified rather than four days stale."
     at = "2026-10-13T09:20:51Z"
 
+  [[mission.comment]]
+    text = "2026-10-14 decision: WinUI 3 is the Windows client (docs/design-client-architecture.md); the Tauri bake-off task is superseded. This Mission keeps the Go-core groundwork (state dir, ConPTY + Job Objects, service/notification/credential bridges)."
+    at = "2026-10-14T05:10:52Z"
+
 [[mission]]
   id = "m-bcbdd7de"
   title = "WSL2 validation pass for the launch plan"
@@ -17540,6 +17544,10 @@ unit_kind = "task"
     text = "Google Play / TWA decided against (2026-10-14 plan): The brief asked to \"think this through honestly.\" A Trusted Web Activity binds ONE canonical origin's `/.well-known/assetlinks.json` (package name + SHA-256 signing cert fingerprint) into the APK at build time -- confirmed by reading Android's own docs: \"Android queries the corresponding websites for the Digital Asset Links file at `https://hostname/.well-known/assetlinks.json`\" (developer.android.com/ training/app-links/verify-applinks, fetched 2026-10-14). Commandem's web server is explicitly NOT one fixed origin: CLAUDE.md documents it as \"bound to Tailscale MagicDNS else `<host>.local:7375`\" (Mission 380's own text), and every self-hoster's Mac has a *different* tailnet hostname (`<name> (docs/plans/2026-10-14-android-windows.md)"
     at = "2026-10-14T04:52:25Z"
 
+  [[mission.comment]]
+    text = "2026-10-14 decision CHANGED: native Android (Kotlin + Compose) is now planned per docs/design-client-architecture.md; the web client stays as the stand-in. The Google Play/TWA analysis still stands for the web app."
+    at = "2026-10-14T05:10:54Z"
+
 [[mission]]
   id = "m-ac920c5c"
   title = "UX audit + owner feedback fixes (2026-10-13 merged backlog)"
@@ -17696,6 +17704,10 @@ unit_kind = "task"
     id = "t-ac924f3b"
     title = "Design: docs/design-web-client.md (Preact + TypeScript + signals, esbuild Go API at go generate, built output embedded via go:embed so go install never needs Node; P1 shell + Needs-you + projects, P2 chat + queue + diff with dispatch after scoped tokens, P3 roadmap + web pairing + push + install). Six owner decisions are recorded in the doc as options blocks."
 
+  [[mission.comment]]
+    text = "2026-10-14: stack changed to React + TypeScript (was Preact) by the client-architecture decision, since one web codebase serves several platforms; esbuild-at-go-generate, go:embed and the bundle-budget test stay. First load also needs a stale-while-revalidate /api/status (measured ~25s cold after a server restart on 253 projects) and workbench projects excluded from the status fan-out."
+    at = "2026-10-14T05:10:55Z"
+
 [[mission]]
   id = "m-77d9335b"
   title = "Core: Generic ACP adapter: drive any ACP-speaking CLI through commandem"
@@ -17816,6 +17828,10 @@ unit_kind = "task"
   priority = 32
   estimate = "S"
 
+  [[mission.comment]]
+    text = "2026-10-14: token generation targets are now Swift, CSS, Kotlin and C# (native Android and WinUI 3 decided), per docs/design-client-architecture.md."
+    at = "2026-10-14T05:10:56Z"
+
 [[mission]]
   id = "m-4f27e91b"
   title = "macOS: Spotlight indexing and Quick Look file preview"
@@ -17935,4 +17951,34 @@ unit_kind = "task"
   issue = 0
   priority = 30
   estimate = "L"
+
+[[mission]]
+  id = "m-c221ae73"
+  title = "All surfaces: Versioned API contract with generated clients and a conformance suite"
+  status = "now"
+  note = "Trigger: owner committed to native-per-platform on one contract (docs/design-client-architecture.md, 2026-10-14). Evidence: Mac and iOS decode the same JSON with separate hand-written types, the web page drifted furthest, and three more clients (React web, Android, Windows) are planned. Scope: one versioned schema for every /api payload and stream event the clients read, generated from the Go types (agentdef schema generator precedent) and checked in; generated types for Swift (CommandemKit), TypeScript, Kotlin and C#; a conformance suite of recorded fixtures (incl. unknown fields, missing optionals, zero times) every client must pass; shared rules for labels, the needs-you count and per-item actions. Acceptance: changing a Go payload type without regenerating fails a test (seen red); each client's decoder passes the conformance fixtures; a deliberately dropped field is caught. Depends: none; blocks clean Android/Windows/web work."
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 1
+  estimate = "XL"
+
+[[mission]]
+  id = "m-de50a0d6"
+  title = "Android: Native Kotlin + Jetpack Compose client at iOS parity"
+  status = "next"
+  note = "Trigger: owner, 2026-10-14: 'we could do native android? i have an android device and the app is fairly simple' and the native-per-platform architecture (docs/design-client-architecture.md). Evidence: iOS is 34 files, ~9.5k lines; Android tooling is not installed (no JDK 17+, no Android SDK). Scope: P0 toolchain (owner-approved install), project skeleton, QR pairing, status; P1 needs-you inbox + approvals, chat with option chips; P2 fleet queue + kill, roadmap, push (FCM or self-hosted UnifiedPush/ntfy, payload = deep-link id only), widgets. Built against the versioned contract's generated Kotlin types. Acceptance per phase: emulator UI tests plus a run on the owner's device; conformance suite passes. Depends: the API contract Mission; owner approval to install JDK + Android SDK."
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 2
+  estimate = "XL"
+
+[[mission]]
+  id = "m-eced4d8a"
+  title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
+  status = "next"
+  note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
+  campaign = "Superior on every surface (2026-10-14 plan)"
+  issue = 0
+  priority = 3
+  estimate = "XL"
 # <<< commandem roadmap <<<
