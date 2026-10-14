@@ -698,7 +698,25 @@ section above or in `commandem <verb> -h`.
   databases change daily not per-commit; mirrors `links --install`),
   --uninstall; a critical/high finding raises attention like a down
   monitor, NOT folded into `health`; remediation stays a human `enqueue`
-  decision, never auto-staged); `stalled` list stuck Claude
+  decision, never auto-staged); `codescan` (`commandem codescan [<pat>]`)
+  scans projects' SOURCE CONTENT, fleet-wide and parallel like `search`, for a frozen,
+  path-filtered pattern set (`internal/codescan`: eval/exec injection,
+  unsafe deserialization, shell injection, XSS sinks, disabled TLS
+  verification, weak crypto, GitHub Actions script injection, hardcoded
+  credentials reusing `internal/secrets`) -- distinct from `vulns`
+  (declared DEPENDENCY CVEs) and `policy` (tool EXECUTION); `--json`,
+  `--diff` (scope to uncommitted changes); a critical/high finding raises
+  attention (rules.codeScanHighSeverity), never auto-acts; per-rule
+  precision/recall is measured against a labelled corpus
+  (docs/code-content-security-precision.md, gated by
+  `TestCodeScanPrecision`). ALSO rides the existing `commandem hooks`
+  PreToolUse mechanism as an ADVISORY (never blocking): the same
+  already-installed tier hook now also names a critical/high
+  eval/exec-injection, unsafe-deserialization, shell-injection, XSS,
+  disabled-TLS, or hardcoded-credential pattern in a pending
+  Edit/Write/MultiEdit via `additionalContext` -- no `permissionDecision`
+  key, so the turn always proceeds; `COMMANDEM_HOOKS_NO_CODESCAN=1` opts
+  out; `stalled` list stuck Claude
   sessions (a chat left waiting on you past a window, or a session gone
   quiet mid-task) -- rides the existing attention->notify->trigger
   pipeline (no new event source), labels each owned (nudge-able) vs

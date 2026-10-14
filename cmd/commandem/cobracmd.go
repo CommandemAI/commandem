@@ -176,7 +176,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status", "metrics": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "vulns": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "vulns": "status", "codescan": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
@@ -1374,6 +1374,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("install", false, "Install a launchd/systemd agent that runs the scan on a schedule (default 24h).")
 				fs.Bool("uninstall", false, "Remove the dependency-scan launchd/systemd agent.")
 			}, cmdVulns)),
+		withProjectCompletion(leafCobra("codescan [pattern]",
+			"Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("diff", false, "Scan only files with uncommitted changes (working tree + staged) instead of the whole tracked tree.")
+			}, cmdCodescan)),
 		leafCobra("notify", "Watch the attention bucket and send macOS notifications.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "30s", "Polling interval (floor 5s).")
