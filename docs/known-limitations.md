@@ -113,6 +113,30 @@ miss.
   env by the child itself -- deliberate, test-pinned
   (`TestUnattendedTurn_NeverHandsTheAgentFullAccess`), but worth knowing if
   you're reasoning about where the marker actually lives.
+- **Antigravity and goose have NO reachable path for a project's own
+  `commandem.toml [policy] deny` rule, in any mode, interactive or
+  unattended.** (2026-10-14, Mission 807) This is a DIFFERENT, narrower gap
+  than the RiskyToolDenylist bullet above: `docs/guardrail-parity.md`
+  measures `sharedDenied` -- the owner's hand-authored custom deny-rule
+  check -- across claude/codex/gemini-acp/local, and antigravity/goose are
+  not measured there either, because CHECKING (not assuming) found neither
+  adapter has any call site into `sharedDenied` or the gate-side glue that
+  benchmark drives. Antigravity's headless stream has no interactive
+  permission protocol at all (its own doc comment,
+  `internal/agents/antigravity.go:13`); in its sandboxed modes native
+  Antigravity settings decide tool permissions, and in Full access
+  (`--dangerously-skip-permissions`) nothing is confined, a commandem deny
+  rule included. goose has no native OS sandbox and no approval wire
+  commandem can gate (`internal/agents/agentproxy.go`'s gooseAgent doc
+  comment); its only unattended guardrail is the `--verify` gate described
+  above. Independently corroborated by Mission 753's frozen capability
+  matrix (`internal/agentcapabilities/matrix.go`), which grades the broader
+  `Approvals` capability `Unavailable` for both for the same underlying
+  reason. **Do not rely on a project deny rule to stop an Antigravity or
+  goose turn** -- `docs/guardrail-parity.md`'s "Unmeasured adapters"
+  section is the disclosed, cited record of this gap, gated so it cannot
+  silently reopen if a future adapter is added without a parity
+  disposition (`TestGuardrailParityCoversEveryLiveAdapter`).
 
 ## Platform support
 
