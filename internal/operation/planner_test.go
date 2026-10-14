@@ -1,4 +1,4 @@
-package campaign
+package operation
 
 import (
 	"testing"
@@ -18,8 +18,8 @@ func findWarning(warnings []PlanWarning, kind, ref string) *PlanWarning {
 	return nil
 }
 
-func groupIndexOf(c *Campaign, missionRef string) (int, bool) {
-	for _, g := range c.Groups {
+func stageIndexOf(c *Operation, missionRef string) (int, bool) {
+	for _, g := range c.Stages {
 		for _, l := range g.Lanes {
 			if l.MissionRef == missionRef {
 				return g.Index, true
@@ -50,20 +50,20 @@ func TestPlanExcludesCyclicCandidates(t *testing.T) {
 	if findWarning(pr.Warnings, "cycle", b.MissionRef) == nil {
 		t.Fatalf("no cycle warning for %s; warnings=%+v", b.MissionRef, pr.Warnings)
 	}
-	if _, ok := groupIndexOf(pr.Campaign, a.MissionRef); ok {
-		t.Fatal("cyclic candidate a was placed into a group; want excluded")
+	if _, ok := stageIndexOf(pr.Operation, a.MissionRef); ok {
+		t.Fatal("cyclic candidate a was placed into a stage; want excluded")
 	}
-	if _, ok := groupIndexOf(pr.Campaign, b.MissionRef); ok {
-		t.Fatal("cyclic candidate b was placed into a group; want excluded")
+	if _, ok := stageIndexOf(pr.Operation, b.MissionRef); ok {
+		t.Fatal("cyclic candidate b was placed into a stage; want excluded")
 	}
-	if _, ok := groupIndexOf(pr.Campaign, c.MissionRef); !ok {
+	if _, ok := stageIndexOf(pr.Operation, c.MissionRef); !ok {
 		t.Fatal("unrelated candidate c was excluded by an unrelated cycle; want it placed")
 	}
 }
 
 // TestPlanRespectsDependencyOrder is the P1 acceptance test "planner
 // ordering respects dependencies": a chain A <- B <- C must land in three
-// strictly increasing groups, never collapsed into one.
+// strictly increasing stages, never collapsed into one.
 func TestPlanRespectsDependencyOrder(t *testing.T) {
 	a := Candidate{Project: "a", MissionRef: ref("a", "0000000a"), Title: "A", Tier: TierNow}
 	b := Candidate{Project: "b", MissionRef: ref("b", "0000000b"), Title: "B", Tier: TierNow, DependsOn: []string{a.MissionRef}}
@@ -71,14 +71,14 @@ func TestPlanRespectsDependencyOrder(t *testing.T) {
 
 	pr := Plan(PlanInput{Name: "w", Week: "2026-W42", Candidates: []Candidate{c, a, b}, Now: t0}) // deliberately out of order
 
-	ga, _ := groupIndexOf(pr.Campaign, a.MissionRef)
-	gb, _ := groupIndexOf(pr.Campaign, b.MissionRef)
-	gc, _ := groupIndexOf(pr.Campaign, c.MissionRef)
+	ga, _ := stageIndexOf(pr.Operation, a.MissionRef)
+	gb, _ := stageIndexOf(pr.Operation, b.MissionRef)
+	gc, _ := stageIndexOf(pr.Operation, c.MissionRef)
 	if !(ga < gb && gb < gc) {
-		t.Fatalf("group order = a:%d b:%d c:%d, want strictly increasing (dependency order)", ga, gb, gc)
+		t.Fatalf("stage order = a:%d b:%d c:%d, want strictly increasing (dependency order)", ga, gb, gc)
 	}
 	if ga != 0 {
-		t.Fatalf("a (no deps) landed in group %d, want 0", ga)
+		t.Fatalf("a (no deps) landed in stage %d, want 0", ga)
 	}
 	if len(pr.Warnings) != 0 {
 		t.Fatalf("unexpected warnings for a clean dependency chain: %+v", pr.Warnings)
@@ -104,7 +104,7 @@ func TestPlanRespectsQuotaCaps(t *testing.T) {
 		Now:     t0,
 	})
 
-	if got := pr.Campaign.LaneCount(); got != 3 {
+	if got := pr.Operation.LaneCount(); got != 3 {
 		t.Fatalf("admitted lane count = %d, want 3 (the account's MaxRuns)", got)
 	}
 	if len(pr.Deferred) != 2 {
@@ -132,7 +132,7 @@ func TestPlanRespectsCostCap(t *testing.T) {
 		Budgets: []AccountBudget{{Account: "claude", MaxCostUSD: usdp(10)}},
 		Now:     t0,
 	})
-	if got := pr.Campaign.LaneCount(); got != 2 {
+	if got := pr.Operation.LaneCount(); got != 2 {
 		t.Fatalf("admitted lane count = %d, want 2 (2*$4=$8 fits under $10, a third would reach $12)", got)
 	}
 }
@@ -150,13 +150,13 @@ func TestPlanPrioritizesCarryoverThenCommittedThenNowThenNext(t *testing.T) {
 		Budgets: []AccountBudget{{Account: "claude", MaxRuns: intp(2)}},
 		Now:     t0,
 	})
-	if _, ok := groupIndexOf(pr.Campaign, carry.MissionRef); !ok {
+	if _, ok := stageIndexOf(pr.Operation, carry.MissionRef); !ok {
 		t.Fatal("carryover candidate was deferred; want it admitted first")
 	}
-	if _, ok := groupIndexOf(pr.Campaign, now.MissionRef); !ok {
+	if _, ok := stageIndexOf(pr.Operation, now.MissionRef); !ok {
 		t.Fatal("now candidate was deferred; want it admitted second")
 	}
-	if _, ok := groupIndexOf(pr.Campaign, next.MissionRef); ok {
+	if _, ok := stageIndexOf(pr.Operation, next.MissionRef); ok {
 		t.Fatal("next-tier candidate was admitted despite the cap; want it the one deferred")
 	}
 }
@@ -173,10 +173,10 @@ func TestPlanCascadesDeferralAcrossDependency(t *testing.T) {
 		Budgets: []AccountBudget{{Account: "claude", MaxRuns: intp(0)}}, // claude has zero headroom: a is deferred
 		Now:     t0,
 	})
-	if _, ok := groupIndexOf(pr.Campaign, a.MissionRef); ok {
+	if _, ok := stageIndexOf(pr.Operation, a.MissionRef); ok {
 		t.Fatal("a was admitted despite a zero-run budget")
 	}
-	if _, ok := groupIndexOf(pr.Campaign, b.MissionRef); ok {
+	if _, ok := stageIndexOf(pr.Operation, b.MissionRef); ok {
 		t.Fatal("b (depends on deferred a) was admitted; want it deferred too (cascade)")
 	}
 	if findWarning(pr.Warnings, "blocked_by_dependency", b.MissionRef) == nil {
@@ -190,8 +190,8 @@ func TestPlanCascadesDeferralAcrossDependency(t *testing.T) {
 func TestPlanOutOfBatchDependencyWarnsButIncludesCandidate(t *testing.T) {
 	a := Candidate{Project: "a", MissionRef: ref("a", "0000000a"), Title: "A", Tier: TierNow, DependsOn: []string{ref("elsewhere", "00000fff")}}
 	pr := Plan(PlanInput{Name: "w", Week: "2026-W42", Candidates: []Candidate{a}, Now: t0})
-	if _, ok := groupIndexOf(pr.Campaign, a.MissionRef); !ok {
-		t.Fatal("candidate with only an out-of-batch dependency was excluded; want it placed in group 0")
+	if _, ok := stageIndexOf(pr.Operation, a.MissionRef); !ok {
+		t.Fatal("candidate with only an out-of-batch dependency was excluded; want it placed in stage 0")
 	}
 	if findWarning(pr.Warnings, "out_of_batch_dependency", a.MissionRef) == nil {
 		t.Fatalf("no out_of_batch_dependency warning; warnings=%+v", pr.Warnings)
@@ -207,15 +207,15 @@ func TestPlanExcludesInvalidCandidates(t *testing.T) {
 	if findWarning(pr.Warnings, "invalid_candidate", bad.MissionRef) == nil {
 		t.Fatalf("no invalid_candidate warning: %+v", pr.Warnings)
 	}
-	if pr.Campaign.LaneCount() != 0 {
-		t.Fatalf("lane count = %d, want 0", pr.Campaign.LaneCount())
+	if pr.Operation.LaneCount() != 0 {
+		t.Fatalf("lane count = %d, want 0", pr.Operation.LaneCount())
 	}
 }
 
 func TestPlanIsDraftAndUnauthorized(t *testing.T) {
 	a := Candidate{Project: "a", MissionRef: ref("a", "0000000a"), Title: "A", Tier: TierNow}
 	pr := Plan(PlanInput{Name: "w", Week: "2026-W42", Candidates: []Candidate{a}, Now: t0})
-	if pr.Campaign.Status != StatusDraft {
-		t.Fatalf("Plan() produced status %s, want draft (never auto-authorized)", pr.Campaign.Status)
+	if pr.Operation.Status != StatusDraft {
+		t.Fatalf("Plan() produced status %s, want draft (never auto-authorized)", pr.Operation.Status)
 	}
 }

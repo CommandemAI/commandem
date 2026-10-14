@@ -1,4 +1,4 @@
-package campaign
+package operation
 
 import (
 	"fmt"
@@ -7,31 +7,31 @@ import (
 )
 
 // Render produces the dry-run preview text for a planned (not yet
-// authorized) campaign: every group, its lanes, dependency notes, every
+// authorized) operation: every stage, its lanes, dependency notes, every
 // warning, and a disclosed-heuristic cost/window estimate -- the same shape
 // `conduct`'s and `saturate`'s existing dry-run previews already use,
 // one level up. Pure: no I/O, so a test asserts on exact lines.
 //
 // This is the "dry-run renderer" the P1 scope calls for; it has nothing to
 // do with executing or staging the plan -- it is read-only text over an
-// already-built PlanResult (or any Campaign, draft or not).
+// already-built PlanResult (or any Operation, draft or not).
 func Render(pr PlanResult) string {
 	var b strings.Builder
-	c := pr.Campaign
+	c := pr.Operation
 	laneCount := c.LaneCount()
 
-	fmt.Fprintf(&b, "%s (%s; %d lane(s) in %d group(s))\n", displayName(c), c.Status, laneCount, len(c.Groups))
+	fmt.Fprintf(&b, "%s (%s; %d lane(s) in %d stage(s))\n", displayName(c), c.Status, laneCount, len(c.Stages))
 	if laneCount == 0 {
 		b.WriteString("\nNo candidates survived into this plan.\n")
 	}
 
-	statuses := GroupDisplayStatuses(c)
-	for gi, g := range c.Groups {
+	statuses := StageDisplayStatuses(c)
+	for gi, g := range c.Stages {
 		b.WriteString("\n")
 		if gi == 0 {
-			fmt.Fprintf(&b, "Group %d (%s):\n", g.Index, statuses[gi])
+			fmt.Fprintf(&b, "Stage %d (%s):\n", g.Index, statuses[gi])
 		} else {
-			fmt.Fprintf(&b, "Group %d (%s -- waits on group %d):\n", g.Index, statuses[gi], gi-1)
+			fmt.Fprintf(&b, "Stage %d (%s -- waits on stage %d):\n", g.Index, statuses[gi], gi-1)
 		}
 		for _, l := range g.Lanes {
 			dep := ""
@@ -50,12 +50,12 @@ func Render(pr PlanResult) string {
 	}
 
 	total := 0.0
-	for _, g := range c.Groups {
+	for _, g := range c.Stages {
 		for _, l := range g.Lanes {
 			total += l.EstCostUSD
 		}
 	}
-	fmt.Fprintf(&b, "\nEstimated total: ~$%.2f across %d lane(s) in %d group(s) (a flat-plan heuristic, not an invoice).\n", total, laneCount, len(c.Groups))
+	fmt.Fprintf(&b, "\nEstimated total: ~$%.2f across %d lane(s) in %d stage(s) (a flat-plan heuristic, not an invoice).\n", total, laneCount, len(c.Stages))
 
 	if pr.RunsPerWindow > 0 && laneCount > 0 {
 		windows := int(math.Ceil(float64(laneCount) / float64(pr.RunsPerWindow)))
@@ -66,7 +66,7 @@ func Render(pr PlanResult) string {
 	return b.String()
 }
 
-func displayName(c *Campaign) string {
+func displayName(c *Operation) string {
 	if c.Name != "" {
 		return c.Name
 	}
