@@ -39,8 +39,8 @@
 // keeps "no daemon" true while still "advancing stages as dependencies
 // finish." Stage.Launcher and Lane.SwarmWorker stay unused in P3 (dispatch
 // is deliberately UNSTAMPED, not wired to internal/swarm, a scope reduction
-// recorded honestly rather than silently -- see the P3 honest-limits note in
-// docs/design-operation-runner.md's task record). Integration/SuiteRun/
+// recorded honestly rather than silently -- see the "P3 implementation
+// record" section in docs/design-operation-runner.md. Integration/SuiteRun/
 // LaneVerdict are exactly the shape P1 reserved, now populated for real.
 package operation
 
@@ -269,7 +269,7 @@ type Lane struct {
 	MaxBudgetUSD  float64  `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
 	EstCostUSD    float64  `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
 	Verify        string   `json:"verify,omitempty"`         // "" = project's check_command
-	SwarmWorker   string   `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md P3 honest-limits note)
+	SwarmWorker   string   `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
 	// The fields below are the DISPATCH OUTCOME (P3), written once after the
 	// lane's run.Run.Func completes. A lane with State==LaneDispatched and an
 	// empty Branch produced no change (a legitimate "already done" outcome,
