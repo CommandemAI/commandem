@@ -341,3 +341,27 @@ snapshot investment, sized as its own unit of work.
   AppKit chip's close button is positioned with a similar trailing inset,
   but the two layouts are not pixel-identical; this offset may need
   recalibration once a real run against the live window is possible.
+
+
+## Follow-up: source lifetime across selection (2026-10-15)
+
+The owner's cross-pane drag report prompted the permission-independent
+controls in `design-tab-cross-pane-no-hid.md`. Direct AppKit destination
+delivery into the actual pane move handler already passed in both directions;
+foreign-project refusal still displayed its reason. The unselected-source
+control instead went RED: selecting on press changed the render signature,
+which rebuilt and detached AppKit's pressed chip before its drag event.
+The previously selected chip was the passing opposite. Selection now paints
+existing chips in place, retaining their press origin/window, both selection
+colors and scroll-to-selected. The exact five controls then passed. This
+corrects the original assumption above that selection-on-press had no relevant
+tracking consequence; it preserves that affordance without replacing its
+pressed source.
+
+Only registry-backed Chat detail has the AppKit destination strip. Other
+pane modes, an automatic Roadmap companion and direct file/image previews
+do not. The strip-only scope and unsupported old SwiftUI catch-all remain;
+this change does not restore drop-anywhere. Full hardware dragging and
+assembled-window hit-test routing were not verified without event-posting
+permission. Structural metadata/theme changes still rebuild chips. See the
+causal follow-up for raw negatives, fixture limits and measured qualification.
