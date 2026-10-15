@@ -8,14 +8,14 @@ import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
 import app.commandem.android.model.Run
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /**
- * The same tolerant-decode policy [StatusDecoder] documents in full --
- * ignore a field this client doesn't know about yet, and accept an
- * explicit JSON `null` for a field this client's wire type declares
- * non-nullable with a default. Shared across the P1 endpoints added
- * alongside /api/status so a future server change only needs the same
- * red/green proof once per new field, not once per decoder.
+ * Generated optional fields preserve older-server omissions and explicit
+ * nulls; unknown fields stay forward compatible. The adapters below supply
+ * presentation defaults. Mutation authority has its own fail-closed probe.
  */
 internal val lenientApiJson = Json {
     ignoreUnknownKeys = true
@@ -27,25 +27,25 @@ object InboxDecoder {
     fun decode(raw: String): InboxResponse {
         val wire = lenientApiJson.decodeFromString(WireInboxResponse.serializer(), raw)
         return InboxResponse(
-            items = wire.items.map { it.toDomain() },
-            total = wire.total,
-            byKind = wire.byKind,
+            items = wire.items.orEmpty().map { it.toDomain() },
+            total = wire.total?.toInt() ?: 0,
+            byKind = wire.byKind.toIntMap(),
         )
     }
 
     private fun WireInboxItem.toDomain() = InboxItem(
-        kind = kind,
-        urgency = urgency,
-        project = project,
-        title = title,
+        kind = kind.orEmpty(),
+        urgency = urgency?.toInt() ?: 0,
+        project = project.orEmpty(),
+        title = title.orEmpty(),
         detail = detail,
-        ref = ref,
-        action = action,
+        ref = ref.orEmpty(),
+        action = action.orEmpty(),
         url = url,
         age = age,
         created = parseGoInstant(created),
         node = node,
-        risk = risk,
+        risk = risk?.toInt(),
         riskWhy = riskWhy,
     )
 }
@@ -55,25 +55,25 @@ object QueueDecoder {
     fun decode(raw: String): QueueResponse {
         val wire = lenientApiJson.decodeFromString(WireQueueResponse.serializer(), raw)
         return QueueResponse(
-            runs = wire.runs.map { it.toDomain() },
-            total = wire.total,
-            counts = wire.counts,
+            runs = wire.runs.orEmpty().map { it.toDomain() },
+            total = wire.total?.toInt() ?: 0,
+            counts = wire.counts.toIntMap(),
         )
     }
 
     private fun WireRun.toDomain() = Run(
-        runId = runId,
-        project = project,
-        task = task,
-        phase = phase,
+        runId = runID.orEmpty(),
+        project = project.orEmpty(),
+        task = task.orEmpty(),
+        phase = phase.orEmpty(),
         kind = kind,
         account = account,
         err = err,
-        outTokens = outTokens,
+        outTokens = outTokens ?: 0,
         startedAt = parseGoInstant(startedAt),
         live = live,
         node = node,
-        swarmId = swarmId,
+        swarmId = swarmID,
         swarmWorker = swarmWorker,
     )
 }
@@ -83,16 +83,16 @@ object ProjectDetailDecoder {
     fun decode(raw: String): ProjectDetail {
         val wire = lenientApiJson.decodeFromString(WireProjectDetail.serializer(), raw)
         return ProjectDetail(
-            name = wire.name,
+            name = wire.name.orEmpty(),
             workingDir = wire.workingDir,
-            bucket = parseProjectDetailBucket(wire.bucket),
-            summary = wire.summary,
+            bucket = parseProjectDetailBucket(wire.bucket.orEmpty()),
+            summary = wire.summary.orEmpty(),
             suggest = wire.suggest,
             gitBranch = wire.gitBranch,
-            gitDirty = wire.gitDirty,
-            gitAhead = wire.gitAhead,
-            gitBehind = wire.gitBehind,
-            checks = wire.checks.map { ProjectCheck(it.name, it.ok) },
+            gitDirty = wire.gitDirty ?: false,
+            gitAhead = wire.gitAhead?.toInt() ?: 0,
+            gitBehind = wire.gitBehind?.toInt() ?: 0,
+            checks = wire.checks.orEmpty().map { ProjectCheck(it.name.orEmpty(), it.ok ?: false) },
         )
     }
 
@@ -107,3 +107,8 @@ object ProjectDetailDecoder {
         else -> Bucket.UNKNOWN
     }
 }
+
+/** Schema maps decode as JsonObject; malformed individual counts stay absent. */
+internal fun JsonObject?.toIntMap(): Map<String, Int> = this?.entries?.mapNotNull { (key, value) ->
+    (value as? JsonPrimitive)?.intOrNull?.let { key to it }
+}?.toMap().orEmpty()

@@ -3,7 +3,7 @@
 // val json        = Json { allowStructuredMapKeys = true }
 // val streamError = json.parse(StreamError.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_error
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -17,7 +17,7 @@ import kotlinx.serialization.encoding.*
  */
 @Serializable
 data class StreamError (
-    val event: String,
-    val message: String,
-    val ts: String
+    val event: String? = null,
+    val message: String? = null,
+    val ts: String? = null
 )

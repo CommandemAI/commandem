@@ -1,0 +1,28 @@
+{
+  "$id": "https://commandem.app/contract/approval_decision_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Request body for an approval decision; owning gate socket and nonce remain server-only. Generated from internal/contract.ApprovalDecisionRequest; do not hand-edit.",
+  "properties": {
+    "decision": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "id"
+  ],
+  "title": "commandem POST /api/approvals/decision request v1",
+  "type": "object"
+}

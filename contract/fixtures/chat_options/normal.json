@@ -1,0 +1,53 @@
+{
+  "providers": [
+    {
+      "id": "claude",
+      "label": "Claude",
+      "models": [
+        "default",
+        "sonnet",
+        "opus",
+        "haiku"
+      ],
+      "efforts": [
+        "default",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "efforts_by_model": {
+        "sonnet": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "opus": [
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "default_model": "default",
+      "default_effort": "default",
+      "is_default": true
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "models": [
+        "default"
+      ],
+      "efforts": [
+        "default",
+        "low",
+        "medium",
+        "high"
+      ],
+      "default_model": "default",
+      "default_effort": "default"
+    }
+  ]
+}

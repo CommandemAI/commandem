@@ -1,0 +1,21 @@
+{
+  "project": "Commandem",
+  "provider": "claude",
+  "sessions": [
+    {
+      "id": "sess_8f3a21",
+      "provider": "claude",
+      "title": "Fix the dispatch 403 message",
+      "last_activity": "2026-10-14T12:00:00Z",
+      "messages": 42
+    },
+    {
+      "id": "sess_1c77bb",
+      "provider": "claude",
+      "title": "Android P1 review",
+      "messages": 7,
+      "source_project": "Commandem-claude-805-web",
+      "workbench_agent": "claude-805-web"
+    }
+  ]
+}

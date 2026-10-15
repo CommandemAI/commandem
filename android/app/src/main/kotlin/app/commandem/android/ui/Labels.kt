@@ -32,6 +32,15 @@ object Labels {
         else -> titleCase(phase)
     }
 
+    /** Mirrors `internal/roadmap`'s Mission `status` wire values (roadmap.go). */
+    fun roadmapStatusLabel(status: String): String = when (status) {
+        "now" -> "Now"
+        "next" -> "Next"
+        "later" -> "Later"
+        "done" -> "Done"
+        else -> titleCase(status)
+    }
+
     /** Mirrors `cmd/commandem/inbox.go`'s `inboxItem.Kind` wire values. */
     fun inboxKindLabel(kind: String): String = when (kind) {
         "approval" -> "Approval"

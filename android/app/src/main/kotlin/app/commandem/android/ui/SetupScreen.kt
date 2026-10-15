@@ -1,5 +1,6 @@
 package app.commandem.android.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -26,27 +28,38 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.Connection
+import app.commandem.android.model.PairResult
 import kotlinx.coroutines.launch
 
 /**
- * First-run (and re-auth) config: a server URL and its bearer token, the
- * manual-entry flow ios/Sources/SetupView.swift calls its "Advanced:
- * manual token" fallback -- this client's ONLY flow for P1 (no QR/scan-
- * to-pair yet; deferred, see android/README.md).
+ * First-run (and re-auth) config. The PRIMARY path is a one-time pairing
+ * code (`commandem pair`'s "Manual entry: URL + Code" fallback -- the
+ * SAME code a scanned QR encodes, typed instead of scanned; QR CAMERA
+ * scanning itself is deferred, see android/README.md). "Advanced: manual
+ * token" is the fallback [testConnection] flow P1 shipped, kept for a
+ * static `--token-file` token (`commandem web`'s own token, not a paired
+ * device's).
  *
- * [testConnection] validates the candidate by calling `GET /api/status`
- * with it (mirroring `CommandemAPI.connect(url:token:)`'s "validate before
- * saving" contract) rather than this screen guessing whether the
- * credentials are good; a rejection surfaces the server's own message
- * (wrong token -> 401, dispatch-disabled is irrelevant here since this is
- * a read-only call).
+ * [testConnection] validates the manual-token candidate by calling
+ * `GET /api/status` with it (mirroring `CommandemAPI.connect(url:token:)`'s
+ * "validate before saving" contract); [pair] exchanges a one-time code for
+ * a per-device token via `POST /api/pair` (unauthenticated by design --
+ * the code IS the credential, so there is nothing to pre-validate).
  */
 @Composable
 fun SetupScreen(
     modifier: Modifier = Modifier,
     testConnection: suspend (Connection) -> Unit,
+    pair: suspend (baseUrl: String, code: String, name: String) -> PairResult = { _, _, _ ->
+        error("pair not wired")
+    },
     onConnected: (Connection) -> Unit,
 ) {
+    var pairUrl by remember { mutableStateOf("") }
+    var pairCode by remember { mutableStateOf("") }
+    var pairing by remember { mutableStateOf(false) }
+    var pairError by remember { mutableStateOf<String?>(null) }
+
     var url by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
@@ -64,8 +77,72 @@ fun SetupScreen(
         ) {
             Text(text = "Commandem", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Point this at a `commandem web` server and its bearer token.",
+                text = "Pair this device with a `commandem web` server using a one-time code.",
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = pairUrl,
+                onValueChange = { pairUrl = it; pairError = null },
+                label = { Text("Server URL") },
+                placeholder = { Text("http://100.x.y.z:7375") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth().testTag("setup.pairUrl"),
+            )
+            OutlinedTextField(
+                value = pairCode,
+                onValueChange = { pairCode = it; pairError = null },
+                label = { Text("Pairing code") },
+                placeholder = { Text("from `commandem pair` on your Mac") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().testTag("setup.pairCode"),
+            )
+            if (pairError != null) {
+                Text(
+                    text = pairError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("setup.pairError"),
+                )
+            }
+            Button(
+                enabled = !pairing && pairUrl.isNotBlank() && pairCode.isNotBlank(),
+                onClick = {
+                    pairError = null
+                    pairing = true
+                    val baseUrl = pairUrl.trim()
+                    val code = pairCode.trim()
+                    scope.launch {
+                        try {
+                            val result = pair(baseUrl, code, deviceDisplayName())
+                            pairing = false
+                            onConnected(Connection(baseUrl = baseUrl, token = result.token))
+                        } catch (e: ApiException) {
+                            pairing = false
+                            pairError = e.message ?: "Could not pair."
+                        } catch (e: Exception) {
+                            pairing = false
+                            pairError = e.message ?: "Could not pair."
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("setup.pair"),
+            ) {
+                if (pairing) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Text("Pair")
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            Text(text = "Advanced: manual token", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Or point this at `commandem web` and paste the static token from your token file.",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
@@ -124,4 +201,19 @@ fun SetupScreen(
             }
         }
     }
+}
+
+/**
+ * A readable per-device name for the paired-device roster (`commandem pair
+ * --list`'s "name" column) -- `Build.MODEL` alone is often a terse SKU
+ * ("SM-S911U"); prefixing the manufacturer when it isn't already part of
+ * the model string reads closer to a marketing name ("Google Pixel 9"),
+ * mirroring what `UIDevice.current.name` gives the iOS app for free.
+ */
+internal fun deviceDisplayName(): String {
+    val manufacturer = Build.MANUFACTURER.orEmpty()
+    val model = Build.MODEL.orEmpty()
+    if (manufacturer.isBlank()) return model.ifBlank { "Android device" }
+    if (model.isBlank()) return manufacturer
+    return if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model"
 }

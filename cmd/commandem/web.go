@@ -1163,11 +1163,7 @@ func (s *webServer) handleThemes(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-type webDispatchRequest struct {
-	Action  string            `json:"action"`
-	Project string            `json:"project"`
-	Flags   map[string]string `json:"flags,omitempty"`
-}
+type webDispatchRequest = contract.DispatchRequest
 
 // webDispatchResponse is contract.DispatchResponse -- a true relocation;
 // see internal/contract/dispatch.go.

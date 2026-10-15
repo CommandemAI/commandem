@@ -1,0 +1,22 @@
+{
+  "$id": "https://commandem.app/contract/dispatch_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Argv-backed dispatch action request with optional string flags. Generated from internal/contract.DispatchRequest; do not hand-edit.",
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "flags": {
+      "type": "object"
+    },
+    "project": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "action",
+    "project"
+  ],
+  "title": "commandem POST /api/dispatch request v1",
+  "type": "object"
+}

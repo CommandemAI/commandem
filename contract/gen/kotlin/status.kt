@@ -3,7 +3,7 @@
 // val json   = Json { allowStructuredMapKeys = true }
 // val status = json.parse(Status.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.status
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -24,22 +24,22 @@ data class Status (
     val fleetAttention: List<FleetAttention>? = null,
 
     @SerialName("generated_at")
-    val generatedAt: String,
+    val generatedAt: String? = null,
 
     val idle: List<Idle>? = null,
 
     @SerialName("refresh_ms")
-    val refreshMS: Long,
+    val refreshMS: Long? = null,
 
     @SerialName("review_total")
-    val reviewTotal: Long,
+    val reviewTotal: Long? = null,
 
     val stale: Boolean? = null,
 
     @SerialName("stale_seconds")
     val staleSeconds: Long? = null,
 
-    val ts: String
+    val ts: String? = null
 )
 
 @Serializable
@@ -49,7 +49,7 @@ data class Active (
     @SerialName("attention_reason")
     val attentionReason: String? = null,
 
-    val bucket: String,
+    val bucket: String? = null,
 
     @SerialName("git_ahead")
     val gitAhead: Long? = null,
@@ -63,30 +63,30 @@ data class Active (
     @SerialName("git_dirty")
     val gitDirty: Boolean? = null,
 
-    val name: String,
+    val name: String? = null,
 
     @SerialName("pending_approvals")
     val pendingApprovals: Long? = null,
 
-    val suggest: String,
+    val suggest: String? = null,
 
     @SerialName("suggestion_text")
     val suggestionText: String? = null,
 
-    val summary: String,
-    val tags: String,
+    val summary: String? = null,
+    val tags: String? = null,
     val urgency: Long? = null,
 
     @SerialName("workbench_of")
     val workbenchOf: String? = null,
 
     @SerialName("working_dir")
-    val workingDir: String
+    val workingDir: String? = null
 )
 
 @Serializable
 data class ActiveAction (
-    val kind: String,
+    val kind: String? = null,
     val label: String? = null,
     val ref: String? = null
 )
@@ -98,7 +98,7 @@ data class Attention (
     @SerialName("attention_reason")
     val attentionReason: String? = null,
 
-    val bucket: String,
+    val bucket: String? = null,
 
     @SerialName("git_ahead")
     val gitAhead: Long? = null,
@@ -112,30 +112,30 @@ data class Attention (
     @SerialName("git_dirty")
     val gitDirty: Boolean? = null,
 
-    val name: String,
+    val name: String? = null,
 
     @SerialName("pending_approvals")
     val pendingApprovals: Long? = null,
 
-    val suggest: String,
+    val suggest: String? = null,
 
     @SerialName("suggestion_text")
     val suggestionText: String? = null,
 
-    val summary: String,
-    val tags: String,
+    val summary: String? = null,
+    val tags: String? = null,
     val urgency: Long? = null,
 
     @SerialName("workbench_of")
     val workbenchOf: String? = null,
 
     @SerialName("working_dir")
-    val workingDir: String
+    val workingDir: String? = null
 )
 
 @Serializable
 data class AttentionAction (
-    val kind: String,
+    val kind: String? = null,
     val label: String? = null,
     val ref: String? = null
 )
@@ -143,11 +143,11 @@ data class AttentionAction (
 @Serializable
 data class FleetAttention (
     val err: String? = null,
-    val node: String,
-    val phase: String,
-    val project: String,
-    val reason: String,
-    val run: String,
+    val node: String? = null,
+    val phase: String? = null,
+    val project: String? = null,
+    val reason: String? = null,
+    val run: String? = null,
     val task: String? = null
 )
 
@@ -158,7 +158,7 @@ data class Idle (
     @SerialName("attention_reason")
     val attentionReason: String? = null,
 
-    val bucket: String,
+    val bucket: String? = null,
 
     @SerialName("git_ahead")
     val gitAhead: Long? = null,
@@ -172,30 +172,30 @@ data class Idle (
     @SerialName("git_dirty")
     val gitDirty: Boolean? = null,
 
-    val name: String,
+    val name: String? = null,
 
     @SerialName("pending_approvals")
     val pendingApprovals: Long? = null,
 
-    val suggest: String,
+    val suggest: String? = null,
 
     @SerialName("suggestion_text")
     val suggestionText: String? = null,
 
-    val summary: String,
-    val tags: String,
+    val summary: String? = null,
+    val tags: String? = null,
     val urgency: Long? = null,
 
     @SerialName("workbench_of")
     val workbenchOf: String? = null,
 
     @SerialName("working_dir")
-    val workingDir: String
+    val workingDir: String? = null
 )
 
 @Serializable
 data class IdleAction (
-    val kind: String,
+    val kind: String? = null,
     val label: String? = null,
     val ref: String? = null
 )

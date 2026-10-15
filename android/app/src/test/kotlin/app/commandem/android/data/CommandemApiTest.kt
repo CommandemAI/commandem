@@ -28,6 +28,11 @@ class CommandemApiTest {
     @Before
     fun startServer() {
         server = FakeHttpServer()
+        // Existing success/error controls exercise their original endpoint
+        // after a real, eligible capability response; no mutation is exempt.
+        server.onPath("/api/health") {
+            FakeHttpServer.CannedResponse(200, """{"ok":true,"app":"commandem","version":"fixture","now":"2026-10-15T12:00:00Z","allow_dispatch":true,"device_scope":"dispatch","claude_auth":{"configured":false,"kind":"none","age_days":0,"stale":false,"threshold_days":30}}""")
+        }
     }
 
     @After
@@ -197,5 +202,223 @@ class CommandemApiTest {
         assertEquals(2, detail.checks.size)
         assertTrue(detail.checks.first { it.name == "build" }.ok)
         assertFalse(detail.checks.first { it.name == "lint" }.ok)
+    }
+
+    // --- Phase 2: chat/approvals/roadmap/pair pure helpers ---------------
+
+    @Test
+    fun sessionsUrlEncodesProjectAndProvider() {
+        assertEquals("http://h/api/sessions?project=my+project&provider=claude", sessionsUrl("http://h", "my project", "claude"))
+    }
+
+    @Test
+    fun sessionUrlOmitsPagingParamsWhenAbsentAndIncludesThemWhenGiven() {
+        assertEquals(
+            "http://h/api/session?project=p&id=s1&provider=claude",
+            sessionUrl("http://h", "p", "s1", "claude", before = null, limit = null),
+        )
+        assertEquals(
+            "http://h/api/session?project=p&id=s1&provider=claude&before=10&limit=50",
+            sessionUrl("http://h", "p", "s1", "claude", before = 10, limit = 50),
+        )
+    }
+
+    @Test
+    fun chatOptionsUrlOmitsAnAbsentProjectAndIncludesAGivenOne() {
+        assertEquals("http://h/api/chat/options", chatOptionsUrl("http://h", null))
+        assertEquals("http://h/api/chat/options", chatOptionsUrl("http://h", ""))
+        assertEquals("http://h/api/chat/options?project=aurora-api", chatOptionsUrl("http://h", "aurora-api"))
+    }
+
+    @Test
+    fun chatTurnRequestJsonCarriesEveryField() {
+        val json = chatTurnRequestJson(
+            project = "aurora-api", agent = "claude", resume = "sess1", message = "hi",
+            mode = "default", model = "sonnet", effort = "medium", idempotencyKey = "idem-1",
+        )
+        assertTrue(json.contains("\"project\":\"aurora-api\""))
+        assertTrue(json.contains("\"resume\":\"sess1\""))
+        assertTrue(json.contains("\"message\":\"hi\""))
+        assertTrue(json.contains("\"idempotency_key\":\"idem-1\""))
+    }
+
+    @Test
+    fun approvalDecisionRequestJsonOmitsBlankReasonAndScope() {
+        val json = approvalDecisionRequestJson(id = "apv1", decision = "allow", reason = "", scope = "")
+        assertTrue(json.contains("\"id\":\"apv1\""))
+        assertTrue(json.contains("\"decision\":\"allow\""))
+        assertFalse(json.contains("\"reason\""))
+        assertFalse(json.contains("\"scope\""))
+        assertTrue(json.contains("\"source\":\"mobile\""))
+    }
+
+    @Test
+    fun approvalDecisionRequestJsonIncludesANonBlankReasonAndScope() {
+        val json = approvalDecisionRequestJson(id = "apv1", decision = "allow", reason = "looks safe", scope = "project")
+        assertTrue(json.contains("\"reason\":\"looks safe\""))
+        assertTrue(json.contains("\"scope\":\"project\""))
+    }
+
+    // --- Phase 2: real HTTP round-trips -----------------------------------
+
+    @Test
+    fun sessionsSendsProviderAndDecodesTheList() = runBlocking {
+        var sawQuery: String? = null
+        server.onPath("/api/sessions") { request ->
+            sawQuery = request.query
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"project":"aurora-api","provider":"claude","sessions":[{"id":"s1","provider":"claude","messages":3}]}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val response = api.sessions("aurora-api")
+        assertEquals("project=aurora-api&provider=claude", sawQuery)
+        assertEquals(1, response.sessions.size)
+        assertEquals("s1", response.sessions[0].id)
+    }
+
+    @Test
+    fun sessionMessagesDecodesThePagedTranscript() = runBlocking {
+        server.onPath("/api/session") {
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"project":"p","provider":"claude","id":"s1","model":"sonnet","effort":"high",
+                     "messages":[{"role":"user","text":"hi"}],"has_more":false}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val transcript = api.sessionMessages("p", "s1")
+        assertEquals(1, transcript.messages.size)
+        assertEquals("hi", transcript.messages[0].text)
+        assertFalse(transcript.hasMore)
+    }
+
+    @Test
+    fun chatOptionsDecodesTheCatalog() = runBlocking {
+        server.onPath("/api/chat/options") {
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"providers":[{"id":"claude","label":"Claude","models":["default"],"efforts":["default"],
+                     "default_model":"default","default_effort":"default","is_default":true}]}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val options = api.chatOptions()
+        assertEquals(1, options.providers.size)
+        assertTrue(options.providers[0].isDefault)
+    }
+
+    @Test
+    fun approvalsDecodesTheList() = runBlocking {
+        server.onPath("/api/approvals") {
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"approvals":[{"id":"a1","project":"p","tool":"Bash","preview":"ls","created_at":"2026-10-14T00:00:00Z"}],"count":1}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val response = api.approvals()
+        assertEquals(1, response.count)
+        assertEquals("a1", response.approvals[0].id)
+    }
+
+    @Test
+    fun approvalDecisionThrowsWhenOkIsFalse() = runBlocking {
+        server.onPath("/api/approvals/decision") {
+            FakeHttpServer.CannedResponse(200, """{"ok":false,"id":"a1","decision":"allow"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        try {
+            api.approvalDecision("a1", "allow")
+            fail("expected an ApiException when ok=false")
+        } catch (e: ApiException) {
+            assertTrue(e.message!!.contains("not accepted"))
+        }
+    }
+
+    @Test
+    fun approvalDecisionSucceedsSilentlyWhenOkIsTrue() = runBlocking {
+        var sawBody: String? = null
+        server.onPath("/api/approvals/decision") { request ->
+            sawBody = request.body
+            FakeHttpServer.CannedResponse(200, """{"ok":true,"id":"a1","decision":"deny"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        api.approvalDecision("a1", "deny") // must not throw
+        assertTrue(sawBody!!.contains("\"decision\":\"deny\""))
+    }
+
+    @Test
+    fun roadmapDecodesTheResponse() = runBlocking {
+        server.onPath("/api/roadmap") {
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"active":1,"missions_done":2,"missions_total":5,
+                     "projects":[{"project":"p","missions_done":2,"missions_total":5}],
+                     "missions":[],"campaigns":[]}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val roadmap = api.roadmap()
+        assertEquals(1, roadmap.active)
+        assertEquals(1, roadmap.projects.size)
+    }
+
+    @Test
+    fun pairDevicesDecodesTheRoster() = runBlocking {
+        server.onPath("/api/pair/devices") {
+            FakeHttpServer.CannedResponse(
+                200,
+                """{"schema_version":1,"devices":[{"name":"Phone","created":"2026-10-14T00:00:00Z","scope":"read"}]}""",
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val response = api.pairDevices()
+        assertEquals(1, response.devices.size)
+        assertEquals("Phone", response.devices[0].name)
+    }
+
+    @Test
+    fun sendChatTurnInvokesOnEventForEachNdjsonLineInOrder() = runBlocking {
+        var sawBody: String? = null
+        server.onPath("/api/chat") { request ->
+            sawBody = request.body
+            FakeHttpServer.CannedResponse(
+                200,
+                listOf(
+                    """{"event":"delta","ts":"2026-10-14T00:00:00Z","text":"Hel"}""",
+                    """{"event":"delta","ts":"2026-10-14T00:00:01Z","text":"lo"}""",
+                    """{"event":"result","ts":"2026-10-14T00:00:02Z","session_id":"sess_new"}""",
+                ).joinToString("\n"),
+            )
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        val seen = mutableListOf<ChatEvent>()
+        api.sendChatTurn(
+            project = "p", resume = "", message = "hi", idempotencyKey = "idem-1",
+            onEvent = { seen.add(it) },
+        )
+        assertEquals(3, seen.size)
+        assertEquals("delta", seen[0].event)
+        assertEquals("Hel", seen[0].text)
+        assertEquals("result", seen[2].event)
+        assertEquals("sess_new", seen[2].sessionID)
+        assertTrue(sawBody!!.contains("\"idempotency_key\":\"idem-1\""))
+        assertTrue(sawBody!!.contains("\"resume\":\"\""))
+    }
+
+    @Test
+    fun sendChatTurnThrowsBeforeAnyEventOnANon200Response() = runBlocking {
+        server.onPath("/api/chat") { FakeHttpServer.CannedResponse(403, """{"error":"dispatch is disabled"}""") }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        var eventCount = 0
+        try {
+            api.sendChatTurn(project = "p", resume = "", message = "hi", idempotencyKey = "idem-1", onEvent = { eventCount++ })
+            fail("expected an ApiException on 403")
+        } catch (e: ApiException) {
+            assertEquals(403, e.statusCode)
+        }
+        assertEquals(0, eventCount)
     }
 }

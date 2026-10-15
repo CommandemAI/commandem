@@ -24,3 +24,21 @@ type ApprovalsResponse struct {
 	Approvals []Approval `json:"approvals"`
 	Count     int        `json:"count"`
 }
+
+// ApprovalDecisionRequest answers a pending tool approval; the server supplies
+// the owning gate's socket and nonce, which never appear in this request.
+type ApprovalDecisionRequest struct {
+	ID       string `json:"id"`
+	Decision string `json:"decision"`
+	Reason   string `json:"reason,omitempty"`
+	Scope    string `json:"scope,omitempty"`
+	Source   string `json:"source,omitempty"`
+}
+
+// ApprovalDecisionResponse is the actual {ok,id,decision} success body of
+// POST /api/approvals/decision. HTTP errors use the existing error body.
+type ApprovalDecisionResponse struct {
+	OK       bool   `json:"ok"`
+	ID       string `json:"id"`
+	Decision string `json:"decision"`
+}

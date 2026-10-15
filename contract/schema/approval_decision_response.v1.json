@@ -1,0 +1,23 @@
+{
+  "$id": "https://commandem.app/contract/approval_decision_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Successful approval decision response: ok, id, and decision. Rejected requests retain their HTTP error response. Generated from internal/contract.ApprovalDecisionResponse; do not hand-edit.",
+  "properties": {
+    "decision": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "decision",
+    "id",
+    "ok"
+  ],
+  "title": "commandem POST /api/approvals/decision response v1",
+  "type": "object"
+}

@@ -1,15 +1,44 @@
 package app.commandem.android.data
 
+import app.commandem.android.contract.approval_decision_request.ApprovalDecisionRequest as WireApprovalDecisionRequest
+import app.commandem.android.contract.approval_decision_response.ApprovalDecisionResponse as WireApprovalDecisionResponse
+import app.commandem.android.contract.chat_turn_request.ChatTurnRequest as WireChatTurnRequest
+import app.commandem.android.contract.health.Health as WireHealth
+import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.ChatOptionsResponse
+import app.commandem.android.model.ChatSessionTranscript
+import app.commandem.android.model.ChatSessionsResponse
 import app.commandem.android.model.InboxResponse
+import app.commandem.android.model.PairDevicesResponse
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
+import app.commandem.android.model.RoadmapResponse
 import app.commandem.android.model.StatusResponse
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+
+/**
+ * One NDJSON line from the live chat proxy (POST /api/chat): a delta,
+ * the assistant's final text, a tool call/result, a confirm request, the
+ * terminal result, etc. This IS the generated API-contract type
+ * (app.commandem.android.contract.chat_event.ChatEvent) used directly as
+ * this app's event type -- no separate domain wrapper, unlike the other
+ * payloads in this file: it is a broad, purely-passthrough streaming event
+ * with ~50 optional fields the composer reads selectively (event/text/
+ * role/session_id/confirm_id/tool/...), and a 1:1 re-wrap would duplicate
+ * every field name for no behavioral gain. See ChatDecoders.kt's doc
+ * comment for the decoders that DO introduce a domain type (where a wire
+ * string genuinely needs converting, e.g. to [java.time.Instant]).
+ */
+typealias ChatEvent = app.commandem.android.contract.chat_event.ChatEvent
 
 /**
  * Thrown by every [CommandemApi] call. [statusCode] is null for a pure
@@ -34,6 +63,9 @@ class ApiException(message: String, val statusCode: Int? = null) : IOException(m
  * instead of standing up a real server.
  */
 interface CommandemApi {
+    /** Authenticated caller scope and server switch, separate from status data. */
+    suspend fun mutationAccess(): MutationAccess = MutationAccess.Unknown
+
     suspend fun status(): StatusResponse
     suspend fun project(name: String): ProjectDetail
     suspend fun inbox(): InboxResponse
@@ -46,12 +78,72 @@ interface CommandemApi {
      * `dispatch`-scoped pairing; see CLAUDE.md's "pair --scope" section).
      * Throws [ApiException] with the server's own explanatory message on
      * every rejection (403 config state, 400 bad request, a dispatch
-     * command that itself failed) -- this client NEVER re-derives whether
-     * an action is allowed, it attempts it and surfaces exactly what the
-     * server says, the same "shell owns no business logic" contract
-     * [CommandemApi]'s read calls follow.
+     * command that itself failed). The authenticated health response must
+     * explicitly allow this caller to mutate before a POST is sent. The
+     * server still makes the final decision and its actual 403 reason is
+     * preserved when authority changes after that probe.
      */
     suspend fun dispatch(action: String, project: String = "", flags: Map<String, String> = emptyMap())
+
+    /** GET /api/sessions?project=X: a project's chat sessions (read-only). */
+    suspend fun sessions(project: String, provider: String = "claude"): ChatSessionsResponse
+
+    /**
+     * GET /api/session?project=X&id=Y: one session's paged transcript.
+     * [before]/[limit] are the additive paging params (null = the newest
+     * page at the server's default size).
+     */
+    suspend fun sessionMessages(
+        project: String,
+        id: String,
+        provider: String = "claude",
+        before: Int? = null,
+        limit: Int? = null,
+    ): ChatSessionTranscript
+
+    /** GET /api/chat/options: the discovered provider/model/effort catalog. */
+    suspend fun chatOptions(project: String? = null): ChatOptionsResponse
+
+    /**
+     * POST /api/chat: resume [resume] (or start fresh when blank) and send
+     * one turn, invoking [onEvent] for every streamed [ChatEvent] NDJSON
+     * line as it arrives. [idempotencyKey] should be stable across a retry
+     * of the SAME turn attempt (a dropped connection mid-turn) so the
+     * server's idemGuard answers 409 instead of spending a second turn --
+     * mint a fresh one per NEW message. One call = one turn, mirroring the
+     * server's "one HTTP request = one turn" contract; this does not open
+     * interactive tool-approval (`approve`) or steering, which are a later
+     * pass (see android/README.md).
+     */
+    suspend fun sendChatTurn(
+        project: String,
+        resume: String,
+        message: String,
+        idempotencyKey: String,
+        agent: String = "",
+        mode: String = "",
+        model: String = "",
+        effort: String = "",
+        onEvent: suspend (ChatEvent) -> Unit,
+    )
+
+    /** GET /api/approvals: the redacted, paired-device-safe pending-approval list. */
+    suspend fun approvals(): ApprovalsResponse
+
+    /**
+     * POST /api/approvals/decision: allow or deny a pending approval.
+     * [decision] is "allow" or "deny"; [scope] is "", "session", "project",
+     * or "global" (allow-only, and only when the approval carries a
+     * pattern -- see cmd/commandem/web_chat.go's handleApprovalDecision).
+     * Requires --allow-dispatch like every other mutating call.
+     */
+    suspend fun approvalDecision(id: String, decision: String, reason: String = "", scope: String = "")
+
+    /** GET /api/roadmap: the cross-project roadmap rollup + mission board + campaigns. */
+    suspend fun roadmap(): RoadmapResponse
+
+    /** GET /api/pair/devices: the read-only paired-device roster (never a token). */
+    suspend fun pairDevices(): PairDevicesResponse
 }
 
 /** `?limit=N` defaults/ceiling for GET /api/queue, mirroring the server's
@@ -90,6 +182,7 @@ internal fun normalizeBaseUrl(raw: String): String {
 }
 
 internal fun statusUrl(base: String): String = "${normalizeBaseUrl(base)}/api/status"
+internal fun healthUrl(base: String): String = "${normalizeBaseUrl(base)}/api/health"
 internal fun inboxUrl(base: String): String = "${normalizeBaseUrl(base)}/api/inbox"
 internal fun queueUrl(base: String, limit: Int): String =
     "${normalizeBaseUrl(base)}/api/queue?limit=${clampQueueLimit(limit)}"
@@ -98,6 +191,85 @@ internal fun projectUrl(base: String, name: String): String {
     return "${normalizeBaseUrl(base)}/api/project?name=$encoded"
 }
 internal fun dispatchUrl(base: String): String = "${normalizeBaseUrl(base)}/api/dispatch"
+internal fun sessionsUrl(base: String, project: String, provider: String): String {
+    val p = URLEncoder.encode(project, "UTF-8")
+    val pr = URLEncoder.encode(provider, "UTF-8")
+    return "${normalizeBaseUrl(base)}/api/sessions?project=$p&provider=$pr"
+}
+internal fun sessionUrl(
+    base: String,
+    project: String,
+    id: String,
+    provider: String,
+    before: Int?,
+    limit: Int?,
+): String {
+    val sb = StringBuilder(normalizeBaseUrl(base))
+        .append("/api/session?project=").append(URLEncoder.encode(project, "UTF-8"))
+        .append("&id=").append(URLEncoder.encode(id, "UTF-8"))
+        .append("&provider=").append(URLEncoder.encode(provider, "UTF-8"))
+    if (before != null) sb.append("&before=").append(before)
+    if (limit != null) sb.append("&limit=").append(limit)
+    return sb.toString()
+}
+internal fun chatOptionsUrl(base: String, project: String?): String {
+    val root = "${normalizeBaseUrl(base)}/api/chat/options"
+    return if (project.isNullOrBlank()) root else "$root?project=${URLEncoder.encode(project, "UTF-8")}"
+}
+internal fun chatUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat"
+internal fun approvalsUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals"
+internal fun approvalDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals/decision"
+internal fun roadmapUrl(base: String): String = "${normalizeBaseUrl(base)}/api/roadmap"
+internal fun pairDevicesUrl(base: String): String = "${normalizeBaseUrl(base)}/api/pair/devices"
+internal fun pairUrl(base: String): String = "${normalizeBaseUrl(base)}/api/pair"
+
+/**
+ * Builds the POST /api/chat body off the GENERATED contract type
+ * (app.commandem.android.contract.chat_turn_request.ChatTurnRequest).
+ * Interactive approval/steering/privacy fields are left unset (null/
+ * default) -- this is the plain read+converse turn, not yet the
+ * approval-gated or steering surface (see android/README.md). Pure/
+ * testable without a server.
+ */
+internal fun chatTurnRequestJson(
+    project: String,
+    agent: String,
+    resume: String,
+    message: String,
+    mode: String,
+    model: String,
+    effort: String,
+    idempotencyKey: String,
+): String {
+    val request = WireChatTurnRequest(
+        project = project,
+        agent = agent,
+        resume = resume,
+        message = message,
+        mode = mode,
+        model = model,
+        effort = effort,
+        idempotencyKey = idempotencyKey,
+    )
+    return lenientApiJson.encodeToString(WireChatTurnRequest.serializer(), request)
+}
+
+/**
+ * Builds the POST /api/approvals/decision body off the GENERATED contract
+ * type. A blank [reason]/[scope] is omitted (sent as JSON `null`, not an
+ * empty string) so the server's own "" defaults apply, mirroring
+ * [dispatchRequestJson]'s blank-project omission.
+ */
+internal fun approvalDecisionRequestJson(id: String, decision: String, reason: String, scope: String): String {
+    val request = WireApprovalDecisionRequest(
+        id = id,
+        decision = decision,
+        reason = reason.takeIf { it.isNotBlank() },
+        scope = scope.takeIf { it.isNotBlank() },
+        source = "mobile",
+    )
+    return lenientApiJson.encodeToString(WireApprovalDecisionRequest.serializer(), request)
+}
 
 /**
  * Builds the POST /api/dispatch body, mirroring `webDispatchRequest`'s
@@ -110,7 +282,7 @@ internal fun dispatchRequestJson(action: String, project: String, flags: Map<Str
     val request = WireDispatchRequest(
         action = action,
         project = project.takeIf { it.isNotBlank() },
-        flags = flags.takeIf { it.isNotEmpty() },
+        flags = flags.takeIf { it.isNotEmpty() }?.let { values -> buildJsonObject { values.forEach { (key, value) -> put(key, JsonPrimitive(value)) } } },
     )
     return lenientApiJson.encodeToString(WireDispatchRequest.serializer(), request)
 }
@@ -134,6 +306,43 @@ private fun HttpURLConnection.readErrorMessage(): String? {
 
 /** Real [CommandemApi] over a configured [Connection]. */
 class HttpCommandemApi(private val connection: Connection) : CommandemApi {
+    override suspend fun mutationAccess(): MutationAccess = try {
+        get(healthUrl(connection.baseUrl)) { raw ->
+            val health = lenientApiJson.decodeFromString(WireHealth.serializer(), raw)
+            when {
+                health.deviceScope == "read" -> MutationAccess(
+                    reason = "This device is read-only. Re-pair with dispatch scope to allow actions.",
+                )
+                health.deviceScope != "dispatch" -> MutationAccess(
+                    reason = "The server has not confirmed this device's dispatch scope.",
+                )
+                health.allowDispatch == false -> MutationAccess(
+                    reason = "Dispatch is disabled on the server (--allow-dispatch is off).",
+                )
+                health.ok != true || health.allowDispatch != true -> MutationAccess(
+                    reason = "The server has not confirmed that dispatch is enabled.",
+                )
+                else -> MutationAccess(canMutate = true, reason = null)
+            }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: ApiException) {
+        throw error
+    } catch (_: Exception) {
+        throw ApiException("Could not verify this device's permissions. No action was sent.")
+    }
+
+    // A successful old pairing or cached screen probe is insufficient: scope
+    // can be revoked while a screen is open. Every POST checks current server
+    // authority again, and an unverified result fails before opening the POST.
+    private suspend fun requireMutationAccess() {
+        val access = mutationAccess()
+        if (!access.canMutate) {
+            throw ApiException(access.reason ?: "This device cannot send actions.")
+        }
+    }
+
     override suspend fun status(): StatusResponse =
         get(statusUrl(connection.baseUrl), StatusDecoder::decode)
 
@@ -147,16 +356,106 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
         get(queueUrl(connection.baseUrl, limit), QueueDecoder::decode)
 
     override suspend fun dispatch(action: String, project: String, flags: Map<String, String>) {
+        requireMutationAccess()
         val response = post(dispatchUrl(connection.baseUrl), dispatchRequestJson(action, project, flags))
         val decoded = try {
             lenientApiJson.decodeFromString(WireDispatchResponse.serializer(), response)
         } catch (_: Exception) {
             throw ApiException("Unexpected response from the server.")
         }
-        if (!decoded.ok) {
+        if (decoded.ok != true) {
             throw ApiException(decoded.error?.takeIf { it.isNotBlank() } ?: "Dispatch failed.")
         }
     }
+
+    override suspend fun sessions(project: String, provider: String): ChatSessionsResponse =
+        get(sessionsUrl(connection.baseUrl, project, provider), SessionsDecoder::decode)
+
+    override suspend fun sessionMessages(
+        project: String,
+        id: String,
+        provider: String,
+        before: Int?,
+        limit: Int?,
+    ): ChatSessionTranscript =
+        get(sessionUrl(connection.baseUrl, project, id, provider, before, limit), SessionMessagesDecoder::decode)
+
+    override suspend fun chatOptions(project: String?): ChatOptionsResponse =
+        get(chatOptionsUrl(connection.baseUrl, project), ChatOptionsDecoder::decode)
+
+    override suspend fun sendChatTurn(
+        project: String,
+        resume: String,
+        message: String,
+        idempotencyKey: String,
+        agent: String,
+        mode: String,
+        model: String,
+        effort: String,
+        onEvent: suspend (ChatEvent) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        requireMutationAccess()
+        val connectionAttempt = (URL(chatUrl(connection.baseUrl)).openConnection() as HttpURLConnection)
+        try {
+            connectionAttempt.requestMethod = "POST"
+            connectionAttempt.doOutput = true
+            connectionAttempt.connectTimeout = TIMEOUT_MS
+            // A turn can run for minutes (an agent working through tool
+            // calls); the ordinary 15s TIMEOUT_MS is for a single request/
+            // response round trip, not a long-lived stream.
+            connectionAttempt.readTimeout = CHAT_READ_TIMEOUT_MS
+            connectionAttempt.setRequestProperty("Authorization", "Bearer ${connection.token}")
+            connectionAttempt.setRequestProperty("Content-Type", "application/json")
+            val body = chatTurnRequestJson(project, agent, resume, message, mode, model, effort, idempotencyKey)
+            connectionAttempt.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connectionAttempt.responseCode
+            if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
+            val reader = connectionAttempt.inputStream.bufferedReader()
+            while (isActive) {
+                val line = reader.readLine() ?: break
+                if (line.isBlank()) continue
+                // A line this client doesn't recognize (a future event kind,
+                // or a torn/partial line) is skipped rather than aborting the
+                // whole turn -- the same forward-compatible, degrade-rather-
+                // than-crash contract every other decoder in this app follows.
+                val event = try {
+                    lenientApiJson.decodeFromString(ChatEvent.serializer(), line)
+                } catch (_: Exception) {
+                    null
+                }
+                if (event != null) onEvent(event)
+            }
+        } finally {
+            connectionAttempt.disconnect()
+        }
+    }
+
+    override suspend fun approvals(): ApprovalsResponse =
+        get(approvalsUrl(connection.baseUrl), ApprovalsDecoder::decode)
+
+    override suspend fun approvalDecision(id: String, decision: String, reason: String, scope: String) {
+        requireMutationAccess()
+        val response = post(approvalDecisionUrl(connection.baseUrl), approvalDecisionRequestJson(id, decision, reason, scope))
+        val decoded = try {
+            lenientApiJson.decodeFromString(WireApprovalDecisionResponse.serializer(), response)
+        } catch (_: Exception) {
+            throw ApiException("Unexpected response from the server.")
+        }
+        if (decoded.ok != true) throw ApiException("The decision was not accepted.")
+        // Optional generated fields support older display payloads, but this
+        // receipt must confirm the exact mutation before the UI reports it.
+        if (decoded.id.isNullOrBlank() || decoded.decision.isNullOrBlank() ||
+            decoded.id != id || decoded.decision != decision
+        ) {
+            throw ApiException("The server did not confirm the requested approval decision.")
+        }
+    }
+
+    override suspend fun roadmap(): RoadmapResponse =
+        get(roadmapUrl(connection.baseUrl), RoadmapDecoder::decode)
+
+    override suspend fun pairDevices(): PairDevicesResponse =
+        get(pairDevicesUrl(connection.baseUrl), PairDevicesDecoder::decode)
 
     private suspend fun <T> get(address: String, decode: (String) -> T): T = withContext(Dispatchers.IO) {
         val connectionAttempt = (URL(address).openConnection() as HttpURLConnection)
@@ -210,5 +509,14 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
 
     private companion object {
         const val TIMEOUT_MS = 15_000
+
+        // A chat turn streams for as long as the agent takes to finish its
+        // work (tool calls, a long response); 0 = no read timeout (block
+        // until the server closes the stream or sends a `result` event).
+        // Cancelling the enclosing coroutine (e.g. the screen leaving
+        // composition) still stops delivery via the `isActive` check in
+        // sendChatTurn's read loop, though the blocking readLine() call
+        // itself only returns between lines, not mid-read.
+        const val CHAT_READ_TIMEOUT_MS = 0
     }
 }
