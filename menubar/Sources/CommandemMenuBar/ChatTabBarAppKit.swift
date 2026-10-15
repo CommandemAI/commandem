@@ -112,8 +112,10 @@ final class ChatTabBarView: NSStackView {
     private let dropIndicator = ChatTabDropIndicatorView()
     private var addButton: NSButton?
 
-    /// Only data that affects what gets DRAWN. Closures are excluded by
-    /// design (the render-performance doctrine's "equatable child structs,
+    /// Data that requires rebuilding the chips. Selection is painted in
+    /// place: mouseDown selects before mouseDragged, so replacing the
+    /// pressed chip here would detach AppKit's drag source. Closures are
+    /// excluded by design (the render-performance doctrine's "equatable child structs,
     /// closures excluded" rule, applied to an AppKit rebuild gate instead
     /// of a SwiftUI one): the bar always stores the LATEST closures, so an
     /// unrelated re-render that only rebinds callbacks never pays a
@@ -124,7 +126,6 @@ final class ChatTabBarView: NSStackView {
         let busy: [Bool]
         let filePaths: [String?]
         let closableFlags: [Bool]
-        let selected: Int
         let paneKey: String
         let canStartDrag: Bool
         let accent: NSColor
@@ -163,12 +164,19 @@ final class ChatTabBarView: NSStackView {
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
-            closableFlags: items.map(closable), selected: selected, paneKey: paneKey,
+            closableFlags: items.map(closable), paneKey: paneKey,
             canStartDrag: canStartDrag, accent: accent)
+        let selectionChanged = selectedID != selected
         self.items = items
         selectedID = selected
         self.paneKey = paneKey
-        guard signature != lastSignature else { return }
+        guard signature != lastSignature else {
+            if selectionChanged {
+                for chip in chipViews { chip.applySelection(chip.item.id == selected, accent: accent) }
+                scrollSelectedChipIntoView()
+            }
+            return
+        }
         lastSignature = signature
         rebuild(canStartDrag: canStartDrag, accent: accent)
     }
@@ -192,6 +200,10 @@ final class ChatTabBarView: NSStackView {
         // Keep the indicator above every freshly-added arranged subview.
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
+        scrollSelectedChipIntoView()
+    }
+
+    private func scrollSelectedChipIntoView() {
         if let chip = chipView(for: selectedID) {
             DispatchQueue.main.async { [weak chip] in
                 guard let chip else { return }
@@ -309,7 +321,6 @@ private final class ChatTabDropIndicatorView: NSView {
 final class ChatTabChipView: NSView, NSDraggingSource {
     weak var bar: ChatTabBarView?
     let item: ChatTabStrip.Item
-    private let isSelected: Bool
     private let isClosable: Bool
     private let canStartDrag: Bool
     private let paneKey: String
@@ -331,7 +342,6 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
          canStartDrag: Bool, accent: NSColor) {
         self.item = item
-        self.isSelected = selected
         self.isClosable = closable
         self.paneKey = paneKey
         self.canStartDrag = canStartDrag
@@ -339,8 +349,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         layer?.cornerRadius = ChatTabBarView.chipHeight / 2
-        layer?.backgroundColor = (selected ? accent.withAlphaComponent(0.20)
-                                            : NSColor.labelColor.withAlphaComponent(0.08)).cgColor
+        applySelection(selected, accent: accent)
         widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
         build()
         // Mission 662 task 9 / Mission ???'s drag probe (ChatTabClickLiveProbe.swift
@@ -354,6 +363,11 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    fileprivate func applySelection(_ selected: Bool, accent: NSColor) {
+        layer?.backgroundColor = (selected ? accent.withAlphaComponent(0.20)
+                                            : NSColor.labelColor.withAlphaComponent(0.08)).cgColor
+    }
 
     private func build() {
         let symbolName = item.filePath != nil ? "doc.text" : (item.busy ? "circle.fill" : "bubble.left")
