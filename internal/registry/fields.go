@@ -54,6 +54,7 @@ type ManifestFields struct {
 	MemLimitMB           int                       `json:"mem_limit_mb"`
 	BudgetTokensWeek     int64                     `json:"budget_tokens_week"`
 	Privacy              privacydata.ProjectPolicy `json:"privacy"`
+	Memory               MemoryConfig              `json:"memory"`
 	Limits               support.LimitsConfig      `json:"limits"`
 }
 
@@ -90,6 +91,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		MemLimitMB:           tp.MemLimitMB,
 		BudgetTokensWeek:     tp.BudgetTokensWeek,
 		Privacy:              tp.Privacy,
+		Memory:               tp.Memory,
 		Limits:               tp.Limits,
 	}, nil
 }
@@ -213,6 +215,13 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	privacyStrings("restricted_paths", f.Privacy.RestrictedPaths, cur.Privacy.RestrictedPaths)
 	privacyStrings("categories", f.Privacy.Categories, cur.Privacy.Categories)
 	privacyStrings("sensitive_patterns", f.Privacy.SensitivePatterns, cur.Privacy.SensitivePatterns)
+	if !equalBoolPtr(f.Memory.Share, cur.Memory.Share) {
+		if f.Memory.Share == nil {
+			lines = tomledit.RemoveKeyInSection(lines, "memory", "share", missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "memory", "share", strconv.FormatBool(*f.Memory.Share), missionBlockStartPrefix)
+		}
+	}
 	limitString := func(key, want, have string) {
 		if want == have {
 			return

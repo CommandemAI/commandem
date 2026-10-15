@@ -46,6 +46,7 @@ old TOMLs bootstrap-import via `commandem migrate`.)
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
 | `links_check_command` | string | no | Hook `commandem links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Commandem owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
 | `[privacy]` | table | no | Project data classification and local sensitivity-scan policy (see §2.2). |
+| `[memory]` | table | no | Cross-project recall visibility opt-out (see §2.3). |
 
 ### Mode is optional and exclusive
 
@@ -117,6 +118,31 @@ messages contain classification, provider, Profile name, and reason, but never
 the prompt or matched value. Provider-native clients are evaluated as opaque
 workspace readers; a configured restricted path therefore applies before
 process creation even when the typed prompt does not mention that path.
+
+### 2.3 Cross-project memory visibility (`[memory]`)
+
+Commandem's cross-project memory (`commandem remember`/`commandem recall`,
+`autopilot --seed`, the MCP `commandem_recall` tool) is fleet-wide by
+default: a lesson recorded for one project is retrievable from any other.
+`[memory]` controls whether THIS project's own lessons may be recalled by
+OTHER projects -- it never hides a project's lessons from itself.
+
+| field | type | default | meaning |
+|---|---|---|---|
+| `share` | bool | derived | Explicit `true`/`false` always wins. Unset defaults to `false` when `[privacy].classification` is `confidential` or `restricted` (a privacy-sensitive project opts out without a second knob), and `true` otherwise. |
+
+```toml
+[memory]
+share = false   # this project's lessons are never recalled by OTHER projects
+```
+
+This is a VISIBILITY opt-out, orthogonal to the recall SCOPE a caller
+requests (the global `recall_scope` setting, `recall --scope`, or an agent
+definition's declared `--projects`): a project always sees its own lessons
+when it recalls, and a scope that would otherwise include another project's
+lessons still excludes one that opted out.
+
+### 2.4 Incognito chat (`--incognito`)
 
 `commandem chat --incognito <project>` starts a fresh Claude session with
 provider session persistence disabled. Resume/fork and sidecar sessions are

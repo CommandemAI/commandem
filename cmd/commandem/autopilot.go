@@ -844,7 +844,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	var memoryCapture memorySeedCapture
 	if useSeed {
 		stateSeed = buildStateSeed(cfg)
-		memoryCapture = buildMemorySeedTrace(goal, 3, 7)
+		memoryCapture = buildMemorySeedTrace(cfg.Name, goal, 3, 7)
 		memorySeed, n := memoryCapture.Text, len(memoryCapture.Delivered)
 		var prefix strings.Builder
 		if stateSeed != "" {
