@@ -374,7 +374,7 @@
     },
     {
       "name": "experiment",
-      "short": "Summarize project or fleet binary experiment results without running models or hooks.",
+      "short": "Inspect the cross-project experiment lifecycle ledger or statistical results without running models or hooks.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false

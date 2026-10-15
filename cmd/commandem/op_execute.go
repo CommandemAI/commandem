@@ -32,12 +32,16 @@ import (
 // a stage dispatches -- never mid-stage, since a lane already running
 // finishes on its own turn-boundary kill check (the same discipline
 // orchestrate/conduct already hold).
-func opDispatchExecute(cmd *cobra.Command, o *operation.Operation) int {
+func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings []operation.PlanWarning) int {
 	// AUTHORIZATION PIN: freeze the owner's global policy for the whole
 	// multi-stage run, the same discipline autopilot/orchestrate/conduct
 	// already hold -- a lane can never widen its own floor mid-operation by
 	// rewriting policy.toml between stages.
 	policy.PinGlobal()
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if !asJSON {
+		opPrintExperimentAdvisories(cmd.ErrOrStderr(), studyWarnings)
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -77,6 +81,15 @@ func opDispatchExecute(cmd *cobra.Command, o *operation.Operation) int {
 			break
 		}
 		stageIdx := ready[0]
+		stageWarnings, err := opCheckExperimentIntents(o, stageIdx)
+		if err != nil {
+			return opError(cmd, err)
+		}
+		previousWarnings := len(studyWarnings)
+		studyWarnings = opMergeExperimentAdvisories(studyWarnings, stageWarnings)
+		if !asJSON {
+			opPrintExperimentAdvisories(cmd.ErrOrStderr(), studyWarnings[previousWarnings:])
+		}
 		lanes, results, derr := opDispatchStage(ctx, o, stageIdx)
 		if derr != nil {
 			return opError(cmd, fmt.Errorf("dispatch stage %d: %w", stageIdx, derr))
@@ -104,9 +117,8 @@ func opDispatchExecute(cmd *cobra.Command, o *operation.Operation) int {
 		return opError(cmd, err)
 	}
 	final.Status = operation.Derive(final, time.Now())
-	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
-		return opJSON(cmd, "operation", final)
+		return opJSON(cmd, "operation", final, studyWarnings)
 	}
 	fmt.Fprint(cmd.OutOrStdout(), operation.Render(operation.PlanResult{Operation: final}))
 	return 0

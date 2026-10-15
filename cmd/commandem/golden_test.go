@@ -106,6 +106,7 @@ var goldenCases = []goldenCase{
 	{name: "help_queue", args: []string{"queue", "--help"}},
 	{name: "help_trace", args: []string{"trace", "--help"}},
 	{name: "help_op", args: []string{"op", "--help"}},
+	{name: "help_experiment", args: []string{"experiment", "--help"}},
 	// M3c/M3b (Mission 778 follow-up): approve --deny/--reason (Managed
 	// Agents tool confirmations) and agents --deploy/--execute (the
 	// create-from-local Managed Agents publish path) are new user-visible
