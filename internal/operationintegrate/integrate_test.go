@@ -99,6 +99,47 @@ func TestIntegrateProjectAutoMergesHonestPassingLane(t *testing.T) {
 	}
 }
 
+// TestIntegrateProjectRelaysPostMergeHookOutput is the RED/GREEN pair for
+// audit finding #3 (2026-10-15): the primary-checkout fast-forward merge
+// used to capture only stdout (runGit's shared helper), so a post-merge
+// hook's own output -- including a FAILED `make install`, per CLAUDE.md's
+// causal note that git redirects a hook's stdout to the invoking process's
+// STDERR -- was silently dropped even though the merge itself "succeeded".
+// A real git post-merge hook writing a distinctive line is installed in the
+// test repo; the fix must surface that line in Integration.Notes so
+// `op status`/`op report` can show it, not just the merge's own porcelain
+// text.
+func TestIntegrateProjectRelaysPostMergeHookOutput(t *testing.T) {
+	repo := testRepo(t)
+	branch := testLane(t, repo, "lane1", "feature.txt")
+
+	hookPath := filepath.Join(repo, ".git", "hooks", "post-merge")
+	hookScript := "#!/bin/sh\necho 'POST_MERGE_HOOK_MARKER: simulated make install output'\n"
+	if err := os.WriteFile(hookPath, []byte(hookScript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := IntegrateProject(context.Background(), Config{
+		AutoIntegrate: true,
+		SuiteCommand:  "test -f feature.txt",
+	}, repo, []Candidate{{LaneID: "s0-l1", Branch: branch, Verify: "test -f feature.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Merged || res.Integration.Status != "passed" {
+		t.Fatalf("want merged/passed, got merged=%v status=%s notes=%v", res.Merged, res.Integration.Status, res.Integration.Notes)
+	}
+	found := false
+	for _, n := range res.Integration.Notes {
+		if strings.Contains(n, "POST_MERGE_HOOK_MARKER") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("post-merge hook output not relayed into Integration.Notes: %v", res.Integration.Notes)
+	}
+}
+
 // TestIntegrateProjectRefusesAutoMergeOnVacuousGate is the RED/GREEN pair for
 // the owner's non-vacuous-gate safety condition. The verify command ("true")
 // passes even on the UNCHANGED trunk -- a naive implementation that only
@@ -155,6 +196,37 @@ func TestIntegrateProjectFailingSuiteBlocksMerge(t *testing.T) {
 	}
 	if after := trunkHead(t, repo); after != before {
 		t.Fatal("trunk HEAD moved; a failing stacked suite must never merge")
+	}
+}
+
+// TestIntegrateProjectEmptySuiteCommandNeverAutoMerges is the RED/GREEN pair
+// for audit finding #5 (2026-10-15): `sh -c ""` exits 0 trivially, so an
+// EMPTY/unconfigured SuiteCommand used to make the stacked suite "pass"
+// vacuously even though no real check ever ran -- with an honest, failing
+// per-lane gate (the discriminating control: this proves the empty-suite
+// case specifically, not just "any failure blocks merge" already covered by
+// TestIntegrateProjectFailingSuiteBlocksMerge), auto-merge must still be
+// refused.
+func TestIntegrateProjectEmptySuiteCommandNeverAutoMerges(t *testing.T) {
+	repo := testRepo(t)
+	branch := testLane(t, repo, "lane1", "feature.txt")
+	before := trunkHead(t, repo)
+
+	res, err := IntegrateProject(context.Background(), Config{
+		AutoIntegrate: true,
+		SuiteCommand:  "", // no real suite configured
+	}, repo, []Candidate{{LaneID: "s0-l1", Branch: branch, Verify: "test -f feature.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Merged || res.Integration.Status != "failed" {
+		t.Fatalf("want failed/not-merged for an empty suite command, got merged=%v status=%s notes=%v", res.Merged, res.Integration.Status, res.Integration.Notes)
+	}
+	if len(res.Integration.SuiteRuns) != 1 || res.Integration.SuiteRuns[0].Passed {
+		t.Fatalf("an empty suite command must be scored Passed=false, not silently trivially passing: %+v", res.Integration.SuiteRuns)
+	}
+	if after := trunkHead(t, repo); after != before {
+		t.Fatal("trunk HEAD moved; an empty/unconfigured suite command must never merge")
 	}
 }
 

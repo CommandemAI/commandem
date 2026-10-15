@@ -220,7 +220,18 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 
 	var suiteRun *GateRun
 	if stackedAny {
-		sr := gate(ctx, scratch.Dir, cfg.SuiteCommand)
+		var sr GateRun
+		if strings.TrimSpace(cfg.SuiteCommand) == "" {
+			// Audit finding #5 (2026-10-15): `sh -c ""` exits 0 trivially, so
+			// an unconfigured/empty suite command used to make the stack
+			// "pass" vacuously -- auto-merge must never happen without a REAL
+			// check actually running. An empty command is therefore scored as
+			// NOT passed, same as any other failing gate; it just never
+			// spawns a shell at all.
+			sr = GateRun{Command: cfg.SuiteCommand, Passed: false, Output: "no suite command configured; refusing to treat an empty check as a pass"}
+		} else {
+			sr = gate(ctx, scratch.Dir, cfg.SuiteCommand)
+		}
 		suiteRun = &sr
 		integ.SuiteRuns = append(integ.SuiteRuns, operation.SuiteRun{
 			Scope: "full", Command: cfg.SuiteCommand, Passed: sr.Passed,
@@ -270,7 +281,11 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		integ.Notes = append(integ.Notes, fmt.Sprintf("trunk %s advanced past this batch's base since stacking started; refusing a non-fast-forward merge (re-run to restack)", trunk))
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
 	}
-	if _, err := runGit(repoDir, "merge", "--ff-only", scratch.Branch); err != nil {
+	mergeOut, err := mergeFFRelay(repoDir, scratch.Branch)
+	if mergeOut != "" {
+		integ.Notes = append(integ.Notes, fmt.Sprintf("merge output: %s", boundOutput(mergeOut)))
+	}
+	if err != nil {
 		integ.Status = "awaiting_review"
 		integ.Notes = append(integ.Notes, fmt.Sprintf("fast-forward merge of %s refused: %v", trunk, err))
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
@@ -379,6 +394,35 @@ func isClean(repoDir string) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(out) == "", nil
+}
+
+// mergeFFRelay runs the ff-only merge of branch into dir's current HEAD with
+// stdout AND stderr merged, mirroring internal/workbench.mergeFF exactly
+// (audit finding #3, 2026-10-15): this merge happens in the PROJECT'S
+// PRIMARY CHECKOUT, where git redirects a HOOK's own output (the post-merge
+// hook's informational echoes, including the post-commit installer it
+// triggers -- `make install` / `./menubar/build.sh release install`, per
+// CLAUDE.md's "git redirects a hook's OWN stdout to the invoking process's
+// STDERR" causal note) to the INVOKING process's stderr, not stdout. A
+// stdout-only capture (what the shared runGit helper above does, and what
+// this call used before this fix) silently dropped every hook line --
+// including a FAILED install -- while looking like it worked, because the
+// merge's own porcelain text ("Updating.../Fast-forward") is on stdout.
+// Relaying it into Integration.Notes is what makes "make install FAILED"
+// visible in `op status`/`op report`, not just a missable OS notification.
+func mergeFFRelay(dir, branch string) (string, error) {
+	cmd := exec.Command("git", "-C", dir, "merge", "--ff-only", branch)
+	cmd.Env = cleanGitEnv()
+	out, err := cmd.CombinedOutput()
+	trimmed := strings.TrimSpace(string(out))
+	if err != nil {
+		msg := trimmed
+		if msg == "" {
+			msg = err.Error()
+		}
+		return trimmed, fmt.Errorf("git merge --ff-only %s: %s", branch, msg)
+	}
+	return trimmed, nil
 }
 
 func runGit(dir string, args ...string) (string, error) {
