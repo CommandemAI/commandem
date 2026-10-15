@@ -100,6 +100,14 @@ android/.kotlin/
 # committed (see docs/design-api-contract.md section 5).
 contract/gen/
 
+# .NET build output under windows/ (the WinUI 3 client, Mission
+# m-eced4d8a). windows/Commandem.Contract/Generated/*.g.cs is NOT covered
+# here -- it is committed like contract/schema/*.v1.json (see
+# internal/contract/csharp.go's package doc comment), only the dotnet
+# build's own bin/obj dirs are build output.
+windows/**/bin/
+windows/**/obj/
+
 # internal/store's flock sidecar for a project-owned gate contract
 # (internal/store.Lock opens path+".lck" as a persistent lock target;
 # harmless and regenerated on demand, not meaningful tracked content).
