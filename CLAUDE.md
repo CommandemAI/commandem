@@ -3564,6 +3564,12 @@ Stdlib-first; a dep is added only when stdlib genuinely doesn't fit
 and a documented trigger fired. Current direct deps (NOT zero — that
 old claim was wrong):
 
+- `github.com/fsnotify/fsnotify` - local Markdown collaboration filesystem
+  notifications. Version 1.10.1 includes the upstream kqueue Close fix (PR
+  [#740](https://github.com/fsnotify/fsnotify/pull/740), shipped in 1.10.0):
+  recycling watchers otherwise retains directory and child-file descriptors.
+  A bounded exact-inode probe reproduced that leak on 1.9.0; the matching
+  upgraded probe and focused/race checks qualify the prerequisite.
 - `golang.org/x/sync` (errgroup) - the multi-source status fan-out.
   Anticipated trigger, fired as planned.
 - `github.com/BurntSushi/toml` - parsing the in-repo `commandem.toml`
