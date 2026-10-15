@@ -59,7 +59,7 @@ import (
 // refuses to rewrite a record stamped higher (a newer commandem wrote it), so
 // a downgrade can never strip fields it does not know -- the same ceiling
 // swarm's store already enforces (CLAUDE.md's "contract resilience").
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 // Write-side bounds. A malformed or runaway planner proposal must never write
 // an unbounded record; MaxStages/MaxLanesTotal are hard ceilings checked at
@@ -270,6 +270,10 @@ type Lane struct {
 	EstCostUSD    float64  `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
 	Verify        string   `json:"verify,omitempty"`         // "" = project's check_command
 	SwarmWorker   string   `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
+
+	// StudyIntents preserves only the reviewed explicit reference/phase.
+	StudyIntents []StudyIntent `json:"study_intents,omitempty"`
+
 	// The fields below are the DISPATCH OUTCOME (P3), written once after the
 	// lane's run.Run.Func completes. A lane with State==LaneDispatched and an
 	// empty Branch produced no change (a legitimate "already done" outcome,
@@ -405,6 +409,9 @@ func (c *Operation) Validate() error {
 	seen := make(map[string]bool)
 	for _, g := range c.Stages {
 		for _, l := range g.Lanes {
+			if err := validateStudyIntents(l); err != nil {
+				return err
+			}
 			if seen[l.ID] {
 				return fmt.Errorf("%w: %s", ErrDuplicateLane, l.ID)
 			}

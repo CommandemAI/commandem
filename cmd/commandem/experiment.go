@@ -18,16 +18,26 @@ import (
 func cmdExperiment(cmd *cobra.Command, args []string) int {
 	manifest, _ := cmd.Flags().GetString("manifest")
 	name, _ := cmd.Flags().GetString("name")
+	show, _ := cmd.Flags().GetString("show")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	list, _ := cmd.Flags().GetBool("list")
 	fleet, _ := cmd.Flags().GetBool("fleet")
 	manifestChanged := cmd.Flags().Changed("manifest")
-	if len(args) != 0 || (!fleet && !list && name == "") || (list && name != "") || (fleet && (list || name != "" || manifestChanged)) {
-		fmt.Fprintln(os.Stderr, "commandem: experiment requires exactly one of --fleet, --list, or --name NAME; --manifest applies only to --list/--name")
+	selectors := 0
+	for _, selected := range []bool{fleet, list, name != "", show != ""} {
+		if selected {
+			selectors++
+		}
+	}
+	if len(args) != 0 || selectors != 1 || (fleet && manifestChanged) {
+		fmt.Fprintln(os.Stderr, "commandem: experiment requires exactly one of --fleet, --list, --show NAME, or --name NAME; --manifest applies to --list/--show/--name")
 		return 2
 	}
 	if fleet {
 		return collectFleetExperiments(jsonOut)
+	}
+	if show != "" {
+		return experimentLifecycleShow(manifest, manifestChanged, show, jsonOut)
 	}
 	if list {
 		resolvable := map[string]bool{}
@@ -44,14 +54,37 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 			}
 		}
 		index, err := experiment.List(manifest, resolvable)
+		legacyUnavailable := ""
+		if !manifestChanged && os.IsNotExist(err) {
+			index = emptyLegacyExperimentIndex()
+			legacyUnavailable = "No local experiment manifest; registered lifecycle metadata remains available."
+			err = nil
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
 		appendContextContrasts(&index)
 		sort.Slice(index.Suites, func(i, j int) bool { return index.Suites[i].Name < index.Suites[j].Name })
+		extra := manifest
+		if legacyUnavailable != "" {
+			extra = ""
+		}
+		ledger := loadExperimentLifecycleLedger(extra)
 		if jsonOut {
-			return emitJSON(index)
+			return emitJSON(experimentListEnvelope{Index: index, Experiments: ledger.Experiments,
+				ExperimentSummary: ledger.Summary, ExperimentSourceErrors: ledger.SourceErrors,
+				ExperimentAliases: ledger.RepositoryAliases, LegacySourceUnavailable: legacyUnavailable})
+		}
+		printLifecycleRows(ledger.Experiments)
+		if legacyUnavailable != "" {
+			fmt.Println(legacyUnavailable)
+		}
+		if len(ledger.SourceErrors) > 0 {
+			fmt.Printf("%d lifecycle source(s) unavailable; inspect --json for details.\n", len(ledger.SourceErrors))
+		}
+		if len(index.Suites) > 0 {
+			fmt.Println("\nStatistical suites:")
 		}
 		for _, suite := range index.Suites {
 			fmt.Printf("%-34s %-12s %4d cells  %-12s", suite.Name, suite.Decision, len(suite.Cells), suite.Claim)

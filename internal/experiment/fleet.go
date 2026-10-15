@@ -125,6 +125,9 @@ func CollectFleet(refs []ManifestRef) (FleetIndex, error) {
 				return FleetIndex{}, fmt.Errorf("%s: empty or duplicate experiment name %q", ref.Project, dec.Name)
 			}
 			seen[dec.Name] = true
+			if dec.LifecycleOnly {
+				continue
+			}
 			groups[dec.Name] = append(groups[dec.Name], declaredAt{ref: ref, dec: dec})
 		}
 	}

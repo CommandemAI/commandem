@@ -74,7 +74,15 @@ func List(manifest string, resolvableRunIDs map[string]bool) (Index, error) {
 			return Index{}, fmt.Errorf("empty or duplicate experiment name %q", declaration.Name)
 		}
 		seen[declaration.Name] = true
+		if declaration.LifecycleOnly {
+			continue
+		}
 		suite := Suite{Declaration: declaration, Cells: []Cell{}, Sources: []Source{}, Claim: "descriptive"}
+		// Lifecycle money is advisory metadata. Invalid values must not make
+		// the legacy statistical index impossible to encode; lifecycle rows
+		// retain the corresponding findings and nullable projections.
+		suite.CapUSD = lifecycleMoney(declaration.CapUSD)
+		suite.SpendUSD = lifecycleMoney(declaration.SpendUSD)
 		reproducibility := CheckReproducibility(root, declaration)
 		suite.Reproducibility = &reproducibility
 		if sources, sourceErr := HashResultSources(root, "", declaration); sourceErr == nil {

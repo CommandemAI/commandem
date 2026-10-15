@@ -1,0 +1,13 @@
+Inspect the cross-project experiment lifecycle ledger or statistical results without running models or hooks.
+
+Usage:
+  commandem experiment [flags]
+
+Flags:
+      --fleet             Collect compatible same-name declarations across every registered project; refuse protocol conflicts.
+  -h, --help              help for experiment
+      --json              Emit lifecycle metadata or statistical evidence as JSON.
+      --list              List cross-project lifecycle status, spend/cap and next steps, retaining local statistical suites.
+      --manifest string   Local statistical manifest; with --show, preview only this metadata source. (default "commandem.toml")
+      --name string       Report one declared statistical experiment.
+      --show string       Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.

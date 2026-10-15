@@ -60,6 +60,8 @@ commandem --version
 commandem --help
 
 # Real subcommands
+commandem experiment --list --json # cross-project lifecycle metadata plus compatible local statistical suites
+commandem experiment --show Project::NAME --json # exact study status, documented approvals, spend/cap and findings; no execution
 commandem experiment --name NAME --manifest commandem.toml --json # ingest declared binary experiment results; docs/experiments.md
 commandem status                # attention-grouped view across all known projects
 commandem status --json         # machine-readable; nested under sources.<name>
@@ -2423,6 +2425,30 @@ contract has a drift surface. The doctrine, so future changes keep it:
   new claude per the `reference_claude_pretooluse_hook_contract` memory).
   The contract is pinned to a claude version in code comments;
   re-verify on upgrade.
+
+## Experiment lifecycle and operation intents
+
+`[[experiment]]` in each project's `commandem.toml` is the sole experiment
+store. `experiment --list` adds a cross-project lifecycle ledger without
+replacing the native client's flat statistical `suites` JSON. `--show` accepts
+an exact unique name or `Project::name`; with an explicit `--manifest` it previews
+only that source. Documentary `lifecycle_only` entries do not enter statistical
+pooling or reproducibility gates. Unknown metadata remains unknown, including
+original approval wording, resolved model IDs and actual spend.
+
+Read-only findings flag missing paid-study preregistration/approval, spend at
+80% of cap, and done without result references. Week, roadmap and board derive
+Mission/Campaign links and separate reported/estimated spend from the same
+metadata. These projections do not post messages or change Mission status.
+
+For `op plan`, only explicit `execution_phase = "sample"` or `"full"` opts in.
+Potentially paid execution needs a contained regular preregistration and all
+four recorded approval fields (date, quote, scope, source). The operation
+persists identity/phase only and rechecks before scheduling and stage dispatch.
+Absent/prepare remains ordinary work. A recorded cap sizes the planning
+estimate; it is not actual spend enforcement or proof of owner/model/route
+authentication. A real study still requires sample validation and owner go-ahead.
+See `docs/design-experiment-tracker.md` and `docs/experiments.md`.
 
 ## Planned shape (SUPERSEDED -- retained as historical record)
 

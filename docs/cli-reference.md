@@ -1022,15 +1022,16 @@ Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events 
 
 ### `commandem experiment`
 
-Summarize project or fleet binary experiment results without running models or hooks.
+Inspect the cross-project experiment lifecycle ledger or statistical results without running models or hooks.
 
 | flag | meaning |
 |---|---|
 | `--fleet` | Collect compatible same-name declarations across every registered project; refuse protocol conflicts. |
-| `--json` | Emit counts, source hashes, and descriptive intervals. |
-| `--list` | List every declared suite with protocol drift, cells, decisions, and Replay links. |
-| `--manifest` | Manifest declaring the experiment and relative results files. |
-| `--name` | Declared experiment name (required). |
+| `--json` | Emit lifecycle metadata or statistical evidence as JSON. |
+| `--list` | List cross-project lifecycle status, spend/cap and next steps, retaining local statistical suites. |
+| `--manifest` | Local statistical manifest; with --show, preview only this metadata source. |
+| `--name` | Report one declared statistical experiment. |
+| `--show` | Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source. |
 
 ### `commandem fleet`
 
@@ -1281,6 +1282,7 @@ Search memory across every project (the cross-project moat).
 | `-n, --limit` | Max results (default 6 with --recent). |
 | `--recent` | List the newest lessons across every project (no query needed). |
 | `--reindex` | Backfill semantic embeddings for entries that lack them (needs COMMANDEM_EMBED_MODEL), then exit. |
+| `--scope` | Per-call override: fleet | project | project+general. Empty = the recall_scope preference (default fleet). project/project+general scope against the project inferred from cwd. |
 
 ### `commandem remember <pattern> "<lesson>"`
 
