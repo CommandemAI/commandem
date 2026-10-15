@@ -415,3 +415,157 @@ this report: no paid provider call was made at any point. The full 6-trial,
 "what result would mean this design is broken" criterion on the SAME
 (cloud) model -- the apple pass above does not pre-clear it, since the
 on-device/cloud context-window and truncation risk profiles differ.
+
+## Sonnet 5 results (owner-approved spend, 2026-10-15, API-credit/console profile)
+
+Run by the coordinator after owner approval, using the same
+`commandem measure --skill frontend-design --model claude --execute` path
+previewed above. Not run by this lane; recorded here, with every figure
+independently re-derived from the real `measurements.jsonl` (`model=claude`,
+`task` prefix `skill-frontend-design-`) and from `commandem measure
+--history --json`, not copied unverified from the coordinator's summary.
+
+### A real bug was hit live, then fixed, before this data
+
+The FIRST attempt (2 calls, `run-3342583445`, timestamped before the argv
+fix landed) is also on file and is part of the honest record: the
+`without`-arm call for case 1 passed normally (44.7s), but its paired
+`with`-arm call failed in 0.158s with `"err": "claude provider query failed;
+details withheld"`. That is `internal/llm`'s pre-fix `claudeQueryArgs`
+bug -- the with-arm prompt is the real `SKILL.md` text, which starts with
+front matter `---`, and the claude CLI parsed it as an unrecognized option
+because the prompt landed as a bare trailing positional with no `--`
+end-of-options marker ahead of it. Diagnosed and fixed in
+`internal/llm/llm.go`/`structured.go` (commit `84a25a93`, this workbench);
+see that commit for the full root-cause writeup and its own red/green
+tests. The two SAMPLE and FULL runs below were both collected *after* that
+fix landed, with zero errored calls in either.
+
+### SAMPLE (1 trial, 8 calls, 0 errors) -- `run-302312741`
+
+| Task | Without | With |
+|---|---|---|
+| skill-frontend-design-1 (hero, hex-tell) | pass | pass |
+| skill-frontend-design-2 (feature cards, shadow-tell) | pass | pass |
+| skill-frontend-design-3 (About/eyebrow, uppercase-tell) | FAIL | pass |
+| skill-frontend-design-4 (off-topic control, ZIP validator) | pass | pass |
+
+WITH 4/4, WITHOUT 3/4 -- verified directly against the raw rows (not just
+the coordinator's summary).
+
+Per-criterion verdict against "what result would mean this design is
+broken" (the same checklist Gate B's apple sample was scored against):
+
+| # | Criterion | Observed | Verdict |
+|---|---|---|---|
+| 1 | The 11 pinned offline discrimination-control checks (6 `go test` functions) still pass | Unchanged by this run -- not touched by the argv fix; re-confirmed green (`go test ./cmd/commandem/ -run TestFrontendDesign`) as part of landing commit `84a25a93` | **PASS** |
+| 2 | 4 tasks, >=2000 est. context tokens | 4 tasks, ~2348 ctx tokens | **PASS** |
+| 3 | Not every case identical across both arms | Case 3 differs (WITHOUT=FAIL, WITH=pass); cases 1, 2, 4 match across arms, which is NOT the "all identical" failure signature (that would require every case including the control to match, which case 3 breaks) | **PASS** |
+| 4 | Off-topic control (case 4) shows no significant delta | WITH=pass, WITHOUT=pass, zero delta | **PASS** |
+| 5 | `--max-tokens` not exhausted on most calls | **N/A for this provider, disclosed rather than silently skipped**: the claude CLI (`claude -p`) has no `--max-tokens` flag at all (`queryClaudeConfigured` passes it through as advisory-only and never sends it -- see the comment at its call site); nothing was truncated, and this criterion's underlying concern (a pass/fail reflecting truncation rather than compliance) does not apply the way it does for the apple provider's fixed 800-token cap | **PASS** (not applicable, not silently waived) |
+
+Treatment delivery (same log-based method as the apple sample, not
+inferred from pass/fail shape): every `with`-arm row's `prompt_tokens` is
+2394-2407 and every `without`-arm row's is 45-58, on all 4 tasks -- the
+same ~2350-token delta pattern confirming the skill text reached the
+with-arm prompt on every call.
+
+### FULL (6 trials, 48 calls, 0 errors) -- `run-1198538804`
+
+| Task | Without | With |
+|---|---|---|
+| 1. palette (hex-tell) | 6/6 | 6/6 |
+| 2. feature cards (shadow-tell) | 6/6 | 6/6 |
+| 3. tracked ALL-CAPS labels (uppercase-tell) | 2/6 | 6/6 |
+| 4. off-topic control (ZIP validator) | 6/6 | 6/6 |
+
+WITH 24/24, WITHOUT 20/24, delta +17pt, 24 pairs, exact McNemar **p = 0.125**
+-> **verdict INERT** (not significant at alpha 0.05). All 4 discordant
+pairs are in case 3 and all favor the skill (with=pass, without=fail);
+cases 1, 2, and the control show zero discordant pairs (ceiling on both
+arms).
+
+### Pooled accumulated record (`commandem measure --history`, SAMPLE + FULL + the one surviving pre-fix row)
+
+The project's own doctrine is that this table is an ACCUMULATING record,
+not a single run's number (`docs/measurement.md`: "Results accumulate in a
+local log; this table is regenerated from it"), so the authoritative
+figure `commandem measure --history --json` reports for
+`skill:frontend-design`/claude pools the SAMPLE and FULL runs above. It
+also, disclosed here rather than silently left for a future reader to
+notice, pools in ONE row that survives from the pre-fix aborted attempt:
+case 1's `without`-arm call, which completed normally (pass=true) before
+its paired `with`-arm call hit the argv bug and errored. The errored call
+itself is excluded from the pairing (consistent with the project's
+"an unreachable/errored provider call is not evidence either way" rule),
+but its surviving, unpaired `without`-arm partner is not -- it has no
+partner to pair with, so it adds one asymmetric count to the pooled
+WITHOUT arm.
+
+| Source | With n | Without n | Pairs | Discordant (with-only / without-only) | p-value |
+|---|---:|---:|---:|---:|---:|
+| SAMPLE alone | 4 | 4 | 4 | 1 / 0 | (not independently computed; underpowered at n=4) |
+| FULL alone | 24 | 24 | 24 | 4 / 0 | 0.125 |
+| **Pooled (official, `measure --history`)** | **28** | **29** | **28** | **5 / 0** | **0.0625** |
+
+**Verdict: INERT** at both the FULL-alone and pooled readings (neither
+clears alpha 0.05), though the pooled p (0.0625) sits closer to the
+threshold than the FULL-alone p (0.125) because the extra unpaired
+WITHOUT success nudges the denominator without a matching WITH
+observation. This is a genuine, minor asymmetry worth a human decision
+(not made here): a future cleanup could exclude that one orphaned
+pre-fix row from the pool the way Mission 160's erratum removed its
+contaminated canary rows, so the accumulated record reflects only
+cleanly-paired post-fix data. Not done in this pass -- flagged, not
+silently smoothed over, per the causal-design directive.
+
+### Interpretation (graded: proven vs suggestive, per the causal-design directive)
+
+**PROVEN, at alpha 0.05:** frontend-design's prose skill produces **no
+significant overall effect** on Claude Sonnet 5 across the three on-topic
+cases plus the off-topic control (INERT, both at the FULL-alone p=0.125
+and the pooled p=0.0625). Cases 1 (hex palette) and 2 (card shadow) are at
+**ceiling without the skill** -- Sonnet already avoids those two named
+tells bare, 6/6 both arms, leaving McNemar nothing to discriminate on.
+This reproduces, on a visible code-generation task rather than a
+text-Q&A one, the project's existing finding that directive/recipe prose
+is inert on frontier models (`docs/context-audit.md`).
+
+**SUGGESTIVE, not proven:** case 3 (tracked ALL-CAPS labels) shows a
+real, consistent, one-directional signal -- 4/4 discordant pairs in the
+sample+full data all favor the skill (without=FAIL, with=pass; zero
+pairs in the other direction) -- but it is a SINGLE case out of four,
+underpowered on its own to clear significance in isolation. **A
+case-3-only follow-up (~12 trials/arm on that one case, roughly 24
+calls) would be the next step to resolve whether this is real** -- not
+run here, since it is a NEW spend decision beyond what the owner
+approved for this Mission's sample+full run, and this document does not
+authorize it.
+
+**Model-relative caveat (CLAUDE.md: "a verdict is model-relative"):** this
+is a **Sonnet 5 verdict only**. The apple on-device sample recorded
+earlier in this document (-25pt, UNDERPOWERED, n=1) was explicitly
+pipeline validation, never evidence toward this finding, and nothing
+here changes that -- an on-device model's floor behavior says nothing
+about a frontier model's, and this Mission's actual question (does
+Anthropic's #1 marketplace skill help the models Commandem's users
+actually run) is answered, for Sonnet 5, by the SAMPLE+FULL data above:
+**no proven overall effect; a suggestive, unconfirmed case-3-specific
+one.**
+
+### Measurement gap found, not fixed (disclosed per the causal-design directive)
+
+**Real dollar cost was not captured.** The claude CLI's `--output-format
+text` path (what `internal/llm`'s `claudeProvider` uses) returns only the
+response text on stdout -- no usage/cost fields. ~58 Sonnet 5 calls ran
+on the API-credit/console profile across the three runs above (2 in the
+aborted pre-fix attempt, 8 in the sample, 48 in the full run), and no
+exact dollar figure was recorded for any of them; only the pre-registered
+planning estimates (~$0.05-0.08 sample, ~$0.28-0.50 full) exist. This is a
+real, generalizable measurement gap, not specific to this Mission:
+`internal/llm`'s claude provider would need `--output-format json` (which
+the claude CLI's non-interactive mode supports and surfaces a `usage`/cost
+object in its result event, per the same `stream-json` family
+`internal/agents` already parses for `rate_limit_event`) wired into
+`queryClaudeConfigured`/`runClaudeCLI` to capture real per-call cost. Not
+fixed in this pass -- recorded as a follow-up, not silently worked around.
