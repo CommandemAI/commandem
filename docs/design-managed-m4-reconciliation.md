@@ -113,3 +113,26 @@ Positive fixtures now include those real event fields. Matching state/phase
 race controls passed 34 nodes with no failures/skips. This is a qualification
 of the frozen malformed-evidence criterion, not live API validation.
 Confirmation work was preserved privately while this distinct fix committed.
+
+
+## Fix 2: explicit confirmation from pending event IDs
+
+The real Cobra approve path reproduced M4: allow and deny both refused a
+no-stop resource despite a real-shaped pending idle event. Nine refusal
+opposites passed. A separate raw-caller overlay also failed the MCP-ask
+positive while four non-ask permission opposites passed. The candidate now
+uses GetSessionState and validates all pending IDs before one POST. Only
+referenced built-in/MCP events with evaluated_permission=ask are confirmable;
+custom calls require results and cannot be implicitly approved. Blank,
+duplicate, missing, mixed-custom and stale IDs refuse the whole batch.
+Decisions and optional denial text remain exact and owner-only gating is
+unchanged. Separate GET/history reads are not an atomic provider snapshot.
+
+Matching command controls passed 18 nodes under race, including after the
+processed-identity guard. Shared e2e fakes now separate resources and lifecycle/
+tool history, implement query ordering/filtering, and provide processed IDs.
+All eleven old managed test bodies and the remote-inbox episode assertions
+remain unchanged. Root does not claim those loopback tests ran; coordinator
+must run TestManagedM4ConfirmationLoopback and the affected managed e2e tests,
+including TestManagedRemoteInboxNotificationEpisodes. No real API call or
+live confirmation was attempted.
