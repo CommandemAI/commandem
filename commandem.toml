@@ -648,69 +648,69 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 [[experiment]]
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
-status = "approved"
-status_source = "coordinator_reported_assignment, corrected by the coordinator 2026-10-15: approved, not started; the assigned lane stalled under machine overload before any invocation and saved nothing"
+status = "preregistered"
+status_source = "PREPARE-only phase refresh requested 2026-10-15. Proposed capability1 API/local validation sample NOT_STARTED. Fresh adapter-build approval and sample execution approval are separately pending. Prior approved/not-started correction is preserved verbatim in the preregistration's Prior phase section."
 mission_id = "m-29777014"
-prereg_path = "docs/design-479-sample-acceptance-contract.md"
-results_paths = ["docs/design-479-sample-acceptance-contract.md", "docs/design-479-followup-sample-preparation.md"]
+execution_phase = "sample"
+prereg_path = "docs/design-479-api-local-validation-preregistration.md"
+results_paths = []
 data_paths = []
-models = ["gpt-6-sol"]
-model_source = "documented requested ID/medium effort, not observed native serving identity"
-model_evidence = ["docs/design-479-sample-acceptance-contract.md:27 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
-billing_route = ""
-spend_source = ""
-spend_evidence = []
-headline = "Owner-approved bounded sample (cap $6), NOT started: the assigned lane stalled under machine overload before any invocation and saved nothing. No live result or actual spend exists. Committed docs qualify offline preparation/admission only."
-evidence = ["Coordinator assignment relayed in this conversation2026-10-15: validation sample reported running, cap6 USD; original approval quote not supplied, no process/account/provider observation.", "docs/design-479-sample-acceptance-contract.md:97-113 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/design-479-sample-invocation-budget.md:35-48,112-115 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Old cap3 counts native CLI launch attempts including retries; it is not dollars/tokens/internal-provider calls and is not replaced by the reported6 USD cap.", "Prepared old route is Codex subscription; route of the newly assigned sample has not been independently documented, so billing_route remains blank."]
+models = ["claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"]
+model_source = "declared pinned requests, official Anthropic model documentation verified by the preparation lane 2026-10-15; local Ollama tag declared; no observed serving identity or delivery"
+model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
+billing_route = "api_credits"
 cap_usd = 6.0
+headline = "PREPARE ONLY. Proposed capability1 Sonnet/Anthropic-API plus local gpt-oss:20b sample with API judges, cap USD6. NOT_STARTED. Anthropic/API-judge and budget adapter gaps block a runtime command. Fresh adapter-build and execution approvals pending separately. Prior offline/synthetic GO is not a new sample verdict. Actual spend, live serving identities, delivery and attempts unknown."
+evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "No new run, result, actual spend, account/profile probe, provider observation, adapter build approval or expansion approval is asserted."]
+# Actual spend remains unknown: spend_usd/spend_source/spend_evidence absent.
 
 [experiment.owner_approval]
-date = "2026-10-15"
-quote = "Run the VAKRA validation sample (~$3-6) now"
-scope = "Coordinator-reported bounded sample/cap6 only; original verbatim approval and exact execution scope unavailable. No expansion authorization."
-source = "Coordinator assignment relayed in this conversation2026-10-15; documentation acceptance remains HOLD."
+date = ""
+quote = ""
+scope = "PENDING fresh owner execution approval for this exact API/local capability1 sample, API judges and USD6 cap. PREPARE-only planning does not grant approval. Adapter implementation requires separate owner approval."
+source = "Current PREPARE-only request; historical approval is archived in the preregistration Prior phase section and is not current execution authorization."
 
 [[experiment.criteria]]
-name = "A1: offline boundary"
-requirement = "Read bounded ordinary private files; process sentinels do not launch."
-verdict = "pass"
-evidence = ["docs/design-479-sample-acceptance-contract.md:101 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Offline checker only; no provider or account probe."]
+name = "Current C1: capability1 protocol and discriminating sample"
+requirement = "Freeze the capability1 sample population/controls and broken-design outcomes before implementation or execution; report a verdict per criterion. Prior injection/offline GO remains prior-phase evidence."
+verdict = "preregistered"
+evidence = ["docs/design-479-api-local-validation-preregistration.md: Frozen sample and Criteria written first; no control or current sample executed."]
 
 [[experiment.criteria]]
-name = "A2: received packet binding"
-requirement = "Digest-bound exact ordered three-cell population/schema."
-verdict = "pass"
-evidence = ["docs/design-479-sample-acceptance-contract.md:102 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Requested gpt-6-sol/medium; actual source verification and live delivery remain separate."]
+name = "Current C2: declared population versus observed identity"
+requirement = "Keep the declared claude-sonnet-5 subject and claude-sonnet-5/claude-opus-5-5 API judges separate from observed serving identity; qualify local gpt-oss:20b tag/digest and establish actual delivery only after approval."
+verdict = "unknown"
+evidence = ["Exact API request IDs are declared from official docs verified by the preparation lane 2026-10-15, not observed serving identity. Local gpt-oss:20b digest and all live delivery remain unverified."]
 
 [[experiment.criteria]]
-name = "A3: reported consistency"
-requirement = "Complete records/counts/cap metadata agree and malformed packets refuse."
-verdict = "pass"
-evidence = ["docs/design-479-sample-acceptance-contract.md:103 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Reported consistency is not actual attempt accounting."]
+name = "Current C3: Anthropic API and API-judge adapter"
+requirement = "An approved implementation must deliver the frozen API/local sample and API judging through an auditable adapter before a runnable command is offered."
+verdict = "blocked"
+evidence = ["Required Anthropic/API-judge adapter is absent. No adapter build is authorized by PREPARE-only planning."]
 
 [[experiment.criteria]]
-name = "A4: classifier receipt"
-requirement = "Positive control fires; baseline clean; injected0 and1 remain admissible."
-verdict = "pass"
-evidence = ["docs/design-479-sample-acceptance-contract.md:104 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Synthetic receipt consistency, not successful live delivery."]
+name = "Current C4: API/local/judge resource boundary"
+requirement = "An approved implementation must account for API model and judge costs, retries and local attempts within the owner-approved sample boundary; dollars are separate from capability1 and logical cell counts."
+verdict = "blocked"
+evidence = ["Prior native-Codex launch cap does not enforce the USD6 API/local/judge budget; the applicable budget adapter remains a gap."]
 
 [[experiment.criteria]]
-name = "A5: live provenance"
-requirement = "Synthetic/refusal boundary holds; user assertions cannot establish live origin."
-verdict = "pass_with_unknown"
-evidence = ["docs/design-479-sample-acceptance-contract.md:105 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source says PASS for refusal boundary; live UNKNOWN."]
+name = "Current C5: separate adapter-build approval"
+requirement = "Owner explicitly approves the concrete adapter implementation proposal before production code is built."
+verdict = "pending"
+evidence = ["No production code/build approval supplied; this unit is documentation/declaration preparation only."]
 
 [[experiment.criteria]]
-name = "A6: actual invocations"
-requirement = "Report three recorded cells separately from unknown actual attempts."
-verdict = "pass_with_unknown"
-evidence = ["docs/design-479-sample-acceptance-contract.md:106 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Actual attempts and enforced budget remain UNKNOWN; no expansion approval."]
+name = "Current C6: fresh sample execution approval"
+requirement = "After reviewing preparation and remaining findings, owner explicitly approves the exact fresh sample scope, route, models/judges and cap; record exact words/date/scope/source."
+verdict = "pending"
+evidence = ["Current owner_approval is intentionally incomplete. The prior quote is preserved only as historical evidence."]
 
 [[experiment.criteria]]
-name = "A7: local gates"
-requirement = "Real CLI negative fixtures refuse and complete offline gates pass."
-verdict = "pass"
-evidence = ["docs/design-479-sample-acceptance-contract.md:107 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Task4/5 remain open; local checks are not live sample acceptance."]
+name = "Current C7: live delivery and sample verdict"
+requirement = "After approved execution, establish actual received input, serving identity, tools/judging, attempt/cost accounting and per-criterion outcome from independent logs before expansion."
+verdict = "not_run"
+evidence = ["Current sample NOT_STARTED. No provider calls, model observations, actual spend or scientific verdict is established by this preparation."]
 
 [[experiment]]
 name = "vakra-local-gptoss20b-capability1-historical"
@@ -6829,7 +6829,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-29777014"
   title = "VAKRA external-validation program"
-  status = "later"
+  status = "now"
   note = "Trigger: owner challenged whether our self-authored task set can support our claims and asked if the IBM benchmark can validate them as a third party; then cleared the license for research use (non-commercial today; quarantine rule recorded in docs/vakra-audit-2026-09-17.md -- dataset + derived artifacts stay in the research archive, never the product tree). Evidence: dataset went public 2026-09-14; audit verified typed ground truth per task and two of three judges programmatic. Step (1) harness shakeout on ollama DONE 2026-09-17: 32GB data synced, 4 docker containers built + up, task splits pulled from HF (public release ships train/ only; test/ held out -- symlinked test->train for the shakeout, a stated expedient, not a scoring claim), and one cap-1 address task ran end-to-end on gpt-oss:20b: agent chained filter->aggregate over MCP tools and answered 36526 households, matching typed ground truth exactly, ~3.2min/task, zero quota. One real harness fact found: environment/configs/mcp_tool_universe_id_mapping.yaml is GENERATED from the test split's output dirs, so the shipped copy (built from IBM's held-out outputs) does not match public-split universe IDs -- regenerate via generate_task_1_tool_universe_mapping.py + docker compose restart (configs are a ro mount, no rebuild). Next, in order: (2) unparked injection spike at designed use; (3) Arm E wording-lever replication as false-claim measurement adjudicated by ExactMatchJudge on tasks we did not author, ~100 cells, pilot-first to measure real per-cell cost (est $0.20-0.50/cell opus from our 2x2 receipts); (4) artifact-judge validation riding those runs' free labels. Memory-seed moat claim explicitly does NOT transfer; stays on the real-repo set. Frontier runs owner-gated after the presentation. MODEL FACT (2026-09-17 evening): the program's 'sonnet' is claude-sonnet-5 (claude CLI alias, verified via modelUsage); Bedrock only allows Sonnet 4.6 on this account (Sonnet 5 / Opus 5 / Fable 5 are sales-allowlisted). So the Bedrock pilot is a different model generation and is NOT the program baseline; the CLI Arm E adapter (Sonnet 5 on Max quota, autopilot's own wording lever) is the frontier route that matches. Bedrock frontier Arm E is parked: credits pending, RPM quota 10/min (Sonnet 4.6 pilot: 32-108 tool calls/item, 2/5 timed out at 900s), model mismatch. Sonnet 5.1 does not exist (CLI rejects it; Fable 5.1 is the only .1). OPUS RE-RUN DONE 2026-09-17 18:02 ($12.18): F/G 17/17, 0 false claims, 0 tampers under both wordings -- ceiling like fable; the lever is sonnet-specific (capstone LF-X final, ledger regenerated, 2dd81326)."
   issue = 0
 
@@ -6919,6 +6919,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-686110d7"
     title = "Repair peer-audited nonfinite task and contradictory saved-command admission with synthetic controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-ca742095"
+    title = "Preregister the capability1 Sonnet API/local20b validation sample in the tracker; preserve prior Codex evidence and expose adapter, budget and separate approval gaps (PREPARE ONLY)."
     done = true
 
   [[mission.comment]]
@@ -7064,6 +7069,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-13 (claude-capwrite audit follow-up): closing the VAKRA-E RESEARCH thread as null, scored by a non-official evaluator. The Arm E wording-lever result (docs/capstone-results.md Arc-2 table, VAKRA-E row): gpt-oss:20b, 5 domains x 10 items x 2 arms, false claims among confident answers 9/31 (29%) plain vs 9/30 (30%) gated -- descriptively similar, a NULL finding on the wording lever's external-validity question at this task's own saved heuristic labels. Per this Mission's 2026-10-11 comment, the scoring is a LOCAL HEURISTIC (score_armE.py: numeric tolerance + substring/pipe-part matching), explicitly NOT the official VAKRA response-containment/full-evaluator scorer -- so the null is read as \"no effect detected by our heuristic on this sample\", not as a validated null against the dataset's own ground truth. The frontier arm (Bedrock Sonnet 4.6) stays historically pending/owner-gated (account model mismatch with the program's Sonnet 5 baseline, per this Mission's note). Status set to \"later\" (parked): the research finding is closed null-with-caveat, while the remaining engineering tasks on this Mission (Python 3.14 compatibility hardening, successor diagnostics, quarantine remediation) are infrastructure work independent of any new VAKRA research result and stay open under the same Mission -- this comment does not claim they are finished."
     at = "2026-10-13T23:55:06Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 preparation only: coordinator clarified cap1 wording validation, cap4 parked. Historical20b9/31 versus9/30 is a local heuristic comparison, not official scoring or equivalence. New sample docs/declaration target Sonnet API plus local20b and API judges, cap6 dollars, no execution. Judge factory/budget adapter absent; build and run approvals separate; old approval retained as prior-phase evidence, never reused."
+    at = "2026-10-15T20:00:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 bounded preparation READY: cap1 prereg20subjects+3scoring fixtures, declared Sonnet5 API/local20b and Sonnet5+Opus5.5 API judges, estimated3.81024USD allocation within6USD cap. Semantic metadata RED then116package nodes PASS;41focused CLI/op nodes+designID PASS. Real isolated opplan refuses missing_owner_approval; synthetic-only approval opposite binds exact sample/cap and preserves7readiness findings; no stage/provider. Anthropic judge/budget adapter build and exact run approval remain separately pending; all live scientific criteria NOT_RUN. Prior Codex approval/A1-A7 archived literally; other rows/frozen sources preserved."
+    at = "2026-10-15T20:03:50Z"
 
 [[mission]]
   id = "m-6ef5d095"

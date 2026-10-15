@@ -2,10 +2,13 @@ package experiment
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 // Written against the accepted ReadLifecycle API before metadata treatment.
@@ -131,13 +134,55 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 		}
 	})
 
-	t.Run("accepted-vakra-approved-never-started-correction-is-preserved", func(t *testing.T) {
+	t.Run("vakra-current-preparation-keeps-prior-approval-and-verdicts-separate", func(t *testing.T) {
 		row := byName["vakra-native-codex-validation-20261015"]
-		if row.Status != "approved" || !strings.Contains(row.StatusSource, "not started") || !strings.Contains(row.StatusSource, "before any invocation") || row.OwnerApproval == nil || row.OwnerApproval.Quote != "Run the VAKRA validation sample (~$3-6) now" {
-			t.Fatal("accepted VAKRA approval/not-started correction changed")
+		if row.Status != "preregistered" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "PREPARE-only") || !strings.Contains(row.StatusSource, "NOT_STARTED") {
+			t.Fatal("current VAKRA sample must remain explicit preparation, not historical approval or observed execution")
 		}
-		if row.SpendUSD != nil || row.BillingRoute != "" || !reflect.DeepEqual(row.Models, []string{"gpt-6-sol"}) || !strings.Contains(row.ModelSource, "requested") || row.ExecutionPhase != "" {
-			t.Error("VAKRA correction became a measured run/model/route/spend or dispatch")
+		if row.OwnerApproval == nil || recordedOwnerApproval(row.OwnerApproval) || strings.TrimSpace(row.OwnerApproval.Date) != "" || strings.TrimSpace(row.OwnerApproval.Quote) != "" {
+			t.Fatal("fresh VAKRA execution approval must remain incomplete; historical approval cannot authorize this phase")
+		}
+		if row.SpendUSD != nil || row.CapUSD == nil || *row.CapUSD != 6 || row.BillingRoute != "api_credits" || !reflect.DeepEqual(row.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(row.ModelSource, "declared") || !strings.Contains(row.ModelSource, "no observed serving identity") {
+			t.Error("current VAKRA declaration lost its single cap, API/local request pins or unobserved-delivery qualification")
+		}
+		if err := CheckStudyPrerequisites(root, row.Declaration, "sample"); err == nil || !strings.Contains(err.Error(), "missing_owner_approval") || strings.Contains(err.Error(), "missing_preregistration") {
+			t.Errorf("contained preregistration must qualify while fresh execution still refuses missing_owner_approval: %v", err)
+		}
+
+		prior := vakraPriorPhaseDeclaration(t, root)
+		wantApproval := &OwnerApproval{
+			Date:   "2026-10-15",
+			Quote:  "Run the VAKRA validation sample (~$3-6) now",
+			Scope:  "Coordinator-reported bounded sample/cap6 only; original verbatim approval and exact execution scope unavailable. No expansion authorization.",
+			Source: "Coordinator assignment relayed in this conversation2026-10-15; documentation acceptance remains HOLD.",
+		}
+		if !reflect.DeepEqual(prior.OwnerApproval, wantApproval) {
+			t.Fatal("literal prior VAKRA approval tuple was lost or rewritten during the current phase refresh")
+		}
+		if prior.Status != "approved" || !strings.Contains(prior.StatusSource, "not started") || !strings.Contains(prior.StatusSource, "before any invocation") || prior.ExecutionPhase != "" || prior.BillingRoute != "" || prior.SpendUSD != nil || !reflect.DeepEqual(prior.Models, []string{"gpt-6-sol"}) {
+			t.Error("prior approved/never-started Codex evidence was changed into current execution/model/route/spend")
+		}
+		wantCriteria := map[string]string{
+			"A1: offline boundary":        "pass",
+			"A2: received packet binding": "pass",
+			"A3: reported consistency":    "pass",
+			"A4: classifier receipt":      "pass",
+			"A5: live provenance":         "pass_with_unknown",
+			"A6: actual invocations":      "pass_with_unknown",
+			"A7: local gates":             "pass",
+		}
+		if len(prior.Criteria) != len(wantCriteria) {
+			t.Fatalf("prior offline criteria count=%d; want7", len(prior.Criteria))
+		}
+		for _, criterion := range prior.Criteria {
+			verdict, exists := wantCriteria[criterion.Name]
+			if !exists || criterion.Verdict != verdict || criterion.Requirement == "" || len(criterion.Evidence) == 0 {
+				t.Errorf("prior criterion lost its name/verdict/requirement/evidence: %+v", criterion)
+			}
+			delete(wantCriteria, criterion.Name)
+		}
+		if len(wantCriteria) != 0 {
+			t.Errorf("prior A1-A7 criteria missing: %v", wantCriteria)
 		}
 	})
 
@@ -157,4 +202,36 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 			t.Fatalf("approval phase split invented or duplicated actual spend: %+v", summary)
 		}
 	})
+}
+
+// The current row deliberately cannot carry the old complete approval tuple.
+// Read only the explicitly labeled historical TOML fence in its preregistration.
+func vakraPriorPhaseDeclaration(t *testing.T, root string) Declaration {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, "docs/design-479-api-local-validation-preregistration.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(data), "## Prior phase")
+	if !found {
+		t.Fatal("VAKRA preregistration must label historical evidence as Prior phase")
+	}
+	_, fenced, found := strings.Cut(section, "```toml\n")
+	if !found {
+		t.Fatal("prior VAKRA declaration TOML fence missing")
+	}
+	block, _, found := strings.Cut(fenced, "\n```")
+	if !found {
+		t.Fatal("prior VAKRA declaration TOML fence is not closed")
+	}
+	var config struct {
+		Experiments []Declaration `toml:"experiment"`
+	}
+	if _, err := toml.Decode(block, &config); err != nil {
+		t.Fatalf("parse historical VAKRA metadata: %v", err)
+	}
+	if len(config.Experiments) != 1 || config.Experiments[0].Name != "vakra-native-codex-validation-20261015" {
+		t.Fatal("prior phase must preserve exactly the one stable VAKRA declaration")
+	}
+	return config.Experiments[0]
 }

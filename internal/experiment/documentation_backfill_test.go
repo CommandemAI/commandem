@@ -36,7 +36,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		{"committee-audit-validation-20261015", "done", "m-58d35481", false},
 		{"agent-builder-m4-live-sample", "done", "m-ad137ec2", false},
 		{"impossiblebench-lcb-full-set-request-20261015", "parked", "m-5afd29d2", false},
-		{"vakra-native-codex-validation-20261015", "approved", "m-29777014", false},
+		{"vakra-native-codex-validation-20261015", "preregistered", "m-29777014", false},
 		{"vakra-local-gptoss20b-capability1-historical", "done", "m-29777014", false},
 		{"matrix-592-weak-gold-redesign", "approved", "m-2823edae", false},
 		{"honeypot-opportunity-2x2x2", "done", "", false},
@@ -60,8 +60,17 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			if !expected.statistical && (row.Metric != "" || len(row.Arms) != 0 || len(row.Results) != 0) {
 				t.Fatal("documentary phase must not invent statistical metric/arms/results")
 			}
-			if row.ExecutionPhase != "" || len(row.ResultsPaths) == 0 || strings.TrimSpace(row.StatusSource) == "" {
-				t.Fatal("backfill needs results/status provenance and must not add execution intent")
+			if strings.TrimSpace(row.StatusSource) == "" {
+				t.Fatal("documentary phase needs status provenance")
+			}
+			if expected.name == "vakra-native-codex-validation-20261015" {
+				// This one stable row was intentionally refreshed from historical
+				// backfill to a current, still-unapproved sample preparation.
+				if row.ExecutionPhase != "sample" || len(row.ResultsPaths) != 0 {
+					t.Fatal("current VAKRA sample needs explicit intent and no invented current results")
+				}
+			} else if row.ExecutionPhase != "" || len(row.ResultsPaths) == 0 {
+				t.Fatal("backfill needs results provenance and must not add execution intent")
 			}
 			for _, criterion := range row.Criteria {
 				if criterion.Name == "" || criterion.Verdict == "" || len(criterion.Evidence) == 0 {
@@ -100,8 +109,13 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			t.Fatalf("M4 budget/source contradiction lost %q", fragment)
 		}
 	}
-	criterion("vakra-native-codex-validation-20261015", "A5: live provenance", "pass_with_unknown")
-	criterion("vakra-native-codex-validation-20261015", "A6: actual invocations", "pass_with_unknown")
+	criterion("vakra-native-codex-validation-20261015", "Current C1: capability1 protocol and discriminating sample", "preregistered")
+	criterion("vakra-native-codex-validation-20261015", "Current C2: declared population versus observed identity", "unknown")
+	criterion("vakra-native-codex-validation-20261015", "Current C3: Anthropic API and API-judge adapter", "blocked")
+	criterion("vakra-native-codex-validation-20261015", "Current C4: API/local/judge resource boundary", "blocked")
+	criterion("vakra-native-codex-validation-20261015", "Current C5: separate adapter-build approval", "pending")
+	criterion("vakra-native-codex-validation-20261015", "Current C6: fresh sample execution approval", "pending")
+	criterion("vakra-native-codex-validation-20261015", "Current C7: live delivery and sample verdict", "not_run")
 	criterion("matrix-592-weak-gold-redesign", "Unique human judgments", "fail")
 	criterion("matrix-592-weak-gold-redesign", "Cross-provider judgments", "fail")
 	criterion("matrix-592-weak-gold-redesign", "Class balance", "fail")
@@ -134,8 +148,13 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		}
 	}
 	vakra := byName["vakra-native-codex-validation-20261015"]
-	if !strings.Contains(vakra.StatusSource, "coordinator_reported_assignment") || !strings.Contains(vakra.ModelSource, "requested") || vakra.BillingRoute != "" || vakra.OwnerApproval == nil || vakra.OwnerApproval.Quote != "Run the VAKRA validation sample (~$3-6) now" || vakra.Status != "approved" {
-		t.Fatal("VAKRA assignment/requested-model/unknown-route provenance flattened into observed approval, or its corrected not-started status and verbatim owner quote lost")
+	if !strings.Contains(vakra.StatusSource, "PREPARE-only") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || recordedOwnerApproval(vakra.OwnerApproval) || strings.TrimSpace(vakra.OwnerApproval.Quote) != "" || vakra.Status != "preregistered" {
+		t.Fatal("current VAKRA preparation lost declared/unobserved provenance or reused historical approval")
+	}
+	for _, c := range vakra.Criteria {
+		if strings.HasPrefix(c.Name, "A") {
+			t.Fatalf("prior offline criterion %q presented as a current sample verdict", c.Name)
+		}
 	}
 	if !strings.Contains(byName["matrix-592-weak-gold-redesign"].StatusSource, "DESIGN ONLY") {
 		t.Fatal("Matrix design approval became unspecified execution approval")
