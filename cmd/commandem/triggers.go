@@ -400,12 +400,13 @@ func runStatesFromStore(store *agents.Store) []triggers.RunState {
 	out := make([]triggers.RunState, 0, len(runs))
 	for _, r := range runs {
 		out = append(out, triggers.RunState{
-			RunID:     r.RunID,
-			Project:   r.Project,
-			Phase:     string(r.Phase),
-			Reason:    r.Reason,
-			Err:       r.Err,
-			StartedAt: r.StartedAt,
+			RunID:        r.RunID,
+			Project:      r.Project,
+			Phase:        string(r.Phase),
+			Reason:       r.Reason,
+			Err:          r.Err,
+			StartedAt:    r.StartedAt,
+			VerifyFailed: r.VerifyFailed,
 		})
 	}
 	return out
