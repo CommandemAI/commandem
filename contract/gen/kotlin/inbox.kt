@@ -3,7 +3,7 @@
 // val json  = Json { allowStructuredMapKeys = true }
 // val inbox = json.parse(Inbox.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.inbox
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -21,21 +21,21 @@ data class Inbox (
     val byKind: JsonObject? = null,
 
     val items: List<Item>? = null,
-    val total: Long
+    val total: Long? = null
 )
 
 @Serializable
 data class Item (
-    val action: String,
+    val action: String? = null,
     val age: String? = null,
     val created: String? = null,
     val detail: String? = null,
     val episode: String? = null,
-    val kind: String,
+    val kind: String? = null,
     val node: String? = null,
-    val notify: Boolean,
-    val project: String,
-    val ref: String,
+    val notify: Boolean? = null,
+    val project: String? = null,
+    val ref: String? = null,
     val risk: Long? = null,
 
     @SerialName("risk_why")
@@ -44,7 +44,7 @@ data class Item (
     @SerialName("swarm_id")
     val swarmID: String? = null,
 
-    val title: String,
-    val urgency: Long,
+    val title: String? = null,
+    val urgency: Long? = null,
     val url: String? = null
 )

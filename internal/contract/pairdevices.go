@@ -19,3 +19,12 @@ type PairDevicesResponse struct {
 	SchemaVersion int            `json:"schema_version"`
 	Devices       []PairedDevice `json:"devices"`
 }
+
+// PairResponse is the successful POST /api/pair exchange. Scope comes from
+// the owner's pairing choice; the client does not choose its own authority.
+type PairResponse struct {
+	Token         string `json:"token"`
+	Name          string `json:"name"`
+	Scope         string `json:"scope"`
+	AllowDispatch bool   `json:"allow_dispatch"`
+}

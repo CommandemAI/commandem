@@ -1,0 +1,58 @@
+{
+  "$id": "https://commandem.app/contract/chat_turn_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One chat turn request, retaining privacy and steering options; the response is streamed ChatEvent NDJSON. Generated from internal/contract.ChatTurnRequest; do not hand-edit.",
+  "properties": {
+    "agent": {
+      "type": "string"
+    },
+    "approve": {
+      "type": "boolean"
+    },
+    "effort": {
+      "type": "string"
+    },
+    "idempotency_key": {
+      "type": "string"
+    },
+    "incognito": {
+      "type": "boolean"
+    },
+    "message": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "privacy_ack": {
+      "type": "boolean"
+    },
+    "privacy_mode": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "resume": {
+      "type": "string"
+    },
+    "steering": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "agent",
+    "effort",
+    "idempotency_key",
+    "message",
+    "mode",
+    "model",
+    "project",
+    "resume"
+  ],
+  "title": "commandem POST /api/chat request v1",
+  "type": "object"
+}
