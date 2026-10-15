@@ -1,0 +1,72 @@
+package app.commandem.android.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChatTurnReducerTest {
+    private fun event(
+        event: String,
+        text: String? = null,
+        sessionId: String? = null,
+        message: String? = null,
+    ) = ChatEvent(event = event, ts = "2026-10-15T00:00:00Z", text = text, sessionID = sessionId, message = message)
+
+    @Test
+    fun deltasAccumulateInOrder() {
+        var state = ChatTurnState()
+        state = state.fold(event("delta", text = "Hel"))
+        state = state.fold(event("delta", text = "lo"))
+        assertEquals("Hello", state.assistantText)
+        assertFalse(state.done)
+    }
+
+    @Test
+    fun anAssistantEventReplacesRatherThanAppends() {
+        var state = ChatTurnState(assistantText = "partial")
+        state = state.fold(event("assistant", text = "the full reply"))
+        assertEquals("the full reply", state.assistantText)
+    }
+
+    @Test
+    fun sessionIdUpdatesWhenPresentOnAnyEvent() {
+        var state = ChatTurnState()
+        state = state.fold(event("delta", text = "hi", sessionId = "sess_new"))
+        assertEquals("sess_new", state.sessionId)
+        assertEquals("hi", state.assistantText)
+    }
+
+    @Test
+    fun resultMarksDoneWithoutAnError() {
+        var state = ChatTurnState(assistantText = "done text")
+        state = state.fold(event("result"))
+        assertTrue(state.done)
+        assertNull(state.error)
+    }
+
+    @Test
+    fun errorMarksDoneWithTheServersMessage() {
+        var state = ChatTurnState()
+        state = state.fold(event("error", message = "claude is out of quota"))
+        assertTrue(state.done)
+        assertEquals("claude is out of quota", state.error)
+    }
+
+    @Test
+    fun errorWithNoMessageGetsAFallback() {
+        var state = ChatTurnState()
+        state = state.fold(event("error", message = ""))
+        assertTrue(state.done)
+        assertEquals("The chat ended with an error.", state.error)
+    }
+
+    @Test
+    fun anUnrecognizedEventIsIgnored() {
+        var state = ChatTurnState(assistantText = "unchanged")
+        state = state.fold(event("tool_use"))
+        assertEquals("unchanged", state.assistantText)
+        assertFalse(state.done)
+    }
+}

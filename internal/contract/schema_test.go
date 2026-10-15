@@ -85,6 +85,18 @@ func validFixtures() []fixtureCase {
 		{"chat_event", "missing_optionals.json"},
 		{"chat_event", "unknown_fields.json"},
 		{"chat_event", "tool_result_failure.json"},
+		{"chat_sessions", "normal.json"},
+		{"chat_session_messages", "normal.json"},
+		{"chat_options", "normal.json"},
+		{"chat_turn_request", "normal.json"},
+		{"approvals", "normal.json"},
+		{"approval_decision_request", "normal.json"},
+		{"approval_decision_response", "normal.json"},
+		{"dispatch_request", "normal.json"},
+		{"dispatch", "normal.json"},
+		{"roadmap", "normal.json"},
+		{"pair_response", "normal.json"},
+		{"pair_devices", "normal.json"},
 	}
 }
 

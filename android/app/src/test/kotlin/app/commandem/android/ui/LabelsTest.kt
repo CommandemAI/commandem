@@ -55,4 +55,18 @@ class LabelsTest {
     fun inboxKindLabelFallsBackToATitleCasedRenderForAnUnrecognizedKind() {
         assertEquals("Future Kind", Labels.inboxKindLabel("future_kind"))
     }
+
+    @Test
+    fun roadmapStatusLabelCoversEveryWireValue() {
+        // Mirrors internal/roadmap's Mission status strings (roadmap.go).
+        assertEquals("Now", Labels.roadmapStatusLabel("now"))
+        assertEquals("Next", Labels.roadmapStatusLabel("next"))
+        assertEquals("Later", Labels.roadmapStatusLabel("later"))
+        assertEquals("Done", Labels.roadmapStatusLabel("done"))
+    }
+
+    @Test
+    fun roadmapStatusLabelFallsBackToATitleCasedRenderForAnUnrecognizedStatus() {
+        assertEquals("Future Status", Labels.roadmapStatusLabel("future_status"))
+    }
 }

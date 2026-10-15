@@ -8,19 +8,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.commandem.android.data.MutationAccess
 import app.commandem.android.model.ProjectDetail
 
 /**
@@ -30,13 +38,9 @@ import app.commandem.android.model.ProjectDetail
  * actions, same place (the project's own detail screen, not a list-row
  * swipe action, which is deferred for Android).
  *
- * Dispatch is attempted, never pre-judged: this screen does not ask
- * whether the server was started with `--allow-dispatch` or whether this
- * paired device has `dispatch` scope before showing the buttons -- it
- * shows them always and surfaces whatever the server's own 403 says
- * (`deviceScopeDeniedMessage` / the --allow-dispatch message from
- * `handleDispatch`) via [dispatchError] when it fires. That mirrors
- * `CommandemAPI.dispatch`'s own "shell owns no business logic" contract.
+ * Mutation controls follow the authenticated caller's server capability
+ * response. Unknown or read-only authority disables them while retaining
+ * project details; the API rechecks every submit and preserves actual 403s.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +53,10 @@ fun ProjectDetailScreen(
     dispatching: Boolean = false,
     dispatchError: String? = null,
     dispatchSuccessMessage: String? = null,
+    onOpenChat: () -> Unit = {},
+    onEnqueue: (task: String) -> Unit = {},
+    enqueuing: Boolean = false,
+    mutationAccess: MutationAccess = MutationAccess.Unknown,
 ) {
     Scaffold(
         modifier = modifier,
@@ -63,6 +71,11 @@ fun ProjectDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenChat, modifier = Modifier.testTag("project.openChat")) {
+                        Icon(Icons.Filled.Email, contentDescription = "Chat")
                     }
                 },
             )
@@ -122,15 +135,22 @@ fun ProjectDetailScreen(
                         }
                     }
 
+                    if (!mutationAccess.canMutate && mutationAccess.reason != null) {
+                        Text(
+                            text = mutationAccess.reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("project.accessReason"),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onAck,
-                            enabled = !dispatching,
+                            enabled = mutationAccess.canMutate && !dispatching,
                             modifier = Modifier.testTag("project.ack"),
                         ) { Text("Acknowledge") }
                         OutlinedButton(
                             onClick = onSnooze,
-                            enabled = !dispatching,
+                            enabled = mutationAccess.canMutate && !dispatching,
                             modifier = Modifier.testTag("project.snooze"),
                         ) { Text("Snooze 24h") }
                         if (dispatching) {
@@ -153,7 +173,43 @@ fun ProjectDetailScreen(
                             modifier = Modifier.testTag("project.dispatchSuccess"),
                         )
                     }
+
+                    EnqueueTaskForm(enqueuing = enqueuing, onEnqueue = onEnqueue, canEnqueue = mutationAccess.canMutate)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * `commandem enqueue <project> "<task>"` from the phone: STAGES a durable
+ * agent task (phase queued) and executes NOTHING -- `commandem runner`
+ * still runs it only when the owner starts it, matching the Mac CLI's own
+ * "no silent execution" contract (CLAUDE.md's agent-runtime doctrine).
+ * Requires the SAME --allow-dispatch (+ dispatch-scoped pairing) gate as
+ * ack/snooze; the server's own rejection surfaces via [onEnqueue]'s caller
+ * exactly like every other dispatch action.
+ */
+@Composable
+private fun EnqueueTaskForm(enqueuing: Boolean, onEnqueue: (String) -> Unit, canEnqueue: Boolean) {
+    var task by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = "Queue a task", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = task,
+            onValueChange = { task = it },
+            placeholder = { Text("What should an agent do here?") },
+            enabled = canEnqueue && !enqueuing,
+            modifier = Modifier.fillMaxWidth().testTag("project.enqueueTask"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { onEnqueue(task); task = "" },
+                enabled = canEnqueue && !enqueuing && task.isNotBlank(),
+                modifier = Modifier.testTag("project.enqueue"),
+            ) { Text("Queue it") }
+            if (enqueuing) {
+                CircularProgressIndicator(modifier = Modifier.testTag("project.enqueuing"))
             }
         }
     }

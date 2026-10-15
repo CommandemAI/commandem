@@ -9,7 +9,7 @@ Native Kotlin + Jetpack Compose client at iOS parity" for scope.
 (Needs attention / Active / Idle), rendered from a checked-in JSON fixture
 shaped exactly like a real `GET /api/status` response. No network client.
 
-**P1 status (this revision): iOS parity for the read surfaces, plus
+**P1 status (shipped): iOS parity for the read surfaces, plus
 ack/snooze dispatch.** A real `HttpCommandemApi` (`data/CommandemApi.kt`,
 plain `HttpURLConnection` + suspend functions -- no HTTP client dependency)
 replaces the fixture for everyday use:
@@ -31,22 +31,114 @@ replaces the fixture for everyday use:
   is) -- a "Load more" button requests a larger limit.
 - **Project detail** (`ui/ProjectDetailScreen.kt`): summary, suggestion,
   git state, checks, plus **Acknowledge**/**Snooze 24h** buttons that POST
-  `/api/dispatch`. Dispatch is attempted, never pre-judged client-side: a
-  403 (dispatch disabled, or this paired device is read-scoped per
-  `commandem pair --scope read|dispatch`) surfaces the server's own
-  message rather than the client guessing whether the action is allowed.
+  `/api/dispatch`. Mutation controls start disabled until an authenticated
+  `/api/health` probe confirms both `device_scope=dispatch` and
+  `allow_dispatch=true`. Read, unknown, missing, or disabled authority
+  keeps actions disabled with an explanation. Each mutation rechecks
+  authority; a subsequent HTTP 403 retains the server's actual message.
+
+**P2 status (this revision): chat read+converse, approvals, roadmap,
+kill/enqueue dispatch, and one-time-code pairing -- iOS parity for the
+remaining high-value surfaces.** Response payloads and the registered
+dispatch/chat/approval requests use generated Kotlin
+classes from the canonical `internal/contract` registry; domain models
+remain separate for presentation. `make generate-contract-kotlin` reads
+checked-in `contract/schema/*.v1.json` into the ignored
+`contract/gen/kotlin/` source set. Each canonical payload has its own
+`app.commandem.android.contract.<payload_id>` package to avoid quicktype
+nested-class collisions. `make android-test` generates these files first.
+
+Pairing keeps its small unauthenticated `{code,name}` request builder; its
+response is generated.
+
+The shared payload IDs are `chat_sessions`, `chat_session_messages`,
+`dispatch`, `approvals`, `roadmap`, `pair_devices`, `health`, and the P1
+read surfaces. This reconciliation adds only six missing payloads:
+`chat_options`, `chat_turn_request`, `dispatch_request`,
+`approval_decision_request`, `approval_decision_response`, and
+`pair_response`. Approval success is `{ok,id,decision}`, matching the
+actual handler, rather than the generic dispatch `{ok,error}` shape.
+
+Kotlin generation makes properties optional for older-server reads;
+canonical schemas keep their original requiredness. Adapters provide
+safe presentation defaults. Missing capability fields always deny
+mutation. The existing status `review_total` and transcript paging fields
+remain in the generated contract; this client does not invent them or
+recompute the server's counts.
+
+- **Chat** (`ui/ChatSessionsScreen.kt`, `ui/ChatScreen.kt`,
+  `data/ChatDecoders.kt`, `data/ChatTurnReducer.kt`): `GET /api/sessions`
+  lists a project's chat history (folding in workbench-lane sessions, like
+  the Mac/iOS surfaces do); `GET /api/session` reads a transcript;
+  `POST /api/chat` streams one turn's NDJSON `ChatEvent` lines, folded by
+  the pure `ChatTurnState.fold` reducer into a live-updating assistant
+  reply. A fresh UUID `idempotency_key` is minted per send (the server's
+  `idemGuard` rejects a retried duplicate with 409 rather than spending a
+  second turn). SCOPE CUT, deliberate: this is the plain read+converse
+  turn only -- interactive tool-approval (`approve`), mid-turn steering,
+  tool-call/thinking-block rendering, and the paged "load older messages"
+  affordance (the wire already returns `has_more`/`next_before`; no gesture
+  wired to it yet) are later passes, the same QueueScreen-paging precedent
+  P1 set.
+- **Options chips** (`data/OptionsBlock.kt`, `ui/ChatScreen.kt`'s
+  `OptionsChips`): the root CLAUDE.md "Ask with options, never prose
+  questions" directive's client half. A fenced ` ```options `/
+  ` ```options-multi ` block in an assistant message renders as tappable
+  chips (single-choice sends on tap; multi-select is checkboxes + a
+  "Use N selected" button) instead of raw markdown -- a choice never
+  requires typing. Pure parser, no Compose dependency, fully JVM-tested.
+- **Approvals** (`ui/ApprovalsScreen.kt`): `GET /api/approvals` (the
+  redacted, paired-device-safe projection -- socket/nonce/owner PID stay
+  server-only) plus Allow/Deny buttons POSTing
+  `/api/approvals/decision`. Allow/Deny follow the same fail-closed
+  calling-device permission checks as dispatch and chat.
+- **Roadmap** (`ui/RoadmapScreen.kt`): read-only `GET /api/roadmap` --
+  the cross-project rollup + Mission board + campaign list. Roadmap
+  MUTATION (editing a Mission) stays a Mac-side `commandem roadmap`
+  action for this phase.
+- **Kill / enqueue dispatch**: `ui/QueueScreen.kt` grows a Kill button on
+  any non-terminal run (`isKillablePhase`, dispatch `kill --run <id>`);
+  `ui/ProjectDetailScreen.kt` grows a "Queue a task" form (dispatch
+  `enqueue <project> "<task>"`, STAGING only -- nothing executes until the
+  owner's `commandem runner` picks it up). Both reuse the exact same
+  generic `CommandemApi.dispatch(action, project, flags)` P1's ack/snooze
+  already exercise; no new wire plumbing was needed on the Go side beyond
+  relocating `webDispatchRequest`/`webDispatchResponse` into
+  `internal/contract`.
+- **Pairing by one-time code** (`ui/SetupScreen.kt`, `data/Pairing.kt`,
+  `data/PairingPayload.kt`): `commandem pair`'s "Manual entry: URL + Code"
+  fallback -- the SAME code a scanned QR encodes, typed instead of scanned
+  -- exchanged for a per-device revocable token via the unauthenticated
+  `POST /api/pair`. This is now the PRIMARY Setup flow; the P1 manual
+  bearer-token entry stays as "Advanced: manual token" underneath (for a
+  static `--token-file` token, which has no one-time code of its own).
+  `PairingPayload.parse` (pure, hand-parsed rather than `java.net.URI`
+  because the Go side embeds an un-percent-encoded nested URL) is ready
+  for a future QR-camera entry point to feed, but no camera UI is wired
+  yet -- see "Deferred" below for why.
 
 Deferred to a later pass (not required by this Mission phase, recorded so
-a future contributor doesn't assume they're missing): QR scan-to-pair
-(manual URL+token entry only, mirroring iOS's "Advanced: manual token"
-fallback), multi-server profiles, sign-out/clear-connection UI, inbox
-plan approve/deny, swipe-to-ack/snooze on the list rows, and colors from
-`contract/gen/DesignTokens.kt` (checked for at P1 time; it doesn't exist
-on main yet -- see `ui/theme/Theme.kt`'s TODO).
+a future contributor doesn't assume they're missing):
+
+- **QR camera scanning.** `PairingPayload` (the parse half) is built and
+  JVM-tested; the CAMERA-permission + preview UI is not. Reasoning: this
+  repo's only verification floor without a physical device is JVM tests
+  plus a HEADLESS emulator (`-no-window`), which has no real camera feed
+  to scan a QR code from -- wiring a scanning library (e.g.
+  `zxing-android-embedded`, no Play Services needed) would add a
+  dependency and a permission flow this pass could not actually exercise
+  end to end. The one-time-code TEXT entry above covers the same "pair
+  without pasting a 64-char bearer token" goal without that gap.
+- Multi-server profiles, sign-out/clear-connection UI, swipe-to-ack/
+  snooze on list rows, inbox plan approve/deny, and colors from
+  the shared design tokens in `contract/gen/DesignTokens.kt`. The tokens
+  exist; applying them in `ui/theme/Theme.kt` remains deferred.
+- Chat: interactive tool-approval/steering, tool-call and thinking-block
+  rendering and "load older messages" paging.
 
 ## Toolchain
 
-- JDK 21 (`brew install openjdk@21`)
+- JDK 17 or 21 (the Makefile defaults to installed `openjdk@21`)
 - Android SDK command-line tools, with `platform-tools`,
   `platforms;android-35`, `build-tools;35.0.0`, `emulator`, and
   `system-images;android-35;google_apis;arm64-v8a` installed
@@ -66,6 +158,7 @@ export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
 ## Build
 
 ```bash
+make generate-contract-kotlin
 cd android
 ./gradlew assembleDebug
 ```
@@ -118,14 +211,28 @@ xcodebuild|GradleDaemon'`) -- this machine is shared. Run Gradle with
 `--no-daemon` (the `android-test` target already does) or stop the daemon
 (`./gradlew --stop`) when finished, and shut the emulator down when done.
 
-The instrumented test writes a screenshot of the rendered status screen to
-the emulator's app-specific external storage
-(`/sdcard/Android/data/app.commandem.android/files/screenshots/
-status_screen.png`); pull it to inspect:
+The nine instrumented cases cover status, approval callbacks, read/unknown
+mutation controls, pairing, chat history, and roadmap. They capture nine
+PNGs from actual Compose rendering. AGP normally uninstalls test APKs at
+the end, deleting app-specific external files too. To retain screenshots
+for inspection on the owned `commandem-test` emulator, run the UI checks
+with this temporary flag (verified with pinned AGP 8.7.3):
 
 ```bash
-adb pull /sdcard/Android/data/app.commandem.android/files/screenshots/status_screen.png .
+cd android
+ANDROID_SERIAL=emulator-5554 nice -n 10 ./gradlew connectedDebugAndroidTest \
+  --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+adb -s emulator-5554 pull /sdcard/Android/data/app.commandem.android/files/screenshots ./captures
+# After inspection, remove the test APKs from this emulator:
+adb -s emulator-5554 uninstall app.commandem.android.test
+adb -s emulator-5554 uninstall app.commandem.android
 ```
+
+Verify `adb -s emulator-5554 emu avd name` reports `commandem-test` before
+these commands. Keep the SDK/JDK environment from the Toolchain section.
+The temporary retention flag is for artifact inspection; ordinary
+`make android-test` keeps its default APK cleanup.
 
 ## Install on a USB-connected phone
 
@@ -166,19 +273,42 @@ android/
         │   │   │                                  renders (Project, InboxItem,
         │   │   │                                  Run, ProjectDetail, ...)
         │   │   ├── data/
-        │   │   │   ├── WireTypes.kt            - @Serializable wire DTOs,
-        │   │   │   │                             field-for-field mirror of
-        │   │   │   │                             cmd/commandem/web.go
+        │   │   │   ├── WireTypes.kt            - aliases to generated canonical
+        │   │   │   │                             status/inbox/queue/project/dispatch types
         │   │   │   ├── GoTime.kt               - Go zero-time ("0001-01-01")
         │   │   │   │                             -> null
         │   │   │   ├── StatusDecoder.kt        - tolerant /api/status decode
         │   │   │   ├── ApiDecoders.kt          - tolerant /api/inbox,
         │   │   │   │                             /api/queue, /api/project decode
+        │   │   │   ├── ChatDecoders.kt         - P2: GET /api/sessions,
+        │   │   │   │                             /api/session, /api/chat/options,
+        │   │   │   │                             off the GENERATED contract types
+        │   │   │   ├── ChatTurnReducer.kt      - pure ChatEvent-stream folder
+        │   │   │   │                             (text accumulation, session id,
+        │   │   │   │                             done/error) backing ChatScreenHost
+        │   │   │   ├── ApprovalDecoder.kt      - P2: GET /api/approvals
+        │   │   │   ├── RoadmapDecoder.kt       - P2: GET /api/roadmap
+        │   │   │   ├── PairDecoder.kt          - P2: POST /api/pair response +
+        │   │   │   │                             GET /api/pair/devices
+        │   │   │   ├── Pairing.kt              - P2: pairDevice(), the
+        │   │   │   │                             UNAUTHENTICATED one-time-code
+        │   │   │   │                             exchange (no Connection yet)
+        │   │   │   ├── PairingPayload.kt       - P2: parses a
+        │   │   │   │                             commandem://pair?u=..&c=.. QR
+        │   │   │   │                             payload (pure; no camera UI yet)
+        │   │   │   ├── OptionsBlock.kt         - P2: parses a fenced
+        │   │   │   │                             ```options/```options-multi
+        │   │   │   │                             block out of a chat message
         │   │   │   ├── CommandemApi.kt         - the HTTP client (interface +
         │   │   │   │                             HttpCommandemApi over
         │   │   │   │                             HttpURLConnection); also the
         │   │   │   │                             URL-building/paging/dispatch-
-        │   │   │   │                             body pure helpers
+        │   │   │   │                             body pure helpers, plus P2's
+        │   │   │   │                             sessions/sessionMessages/
+        │   │   │   │                             chatOptions/sendChatTurn
+        │   │   │   │                             (streaming NDJSON)/approvals/
+        │   │   │   │                             approvalDecision/roadmap/
+        │   │   │   │                             pairDevices
         │   │   │   ├── SecureCredentialStore.kt - Keystore-encrypted
         │   │   │   │                              server URL + token storage
         │   │   │   └── StatusRepository.kt     - P0's fixture seam; unused by
@@ -186,22 +316,35 @@ android/
         │   │   │                                  future demo mode
         │   │   └── ui/
         │   │       ├── CommandemNavHost.kt     - Setup/Home/Inbox/Queue/
-        │   │       │                             ProjectDetail navigation graph
+        │   │       │                             Approvals/Roadmap/ProjectDetail/
+        │   │       │                             ChatSessions/Chat nav graph
         │   │       ├── ScreenHosts.kt          - per-screen network-aware
         │   │       │                             wrappers (LoadState + fetch
         │   │       │                             + dispatch), kept apart from
         │   │       │                             the plain screen composables
         │   │       │                             below so those stay I/O-free
-        │   │       ├── SetupScreen.kt
+        │   │       ├── SetupScreen.kt          - P2: one-time-code pairing
+        │   │       │                             (primary) + manual token
+        │   │       │                             (advanced fallback)
         │   │       ├── StatusScreen.kt         - the P0 screen, now with
-        │   │       │                             navigation hooks
+        │   │       │                             navigation hooks (+ P2's
+        │   │       │                             Approvals/Roadmap entry points)
         │   │       ├── InboxScreen.kt          - also defines the shared
         │   │       │                             LoadState<T> + Loading/Error/
         │   │       │                             Empty box composables
-        │   │       ├── QueueScreen.kt          - paged via ?limit=N
-        │   │       ├── ProjectDetailScreen.kt  - + Acknowledge/Snooze 24h
+        │   │       ├── QueueScreen.kt          - paged via ?limit=N, + P2's
+        │   │       │                             Kill button (isKillablePhase)
+        │   │       ├── ProjectDetailScreen.kt  - + Acknowledge/Snooze 24h,
+        │   │       │                             P2's Chat entry point + Queue
+        │   │       │                             a task (enqueue) form
+        │   │       ├── ApprovalsScreen.kt      - P2: Allow/Deny
+        │   │       ├── RoadmapScreen.kt        - P2: read-only
+        │   │       ├── ChatSessionsScreen.kt   - P2: one project's chat list
+        │   │       ├── ChatScreen.kt           - P2: transcript + composer +
+        │   │       │                             tappable options chips
         │   │       ├── Labels.kt               - raw wire string -> display
-        │   │       │                             string (agent Phase, inbox Kind)
+        │   │       │                             string (agent Phase, inbox Kind,
+        │   │       │                             P2's roadmap Mission status)
         │   │       ├── StatusPalette.kt        - mirrors ios/Sources/
         │   │       │                             StatusPalette.swift
         │   │       └── theme/Theme.kt          - Material3 light/dark
@@ -210,18 +353,31 @@ android/
         │                                              real /api/status body
         ├── test/kotlin/.../data/                    - JVM unit tests: each
         │   │                                           decoder's conformance
-        │   │                                           cases, CommandemApiTest
-        │   │                                           (pure helpers + real
-        │   │                                           HTTP round-trips against
+        │   │                                           cases (P2's new decoders
+        │   │                                           read the checked-in
+        │   │                                           ../../contract/fixtures/
+        │   │                                           <payload>/normal.json
+        │   │                                           files directly -- the
+        │   │                                           SAME fixtures the Go
+        │   │                                           schema drift test uses),
+        │   │                                           CommandemApiTest (pure
+        │   │                                           helpers + real HTTP
+        │   │                                           round-trips against
         │   │                                           FakeHttpServer, a
         │   │                                           hand-rolled ServerSocket
         │   │                                           server -- see its doc
         │   │                                           comment for why
         │   │                                           com.sun.net.httpserver
-        │   │                                           doesn't resolve here)
+        │   │                                           doesn't resolve here),
+        │   │                                           OptionsBlockTest,
+        │   │                                           PairingPayloadTest,
+        │   │                                           ChatTurnReducerTest
         ├── test/kotlin/.../ui/                       - LabelsTest,
-        │                                                QueueScreenPagingTest
-        └── androidTest/kotlin/.../StatusScreenTest.kt - emulator UI test
+        │                                                QueueScreenPagingTest,
+        │                                                IsKillablePhaseTest
+        └── androidTest/kotlin/.../                   - StatusScreenTest,
+                                                         ApprovalsScreenTest
+                                                         (emulator UI tests)
 ```
 
 ## Why `kotlinx.serialization` and not `org.json`
@@ -235,6 +391,23 @@ unknown fields / default missing optionals" (`ignoreUnknownKeys`,
 per-field Kotlin defaults) without a hand-rolled parser. Recorded here the
 way a Go dependency addition is recorded in the root CLAUDE.md: a
 deliberate choice, not a default.
+
+## Reconciliation validation
+
+This unit qualified actual HTTP failures before its fixes: unauthorized
+mutations reached the fake endpoint, malformed pairing successes returned
+empty credentials, and incomplete or mismatched approval receipts reported
+completion. Matching tests now pass: 156 JVM cases (including the original
+95), nine instrumented Compose cases, and nine inspected emulator images.
+All fixtures and callbacks are synthetic; no provider calls or production
+credential writes were used.
+
+The canonical schema/C# drift checks, relevant Go handlers, web TypeScript
+check and 62 web tests pass. The regenerated portable C# contract library
+also builds. This is local qualification for coordinator integration;
+physical-device acceptance, the full integration suite, QR camera scanning,
+push and widgets remain open. Screen capability state comes from its last
+host probe; every mutation independently probes current authority again.
 
 ## The contract this client decodes
 
@@ -267,7 +440,10 @@ and fields it expects that an older server omits -- see
 becomes a shared, generated conformance suite once the versioned API
 contract Mission ships.
 
-Once that Mission lands generated Kotlin types, only `data/WireTypes.kt`,
-`StatusDecoder.kt`, and `StatusRepository.kt` need to change -- the UI
-layer (`ui/StatusScreen.kt`) reads the stable domain model in
-`model/StatusModels.kt` and does not know the wire shape exists.
+`data/WireTypes.kt` now aliases the generated types for all P1 read and
+dispatch payloads. `StatusDecoder.kt` and `ApiDecoders.kt` convert those
+nullable wire properties into the stable domain models, so the UI does
+not depend on generator naming or older-server omissions. P2 decoders use
+the same pattern. The canonical schemas remain the wire source of truth;
+client tolerance does not claim that a partial request meets every schema
+requirement.

@@ -3,7 +3,7 @@
 // val json                 = Json { allowStructuredMapKeys = true }
 // val streamAttentionEnter = json.parse(StreamAttentionEnter.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_attention_enter
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -17,7 +17,7 @@ import kotlinx.serialization.encoding.*
  */
 @Serializable
 data class StreamAttentionEnter (
-    val event: String,
-    val project: String,
-    val ts: String
+    val event: String? = null,
+    val project: String? = null,
+    val ts: String? = null
 )
