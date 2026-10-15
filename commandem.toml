@@ -19113,4 +19113,11 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15 coordinator: landed on main via integrate11 (77531d85 + 803420b6, merge 89bd4e84). Full swift-test-full rerun 3442 tests / 0 failures in 535s at load ~22; the prior run's 17 unexpected failures came under load ~100 over 83 min and did not reproduce (load-induced, per-test log not kept for that run). Still open: the OS/AX claims, which Codex reports as unqualified, so the Mission stays now."
     at = "2026-10-15T17:05:48Z"
+
+[[mission]]
+  id = "m-42a3ca42"
+  title = "Chat transcript: multi-line selection highlight clamps to the first line's width"
+  status = "done"
+  note = "Owner report 2026-10-15 (screenshot): selecting across paragraphs in chat did not highlight normally. Mechanism (traced draw pass): BubbleLayoutManager.fillBackgroundRectArray clamped AppKit's merged multi-line selection ribbon to the first intersecting line's width. Fix 0e3914d4 splits each fill rect per intersecting line. Evidence: TranscriptSelectionHighlightProbeTests pixel probe RED on main (x=92) and GREEN after (x=297); snapshot 34d-transcript-selection. A first hypothesis (used-line walk breaking at blank separators) was tested and refuted. Diff/Log/History/Roadmap panes do not share the override."
+  issue = 0
 # <<< commandem roadmap <<<
