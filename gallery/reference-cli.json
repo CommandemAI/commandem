@@ -23,6 +23,13 @@
       "takes_project": true
     },
     {
+      "name": "acp",
+      "short": "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+      "group": "registry",
+      "group_title": "Registry & hygiene",
+      "takes_project": false
+    },
+    {
       "name": "activity",
       "short": "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.",
       "group": "status",
@@ -45,7 +52,7 @@
     },
     {
       "name": "agents",
-      "short": "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--convert --to <toml|yaml|json>`.",
+      "short": "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--convert --to <toml|yaml|json>`.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -73,7 +80,7 @@
     },
     {
       "name": "approve",
-      "short": "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
+      "short": "Execute the plan a prior `ask` stored, runner-awaiting runs, or a Managed Agents tool confirmation.",
       "group": "dispatch",
       "group_title": "Dispatch",
       "takes_project": false
