@@ -1222,12 +1222,35 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
-		Type    string `json:"type"`
-		Subtype string `json:"subtype"`
-		Session string `json:"session_id"`
+		Type            string `json:"type"`
+		Subtype         string `json:"subtype"`
+		Session         string `json:"session_id"`
+		ParentToolUseID string `json:"parent_tool_use_id"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil
+	}
+	// SIDECHAIN (claude's wire name for a background Task/Agent subagent's
+	// own turn): an assistant/user message or a token-level delta that
+	// belongs to a SUBAGENT's conversation carries a non-null
+	// parent_tool_use_id sibling to "type" -- the exact SAME envelope shape
+	// as a top-level coordinator turn otherwise, so it mapped identically
+	// and rendered as an ordinary "Claude" bubble (owner report 2026-10-15:
+	// subagent chatter like "Waiting for the notification" and "Good, still
+	// intact. Committing now..." showed up as if the coordinator itself
+	// said it; `git grep -i sidechain` found NO handling anywhere). The
+	// coordinator's OWN Task tool_use/tool_result -- the dispatch and final
+	// summary the user actually needs -- carry no parent_tool_use_id (they
+	// belong to the coordinator's turn, not the sidechain), so dropping a
+	// sidechain message here loses no information the transcript didn't
+	// already surface. Scoped to the conversational event types; "system"/
+	// "result"/"rate_limit_event" are per-process, not per-subagent, so
+	// they are left alone.
+	if head.ParentToolUseID != "" {
+		switch head.Type {
+		case "assistant", "user", "stream_event":
+			return nil
+		}
 	}
 	switch head.Type {
 	case "system":
