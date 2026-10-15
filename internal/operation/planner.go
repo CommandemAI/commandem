@@ -73,6 +73,9 @@ type Candidate struct {
 	Verify        string
 	// Task overrides the planner's default synthesized prompt when set.
 	Task string
+
+	// Explicit already-resolved DATA; no planner policy or I/O.
+	StudyIntents []StudyIntent
 }
 
 // AccountBudget bounds how many operation lanes may draw on one account this
@@ -422,6 +425,7 @@ func buildStages(order []Candidate, admitted map[string]bool, stageOf map[string
 			Title:         c.Title,
 			Task:          taskFor(c),
 			DependsOn:     append([]string(nil), c.DependsOn...),
+			StudyIntents:  append([]StudyIntent(nil), c.StudyIntents...),
 			ResourceClass: c.ResourceClass,
 			Account:       c.Account,
 			Agent:         c.Agent,

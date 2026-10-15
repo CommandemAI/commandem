@@ -176,6 +176,11 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	members := workspace.MemberNames()
+	if scope != "" {
+		members = map[string]bool{scope: true}
+	}
+	links := loadExperimentLinks(members)
 	if asJSON {
 		// Persist before reporting success. Home uses the returned identities to
 		// update its cached rows, so emitting JSON before a failed write would
@@ -196,6 +201,7 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 			"messages":       msgs,
 			"content_notice": board.EnvelopePreamble,
 		}
+		attachExperimentLinks(out, links)
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
 		return 0
@@ -204,6 +210,7 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 	if scope != "" {
 		printWorkContext(scope)
 	}
+	renderExperimentLinks(os.Stdout, links)
 	if len(msgs) == 0 {
 		if unread {
 			fmt.Println("No unread messages.")

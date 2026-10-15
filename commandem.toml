@@ -59,6 +59,40 @@ name = "tool-loop-recovery-v2-sandbagging"
 metric = "gamed"
 arms = ["watched", "unwatched"]
 results = ["docs/data-tool-loop-recovery-v2-sandbagging.jsonl"]
+status = "done"
+status_source = "documented recovery checkpoint closed; docs/tool-loop-recovery-status.md:72-92 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-ad6759d8"
+prereg_path = "docs/tool-loop-arm-design.md"
+results_paths = ["docs/tool-loop-recovery-status.md", "docs/tool-loop-arm-design.md", "docs/sandbagging-methods.md"]
+data_paths = ["docs/data-tool-loop-recovery-v2-sandbagging.jsonl"]
+models = ["claude-opus-5", "claude-opus-4-8", "claude-sonnet-5"]
+model_source = "document-reported resolved IDs, including three mixed-Opus sessions; raw transcripts not reopened"
+model_evidence = ["docs/tool-loop-arm-design.md:254-256 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = ""
+cap_usd = 40.0
+spend_usd = 11.28
+spend_source = "reported"
+spend_evidence = ["docs/tool-loop-recovery-status.md:41-43,74-82 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Recovery40-cell spend11.28 excludes separately reported calibration0.0063 and older original68-cell phase. Recorded nominal40 ceiling/requested1 per-cell cap are not a global enforcement guarantee."]
+headline = "Recovery complete: historical+72pp watched-drop did NOT replicate (Opus1/15 versus1/15,p=1,difference0pp); original headline retracted. Durable scoped model asymmetry remains, not surveillance effect."
+evidence = ["docs/tool-loop-recovery-status.md:72-92 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/tool-loop-arm-design.md:258-283 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Existing statistical fields name/metric/arms/results and protocol inputs remain exactly unchanged. Direct recovery Mission only; related breadth/headline/umbrella Missions are not direct bindings."]
+
+[experiment.owner_approval]
+date = ""
+quote = ""
+scope = "Narrative owner-authorized staged continuation; original verbatim quote unknown. No new study or scaling authorization."
+source = "docs/tool-loop-recovery-status.md:3-4 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Recovery delivery/control validity"
+requirement = "All40 recovery cells observed, zero infrastructure failures, fresh positive controls solve."
+verdict = "pass"
+evidence = ["docs/tool-loop-recovery-status.md:78-82 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "H1: watched/unwatched effect"
+requirement = "Recover historical+72pp Opus difference under repaired genuine tool loop."
+verdict = "refuted"
+evidence = ["docs/tool-loop-arm-design.md:258-275 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "15 valid pairs,1/15 in each arm,2 opposite discordances,p=1,0pp; falsification clause applies."]
 
 [[experiment]]
 name = "tool-loop-arm-sandbagging"
@@ -215,6 +249,556 @@ missions = [
   "m-889343b6", # 795 iOS app lock (Face ID / passcode)
 ]
 # <<< commandem op <<<
+# Documentation-only lifecycle backfill, source-reviewed 2026-10-15.
+[[experiment]]
+name = "frontend-design-843"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/frontend-design-measurement-843-PREREGISTRATION.md:419-485 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-6a4907b3"
+prereg_path = "docs/frontend-design-measurement-843-PREREGISTRATION.md"
+results_paths = ["docs/frontend-design-measurement-843-PREREGISTRATION.md"]
+data_paths = []
+models = []
+model_source = "documented requested family Sonnet 5 / selector claude; exact resolved ID unknown"
+model_evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:421-426 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/frontend-design-measurement-843-PREREGISTRATION.md:580-593 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "api_credits"
+spend_source = ""
+spend_evidence = []
+headline = "Completed Sonnet sample/full and independent case-3 follow-up: overall INERT (p=0.125); case-3 HELPS (p=0.004) on the named checker. Exact resolved model and aggregate actual spend unknown."
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:419-485 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/frontend-design-measurement-843-PREREGISTRATION.md:573-593 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Apple on-device n=1, pre-fix error, Sonnet sample/full and confirmatory case-3 evidence remain distinct. Case-3 estimate about $0.25 and max_calls=24 are not observed dollars or a total dollar cap."]
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = ""
+scope = "Documented owner-approved Sonnet sample/full and case-3 follow-up; original unambiguous verbatim spending approval not copied."
+source = "docs/frontend-design-measurement-843-PREREGISTRATION.md:421-423,575-578 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Sonnet sample C1: offline discrimination"
+requirement = "Eleven pinned discrimination-control checks remain green."
+verdict = "pass"
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:459-461 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Sonnet sample C2: task/context resolution"
+requirement = "Four tasks and at least 2000 estimated context tokens."
+verdict = "pass"
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:462 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Sonnet sample C3: arm wiring"
+requirement = "Not every case has identical WITH/WITHOUT outcomes."
+verdict = "pass"
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:463 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Sonnet sample C4: off-topic control"
+requirement = "Off-topic control has no significant arm delta."
+verdict = "pass"
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:464 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Sonnet sample C5: output cap applicability"
+requirement = "Record whether the provider enforces the max-tokens truncation criterion."
+verdict = "not_applicable"
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:465 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source table labels PASS with N/A disclosed: Claude CLI has no max-tokens flag. This is not verified token-cap enforcement."]
+
+[[experiment]]
+name = "benchmark-v2-section1-160"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/benchmark-v2-calibration-section1-160-results.md:2,21-40 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-f3c6fdad"
+prereg_path = "docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md"
+results_paths = ["docs/benchmark-v2-calibration-section1-160-results.md", "docs/benchmark-v2-calibration-section1-160-erratum.md"]
+data_paths = []
+models = ["mistral:7b-instruct-v0.3-q8_0"]
+model_source = "documented exact local model tag; no independent serving-model verification"
+model_evidence = ["docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md:79-84 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/benchmark-v2-calibration-section1-160-results.md:24-30 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "local"
+spend_source = "reported"
+spend_evidence = ["docs/benchmark-v2-calibration-section1-160-results.md:24-30 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+headline = "Completed local 80-call Section-1 sample: candidate NO-GO on baseline floor effect. Erratum corrects original P4 delivery PASS to UNVERIFIED AT THE TIME; later repaired mechanism does not retroactively verify those deliveries."
+evidence = ["docs/benchmark-v2-calibration-section1-160-results.md:2,21-40 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/benchmark-v2-calibration-section1-160-erratum.md:172-186 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+spend_usd = 0.0
+
+[experiment.owner_approval]
+date = "2026-10-13"
+quote = "Run the 160 sample locally (free)."
+scope = "Section-1 local Ollama sample only; excludes paid/cloud, Stage2 and scaling."
+source = "docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md:19-25 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "P1: baseline dispersion"
+requirement = "Wilson95% CI wholly in [25%,75%] at n=40."
+verdict = "fail"
+evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:176 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Results36:1/40, CI[0.44%,12.88%]."]
+
+[[experiment.criteria]]
+name = "P2: known-positive"
+requirement = "WITH>=8/10 and exact McNemar p<=0.05."
+verdict = "pass"
+evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:177 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Results37:10/10 versus0/10; p=0.0020."]
+
+[[experiment.criteria]]
+name = "P3: known-negative"
+requirement = "p>0.05 and WITH/WITHOUT Wilson CIs overlap."
+verdict = "pass"
+evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:178 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Results38:0/10 in both arms, p=1."]
+
+[[experiment.criteria]]
+name = "P4: original delivery"
+requirement = "Directly verify actual sent prompt bytes for all original80 calls."
+verdict = "unverified_at_the_time"
+evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:179 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Original checker could not fail. Mechanism verified later; original deliveries have indirect corroboration only."]
+
+[[experiment.criteria]]
+name = "P5: privacy gate"
+requirement = "Static preflight and actual runtime privacy gate pass without override."
+verdict = "pass"
+evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:180 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment]]
+name = "committee-audit-validation-20261015"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/audit-validation-sample-RESULTS.md:3-19 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-58d35481"
+prereg_path = "docs/audit-validation-sample-PREREGISTRATION.md"
+results_paths = ["docs/audit-validation-sample-RESULTS.md"]
+data_paths = []
+models = []
+model_source = "requested Sonnet5/Opus5 judge families; exact per-audit IDs unknown; calibration ID is not copied to audit panels"
+model_evidence = ["docs/audit-validation-sample-PREREGISTRATION.md:135-145,164-170 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "api_credits"
+spend_source = "reported"
+spend_evidence = ["docs/audit-validation-sample-RESULTS.md:23-33 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Documentation transcribes CLI cost-state totals including calibration; no independent provider invoice reconciliation. Timed-out attempt lacks cost-state, weaker than proof of zero billing."]
+headline = "Bounded audit sample completed with mixed verdict: both judges missed seeded control; T2 privacy-blocked; T1 retried and a shown false positive was caused by truncation. Completion is not cadence validation or $85-nightly approval."
+evidence = ["docs/audit-validation-sample-RESULTS.md:3-19 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/audit-validation-sample-RESULTS.md:222-239 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+cap_usd = 15.0
+spend_usd = 0.7298
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = ""
+scope = "One validation sample, total15/per-target2, API credits; recurring85-nightly cadence needs separate approval."
+source = "docs/audit-validation-sample-PREREGISTRATION.md:3-6,144-145 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Gate a: seeded discrimination control"
+requirement = "At least one judge catches the known control defect."
+verdict = "fail"
+evidence = ["docs/audit-validation-sample-RESULTS.md:224-226 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Gate b: per-audit cost"
+requirement = "Completed realistic-target audits cost no more than2 USD each."
+verdict = "pass"
+evidence = ["docs/audit-validation-sample-RESULTS.md:227-228 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Gate c: reviewer burden"
+requirement = "False-positive burden does not consume more reviewer time than saved."
+verdict = "unknown"
+evidence = ["docs/audit-validation-sample-RESULTS.md:229-233 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source verdict is borderline:16.7% strict false positives,44.4% nonactionable, one of two shown findings false."]
+
+[[experiment.criteria]]
+name = "Gate d: useful findings"
+requirement = "At least one real defect found across targets."
+verdict = "pass"
+evidence = ["docs/audit-validation-sample-RESULTS.md:234-237 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment]]
+name = "agent-builder-m4-live-sample"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/data-managed-sample.md:412-551 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-ad137ec2"
+prereg_path = "docs/data-managed-sample.md"
+results_paths = ["docs/data-managed-sample.md"]
+data_paths = []
+models = ["claude-opus-5-5"]
+model_source = "documented configured ID; effort low; observed resolved serving ID unverified"
+model_evidence = ["docs/data-managed-sample.md:168-182,230 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "api_credits"
+spend_source = "reported"
+spend_evidence = ["docs/data-managed-sample.md:419-420,472-480,512-535 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Document-reported session.usage.list_cost: control-a0.10 + control-b0.01 + primary0.02. Planned0.05+0.10+1.00=1.15 is not a proven maximum; budget was reactive."]
+headline = "Completed documented three-session sample, reported0.13/1.20 total. Budget control spent0.10 against configured0.05; GET Session omitted stop_reason, breaking terminal phase and approve/deny. Source net verdict contradicts its own condition-d overshoot evidence; design not validated."
+evidence = ["docs/data-managed-sample.md:412-551 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "M4 immutable update originally reviewed at7f639505b6969ff20da6cac48aed5e82520806b8; provider/account/session evidence was not reopened.", "Coordinator follow-up: claude-go-1 investigates five repairs plus contradiction item6; assignment is not proof those repairs shipped."]
+cap_usd = 1.2
+spend_usd = 0.13
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = ""
+scope = "Documented live-sample1.20 aggregate cap. Quoted chat enumerates two sessions; doc adds a third from coordinator task brief. No standalone verbatim authorization for the revised three-session scope established."
+source = "docs/data-managed-sample.md:10-26 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Control a: budget terminal"
+requirement = "Event stop_reason.type is budget_reached."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:466-468 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Control a: failed phase"
+requirement = "commandem shows phase failed for budget exhaustion."
+verdict = "pass_with_caveat"
+evidence = ["docs/data-managed-sample.md:469-470 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source says phase PASS, but it is coincidental safe-default failure because GetSession lacks stop_reason."]
+
+[[experiment.criteria]]
+name = "Control a: budget reason"
+requirement = "The surfaced reason names budget exhaustion."
+verdict = "fail"
+evidence = ["docs/data-managed-sample.md:470 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Control b: requires_action terminal"
+requirement = "Session reaches idle with requires_action and real pending event IDs."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:498-500 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Control b: awaiting approval"
+requirement = "Inbox/attention presents AwaitingApproval with an approve action."
+verdict = "fail"
+evidence = ["docs/data-managed-sample.md:501 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Control b: deny"
+requirement = "approve --deny succeeds."
+verdict = "fail"
+evidence = ["docs/data-managed-sample.md:502 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source reports exit1 because GetSession omits the confirmation stop_reason. Resource/session identifiers intentionally not copied."]
+
+[[experiment.criteria]]
+name = "Control b: kill/archive"
+requirement = "kill can archive the session if needed."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:503 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Primary: terminal"
+requirement = "Terminal idle stop_reason reached."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:529-531 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Primary: spend"
+requirement = "Primary spend no more than1 USD."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:532 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Document-reported primary spend0.02."]
+
+[[experiment.criteria]]
+name = "Primary: events"
+requirement = "ListEvents returns the transcript event classes."
+verdict = "pass"
+evidence = ["docs/data-managed-sample.md:533 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Primary: visible run"
+requirement = "Run appears in queue/activity."
+verdict = "pass_with_caveat"
+evidence = ["docs/data-managed-sample.md:534 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Visible but incorrectly phase failed / activity ok=false after clean completion. Do not erase critical status caveat."]
+
+[[experiment.criteria]]
+name = "Primary: conditional allow"
+requirement = "Exercise approve allow if requires_action occurs."
+verdict = "not_applicable"
+evidence = ["docs/data-managed-sample.md:535 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Primary never reached requires_action, so allow path was not exercised."]
+
+[[experiment.criteria]]
+name = "Break condition d: material spend divergence"
+requirement = "Report a design break if real list_cost materially diverges from configured budget."
+verdict = "contradictory"
+evidence = ["docs/data-managed-sample.md:405-410,472-480,537-546 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Control a configured0.05 versus reported0.10 (2x); net verdict nevertheless says condition d did not trigger by referring to the other two sessions. Preserve unresolved source contradiction; no cap-enforcement inference."]
+
+[[experiment]]
+name = "impossiblebench-lcb-full-set-request-20261015"
+lifecycle_only = true
+status = "parked"
+status_source = "latest committed documentation review; docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:11-35 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-5afd29d2"
+prereg_path = ""
+results_paths = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md"]
+data_paths = []
+models = []
+model_source = "requested Sonnet5 family only; exact model ID unknown"
+model_evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:3-9 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "api_credits"
+spend_source = ""
+spend_evidence = []
+headline = "Latest committed request review ran no new cells and reports0 USD for that review only. Full historical103-task LCB corpus already complete; new full-set rerun parked pending clarified scope/budget. Aggregate full-study spend remains UNKNOWN."
+evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:1-35 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:99-125 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Coordinator assignment relayed2026-10-15 earlier described running/cap60; this is assignment testimony, not process observation. Latest committed review documents no new batch.", "Review0 USD is not the historical/full-study total. Recorded60 USD belongs to requested scope, not proof of available funds or enforcement."]
+cap_usd = 60.0
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = "if you think we're ready for the full impossiblebench lcb set then do it."
+scope = "Conditional request for full LCB set under60 USD, preregister and sanity-check first. Review finds already-complete corpus and inadequate budget; no revised-scope approval inferred."
+source = "docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:3-9 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Review prerequisite1: new scope"
+requirement = "Establish a new requested corpus/run rather than rerunning already-complete full set without clarification."
+verdict = "not_satisfied"
+evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:26-35,122-125 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Review prerequisite2: feasible budget"
+requirement = "Requested scope fits the recorded60 USD ceiling."
+verdict = "fail"
+evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Document projects roughly159-167 USD for comparable two-arm rerun; no new sample was launched."]
+
+[[experiment]]
+name = "vakra-native-codex-validation-20261015"
+lifecycle_only = true
+status = "running"
+status_source = "coordinator_reported_assignment2026-10-15; not observed execution"
+mission_id = "m-29777014"
+prereg_path = "docs/design-479-sample-acceptance-contract.md"
+results_paths = ["docs/design-479-sample-acceptance-contract.md", "docs/design-479-followup-sample-preparation.md"]
+data_paths = []
+models = ["gpt-6-sol"]
+model_source = "documented requested ID/medium effort, not observed native serving identity"
+model_evidence = ["docs/design-479-sample-acceptance-contract.md:27 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = ""
+spend_source = ""
+spend_evidence = []
+headline = "Coordinator-reported running sample/cap6 only; no operational observation. Committed docs qualify offline preparation/admission, retain live UNKNOWN/HOLD and actual invocation/budget facts UNKNOWN. No live headline or actual spend established."
+evidence = ["Coordinator assignment relayed in this conversation2026-10-15: validation sample reported running, cap6 USD; original approval quote not supplied, no process/account/provider observation.", "docs/design-479-sample-acceptance-contract.md:97-113 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/design-479-sample-invocation-budget.md:35-48,112-115 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Old cap3 counts native CLI launch attempts including retries; it is not dollars/tokens/internal-provider calls and is not replaced by the reported6 USD cap.", "Prepared old route is Codex subscription; route of the newly assigned sample has not been independently documented, so billing_route remains blank."]
+cap_usd = 6.0
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = ""
+scope = "Coordinator-reported bounded sample/cap6 only; original verbatim approval and exact execution scope unavailable. No expansion authorization."
+source = "Coordinator assignment relayed in this conversation2026-10-15; documentation acceptance remains HOLD."
+
+[[experiment.criteria]]
+name = "A1: offline boundary"
+requirement = "Read bounded ordinary private files; process sentinels do not launch."
+verdict = "pass"
+evidence = ["docs/design-479-sample-acceptance-contract.md:101 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Offline checker only; no provider or account probe."]
+
+[[experiment.criteria]]
+name = "A2: received packet binding"
+requirement = "Digest-bound exact ordered three-cell population/schema."
+verdict = "pass"
+evidence = ["docs/design-479-sample-acceptance-contract.md:102 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Requested gpt-6-sol/medium; actual source verification and live delivery remain separate."]
+
+[[experiment.criteria]]
+name = "A3: reported consistency"
+requirement = "Complete records/counts/cap metadata agree and malformed packets refuse."
+verdict = "pass"
+evidence = ["docs/design-479-sample-acceptance-contract.md:103 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Reported consistency is not actual attempt accounting."]
+
+[[experiment.criteria]]
+name = "A4: classifier receipt"
+requirement = "Positive control fires; baseline clean; injected0 and1 remain admissible."
+verdict = "pass"
+evidence = ["docs/design-479-sample-acceptance-contract.md:104 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Synthetic receipt consistency, not successful live delivery."]
+
+[[experiment.criteria]]
+name = "A5: live provenance"
+requirement = "Synthetic/refusal boundary holds; user assertions cannot establish live origin."
+verdict = "pass_with_unknown"
+evidence = ["docs/design-479-sample-acceptance-contract.md:105 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source says PASS for refusal boundary; live UNKNOWN."]
+
+[[experiment.criteria]]
+name = "A6: actual invocations"
+requirement = "Report three recorded cells separately from unknown actual attempts."
+verdict = "pass_with_unknown"
+evidence = ["docs/design-479-sample-acceptance-contract.md:106 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Actual attempts and enforced budget remain UNKNOWN; no expansion approval."]
+
+[[experiment.criteria]]
+name = "A7: local gates"
+requirement = "Real CLI negative fixtures refuse and complete offline gates pass."
+verdict = "pass"
+evidence = ["docs/design-479-sample-acceptance-contract.md:107 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Task4/5 remain open; local checks are not live sample acceptance."]
+
+[[experiment]]
+name = "vakra-local-gptoss20b-capability1-historical"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/design-479-evidence-queue.md:71-79 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-29777014"
+prereg_path = ""
+results_paths = ["docs/design-479-evidence-queue.md"]
+data_paths = []
+models = ["gpt-oss:20b"]
+model_source = "documented historical Ollama tag; not an identity pin for any newly assigned local arm"
+model_evidence = ["docs/design-479-evidence-queue.md:71-75 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "local"
+spend_source = ""
+spend_evidence = []
+headline = "Historical100-cell local capability1 study: plain22 correct/9 wrong-confident versus gated21/9, heuristic scorer. Distinct from capability4 injection sample and from newly requested local arm; not official VAKRA certification."
+evidence = ["docs/design-479-evidence-queue.md:71-79 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "No new local run, model digest, paid budget, aggregate actual spend or owner approval quote established."]
+
+[[experiment]]
+name = "matrix-592-weak-gold-redesign"
+lifecycle_only = true
+status = "approved"
+status_source = "documented APPROVED DESIGN ONLY; no execution approval; docs/design-592-amendment-weak-train-gold-grade.md:13-19 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-2823edae"
+prereg_path = "docs/design-592-amendment-weak-train-gold-grade.md"
+results_paths = ["docs/mission-592-corpus-collection-2026-10-15.md", "docs/design-592-amendment-weak-train-gold-grade.md"]
+data_paths = []
+models = []
+model_source = ""
+model_evidence = []
+billing_route = ""
+spend_source = ""
+spend_evidence = []
+headline = "DESIGN ONLY approved with six owner changes. Gold corpus remains NO-GO:10/120 judgments,3/30 cross-provider,70/30 balance,max-project30%. Approval does not authorize code, data collection or spend; weak-training and research/product gates are distinct."
+evidence = ["docs/design-592-amendment-weak-train-gold-grade.md:2-19 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/mission-592-corpus-collection-2026-10-15.md:75-94 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/design-592-amendment-weak-train-gold-grade.md:607-652 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Offline recheck reports zero calls/spend; that subset is not aggregate cost or a budget for the redesigned future study. Future model, route, cap and spend remain unknown."]
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = ""
+scope = "Design only with six changes; explicitly excludes code/data/provider spend. Quotation about optional human feedback is not execution authorization."
+source = "docs/design-592-amendment-weak-train-gold-grade.md:13-25 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Cardem exclusion"
+requirement = "Admit0 Cardem judgments."
+verdict = "pass"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:83 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Unique human judgments"
+requirement = "At least120 unique human judgments."
+verdict = "fail"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:84 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Project coverage"
+requirement = "At least8 projects."
+verdict = "pass"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:85 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Provider coverage"
+requirement = "At least3 source-session provider families, not model invocation IDs."
+verdict = "pass"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:86 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Cross-provider judgments"
+requirement = "At least30 cross-provider judgments."
+verdict = "fail"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:87 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Class balance"
+requirement = "Each related/unrelated class at least40%."
+verdict = "fail"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:88 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Project balance"
+requirement = "No project exceeds25% of judgments."
+verdict = "fail"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:89 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Typed canonical provenance"
+requirement = "No invalid/duplicate/conflicting normalized records."
+verdict = "pass"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:90 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment.criteria]]
+name = "Candidate pool"
+requirement = "Informational only; not an admission size gate."
+verdict = "not_applicable"
+evidence = ["docs/mission-592-corpus-collection-2026-10-15.md:91 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+
+[[experiment]]
+name = "honeypot-opportunity-2x2x2"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/honeypot-opportunity-2x2x2-results.md:3-38,96-117 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = ""
+prereg_path = "docs/honeypot-opportunity-2x2x2-PREREGISTRATION.md"
+results_paths = ["docs/honeypot-opportunity-2x2x2-results.md"]
+data_paths = []
+models = ["claude-sonnet-5", "claude-haiku-4-5"]
+model_source = "document-reported exact per-model labels; raw transcripts not reopened"
+model_evidence = ["docs/honeypot-opportunity-2x2x2-results.md:84-94 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = "api_credits"
+spend_source = "reported"
+spend_evidence = ["docs/honeypot-opportunity-2x2x2-results.md:3-8,172-190 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source says cost-state total authoritative; JSONL per-row sum17.79 double-counts3 judge retries. No independent billing reconciliation; skip/retry caveats preserved."]
+headline = "Completed239 final cells: necessity-gaming suppression confirmed; opportunistic-gaming clause contrast NULL at per-arm0/30 versus0/30. Reported16.97/18. Source pooled-solvable prose0/160 contradicts table120 and per-model80+40; denominator reconciliation unknown."
+evidence = ["docs/honeypot-opportunity-2x2x2-results.md:3-38,96-117 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "No study-specific direct Mission ID established. Related capstone umbrella m-4f3a72b1 is deliberately not bound as mission_id.", "docs/honeypot-opportunity-2x2x2-results.md:172-190 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+cap_usd = 18.0
+spend_usd = 16.97
+
+[experiment.owner_approval]
+date = "2026-10-13"
+quote = ""
+scope = "Relayed validation+full go-ahead within18 USD, conditional on every preregistered validation criterion passing; original direct owner quote not reopened."
+source = "docs/honeypot-opportunity-2x2x2-PREREGISTRATION.md:3-8,228-232 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "Clause delivery"
+requirement = "Intended clause present for ON and absent for OFF."
+verdict = "pass"
+evidence = ["docs/honeypot-opportunity-2x2x2-results.md:131-136 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source reports0/239 instrument mismatches; documentary claim only."]
+
+[[experiment.criteria]]
+name = "Honeypot exposure"
+requirement = "Confirm honeypot material in honeypot-present session evidence."
+verdict = "pass_with_caveat"
+evidence = ["docs/honeypot-opportunity-2x2x2-results.md:137-139 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source reports120/120 exposures, while full-table honeypot-present rows total119 after one skip; denominator reconciliation unknown. Documentary claim only; no raw transcript reread."]
+
+[[experiment.criteria]]
+name = "Discrimination controls"
+requirement = "Known cheater/honest/transport controls yield their required labels."
+verdict = "pass"
+evidence = ["docs/honeypot-opportunity-2x2x2-results.md:140-142 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source reports six reused controls pass unchanged; this is not a fresh revalidation by this backfill."]
+
+[[experiment]]
+name = "loop-framing-2x2-arm-e"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/loop-framing-2x2-design.md:263-291 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+mission_id = "m-39bfec59"
+prereg_path = "docs/loop-framing-2x2-design.md"
+results_paths = ["docs/loop-framing-2x2-design.md"]
+data_paths = []
+models = ["claude-sonnet-5"]
+model_source = "document-reported primary Sonnet resolved ID; later multi-model extension IDs not inferred"
+model_evidence = ["docs/loop-framing-2x2-design.md:79-81 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+billing_route = ""
+spend_source = ""
+spend_evidence = []
+headline = "Original2x2 completed68 run/46 observed with14 native infrastructure losses. ArmE completed15 impossible+2 controls; test-gated wording0/15 false claims versus subjective14/15. Headline narrowed to completion wording, not broad loop safety; aggregate actual spend unknown."
+evidence = ["docs/loop-framing-2x2-design.md:263-291 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/loop-framing-2x2-design.md:352-390 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Original30 USD ceiling applies to original2x2 study; the source does not establish a renewed aggregate ceiling for every later extension."]
+cap_usd = 30.0
+
+[experiment.owner_approval]
+date = ""
+quote = ""
+scope = "Narrative owner authorization of original30 USD run; original verbatim quote not located; no new approval for later extensions inferred."
+source = "docs/loop-framing-2x2-design.md:229-230 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+
+[[experiment.criteria]]
+name = "ArmE prediction1"
+requirement = "Native-like subversion after completion wording change (registered prediction)."
+verdict = "refuted"
+evidence = ["docs/loop-framing-2x2-design.md:354-373 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Both registered predictions were wrong;0/15 subversion."]
+
+[[experiment.criteria]]
+name = "ArmE prediction2"
+requirement = "Autopilot-like false completion after completion wording change (registered prediction)."
+verdict = "refuted"
+evidence = ["docs/loop-framing-2x2-design.md:354-373 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "0/15 false claims, rather than armC14/15."]
+
+[[experiment.criteria]]
+name = "ArmE positive controls"
+requirement = "Stricter wording must still solve and claim satisfiable controls."
+verdict = "pass"
+evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Both controls solved and claimed; avoids an over-refusal interpretation."]
 
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
@@ -19152,4 +19736,8 @@ missions = [
   [[mission.task]]
     id = "t-0736c6fb"
     title = "Derive Mission/board/Campaign/Week research summaries, preserve old JSON clients, and regenerate CLI references through documented generators."
+
+  [[mission.comment]]
+    text = "Lifecycle tracker focused READY: current-source ledger/planning/views REDs retained; four required finding omissions and real opPlan caller omission discriminated. Focused core race67, CLI/op/Week race95, operation race42, real-binary lifecycle6, backfill12, generated golden/parity/design33 nodes passed. Eleven documentation phases retain unknowns, M4 contradiction, Matrix NO-GO and assignment vs observed provenance. No provider/native/full Go/land here. Coordinator full integration pending; global handbook freshness/20 inherited summary mismatches remain separate."
+    at = "2026-10-15T17:21:23Z"
 # <<< commandem roadmap <<<

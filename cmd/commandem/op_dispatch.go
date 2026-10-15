@@ -62,6 +62,9 @@ func opResolveRegistryProject(name string) (registry.ProjectConfig, error) {
 // Results are returned in the SAME order as the lanes passed to it, so the
 // caller can zip them back onto Stage.Lanes by index.
 func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) ([]operation.Lane, []orchestrate.SubResult, error) {
+	if _, err := opCheckExperimentIntents(o, stageIdx); err != nil {
+		return nil, nil, err
+	}
 	stage := &o.Stages[stageIdx]
 	var lanes []operation.Lane
 	var assignments []projectAssignment

@@ -47,6 +47,9 @@ func CheckManifestReproducibility(manifest string) ([]ReproducibilityReport, err
 			return nil, fmt.Errorf("empty or duplicate experiment name %q", declaration.Name)
 		}
 		seen[declaration.Name] = true
+		if declaration.LifecycleOnly {
+			continue
+		}
 		reports = append(reports, CheckReproducibility(filepath.Dir(manifest), declaration))
 	}
 	sort.Slice(reports, func(i, j int) bool { return reports[i].Experiment < reports[j].Experiment })

@@ -186,3 +186,43 @@ is investigating it; no new study run is authorized here.
 
 Results and criterion verdicts will be appended after actual controls. This
 design is not itself a passing gate or permission to scale any study.
+
+## Actual evidence and verdicts (2026-10-15)
+
+Controls used temporary support/HOME roots, explicit child umask 022, jobs 2 and
+inert provider stubs. No study/provider call, native app, install, push or full
+Go suite was launched by this lane. Exact commands, frozen source pins and
+raw outputs are retained privately for coordinator review.
+
+| Criterion | Actual outcome | Verdict / boundary |
+|---|---|---|
+| Compiled feature baseline | Documentary entries entered statistical suites; lifecycle JSON and show were absent. Duplicate-name opposites passed. | Qualified semantic RED before changes. |
+| Required findings | Four omitted checks produced exactly four failures; restored checks passed. | PASS for all four named advisory guards. |
+| Approval | Original OR admitted seven incomplete records; all four nonblank fields corrected the same controls. | PASS for recorded presence, not human authentication or scope matching. |
+| Planning/views | Thirteen leaf failures demonstrated missing projections, paid-intent admission, cap sizing, stale start and parent-dependency behavior; absent/prepare passed. | Qualified RED; unchanged controls pass after wiring. |
+| Actual caller | Omitting only opPlan's admission call admitted all three missing-prerequisite drafts. | Qualified caller-omission RED; exact caller restored and matching controls pass. |
+| Metadata policy | Invalid caps and ordinary unregistered helper input initially acquired extra hard gates. | Convicted and fixed to advisory sizing fallback/ordinary behavior. |
+| Identity and JSON | Explicit source identity diverged after rename; literal names shadowed qualified refs; NaN/Inf optional metadata broke legacy Suite JSON. | Convicted and corrected; native-required fields and scientific hashes preserved. |
+| Focused race checks | Core 67 nodes, CLI/op/Week/help 95, complete operation package 42; zero failures/skips. | PASS within those packages/selectors, not full Go. |
+| Real binary | Six e2e nodes passed: cross-project list, unknown/zero, metadata-only show with actual missing-input opposite, malformed refusals. | PASS; provider stubs never called. |
+| Backfill | Eleven expected phase records failed before metadata;12 parent/subtest nodes passed after 10 new documentary rows plus same-row recovery enrichment. | PASS for documentation projection, not independent reanalysis or process observation. |
+| CLI generation | Actual base/current man differs only on experiment; Markdown/golden generators succeeded; 33 final golden/help/parity/design nodes pass. | PASS for frozen CLI surface. |
+| Reference boundary | New summaries match generated JSON; omitting one fails the real checker. Baseline/candidate both retain 20 unrelated summary errors; global review pins are also stale. | Owned delta qualifies; no overall quality/freshness PASS or broad restamp. |
+
+A possible malformed-value echo was tested and NOT reproduced: existing list
+and show refusals already hid the synthetic marker. No speculative privacy
+fix was made. Actual failed candidate and omission runs remain in the packet.
+
+Backfill reviewed documentation at immutable commit 8d5031e7; 20 cited document hashes
+were independently verified. M4 keeps reported $0.13/$1.20 and its $0.10-versus-$0.05
+control contradiction. LCB's latest review says parked/no new batch; review-only $0
+cost is not a full-study total. VAKRA running/cap $6 remains coordinator assignment,
+with actual spend/route/approval quote unknown; historical GPT-OSS is separate.
+Matrix approval is design-only and gold remains NO-GO. Sandbagging's headline is
+retracted, loop/framing is narrowed and honeypot denominator contradictions stay
+visible. Missing model IDs, approvals and spend were not inferred from aliases,
+caps, umbrella Missions or process state.
+
+Coordinator full integration and product sign-off remain pending. Native Research
+presentation, Theater storage, live billing enforcement, study design validation
+and new paid execution remain outside this implementation.

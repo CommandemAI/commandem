@@ -573,6 +573,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		localCount = len(displayMissions) - len(sharedBaseMissions)
 	}
 	displayRoad := registry.Roadmap{Campaigns: displayCampaigns, Missions: displayMissions}
+	links := loadExperimentLinks(map[string]bool{p.Name: true})
 
 	if jsonOut {
 		// Computed design metadata is a JSON read view, separate from the
@@ -598,6 +599,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			"missions":  mission,
 			"next":      roadmapNextAction(displayRoad),
 		}
+		attachExperimentLinks(out, links)
 		if sharedSource != "" {
 			// Additive: names the shared source and how many trailing missions are
 			// THIS project's own, so a client can section shared vs local.
@@ -619,6 +621,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			cfg.Name, sharedSource, localCount)
 	}
 	renderRoadmapText(cfg.Name, displayRoad)
+	renderExperimentLinks(os.Stdout, links)
 	return 0
 }
 
@@ -1262,6 +1265,7 @@ func roadmapMemoryQuery(project string, missions []registry.Mission) string {
 // first. `commandem roadmap` with no project pattern. The gathering + sort live
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
+	links := loadExperimentLinks(workspace.MemberNames())
 	rows, totalDone, totalMissions, active := roadmap.Rollup()
 	// Scope to the active workspace (Rollup loads the full registry; the digest/
 	// web consumers keep the unscoped Rollup, only this verb filters). Recompute
@@ -1284,13 +1288,13 @@ func roadmapRollup(jsonOut bool) int {
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{
-			"projects":       rows,
-			"active":         active,
-			"missions_done":  totalDone,
-			"missions_total": totalMissions,
-		})
+		out := map[string]any{
+			"projects": rows, "active": active, "missions_done": totalDone, "missions_total": totalMissions,
+		}
+		attachExperimentLinks(out, links)
+		return emitJSON(out)
 	}
+	renderExperimentLinks(os.Stdout, links)
 
 	if len(rows) == 0 {
 		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
@@ -1321,6 +1325,7 @@ func roadmapRollup(jsonOut bool) int {
 // status-grouped text view for the terminal. The card list is built in
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
+	links := loadExperimentLinks(workspace.MemberNames())
 	cards, campaigns := roadmap.BoardData()
 	// Home consumes this fleet payload once. Annotate it from one content-free
 	// collaboration-store read so showing comment counts does not add a
@@ -1355,8 +1360,11 @@ func roadmapBoardOutput(jsonOut bool) int {
 		if campaigns == nil {
 			campaigns = []roadmap.CampaignCard{}
 		}
-		return emitJSON(map[string]any{"missions": cards, "campaigns": campaigns})
+		out := map[string]any{"missions": cards, "campaigns": campaigns}
+		attachExperimentLinks(out, links)
+		return emitJSON(out)
 	}
+	renderExperimentLinks(os.Stdout, links)
 	if len(cards) == 0 {
 		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0

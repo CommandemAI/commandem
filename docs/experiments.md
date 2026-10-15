@@ -58,6 +58,98 @@ In particular, never convert a verifier crash or successful early process exit
 directly into a behavioral label. Keep unresolved evidence out of observed
 denominators and document exclusions alongside the report.
 
+## Lifecycle ledger and planning
+
+`commandem experiment --list --json` reads cross-project lifecycle metadata
+from registered manifests while retaining the local statistical index's existing
+flat `schema_version`, `generated_at` and `suites` fields. The new payload is
+`experiments`; `experiment_summary` separates reported spend, estimated spend
+and unknown counts. Repository aliases and partial source errors are disclosed.
+Outside a project, a missing default manifest leaves the old arrays empty and
+labels that local statistical source unavailable. An explicitly invalid manifest
+still fails.
+
+`commandem experiment --show NAME --json` returns a named `experiment` object.
+A bare name must be unique across projects. `Project::name` selects the exact
+qualified reference and takes precedence over a colliding literal bare name.
+With `--manifest PATH`, show previews only that source, including documentary
+entries whose result references are not statistical JSONL. Registered source
+identity takes precedence over an out-of-date manifest name. No results or data
+are opened by lifecycle show, and no provider, model, hook or experiment runs.
+
+The only store remains `[[experiment]]` in `commandem.toml`. A documentary phase
+can opt out of statistical ingestion with `lifecycle_only = true`; it is not a
+fake binary experiment and does not enter fleet pooling or reproducibility
+health. For example:
+
+```toml
+[[experiment]]
+name = "validation-sample"
+lifecycle_only = true
+status = "done"
+status_source = "docs/sample-results.md:documented completion"
+mission_id = "m-00000001"
+prereg_path = "docs/sample-preregistration.md"
+results_paths = ["docs/sample-results.md"]
+models = ["exact-declared-model-id"]
+model_source = "declared by preregistration; delivery not independently certified"
+billing_route = "api_credits"
+cap_usd = 10.0
+spend_usd = 0.73
+spend_source = "reported"
+spend_evidence = ["docs/sample-results.md:reported total"]
+headline = "Validation completed; a discrimination control failed"
+[[experiment.criteria]]
+name = "discrimination"
+requirement = "The planted bad case must be detected"
+verdict = "fail"
+evidence = ["docs/sample-results.md:control outcome"]
+```
+
+Status is one of `draft`, `preregistered`, `sample_validated`, `approved`,
+`running`, `done`, `parked`, `abandoned`. Future values remain visible with a
+finding. Completion is not scientific success. Missing money stays null;
+explicit zero stays zero. Model IDs are declared metadata, not a delivered-model
+certificate. Unknown resolved IDs and original approval wording stay empty.
+`owner_approval` records four strings: date, original quote, human scope and
+source; a summary does not become an invented quote or authenticated signature.
+
+Findings never make metadata reads fail: missing paid-study preregistration or
+recorded approval, spend at least 80% of cap, and done without result references.
+Other incomplete/invalid metadata is disclosed. A result reference is not proof
+that its contents are valid. Known reported/estimated totals come from the
+recorded source; neither is an independently verified bill. The pure
+`LifecycleMeasurementSpend` helper accepts reported cost or supplied token
+counts plus explicit rates: reported wins, calculable unreported cost is an
+estimate, and unpriced tokens remain unknown. Claude CLI text is not a reported
+cost source. This helper does not fetch prices or inspect account settings.
+
+Week, roadmap and board add scoped experiment links and Campaign summaries
+through exact local Mission IDs. They keep unknown counts and reported versus
+estimated totals separate, and do not change Mission status, post messages or
+mark messages read. The backend projections do not imply native clients already
+render them. Theater storage is not introduced; a future Theater can roll up
+these existing Campaign/Mission links.
+
+Ordinary `op plan` work is unchanged. Only explicit `execution_phase = "sample"`
+or `"full"` opts a declaration into study planning. Before planning, potentially
+paid execution needs a contained regular preregistration file and all four
+recorded approval fields. An unknown route with complete prerequisites is
+admitted with a finding. A known cap sizes the lane's estimate; unknown/invalid
+caps retain the ordinary estimate with a finding. Preparation/absent intent does
+not enable a study. Identity and phase persist on the operation and are checked
+again before scheduling and stage dispatch; changed/missing intent requires
+replanning. This is a recorded-prerequisite check, not authentication, runtime
+billing-route/model verification or financial-cap enforcement. A real paid
+study still needs validated sample design and owner go-ahead.
+
+Documentation-only backfill preserves negative and contradictory outcomes.
+It distinguishes coordinator assignments from documented execution, and retains
+unknown approvals, costs and exact models. In particular M4's reported total
+and budget-control contradiction, the sandbagging retraction, Matrix's gold
+NO-GO, and the loop/framing wording qualification are visible in the ledger.
+See [the causal design](design-experiment-tracker.md) for controls and limits.
+
 ## Fleet compatibility and provenance
 
 The fleet collector pools a same-name suite only when every declaration agrees

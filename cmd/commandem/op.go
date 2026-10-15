@@ -79,8 +79,12 @@ func opError(cmd *cobra.Command, err error) int {
 	return 1
 }
 
-func opJSON(cmd *cobra.Command, key string, value any) int {
-	data, err := json.Marshal(map[string]any{key: value})
+func opJSON(cmd *cobra.Command, key string, value any, studyWarnings ...[]operation.PlanWarning) int {
+	envelope := map[string]any{key: value}
+	if len(studyWarnings) > 0 && len(studyWarnings[0]) > 0 {
+		envelope["study_warnings"] = studyWarnings[0]
+	}
+	data, err := json.Marshal(envelope)
 	if err != nil {
 		return opError(cmd, fmt.Errorf("encode op response: %w", err))
 	}
@@ -120,6 +124,10 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		return opError(cmd, err)
 	}
+	candidates, experimentWarnings, err := opPrepareExperimentCandidates(candidates)
+	if err != nil {
+		return opError(cmd, err)
+	}
 	now := time.Now()
 	in := operation.PlanInput{
 		Name: name, Week: opWindowLabel(window, now),
@@ -127,6 +135,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 		RunsPerWindow: runsPerWeek, Fanout: fanout, Now: now,
 	}
 	pr := operation.Plan(in)
+	pr.Warnings = append(pr.Warnings, experimentWarnings...)
 	if budget > 0 {
 		pr.Operation.TotalBudgetUSD = budget
 	}
@@ -359,6 +368,11 @@ func opStart(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	asJSON, _ := cmd.Flags().GetBool("json")
 
+	studyWarnings, err := opCheckExperimentIntents(o, -1)
+	if err != nil {
+		return opError(cmd, err)
+	}
+
 	if o.Status == operation.StatusDraft {
 		if !yes {
 			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)?", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
@@ -383,6 +397,11 @@ func opStart(cmd *cobra.Command, args []string) int {
 			if op.Status != operation.StatusDraft {
 				return fmt.Errorf("op %s is %s, not draft; nothing to start", op.ID, op.Status)
 			}
+			freshStudyWarnings, err := opCheckExperimentIntents(op, -1)
+			if err != nil {
+				return err
+			}
+			studyWarnings = freshStudyWarnings
 			op.Status = operation.StatusScheduled
 			op.AutoIntegrate = autoIntegrate
 			op.AppendEvent(operation.Event{At: now, Kind: operation.EventAuthorized, Actor: "owner",
@@ -394,8 +413,9 @@ func opStart(cmd *cobra.Command, args []string) int {
 		}
 		if !execute {
 			if asJSON {
-				return opJSON(cmd, "operation", map[string]any{"id": o.ID, "status": operation.StatusScheduled, "auto_integrate": autoIntegrate})
+				return opJSON(cmd, "operation", map[string]any{"id": o.ID, "status": operation.StatusScheduled, "auto_integrate": autoIntegrate}, studyWarnings)
 			}
+			opPrintExperimentAdvisories(cmd.ErrOrStderr(), studyWarnings)
 			fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s authorized (scheduled, auto_integrate=%t). Pass --execute to dispatch it.\n", o.ID, autoIntegrate)
 			return 0
 		}
@@ -447,7 +467,7 @@ func opStart(cmd *cobra.Command, args []string) int {
 		}
 	}
 
-	return opDispatchExecute(cmd, o)
+	return opDispatchExecute(cmd, o, studyWarnings)
 }
 
 // resolveAutoIntegrate resolves Operation.AutoIntegrate at authorization

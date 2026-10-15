@@ -41,6 +41,28 @@ type Declaration struct {
 	Regenerate            string            `toml:"regenerate" json:"regenerate,omitempty"`
 	Artifacts             []string          `toml:"artifacts" json:"artifacts,omitempty"`
 	ReproducibilityOptOut map[string]string `toml:"reproducibility_opt_out" json:"reproducibility_opt_out,omitempty"`
+
+	// Optional lifecycle metadata; scientific fields above retain their meanings.
+	LifecycleOnly  bool                 `toml:"lifecycle_only" json:"lifecycle_only,omitempty"`
+	Status         string               `toml:"status" json:"status,omitempty"`
+	StatusSource   string               `toml:"status_source" json:"status_source,omitempty"`
+	MissionID      string               `toml:"mission_id" json:"mission_id,omitempty"`
+	PreregPath     string               `toml:"prereg_path" json:"prereg_path,omitempty"`
+	ResultsPaths   []string             `toml:"results_paths" json:"results_paths,omitempty"`
+	DataPaths      []string             `toml:"data_paths" json:"data_paths,omitempty"`
+	Models         []string             `toml:"models" json:"models,omitempty"`
+	ModelSource    string               `toml:"model_source" json:"model_source,omitempty"`
+	ModelEvidence  []string             `toml:"model_evidence" json:"model_evidence,omitempty"`
+	BillingRoute   string               `toml:"billing_route" json:"billing_route,omitempty"`
+	CapUSD         *float64             `toml:"cap_usd" json:"cap_usd,omitempty"`
+	SpendUSD       *float64             `toml:"spend_usd" json:"spend_usd,omitempty"`
+	SpendSource    string               `toml:"spend_source" json:"spend_source,omitempty"`
+	SpendEvidence  []string             `toml:"spend_evidence" json:"spend_evidence,omitempty"`
+	OwnerApproval  *OwnerApproval       `toml:"owner_approval" json:"owner_approval,omitempty"`
+	Headline       string               `toml:"headline" json:"headline,omitempty"`
+	Criteria       []LifecycleCriterion `toml:"criteria" json:"criteria,omitempty"`
+	Evidence       []string             `toml:"evidence" json:"evidence,omitempty"`
+	ExecutionPhase string               `toml:"execution_phase" json:"execution_phase,omitempty"`
 }
 type Row struct {
 	RunID  string `json:"run_id"`
@@ -110,6 +132,9 @@ func Load(manifest, name string) (Report, error) {
 	}
 	if found == nil {
 		return Report{}, fmt.Errorf("experiment %q not declared", name)
+	}
+	if found.LifecycleOnly {
+		return Report{}, fmt.Errorf("experiment %q is lifecycle-only; use experiment --show", name)
 	}
 	return Ingest(filepath.Dir(manifest), *found)
 }

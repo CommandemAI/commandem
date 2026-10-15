@@ -19,11 +19,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 const weekSchemaVersion = 1
@@ -71,36 +73,49 @@ type weekState struct {
 }
 
 type weekSnapshot struct {
-	SchemaVersion int                   `json:"schema_version"`
-	Week          string                `json:"week"`
-	GeneratedAt   time.Time             `json:"generated_at"`
-	NeedsYou      []inboxItem           `json:"needs_you"`
-	Committed     []weekCommitment      `json:"committed"`
-	Carryover     []weekCommitment      `json:"carryover"`
-	Review        []weekReviewItem      `json:"review"`
-	Candidates    []roadmap.MissionCard `json:"candidates"`
-	Finished      []weekReceipt         `json:"finished"`
-	Reminders     []Reminder            `json:"reminders"`
-	Usage         fleetUsageReport      `json:"usage"`
-	Digest        json.RawMessage       `json:"digest"`
-	SourceMS      map[string]int64      `json:"source_ms"`
-	SourceErrors  map[string]string     `json:"source_errors,omitempty"`
+	Experiments                 []experimentPlanningLink          `json:"experiments"`
+	ExperimentCampaigns         []experimentCampaignRollup        `json:"experiment_campaigns"`
+	ExperimentSourceErrors      []experiment.FleetManifestError   `json:"experiment_source_errors,omitempty"`
+	ExperimentRepositoryAliases []experiment.FleetRepositoryAlias `json:"experiment_repository_aliases,omitempty"`
+	SchemaVersion               int                               `json:"schema_version"`
+	Week                        string                            `json:"week"`
+	GeneratedAt                 time.Time                         `json:"generated_at"`
+	NeedsYou                    []inboxItem                       `json:"needs_you"`
+	Committed                   []weekCommitment                  `json:"committed"`
+	Carryover                   []weekCommitment                  `json:"carryover"`
+	Review                      []weekReviewItem                  `json:"review"`
+	Candidates                  []roadmap.MissionCard             `json:"candidates"`
+	Finished                    []weekReceipt                     `json:"finished"`
+	Reminders                   []Reminder                        `json:"reminders"`
+	Usage                       fleetUsageReport                  `json:"usage"`
+	Digest                      json.RawMessage                   `json:"digest"`
+	SourceMS                    map[string]int64                  `json:"source_ms"`
+	SourceErrors                map[string]string                 `json:"source_errors,omitempty"`
 }
 
 type weekCollectors struct {
-	inbox     func(context.Context, time.Time) []inboxItem
-	roadmap   func() []roadmap.MissionCard
-	reminders func(time.Time) []Reminder
-	usage     func(time.Time) fleetUsageReport
-	digest    func() json.RawMessage
-	receipts  func() []weekReceipt
-	committed func() ([]weekCommitment, error)
-	carryover func() ([]weekCommitment, error)
+	// Optional: old callers/tests retain their original eight-source behavior.
+	experiments func() (experimentLinksProjection, error)
+	inbox       func(context.Context, time.Time) []inboxItem
+	roadmap     func() []roadmap.MissionCard
+	reminders   func(time.Time) []Reminder
+	usage       func(time.Time) fleetUsageReport
+	digest      func() json.RawMessage
+	receipts    func() []weekReceipt
+	committed   func() ([]weekCommitment, error)
+	carryover   func() ([]weekCommitment, error)
 }
 
 func defaultWeekCollectors(now time.Time) weekCollectors {
 	since := now.AddDate(0, 0, -7)
 	return weekCollectors{
+		experiments: func() (experimentLinksProjection, error) {
+			links := loadExperimentLinks(workspace.MemberNames())
+			if len(links.SourceErrors) > 0 {
+				return links, fmt.Errorf("%d experiment source(s) unavailable", len(links.SourceErrors))
+			}
+			return links, nil
+		},
 		inbox: func(ctx context.Context, cutoff time.Time) []inboxItem {
 			return gatherInbox(ctx, cutoff, "", false)
 		},
@@ -419,7 +434,37 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			mu.Unlock()
 		}
 	})
+	if collectors.experiments != nil {
+		run("experiments", func() {
+			links, err := collectors.experiments()
+			snapshot.Experiments = links.Experiments
+			snapshot.ExperimentCampaigns = links.Campaigns
+			snapshot.ExperimentSourceErrors = links.SourceErrors
+			snapshot.ExperimentRepositoryAliases = links.RepositoryAliases
+			if err == nil && len(links.SourceErrors) > 0 {
+				err = fmt.Errorf("%d experiment source(s) unavailable", len(links.SourceErrors))
+			}
+			if err != nil {
+				mu.Lock()
+				snapshot.SourceErrors["experiments"] = err.Error()
+				mu.Unlock()
+			}
+		})
+	}
 	wg.Wait()
+	if snapshot.Experiments == nil {
+		snapshot.Experiments = []experimentPlanningLink{}
+	}
+	if snapshot.ExperimentCampaigns == nil {
+		snapshot.ExperimentCampaigns = []experimentCampaignRollup{}
+	}
+	sort.Slice(snapshot.Experiments, func(i, j int) bool {
+		a, b := snapshot.Experiments[i], snapshot.Experiments[j]
+		if a.Project != b.Project {
+			return a.Project < b.Project
+		}
+		return a.Name < b.Name
+	})
 	if snapshot.NeedsYou == nil {
 		snapshot.NeedsYou = []inboxItem{}
 	}
