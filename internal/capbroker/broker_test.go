@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -219,13 +220,41 @@ func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
 
 func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bool, string) {
 	t.Helper()
+	var after uint64
+	for _, progress := range b.RequestDiagnostics().Requests {
+		after = max(after, progress.Sequence)
+	}
 	c, err := net.DialTimeout("unix", b.sock, time.Second)
 	if err != nil {
 		reportDecisionFailure(t, b, decisionFailureDial)
 		t.Fatal(err)
 	}
 	defer c.Close()
+	awaitBrokerDecisionDecode(t, b, after)
 	return sendBrokerDecisionOnConnection(t, b, c, id, decision, nonce)
+}
+
+// These fixtures own one connection at a time. Observe that newly accepted
+// request reaching decode before starting the unchanged one-second wire budget;
+// the broker's production deadline still bounds peer/process snapshot work.
+func awaitBrokerDecisionDecode(t *testing.T, b *Broker, after uint64) {
+	t.Helper()
+	deadline := time.Now().Add(requestPhaseDeadline)
+	for {
+		progress := b.RequestDiagnostics()
+		if !progress.Enabled {
+			t.Fatal("instrument_invalid: decision fixture needs broker diagnostics")
+		}
+		for _, request := range progress.Requests {
+			if request.Sequence == after+1 && (request.Stage == "decode" || request.Stage == "action" || request.Stage == "write") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("instrument_invalid: new decision request did not reach decode within its request-phase budget; content-free progress: %+v", progress)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // Keep the same encoder/deadline path available to a deterministic closed-wire
@@ -337,6 +366,130 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 				t.Fatalf("failed decision minted %d grant(s)", grantCount)
 			}
 		})
+	}
+}
+
+// This uses the existing real-socket helper and compiles before any phase-wait
+// treatment. The optional injection is provided only by a private Go overlay;
+// ordinary package tests never delay production or invoke a biometric prompt.
+func TestPendingDecisionPhaseBudgetBoundaries(t *testing.T) {
+	phase := os.Getenv("COMMANDEM_TEST_BROKER_PHASE")
+	if phase != "" && phase != "snapshot" && phase != "action" && phase != "stale_nonce" {
+		t.Fatal("instrument_invalid: unknown private broker phase")
+	}
+	for _, tc := range []struct {
+		name         string
+		decision     string
+		wrongNonce   bool
+		declined     bool
+		wantOK       bool
+		wantPending  bool
+		wantGrants   int
+		wantCeremony int32
+	}{
+		{name: "allow", decision: "allow", wantOK: true, wantGrants: 1, wantCeremony: 1},
+		{name: "deny", decision: "deny", wantOK: true},
+		{name: "factor_declined", decision: "allow", declined: true, wantCeremony: 1},
+		{name: "stale_nonce", decision: "allow", wrongNonce: true, wantPending: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolate(t)
+			runID := testRunID(t, "phase-budget")
+			b := decisionBrokerForTest(t, runID, "PhaseFixture", t.TempDir(), os.Getpid())
+			t.Cleanup(b.Close)
+			if phase != "" {
+				trace := filepath.Join(t.TempDir(), "phase-events.jsonl")
+				t.Setenv("COMMANDEM_TEST_BROKER_TRACE", trace)
+				t.Cleanup(func() { verifyBrokerPhaseInjection(t, b, phase, trace) })
+			}
+			argv := []string{"git", "push", "origin", "main"}
+			pending, err := b.publishPending(argv, b.now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, found, err := approvals.Get(pending.ID)
+			if err != nil || !found {
+				t.Fatal("instrument_invalid: pending fixture was not delivered")
+			}
+			var ceremonies atomic.Int32
+			b.authorize = func(card Card) (*Grant, error) {
+				ceremonies.Add(1)
+				if card.Pattern != strings.Join(argv, "\x00") || card.Uses != 1 || card.RunID != runID {
+					return nil, errors.New("instrument_invalid: ceremony request changed")
+				}
+				if tc.declined {
+					return nil, errors.New("fixture factor declined")
+				}
+				return mkGrant(card, "touchid"), nil
+			}
+			nonce := entry.Nonce
+			if tc.wrongNonce {
+				nonce = "wrong"
+			}
+			t.Logf("phase_request: decision=%s wrong_nonce=%v injected_phase=%s", tc.decision, tc.wrongNonce, phase)
+			ack, detail := sendBrokerDecision(t, b, pending.ID, tc.decision, nonce)
+			_, kept, pendingErr := approvals.Get(pending.ID)
+			b.mu.Lock()
+			grants := append([]*Grant(nil), b.grants...)
+			b.mu.Unlock()
+			t.Logf("phase_outcome: ack=%v pending=%v grants=%d ceremonies=%d progress=%+v", ack, kept, len(grants), ceremonies.Load(), b.RequestDiagnostics())
+			if ack != tc.wantOK || kept != tc.wantPending || len(grants) != tc.wantGrants ||
+				ceremonies.Load() != tc.wantCeremony || pendingErr != nil {
+				t.Errorf("decision boundary: ack=%v pending=%v grants=%d ceremonies=%d; want %v/%v/%d/%d", ack, kept, len(grants), ceremonies.Load(), tc.wantOK, tc.wantPending, tc.wantGrants, tc.wantCeremony)
+			}
+			if tc.wantOK && detail != "" {
+				t.Error("successful decision carried an unexpected diagnostic")
+			}
+			if len(grants) == 1 && (grants[0].Uses != 1 || grants[0].Factor != "touchid" ||
+				!grants[0].Deadline.Equal(pending.ExpiresAt) || !Match(grants[0].Pattern, argv) ||
+				Match(grants[0].Pattern, []string{"git", "push", "origin", "other"})) {
+				t.Error("decision boundary: minted grant was not exact and single-use")
+			}
+		})
+	}
+}
+
+// An injection marker alone is not delivery proof: require its matching end
+// and a completed real broker request. The log contract is content-free.
+func verifyBrokerPhaseInjection(t *testing.T, b *Broker, phase, path string) {
+	t.Helper()
+	type event struct {
+		Phase           string `json:"phase"`
+		Edge            string `json:"edge"`
+		RequestedMicros int64  `json:"requested_us"`
+		ElapsedMicros   int64  `json:"elapsed_us"`
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(path)
+		var events []event
+		if err == nil && len(raw) <= 4096 {
+			for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+				var e event
+				if json.Unmarshal(line, &e) != nil {
+					events = nil
+					break
+				}
+				events = append(events, e)
+			}
+		}
+		progress := b.RequestDiagnostics()
+		finished := len(progress.Requests) == 1 && progress.Requests[0].Finished && progress.Dropped == 0
+		delivered := len(events) == 2 && events[0].Phase == phase && events[0].Edge == "begin" &&
+			events[0].RequestedMicros == 1200000 && events[1].Phase == phase && events[1].Edge == "end" &&
+			events[1].RequestedMicros == 1200000 && events[1].ElapsedMicros >= 1100000
+		if phase == "stale_nonce" {
+			delivered = len(events) == 1 && events[0].Phase == phase && events[0].Edge == "mutation_applied"
+		}
+		if delivered && finished {
+			t.Logf("phase_injection_delivered: phase=%s events=%+v progress=%+v", phase, events, progress)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("instrument_invalid: phase=%s delivered=%v finished=%v events=%+v progress=%+v", phase, delivered, finished, events, progress)
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
