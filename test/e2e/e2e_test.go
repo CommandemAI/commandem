@@ -98,6 +98,25 @@ func newCLI(t *testing.T) *cli {
 	return &cli{t: t, home: t.TempDir()}
 }
 
+// baseEnv is the minimal, deterministic HOME + PATH env every subprocess
+// launch starts from, plus (Windows only) USERPROFILE. os.UserHomeDir() --
+// which Dir()/ExpandHome/CollapseHome all go through -- reads USERPROFILE
+// on Windows, never HOME, so a subprocess given HOME alone could not
+// resolve ANY home-relative path there at all ("could not resolve
+// registry directory", confirmed via a native Windows ARM64 run,
+// 2026-10-15): this is a real, separately-exec'd binary, not the test
+// binary itself, so internal/support's testing.Testing()-gated HOME
+// override (testguard.go's testHomeOverride) has no effect on it --
+// home resolution failed outright in production code, not just test
+// isolation.
+func baseEnv(home string) []string {
+	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	if runtime.GOOS == "windows" {
+		env = append(env, "USERPROFILE="+home)
+	}
+	return env
+}
+
 // run executes the real binary with a minimal, deterministic env (HOME + PATH
 // only -- no COMMANDEM_* / API keys leak in) and returns stdout, stderr, exit code.
 func (c *cli) run(args ...string) (string, string, int) {
@@ -109,7 +128,7 @@ func (c *cli) run(args ...string) (string, string, int) {
 func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 	c.t.Helper()
 	cmd := exec.Command(binPath, args...)
-	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	cmd.Env = baseEnv(c.home)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -131,7 +150,7 @@ func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 func (c *cli) runEnv(extra []string, args ...string) (string, string, int) {
 	c.t.Helper()
 	cmd := exec.Command(binPath, args...)
-	cmd.Env = append([]string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}, extra...)
+	cmd.Env = append(baseEnv(c.home), extra...)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -152,7 +171,7 @@ func (c *cli) runInDir(dir string, args ...string) (string, string, int) {
 	c.t.Helper()
 	cmd := exec.Command(binPath, args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	cmd.Env = baseEnv(c.home)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -1381,7 +1400,7 @@ func TestPluginMarketplaceLoop(t *testing.T) {
 	const addr = "127.0.0.1:7391"
 	srv := exec.Command(binPath, "registry", "serve", "--listen", addr,
 		"--dir", filepath.Join(c.home, "reg"), "--token-file", tokFile)
-	srv.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	srv.Env = baseEnv(c.home)
 	if err := srv.Start(); err != nil {
 		t.Fatalf("start registry: %v", err)
 	}
