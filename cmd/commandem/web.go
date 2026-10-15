@@ -822,23 +822,10 @@ func (s *webServer) writeStatusResponse(w http.ResponseWriter, projects []projec
 
 // --- /api/project: read-only per-project detail drill-down ---
 
-type webCheckJSON struct {
-	Name string `json:"name"`
-	OK   bool   `json:"ok"`
-}
-
-type webProjectDetailJSON struct {
-	Name       string         `json:"name"`
-	WorkingDir string         `json:"working_dir"`
-	Bucket     string         `json:"bucket"`
-	Summary    string         `json:"summary"`
-	Suggest    string         `json:"suggest"`
-	GitBranch  string         `json:"git_branch,omitempty"`
-	GitDirty   bool           `json:"git_dirty"`
-	GitAhead   int            `json:"git_ahead"`
-	GitBehind  int            `json:"git_behind"`
-	Checks     []webCheckJSON `json:"checks"`
-}
+// webCheckJSON/webProjectDetailJSON are contract.ProjectCheck/
+// contract.ProjectDetail -- true relocations; see internal/contract/project.go.
+type webCheckJSON = contract.ProjectCheck
+type webProjectDetailJSON = contract.ProjectDetail
 
 func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
