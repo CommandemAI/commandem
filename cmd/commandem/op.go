@@ -1,18 +1,22 @@
 package main
 
-// op.go is the P2 CLI surface over internal/operation: the durable record +
-// pure planner Mission 850 P1 shipped. `op plan` wires the planner to real
-// registry/roadmap/quota data (opsource.go); `op start` VALIDATES and
-// PERSISTS an approved plan (draft -> scheduled) but dispatches nothing --
-// that is P3's job, same as the original design's `campaign start --execute`
-// split between authorization and execution. Every other action
-// (ls/show/status/report/pause/resume/stop) is a thin read or a promptless
-// state transition over the Store, mirroring `swarm.go`'s action-map shape
-// exactly (ls [default]/show/report), so the two durable-record verbs stay
+// op.go is the CLI surface over internal/operation: the durable record +
+// pure planner (Mission 850 P1), real registry/roadmap/quota data wiring for
+// `op plan` (opsource.go, P2), and -- as of task t-b7732e5f (P3) -- actual
+// dispatch + integration. `op start` (no --execute) still VALIDATES and
+// PERSISTS an approved plan (draft -> scheduled) without dispatching;
+// `op start --execute` hands off to opDispatchExecute (op_execute.go), the
+// synchronous stage-by-stage scheduler loop that dispatches
+// (op_dispatch.go) and integrates (op_integrate.go) each ready stage in
+// turn. `op adjust` edits a still-pending lane (drop or add); `op integrate`
+// is the manual escape valve out of "awaiting_review". Every read action
+// (ls/show/status/report) is a thin read over the Store, mirroring
+// `swarm.go`'s action-map shape, so the two durable-record verbs stay
 // recognizably siblings.
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +27,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 type opAction struct {
@@ -43,7 +48,8 @@ func init() {
 	opActions["pause"] = opAction{run: opPause, selfGated: true, usage: "op pause <op>"}
 	opActions["resume"] = opAction{run: opResume, selfGated: true, usage: "op resume <op>"}
 	opActions["stop"] = opAction{run: opStop, usage: "op stop <op>"} // a brake: never self-gated, mirrors `swarm stop`/`kill`
-	opActions["adjust"] = opAction{run: opAdjust, selfGated: true, usage: "op adjust <op> ..."}
+	opActions["adjust"] = opAction{run: opAdjust, selfGated: true, usage: "op adjust <op> [--drop-lane ID | --add-lane \"<project>=<task>\" --stage-index N] [--json]"}
+	opActions["integrate"] = opAction{run: opIntegrateCmd, selfGated: true, usage: "op integrate <op> [--stage-index N] [--execute] [--json]"}
 }
 
 func cmdOp(cmd *cobra.Command, args []string) int {
@@ -249,6 +255,40 @@ func opShow(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
+// opStageVerdictSummary is the COMPACT per-stage evidence `op status` shows
+// (task t-b7732e5f scope (d): "status/report show per-lane gate verdicts
+// with evidence") -- `op show`/`op report` carry the full
+// operation.Integration record (every LaneVerdict, suite output, notes);
+// this is the at-a-glance counterpart: how many lanes were evaluated, how
+// many were gate-honest, whether anything landed.
+type opStageVerdictSummary struct {
+	Integration string   `json:"integration,omitempty"` // operation.Integration.Status, "" if not yet attempted
+	Lanes       int      `json:"lanes_evaluated,omitempty"`
+	Eligible    int      `json:"lanes_eligible,omitempty"`
+	Landed      []string `json:"landed,omitempty"`
+	Conflicted  []string `json:"conflicted,omitempty"`
+}
+
+func opStageVerdictSummaries(o *operation.Operation) []opStageVerdictSummary {
+	out := make([]opStageVerdictSummary, len(o.Stages))
+	for i, st := range o.Stages {
+		if st.Integration == nil {
+			continue
+		}
+		eligible := 0
+		for _, v := range st.Integration.LaneVerdicts {
+			if v.Eligible {
+				eligible++
+			}
+		}
+		out[i] = opStageVerdictSummary{
+			Integration: st.Integration.Status, Lanes: len(st.Integration.LaneVerdicts), Eligible: eligible,
+			Landed: st.Integration.Landed, Conflicted: st.Integration.Conflicted,
+		}
+	}
+	return out
+}
+
 func opStatusCmd(cmd *cobra.Command, args []string) int {
 	o, code := opResolve(cmd, args, "status")
 	if o == nil {
@@ -256,23 +296,31 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 	}
 	status := operation.Derive(o, time.Now())
 	stages := operation.StageDisplayStatuses(o)
+	verdicts := opStageVerdictSummaries(o)
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
-		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o)})
+		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o), "integration": verdicts})
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", o.ID, status)
 	for i, s := range stages {
-		fmt.Fprintf(cmd.OutOrStdout(), "  stage %d: %s\n", i, s)
+		fmt.Fprintf(cmd.OutOrStdout(), "  stage %d: %s", i, s)
+		if v := verdicts[i]; v.Integration != "" {
+			fmt.Fprintf(cmd.OutOrStdout(), "  (gate evidence: %d/%d lane(s) eligible, %d landed, %d conflicted -- `op show %s` for detail)",
+				v.Eligible, v.Lanes, len(v.Landed), len(v.Conflicted), o.ID)
+		}
+		fmt.Fprintln(cmd.OutOrStdout())
 	}
 	return 0
 }
 
-// opReport is intentionally thin in P2: there is no integrator or dispatch
-// yet, so the only real evidence a report can show is the record itself --
-// its stages, lanes, and derived status. It will grow a `swarm.BuildReport`
-// -shaped section per stage once P3 (dispatch) and the integrator exist, the
-// same way `swarm report` grew from `swarm show` once workers existed to
-// report on.
+// opReport renders the record itself -- stages, lanes, derived status, and
+// (once a stage has run) each lane's dispatch outcome and the integrator's
+// full per-lane gate verdicts + suite runs (operation.Render prints all of
+// it; --json returns the whole Operation, unabridged). A richer
+// `swarm.BuildReport`-shaped section (now that dispatch is literally
+// unstamped runAcrossProjects workers rather than a swarm, see
+// op_dispatch.go's own honest-limits note) remains a possible future
+// refinement, not required for task t-b7732e5f's scope.
 func opReport(cmd *cobra.Command, args []string) int {
 	o, code := opResolve(cmd, args, "report")
 	if o == nil {
@@ -288,45 +336,109 @@ func opReport(cmd *cobra.Command, args []string) int {
 }
 
 // opStart is the ONE authorization event (docs/design-operation-runner.md
-// section 6.5, carried into P2 unchanged in intent): it confirms once
-// (unless --yes), then VALIDATES (Store.Update's own schema-ceiling +
-// Validate() checks) and PERSISTS the draft as scheduled. It dispatches
-// NOTHING -- P3 is what wires a scheduler to a `scheduled` record.
+// section 6.5): for a still-draft op it confirms once (unless --yes), then
+// VALIDATES (Store.Update's own schema-ceiling + Validate() checks) and
+// PERSISTS the draft as scheduled, resolving and FREEZING AutoIntegrate (the
+// same "frozen at authorization" discipline every other cap in this project
+// holds -- see resolveAutoIntegrate). Without --execute that is the whole of
+// it, unchanged from P2: nothing dispatches.
+//
+// --execute (Mission 850 P3, task t-b7732e5f) is what actually dispatches:
+// after authorizing (or immediately, for an op already scheduled/paused --
+// e.g. resuming after a prior `op start --execute` stopped at a stage that
+// needed the owner, or after `op resume`), it confirms the WHOLE plan's
+// scope once more (unless --yes) and hands off to opDispatchExecute, the
+// synchronous stage-by-stage scheduler loop. A terminal op (finished/
+// stopped) is refused outright -- nothing left to start.
 func opStart(cmd *cobra.Command, args []string) int {
 	o, code := opResolve(cmd, args, "start")
 	if o == nil {
 		return code
 	}
-	if o.Status != operation.StatusDraft {
-		return opError(cmd, fmt.Errorf("op %s is %s, not draft; nothing to start", o.ID, o.Status))
-	}
+	execute, _ := cmd.Flags().GetBool("execute")
 	yes, _ := cmd.Flags().GetBool("yes")
 	asJSON, _ := cmd.Flags().GetBool("json")
-	if !yes {
-		fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)? This validates and persists the plan; nothing dispatches yet (P3).\n[y/N] ", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
+
+	if o.Status == operation.StatusDraft {
+		if !yes {
+			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)?", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
+			if execute {
+				fmt.Fprint(cmd.OutOrStdout(), " This validates the plan AND BEGINS DISPATCHING it now.")
+			} else {
+				fmt.Fprint(cmd.OutOrStdout(), " This validates and persists the plan; nothing dispatches yet (pass --execute to also dispatch).")
+			}
+			fmt.Fprint(cmd.OutOrStdout(), "\n[y/N] ")
+			line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+			if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+				fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
+				return 0
+			}
+		}
+		now := time.Now()
+		autoIntegrate, aiErr := resolveAutoIntegrate(cmd)
+		if aiErr != nil {
+			return opError(cmd, aiErr)
+		}
+		err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
+			if op.Status != operation.StatusDraft {
+				return fmt.Errorf("op %s is %s, not draft; nothing to start", op.ID, op.Status)
+			}
+			op.Status = operation.StatusScheduled
+			op.AutoIntegrate = autoIntegrate
+			op.AppendEvent(operation.Event{At: now, Kind: operation.EventAuthorized, Actor: "owner",
+				Detail: fmt.Sprintf("auto_integrate=%t", autoIntegrate)})
+			return nil
+		})
+		if err != nil {
+			return opError(cmd, err)
+		}
+		if !execute {
+			if asJSON {
+				return opJSON(cmd, "operation", map[string]any{"id": o.ID, "status": operation.StatusScheduled, "auto_integrate": autoIntegrate})
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s authorized (scheduled, auto_integrate=%t). Pass --execute to dispatch it.\n", o.ID, autoIntegrate)
+			return 0
+		}
+		o.Status, o.AutoIntegrate = operation.StatusScheduled, autoIntegrate
+	} else if !execute {
+		return opError(cmd, fmt.Errorf("op %s is %s, not draft; nothing to start (pass --execute to resume dispatching it)", o.ID, o.Status))
+	} else if derived := operation.Derive(o, time.Now()); derived.Terminal() {
+		return opError(cmd, fmt.Errorf("op %s is already %s; nothing to start", o.ID, derived))
+	} else if !yes {
+		fmt.Fprintf(cmd.OutOrStdout(), "Resume dispatching %s (%d lane(s) in %d stage(s))?\n[y/N] ", o.ID, o.LaneCount(), len(o.Stages))
 		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
 			return 0
 		}
 	}
-	now := time.Now()
-	err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
-		if op.Status != operation.StatusDraft {
-			return fmt.Errorf("op %s is %s, not draft; nothing to start", op.ID, op.Status)
-		}
-		op.Status = operation.StatusScheduled
-		op.AppendEvent(operation.Event{At: now, Kind: operation.EventAuthorized, Actor: "owner"})
-		return nil
-	})
+
+	return opDispatchExecute(cmd, o)
+}
+
+// resolveAutoIntegrate resolves Operation.AutoIntegrate at authorization
+// time, per the owner's resolved decision (docs/design-operation-runner.md,
+// "Owner decisions, resolved" item 2): AUTO-MERGE is the built-in default;
+// a GLOBAL settings.toml preference (`op_auto_integrate = "manual"`) flips
+// the default for every NEW operation; an explicit `--auto-integrate` or
+// `--manual` flag at `op start` always wins over both. The result is frozen
+// onto the record and never re-read mid-run.
+func resolveAutoIntegrate(cmd *cobra.Command) (bool, error) {
+	auto := true
+	prefs, err := support.LoadPreferences()
 	if err != nil {
-		return opError(cmd, err)
+		return false, fmt.Errorf("load preferences: %w", err)
 	}
-	if asJSON {
-		return opJSON(cmd, "operation", map[string]any{"id": o.ID, "status": operation.StatusScheduled})
+	if strings.EqualFold(strings.TrimSpace(prefs.OpAutoIntegrate), "manual") {
+		auto = false
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s authorized (scheduled). Dispatch lands in a later phase; nothing runs yet.\n", o.ID)
-	return 0
+	if v, _ := cmd.Flags().GetBool("auto-integrate"); v {
+		auto = true
+	}
+	if v, _ := cmd.Flags().GetBool("manual"); v {
+		auto = false
+	}
+	return auto, nil
 }
 
 // opMutate is the shared body for the promptless pause/resume/stop brakes:
@@ -382,10 +494,193 @@ func opStop(cmd *cobra.Command, args []string) int {
 	})
 }
 
-// opAdjust is a named stub: changing a RUNNING op (reroute a stage,
-// re-budget, swap an account) needs the P3 scheduler to exist first. It
-// errors rather than silently no-op'ing so a caller never mistakes "not
-// implemented" for "nothing to adjust".
+// opAdjust is the MINIMAL P3 adjust surface (task t-b7732e5f scope): drop a
+// still-pending lane, or add one to a stage that has not dispatched yet.
+// Rerouting an account, re-budgeting, or editing an already-dispatched lane
+// is explicitly out of scope here (the full design's richer adjust is a
+// later phase) -- adjust edits the PLAN, never evidence a dispatch or
+// integration already produced.
 func opAdjust(cmd *cobra.Command, args []string) int {
-	return opError(cmd, fmt.Errorf("op adjust is not implemented yet (P3)"))
+	o, code := opResolve(cmd, args, "adjust")
+	if o == nil {
+		return code
+	}
+	dropLane, _ := cmd.Flags().GetString("drop-lane")
+	addLane, _ := cmd.Flags().GetString("add-lane")
+	asJSON, _ := cmd.Flags().GetBool("json")
+
+	switch {
+	case dropLane != "" && addLane != "":
+		return opError(cmd, fmt.Errorf("op adjust: pass exactly one of --drop-lane or --add-lane"))
+	case dropLane != "":
+		return opAdjustDropLane(cmd, o, dropLane, asJSON)
+	case addLane != "":
+		if !cmd.Flags().Changed("stage-index") {
+			return opError(cmd, fmt.Errorf("op adjust --add-lane needs an explicit --stage-index (which stage to add it to)"))
+		}
+		stageIndex, _ := cmd.Flags().GetInt("stage-index")
+		return opAdjustAddLane(cmd, o, addLane, stageIndex, asJSON)
+	default:
+		return opError(cmd, fmt.Errorf(`op adjust: pass --drop-lane ID or --add-lane "<project>=<task>" --stage-index N`))
+	}
+}
+
+// opAdjustDropLane marks lane laneID LaneSkipped. Refused once the lane has
+// moved past LanePlanned -- a dispatched/integrated lane carries real
+// evidence (branch, verdicts, a receipt) that adjust must never discard.
+func opAdjustDropLane(cmd *cobra.Command, o *operation.Operation, laneID string, asJSON bool) int {
+	now := time.Now()
+	err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
+		for gi := range op.Stages {
+			for li := range op.Stages[gi].Lanes {
+				lane := &op.Stages[gi].Lanes[li]
+				if lane.ID != laneID {
+					continue
+				}
+				if lane.State != operation.LanePlanned {
+					return fmt.Errorf("lane %s is %s, not planned; adjust only edits a lane before it dispatches", laneID, lane.State)
+				}
+				lane.State = operation.LaneSkipped
+				idx := op.Stages[gi].Index
+				op.AppendEvent(operation.Event{At: now, Kind: operation.EventLaneAdjusted, StageIndex: &idx,
+					Detail: fmt.Sprintf("lane %s dropped", laneID), Actor: "owner"})
+				return nil
+			}
+		}
+		return fmt.Errorf("lane %s not found in %s", laneID, op.ID)
+	})
+	if err != nil {
+		return opError(cmd, err)
+	}
+	if asJSON {
+		return opJSON(cmd, "operation", map[string]any{"id": o.ID, "dropped_lane": laneID})
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s: dropped lane %s.\n", o.ID, laneID)
+	return 0
+}
+
+// opAdjustAddLane appends a new LanePlanned lane ("<project>=<task>") to
+// stage stageIndex. Refused unless that stage still derives StagePending
+// (nothing in it has dispatched) and the project resolves in the registry --
+// an adjust can never silently reference a project that does not exist.
+func opAdjustAddLane(cmd *cobra.Command, o *operation.Operation, spec string, stageIndex int, asJSON bool) int {
+	projectName, task, ok := strings.Cut(spec, "=")
+	projectName, task = strings.TrimSpace(projectName), strings.TrimSpace(task)
+	if !ok || projectName == "" || task == "" {
+		return opError(cmd, fmt.Errorf(`op adjust --add-lane wants "<project>=<task>"`))
+	}
+	if _, err := opResolveRegistryProject(projectName); err != nil {
+		return opError(cmd, err)
+	}
+	now := time.Now()
+	var newID string
+	err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
+		if stageIndex < 0 || stageIndex >= len(op.Stages) {
+			return fmt.Errorf("stage %d does not exist (operation has %d stage(s))", stageIndex, len(op.Stages))
+		}
+		stage := &op.Stages[stageIndex]
+		if s := operation.DeriveStageStatus(stage); s != operation.StagePending {
+			return fmt.Errorf("stage %d is %s, not pending; adjust only adds to a stage that has not dispatched yet", stageIndex, s)
+		}
+		newID = opNextLaneID(stage, stageIndex)
+		stage.Lanes = append(stage.Lanes, operation.Lane{ID: newID, Project: projectName, Task: task, State: operation.LanePlanned})
+		op.AppendEvent(operation.Event{At: now, Kind: operation.EventLaneAdjusted, StageIndex: &stageIndex,
+			Detail: fmt.Sprintf("lane %s added (%s)", newID, projectName), Actor: "owner"})
+		return nil
+	})
+	if err != nil {
+		return opError(cmd, err)
+	}
+	if asJSON {
+		return opJSON(cmd, "operation", map[string]any{"id": o.ID, "added_lane": newID, "stage_index": stageIndex})
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s: added lane %s (%s) to stage %d.\n", o.ID, newID, projectName, stageIndex)
+	return 0
+}
+
+// opNextLaneID mints a fresh, never-reused "s<stage>-l<n>" id for a new lane
+// in stage (the same scheme the planner's buildStages already uses).
+func opNextLaneID(stage *operation.Stage, stageIndex int) string {
+	existing := make(map[string]bool, len(stage.Lanes))
+	for _, l := range stage.Lanes {
+		existing[l.ID] = true
+	}
+	for n := len(stage.Lanes) + 1; ; n++ {
+		id := fmt.Sprintf("s%d-l%d", stageIndex, n)
+		if !existing[id] {
+			return id
+		}
+	}
+}
+
+// opIntegrateCmd is the manual escape valve out of "awaiting_review"
+// (docs/design-operation-runner.md section 10): preview (default) names
+// which stage(s) have integratable lanes waiting; --execute actually runs
+// the integrator, attempting the merge for this one explicit, owner-typed
+// call regardless of the operation's own frozen AutoIntegrate preference --
+// the same "an explicit --execute IS the authorization" rule `op start
+// --execute` itself follows. Dry-run even when AutoIntegrate is already on,
+// so a manual re-run after a fix is always inspectable first.
+func opIntegrateCmd(cmd *cobra.Command, args []string) int {
+	o, code := opResolve(cmd, args, "integrate")
+	if o == nil {
+		return code
+	}
+	execute, _ := cmd.Flags().GetBool("execute")
+	asJSON, _ := cmd.Flags().GetBool("json")
+	stageSet := cmd.Flags().Changed("stage-index")
+	var onlyStage int
+	if stageSet {
+		onlyStage, _ = cmd.Flags().GetInt("stage-index")
+	}
+
+	var idx []int
+	for gi := range o.Stages {
+		if stageSet && gi != onlyStage {
+			continue
+		}
+		if len(opIntegratableLanes(o, gi)) > 0 {
+			idx = append(idx, gi)
+		}
+	}
+	sort.Ints(idx)
+
+	if len(idx) == 0 {
+		if asJSON {
+			return opJSON(cmd, "operation", map[string]any{"id": o.ID, "stages_ready_to_integrate": []int{}})
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s: nothing awaiting integration.\n", o.ID)
+		return 0
+	}
+	if !execute {
+		if asJSON {
+			return opJSON(cmd, "plan", map[string]any{"id": o.ID, "stages_ready_to_integrate": idx, "dry_run": true})
+		}
+		for _, gi := range idx {
+			fmt.Fprintf(cmd.OutOrStdout(), "stage %d: %d lane(s) ready to integrate\n", gi, len(opIntegratableLanes(o, gi)))
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), "\nDRY-RUN. Re-run with --execute to actually integrate (and attempt the merge).")
+		return 0
+	}
+
+	ctx := context.Background()
+	results := make(map[int]*operation.Integration, len(idx))
+	for _, gi := range idx {
+		res, err := opIntegrateStage(ctx, o.ID, gi, true)
+		if err != nil {
+			return opError(cmd, fmt.Errorf("integrate stage %d: %w", gi, err))
+		}
+		results[gi] = res
+	}
+	if asJSON {
+		return opJSON(cmd, "report", results)
+	}
+	for _, gi := range idx {
+		r := results[gi]
+		if r == nil {
+			continue
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "stage %d: %s (%d landed, %d conflicted)\n", gi, r.Status, len(r.Landed), len(r.Conflicted))
+	}
+	return 0
 }

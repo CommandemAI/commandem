@@ -45,6 +45,15 @@ type Preferences struct {
 	RolesTasks                    map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
 	Roles                         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
 	RoadmapDesign                 string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
+	// OpAutoIntegrate is the GLOBAL default for a NEW operation's
+	// AutoIntegrate field (Mission 850 P3, owner decision: "auto-merge when
+	// the gate passes, with a per-op and global-default manual override").
+	// "" or "auto" (the built-in default) auto-merges once every gate holds;
+	// "manual" flips the default to awaiting-review for every new operation.
+	// `op start`'s own --auto-integrate/--manual flag always wins over this.
+	// Resolved once, at `op start` authorization, and frozen onto the record
+	// -- changing this pref never affects an already-authorized operation.
+	OpAutoIntegrate string `json:"op_auto_integrate,omitempty" toml:"op_auto_integrate,omitempty"`
 	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
 	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
 	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
