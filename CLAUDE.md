@@ -1714,12 +1714,14 @@ section above or in `commandem <verb> -h`.
   settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
   while the app + scripts read JSON (no native TOML parsing needed Swift-
   side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
-  timer; `reminders` list commandem's OWN upcoming reminders (snoozes +
-  the active focus session), soonest-first, each cancellable via
-  `--disable <id>` (`snooze:<project>` or `focus`) -- commandem's
-  time-based state made visible + cancellable, NOT a general
-  reminders/calendar (that stays out of scope); backs the command
-  center's Reminders panel; `env` manage per-directory trust for a cwd
+  timer; `reminders` list upcoming reminders: commandem's OWN (snoozes +
+  the active focus session) PLUS agent-owned ones (owner decision D6,
+  2026-10-15, `docs/design-agent-builder.md` section 9 -- each tied to an
+  agent AND a project/Mission, delivered via `notify`/`inbox` only),
+  soonest-first, each cancellable via `--disable <id>` (`snooze:<project>`,
+  `focus`, or an agent-reminder id) -- commandem's time-based state made
+  visible + cancellable, still NOT a calendar or email integration (that
+  stays out of scope); backs the command center's Reminders panel; `env` manage per-directory trust for a cwd
   `.env` (direnv-style): commandem auto-loads provider keys from a `.env`,
   but a `./.env` loads ONLY after you `env --allow` this dir (trust is
   content-pinned, so an edit re-requires it) -- so cd'ing into an
@@ -3434,6 +3436,21 @@ standard `brief` was held to):
   the git model: local authoring, GitHub canonical for sharing), rather than
   siloing. If a future change adds assignees, a non-coding task type, or tries
   to be the shared source of truth, THAT is the line to stop at.
+
+- **Agent-owned reminders** (owner decision D6, 2026-10-15,
+  `docs/design-agent-builder.md` section 9) — SANCTIONED, a deliberate
+  widening of `reminders` from commandem's own time-based state (snoozes,
+  focus) to reminders an AGENT can own. Four red lines keep it from
+  becoming a calendar: (1) every reminder belongs to an agent AND a
+  project/Mission -- no free-floating personal reminder; (2) delivery is
+  through commandem's existing `notify`/`inbox` surfaces only, never a new
+  channel; (3) no calendar or email integration, ever; (4) every reminder
+  is listed and cancellable through the existing `reminders` verb (widened
+  scope, same surface, same `--disable <id>` convention). The Contract &
+  deadline tracker template (Agent Builder section 3.2, row 10) still
+  prefers due-dated roadmap tasks for obligations, since those already
+  surface overdue/due-soon; this bullet is the general capability other
+  agent definitions can use.
 
 The boundary itself is refined, not erased: still NOT a MULTI-USER PM tool or
 system of record, still NOT a beacon replacement, still NOT generic non-coding

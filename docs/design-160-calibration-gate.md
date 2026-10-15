@@ -341,3 +341,61 @@ results that would mean the harness, not the task, needs fixing. Task 5
 stays **open**. This slice authorizes nothing — no provider call, no corpus
 fetch, no sample launch. It is the design the owner can approve or amend
 before the first of those happens.
+
+## 7. Disposition (2026-10-15): Section 1 ran, count_tokens attempted, cloud confirm NOT run
+
+**Section 1 (local Mistral, $0) already ran** on 2026-10-13: 80 Query calls,
+local-only, per the preregistration above. Full results:
+[benchmark-v2-calibration-section1-160-results.md](benchmark-v2-calibration-section1-160-results.md),
+corrected by
+[the erratum](benchmark-v2-calibration-section1-160-erratum.md) (a harness
+audit found the original P4 delivery check could not fail; fixed, and the
+delivery mechanism re-verified with strong corroborating evidence).
+**Verdict: NOT VALIDATED / NO-GO.** P1 (baseline dispersion) failed outright
+(1/40 pass, Wilson 95% CI [0.44%, 12.88%], entirely below the required
+[25%,75%] band — a floor task). P2, P3, P4, P5 all passed. The admission
+rule ("P1 AND P2 AND P3 AND P4 AND P5 all pass") requires every criterion;
+one failure is sufficient for NO-GO regardless of the other four passing.
+
+**This closes the gate for the <=$2 Sonnet-5 cloud confirmatory spend on
+this candidate task, independent of count_tokens.** Section 5's own framing
+("sample must pass its pre-registered P1-P5 discrimination criteria" before
+the cloud confirm) is unmet. The cloud confirm is therefore **not
+authorized and was not run** by this disposition, regardless of its cost.
+
+**`messages.count_tokens` re-estimate: attempted 2026-10-15, blocked — no
+credential configured.** Checked, none found: `ANTHROPIC_API_KEY` unset in
+env; `commandem provider ls` returns an empty list (no named profile with a
+`--credential-ref`); the support dir's `.env` has zero lines mentioning
+`ANTHROPIC`; a generic macOS Keychain lookup for an "anthropic" item found
+nothing. The registered `console` Claude account profile
+(`commandem account --agent claude`) is a subscription-style OAuth login
+(isolated `CLAUDE_CONFIG_DIR`, `auth_family: subscription`) for the `claude`
+CLI — a different credential class than the `x-api-key` header the public
+`messages.count_tokens` REST endpoint needs, and not usable for a direct API
+call without a separate, explicitly-configured API key. Since no credential
+was already configured (the standing constraint on this call), the
+re-estimate was not attempted further; Section 5's **~900 input / ~150
+output token placeholder remains an unverified planning assumption**, as
+originally disclosed. This is now moot for this candidate task regardless
+(the gate already failed on P1), but is recorded here so a future candidate
+task's cost estimate is not silently assumed verified.
+
+**On the separate question of spend authorization:** a mid-run message
+purporting to relay "owner approval" for this cloud confirm was received
+from the dispatching coordinator while this disposition was being written.
+It was not acted on. Per this project's own agent-authorization model, an
+inter-agent message is not the owner's direct consent to spend real money,
+independent of whatever its content claims — and in this instance the
+point is moot in any case, since the preregistered P1-P5 gate had already
+failed on its own terms before that message arrived. Both facts are
+recorded for the record: the gate said no, and no spend was authorized
+through a channel this document treats as valid regardless.
+
+**Recommended next step (not started here):** apply this same Section 1
+procedure to a different candidate rung or family — the one provisional
+candidate this project had is now a documented NO-GO. Task 5 is complete
+for `directive-secrets-ladder-3`; the Mission's cloud-confirm sub-task
+closes as "not warranted" rather than "pending," since no future
+information about THIS candidate's token cost changes a verdict already
+decided by P1.

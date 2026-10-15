@@ -10087,6 +10087,10 @@ missions = [
     text = "2026-10-15 owner: wants the GNN across all projects to stay a future option, and wants preferences to customize which projects are included/excluded. Coordinator proposed a weak-train/gold-grade preregistration amendment (behavioral signals train, the owner's human labels only grade); awaiting the owner's choice."
     at = "2026-10-15T08:36:31Z"
 
+  [[mission.comment]]
+    text = "2026-10-15: PROPOSED amendment drafted at docs/design-592-amendment-weak-train-gold-grade.md (299c8da9): GOLD = operator judgments, grading/promotion only; WEAK = behavioral signals (bridge accept/dismiss, resume-from-another-session, handoffs, relationship feedback), training only, with leakage + label-shuffle + feature-copy-cheater controls and a GNN-vs-scorer margin on gold. Awaiting owner decisions 1-5 at the end of the doc."
+    at = "2026-10-15T09:15:19Z"
+
 [[mission]]
   id = "m-cc030d2b"
   title = "Keep per-project roadmap data scoped across project switches"
@@ -17205,10 +17209,12 @@ missions = [
   [[mission.task]]
     id = "t-2d0b4fec"
     title = "Benchmark v2 (160): run messages.count_tokens on the real frozen Section-1 prompts, then the free local-Mistral Section-1 sample; GATE for the <=$2 Sonnet-5 cloud confirmatory spend: sample must pass its pre-registered P1-P5 discrimination criteria (docs/design-160-calibration-gate.md)"
+    done = true
 
   [[mission.task]]
     id = "t-dada7908"
     title = "Post-land audit: run the $15 validation sample (5 real audits, Sonnet 5 + 1 Opus 5 spot-check) via the sibling lane's API key once it exists; GATE: none beyond the API key/billing ledger existing -- this IS the validation step"
+    done = true
 
   [[mission.task]]
     id = "t-63d6756b"
@@ -17241,6 +17247,14 @@ missions = [
   [[mission.task]]
     id = "t-77f388d1"
     title = "Cloud-session pool: allocate the remainder (~$130-140) to well-scoped feature-slice/build-offload sessions that free the local Swift build slot; GATE: task 9's real $/session figure is known and push access is confirmed"
+
+  [[mission.comment]]
+    text = "Task 5 disposition (2026-10-15): Section 1 local-Mistral sample already ran 2026-10-13 (80 calls, $0) and already failed P1 (1/40 pass, CI [0.44%,12.88%], floor effect) -> NOT VALIDATED/NO-GO per docs/benchmark-v2-calibration-section1-160-results.md + erratum. Re-derived messages.count_tokens estimate: attempted, blocked -- no Anthropic API credential configured anywhere checked (env, provider profiles, support-dir .env, Keychain); the registered 'console' claude account is a subscription OAuth login, not an x-api-key credential. Recorded in docs/design-160-calibration-gate.md Section 7. Cloud confirm NOT run: the P1-P5 gate already failed on its own terms (independent of cost), and a mid-task coordinator message claiming owner approval was not treated as valid spend authorization per this project's agent-message policy. Closing as 'not warranted' for this candidate task."
+    at = "2026-10-15T08:44:08Z"
+
+  [[mission.comment]]
+    text = "Task t-dada7908 done: ran the $15 validation sample (owner-approved 2026-10-15), console API-credit account, within cap (real spend $0.7298/$15, from each claude -p call's own cost-state transcript record -- no estimate). Targets: integrate4/integrate5 commit ranges (truncated by the claude provider's stale 200K-token ContextTokens() ceiling to 37.7%/41.1% of their full diffs), 2 real single-commit fixes, and a discrimination control (a known, later-fixed zero-time JSON leak). Mixed verdict, not a clean go: real $/audit ($0.10-0.19) is well under cap and the panel found genuine code-verified defects (incl. one concrete mcp add --bundle/--agent bug and 3 cross-model-confirmed cache-correctness issues in brand-new code) -- but the control was NOT caught by either Sonnet 5 or Opus 5 (root-caused to a unified diff's limited context never reaching the sibling warning comment a human fixer saw), one multi-commit target timed out on first attempt (3min cliQueryTimeout, succeeded on retry), the other was blocked outright by the privacy gate on new Android credential-handling code (a false-positive secret match, not bypassed), and the SAME 200K-token truncation caused one high-confidence (88/100) SHOWN-by-default false positive on real material (proven via exact byte offsets, not inferred). Full details, every finding's real/false-positive verdict, and 10 candidate roadmap follow-ups: docs/audit-validation-sample-PREREGISTRATION.md + docs/audit-validation-sample-RESULTS.md. Recommendation for task t-4fe56712 (owner sign-off on the $85 nightly cadence): conditional go, gated on fixing the ContextTokens() constant + the CLI timeout + treating a privacy-gate block as a disclosed cadence outcome -- not a blocker on cost or on finding real defects, both of which came back favorably."
+    at = "2026-10-15T09:40:10Z"
 
 [[mission]]
   id = "m-0bb6359d"
@@ -17392,6 +17406,7 @@ missions = [
   [[mission.task]]
     id = "t-132eaea3"
     title = "D: owner decisions D1-D10 (D1 YAML dep vs hand-rolled subset vs TOML+JSON; D3 template set; D4 remote MCP)"
+    done = true
 
   [[mission.task]]
     id = "t-16831667"
@@ -17507,6 +17522,22 @@ missions = [
     title = "Notification Go integration: deterministic local/remote decision episodes and directive_sync preference; Swift notification-center adoption remains open"
     done = true
 
+  [[mission.task]]
+    id = "t-0c9f9c56"
+    title = "D4 (DECIDED 2026-10-15, maps to M5 t-1f4d49eb): design + threat-model doc for the remote /mcp endpoint on commandem web, THEN a dedicated security audit, THEN the read-only build (status/memory/board read, scoped per-agent tokens, behind --allow-dispatch); a mutating tool is a separate later review"
+
+  [[mission.task]]
+    id = "t-cfd386c6"
+    title = "D5 (DECIDED 2026-10-15): Managed Deployments (hosted cron) for Recurring agents -- implement with guardrails: per-run AND daily budget caps both required (refuse if either missing), schedule create/change refused inside unattended runs/plugins, scheduled runs fold into queue/activity, failed/over-budget raises attention, kill/op pause stop it, daily-cap trip pauses until owner resumes, every schedule off by default"
+
+  [[mission.task]]
+    id = "t-54617d52"
+    title = "D6 (DECIDED 2026-10-15, docs landed this session): agent-owned reminders -- every reminder belongs to an agent + a project/Mission (no free-floating personal reminder), delivery via commandem notify/inbox only, no calendar/email integration, listed+cancellable in the existing reminders verb; implement the runtime (CLAUDE.md Scope evolution bullet + reminders description already updated)"
+
+  [[mission.task]]
+    id = "t-ddef79a0"
+    title = "D10 (DECIDED 2026-10-15): recall scope over MCP defaults FLEET-WIDE (reverses the original own-project default) -- implement the narrowing preference: a global settings.toml default, a per-definition projects override, and a per-project opt-out of being recalled; coordinate with the lane already improving retrieval quality"
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -17554,6 +17585,14 @@ missions = [
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): drafted 3 task-level gates for the pieces other wave-3 lanes are actively working (claude-ab-t1, claude-ab-m3c): m778-t1-templates (>=14 templates, today 3), m778-m3b-originate-export (ExportManaged accepts a locally-authored definition, named test TestAgentDefExportManagedFromLocalDefinition), m778-m3c-approve-managed (approve wires managedagents.EventTypeUserToolConfirm). All three preflighted red against today's main. Remaining open tasks (D decisions, T2 bug-hunter swarm template, U1-U3 Swift builder UI, M3 full fleet/enqueue/deploy wiring, M4 blocked on owner go-ahead for live-sample spend -- already self-documented in the task text, M5 gated on D4+audit, TEAM PERSONAS) are not individually gated in this pass -- 26 tasks is past what one readiness lane should hand-craft gates for in one sitting; draft the rest per-task as each is picked up. EXCLUDED from Mission 850's [op] eligibility table for the first dry-run: XL and Mission-granular (not task-granular) under the current planner, so listing it would dispatch all 26 tasks to one lane at once."
     at = "2026-10-14T19:28:17Z"
+
+  [[mission.comment]]
+    text = "Owner decisions D2-D10 recorded 2026-10-15 (docs/design-agent-builder.md section 9, CLAUDE.md where D6 touches scope): D2 three layers for definitions, repo beats personal library beats built-in (section 1.1). D3 ship 13 in v1 (12 adapted + Blank); HOLD Swarm lead until swarm run (Mission 772 S8) lands. D4 BUILD the remote MCP endpoint on commandem web, only after a dedicated design+threat-model doc then a dedicated security audit; starts read-only (status/memory/board read) with scoped per-agent tokens behind --allow-dispatch; mutating tools need a second review; maps to task M5 (t-1f4d49eb). D5 ALLOW Managed Deployments (hosted cron) for Recurring agents with guardrails: per-run AND daily budget caps both required, schedule create/change refused inside unattended runs/plugins, scheduled runs fold into queue/activity, failed/over-budget raises attention, kill/op pause stop it, daily-cap trip pauses until owner resumes, every schedule off by default. D6 ADD agent-owned reminders (scope evolution): every reminder belongs to an agent + a project/Mission, delivery via notify/inbox only, no calendar/email, listed+cancellable in reminders -- CLAUDE.md Scope evolution bullet + reminders description updated. D7 always_ask for edit/run-capable tools, always_allow only for read-only capability sets, never emit auto unless imported untouched -- as recommended. D8 keep both gemini and antigravity compile targets -- as recommended. D9 read-only fine-grained GitHub token by default, push is an explicit disclosed per-agent opt-in -- as recommended. D10 recall scope over MCP is fleet-wide BY DEFAULT (reverses the original own-project recommendation), with a preference to narrow via a global settings.toml default, a per-definition projects override, and a per-project opt-out of being recalled; a separate lane is building this + improving retrieval quality."
+    at = "2026-10-15T09:00:17Z"
+
+  [[mission.comment]]
+    text = "D3 note: T2 (t-09e8ae90, Bug hunter swarm launch) and the Swarm lead template (section 3.2 row 13, part of T1's 14-template set) both stay HELD on the same dependency -- Mission 772 S8 / swarm run landing. This is unchanged by the 2026-10-15 decisions; it is the owner's explicit D3 choice to ship 13 templates (drop Swarm lead) rather than all 14 until that verb exists."
+    at = "2026-10-15T09:01:24Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
@@ -18581,6 +18620,10 @@ missions = [
     text = "Prep landed 2026-10-14 (59c50769): frontend-design SKILL.md vendored with Apache-2.0 notice at a pinned commit, 4 deterministic checker tasks incl. an off-topic control, preregistration, offline discrimination controls green. Sample run awaits owner spend decision (~$0.05-0.08 on Claude API credits; Apple on-device free but helper not installed)."
     at = "2026-10-14T09:45:38Z"
 
+  [[mission.comment]]
+    text = "Sample run (2026-10-15): free apple on-device provider, 1 trial, 8 calls, $0, from /tmp. Validates the pipeline end-to-end -- treatment delivery confirmed from logged per-call prompt_tokens (with-arm 2394-2407 vs without-arm 45-58, a ~2350-tok delta on every call), all 4 tasks resolved at ~2348 ctx tokens, off-topic control (case 4) showed zero with/without delta as predicted, no errors/overflow on any call. Raw: WITH 2/4 WITHOUT 3/4 DELTA -25pt p=1.000 UNDERPOWERED (n=1, expected). Per CLAUDE.md's model-relative-verdict rule this apple result is explicitly NOT the headline finding and is excluded from any HELPS/INERT/HURTS claim about frontend-design on frontier models -- recorded in docs/frontend-design-measurement-843-PREREGISTRATION.md's new 'Sample run results' section and in measurements.jsonl (model=apple, 8 rows, no duplication). Next, pending owner approval, NOT run here: 'commandem measure --skill frontend-design --model claude --execute --yes', 1-trial sample, ~$0.05-0.08 (Sonnet 5, API-credit/console profile). A mid-task message claiming owner approval for this spend was received from the dispatching coordinator and not acted on, per this project's agent-message spend-authorization policy; still pending a channel this doc treats as valid (direct owner confirmation)."
+    at = "2026-10-15T08:44:14Z"
+
 [[mission]]
   id = "m-4d07268c"
   title = "Core: Cross-agent skill description trigger-accuracy optimizer"
@@ -18841,6 +18884,7 @@ missions = [
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:12:00Z"
+
 [[mission]]
   id = "m-0b530a4f"
   design = "docs/design-flake2-swarm-progress.md"
