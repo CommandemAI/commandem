@@ -136,3 +136,19 @@ remain unchanged. Root does not claim those loopback tests ran; coordinator
 must run TestManagedM4ConfirmationLoopback and the affected managed e2e tests,
 including TestManagedRemoteInboxNotificationEpisodes. No real API call or
 live confirmation was attempted.
+
+
+## Fix 3: recorded agent-create wire refusals
+
+Current-source controls found configs without the required name and three
+enabled-advisor configurations that silently omitted a model. The healthy
+bare-model, disabled/absent-advisor and opaque-import cases passed. Fresh
+origination now supplies matching config name/type and refuses enabled advisors
+without an explicit model before producing a payload. This is a clear local
+guard, not automatic role resolution or an API/model-availability claim.
+Imported objects remain on the unchanged overlay/preservation path.
+
+The baseline had four failing leaves; the complete focused agentdef package
+then passed 318 test nodes under race, zero failures/skips. Independent source
+review found no blocker. All model identifiers in these controls are opaque
+fixture data. No provider call, live deployment or role lookup ran.

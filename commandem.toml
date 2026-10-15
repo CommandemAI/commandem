@@ -18361,6 +18361,10 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
     text = "M4 fix2 READY (t-32a36c94 / approval adjacent): actual Cobra allow+deny RED2 and MCP raw-caller RED1 -> focused race18PASS. Event IDs/type/ask permission validated before one exact confirmation POST; custom/malformed/stale batches refuse with zero POST. Legacy e2e fake payloads migrated without assertion changes; named loopback checks remain for coordinator. No live API/spend."
     at = "2026-10-15T18:20:20Z"
 
+  [[mission.comment]]
+    text = "M4 t-cf6a4c59 READY: current-source config-name and three missing advisor-model negatives reproduced; local explicit-model guard and matching config names pass full agentdef race package (318 test nodes, no failures/skips). No role auto-resolution or live API claim. Separate normal commit pending coordinator integration."
+    at = "2026-10-15T18:25:31Z"
+
 [[mission]]
   id = "m-e5f4c9f7"
   title = "Per-check acknowledge for known failing health checks"
