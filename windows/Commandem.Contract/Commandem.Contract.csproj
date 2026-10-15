@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Commandem.Contract: the generated wire-type library every Windows
+    client project references (the WinUI 3 app, Mission m-eced4d8a).
+
+    Plain net8.0, NOT a net8.0-windows* TFM: this project has no WinUI/XAML
+    or Win32 dependency of its own (just System.Text.Json, which ships in
+    the net8.0 shared framework), so it stays the most portable choice a
+    more specific TFM (like the WinUI app's) can still reference. See
+    docs/design-api-contract.md section 5's C# row and
+    internal/contract/csharp.go's package doc comment for how
+    Generated/*.g.cs is produced. Do not add source files under
+    Generated/ by hand; regenerate with
+    `go run ./internal/contract/gen -lang csharp -out windows/Commandem.Contract/Generated`
+    (or `make generate-contract-cs`) and commit the result.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Commandem.Contract</RootNamespace>
+    <AssemblyName>Commandem.Contract</AssemblyName>
+    <!-- Generated/*.g.cs is committed (like contract/schema/*.v1.json),
+         not dev-time-only npx output, so it is compiled like any other
+         source file via the SDK's default **/*.cs glob: no explicit
+         Compile/Include entry needed. -->
+  </PropertyGroup>
+
+</Project>

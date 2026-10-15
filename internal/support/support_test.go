@@ -3,6 +3,7 @@ package support
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,41 @@ func TestHomeCollapseExpand(t *testing.T) {
 	}
 	if ExpandHome("/abs/x") != "/abs/x" || ExpandHome("rel/x") != "rel/x" {
 		t.Error("absolute + relative paths must pass through unchanged")
+	}
+}
+
+// TestExpandHomeAcceptsStoredSlashForm pins a real bug found via
+// internal/registry's TestLoadManifestExpandsTildeWorkingDir failing on a
+// native Windows ARM64 run (2026-10-15): the old ExpandHome only
+// recognized "~" + the HOST's native separator ("~\" on Windows), but
+// CollapseHome -- and every manifest/doc in this codebase -- stores a
+// tilde path with a forward slash ("~/Code/x"), including ones written on
+// a different OS or committed before this fix. A forward-slash tilde path
+// silently failed the prefix check and was returned UNCHANGED, which is
+// exactly the "<repoPath>/~/Code/x" doubled-path bug CollapseHome's own
+// doc comment already names as the thing it exists to prevent -- just
+// reopened for the one separator Windows uses natively. Passes on every
+// OS (darwin/Linux's native separator already IS "/", so this is not
+// Windows-only in principle, just Windows-only in what it newly catches).
+func TestExpandHomeAcceptsStoredSlashForm(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	want := filepath.Join(home, "Code", "proj")
+	if got := ExpandHome("~/Code/proj"); got != want {
+		t.Errorf("ExpandHome(%q) = %q, want %q", "~/Code/proj", got, want)
+	}
+
+	// CollapseHome must always emit that SAME portable forward-slash form
+	// (not the host's native separator), so a round-trip through
+	// ExpandHome recovers the original path regardless of host OS.
+	abs := filepath.Join(home, "Code", "proj")
+	collapsed := CollapseHome(abs)
+	if collapsed != "~/Code/proj" {
+		t.Errorf("CollapseHome(%q) = %q, want ~/Code/proj", abs, collapsed)
+	}
+	if got := ExpandHome(collapsed); got != abs {
+		t.Errorf("round-trip CollapseHome->ExpandHome: %q -> %q -> %q", abs, collapsed, got)
 	}
 }
 
@@ -269,5 +305,49 @@ func TestDirHonorsCommandemHome(t *testing.T) {
 	t.Setenv("POLARIS_HOME", "/legacy/dir/")
 	if got := Dir(); got != "/legacy/dir" { // trailing slash trimmed
 		t.Errorf("POLARIS_HOME fallback: got %q, want /legacy/dir", got)
+	}
+}
+
+// TestWindowsIsolatedHomeOverridesLocalAppData pins a real safety fix found
+// via a native Windows ARM64 `go test` run (2026-10-15), not a cross-
+// compile: os.UserHomeDir() reads USERPROFILE on Windows, never HOME, so
+// the t.Setenv("HOME", t.TempDir()) isolation idiom every other test in
+// this file (and this whole repo) relies on was a COMPLETE NO-OP for
+// Dir()/LogDir() on Windows -- every native Windows test run resolved
+// through the REAL %LOCALAPPDATA%\commandem regardless of isolation,
+// which is exactly the class of incident CLAUDE.md's "Settings reverting
+// = test leak" memory already names for darwin/Linux, just never visible
+// before because nobody had run native Windows tests.
+//
+// Windows-only by necessity, not by choice: the fix lives entirely inside
+// resolveDir's/LogDir's runtime.GOOS == "windows" branch, dead code on any
+// other host, so this cannot be exercised by a cross-compiled test or by
+// calling a pure function directly (unlike TestWindowsStateDirUsesLocal-
+// AppData, which tests windowsStateDir in isolation precisely so it CAN
+// run anywhere). Confirmed RED on a real Windows ARM64 VM before the
+// testHomeOverride fix landed (both Dir() and LogDir() resolved through
+// the real, unisolated %LOCALAPPDATA%), GREEN after.
+func TestWindowsIsolatedHomeOverridesLocalAppData(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows-only: exercises resolveDir/LogDir's runtime.GOOS==\"windows\" branch, unreachable elsewhere")
+	}
+	saved := startupHome
+	startupHome = filepath.Join(os.TempDir(), "TestWindowsIsolatedHomeOverridesLocalAppData-startup-sentinel")
+	t.Cleanup(func() { startupHome = saved })
+
+	isolated := t.TempDir()
+	t.Setenv("HOME", isolated)
+
+	wantDir := filepath.Join(isolated, ".local", "share", dirName)
+	if got := Dir(); got != wantDir {
+		t.Fatalf("Dir() = %q, want %q (an isolated HOME must override the real %%LOCALAPPDATA%%, not be silently ignored)", got, wantDir)
+	}
+	if !strings.HasPrefix(Dir(), isolated) {
+		t.Fatalf("Dir() = %q escaped the isolated HOME %q", Dir(), isolated)
+	}
+
+	wantLog := filepath.Join(isolated, ".local", "state", dirName, "logs")
+	if got := LogDir(); got != wantLog {
+		t.Fatalf("LogDir() = %q, want %q", got, wantLog)
 	}
 }

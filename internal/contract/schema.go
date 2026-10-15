@@ -10,6 +10,7 @@ import (
 )
 
 //go:generate go run ./gen -out ../../contract/schema
+//go:generate go run ./gen -lang csharp -out ../../windows/Commandem.Contract/Generated
 
 // SchemaDraft is the JSON Schema dialect every file under contract/schema/
 // conforms to. Chosen in docs/design-api-contract.md section 1: the same
