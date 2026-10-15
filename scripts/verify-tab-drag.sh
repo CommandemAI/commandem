@@ -3,31 +3,59 @@
 # the self-drop refusal (e85ea6e44), a cross-pane move of the first tab (the
 # gap docs/design-pane-tab-transfer.md discloses as never separately
 # re-driven live), and the first tab's close behavior (sole tab vs a
-# sibling present). Same isolated throwaway-bundle doctrine as
-# verify-tab-click.sh / verify-chat-autoscroll.sh / verify-saved-views.sh --
-# never the already-running, actively-used /Applications/Commandem.app.
+# sibling present). As of the AppKit drag port
+# (docs/design-tab-strip-appkit-drag.md, Mission m-22f667f4), the strip it
+# drives is a real NSDraggingSession per chip, not SwiftUI .draggable/
+# .dropDestination -- the assertions (order, selection, namespace identity)
+# are unchanged; only what's being driven underneath changed. Same isolated
+# throwaway-bundle doctrine as verify-tab-click.sh / verify-chat-autoscroll.sh
+# / verify-saved-views.sh -- never the already-running, actively-used
+# /Applications/Commandem.app.
 #
 # Drives REAL CGEventPost(tap: .cghidEventTap) input, which moves the actual
 # system mouse cursor for the duration of each drag burst. Run this only
 # when you are at the machine and able to let the cursor move for a few
 # seconds at a time (ChatTabDragLiveProbe prints a notice to stderr before
 # each burst).
+#
+# NO ACCESSIBILITY GRANT IS NEEDED OR EXPECTED (corrected 2026-10-15; an
+# earlier draft of this script's comments overclaimed one). HIDInput's own
+# header (ChatTabDragLiveProbe.swift) already records that a
+# `.cghidEventTap` post needs none -- AXIsProcessTrusted() stayed false on
+# the machine that proved it -- and the owner's current Mac has no
+# Accessibility category under Privacy & Security at all. The Swift harness
+# preflights with CGPreflightPostEventAccess() before its first HID burst
+# and fails LOUDLY, naming the denial, if event posting is ever actually
+# blocked on some other machine's posture -- so a permission denial can
+# never silently read as "the drag doesn't work."
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--skip-build" ]; then
     (cd menubar && GOMAXPROCS=2 ./swiftpm.sh build --jobs 2 -c debug)
 fi
-# STABLE path + bundle id (not a fresh mktemp/uuid per run): the real-drag
-# checks (2/3) need CGEventPost(tap: .cghidEventTap), which on this machine
-# requires a one-time Accessibility/Input Monitoring grant in System
-# Settings > Privacy & Security. That grant is keyed to this app's identity
-# (bundle id + path); a fresh random identity every run could never hold a
-# grant across invocations. support/ and captures/ are still wiped each run
-# (fresh fixture state); the .app bundle's PATH and bundle id persist so a
-# one-time grant survives rebuild-and-rerun cycles.
+# STABLE path + bundle id (not a fresh mktemp/uuid per run): even though no
+# grant is currently required (see the header above), a stable identity
+# costs nothing and means this script keeps working unchanged if some future
+# machine's posture DOES gate event posting -- any grant would be keyed to
+# this app's identity (bundle id + path), and a fresh random identity every
+# run could never hold one across invocations. support/ and captures/ are
+# still wiped each run (fresh fixture state); only the .app bundle's PATH
+# and bundle id persist.
 # The bundle lives under the support dir, NOT /tmp: a reboot wiped the
 # /tmp copy (2026-10) and with it the identity the grant was keyed to.
 run_dir="${COMMANDEM_TABDRAG_DIR:-$HOME/Library/Application Support/commandem/test-harness/tabdrag}"
+# Auto-source sign.env beside the harness bundle, if present, so a caller
+# never has to remember the exact `set -a; . .../sign.env; set +a`
+# incantation (and can't accidentally sign with a DIFFERENT identity than a
+# prior run by forgetting it). An explicit COMMANDEM_TABDRAG_SIGN_ID already
+# set in the environment still wins -- sign.env only fills the gap, it never
+# overrides a value the caller deliberately set.
+if [ -z "${COMMANDEM_TABDRAG_SIGN_ID:-}" ] && [ -f "$run_dir/sign.env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$run_dir/sign.env"
+    set +a
+fi
 bundle_id="dev.commandem.tabdrag.fixed"
 app="$run_dir/TabDrag.app"
 rm -rf "$run_dir/support" "$run_dir/captures"
@@ -38,10 +66,11 @@ cp "$bin" "$app/Contents/MacOS/Commandem"
 cp menubar/Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
 # Ad-hoc signing (the default) changes the code hash on every rebuild, which
-# can drop the Accessibility grant. COMMANDEM_TABDRAG_SIGN_ID names a stable
-# local code-signing identity (e.g. a self-signed or Apple Development
-# certificate) so the grant survives rebuilds. Kept out of the script on
-# purpose: identity names carry personal details.
+# could drop any identity-keyed permission grant were one ever required.
+# COMMANDEM_TABDRAG_SIGN_ID names a stable local code-signing identity (e.g.
+# a self-signed or Apple Development certificate) so a stable signature
+# survives rebuilds regardless. Kept out of the script on purpose: identity
+# names carry personal details. sign.env beside the harness bundle sets it.
 codesign --force --timestamp=none --sign "${COMMANDEM_TABDRAG_SIGN_ID:--}" "$app" >/dev/null 2>&1
 test_pid=""
 cleanup() {

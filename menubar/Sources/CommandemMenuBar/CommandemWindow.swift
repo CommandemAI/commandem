@@ -1337,7 +1337,7 @@ struct CommandemWindowView: View {
     /// bootstrap shape; sets up two projects whose PRIMARY chat-tab strip
     /// renders IDENTICALLY (two tabs, root tab 0 unselected in both) so a
     /// real `selection` switch exercises the reproduced mechanism: a
-    /// visually-equal `ChatTabPill` must still deliver the CURRENT pane's
+    /// visually-equal chat-tab chip must still deliver the CURRENT pane's
     /// `onSelect`, not the previous pane's retained one.
     private func tabClickFixtureCommand(_ command: String) {
         guard ChatTabClickLiveProbe.enabled, let dir = LiveSnapshot.dir else { return }
@@ -6284,6 +6284,21 @@ struct ProjectDetailView: View {
         // Same-pane drops are declined here (only the strip reorders) so a
         // pill dragged into its own transcript is not silently moved to
         // the end. Validation stays in handleTabMove (one path).
+        //
+        // VESTIGIAL as of the AppKit drag port (docs/design-tab-strip-appkit-drag.md,
+        // Mission m-22f667f4): the chat-tab strip no longer writes a
+        // `Transferable`-decodable drag (it writes a plain NSPasteboardItem
+        // property list instead, see ChatTabDragPasteboard), so this modifier
+        // will not fire from the new chips in practice -- a silent no-op, not
+        // a crash. Left UNEDITED on purpose: CommandemWindow.body has a known
+        // type-check ceiling that fails the release build if a modifier is
+        // ADDED to this chain (see the project's own "CommandemWindow
+        // type-check ceiling" memory), and this modifier's SHAPE is
+        // unchanged, only now unreachable. Follow-up, if "drop anywhere in
+        // the pane" is wanted back: a pane-content-scoped AppKit drop target
+        // added inside the `.chat` switch case's own VStack, not a revival of
+        // this one -- see the design doc's "Affordance deliberately
+        // narrowed" section.
         .dropDestination(for: ChatTabDragPayload.self) { items, _ in
             guard chatRegistry != nil, let payload = items.first,
                   payload.pane != state.prefKey else { return false }

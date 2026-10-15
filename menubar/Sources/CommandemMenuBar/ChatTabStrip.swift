@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,23 +10,60 @@ import UniformTypeIdentifiers
 /// drag from outside the app, or a stray text drop, can never be
 /// misinterpreted as a tab move.
 ///
-/// Transferable (Mission 714, 2026-10-08): the strip shipped on the legacy
-/// `.onDrag { NSItemProvider }` / `.onDrop(of:)` bridge, and a real mouse
-/// drag never moved a tab in the field (owner: same project in both panes,
-/// a non-first tab -- "nothing happens"). The design doc had disclosed that
-/// a real OS-level drag was never verified; its live check called the store
-/// directly. The one drag in this app that DOES work in the field (the
-/// roadmap kanban, RoadmapBoardView) uses `.draggable` /
-/// `.dropDestination` -- the modern path whose whole purpose is carrying a
-/// custom Codable type through the drag pasteboard correctly. Same payload,
-/// same identity rules, same drop validation (CommandemWindow.handleTabMove)
-/// -- only the transport changed to the API with a working precedent here.
+/// TRANSPORT HISTORY (kept because the file has now tried three): the strip
+/// shipped first on `.onDrag { NSItemProvider }` / `.onDrop(of:)` (never
+/// moved a tab in the field); then on SwiftUI `.draggable`/`.dropDestination`
+/// (Mission 714) carrying this struct via `Transferable`'s
+/// `CodableRepresentation` -- which worked, but needed a load-bearing
+/// modifier-order rule (`.draggable` last) that silently ate every live
+/// pointer drag when gotten backwards, and whose auto/hand-tuned drag
+/// PREVIEW still read as "an opaque accent-blue capsule, not the tab" per
+/// the owner's 2026-10-15 screenshot. docs/design-tab-strip-appkit-drag.md
+/// (Mission m-22f667f4) is the THIRD: an AppKit `NSDraggingSession` driven
+/// directly, Pathem-style (`~/Code/Pathem/.../TabbedPaneController.swift`),
+/// which removes the modifier-order failure class structurally (there is no
+/// modifier order) and makes the drag image the dragged chip's own pixels
+/// by construction. This struct's FIELDS are the one thing that has never
+/// changed across all three transports -- every mutation path
+/// (`CommandemWindow.handleTabMove`/`moveTabToOtherPane`,
+/// `ChatTabStore.move`/`moveRoot`/`reorder`) validates against `pane`/`id`
+/// alone, never the wire encoding. `Transferable` conformance is KEPT (even
+/// though the new AppKit chips no longer write a `Transferable`-decodable
+/// drag) only so `CommandemWindow.swift`'s existing window-level
+/// `.dropDestination(for: ChatTabDragPayload.self)` -- left deliberately
+/// untouched, see the design doc's "type-check ceiling" section -- still
+/// compiles. See `ChatTabDragPasteboard` below for the transport the new
+/// chips actually use.
 struct ChatTabDragPayload: Codable, Equatable, Transferable {
     let pane: String
     let id: Int
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .commandemChatTab)
+    }
+}
+
+/// The wire transport the new AppKit chips actually write/read: a plain
+/// `NSPasteboardItem` property list under the SAME exported UTType
+/// `ChatTabDragPayload`/Info.plist already declare, mirroring Pathem's own
+/// `TabDrag.item(side:index:)`. Deliberately NOT routed through
+/// `Transferable`/`CodableRepresentation` -- see the design doc's "Affordance
+/// deliberately narrowed" section for why betting on cross-transport decode
+/// compatibility with the (now vestigial) SwiftUI-side `.dropDestination`
+/// was rejected rather than silently relied on.
+enum ChatTabDragPasteboard {
+    static let type = NSPasteboard.PasteboardType(UTType.commandemChatTab.identifier)
+
+    static func item(pane: String, id: Int) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setPropertyList(["pane": pane, "id": id], forType: type)
+        return item
+    }
+
+    static func payload(_ pasteboard: NSPasteboard) -> ChatTabDragPayload? {
+        guard let plist = pasteboard.propertyList(forType: type) as? [String: Any],
+              let pane = plist["pane"] as? String, let id = plist["id"] as? Int else { return nil }
+        return ChatTabDragPayload(pane: pane, id: id)
     }
 }
 
@@ -115,47 +153,32 @@ struct ChatTabStrip: View {
     /// caller doesn't support it, e.g. a snapshot or test call site).
     var onMoveToOtherPane: ((_ sourceID: Int) -> Void)? = nil
 
-    /// Which drop target (a pill's id, or `Self.appendTarget` for the
-    /// trailing/strip-wide append catcher) a drag is CURRENTLY hovering,
-    /// nil when none. One shared flag for the whole strip -- the same
-    /// container-level `isTargeted` pattern RoadmapLanes already uses for
-    /// its lane highlight -- not a per-pill state object (render-perf
-    /// doctrine: a strip is "a handful of tabs," the short-list exception,
-    /// and only the one pill under the cursor ever actually re-renders its
-    /// overlay since every other pill's `dropTargetID == item.id` check
-    /// stays false). Drives the insertion-caret overlay below: before this,
-    /// a drag over the strip gave NO visual feedback at all -- the
-    /// mechanism fired (Mission 714 confirmed a real OS drag completes) but
-    /// looked inert, which is exactly what "dragging to reorder doesn't
-    /// work" looks like even when the data layer is correct.
-    @State private var dropTargetID: Int? = nil
-    /// Sentinel for "drop here appends at the end" -- no real tab id is
-    /// ever negative (`ChatTabState.normalized` filters `id >= 0`).
-    private static let appendTarget = -1
-
-    /// Observe list/selection together, and consume the delivered value rather
-    /// than a selection captured by the previous render's onChange closure.
-    struct ScrollTarget: Equatable {
-        let ids: [Int]
-        let selected: Int
-    }
-
-    /// A decoded Transferable drop (Mission 714): items arrive already
-    /// decoded on the main actor -- no NSItemProvider load, no async hop.
-    private func accept(_ items: [ChatTabDragPayload], before beforeID: Int?) -> Bool {
-        guard let onMove, let payload = items.first else { return false }
-        onMove(payload.pane, payload.id, beforeID)
-        return true
-    }
-
     /// Where a drop landing ON `item` should actually insert: itself, EXCEPT
     /// tab 0, which the design doc keeps permanently first -- "Dropping
     /// before the permanent first tab inserts after it" -- so that drop
     /// redirects to whatever currently sits second (append if tab 0 is the
-    /// only tab).
-    private func dropInsertionPoint(for item: Item) -> Int? {
+    /// only tab). PURE and STATIC (docs/design-tab-strip-appkit-drag.md):
+    /// the AppKit bar (`ChatTabBarView.beforeID(atSlot:)`) shares this exact
+    /// decision rather than reimplementing it, so the drop-on-a-pill path
+    /// and the drop-at-a-raw-slot path can never disagree.
+    static func dropInsertionPoint(in items: [Item], for item: Item) -> Int? {
         guard item.id == 0 else { return item.id }
         return items.count > 1 ? items[1].id : nil
+    }
+
+    /// Slot-indexed sibling of `dropInsertionPoint(in:for:)`: `slot` is an
+    /// ARRANGEMENT position (0 = before every chip, `items.count` = after
+    /// the last one / append), the shape `ChatTabBarView.insertionIndexAt`
+    /// computes from a drop point's x-coordinate. Append (`slot >=
+    /// items.count`) is always `nil`; otherwise it defers to the pill-keyed
+    /// decision above so dropping "onto slot N" and "onto items[N]" agree.
+    static func beforeID(in items: [Item], forSlot slot: Int) -> Int? {
+        guard slot < items.count else { return nil }
+        return dropInsertionPoint(in: items, for: items[slot])
+    }
+
+    private func dropInsertionPoint(for item: Item) -> Int? {
+        Self.dropInsertionPoint(in: items, for: item)
     }
 
     /// Move-left/move-right (design doc: "through the same validation as
@@ -169,8 +192,10 @@ struct ChatTabStrip: View {
     /// that straight back to `id`. Before `reordering`'s matching guard, that
     /// one case silently flung the tab to the END of the strip; hiding the
     /// action here too means "Move Left" never shows as available for a
-    /// move it can't actually make, matching every other boundary.
-    private func moveAction(_ id: Int, offset: Int) -> (() -> Void)? {
+    /// move it can't actually make, matching every other boundary. UNCHANGED
+    /// by the AppKit drag port (docs/design-tab-strip-appkit-drag.md): the
+    /// context menu and VoiceOver actions still call this exact function.
+    func moveAction(_ id: Int, offset: Int) -> (() -> Void)? {
         guard let onMove, id != 0, let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
         let targetIdx = idx + offset
         guard items.indices.contains(targetIdx) else { return nil }
@@ -209,154 +234,28 @@ struct ChatTabStrip: View {
     /// present (a pane must always keep a conversation), and for the sole
     /// tab it follows the fallback preference (Roadmap by default), not a
     /// store close.
-    private func closable(_ item: Item) -> Bool {
+    func closable(_ item: Item) -> Bool {
         item.id != 0 || items.count == 1
     }
 
-    /// One pill, with drag-out (a pane key is set) and drop-onto (onMove is
-    /// set) wired in. Transferable transport (`.draggable` /
-    /// `.dropDestination`), the API the roadmap board's working drag uses --
-    /// see ChatTabDragPayload. A plain conditional, not a separate
-    /// ViewModifier type -- SwiftUI's ViewBuilder already swaps branches
-    /// cleanly, and the two paths differ only in which modifiers apply.
-    ///
-    /// MODIFIER ORDER IS LOAD-BEARING (owner bug report 2026-10-12, after
-    /// Mission 760 shipped "done"): `.draggable` MUST be the outermost/last
-    /// modifier, applied ON TOP of `.dropDestination`, never the other way
-    /// around. Mission 760's data-layer fix (the `reordering`/`dropInsertionPoint`
-    /// self-reference guard) was real and correct, but it shipped with
-    /// `.draggable(...).dropDestination(...)` -- draggable FIRST, dropDestination
-    /// SECOND -- and in that order a real pointer drag in the assembled,
-    /// running app never starts at all: not a misplaced drop, not a fallback
-    /// tap, NOTHING. `onSelect` never fires either, so the gesture is
-    /// swallowed entirely, which is exactly "dragging to reorder doesn't
-    /// work" as a generic, whole-feature complaint rather than a specific
-    /// placement bug. Flipping the order -- `.dropDestination` first,
-    /// `.draggable` last, as below -- makes the SAME pointer drag land at
-    /// the exact dropped position. Verified LIVE against the real, running,
-    /// code-signed app (not a mounted/off-screen harness): a synthetic
-    /// `CGEventPost(tap: .cghidEventTap)` mouseDown/mouseDragged/mouseUp
-    /// sequence -- genuine HID-layer events, unlike `NSApp.sendEvent`, which
-    /// is why this drives a REAL `NSDraggingSession` where prior Missions'
-    /// `sendEvent`-based probes could not -- reordered a live three-tab strip
-    /// exactly as the pure `reordering` function predicts, confirmed via the
-    /// persisted `ChatTabStore` state (ground truth, not a screenshot
-    /// reading), with a RoadmapBoardView card drag as the discriminating
-    /// control (same CGEventPost technique, independently known-working,
-    /// also verified live) proving the null result on the ORIGINAL order was
-    /// the real bug and not a limit of the test method. `.onTapGesture` vs
-    /// `.draggable` conflict was the first hypothesis and was REFUTED the
-    /// same way (swapping `onTapGesture` for `.simultaneousGesture` changed
-    /// nothing); the modifier-ORDER swap is the one change that flipped the
-    /// live result from null to exact. docs/design-pane-tab-transfer.md
-    /// records the full trace.
-    @ViewBuilder
-    private func pillView(_ item: Item) -> some View {
-        let base = ChatTabPill(item: item, selected: item.id == selected, paneKey: paneKey,
-                               onSelect: onSelect, onClose: closable(item) ? onClose : nil,
-                               onMoveLeft: moveAction(item.id, offset: -1),
-                               onMoveRight: moveAction(item.id, offset: 1),
-                               onMoveToOtherPane: onMoveToOtherPane != nil
-                                   ? { onMoveToOtherPane?(item.id) } : nil)
-            .id(item.id)
-        if onMove != nil {
-            if !paneKey.isEmpty {
-                base
-                    .dropDestination(for: ChatTabDragPayload.self) { items, _ in
-                        accept(items, before: dropInsertionPoint(for: item))
-                    } isTargeted: { targetedPill(item.id, $0) }
-                    .draggable(ChatTabDragPayload(pane: paneKey, id: item.id)) {
-                        ChatTabDragPreview(item: item)
-                    }
-                    .overlay(alignment: .leading) { insertionCaret(for: item.id) }
-            } else {
-                base
-                    .dropDestination(for: ChatTabDragPayload.self) { items, _ in
-                        accept(items, before: dropInsertionPoint(for: item))
-                    } isTargeted: { targetedPill(item.id, $0) }
-                    .overlay(alignment: .leading) { insertionCaret(for: item.id) }
-            }
-        } else {
-            base
-        }
-    }
-
-    /// Records which pill (or the append target) is currently under a drag,
-    /// clearing only this id's own claim on exit -- a stale drop-and-leave on
-    /// pill A must never erase pill B's fresher `true` from a drag that has
-    /// already moved on.
-    private func targetedPill(_ id: Int, _ hit: Bool) {
-        if hit { dropTargetID = id } else if dropTargetID == id { dropTargetID = nil }
-    }
-
-    /// The "drop here inserts before this tab" affordance (tab reorder
-    /// Mission, 2026-10-12): a thin accent bar on the pill's leading edge,
-    /// shown only while `dropTargetID` names it. Before this, a same-strip
-    /// drag gave no visual feedback at all between pickup and release --
-    /// indistinguishable from the gesture not firing, which is exactly how
-    /// a working-but-silent feature reads as broken.
-    @ViewBuilder
-    private func insertionCaret(for id: Int) -> some View {
-        if dropTargetID == id {
-            Capsule().fill(Color.accentColor)
-                .frame(width: 2.5)
-                .padding(.vertical, 3)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .transition(.opacity)
-        }
-    }
-
+    /// AppKit-hosted strip (docs/design-tab-strip-appkit-drag.md, Mission
+    /// m-22f667f4): a real `NSDraggingSession` per chip (the chip's OWN
+    /// pixels as the drag image, a 6pt threshold, Pathem's
+    /// `TabbedPaneController`/`TabChipView`/`TabBarStack` pattern ported,
+    /// not its types) replaces the `.draggable`/`.dropDestination` pair this
+    /// view used to build per pill. Everything DATA-LAYER -- `onSelect`,
+    /// `onClose`, `closable`, `moveAction`, `onMove`, `onMoveToOtherPane`,
+    /// `ChatTabStore` itself -- is unchanged; only the transport moved to
+    /// `ChatTabBarHost` (ChatTabBarAppKit.swift). The drag mechanism now
+    /// lives entirely in plain AppKit view code, outside SwiftUI's render
+    /// graph, so no `@State` here drives a per-frame re-render during a
+    /// drag (a strict improvement over the old `dropTargetID` design).
     var body: some View {
         let _ = RenderWatch.tick("ChatTabStrip")
-        HStack(spacing: 6) {
-            ScrollViewReader { scroll in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(items) { item in
-                            pillView(item)
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .onAppear { scroll.scrollTo(selected) }
-                .onChange(of: ScrollTarget(ids: items.map(\.id), selected: selected)) { target in
-                    scroll.scrollTo(target.selected)
-                }
-            }
-            insertionCaret(for: Self.appendTarget)
-            Button(action: onAdd) { Image(systemName: "plus") }
-                .buttonStyle(.borderless)
-                .fixedSize()
-                .help("New chat tab")
-                .accessibilityLabel("New chat tab")
-        }
-        .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
-        // The WHOLE strip accepts an append-at-end drop (Mission 715) --
-        // every pixel of it, not a 16pt catcher after the last pill (the
-        // Mission 667 shape, which in practice meant "land exactly on a
-        // pill or nothing happens"). Pills are nested destinations and win
-        // where they are, so insert-before precision is unchanged.
-        .contentShape(Rectangle())
-        .modifier(StripDrop(enabled: onMove != nil, accept: { items in accept(items, before: nil) },
-                            isTargeted: { targetedPill(Self.appendTarget, $0) }))
-    }
-
-    /// `.dropDestination` cannot be applied conditionally inline; a modifier
-    /// keeps the body one expression for both the drop-enabled strip and the
-    /// snapshot/test call sites that pass no `onMove`.
-    private struct StripDrop: ViewModifier {
-        let enabled: Bool
-        let accept: ([ChatTabDragPayload]) -> Bool
-        let isTargeted: (Bool) -> Void
-        func body(content: Content) -> some View {
-            if enabled {
-                content.dropDestination(for: ChatTabDragPayload.self) { items, _ in accept(items) }
-                    isTargeted: { isTargeted($0) }
-            } else {
-                content
-            }
-        }
+        ChatTabBarHost(items: items, selected: selected, paneKey: paneKey,
+                       onSelect: onSelect, onClose: onClose, onAdd: onAdd,
+                       closable: closable, onMove: onMove,
+                       onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change
@@ -378,119 +277,6 @@ struct ChatTabStrip: View {
             chatNumber += 1
             let fallback = "Chat \(chatNumber)"
             return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id))
-        }
-    }
-}
-
-/// The explicit `.draggable(_:preview:)` image (owner screenshot, 2026-10-12
-/// 19:37: "a tiny, almost invisible washed-out Claude pill" mid-drag,
-/// expected "like normal tab reordering in any app"). Without a `preview:`
-/// closure, `.draggable` auto-generates one from a snapshot of the SOURCE
-/// view -- here `ChatTabPill`, a small capsule -- and macOS applies its own
-/// system drag-image translucency/scaling on top of that snapshot. The two
-/// compound: a tab pill is already compact, so the system's dimming leaves
-/// almost nothing legible, unlike `RoadmapBoardView`'s full-size `BoardCard`
-/// (which also relies on the system default and reads fine precisely because
-/// it's large). Rather than fight the system's own alpha, this hands the
-/// drag image deliberately MORE opaque and higher-contrast than the resting
-/// pill -- a solid accent-tinted capsule, full title (no 20-char truncation;
-/// a drag preview is a one-off label, not a strip that has to fit several),
-/// and a visible border -- so it stays readable through whatever dimming the
-/// OS still applies. Purely cosmetic: the SAME `ChatTabDragPayload` still
-/// carries placement identity, nothing else changes.
-private struct ChatTabDragPreview: View {
-    let item: ChatTabStrip.Item
-    var body: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: item.filePath != nil ? "doc.text"
-                  : item.busy ? "circle.fill" : "bubble.left")
-                .font(.caption)
-            Text(item.title).font(.callout).fontWeight(.medium).lineLimit(1)
-        }
-        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-        .background(Color.accentColor.opacity(0.92), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
-        .fixedSize()
-    }
-}
-
-private struct ChatTabPill: View, Equatable {
-    let item: ChatTabStrip.Item
-    let selected: Bool
-    /// A visually identical pill in another pane has different callbacks.
-    /// Keep that scope in equality so a project/pane switch refreshes them.
-    let paneKey: String
-    let onSelect: (Int) -> Void
-    let onClose: ((Int) -> Void)?
-    /// Mission 667: move-left/move-right/move-to-other-pane, each nil when
-    /// not applicable (tab 0, the strip end, or moves disabled entirely) --
-    /// the context menu below shows only what's actually possible.
-    var onMoveLeft: (() -> Void)? = nil
-    var onMoveRight: (() -> Void)? = nil
-    var onMoveToOtherPane: (() -> Void)? = nil
-
-    static func == (a: ChatTabPill, b: ChatTabPill) -> Bool {
-        a.item == b.item && a.selected == b.selected && a.paneKey == b.paneKey
-            && (a.onClose == nil) == (b.onClose == nil)
-            && (a.onMoveLeft == nil) == (b.onMoveLeft == nil)
-            && (a.onMoveRight == nil) == (b.onMoveRight == nil)
-            && (a.onMoveToOtherPane == nil) == (b.onMoveToOtherPane == nil)
-    }
-
-    var body: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: item.filePath != nil ? "doc.text"
-                  : item.busy ? "circle.fill" : "bubble.left")
-                .font(.caption2)
-                .foregroundStyle(item.busy ? Color.accentColor : .secondary)
-                .accessibilityHidden(true)
-            Text(item.displayTitle).font(.caption)
-                .lineLimit(1)
-                .truncationMode(item.filePath == nil ? .tail : .middle)
-                .frame(maxWidth: 120, alignment: .leading)
-            if let onClose {
-                Button { onClose(item.id) } label: {
-                    Image(systemName: "xmark").font(.caption2)
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("Close \(item.title)")
-                .accessibilityLabel("Close \(item.title)")
-            }
-        }
-        .padding(.horizontal, Space.sm).padding(.vertical, 3)
-        .background(selected ? Color.accentColor.opacity(0.20) : Color.secondary.opacity(0.10),
-                    in: Capsule())
-        // Mission 662 task 9: a content-free geometry witness for the
-        // isolated live-click verification harness only (never intercepts
-        // input; see ChatTabClickLiveProbe.swift). A plain gate, not a
-        // ViewBuilder branch, so the normal render path carries zero cost.
-        .background((ChatTabClickLiveProbe.enabled || ChatTabDragLiveProbe.enabled)
-            ? ChatTabPillFrameProbe(paneKey: paneKey, id: item.id) : nil)
-        .contentShape(Capsule())
-        .onTapGesture { onSelect(item.id) }
-        .help(item.helpText)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(item.accessibilityText)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityActions {
-            if let onMoveLeft {
-                Button("Move Left") { onMoveLeft() }
-            }
-            if let onMoveRight {
-                Button("Move Right") { onMoveRight() }
-            }
-            if let onMoveToOtherPane {
-                Button("Move to Other Pane") { onMoveToOtherPane() }
-            }
-        }
-        .contextMenu {
-            if onMoveLeft != nil || onMoveRight != nil || onMoveToOtherPane != nil {
-                if let onMoveLeft { Button("Move Left") { onMoveLeft() } }
-                if let onMoveRight { Button("Move Right") { onMoveRight() } }
-                if let onMoveToOtherPane { Button("Move to Other Pane") { onMoveToOtherPane() } }
-            }
         }
     }
 }

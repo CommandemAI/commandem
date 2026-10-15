@@ -5,18 +5,6 @@ import XCTest
 /// needed to distinguish conversations and files in hover/accessibility detail.
 @MainActor
 final class ChatTabCaptionTests: XCTestCase {
-    func testScrollTargetCarriesTheNewSelectionWithListChanges() {
-        let before = ChatTabStrip.ScrollTarget(ids: [0, 3], selected: 0)
-        let added = ChatTabStrip.ScrollTarget(ids: [0, 3, 7], selected: 7)
-        let selected = ChatTabStrip.ScrollTarget(ids: [0, 3], selected: 3)
-        let closed = ChatTabStrip.ScrollTarget(ids: [0, 7], selected: 7)
-        XCTAssertNotEqual(before, added)
-        XCTAssertNotEqual(before, selected)
-        XCTAssertNotEqual(added, closed)
-        XCTAssertEqual(added.selected, 7)
-        XCTAssertEqual(closed.selected, 7)
-    }
-
     func testChatCaptionsChangeOnlyAboveTwentyCharacters() {
         let cases = [
             ("abcdefghijklmnopqrs", "abcdefghijklmnopqrs"),

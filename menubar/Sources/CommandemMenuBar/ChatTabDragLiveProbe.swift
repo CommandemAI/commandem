@@ -241,6 +241,32 @@ enum ChatTabDragLiveProbe {
                 throw Failure.blocked("Fixture setup did not produce a fresh companion pane (secondary ids \(initial.secondaryIDs)).")
             }
 
+            // Preflight, logged before the FIRST HID burst (owner correction,
+            // 2026-10-15: this Mac has no Accessibility category under
+            // Privacy & Security at all, and HIDInput's own header already
+            // records that a `.cghidEventTap` post needs no such grant --
+            // AXIsProcessTrusted() stayed false on the machine that proved
+            // it). CGPreflightPostEventAccess() checks event-posting access
+            // specifically (Input Monitoring, a DIFFERENT TCC bucket than
+            // Accessibility), which is the one permission a `CGEventPost`
+            // drag could in principle still be denied under on some other
+            // machine's posture. Logging it here -- and failing LOUDLY,
+            // naming the denial, rather than letting every subsequent
+            // assertion read as "the drag mechanism is broken" -- is the
+            // whole point: a denied preflight and a real drag-logic bug must
+            // never be indistinguishable from this harness's own output.
+            let eventAccess = CGPreflightPostEventAccess()
+            raw["00a-preflight"] = "CGPreflightPostEventAccess()=\(eventAccess)"
+            log("CGPreflightPostEventAccess()=\(eventAccess)")
+            guard eventAccess else {
+                throw Failure.blocked("CGPreflightPostEventAccess() returned false: event posting is "
+                    + "denied on this machine's current permission posture. This is a PERMISSION "
+                    + "denial, not a drag-mechanism bug -- every assertion below would otherwise read "
+                    + "as a failed drag. No Accessibility grant is expected or required for this "
+                    + "harness (see HIDInput's header); if this fires, check Input Monitoring under "
+                    + "System Settings > Privacy & Security instead.")
+            }
+
             // ---- 1: same-pane reorder (drag tab 2 before tab 1) ----
             log("moving the mouse now for ~2s (same-pane reorder: drag tab 2 onto tab 1)")
             try await dragPill(paneKey: primaryKey, id: 2, ontoPaneKey: primaryKey, id: 1, window: window)
@@ -441,10 +467,16 @@ enum ChatTabDragLiveProbe {
               view.window === window, view.bounds.width > 1, view.bounds.height > 1 else {
             throw Failure.blocked("No usable rendered frame for pane=\(paneKey) id=\(id).")
         }
-        // The capsule's own `.padding(.horizontal, Space.sm)` sits AFTER the
-        // close icon, so the pill's trailing edge (bounds.maxX) is padding,
-        // not the icon -- maxX-8 landed in that dead zone (zero effect,
-        // repeatably). maxX-18 aims inboard of the padding, at the icon.
+        // Tuned originally against the SwiftUI capsule's padding (its close
+        // icon sat inboard of a trailing `.padding(.horizontal, Space.sm)`;
+        // maxX-8 landed in that dead zone, maxX-18 did not). The AppKit drag
+        // port (docs/design-tab-strip-appkit-drag.md) replaced that capsule
+        // with `ChatTabChipView`, whose own close `NSButton` is pinned
+        // `trailingAnchor - 6`, width 16 -- i.e. it spans [maxX-22, maxX-6].
+        // maxX-18 falls inside that range by source-level inspection, so the
+        // offset is UNCHANGED here rather than re-guessed; the design doc's
+        // "what remains unverified" section still names this as something
+        // only a real run against the live window can confirm outright.
         return view.convert(NSPoint(x: view.bounds.maxX - 18, y: view.bounds.midY), to: nil)
     }
 
@@ -465,13 +497,18 @@ enum ChatTabDragLiveProbe {
     /// `NSApplication.sendEvent`/`postEvent`, queued exactly like
     /// `ChatTabClickLiveProbe.press()` (a queued mouse-up beats native
     /// tracking consuming it synchronously), delivers a real click without
-    /// `.cghidEventTap` and therefore without the Accessibility/Input
-    /// Monitoring grant a `CGEventPost` drag requires. Proven by check 1
+    /// `.cghidEventTap` at all -- so it needs no grant of any kind, not even
+    /// the one HIDInput's own header already shows a `CGEventPost` drag does
+    /// NOT require either (`AXIsProcessTrusted()` stayed false on the
+    /// machine that proved it; the owner's current Mac has no Accessibility
+    /// category under Privacy & Security at all). Proven by check 1
     /// (ChatTabClickLiveProbe) already passing with this exact technique.
     /// The exact queued-mouse-up click technique `ChatTabClickLiveProbe.press()`
-    /// already proved routes correctly through a `.draggable`-wrapped pill's
-    /// `.onTapGesture`, applied to an arbitrary WINDOW-local point so it can
-    /// be reused for the close icon and, as a control, a plain pill center.
+    /// already proved routes correctly -- originally through a `.draggable`-
+    /// wrapped SwiftUI pill's `.onTapGesture`, and since the AppKit drag port
+    /// (docs/design-tab-strip-appkit-drag.md) through `ChatTabChipView.mouseDown`
+    /// directly -- applied to an arbitrary WINDOW-local point so it can be
+    /// reused for the close icon and, as a control, a plain chip center.
     private static func clickWindowPoint(_ point: NSPoint, window: NSWindow) async throws {
         let timestamp = ProcessInfo.processInfo.systemUptime
         func event(_ type: NSEvent.EventType) throws -> NSEvent {

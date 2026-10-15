@@ -234,63 +234,70 @@ final class ChatTabClickRoutingTests: XCTestCase {
         XCTAssertTrue(strip.moveAvailableForTesting(3, offset: -1), "Gemini can move left past Codex")
     }
 
-    // MARK: Pill drag-vs-drop MODIFIER ORDER (owner bug report 2026-10-12,
-    // filed against a Mission 760 that had already shipped "done")
+    // MARK: AppKit drag mechanism (docs/design-tab-strip-appkit-drag.md,
+    // Mission m-22f667f4) -- supersedes the MODIFIER ORDER test this class
+    // used to carry
 
-    /// Mission 760's data-layer fix (`reordering`'s self-reference guard,
-    /// tested above and in ChatTabTransferTests) was real, but it shipped
-    /// with `.draggable(...)` applied BEFORE `.dropDestination(...)` on the
-    /// same pill -- and in that order, a real pointer drag in the ASSEMBLED,
-    /// RUNNING app never starts: not a misplaced drop, not even a fallback
-    /// tap, nothing. Live verification (a `CGEventPost(tap: .cghidEventTap)`
-    /// mouseDown/mouseDragged/mouseUp sequence against the real, code-signed
-    /// debug app, isolated via a distinct CFBundleIdentifier + COMMANDEM_HOME
-    /// so it could never touch real registry/UserDefaults state) reproduced
-    /// the owner's "doesn't work" complaint with ground truth: with
-    /// `.draggable` first, `ChatTabStore`'s persisted tab order never
-    /// changed across a dozen drag attempts. Swapping the order -- exactly
-    /// what `pillView` does now -- was the ONE change that made the
-    /// identical synthetic drag land at the exact dropped position,
-    /// repeatedly, matching the pure `reordering` function's prediction.
-    /// `.onTapGesture` vs `.draggable` was the first (plausible, and WRONG)
-    /// hypothesis: swapping `onTapGesture` for `.simultaneousGesture`
-    /// changed nothing live, so it is deliberately NOT what this guards.
+    /// HISTORY, kept because it explains why the regression class below is
+    /// gone rather than fixed: the strip used to drag through SwiftUI
+    /// `.draggable`/`.dropDestination`, and shipping `.draggable` BEFORE
+    /// `.dropDestination` on a pill silently swallowed every real pointer
+    /// drag in the assembled app (a modifier-order footgun, verified live
+    /// via `CGEventPost`, see docs/design-pane-tab-transfer.md's Mission 760
+    /// follow-up). This test used to pin that ORDER by reading
+    /// `ChatTabStrip.swift`'s source directly.
     ///
-    /// A synthetic HID-level drag cannot run as a hermetic, permission-
-    /// independent `swift test` gate (CGEventPost needs no Accessibility
-    /// grant on the machine this was verified on, but that is not a
-    /// portable guarantee across every dev machine or CI runner, and a
-    /// drag's full completion additionally needs AppKit's real hardware-
-    /// state polling that NO in-process `sendEvent` can drive -- the
-    /// documented limit every prior tab-transfer Mission already disclosed).
-    /// So this pins the REGRESSION the way the codebase already pins other
-    /// structural source facts (CommandCenterRoleCaptionTests,
-    /// DiffRenderCapTests, ...): reading the real source and asserting the
-    /// ORDER directly, rather than reimplementing or guessing at it. A
-    /// revert of the fix (putting `.draggable` back first) fails this test
-    /// immediately, with a message naming exactly why.
-    func testDragSourceModifierAppliesOutsideDropDestinationOnEachPill() throws {
+    /// The AppKit port removes the whole failure CLASS rather than guarding
+    /// one more instance of it: `ChatTabChipView` drives its own
+    /// `NSDraggingSession` in `mouseDragged` -- there is no SwiftUI modifier
+    /// chain order to get wrong, because there is no SwiftUI drag modifier
+    /// at all anymore. What replaces the old regression guard is a pin on
+    /// the NEW mechanism's two load-bearing facts, read from source the same
+    /// way the old test did (a synthetic HID-level drag still cannot run as
+    /// a hermetic `swift test` gate -- the documented limit every prior
+    /// tab-transfer Mission disclosed, unchanged by this port): the drag
+    /// image comes from the chip's OWN rendered pixels (the direct fix for
+    /// the owner's "opaque accent-blue capsule, not the tab" screenshot),
+    /// and `ChatTabChipView` is a real `NSDraggingSource`, not a decorative
+    /// substitute view.
+    func testChipDragImageIsTheChipsOwnPixelsNotADecorativeSubstitute() throws {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/CommandemMenuBar/ChatTabStrip.swift")
+            .appendingPathComponent("Sources/CommandemMenuBar/ChatTabBarAppKit.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
-        guard let funcRange = source.range(of: "private func pillView(_ item: Item) -> some View {"),
-              let branchRange = source.range(of: "if !paneKey.isEmpty {", range: funcRange.upperBound..<source.endIndex),
-              let closeRange = source.range(of: "} else {", range: branchRange.upperBound..<source.endIndex) else {
-            XCTFail("pillView's drag-enabled branch moved or was renamed; update this test's anchors")
+        XCTAssertTrue(source.contains("final class ChatTabChipView: NSView, NSDraggingSource"),
+            "ChatTabChipView must drive a real NSDraggingSession -- if this fails, the chip stopped "
+            + "being its own drag source (check ChatTabBarAppKit.swift).")
+        guard let dragFuncRange = source.range(of: "override func mouseDragged(with event: NSEvent) {"),
+              let dragFuncEnd = source.range(of: "\n    }", range: dragFuncRange.upperBound..<source.endIndex)
+        else {
+            XCTFail("ChatTabChipView.mouseDragged moved or was renamed; update this test's anchors")
             return
         }
-        let branch = String(source[branchRange.upperBound..<closeRange.lowerBound])
-        guard let dropIdx = branch.range(of: ".dropDestination(for: ChatTabDragPayload.self)"),
-              let dragIdx = branch.range(of: ".draggable(ChatTabDragPayload(") else {
-            XCTFail("expected both .dropDestination and .draggable on the pane-key pill branch")
-            return
-        }
-        XCTAssertLessThan(dropIdx.lowerBound, dragIdx.lowerBound,
-            ".draggable must be the OUTERMOST modifier (applied AFTER .dropDestination) on a chat tab "
-            + "pill -- the opposite order swallows a real pointer drag entirely in the assembled app "
-            + "(verified live via CGEventPost; see pillView's doc comment and "
-            + "docs/design-pane-tab-transfer.md's Mission 760 follow-up). If this fails, someone put "
-            + ".draggable back before .dropDestination -- do not 'fix' this test, fix the order.")
+        let body = String(source[dragFuncRange.upperBound..<dragFuncEnd.lowerBound])
+        XCTAssertTrue(body.contains("beginDraggingSession"),
+            "mouseDragged must start a real NSDraggingSession -- a reverted-to-SwiftUI drag source "
+            + "would not call this at all.")
+        XCTAssertTrue(body.contains("contents: snapshot()"),
+            "the drag item's contents must be the chip's OWN snapshot() -- a hand-tuned decorative "
+            + "preview view here is exactly the 'opaque accent-blue capsule, not the tab' regression "
+            + "this Mission exists to fix. If this fails, someone swapped the drag image back to a "
+            + "separate preview type -- do not 'fix' this test, fix the drag image.")
+        XCTAssertTrue(source.contains("bitmapImageRepForCachingDisplay(in: bounds)")
+            && source.contains("cacheDisplay(in: bounds, to: rep)"),
+            "snapshot() must render the chip's actual bounds, not a fixed/placeholder size.")
+    }
+
+    /// The 6pt pickup threshold (Pathem's own, ported unchanged): a plain
+    /// click must not accidentally start a drag session, which would make
+    /// every ordinary tab click briefly invoke AppKit's drag machinery.
+    func testChipDragThresholdMatchesPathemsSixPoints() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/ChatTabBarAppKit.swift")
+        let source = try String(contentsOf: path, encoding: .utf8)
+        XCTAssertTrue(source.contains("abs(point.x - start.x) > 6 || abs(point.y - start.y) > 6"),
+            "the drag-start threshold moved away from Pathem's 6pt; update this test and the design "
+            + "doc's affordance ledger together if that was deliberate.")
     }
 }
