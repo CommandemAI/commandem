@@ -1,0 +1,215 @@
+using Commandem.Contract;
+
+namespace Commandem.Windows.Client;
+
+public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<ChatState>(api, new())
+{
+    private CancellationTokenSource? turnCancellation;
+    private ChatTurnRequest? lastRequest;
+    private long lastRequestGeneration = -1;
+
+    public void SetConnection(ICommandemP2Api? api)
+    {
+        Reset(new(), api, true);
+        lock (Sync) { lastRequest = null; lastRequestGeneration = -1; }
+    }
+
+    public void SetContext(string project, string provider = "claude") => Reset(new() { Project = project, Provider = provider, SessionProject = project });
+
+    public async Task LoadSessionsAsync(string project, string provider = "claude", CancellationToken cancellation = default)
+    {
+        var scope = Reset(new() { Project = project, SessionProject = project, Provider = provider, IsLoadingSessions = true });
+        if (scope.Api is null) { Update(scope.Generation, s => s with { IsLoadingSessions = false }); return; }
+        using var linked = Link(scope, cancellation);
+        try
+        {
+            var access = ReadAccessAsync(scope.Api, linked.Token);
+            var sessions = scope.Api.GetSessionsAsync(project, provider, linked.Token);
+            await Task.WhenAll(access, sessions).ConfigureAwait(false);
+            var response = await sessions.ConfigureAwait(false);
+            var permissions = await access.ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            Update(scope.Generation, s => s with { Sessions = response.Sessions?.ToArray() ?? [], Access = permissions, IsLoadingSessions = false });
+        }
+        catch (Exception error)
+        {
+            Update(scope.Generation, s => s with { IsLoadingSessions = false, Error = Describe(error) });
+        }
+        finally { linked.Cancel(); }
+    }
+
+    public async Task SelectSessionAsync(ChatSession session, CancellationToken cancellation = default)
+    {
+        if (string.IsNullOrWhiteSpace(session.Id)) throw new ArgumentException("Select a session with a server identity.");
+        var state = Snapshot.Value;
+        var scope = Reset(state with
+        {
+            Provider = string.IsNullOrWhiteSpace(session.Provider) ? state.Provider : session.Provider,
+            SessionProject = string.IsNullOrWhiteSpace(session.SourceProject) ? state.Project : session.SourceProject,
+            SessionId = session.Id, Messages = [], HasMore = false, NextBefore = null,
+            IsLoadingTranscript = true, IsSending = false, Draft = "", AttemptKey = null,
+            AssistantText = "", Completed = false, CanRetry = false, Confirmation = null, Error = null, Notice = null
+        });
+        if (scope.Api is null) { Update(scope.Generation, s => s with { IsLoadingTranscript = false }); return; }
+        using var linked = Link(scope, cancellation);
+        try
+        {
+            var selected = Snapshot.Value;
+            var response = await scope.Api.GetSessionMessagesAsync(selected.SessionProject, session.Id, selected.Provider, cancellation: linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            if (response.Id != session.Id) throw new InvalidDataException("The server returned a different session transcript.");
+            Update(scope.Generation, s => s with
+            {
+                Messages = response.Messages?.ToArray() ?? [], HasMore = response.HasMore, NextBefore = response.NextBefore,
+                IsLoadingTranscript = false, Notice = response.Truncated == true ? "The server reports truncated transcript history." : null
+            });
+        }
+        catch (Exception error) { Update(scope.Generation, s => s with { IsLoadingTranscript = false, Error = Describe(error) }); }
+    }
+
+    public async Task LoadOlderAsync(CancellationToken cancellation = default)
+    {
+        var scope = Capture();
+        ChatState state;
+        lock (Sync)
+        {
+            state = Snapshot.Value;
+            if (Snapshot.Generation != scope.Generation || !state.CanLoadOlder || scope.Api is null) return;
+            Update(scope.Generation, s => s with { IsLoadingTranscript = true, Error = null });
+        }
+        using var linked = Link(scope, cancellation);
+        try
+        {
+            var response = await scope.Api.GetSessionMessagesAsync(state.SessionProject, state.SessionId, state.Provider, state.NextBefore, cancellation: linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            if (response.Id != state.SessionId || (response.HasMore && response.NextBefore >= state.NextBefore))
+                throw new InvalidDataException("The server did not return an older page of this session.");
+            Update(scope.Generation, s => s with
+            {
+                Messages = (response.Messages ?? []).Concat(s.Messages).ToArray(), HasMore = response.HasMore,
+                NextBefore = response.NextBefore, IsLoadingTranscript = false
+            });
+        }
+        catch (Exception error) { Update(scope.Generation, s => s with { IsLoadingTranscript = false, Error = Describe(error) }); }
+    }
+
+    public void SetDraft(string text)
+    {
+        var scope = Capture();
+        lock (Sync)
+        {
+            if (Snapshot.Generation != scope.Generation || Snapshot.Value.IsSending || Snapshot.Value.Draft == text) return;
+            lastRequest = null;
+            lastRequestGeneration = -1;
+            Update(scope.Generation, s => s with { Draft = text, AttemptKey = null, CanRetry = false });
+        }
+    }
+
+    public Task SendAsync(string mode = "", string model = "", string effort = "", CancellationToken cancellation = default)
+    {
+        var scope = Capture();
+        ChatTurnRequest request;
+        lock (Sync)
+        {
+            var state = Snapshot.Value;
+            if (Snapshot.Generation != scope.Generation || !state.CanSend || scope.Api is null) return Task.CompletedTask;
+            request = new()
+            {
+                Project = string.IsNullOrWhiteSpace(state.SessionProject) ? state.Project : state.SessionProject,
+                Agent = state.Provider, Resume = state.SessionId, Message = state.Draft,
+                Mode = mode, Model = model, Effort = effort, IdempotencyKey = Guid.NewGuid().ToString("N")
+            };
+        }
+        return RunTurnAsync(scope, request, cancellation);
+    }
+
+    public Task RetryAsync(CancellationToken cancellation = default)
+    {
+        var scope = Capture();
+        ChatTurnRequest request;
+        lock (Sync)
+        {
+            if (scope.Api is null || Snapshot.Generation != scope.Generation || !Snapshot.Value.CanRetry ||
+                Snapshot.Value.IsSending || !Snapshot.Value.Access.CanMutate || lastRequest is null || lastRequestGeneration != scope.Generation)
+                return Task.CompletedTask;
+            request = lastRequest;
+        }
+        return RunTurnAsync(scope, request, cancellation);
+    }
+
+    public void CancelReceiving()
+    {
+        CancellationTokenSource? owned;
+        lock (Sync) owned = turnCancellation;
+        try { owned?.Cancel(); }
+        catch (ObjectDisposedException) { /* The same owned receive already completed. */ }
+    }
+
+    private async Task RunTurnAsync(RequestScope scope, ChatTurnRequest request, CancellationToken cancellation)
+    {
+        CancellationTokenSource owned;
+        lock (Sync)
+        {
+            if (Snapshot.Generation != scope.Generation || Snapshot.Value.IsSending || scope.Api is null) return;
+            owned = Link(scope, cancellation);
+            turnCancellation = owned;
+            lastRequest = request;
+            lastRequestGeneration = scope.Generation;
+            Update(scope.Generation, s => s with
+            {
+                IsSending = true, AssistantText = "", AttemptKey = request.IdempotencyKey,
+                CanRetry = false, Completed = false, Confirmation = null, Error = null, Notice = null
+            });
+        }
+        bool terminal = false;
+        try
+        {
+            owned.Token.ThrowIfCancellationRequested();
+            await foreach (var item in scope.Api.SendChatTurnAsync(request, owned.Token).WithCancellation(owned.Token).ConfigureAwait(false))
+            {
+                owned.Token.ThrowIfCancellationRequested();
+                Update(scope.Generation, s => Fold(s, item, request.Message));
+                if (item.Event is "result" or "error" or "confirm") { terminal = true; break; }
+            }
+            if (!terminal)
+                Update(scope.Generation, s => s with { CanRetry = true, Error = "The stream ended without a terminal result. The server outcome is unknown." });
+        }
+        catch (OperationCanceledException) when (owned.IsCancellationRequested)
+        {
+            Update(scope.Generation, s => s with { CanRetry = true, Notice = "Stopped receiving this turn. Its server outcome is not confirmed." });
+        }
+        catch (Exception error)
+        {
+            Update(scope.Generation, s => s with { CanRetry = !terminal, Error = Describe(error), Access = AccessAfterError(s.Access, error) });
+        }
+        finally
+        {
+            lock (Sync) { if (ReferenceEquals(turnCancellation, owned)) turnCancellation = null; }
+            owned.Dispose();
+            Update(scope.Generation, s => s with { IsSending = false });
+        }
+    }
+
+    private static ChatState Fold(ChatState state, ChatEvent item, string userMessage)
+    {
+        if (!string.IsNullOrWhiteSpace(item.SessionId)) state = state with { SessionId = item.SessionId };
+        return item.Event switch
+        {
+            "delta" => state with { AssistantText = state.AssistantText + (item.Text ?? "") },
+            "message" when item.Role == "assistant" => state with { AssistantText = item.Text ?? state.AssistantText },
+            "assistant" => state with { AssistantText = item.Text ?? state.AssistantText },
+            // Only a completed logical turn enters history. An uncertain
+            // attempt retains its draft/key and cannot duplicate these rows
+            // when its explicit retry eventually supplies the terminal result.
+            "result" => state with
+            {
+                Messages = [.. state.Messages, new ChatMessage { Role = "user", Text = userMessage },
+                    new ChatMessage { Role = "assistant", Text = state.AssistantText }],
+                Completed = true, Draft = "", CanRetry = false
+            },
+            "error" => state with { Error = string.IsNullOrWhiteSpace(item.Message) ? "The chat ended with an error." : item.Message, CanRetry = false },
+            "confirm" => state with { Confirmation = item, CanRetry = false, Notice = "This turn requires confirmation. Use a client that supports its confirmation channel." },
+            _ => state
+        };
+    }
+}

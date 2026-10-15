@@ -1,12 +1,12 @@
 # Windows native preview
 
-Mission `m-eced4d8a`, Phase B task `t-38c44240`, uses WinUI 3 and
+Mission `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`, uses WinUI 3 and
 the shared, generated API contract. This is an unpackaged Windows ARM64 client connecting to an existing Commandem HTTP
 server. It does not embed or start the Go service.
 
 ## Prerequisites and contract dependency
 
-Use the existing Windows 11 ARM64 VM with .NET SDK **9.0.315**, Visual Studio
+Use the existing Windows 11 ARM64 VM with .NET SDK **9.0.315** or **10.0.301**, Visual Studio
 Build Tools 2022 with C# and C++ ARM64 tools, Windows SDK **26100**, and Windows
 App Runtime **1.6**. `global.json` selects the .NET 9 SDK; the WinUI project
 references Windows App SDK **1.6.250602001** and targets `win-arm64`. The runtime
@@ -81,28 +81,53 @@ The unpackaged app uses the supported
 [Windows App SDK auto-initializer](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time)
 through `WindowsPackageType=None`.
 
-## Current limits and evidence
+## Workspace
 
-The preview shows attention-bucketed status and a read-only inbox. Actions are
-disabled for every connection. Existing status and inbox reads do not identify
-the caller's paired-device scope, so the client cannot infer read versus
-dispatch authority from a successful GET. A real HTTP 403 response retains its
-server reason; the preview does not send a mutation to discover permissions.
-A dedicated authenticated `/api/health` probe now reports `device_scope` on
-the server; this read-only preview does not consume it or enable mutation
-actions. There is no chat, local Go-service lifecycle, dispatch, or inbox mutation UI.
+Alongside attention-bucketed status and a read-only inbox, Workspace offers
+chat sessions, paged transcripts, streamed turns, approval decisions, a read-only
+roadmap, and stop/enqueue actions. Enter a project name and load a screen.
+Session reads and resumed turns use the session's source project, including
+workbench sessions. Enqueue stages a task; it does not start execution. Stopping
+a run requires confirmation; an acknowledgement is not proof the run stopped.
 
-Source review and a successful build are different from visual verification.
-The app window has **not yet been observed**. Interactive PowerShell and native
-observer tasks failed before launching the observer (`0xc0000142`), while the
-Session 0 no-launch control passed. This does not establish an app startup or
-layout failure. Full Debug ARM64 build passes with zero warnings/errors; a
-separate interactive UI verification remains pending. See
-[VALIDATION.md](VALIDATION.md) for the exact limits and cleanup.
+An authenticated `/api/health` read checks `device_scope`, `allow_dispatch` and
+`ok` before enabling actions. Each mutation checks again immediately before its
+POST. Read scope, unknown scope or a refusal disables actions and displays the
+reason. A local metadata refusal is labelled as such; an actual HTTP 403 retains
+the server reason with the bearer redacted. Successful status/inbox reads alone
+grant no mutation authority.
 
-The initial model-independent preflight passed 43 cases. After generated-model
-integration, native Windows ARM64 tests pass **64/64**, with no skips, including
-the native synthetic Credential Locker round-trip. Six targeted failures were
-observed before the envelope/settings repairs and pass afterward. Full build
-and UI-observation evidence is recorded separately in
-[VALIDATION.md](VALIDATION.md).
+Chat sends a fresh `idempotency_key` for each logical turn. A failed or interrupted
+receive offers an explicit retry with the same request and key; nothing retries
+automatically. Editing the draft starts a new logical turn. The server's duplicate
+response is not transcript replay. Server deduplication is an in-memory, bounded
+cache (currently 15 minutes); retry after expiry, eviction or a server restart
+can execute again. Refresh the transcript before a late retry. Stopping reception does not establish whether
+server execution stopped. Streaming has bounded lines, total bytes and elapsed
+time. Approval/confirmation events that need an interactive confirmation channel
+remain visible as incomplete; this preview does not synthesize confirmation.
+
+The client consumes generated payloads for all endpoints. Controller state is
+presentation state, not a second wire contract. It cancels old reads/streams on
+connection or chat context changes and discards late responses from that context.
+Inbox mutation and local Go-service lifecycle controls remain outside this slice.
+
+## Verification
+
+Native build, HTTP/controller tests and window observation are separate claims.
+The P1 baseline passed **64 native Windows ARM64 tests**, including a GUID-owned
+Credential Locker round-trip, and Debug ARM64 built with zero warnings/errors.
+P2 passes **194 native tests**, zero failures/skips, and Debug ARM64 builds with
+**zero warnings/errors** on SDK 10.0.301 from the repository root. The target
+remains .NET 9; running from `windows/` selects SDK 9 through its `global.json`.
+The native and UI gates are recorded in [VALIDATION.md](VALIDATION.md).
+Portable tests exclude the native Locker case and cannot establish that a window
+was seen. Private UI fixtures inject synthetic data into the same view source;
+they do not contact a server or provider or read saved credentials.
+
+**UI remains unobserved.** The same-user interactive scheduled-task route starts
+the app and the private fixture in Session 2, but neither delivers a matching UIA
+window by the bounded deadline. The fixture produces no `OnLaunched` receipt or
+screenshots. This does not establish an app rendering failure or a requirement
+for console sign-in. Both UI tasks remain open; native tests and compilation
+are the qualified part of this unit.
