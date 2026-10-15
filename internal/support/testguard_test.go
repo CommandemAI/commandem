@@ -76,7 +76,15 @@ func TestGuardTestWriteRefusesPathsUnderTheRealSupportDirOnly(t *testing.T) {
 	t.Setenv("POLARIS_HOME", "")
 	t.Setenv("HOME", fake)
 
-	real := filepath.Join(fake, "Library", "Application Support", "commandem")
+	// startupSupportDir() recomputes from the swapped startupHome using
+	// resolveDir's own per-OS rule, rather than hardcoding the darwin
+	// shape here -- this test exercises the CONTRACT ("a path under the
+	// simulated real support dir is refused"), not one OS's literal path,
+	// so it means the same thing on every platform this package supports.
+	// Hardcoding "Library/Application Support" (pre-2026-10-15) silently
+	// asserted nothing meaningful on a native Windows run, where the real
+	// shape is %LOCALAPPDATA%\commandem.
+	real := startupSupportDir()
 	if err := GuardTestWrite(filepath.Join(real, "gemini_quota_observation")); !errors.Is(err, ErrTestWritesRealSupportDir) {
 		t.Fatalf("a path under the simulated real support dir was not refused: %v", err)
 	}
