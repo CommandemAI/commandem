@@ -17,6 +17,12 @@ import (
 // real guard logic -- never the owner's actual settings.
 var startupHome = os.Getenv("HOME")
 
+// startupLocalAppData is %LOCALAPPDATA% as the process saw it at package
+// init, mirroring startupHome -- the Windows counterpart startupSupportDir
+// needs to reconstruct the REAL (unisolated) support dir there, the same
+// way startupHome lets it do so on darwin/Linux.
+var startupLocalAppData = os.Getenv("LOCALAPPDATA")
+
 // startupSupportDir is what Dir() would resolve to under startupHome's
 // darwin/XDG rule, recomputed on every call (not cached) so a test that
 // swaps startupHome sees it reflected immediately.
@@ -41,10 +47,53 @@ func startupSupportDir() string {
 	if runtime.GOOS == "darwin" {
 		return filepath.Join(startupHome, "Library", "Application Support", dirName)
 	}
+	if runtime.GOOS == "windows" {
+		// Previously MISSING entirely (found via a native Windows ARM64
+		// `go test` run, 2026-10-15): this fell through to the Linux/XDG
+		// branch below, computing a dir that never matched what
+		// resolveDir's own windows branch (windowsStateDir) actually
+		// produces -- so GuardTestWrite could never correctly recognize a
+		// write under the REAL Windows support dir, and the write-safety
+		// net (see guardTestSettingsWrite's doc comment for the incident
+		// it exists to prevent) was silently inert on Windows.
+		return windowsStateDir(startupHome, startupLocalAppData)
+	}
 	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
 		return filepath.Join(xdg, dirName)
 	}
 	return filepath.Join(startupHome, ".local", "share", dirName)
+}
+
+// testHomeOverride returns the live HOME environment variable when a test
+// has deliberately isolated it away from this process's startup value (the
+// t.Setenv("HOME", t.TempDir()) idiom this whole suite uses) AND the
+// current platform is Windows -- "" otherwise (including on darwin/Linux,
+// where os.UserHomeDir() already honors $HOME directly, so resolveDir
+// needs no help there).
+//
+// Why Windows needs this and no other platform does: os.UserHomeDir()
+// reads USERPROFILE on Windows, never HOME (confirmed via a native
+// Windows ARM64 run, 2026-10-15) -- so a test's t.Setenv("HOME", ...) was
+// normally COMPLETELY INVISIBLE to resolveDir's `home` variable there, and
+// Dir()/LogDir() kept resolving through the real %LOCALAPPDATA% on every
+// Windows test run regardless of isolation -- the Windows instance of the
+// exact hazard CLAUDE.md's "Settings reverting = test leak" memory already
+// names for darwin/Linux, previously invisible because nobody had run
+// native Windows tests before. Gated on testing.Testing() (a real
+// deployment never calls this) and on HOME having actually diverged from
+// startupHome (mirrors inheritedStaleOverride's own divergence check
+// above): a Windows test binary that never isolates HOME at all must
+// still resolve through the real, unisolated directory, same as
+// production.
+func testHomeOverride() string {
+	if runtime.GOOS != "windows" || !testing.Testing() {
+		return ""
+	}
+	h := strings.TrimSpace(os.Getenv("HOME"))
+	if h == "" || h == startupHome {
+		return ""
+	}
+	return h
 }
 
 // startupCommandemHome / startupPolarisHome capture COMMANDEM_HOME and

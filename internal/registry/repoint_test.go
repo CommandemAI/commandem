@@ -45,8 +45,14 @@ func TestLoadManifestExpandsTildeWorkingDir(t *testing.T) {
 func TestLoadManifestSelfHealsStaleAbsoluteWorkingDir(t *testing.T) {
 	dir := t.TempDir() // the NEW location the folder was moved to
 	stale := filepath.Join(t.TempDir(), "gone", "OldName")
+	// A TOML LITERAL string (single quotes) takes no escape processing --
+	// the TOML spec itself recommends it for exactly this case ("useful for
+	// Windows paths"). A double-quoted string here broke natively on
+	// Windows (2026-10-15): t.TempDir()'s backslashes made the TOML
+	// decoder read e.g. "\O" as the start of a \uXXXX escape and fail to
+	// parse the fixture at all, never reaching the behavior under test.
 	os.WriteFile(filepath.Join(dir, "commandem.toml"),
-		[]byte("name = \"Moved\"\nworking_dir = \""+stale+"\"\n"), 0o644)
+		[]byte("name = \"Moved\"\nworking_dir = '"+stale+"'\n"), 0o644)
 	cfg, err := LoadManifest(dir)
 	if err != nil {
 		t.Fatalf("LoadManifest: %v", err)
@@ -60,8 +66,10 @@ func TestLoadManifestSelfHealsStaleAbsoluteWorkingDir(t *testing.T) {
 func TestLoadManifestKeepsLiveCrossPointer(t *testing.T) {
 	dir := t.TempDir()
 	elsewhere := t.TempDir() // exists
+	// Literal (single-quoted) TOML string: see the matching comment in
+	// TestLoadManifestSelfHealsStaleAbsoluteWorkingDir above.
 	os.WriteFile(filepath.Join(dir, "commandem.toml"),
-		[]byte("name = \"Cross\"\nworking_dir = \""+elsewhere+"\"\n"), 0o644)
+		[]byte("name = \"Cross\"\nworking_dir = '"+elsewhere+"'\n"), 0o644)
 	cfg, err := LoadManifest(dir)
 	if err != nil {
 		t.Fatalf("LoadManifest: %v", err)
@@ -119,7 +127,11 @@ func TestUpdateManifestNameNoManifestIsNoOp(t *testing.T) {
 func TestNormalizeManifestWorkingDir(t *testing.T) {
 	write := func(dir, wd string) string {
 		p := filepath.Join(dir, "commandem.toml")
-		os.WriteFile(p, []byte("name = \"P\"\nworking_dir = \""+wd+"\"\ncheck_command = \"go test ./...\"\n"), 0o644)
+		// Literal (single-quoted) TOML string: see the matching comment in
+		// TestLoadManifestSelfHealsStaleAbsoluteWorkingDir above -- wd is
+		// sometimes a t.TempDir() path, which contains backslashes on
+		// Windows.
+		os.WriteFile(p, []byte("name = \"P\"\nworking_dir = '"+wd+"'\ncheck_command = \"go test ./...\"\n"), 0o644)
 		return p
 	}
 	getWD := func(dir string) string { f, _ := ReadManifestFields(dir); return f.WorkingDir }
