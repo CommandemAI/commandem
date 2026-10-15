@@ -39,6 +39,10 @@ import (
 //
 // It is deliberately NOT for hook/infra changes that self-teach at the gate.
 func cmdAnnounce(cmd *cobra.Command, args []string) int {
+	lanes, _ := cmd.Flags().GetBool("lanes")
+	if lanes {
+		return cmdAnnounceLanes(cmd, args)
+	}
 	history, _ := cmd.Flags().GetBool("history")
 	historyN, _ := cmd.Flags().GetInt("n")
 	jsonOut, _ := cmd.Flags().GetBool("json")

@@ -1,0 +1,231 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// tryAnnounceLanes keeps inspection ahead of ordinary startup, which can
+// migrate support state and load credentials. False stays on normal dispatch.
+func tryAnnounceLanes(args []string) (bool, int) {
+	potential := false
+	for _, arg := range args {
+		if arg == "--lanes" || strings.HasPrefix(arg, "--lanes=") {
+			potential = true
+			break
+		}
+	}
+	if !potential {
+		return false, 0
+	}
+	root := newRootCmd()
+	announceCmd, _, err := root.Find([]string{"announce"})
+	if err != nil {
+		return false, 0
+	}
+	resolutionArgs, allWorkspaces := announceLanesResolutionArgs(args, announceCmd.Flags())
+	cmd, remaining, err := root.Find(resolutionArgs)
+	if err != nil || cmd.Name() != "announce" || !announceLanesRequested(remaining, cmd.Flags()) {
+		return false, 0
+	}
+	if allWorkspaces {
+		fmt.Fprintln(os.Stderr, "commandem: announce --lanes accepts only --json; incompatible flags: --all-workspaces; no note was staged.")
+		return true, 2
+	}
+	cmd.InitDefaultHelpFlag()
+	if err := cmd.ParseFlags(remaining); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: announce --lanes: invalid flags; only --json is accepted and no note was staged.")
+		return true, 2
+	}
+	lanes, err := cmd.Flags().GetBool("lanes")
+	if err != nil || !lanes {
+		return false, 0
+	}
+	return true, cmdAnnounceLanes(cmd, cmd.Flags().Args())
+}
+
+// This classifier does not execute a command. Known value-taking flags own
+// their next token; unknown flags cannot hide a subsequent read selector.
+// A malformed selector always goes to strict refusal, even before later false.
+func announceLanesRequested(args []string, flags *pflag.FlagSet) bool {
+	selected, malformed := false, false
+	for i := 0; i < len(args); i++ {
+		token := args[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--") {
+			name, value, hasValue := strings.Cut(token[2:], "=")
+			if name == "lanes" {
+				if !hasValue {
+					selected = true
+				} else if enabled, err := strconv.ParseBool(value); err == nil {
+					selected = enabled
+				} else {
+					malformed = true
+				}
+				continue
+			}
+		}
+		if announceLaneFlagConsumesNext(token, flags) && i+1 < len(args) {
+			i++
+		}
+	}
+	return selected || malformed
+}
+
+// The global workspace switch is stripped by ordinary startup. Resolve it
+// without mutating the environment, then refuse it for a selected read mode.
+func announceLanesResolutionArgs(args []string, flags *pflag.FlagSet) ([]string, bool) {
+	resolved := make([]string, 0, len(args))
+	allWorkspaces := false
+	for i := 0; i < len(args); i++ {
+		token := args[i]
+		if token == "--" {
+			resolved = append(resolved, args[i:]...)
+			break
+		}
+		if token == "--all-workspaces" {
+			allWorkspaces = true
+			continue
+		}
+		resolved = append(resolved, token)
+		if announceLaneFlagConsumesNext(token, flags) && i+1 < len(args) {
+			i++
+			resolved = append(resolved, args[i])
+		}
+	}
+	return resolved, allWorkspaces
+}
+
+func announceLaneFlagConsumesNext(token string, flags *pflag.FlagSet) bool {
+	if strings.HasPrefix(token, "--") {
+		name, _, hasValue := strings.Cut(token[2:], "=")
+		flag := flags.Lookup(name)
+		return flag != nil && flag.NoOptDefVal == "" && !hasValue
+	}
+	if strings.HasPrefix(token, "-") {
+		short := strings.TrimPrefix(token, "-")
+		for j := 0; j < len(short); j++ {
+			flag := flags.ShorthandLookup(short[j : j+1])
+			if flag == nil {
+				return false
+			}
+			if flag.NoOptDefVal == "" {
+				return j == len(short)-1
+			}
+		}
+	}
+	return false
+}
+
+func cmdAnnounceLanes(cmd *cobra.Command, args []string) int {
+	if len(args) != 0 {
+		fmt.Fprintln(os.Stderr, "commandem: announce --lanes takes no project or message; no note was staged.")
+		return 2
+	}
+	incompatible := map[string]bool{}
+	for _, flags := range []*pflag.FlagSet{cmd.Flags(), cmd.InheritedFlags(), cmd.PersistentFlags()} {
+		flags.Visit(func(flag *pflag.Flag) {
+			if flag.Name != "lanes" && flag.Name != "json" {
+				incompatible["--"+flag.Name] = true
+			}
+		})
+	}
+	if len(incompatible) != 0 {
+		names := make([]string, 0, len(incompatible))
+		for name := range incompatible {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		fmt.Fprintf(os.Stderr, "commandem: announce --lanes accepts only --json; incompatible flags: %s; no note was staged.\n", strings.Join(names, ", "))
+		return 2
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	return showAnnounceLanes(jsonOut)
+}
+
+func showAnnounceLanes(jsonOut bool) int {
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no note was staged.")
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(snapshot)
+	}
+	fmt.Println("Chat lane ledger snapshot (not verified live).")
+	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
+	if len(snapshot.Lanes) == 0 {
+		if snapshot.SourceStatus == chatlanes.SourceMissing {
+			fmt.Println("No ledger file is available; whether any chats are live is unknown.")
+		} else {
+			fmt.Println("No lane rows are recorded in this ledger snapshot.")
+		}
+	}
+	for i, lane := range snapshot.Lanes {
+		fmt.Printf("Lane %d: project=%s agent=%s state=%s\n", i+1, announceLaneString(lane.Project), announceLaneString(lane.Agent), lane.State)
+		fmt.Printf("  address=%s session_id=%s\n", announceLaneString(lane.Address), announceLaneString(lane.SessionID))
+		fmt.Printf("  pid=%s lstart=%s ownerPid=%s ownerLstart=%s\n", announceLaneNumber(lane.PID), announceLaneString(lane.Lstart), announceLaneNumber(lane.OwnerPID), announceLaneString(lane.OwnerLstart))
+		fmt.Printf("  preferenceKey=%s last_turn_end=%s\n", announceLaneString(lane.PreferenceKey), announceLaneString(lane.LastTurnEnd))
+		fmt.Printf("  preview=%s\n", announceLanePreview(lane.Preview))
+	}
+	if len(snapshot.Warnings) == 0 {
+		fmt.Println("Warnings: none.")
+	}
+	for _, warning := range snapshot.Warnings {
+		where := "source"
+		if warning.Index != nil {
+			where = fmt.Sprintf("source row index %d", *warning.Index)
+		}
+		fmt.Printf("Warning: %s field=%s code=%s\n", where, announceLaneText(warning.Field), announceLaneText(warning.Code))
+	}
+	for _, limit := range snapshot.Limits {
+		fmt.Printf("Limit: %s\n", announceLaneText(limit))
+	}
+	return 0
+}
+
+func announceLaneNumber(value *int64) string {
+	if value == nil {
+		return "unknown"
+	}
+	return strconv.FormatInt(*value, 10)
+}
+
+func announceLaneString(value *string) string {
+	if value == nil {
+		return "unknown"
+	}
+	return strconv.Quote(announceLaneText(*value))
+}
+
+func announceLanePreview(value *string) string {
+	if value == nil {
+		return "unknown"
+	}
+	runes := []rune(announceLaneText(*value))
+	if len(runes) > chatlanes.MaxPreviewRunes {
+		runes = runes[:chatlanes.MaxPreviewRunes]
+	}
+	return string(runes)
+}
+
+func announceLaneText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, value)
+}
