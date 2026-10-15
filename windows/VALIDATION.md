@@ -502,3 +502,59 @@ Preregistration, baseline/build grading and validator receipts are under support
 [the release gate](../docs/windows-x64-release-gate.md) for the remaining native
 x64 versus physical-hardware checks. Neither cross-build nor emulation completes
 the owner's real-device release requirement.
+
+## P3 baseline and state-preserving automatic refresh
+
+Mission `m-eced4d8a`, task `t-3864e422`, follows the owner's comparison with
+Android P2 and the web client. Immutable baseline `26ea074b` delivers the
+measured Demo/codex context and actual Approvals/Chat selections. Both automatic
+fake read counts remain zero. Existing manual buttons then deliver approvals,
+sessions and transcript reads through the same API. Two known history messages
+render in one read-only text box; distinct accessible message cards, speaker
+labels and body elements are absent. The actual product's direct outer tabs
+are exactly Status, Inbox and Workspace. These qualify the three intended
+behavioral REDs before treatment.
+
+The functional host closes naturally 0; its expected semantic refusal is
+wrapper exit 80 and outer PowerShell exit 1. The separate root-menu controller
+loses `Get-Process.ExitCode` and remains a failed metadata instrument. Its
+observed old menu still qualifies the semantic RED: the exact source-bound
+single-action observer task completes with result 0, the completion marker is
+fresh, and the product closes naturally 0 with pins and cleanup intact. That
+does not turn the original failed controller receipt into a PASS.
+
+Checkpoint `b0c8d069` replaces nested pivots with direct navigation, adds actual
+message items and refreshes only the selected section. The recurring interval
+is 30 seconds after completion; chat context edits coalesce for 350 milliseconds.
+Per-loop singleflight and cancellation are tested with a controlled delay and
+late fake results, not wall-clock speed. Selected session, draft, history and
+uncertain retry identity survive session-list refresh. System/tool roles keep
+their labels; unknown roles use neutral Message while retaining original state.
+
+Review of the new refresh path produces three additional actual fake-test REDs:
+401/403 session failures and a denied permission probe combined with a separate
+list failure leave old allowed action state visible. Publishing the fresh probe
+independently and applying the existing refusal policy fixes those cases. All
+11 session-refresh cases then pass; 18 callback/presentation cases also pass,
+zero failures/skips and zero final compile warnings. This uses a private .NET 10
+portable test host referencing the exact .NET 9 Client, with no Locker or UI
+execution claim. The first draft compile error and an analyzer-warning run are
+retained; neither is called a semantic RED or a zero-warning pass.
+
+The native Windows VM suite on `b0c8d069` then passes **223/223**, zero failures
+or skips: the exact previous 194 plus the 29 new cases. Tests request ARM64;
+actual testhost CPU identity is not separately measured. The first product
+build fails `CS1503`: the new layout helper passes a `UIElement` to
+`Grid.SetRow`, which requires `FrameworkElement`. Narrowing that helper's
+parameter type is the complete correction; every caller already supplies a
+framework element. No Client, test, contract, fixture or Locker bytes change,
+so the 223-case evidence can be reused by exact input equivalence, not called
+a rerun on the corrected commit. The failed build is retained.
+
+Fresh product builds and full-shell UI/capture qualify separately. The
+same production shell is linked into a private supplied-client fixture; its
+constructor creates no connection store or credential vault. Source binding
+uses immutable checkpoint files, with explicit Git LF/Windows CRLF mapping.
+Evidence and preregistration: support
+`orchestration/evidence/codex-windows-p3-20261015/`. See
+[the parity design](../docs/windows-p3-parity.md) for scope and refresh limits.

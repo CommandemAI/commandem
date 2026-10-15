@@ -130,6 +130,7 @@ public sealed record ChatState
     public bool Completed { get; init; }
     public ChatEvent? Confirmation { get; init; }
     public string? Error { get; init; }
+    public string? SessionError { get; init; }
     public string? Notice { get; init; }
     public MutationAccess Access { get; init; } = MutationAccess.Unknown;
     public bool CanLoadOlder => HasMore && NextBefore is not null && !IsLoadingTranscript && !IsSending;

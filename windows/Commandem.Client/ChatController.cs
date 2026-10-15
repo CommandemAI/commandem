@@ -47,7 +47,7 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             Provider = string.IsNullOrWhiteSpace(session.Provider) ? state.Provider : session.Provider,
             SessionProject = string.IsNullOrWhiteSpace(session.SourceProject) ? state.Project : session.SourceProject,
             SessionId = session.Id, Messages = [], HasMore = false, NextBefore = null,
-            IsLoadingTranscript = true, IsSending = false, Draft = "", AttemptKey = null,
+            IsLoadingTranscript = true, IsLoadingSessions = false, IsSending = false, Draft = "", AttemptKey = null,
             AssistantText = "", Completed = false, CanRetry = false, Confirmation = null, Error = null, Notice = null
         });
         if (scope.Api is null) { Update(scope.Generation, s => s with { IsLoadingTranscript = false }); return; }
@@ -65,6 +65,57 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             });
         }
         catch (Exception error) { Update(scope.Generation, s => s with { IsLoadingTranscript = false, Error = Describe(error) }); }
+    }
+
+    // Background list updates are not a new chat/context. Preserve the selected
+    // transcript, draft and uncertain logical turn, and reject late contexts.
+    public async Task RefreshSessionsAsync(CancellationToken cancellation = default)
+    {
+        var scope = Capture();
+        ChatState state;
+        lock (Sync)
+        {
+            state = Snapshot.Value;
+            if (scope.Api is null || Snapshot.Generation != scope.Generation || string.IsNullOrWhiteSpace(state.Project) ||
+                state.IsSending || state.IsLoadingTranscript || state.IsLoadingSessions) return;
+            Update(scope.Generation, s => s with { IsLoadingSessions = true, SessionError = null });
+        }
+        using var linked = Link(scope, cancellation);
+        async Task<MutationAccess> RefreshAccessAsync()
+        {
+            var permissions = await ReadAccessAsync(scope.Api, linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            // A failed session-list read cannot discard a fresh permission
+            // refusal and leave a previously allowed UI grant in place.
+            Update(scope.Generation, s => s with { Access = permissions });
+            return permissions;
+        }
+        try
+        {
+            var access = RefreshAccessAsync();
+            var sessions = scope.Api.GetSessionsAsync(state.Project, state.Provider, linked.Token);
+            await Task.WhenAll(access, sessions).ConfigureAwait(false);
+            var response = await sessions.ConfigureAwait(false);
+            var permissions = await access.ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            Update(scope.Generation, s => s with
+            {
+                Sessions = response.Sessions?.ToArray() ?? [], Access = permissions,
+                IsLoadingSessions = false, SessionError = null
+            });
+        }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested)
+        {
+            Update(scope.Generation, s => s with { IsLoadingSessions = false });
+        }
+        catch (Exception error)
+        {
+            Update(scope.Generation, s => s with
+            {
+                IsLoadingSessions = false, SessionError = Describe(error), Access = AccessAfterError(s.Access, error)
+            });
+        }
+        finally { linked.Cancel(); }
     }
 
     public async Task LoadOlderAsync(CancellationToken cancellation = default)
