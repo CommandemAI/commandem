@@ -24,10 +24,24 @@
 // validation, and dry-run renderer) shipped with no CLI verb, no dispatch,
 // and no spend. P2 adds the `op` verb (cmd/commandem/op.go): plan/ls/show/
 // status/report/pause/resume/stop are wired to this store; `op start`
-// VALIDATES and PERSISTS an approved plan only -- it does not dispatch.
-// Stage.SwarmID/Launcher and the Integration/SuiteRun shapes stay unused
-// until dispatch (P3) and the integrator land, so the schema does not need
-// to change again when they do.
+// (without --execute) VALIDATES and PERSISTS an approved plan only -- it
+// still does not dispatch.
+//
+// P3 (Mission 850 task t-b7732e5f) adds `op start --execute`: an explicit,
+// user-typed command (never a daemon or schedule, the rollout decision's
+// gate) that dispatches a ready stage's lanes with a bounded fan-out through
+// the SAME guarded runtime every conduct/orchestrate worker uses
+// (cmd/commandem/op_dispatch.go -> runAcrossProjects: the RiskyToolDenylist
+// floor, the kill switch, per-run turn/budget caps, receipts, queue-visible
+// AgentRuns), then runs the stacked-batch integrator
+// (internal/operationintegrate) over each finished stage before advancing to
+// the next -- all synchronously inside that one invocation, which is what
+// keeps "no daemon" true while still "advancing stages as dependencies
+// finish." Stage.Launcher and Lane.SwarmWorker stay unused in P3 (dispatch
+// is deliberately UNSTAMPED, not wired to internal/swarm, a scope reduction
+// recorded honestly rather than silently -- see the P3 honest-limits note in
+// docs/design-operation-runner.md's task record). Integration/SuiteRun/
+// LaneVerdict are exactly the shape P1 reserved, now populated for real.
 package operation
 
 import (
@@ -95,19 +109,20 @@ func (s Status) Terminal() bool { return s == StatusFinished || s == StatusStopp
 type StageStatus string
 
 const (
-	StagePending     StageStatus = "pending"     // not yet eligible: an earlier stage is not done/skipped
-	StageReady       StageStatus = "ready"       // eligible to dispatch now (operation-level context)
-	StageDispatching StageStatus = "dispatching" // dispatch initiated, no lane confirmed launched yet
-	StageRunning     StageStatus = "running"     // at least one lane dispatched, integration not terminal
-	StageIntegrating StageStatus = "integrating" // the stacked-batch integrator is running
-	StageDone        StageStatus = "done"        // integration passed (or every lane skipped)
-	StageDegraded    StageStatus = "degraded"    // integration failed/conflicted/partial; needs the owner
-	StageSkipped     StageStatus = "skipped"     // every lane skipped (owner chose not to run this stage)
+	StagePending        StageStatus = "pending"         // not yet eligible: an earlier stage is not done/skipped
+	StageReady          StageStatus = "ready"           // eligible to dispatch now (operation-level context)
+	StageDispatching    StageStatus = "dispatching"     // dispatch initiated, no lane confirmed launched yet
+	StageRunning        StageStatus = "running"         // at least one lane dispatched, integration not terminal
+	StageIntegrating    StageStatus = "integrating"     // the stacked-batch integrator is running
+	StageDone           StageStatus = "done"            // integration passed and landed (or every lane skipped)
+	StageDegraded       StageStatus = "degraded"        // integration failed/conflicted/partial; needs the owner
+	StageAwaitingReview StageStatus = "awaiting_review" // integration passed honestly but was NOT landed (AutoIntegrate is off, or `op integrate --execute` is still owed); needs the owner, nothing is broken (P3)
+	StageSkipped        StageStatus = "skipped"         // every lane skipped (owner chose not to run this stage)
 )
 
 // StageStatuses lists every StageStatus.
 func StageStatuses() []StageStatus {
-	return []StageStatus{StagePending, StageReady, StageDispatching, StageRunning, StageIntegrating, StageDone, StageDegraded, StageSkipped}
+	return []StageStatus{StagePending, StageReady, StageDispatching, StageRunning, StageIntegrating, StageDone, StageDegraded, StageAwaitingReview, StageSkipped}
 }
 
 // LaneState is one lane's launch state (vocab operation_lane_states). A
@@ -144,13 +159,16 @@ const (
 	EventPaused          EventKind = "paused"
 	EventResumed         EventKind = "resumed"
 	EventBudgetNearCap   EventKind = "budget_near_cap"
+	// EventLaneAdjusted is `op adjust` (P3): a still-planned lane was dropped
+	// or added. Detail distinguishes which.
+	EventLaneAdjusted EventKind = "lane_adjusted"
 )
 
 // EventKinds lists every EventKind.
 func EventKinds() []EventKind {
 	return []EventKind{EventCreated, EventAuthorized, EventStageDispatched, EventStageFinished, EventStageIntegrated,
 		EventStageSkipped, EventStageHeldQuota, EventStageRerouted, EventLaneFailedOver,
-		EventStopped, EventPaused, EventResumed, EventBudgetNearCap}
+		EventStopped, EventPaused, EventResumed, EventBudgetNearCap, EventLaneAdjusted}
 }
 
 // Event is one control-plane fact. Actor is "owner", "planner", or
@@ -185,16 +203,50 @@ type SuiteRun struct {
 	At        time.Time `json:"at"`
 }
 
-// Integration is the stacked-batch result for one stage (unused until P4;
-// the shape ships now so the schema is settled).
+// LaneVerdict is one lane's GATE-HONESTY evidence, recorded by the
+// integrator BEFORE it stacks anything (Mission 850 P3, owner decision 2:
+// "a lane's own verify gate must be shown FAILING on the unchanged base
+// before that lane is eligible to auto-merge"). This is the mechanized form
+// of the project's own fan-out operating policy lesson ("`go build && go
+// test` passes on the UNCHANGED repo" -- a vacuous gate accepts a no-op).
+//
+// Base is the lane's own verify command run against the project's CURRENT,
+// UNMODIFIED trunk (the project's primary checkout, untouched); it must FAIL
+// (non-vacuous: the gate actually discriminates "done" from "not done").
+// Branch is the SAME command run against the lane's own branch; it must
+// PASS (honest: the lane's "I'm done" claim is backed by its own gate).
+// Eligible is true only when both hold; a lane that is not Eligible never
+// disqualifies the OTHER lanes individually, but per the owner's "auto-merge
+// only when ALL hold" framing it blocks AUTO-MERGE for the whole batch (see
+// Integration.Status "awaiting_review") -- never a silent merge.
+type LaneVerdict struct {
+	LaneID       string `json:"lane_id"`
+	Verify       string `json:"verify,omitempty"`
+	BaseFailed   bool   `json:"base_failed"`             // true = non-vacuous (good)
+	BaseOutput   string `json:"base_output,omitempty"`   // bounded tail
+	BranchPassed bool   `json:"branch_passed"`           // true = honest (good)
+	BranchOutput string `json:"branch_output,omitempty"` // bounded tail
+	Eligible     bool   `json:"eligible"`
+	Reason       string `json:"reason,omitempty"` // set when not Eligible
+}
+
+// Integration is the stacked-batch result for one stage. Status values:
+// "pending" (not yet attempted), "running" (in progress), "passed" (the
+// stack's full suite passed AND it auto-merged), "awaiting_review" (every
+// gate was honest and the suite passed, but it was NOT landed -- AutoIntegrate
+// is off, or a vacuous/dishonest lane gate blocked the whole batch), "failed"
+// (the stacked suite itself failed), "conflict" (a lane could not be
+// stacked), "partial" (some lanes landed, some did not -- reserved for a
+// future multi-attempt integrate, unused by the P3 single-pass integrator).
 type Integration struct {
-	Status     string     `json:"status"` // pending|running|passed|failed|conflict|partial
-	StackedAt  *time.Time `json:"stacked_at,omitempty"`
-	Order      []string   `json:"order"` // lane ids, the stacking order actually used
-	SuiteRuns  []SuiteRun `json:"suite_runs"`
-	Landed     []string   `json:"landed"`     // lane ids that made it to trunk
-	Conflicted []string   `json:"conflicted"` // lane ids left on their own branch, unresolved
-	Notes      []string   `json:"notes"`
+	Status       string        `json:"status"`
+	StackedAt    *time.Time    `json:"stacked_at,omitempty"`
+	Order        []string      `json:"order"` // lane ids, the stacking order actually used
+	LaneVerdicts []LaneVerdict `json:"lane_verdicts,omitempty"`
+	SuiteRuns    []SuiteRun    `json:"suite_runs"`
+	Landed       []string      `json:"landed"`     // lane ids that made it to trunk
+	Conflicted   []string      `json:"conflicted"` // lane ids left on their own branch, unresolved
+	Notes        []string      `json:"notes"`
 }
 
 // Lane is one unit of dispatch: one project, one roadmap Mission, one task.
@@ -203,22 +255,32 @@ type Integration struct {
 // docs/design-operation-runner.md section 3.5 -- an operation never re-walks
 // the live roadmap graph to re-derive its own stage order).
 type Lane struct {
-	ID            string    `json:"id"`          // "s<stage>-l<n>", stable, never reused
-	Project       string    `json:"project"`     // registry name (reference)
-	MissionRef    string    `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
-	Title         string    `json:"title,omitempty"`
-	Task          string    `json:"task"` // the exact dispatch prompt
-	DependsOn     []string  `json:"depends_on,omitempty"`
-	ResourceClass string    `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
-	Account       string    `json:"account,omitempty"`        // "" = role-resolved per project
-	Agent         string    `json:"agent,omitempty"`
-	Model         string    `json:"model,omitempty"`
-	MaxTurns      int       `json:"max_turns,omitempty"`      // 0 = operation/stage default
-	MaxBudgetUSD  float64   `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
-	EstCostUSD    float64   `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
-	Verify        string    `json:"verify,omitempty"`         // "" = project's check_command
-	SwarmWorker   string    `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+)
-	State         LaneState `json:"state"`
+	ID            string   `json:"id"`          // "s<stage>-l<n>", stable, never reused
+	Project       string   `json:"project"`     // registry name (reference)
+	MissionRef    string   `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
+	Title         string   `json:"title,omitempty"`
+	Task          string   `json:"task"` // the exact dispatch prompt
+	DependsOn     []string `json:"depends_on,omitempty"`
+	ResourceClass string   `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
+	Account       string   `json:"account,omitempty"`        // "" = role-resolved per project
+	Agent         string   `json:"agent,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	MaxTurns      int      `json:"max_turns,omitempty"`      // 0 = operation/stage default
+	MaxBudgetUSD  float64  `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
+	EstCostUSD    float64  `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
+	Verify        string   `json:"verify,omitempty"`         // "" = project's check_command
+	SwarmWorker   string   `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md P3 honest-limits note)
+	// The fields below are the DISPATCH OUTCOME (P3), written once after the
+	// lane's run.Run.Func completes. A lane with State==LaneDispatched and an
+	// empty Branch produced no change (a legitimate "already done" outcome,
+	// never treated as a failure) and is promoted straight to LaneIntegrated
+	// by the integrator -- there is nothing to stack or land.
+	Branch   string    `json:"branch,omitempty"`   // the branch the dispatch left in the project's repo, if any
+	DiffStat string    `json:"diffstat,omitempty"` // short diffstat of Branch vs trunk at dispatch time
+	Reason   string    `json:"reason,omitempty"`   // the autopilot stop reason ("sentinel", "max-turns", "error", ...)
+	RunID    string    `json:"run_id,omitempty"`   // the queue-visible AgentRun id (commandem queue / kill --run)
+	Err      string    `json:"error,omitempty"`    // set when the dispatch itself errored
+	State    LaneState `json:"state"`
 }
 
 // Stage is one ordered step of the plan. Index is the structural execution
@@ -367,6 +429,10 @@ func (c *Operation) Bound() {
 			}
 			for si := range g.Integration.SuiteRuns {
 				g.Integration.SuiteRuns[si].Output = truncate(g.Integration.SuiteRuns[si].Output, MaxSuiteOutputBytes)
+			}
+			for vi := range g.Integration.LaneVerdicts {
+				g.Integration.LaneVerdicts[vi].BaseOutput = truncate(g.Integration.LaneVerdicts[vi].BaseOutput, MaxSuiteOutputBytes)
+				g.Integration.LaneVerdicts[vi].BranchOutput = truncate(g.Integration.LaneVerdicts[vi].BranchOutput, MaxSuiteOutputBytes)
 			}
 		}
 	}
