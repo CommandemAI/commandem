@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -728,7 +728,21 @@ generate-contract-kotlin:
 	@echo "  (StatusDecoder.kt); point a generated-sources dir at $(CONTRACT_GEN_DIR)/kotlin/ (or copy"
 	@echo "  these files in) and set --package to app.commandem.android.contract to match it."
 
-# Both client generators. Swift codegen (internal/contract/gen -lang swift)
-# is a separate Go-only emitter per docs/design-api-contract.md section 5
-# and ships with the Shared Swift Package (CommandemKit) unit, not here.
-generate-clients: generate-contract-ts generate-contract-kotlin
+# C# records for the WinUI 3 client (Mission m-eced4d8a), windows/
+# Commandem.Contract/Generated/. Unlike the TS/Kotlin targets above, this
+# is Go-only (no npx/dotnet-tool step) -- the same reflection walker
+# GenerateSchema uses, emitting C# text instead of JSON Schema -- so its
+# output is COMMITTED like contract/schema/*.v1.json, not gitignored dev-
+# time output. internal/contract/csharp_test.go's TestContractCSharpInSync
+# is the drift gate. See internal/contract/csharp.go's package doc comment
+# for why the Go-emitter path was chosen over NSwag (docs/design-api-
+# contract.md section 5's C# row, decided once Mission m-eced4d8a started).
+generate-contract-cs:
+	@mkdir -p windows/Commandem.Contract/Generated
+	go run ./internal/contract/gen -lang csharp -out windows/Commandem.Contract/Generated
+	@echo "commandem: wrote windows/Commandem.Contract/Generated/*.g.cs"
+
+# Swift codegen (internal/contract/gen -lang swift) is a separate Go-only
+# emitter per docs/design-api-contract.md section 5 and ships with the
+# Shared Swift Package (CommandemKit) unit, not here.
+generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
