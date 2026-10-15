@@ -1199,6 +1199,31 @@ enum TranscriptDoc {
     }
     static func clearOptionChecks() { optionChecked.removeAll() }
 
+    /// True while the reader has ticked at least one multi-select option and
+    /// not yet sent it (clearOptionChecks happens only on a successful
+    /// optionsend, or an explicit clear).
+    ///
+    /// THE FIX for "options followed by text/more messages don't send" (owner
+    /// report 2026-10-15, linked to bug 2's subagent-message flood): both
+    /// transcript renderers auto-scroll to follow new content when the
+    /// reader was already pinned to the bottom (AppKitTranscriptView's
+    /// `updateNSView` / the SwiftUI path's `StreamScrollDriver`). The options
+    /// block the owner was looking at WAS the bottom message when it
+    /// rendered -- so the next arriving message (originally subagent
+    /// chatter the main chat should never have shown at all; still possible
+    /// from the coordinator's own ordinary multi-step replies) auto-scrolled
+    /// the viewport to follow it, carrying the checkbox/"Use N selected" row
+    /// out from under the reader's eyes between the tick and the tap. The
+    /// resulting click lands on whatever now occupies that screen position
+    /// -- ordinary text, not the link -- which is indistinguishable from "it
+    /// did nothing": no error, no composer text, no rebuild. A reader
+    /// mid-decision on a pending selection must not have the page moved out
+    /// from under them, so both auto-follow call sites gate on this being
+    /// false. Cleared the same way optionChecked itself clears (a successful
+    /// send, or an explicit reset), so normal auto-follow resumes immediately
+    /// once the decision is no longer pending.
+    static var hasPendingOptionSelection: Bool { !optionChecked.isEmpty }
+
     /// Renders a ```options block as a clear NUMBERED list, each row tappable.
     ///
     /// Owner 2026-09-06: pills were tried first and looked wrong -- `.background

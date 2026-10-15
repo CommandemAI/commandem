@@ -668,8 +668,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         applyFindTarget(scroll, tv: tv, c: c)
         c.reportScrolledUp(scroll)
 
+        // A pending (ticked, unsent) multi-select option blocks the
+        // ACTIVITY-driven follow only -- firstPaint (opening/navigating to
+        // the conversation) must still jump to latest unconditionally. See
+        // TranscriptDoc.hasPendingOptionSelection for the mechanism.
         if !hasNewFindTarget, followBottom,
-           firstPaint || (activityChanged && autoScrollMode.followsActivity(wasAtBottom: wasAtBottom)) {
+           firstPaint || (activityChanged && autoScrollMode.followsActivity(wasAtBottom: wasAtBottom)
+                          && !TranscriptDoc.hasPendingOptionSelection) {
             // Opening starts at latest. Later activity follows the selected
             // policy; appearance, marker and action changes preserve origin.
             //
@@ -685,7 +690,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
             //   back to the jump.
             DispatchQueue.main.async {
                 guard generation == c.followGeneration,
-                      firstPaint || ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom),
+                      firstPaint || (ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom)
+                                    && !TranscriptDoc.hasPendingOptionSelection),
                       let doc = scroll.documentView else { return }
                 if let tv2 = doc as? NSTextView, let lm = tv2.layoutManager,
                    let tc = tv2.textContainer {
