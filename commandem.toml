@@ -10027,6 +10027,10 @@ missions = [
     title = "Prepare and validate a private cache-only three-pair human-review workflow without refresh, feedback import or training"
     done = true
 
+  [[mission.task]]
+    id = "t-b3e7574a"
+    title = "Project participation preference for Matrix/GNN: settings.toml matrix.include/exclude (names, tag:, group:), per-project commandem.toml [matrix] participate, privacy-sensitive projects excluded by default, Settings toggle + 'commandem matrix projects' showing in/out and why; experiments freeze the effective project set in their manifest; Cardem stays hard-excluded for the transfer test"
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -10078,6 +10082,10 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15 re-check (lane claude-research, t-7dba1103): saved index and feedback ledger are byte-identical to the 2026-10-09 validation (same SHA-256 bindings), so NO-GO is unchanged. Re-ran the offline validator and its 7 discrimination controls (healthy-120 structurally eligible; reverse-duplicates still count as 3 not 120) plus an independent cross-check via the read-only 'commandem sessions --learning-status --json' path (confirmed via source read to touch no transcripts/embeddings/provider). Corpus remains 10/120 labels, 9/8 projects PASS, 3/3 providers PASS, 3/30 cross-provider FAIL, 7/3 related/unrelated (70/30%) FAIL balance, 3/10 (30%) max project share FAIL. Candidate pool (234 non-Cardem sessions/25 projects/3 providers, cached 2026-09-28) already exceeds every coverage minimum, so no non-labeling collection action remains; this is purely ~110 more operator judgments. Per the prereg's own 'never an automatic inference' clause, a model cannot supply them, so this lane stops at that gate rather than substituting or scaling. Zero provider calls, zero writes to matrix_index_v2.json/matrix_feedback.jsonl, zero Cardem admission. Evidence: docs/mission-592-corpus-collection-2026-10-15.md. Task t-7dba1103 stays open."
     at = "2026-10-15T08:33:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner: wants the GNN across all projects to stay a future option, and wants preferences to customize which projects are included/excluded. Coordinator proposed a weak-train/gold-grade preregistration amendment (behavioral signals train, the owner's human labels only grade); awaiting the owner's choice."
+    at = "2026-10-15T08:36:31Z"
 
 [[mission]]
   id = "m-cc030d2b"
