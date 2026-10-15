@@ -1,12 +1,17 @@
 package e2e
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 )
 
 // TestOpPlanDispatchesNothingAndStartAuthorizesOnly is the P2 e2e case for
@@ -147,17 +152,17 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeF(t, filepath.Join(repo, "commandem.toml"),
-		"name = \"op-e2e-exec\"\ncheck_command = \"test -f done.txt\"\n\n[op]\nmissions = [\"m-0000000a\"]\n\n"+
+		"name = \"op-e2e-exec\"\ncheck_command = \"true\"\n\n[op]\nmissions = [\"m-0000000a\"]\n\n"+
 			"[[mission]]\nid = \"m-0000000a\"\ntitle = \"done.txt\"\nstatus = \"now\"\n")
 	writeF(t, filepath.Join(repo, "README.md"), "scratch op e2e repo\n")
 	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+		{"init", "-q", "-b", "main"}, {"config", "user.email", "fixture@users.noreply.github.com"}, {"config", "user.name", "fixture"},
 		{"config", "commit.gpgsign", "false"},
+		{"config", "core.hooksPath", filepath.Join(c.home, "empty-hooks")},
 		{"add", "-A"}, {"commit", "-q", "-m", "init"},
 	} {
-		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", a, err, out)
-		}
+		opE2EGateGit(t, c.home, repo, a...)
+
 	}
 	if _, stderr, code := c.run("add", repo); code != 0 {
 		t.Fatalf("add: exit %d: %s", code, stderr)
@@ -177,6 +182,21 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	}
 	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
 
+	// Repo health is deliberately green on unchanged trunk. Mission proof
+	// comes only from the separately authored, reviewed and preflighted gate.
+	contract := opE2EReviewedMissionGate(t, repo)
+	preflightOut, preflightErr, code := c.runEnv(env, "gate", "preflight", "op-e2e-exec", "--id", contract.ID, "--apply", "--json")
+	if code != 0 {
+		t.Fatalf("gate preflight --apply: exit %d: %s %s", code, preflightOut, preflightErr)
+	}
+	stored, err := gatecontract.Load(filepath.Join(repo, ".commandem", "gates", contract.ID+".json"))
+	if err != nil || stored.Readiness(time.Now(), 24*time.Hour) != gatecontract.ReadinessPreflighted {
+		t.Fatalf("Mission gate was not persisted preflighted: %v: %s", err, preflightOut)
+	}
+	opE2EGateGit(t, c.home, repo, "add", ".commandem")
+	opE2EGateGit(t, c.home, repo, "commit", "-q", "-m", "test: author e2e Mission outcome gate")
+	beforeHead := opE2EGateGit(t, c.home, repo, "rev-parse", "HEAD")
+
 	planOut, planErr, code := c.runEnv(env, "op", "plan", "--stage", "--json")
 	if code != 0 {
 		t.Fatalf("op plan --stage: exit %d: %s %s", code, planOut, planErr)
@@ -184,7 +204,12 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	var planEnv struct {
 		Plan struct {
 			Operation struct {
-				ID string `json:"id"`
+				ID     string `json:"id"`
+				Stages []struct {
+					Lanes []struct {
+						GateContract *gatecontract.GateContract `json:"gate_contract"`
+					} `json:"lanes"`
+				} `json:"stages"`
 			} `json:"operation"`
 		} `json:"plan"`
 	}
@@ -194,6 +219,11 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	id := planEnv.Plan.Operation.ID
 	if id == "" {
 		t.Fatalf("no operation id staged: %s", planOut)
+	}
+	stages := planEnv.Plan.Operation.Stages
+	if len(stages) != 1 || len(stages[0].Lanes) != 1 || stages[0].Lanes[0].GateContract == nil ||
+		stages[0].Lanes[0].GateContract.ID != contract.ID || stages[0].Lanes[0].GateContract.Revision != contract.Revision {
+		t.Fatalf("real binary did not freeze the authored Mission gate: %s", planOut)
 	}
 
 	startOut, startErr, code := c.runEnv(env, "op", "start", id, "--execute", "--yes", "--json")
@@ -205,8 +235,16 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 			Status string `json:"status"`
 			Stages []struct {
 				Integration *struct {
-					Status string   `json:"status"`
-					Landed []string `json:"landed"`
+					Status       string   `json:"status"`
+					Landed       []string `json:"landed"`
+					LaneVerdicts []struct {
+						Base   *gatecontract.GateResult `json:"base_gate"`
+						Branch *gatecontract.GateResult `json:"branch_gate"`
+					} `json:"lane_verdicts"`
+					SuiteRuns []struct {
+						Command string `json:"command"`
+						Passed  bool   `json:"passed"`
+					} `json:"suite_runs"`
 				} `json:"integration"`
 			} `json:"stages"`
 		} `json:"operation"`
@@ -224,6 +262,21 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "done.txt")); err != nil {
 		t.Fatalf("done.txt not on trunk after auto-merge: %v", err)
 	}
+	integration := startEnv.Operation.Stages[0].Integration
+	if len(integration.LaneVerdicts) != 1 || integration.LaneVerdicts[0].Base == nil || integration.LaneVerdicts[0].Branch == nil {
+		t.Fatalf("missing structured Mission evidence: %s", startOut)
+	}
+	verdict := integration.LaneVerdicts[0]
+	if verdict.Base.Status != gatecontract.ResultRejected || verdict.Branch.Status != gatecontract.ResultPassed ||
+		verdict.Base.ContractRevision != contract.Revision || verdict.Branch.ContractRevision != contract.Revision {
+		t.Fatalf("Mission gate did not prove baseline RED/branch GREEN at its frozen revision: %s", startOut)
+	}
+	if len(integration.SuiteRuns) != 1 || integration.SuiteRuns[0].Command != "true" || !integration.SuiteRuns[0].Passed {
+		t.Fatalf("repo health must remain an independent passing suite: %s", startOut)
+	}
+	if afterHead := opE2EGateGit(t, c.home, repo, "rev-parse", "HEAD"); afterHead == beforeHead {
+		t.Fatal("reported real-binary integration did not advance primary HEAD")
+	}
 
 	// Dispatch went through runAcrossProjects, so the fleet queue now shows
 	// the finished worker run -- the opposite of the P2 assertion above.
@@ -240,4 +293,61 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	if len(queueEnv.Runs) != 1 {
 		t.Fatalf("queue --json after op start --execute has %d run(s), want 1 (queue-visible AgentRun): %s", len(queueEnv.Runs), queueOut)
 	}
+}
+
+// opE2EReviewedMissionGate writes an authored gate; the REAL compiled CLI
+// executes its controls and persists preflight evidence before op plan runs.
+// During execution the same check asserts the fake worker's actual deliverable.
+func opE2EReviewedMissionGate(t *testing.T, repo string) gatecontract.GateContract {
+	t.Helper()
+	fixture := []byte("e2e Mission gate controls\n")
+	sum := sha256.Sum256(fixture)
+	fixtureRel := ".commandem/gates/fixtures/op-control.txt"
+	if err := os.MkdirAll(filepath.Join(repo, ".commandem", "gates", "fixtures"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(repo, filepath.FromSlash(fixtureRel)), string(fixture))
+	exit := 0
+	contract := gatecontract.GateContract{
+		Format: gatecontract.ContractFormat, SchemaVersion: gatecontract.SchemaVersion,
+		ID: "mission-outcome", Title: "E2E Mission outcome", Project: "op-e2e-exec",
+		MissionRef: "op-e2e-exec@m-0000000a", Goal: "The dispatched worker creates done.txt.",
+		Aggregation: gatecontract.AggregateAll, FailurePolicy: gatecontract.FailureStop,
+		MutationPolicy: gatecontract.MutationPolicy{Add: []string{"done.txt"}},
+		Provenance:     gatecontract.Provenance{Source: gatecontract.ProvenanceUserAuthored, Reviewed: true},
+		Limitations:    []string{"This fake-worker file check does not prove a live provider or user interface."},
+		Claims: []gatecontract.CompletionClaim{{
+			ID: "deliverable", Statement: "The requested worker deliverable exists",
+			Evidence: []gatecontract.EvidenceRequirement{{ID: "proof", Kind: gatecontract.EvidenceTest, Description: "Authored deliverable check exit status"}},
+			Checks: []gatecontract.GateCheck{{
+				ID: "verify", Kind: gatecontract.CheckCommand, EvidenceIDs: []string{"proof"},
+				Command:          "case \"$COMMANDEM_GATE_CONTROL\" in negative) exit 1;; positive) exit 0;; esac\ntest -f done.txt",
+				WorkingDirectory: ".", TimeoutSeconds: 10, Expected: gatecontract.CheckExpectation{ExitCode: &exit},
+				NegativeControl: &gatecontract.ControlSpec{Fixture: fixtureRel, FixtureSHA256: hex.EncodeToString(sum[:]), Expected: gatecontract.ControlRed},
+				PositiveControl: &gatecontract.ControlSpec{Fixture: fixtureRel, FixtureSHA256: hex.EncodeToString(sum[:]), Expected: gatecontract.ControlGreen},
+			}},
+		}},
+	}
+	resolved, err := contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := gatecontract.ValidateContract(resolved); len(issues) != 0 {
+		t.Fatalf("invalid authored e2e gate fixture: %v", issues)
+	}
+	if err := gatecontract.Save(filepath.Join(repo, ".commandem", "gates", resolved.ID+".json"), resolved); err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+func opE2EGateGit(t *testing.T, home, repo string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+	cmd.Env = append(baseEnv(home), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
 }

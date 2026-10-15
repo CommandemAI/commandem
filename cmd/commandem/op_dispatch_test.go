@@ -153,8 +153,8 @@ func opDecodeOperation(t *testing.T, out string) operation.Operation {
 // "advancing stages as dependencies finish" rather than firing every stage
 // at once.
 func TestOpStartExecuteDispatchesAndAdvancesStages(t *testing.T) {
-	opDispatchFixtureEnv(t)
-	dirA := opGitProject(t, "proja", `check_command = "test -f file-a.txt"
+	opGateFixtureEnv(t)
+	dirA := opGitProject(t, "proja", `check_command = "true"
 
 [op]
 missions = ["m-0000000a"]
@@ -164,7 +164,7 @@ id = "m-0000000a"
 title = "file-a.txt"
 status = "now"
 `)
-	dirB := opGitProject(t, "projb", `check_command = "test -f file-b.txt"
+	dirB := opGitProject(t, "projb", `check_command = "true"
 
 [op]
 missions = ["m-0000000b"]
@@ -175,6 +175,9 @@ title = "file-b.txt"
 status = "now"
 depends_on = ["proja@m-0000000a"]
 `)
+	// Repository health is independent of each Mission outcome gate.
+	opGateFixtureContract(t, dirA, "proja", "m-0000000a", "outcome.json", "test -f file-a.txt")
+	opGateFixtureContract(t, dirB, "projb", "m-0000000b", "outcome.json", "test -f file-b.txt")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", opFakeClaudeThatWorks(t))
 
 	code, out := execVerb(t, "op", "plan", "--stage", "--json")
@@ -347,8 +350,8 @@ func gitLog(t *testing.T, dir string) string {
 // safe, narrowing direction): the record's AutoIntegrate flips to false, and
 // the real dispatch that follows lands in awaiting_review, never merged.
 func TestOpStartResumeHonorsManualOverride(t *testing.T) {
-	opDispatchFixtureEnv(t)
-	dir := opGitProject(t, "demo", `check_command = "test -f file-a.txt"
+	opGateFixtureEnv(t)
+	dir := opGitProject(t, "demo", `check_command = "true"
 
 [op]
 missions = ["m-0000000a"]
@@ -358,6 +361,8 @@ id = "m-0000000a"
 title = "file-a.txt"
 status = "now"
 `)
+	// Repository health is independent of the Mission outcome gate.
+	opGateFixtureContract(t, dir, "demo", "m-0000000a", "outcome.json", "test -f file-a.txt")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", opFakeClaudeThatWorks(t))
 
 	code, out := execVerb(t, "op", "plan", "--stage", "--json")
@@ -529,8 +534,8 @@ status = "now"
 // still does NOT auto-merge -- it lands in awaiting_review, trunk untouched
 // -- until the owner explicitly runs `op integrate --execute`.
 func TestOpStartExecuteManualPrefThenManualIntegrate(t *testing.T) {
-	opDispatchFixtureEnv(t)
-	dir := opGitProject(t, "demo", `check_command = "test -f file-a.txt"
+	opGateFixtureEnv(t)
+	dir := opGitProject(t, "demo", `check_command = "true"
 
 [op]
 missions = ["m-0000000a"]
@@ -540,6 +545,8 @@ id = "m-0000000a"
 title = "file-a.txt"
 status = "now"
 `)
+	// Repository health is independent of the Mission outcome gate.
+	opGateFixtureContract(t, dir, "demo", "m-0000000a", "outcome.json", "test -f file-a.txt")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", opFakeClaudeThatWorks(t))
 
 	code, out := execVerb(t, "op", "plan", "--stage", "--json")

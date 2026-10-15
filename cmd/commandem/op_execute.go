@@ -33,6 +33,9 @@ import (
 // finishes on its own turn-boundary kill check (the same discipline
 // orchestrate/conduct already hold).
 func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings []operation.PlanWarning) int {
+	if err := operation.CheckExecutable(o); err != nil {
+		return opError(cmd, err)
+	}
 	// AUTHORIZATION PIN: freeze the owner's global policy for the whole
 	// multi-stage run, the same discipline autopilot/orchestrate/conduct
 	// already hold -- a lane can never widen its own floor mid-operation by
@@ -52,6 +55,9 @@ func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings
 			return opError(cmd, err)
 		}
 		o = fresh
+		if err := operation.CheckExecutable(o); err != nil {
+			return opError(cmd, err)
+		}
 		status := operation.Derive(o, time.Now())
 		if status.Terminal() {
 			break
@@ -81,6 +87,9 @@ func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings
 			break
 		}
 		stageIdx := ready[0]
+		if err := opCheckGateBindings(o, stageIdx, time.Now()); err != nil {
+			return opError(cmd, err)
+		}
 		stageWarnings, err := opCheckExperimentIntents(o, stageIdx)
 		if err != nil {
 			return opError(cmd, err)

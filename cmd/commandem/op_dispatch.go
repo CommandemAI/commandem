@@ -46,7 +46,7 @@ func opResolveRegistryProject(name string) (registry.ProjectConfig, error) {
 			return p, nil
 		}
 	}
-	return registry.ProjectConfig{}, fmt.Errorf("lane project %q no longer resolves in the registry", name)
+	return registry.ProjectConfig{}, fmt.Errorf("lane project %q no longer resolves in the registry: %w", name, registry.ErrNotRegistered)
 }
 
 // opDispatchStage dispatches every still-LanePlanned lane of stage idx with a
@@ -62,6 +62,9 @@ func opResolveRegistryProject(name string) (registry.ProjectConfig, error) {
 // Results are returned in the SAME order as the lanes passed to it, so the
 // caller can zip them back onto Stage.Lanes by index.
 func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) ([]operation.Lane, []orchestrate.SubResult, error) {
+	if err := opCheckGateBindings(o, stageIdx, time.Now()); err != nil {
+		return nil, nil, err
+	}
 	if _, err := opCheckExperimentIntents(o, stageIdx); err != nil {
 		return nil, nil, err
 	}
@@ -135,14 +138,12 @@ func opIsCompletionReason(reason string) bool {
 }
 
 // opApplyDispatchResults writes each lane's dispatch outcome back onto the
-// Operation record under the store's own lock. A lane that produced no
-// branch AND genuinely, cleanly completed (opIsCompletionReason, Err=="") is
-// promoted straight to LaneIntegrated -- an honest "already done, nothing to
-// change" outcome with nothing for the integrator to evaluate or stack.
-// Anything else with no branch (an error, a kill, exhausted quota/budget/
-// turns, or a declared-impossible goal) stays LaneDispatched; opIntegrateStage
-// treats THAT as a crashed lane that poisons the whole stage, never a silent
-// no-op promotion (audit finding #1).
+// Operation record under the store's own lock. Every terminal provider result
+// stays LaneDispatched until the integrator has checked its evidence. A clean
+// no-branch completion is still a claim, not proof that its Mission is done;
+// the integrator evaluates it and retains review evidence without advancing
+// a dependent stage. An errored/non-completion no-branch result still poisons
+// the stage as a crashed lane (audit finding #1).
 func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.Lane, results []orchestrate.SubResult) error {
 	if len(lanes) == 0 {
 		return nil
@@ -174,13 +175,6 @@ func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.
 			lane.Reason = res.Reason
 			lane.RunID = res.RunID
 			lane.Err = res.Err
-			if lane.Branch == "" && lane.Err == "" && opIsCompletionReason(lane.Reason) {
-				// A genuine no-op: the agent declared the goal done/verified
-				// and made no change (already satisfied, or the work needed
-				// none). Anything else with no branch stays LaneDispatched --
-				// see opIsCompletionReason's doc comment.
-				lane.State = operation.LaneIntegrated
-			}
 		}
 		op.AppendEvent(operation.Event{At: now, Kind: operation.EventStageDispatched, StageIndex: &stageIdx,
 			Detail: fmt.Sprintf("%d lane(s) dispatched", len(lanes)), Actor: "scheduler"})

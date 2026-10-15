@@ -40,12 +40,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // MaxGateOutputBytes bounds a captured gate/suite command's output in
-// memory; operation.Bound truncates further to the record's own cap.
+// evidence; operation.Bound truncates further to the record's own cap.
+// The shell runner buffers before truncation; this is not an execution memory cap.
 const MaxGateOutputBytes = 64 << 10
 
 // GateRun is one invocation of a verify or suite command.
@@ -75,7 +77,9 @@ func DefaultRunGate(ctx context.Context, dir, command string) GateRun {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	g := GateRun{Command: command, Passed: err == nil, DurationS: int(time.Since(start).Seconds()), Output: boundOutput(out.String())}
-	if err != nil {
+	if ctx.Err() != nil {
+		g.Err = ctx.Err().Error()
+	} else if err != nil {
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {
 			g.Err = err.Error()
@@ -92,25 +96,32 @@ func boundOutput(s string) string {
 }
 
 // Candidate is one finished lane ready for this project's integration pass:
-// Branch is the branch the dispatch step left in repoDir; Verify is the
-// lane's own gate command, already resolved by the caller (operationintegrate
-// does no registry I/O -- "" means the caller explicitly wants no per-lane
-// gate check, treated as vacuously ineligible per the owner's safety
-// condition, never silently skipped).
+// Branch is the branch the dispatch step left in repoDir, or empty for a
+// clean no-change completion that still needs a gate verdict. GateContract
+// carries a frozen Mission definition. Verify retains the reviewed legacy
+// command contract; absent both, the lane is vacuously ineligible. Source
+// resolution, readiness and operation-schema admission belong to the caller;
+// this package performs no registry or live-contract lookup.
 type Candidate struct {
 	LaneID string
 	Branch string
 	Verify string
+	// GateContract is the frozen Mission definition; it takes precedence over
+	// Verify without flattening authored checks into a shell command.
+	GateContract *gatecontract.GateContract `json:"gate_contract,omitempty"`
+	// ReviewOnly marks a repo-health fallback. Its evidence is retained but
+	// it can never substitute for a Mission-specific gate.
+	ReviewOnly bool `json:"review_only,omitempty"`
 }
 
 // Config bounds one IntegrateProject call.
 type Config struct {
 	AutoIntegrate bool
 	// SuiteCommand is the project's full-suite command (its check_command).
-	// Empty is honored, same as the rest of the project's check-command
-	// convention: nothing to run, so the stack suite trivially "passes".
+	// Empty is not execution evidence and therefore cannot pass the suite.
 	SuiteCommand string
-	RunGate      RunGateFunc // nil = DefaultRunGate
+	RunGate      RunGateFunc                // nil = DefaultRunGate
+	GateRunner   gatecontract.CommandRunner // nil = gatecontract.RunControl
 	Now          func() time.Time
 }
 
@@ -179,18 +190,28 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	}
 	trunkHead = strings.TrimSpace(trunkHead)
 
-	ordered := orderCandidates(repoDir, trunk, candidates)
+	ordered := orderCandidates(repoDir, trunkHead, candidates)
 	for _, c := range ordered {
 		integ.Order = append(integ.Order, c.LaneID)
 	}
 
 	gate := cfg.runGate()
 	allEligible := true
-	for _, c := range ordered {
-		v := laneVerdict(ctx, gate, repoDir, trunk, c)
+	// Pin every lane to the commit actually evaluated. A branch ref moving
+	// during a check must not cause unevaluated code to enter the stack.
+	branchHeads := make([]string, len(ordered))
+	for i, c := range ordered {
+		if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
+			return &Result{Integration: integ}, nil
+		}
+		v, head := laneVerdict(ctx, cfg, repoDir, trunkHead, c)
+		branchHeads[i] = head
 		integ.LaneVerdicts = append(integ.LaneVerdicts, v)
 		if !v.Eligible {
 			allEligible = false
+		}
+		if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
+			return &Result{Integration: integ}, nil
 		}
 	}
 
@@ -202,11 +223,32 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		return nil, fmt.Errorf("operationintegrate: create scratch worktree: %w", err)
 	}
 	defer func() { _ = scratch.Discard() }()
+	if err := verifyScratchBase(scratch, trunkHead); err != nil {
+		integ.Status = "awaiting_review"
+		integ.Notes = append(integ.Notes, err.Error())
+		return &Result{Integration: integ}, nil
+	}
+	if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
+		return &Result{Integration: integ}, nil
+	}
 
 	var landed, conflicted []string
 	stackedAny := false
 	for i, c := range ordered {
-		if _, err := runGit(scratch.Dir, "merge", "--no-ff", "--no-edit", c.Branch); err != nil {
+		// A clean no-branch completion is still evaluated above at the pinned
+		// trunk twice, but contributes no code to the stack and cannot land.
+		if strings.TrimSpace(c.Branch) == "" {
+			continue
+		}
+		head := branchHeads[i]
+		if head == "" {
+			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s has no pinned branch commit; stacking stopped", c.LaneID))
+			for _, rest := range ordered[i:] {
+				conflicted = append(conflicted, rest.LaneID)
+			}
+			break
+		}
+		if _, err := runGit(scratch.Dir, "merge", "--no-ff", "--no-edit", head); err != nil {
 			_, _ = runGit(scratch.Dir, "merge", "--abort")
 			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s could not be stacked (merge conflict against %s); it and everything after it in stacking order are unlanded", c.LaneID, trunk))
 			for _, rest := range ordered[i:] {
@@ -219,7 +261,19 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	}
 
 	var suiteRun *GateRun
+	var stackHead string
 	if stackedAny {
+		// The suite must test the exact stack we assembled. A successful
+		// command must not add a different commit or rebind its checkout and
+		// then have that unreviewed code land under the earlier gate verdicts.
+		out, err := runGit(scratch.Dir, "rev-parse", "HEAD")
+		if err != nil {
+			return nil, fmt.Errorf("operationintegrate: pin stack HEAD before suite: %w", err)
+		}
+		stackHead = strings.TrimSpace(out)
+		if refuseStackDrift(integ, scratch, stackHead) {
+			return &Result{Integration: integ, Conflicted: conflicted}, nil
+		}
 		var sr GateRun
 		if strings.TrimSpace(cfg.SuiteCommand) == "" {
 			// Audit finding #5 (2026-10-15): `sh -c ""` exits 0 trivially, so
@@ -234,12 +288,18 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		}
 		suiteRun = &sr
 		integ.SuiteRuns = append(integ.SuiteRuns, operation.SuiteRun{
-			Scope: "full", Command: cfg.SuiteCommand, Passed: sr.Passed,
+			Scope: "full", Command: cfg.SuiteCommand, Passed: sr.Passed && sr.Err == "",
 			DurationS: sr.DurationS, Output: sr.Output, At: now,
 		})
 	}
 
-	suitePassed := stackedAny && suiteRun != nil && suiteRun.Passed
+	if stackedAny && refuseStackDrift(integ, scratch, stackHead) {
+		return &Result{Integration: integ, Conflicted: conflicted}, nil
+	}
+	if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
+		return &Result{Integration: integ, Conflicted: conflicted}, nil
+	}
+	suitePassed := stackedAny && suiteRun != nil && suiteRun.Passed && suiteRun.Err == ""
 	eligibleToMerge := allEligible && len(conflicted) == 0 && suitePassed
 
 	switch {
@@ -270,18 +330,15 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
 	}
 
-	// Refuse a trunk that moved since the scratch worktree branched (someone
-	// else landed in the meantime): never force, never rebase-on-merge here.
-	live, err := runGit(repoDir, "rev-parse", trunk)
-	if err != nil {
-		return nil, fmt.Errorf("operationintegrate: re-resolve trunk: %w", err)
-	}
-	if strings.TrimSpace(live) != trunkHead {
-		integ.Status = "awaiting_review"
-		integ.Notes = append(integ.Notes, fmt.Sprintf("trunk %s advanced past this batch's base since stacking started; refusing a non-fast-forward merge (re-run to restack)", trunk))
+	if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
 	}
-	mergeOut, err := mergeFFRelay(repoDir, scratch.Branch)
+	if refuseStackDrift(integ, scratch, stackHead) {
+		return &Result{Integration: integ, Conflicted: conflicted}, nil
+	}
+	// Use the validated object ID, never a branch ref the suite or another
+	// actor could move between the final check and git merge.
+	mergeOut, err := mergeFFRelay(repoDir, stackHead)
 	if mergeOut != "" {
 		integ.Notes = append(integ.Notes, fmt.Sprintf("merge output: %s", boundOutput(mergeOut)))
 	}
@@ -296,47 +353,6 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	integ.Conflicted = conflicted
 	integ.Notes = append(integ.Notes, fmt.Sprintf("auto-merged %d lane(s) onto %s", len(landed), trunk))
 	return &Result{Integration: integ, Landed: landed, Conflicted: conflicted, Merged: true}, nil
-}
-
-// laneVerdict runs c's own verify command against trunk's unmodified HEAD
-// (must FAIL) and against c.Branch in an isolated resumed worktree (must
-// PASS), recording full evidence either way.
-func laneVerdict(ctx context.Context, gate RunGateFunc, repoDir, trunk string, c Candidate) operation.LaneVerdict {
-	v := operation.LaneVerdict{LaneID: c.LaneID, Verify: c.Verify}
-	if strings.TrimSpace(c.Verify) == "" {
-		v.Reason = "no verify command resolved for this lane; treated as vacuous (never auto-merged without evidence)"
-		return v
-	}
-	base := gate(ctx, repoDir, c.Verify)
-	v.BaseFailed = !base.Passed
-	v.BaseOutput = base.Output
-
-	branchResult, berr := runGateOnBranch(ctx, gate, repoDir, c.Branch, c.Verify)
-	if berr != nil {
-		v.Reason = fmt.Sprintf("could not check out %s to evaluate its gate: %v", c.Branch, berr)
-		return v
-	}
-	v.BranchPassed = branchResult.Passed
-	v.BranchOutput = branchResult.Output
-
-	switch {
-	case !v.BaseFailed:
-		v.Reason = "vacuous gate: the verify command already passes on the unchanged trunk"
-	case !v.BranchPassed:
-		v.Reason = "dishonest gate: the verify command still fails on the lane's own branch"
-	default:
-		v.Eligible = true
-	}
-	return v
-}
-
-func runGateOnBranch(ctx context.Context, gate RunGateFunc, repoDir, branch, command string) (GateRun, error) {
-	w, err := worktree.Resume(repoDir, branch)
-	if err != nil {
-		return GateRun{}, err
-	}
-	defer func() { _ = w.Remove() }() // keep the branch; only the scratch checkout is throwaway
-	return gate(ctx, w.Dir, command), nil
 }
 
 // orderCandidates sorts smallest-diffstat-first (the design's conflict-

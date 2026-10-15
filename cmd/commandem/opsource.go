@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -121,6 +122,7 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 		return nil, fmt.Errorf("op: load registry: %w", err)
 	}
 	var out []operation.Candidate
+	now := time.Now()
 	for _, p := range projects {
 		eligible := opEligibleMissionRefs(p.WorkingDir)
 		if len(eligible) == 0 {
@@ -131,6 +133,10 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 			if m, err := registry.LoadManifest(p.WorkingDir); err == nil {
 				missions = m.Missions
 			}
+		}
+		catalog, err := opLoadGateCatalog(p)
+		if err != nil {
+			return nil, err
 		}
 		provider := opDefaultProvider(p.Agent)
 		var resourceClass string
@@ -152,6 +158,10 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 				continue // no durable id yet; can't form a stable MissionRef
 			}
 			ref := roadmap.MissionRef{Project: p.Name, ID: mission.Id}
+			contract, err := opMissionGate(catalog, p.Name, ref.String(), now)
+			if err != nil {
+				return nil, err
+			}
 			out = append(out, operation.Candidate{
 				Project:       p.Name,
 				MissionRef:    ref.String(),
@@ -163,6 +173,7 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 				Agent:         p.Agent,
 				ResourceClass: resourceClass,
 				EstCostUSD:    avgCost,
+				GateContract:  contract,
 			})
 		}
 	}

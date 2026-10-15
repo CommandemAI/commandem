@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
@@ -71,6 +72,7 @@ type Candidate struct {
 	MaxTurns      int
 	MaxBudgetUSD  float64
 	Verify        string
+	GateContract  *gatecontract.GateContract `json:"gate_contract,omitempty"`
 	// Task overrides the planner's default synthesized prompt when set.
 	Task string
 
@@ -130,7 +132,7 @@ func budgetKey(account, provider string) string {
 // candidate has exactly one of these.
 type PlanWarning struct {
 	MissionRef string
-	Kind       string // "cycle" | "invalid_candidate" | "out_of_batch_dependency" | "quota_deferred" | "blocked_by_dependency"
+	Kind       string // "cycle" | "invalid_candidate" | "out_of_batch_dependency" | "quota_deferred" | "blocked_by_dependency" | "vacuous_gate"
 	Detail     string
 }
 
@@ -194,6 +196,11 @@ func Plan(in PlanInput) PlanResult {
 		}
 		if _, ok := roadmap.ParseRef(c.MissionRef); !ok {
 			warnings = append(warnings, PlanWarning{MissionRef: c.MissionRef, Kind: "invalid_candidate", Detail: fmt.Sprintf("malformed mission ref %q", c.MissionRef)})
+			excluded = append(excluded, c)
+			continue
+		}
+		if err := validateLaneGate(Lane{Project: c.Project, MissionRef: c.MissionRef, GateContract: c.GateContract}); err != nil {
+			warnings = append(warnings, PlanWarning{MissionRef: c.MissionRef, Kind: "invalid_candidate", Detail: err.Error()})
 			excluded = append(excluded, c)
 			continue
 		}
@@ -297,6 +304,7 @@ func Plan(in PlanInput) PlanResult {
 	camp.Stages = stages
 	camp.Caps = Caps{Fanout: fanout}
 	camp.Status = StatusDraft
+	warnings = append(warnings, GateWarnings(camp)...)
 
 	return PlanResult{Operation: camp, Warnings: warnings, Excluded: excluded, Deferred: deferred, RunsPerWindow: in.RunsPerWindow}
 }
@@ -434,6 +442,7 @@ func buildStages(order []Candidate, admitted map[string]bool, stageOf map[string
 			MaxBudgetUSD:  c.MaxBudgetUSD,
 			EstCostUSD:    c.EstCostUSD,
 			Verify:        c.Verify,
+			GateContract:  cloneGateContract(c.GateContract),
 			State:         LanePlanned,
 		})
 	}

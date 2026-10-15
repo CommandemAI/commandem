@@ -735,7 +735,7 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   finished stage, and only then advances to the next -- the literal
   mechanization of "advancing stages as dependencies finish." The integrator
   enforces the owner's gate-honesty safety condition PER LANE before
-  anything stacks: the lane's own verify command must FAIL against the
+  anything stacks: the lane's Mission gate must FAIL against the
   project's unmodified trunk (non-vacuous -- closing the exact "`go build &&
   go test` passes on the unchanged repo" false-completion the project's own
   fan-out operating policy already names) and PASS against the lane's own
@@ -773,26 +773,29 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   cherry-pick/rebase; and the proactive per-account quota gate (section 5)
   and the native-build/load resource-class semaphore (section 8.3) are not
   built -- the REACTIVE per-turn quota layer every `conduct`/`orchestrate`
-  worker already has still applies unchanged. HONESTY CAVEAT (audit finding
-  #2, 2026-10-15, stated plainly rather than faked): `opsource.go`'s
-  `opCandidates` never populates `Candidate.Verify`, so every Lane's own
-  gate falls back to the project's `check_command` -- the SAME command the
-  stacked full-suite step also runs. On a healthy trunk a project's own
-  `check_command` usually already passes, which makes the per-lane
-  "must-fail-on-unchanged-trunk" check VACUOUS in practice, so **auto-merge
-  is practically unreachable today** outside a fixture repo built to make
-  its own check fail until a specific file exists (exactly how this
-  feature's own tests exercise it). What ships is the MECHANISM and its
-  safety floor, correctly gated against exactly the evidence it is given;
-  getting auto-merge to actually fire on a real project needs a
-  Mission-SPECIFIC verify gate, not the whole repo's health check, which
-  this phase does not yet source (a Mission's own `.commandem/gates/*.json`
-  outcome-gate contract, already shipped for a different purpose, is the
-  likely source -- tracked as a roadmap follow-up task rather than
-  retrofitted here, since reducing a structured gate contract to one shell
-  command is more than a small, clean change). Until a project declares one,
-  every landed-but-vacuous stage honestly reports `awaiting_review`, never a
-  silent "it worked." Five owner decisions
+  worker already has still applies unchanged. Mission verification is now
+  sourced from the project's existing `.commandem/gates/*.json` outcome
+  contracts: a unique exact MissionRef attachment, then the durable Mission-ID
+  convention. `op plan` freezes the reviewed/preflighted definition and authored
+  revision; authorization, dispatch/resume and integration recheck the binding
+  and readiness. Drift requires replan. The structured contract stays intact
+  (expected exits, workdir, evidence, protected inputs and claim aggregation),
+  rather than being reduced to a metadata-only `gate validate` shell command.
+  Both baseline and lane checks run in detached scratch checkouts at pinned
+  commits. Only a behavioral REJECTED baseline plus a PASSED changed lane can
+  establish gate honesty; infrastructure errors, tamper, timeouts and
+  inconclusive/manual checks cannot masquerade as RED. Explicit legacy Verify
+  commands remain supported in scratch checkouts. A missing Mission gate has a
+  visible `vacuous_gate` finding in plan/status/report; `check_command` remains
+  repository-health fallback evidence, always review-only, never Mission proof.
+  A no-change completion still needs verification and cannot advance a child.
+  The stacked suite must preserve its pinned commit/branch and tracked
+  source/index (untracked build outputs are allowed); integration merges that
+  checked hash. Operation schema 3 freezes the additive bindings;
+  current execution refuses future schemas before provider/gate/merge effects
+  (an older binary cannot acquire this execution guard retroactively). See
+  docs/design-op-mission-gates.md for focused evidence and limits. In-loop
+  brake/verifyguard integration remains a separate open follow-up. Five owner decisions
   (2026-10-14) shape the whole surface: AUTO-MERGE-with-a-manual-override
   integration gate (realized in P3 as above), the `op` noun itself (plain
   terms, no military jargon -- "campaign" collided with the existing roadmap
@@ -3538,7 +3541,7 @@ standard `brief` was held to):
   and `op start`/`op integrate` are refused outright inside an unattended
   agent run or a plugin invocation, exactly like `pause`/`resume` already
   were, so a run can never authorize its own operation's merges. It is also
-  GATED, not blind: a merge fires only when a lane's own verify command
+  GATED, not blind: a merge fires only when a lane's own Mission gate
   failed on the project's unmodified trunk and passed on the lane's branch
   (closing the vacuous-gate false-completion this document's own fan-out
   operating policy already names), the stacked full-suite run passed, and

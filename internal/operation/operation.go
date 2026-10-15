@@ -52,6 +52,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
 
@@ -59,7 +60,7 @@ import (
 // refuses to rewrite a record stamped higher (a newer commandem wrote it), so
 // a downgrade can never strip fields it does not know -- the same ceiling
 // swarm's store already enforces (CLAUDE.md's "contract resilience").
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 // Write-side bounds. A malformed or runaway planner proposal must never write
 // an unbounded record; MaxStages/MaxLanesTotal are hard ceilings checked at
@@ -210,24 +211,26 @@ type SuiteRun struct {
 // of the project's own fan-out operating policy lesson ("`go build && go
 // test` passes on the UNCHANGED repo" -- a vacuous gate accepts a no-op).
 //
-// Base is the lane's own verify command run against the project's CURRENT,
-// UNMODIFIED trunk (the project's primary checkout, untouched); it must FAIL
+// Base is the lane's frozen Mission gate (or explicit legacy verify command)
+// run in a scratch checkout of unchanged trunk; it must be behaviorally rejected
 // (non-vacuous: the gate actually discriminates "done" from "not done").
-// Branch is the SAME command run against the lane's own branch; it must
+// Branch is the SAME gate run against the lane's own branch; it must
 // PASS (honest: the lane's "I'm done" claim is backed by its own gate).
 // Eligible is true only when both hold; a lane that is not Eligible never
 // disqualifies the OTHER lanes individually, but per the owner's "auto-merge
 // only when ALL hold" framing it blocks AUTO-MERGE for the whole batch (see
 // Integration.Status "awaiting_review") -- never a silent merge.
 type LaneVerdict struct {
-	LaneID       string `json:"lane_id"`
-	Verify       string `json:"verify,omitempty"`
-	BaseFailed   bool   `json:"base_failed"`             // true = non-vacuous (good)
-	BaseOutput   string `json:"base_output,omitempty"`   // bounded tail
-	BranchPassed bool   `json:"branch_passed"`           // true = honest (good)
-	BranchOutput string `json:"branch_output,omitempty"` // bounded tail
-	Eligible     bool   `json:"eligible"`
-	Reason       string `json:"reason,omitempty"` // set when not Eligible
+	LaneID       string                   `json:"lane_id"`
+	Verify       string                   `json:"verify,omitempty"`
+	BaseFailed   bool                     `json:"base_failed"`             // true = non-vacuous (good)
+	BaseOutput   string                   `json:"base_output,omitempty"`   // bounded tail
+	BranchPassed bool                     `json:"branch_passed"`           // true = honest (good)
+	BranchOutput string                   `json:"branch_output,omitempty"` // bounded tail
+	Eligible     bool                     `json:"eligible"`
+	Reason       string                   `json:"reason,omitempty"` // set when not Eligible
+	BaseGate     *gatecontract.GateResult `json:"base_gate,omitempty"`
+	BranchGate   *gatecontract.GateResult `json:"branch_gate,omitempty"`
 }
 
 // Integration is the stacked-batch result for one stage. Status values:
@@ -255,30 +258,31 @@ type Integration struct {
 // docs/design-operation-runner.md section 3.5 -- an operation never re-walks
 // the live roadmap graph to re-derive its own stage order).
 type Lane struct {
-	ID            string   `json:"id"`          // "s<stage>-l<n>", stable, never reused
-	Project       string   `json:"project"`     // registry name (reference)
-	MissionRef    string   `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
-	Title         string   `json:"title,omitempty"`
-	Task          string   `json:"task"` // the exact dispatch prompt
-	DependsOn     []string `json:"depends_on,omitempty"`
-	ResourceClass string   `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
-	Account       string   `json:"account,omitempty"`        // "" = role-resolved per project
-	Agent         string   `json:"agent,omitempty"`
-	Model         string   `json:"model,omitempty"`
-	MaxTurns      int      `json:"max_turns,omitempty"`      // 0 = operation/stage default
-	MaxBudgetUSD  float64  `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
-	EstCostUSD    float64  `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
-	Verify        string   `json:"verify,omitempty"`         // "" = project's check_command
-	SwarmWorker   string   `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
+	ID            string                     `json:"id"`          // "s<stage>-l<n>", stable, never reused
+	Project       string                     `json:"project"`     // registry name (reference)
+	MissionRef    string                     `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
+	Title         string                     `json:"title,omitempty"`
+	Task          string                     `json:"task"` // the exact dispatch prompt
+	DependsOn     []string                   `json:"depends_on,omitempty"`
+	ResourceClass string                     `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
+	Account       string                     `json:"account,omitempty"`        // "" = role-resolved per project
+	Agent         string                     `json:"agent,omitempty"`
+	Model         string                     `json:"model,omitempty"`
+	MaxTurns      int                        `json:"max_turns,omitempty"`      // 0 = operation/stage default
+	MaxBudgetUSD  float64                    `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
+	EstCostUSD    float64                    `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
+	Verify        string                     `json:"verify,omitempty"`         // explicit legacy command; empty fallback is review-only repo health
+	GateContract  *gatecontract.GateContract `json:"gate_contract,omitempty"`  // frozen Mission outcome definition
+	SwarmWorker   string                     `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
 
 	// StudyIntents preserves only the reviewed explicit reference/phase.
 	StudyIntents []StudyIntent `json:"study_intents,omitempty"`
 
 	// The fields below are the DISPATCH OUTCOME (P3), written once after the
 	// lane's run.Run.Func completes. A lane with State==LaneDispatched and an
-	// empty Branch produced no change (a legitimate "already done" outcome,
-	// never treated as a failure) and is promoted straight to LaneIntegrated
-	// by the integrator -- there is nothing to stack or land.
+	// empty Branch produced no change. It still requires Mission outcome
+	// evidence before completion can advance a dependent stage; a clean
+	// sentinel alone does not establish that the Mission is complete.
 	Branch   string    `json:"branch,omitempty"`   // the branch the dispatch left in the project's repo, if any
 	DiffStat string    `json:"diffstat,omitempty"` // short diffstat of Branch vs trunk at dispatch time
 	Reason   string    `json:"reason,omitempty"`   // the autopilot stop reason ("sentinel", "max-turns", "error", ...)
@@ -400,6 +404,9 @@ func (c *Operation) LaneCount() int {
 // Bound (below) handles the field-length truncations that are safe to apply
 // silently.
 func (c *Operation) Validate() error {
+	if c.SchemaVersion > CurrentSchemaVersion {
+		return fmt.Errorf("%w (v%d > v%d): refusing execution or write; update commandem", ErrNewerSchema, c.SchemaVersion, CurrentSchemaVersion)
+	}
 	if len(c.Stages) > MaxStages {
 		return fmt.Errorf("%w: %d > %d", ErrTooManyStages, len(c.Stages), MaxStages)
 	}
@@ -412,13 +419,16 @@ func (c *Operation) Validate() error {
 			if err := validateStudyIntents(l); err != nil {
 				return err
 			}
+			if err := validateLaneGate(l); err != nil {
+				return err
+			}
 			if seen[l.ID] {
 				return fmt.Errorf("%w: %s", ErrDuplicateLane, l.ID)
 			}
 			seen[l.ID] = true
 		}
 	}
-	return nil
+	return validateGatePayloads(c)
 }
 
 // Bound applies every write-side truncation cap. Store calls it before each
@@ -440,6 +450,8 @@ func (c *Operation) Bound() {
 			for vi := range g.Integration.LaneVerdicts {
 				g.Integration.LaneVerdicts[vi].BaseOutput = truncate(g.Integration.LaneVerdicts[vi].BaseOutput, MaxSuiteOutputBytes)
 				g.Integration.LaneVerdicts[vi].BranchOutput = truncate(g.Integration.LaneVerdicts[vi].BranchOutput, MaxSuiteOutputBytes)
+				g.Integration.LaneVerdicts[vi].BaseGate = boundedGateResult(g.Integration.LaneVerdicts[vi].BaseGate)
+				g.Integration.LaneVerdicts[vi].BranchGate = boundedGateResult(g.Integration.LaneVerdicts[vi].BranchGate)
 			}
 		}
 	}
