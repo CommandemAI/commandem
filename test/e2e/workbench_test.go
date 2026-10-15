@@ -248,6 +248,50 @@ func TestWorkbenchRefusesDirtyLand(t *testing.T) {
 	}
 }
 
+// TestWorkbenchLandRmSucceedsWhenRegistryEntryAlreadyAbsent pins a real false
+// failure: `land --rm` re-observes the workbench fresh after a successful (or
+// already-in-sync) land and removes it through removeWorkbenchState -- the
+// same path `workbench rm` uses, which finishes by un-tracking the registry
+// entry via registry.Remove. If that entry is ALREADY gone by the time
+// removeWorkbenchState runs -- e.g. a concurrent `commandem remove` or a
+// doctor sweep raced it -- the worktree/branch removal still succeeded and
+// the registry already holds exactly the state --rm wants (no entry), so
+// this must report SUCCESS, not exit 1. Before the fix, registry.Remove's
+// "no registry entry for ..." error propagated straight through
+// removeWorkbenchState's wrapping error and land --rm exited 1 even though
+// the land (and the worktree/branch cleanup) both genuinely succeeded.
+func TestWorkbenchLandRmSucceedsWhenRegistryEntryAlreadyAbsent(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("gamma")
+	if out, stderr, code := c.run("workbench", "new", "codex", "gamma"); code != 0 {
+		t.Fatalf("workbench new exited %d: %s%s", code, out, stderr)
+	}
+	wt := filepath.Join(filepath.Dir(repo), "worktrees", "gamma-codex")
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("worktree not created at %s: %v", wt, err)
+	}
+
+	// Simulate the race: the workbench's registry entry is gone (e.g. a
+	// concurrent `commandem remove`) while the worktree itself is still
+	// there, clean, and in sync with trunk.
+	if out, stderr, code := c.run("remove", "gamma-codex"); code != 0 {
+		t.Fatalf("remove exited %d: %s%s", code, out, stderr)
+	}
+
+	out, stderr, code := c.run("workbench", "land", "codex", "gamma", "--rm")
+	if code != 0 {
+		t.Fatalf("land --rm with an already-absent registry entry should still succeed, exited %d: %s%s", code, out, stderr)
+	}
+	if !strings.Contains(stderr, "already absent") {
+		t.Errorf("expected the already-absent case to be logged on stderr, got: %s", stderr)
+	}
+	// The worktree/branch were still removed through the real git plumbing,
+	// independent of the registry race.
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("worktree still present after land --rm")
+	}
+}
+
 // e2eBackdateCommit rewrites dir's HEAD commit date in place (amend, same
 // content) -- used on the BASE repo before any workbench branches off it, so
 // an unmodified (landed) workbench still inherits an old HEAD timestamp

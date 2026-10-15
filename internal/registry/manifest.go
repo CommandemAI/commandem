@@ -873,6 +873,16 @@ func Register(c ProjectConfig) (string, error) {
 	return out, nil
 }
 
+// ErrNotRegistered is wrapped into Remove/RemoveByPath's error when no
+// matching registry entry exists at all, as opposed to a real I/O or
+// resolution failure (an unreadable registry dir, a corrupt file). A
+// caller for whom "already absent" is itself an acceptable outcome --
+// e.g. `workbench land --rm` re-observing after a concurrent removal, or
+// any other idempotent-cleanup path -- can tell the two apart via
+// errors.Is(err, ErrNotRegistered) rather than string-matching the
+// message.
+var ErrNotRegistered = errors.New("not registered")
+
 // RemoveByPath deletes one registry entry file and returns the removed
 // path. The path must be a .toml directly inside the registry directory
 // (it is the ConfigPath a loaded ProjectConfig carries); anything else
@@ -894,7 +904,7 @@ func RemoveByPath(path string) (string, error) {
 	}
 	if _, err := os.Stat(clean); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("no registry entry at %s", clean)
+			return "", fmt.Errorf("%w: no registry entry at %s", ErrNotRegistered, clean)
 		}
 		return "", err
 	}
@@ -943,8 +953,8 @@ func Remove(name string) (string, error) {
 			return RemoveByPath(c.ConfigPath)
 		}
 	}
-	return "", fmt.Errorf("no registry entry for %q (no %s and no registered project named %q)",
-		name, Slug(name)+".toml", name)
+	return "", fmt.Errorf("%w: no registry entry for %q (no %s and no registered project named %q)",
+		ErrNotRegistered, name, Slug(name)+".toml", name)
 }
 
 // UpdateTags rewrites a registered project's tags in its <slug>.toml,

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -250,9 +251,15 @@ func TestRemove(t *testing.T) {
 		}
 	}
 
-	// Removing a non-existent entry is a clear error, not a panic.
+	// Removing a non-existent entry is a clear error, not a panic -- and it
+	// must be identifiable as "already absent" (ErrNotRegistered) rather
+	// than an opaque error, so a caller for whom that's an acceptable
+	// outcome (land --rm re-observing after a concurrent removal) can tell
+	// it apart from a real I/O failure without string-matching.
 	if _, err := Remove("definitely-not-a-registered-project-123"); err == nil {
 		t.Error("Remove of a missing entry should error")
+	} else if !errors.Is(err, ErrNotRegistered) {
+		t.Errorf("Remove of a missing entry should wrap ErrNotRegistered, got: %v", err)
 	}
 }
 
@@ -489,6 +496,13 @@ func TestRemoveByPathGuard(t *testing.T) {
 	}
 	if _, err := RemoveByPath(filepath.Join(dir, "not-toml.txt")); err == nil {
 		t.Error("RemoveByPath of a non-.toml should error")
+	}
+
+	// A well-formed path INSIDE the registry dir that simply doesn't exist
+	// is the "already absent" case, not a guard refusal -- it must wrap
+	// ErrNotRegistered so a caller can tell the two apart.
+	if _, err := RemoveByPath(filepath.Join(dir, "no-such-entry.toml")); !errors.Is(err, ErrNotRegistered) {
+		t.Errorf("RemoveByPath of a missing-but-well-formed path should wrap ErrNotRegistered, got: %v", err)
 	}
 }
 
