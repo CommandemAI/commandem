@@ -1065,9 +1065,34 @@ enum Snapshot {
         // diagnosis and system-voice output. Pin its compact pane separately so
         // a future settings reorganization cannot silently hide either half.
         UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
-        trace("26b-settings-audio")
-        shot("26b-settings-audio", into: dir, size: CGSize(width: 640, height: 620)) {
-            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+        // Synthetic value-state views, not a live macOS voice-list certificate.
+        // Explicit read-only owners cannot enqueue a producer on mount/Refresh.
+        let audioSnapshotSuite = "commandem-audio-catalog-snapshots-\(UUID().uuidString)"
+        if let audioDefaults = UserDefaults(suiteName: audioSnapshotSuite) {
+            let voice = SpeechVoiceValue(identifier: "fixture.catalog.voice",
+                name: "Fixture voice", language: "en-US")
+            let cases: [(String, SpeechVoiceCatalogState, String, CGFloat)] = [
+                ("26b-settings-audio", .loaded([voice]), voice.identifier, 620),
+                ("26b-settings-audio-loading", .loading(previous: nil), "fixture.saved.unchecked", 860),
+                ("26b-settings-audio-verified-empty", .loaded([]), "", 860),
+                ("26b-settings-audio-cached-refresh", .loading(previous: [voice]), voice.identifier, 860),
+                ("26b-settings-audio-missing-saved-id", .loaded([voice]), "fixture.saved.missing", 860),
+            ]
+            audioDefaults.set("audio", forKey: "commandem.settingsTab")
+            for (name, state, selectedID, height) in cases {
+                audioDefaults.set(selectedID, forKey: SpeechPlaybackPrefs.voiceKey)
+                let catalog = SpeechVoiceCatalog.readOnlySnapshot(state: state)
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 640, height: height)) {
+                    SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral,
+                        speechVoiceCatalog: catalog)
+                        .defaultAppStorage(audioDefaults)
+                }
+            }
+            audioDefaults.removePersistentDomain(forName: audioSnapshotSuite)
+        } else {
+            FileHandle.standardError.write(Data(
+                "commandem-snapshot: private Audio defaults unavailable; five required Audio images were not rendered.\n".utf8))
         }
         // Notification delivery is a first-class settings destination rather
         // than a submenu hidden under Chat or System. The tall render verifies

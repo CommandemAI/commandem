@@ -353,10 +353,24 @@ struct SpeechPlaybackSettingsSection: View {
     @AppStorage(SpeechPlaybackPrefs.volumeKey) private var volume = SpeechPlaybackPrefs.defaultVolume
     @AppStorage(SpeechPlaybackPrefs.autoReadKey) private var autoRead = false
     @StateObject private var player = SpeechPlaybackController.shared
+    @StateObject private var catalogSession: SpeechVoiceCatalogSession
     @State private var previewText = "Commandem is ready."
 
-    private var voices: [AVSpeechSynthesisVoice] {
-        Self.settingsVoices()
+    @MainActor
+    init(catalog: SpeechVoiceCatalog? = nil) {
+        _catalogSession = StateObject(wrappedValue:
+            (catalog ?? SpeechVoiceCatalog.defaultForPresentation()).makeSession())
+    }
+
+    @MainActor
+    init(voiceSupplier: @escaping @Sendable () -> [AVSpeechSynthesisVoice]) {
+        // The producer and AVSpeech-to-value projection both execute inside
+        // the catalog's background worker, never while evaluating this body.
+        self.init(catalog: SpeechVoiceCatalog(provider: {
+            voiceSupplier().map {
+                SpeechVoiceValue(identifier: $0.identifier, name: $0.name, language: $0.language)
+            }
+        }))
     }
 
     static func settingsVoices(snapshotting: Bool = isSnapshotting,
@@ -372,16 +386,49 @@ struct SpeechPlaybackSettingsSection: View {
         }
     }
 
+    private var catalogStatus: String {
+        switch catalogSession.state {
+        case .notLoaded:
+            return "Voice list has not been checked."
+        case .loading(previous: nil):
+            return "Loading voice list. Availability has not been checked."
+        case .loading(previous: .some(_)):
+            return "Refreshing voice list. Showing the last loaded list."
+        case .loaded(let voices):
+            return voices.isEmpty ? "The last completed check returned no voices." : "Voice list loaded."
+        }
+    }
+
     var body: some View {
+        let previous = catalogSession.state.lastLoadedValues
+        let voices = previous ?? []
         VStack(alignment: .leading, spacing: 10) {
             Picker("Voice", selection: $voiceID) {
                 Text("System default").tag("")
                 if !voiceID.isEmpty, !voices.contains(where: { $0.identifier == voiceID }) {
-                    Text("Unavailable voice").tag(voiceID)
+                    Text(previous == nil ? "Saved voice (availability not yet checked)" :
+                        "Saved voice (not in last loaded voice list)").tag(voiceID)
                 }
                 ForEach(voices, id: \.identifier) { voice in
                     Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
                 }
+            }
+            .accessibilityIdentifier("speech-voice-catalog-picker")
+
+            HStack(alignment: .top) {
+                Text(catalogStatus)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("speech-voice-catalog-status")
+                Spacer()
+                Button("Refresh voice list") { catalogSession.refresh() }
+                    .disabled(!catalogSession.canRefresh)
+                    .accessibilityIdentifier("speech-voice-catalog-refresh")
+            }
+            if catalogSession.state.isLoading {
+                Text("The macOS voice lookup may remain pending. Refresh is unavailable until it returns.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             LabeledContent("Rate") {
@@ -412,7 +459,11 @@ struct SpeechPlaybackSettingsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .onDisappear { player.stop() }
+        .onAppear { catalogSession.start() }
+        .onDisappear {
+            catalogSession.stop()
+            player.stop()
+        }
     }
 
     private func preview() {

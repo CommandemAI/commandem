@@ -132,11 +132,18 @@ struct SettingsWindowView: View {
     // The manager outlives the conditional Input section. Production uses the
     // app-lifetime instance; snapshots and hosted controls supply private state.
     @StateObject private var gestureBindings: GestureBindingSettingsModel
+    // The catalog owns a physical read across conditional Audio presentations;
+    // each mounted section owns only its own live subscription.
+    let speechVoiceCatalog: SpeechVoiceCatalog
 
     @MainActor
-    init(model: CommandemModel, gestureBindings: GestureBindingSettingsModel? = nil) {
+    init(model: CommandemModel, gestureBindings: GestureBindingSettingsModel? = nil,
+         speechVoiceCatalog: SpeechVoiceCatalog? = nil) {
         self.model = model
         _gestureBindings = StateObject(wrappedValue: gestureBindings ?? .shared)
+        // Resolve the snapshot boundary on every presentation. An already
+        // initialized live singleton must never bypass snapshot no-load mode.
+        self.speechVoiceCatalog = speechVoiceCatalog ?? .defaultForPresentation()
     }
 
     @AppStorage(ChatAgentPrefs.defaultKey) private var defaultAgent = "claude"
@@ -688,7 +695,7 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("audio") { Section("Speech playback") {
-                SpeechPlaybackSettingsSection()
+                SpeechPlaybackSettingsSection(catalog: speechVoiceCatalog)
             }
             }
             if showsTab("notifications") {
