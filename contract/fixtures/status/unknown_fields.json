@@ -20,5 +20,6 @@
   "generated_at": "2026-10-14T12:00:00Z",
   "refresh_ms": 3000,
   "fleet_attention": [],
+  "review_total": 2,
   "server_build": "dev+abc1234 (dirty)"
 }
