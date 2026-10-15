@@ -8,26 +8,47 @@ namespace Commandem.Windows;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly ConnectionStore store;
+    private readonly ConnectionStore? store;
+    private readonly ICommandemP2Api? suppliedApi;
+    private ActiveRefreshLoop? overviewRefresh;
     private HttpClient? http;
     private ICommandemApi? api;
-    private Connection? connection;
     private CancellationTokenSource? refresh;
     private bool closed;
     private bool statusLoaded;
     private bool inboxLoaded;
     private string snapshotDescription = "No status snapshot loaded.";
-    private string inboxDescription = "No inbox loaded.";
+    private string inboxDescription = "No review items loaded.";
 
-    public MainWindow()
+    public MainWindow() : this(CreateConnectionStore(), null) { }
+
+    // Hosts may supply an already configured client. This shares the production
+    // shell without opening local settings or creating a credential vault.
+    internal MainWindow(ICommandemP2Api client) : this(null, client ?? throw new ArgumentNullException(nameof(client))) { }
+
+    private static ConnectionStore CreateConnectionStore() => new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Commandem", "connection.json"), new Locker());
+
+    private MainWindow(ConnectionStore? connectionStore, ICommandemP2Api? client)
     {
+        store = connectionStore;
+        suppliedApi = client;
         InitializeComponent();
-        ReadOnlyMessage.Text = "Inbox is read-only. Chat and actions require this device's verified dispatch permission.";
-        store = new ConnectionStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Commandem", "connection.json"), new Locker());
+        ReadOnlyMessage.Text = "Needs you is read-only. Chat and run actions follow this device's permissions.";
+        overviewRefresh = new(RefreshAsync, error =>
+        {
+            if (closed) return;
+            ConnectionError.Message = DescribeError(error);
+            ConnectionError.IsOpen = true;
+            ConnectionState.Text = "Refresh failed. Automatic refresh will try again.";
+        });
+        RootNavigation.SelectedItem = NavStatus;
+        if (store is null) SetupPanel.Visibility = Visibility.Collapsed;
+        SetBusy(false);
         Closed += (_, _) =>
         {
             closed = true;
+            overviewRefresh?.Dispose();
             refresh?.Cancel();
             WorkspaceView.Dispose();
             http?.Dispose();
@@ -37,19 +58,27 @@ public sealed partial class MainWindow : Window
         ((FrameworkElement)Content).Loaded += OnLoaded;
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs args)
+    private void OnLoaded(object sender, RoutedEventArgs args)
     {
         ((FrameworkElement)Content).Loaded -= OnLoaded;
         try
         {
-            var saved = store.Load();
+            if (suppliedApi is not null)
+            {
+                api = suppliedApi;
+                WorkspaceView.SetConnection(suppliedApi);
+                ConnectionState.Text = "Connected. Data refreshes while you use a section.";
+                ActivateSection();
+                return;
+            }
+            var saved = store?.Load();
             if (saved is null) return;
             UseConnection(saved);
             ServerBox.Text = saved.Server.AbsoluteUri;
             HttpConsent.IsChecked = saved.AllowHttp;
-            CredentialMessage.Text = "A device token is saved in Windows Credential Locker. Enter a new token to replace the connection.";
+            CredentialMessage.Text = "Windows has a saved device token. Enter a new token to replace the connection.";
             SetupPanel.IsExpanded = false;
-            await RefreshAsync();
+            ActivateSection();
         }
         catch
         {
@@ -57,9 +86,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void SaveConnection_Click(object sender, RoutedEventArgs args)
+    private void SaveConnection_Click(object sender, RoutedEventArgs args)
     {
-        if (refresh is not null) return;
+        if (store is null || refresh is not null) return;
         try
         {
             var next = new Connection(ServerBox.Text, TokenBox.Password, HttpConsent.IsChecked == true);
@@ -68,7 +97,7 @@ public sealed partial class MainWindow : Window
             ClearData();
             SetupPanel.IsExpanded = false;
             ConnectionError.IsOpen = false;
-            CredentialMessage.Text = "A device token is saved in Windows Credential Locker. Enter a new token to replace the connection.";
+            CredentialMessage.Text = "Windows has a saved device token. Enter a new token to replace the connection.";
         }
         catch (ArgumentException error)
         {
@@ -85,23 +114,22 @@ public sealed partial class MainWindow : Window
             // Never repopulate this field with the protected saved credential.
             TokenBox.Password = "";
         }
-        await RefreshAsync();
+        ActivateSection();
     }
 
     private void UseConnection(Connection next)
     {
         http?.Dispose();
         http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(45) };
-        connection = next;
         api = new CommandemApi(http, next);
         WorkspaceView.SetConnection((ICommandemP2Api)api);
         RefreshButton.IsEnabled = true;
-        ConnectionState.Text = "Connected configuration saved. Refreshing data…";
+        ConnectionState.Text = "Connection saved. Loading your data…";
     }
 
     private void ForgetConnection_Click(object sender, RoutedEventArgs args)
     {
-        if (refresh is not null) return;
+        if (store is null || refresh is not null) return;
         string? resetWarning = null;
         try { store.Forget(); }
         catch (SettingsResetException reset)
@@ -115,11 +143,11 @@ public sealed partial class MainWindow : Window
             ShowConnectionError("Removal could not be completed in Windows settings or Credential Locker. Credential removal is unresolved; the current connection remains configured for retry.");
             return;
         }
+        overviewRefresh?.Stop();
         http?.Dispose();
         http = null;
         api = null;
         WorkspaceView.SetConnection(null);
-        connection = null;
         TokenBox.Password = "";
         ServerBox.Text = "";
         HttpConsent.IsChecked = false;
@@ -134,37 +162,68 @@ public sealed partial class MainWindow : Window
         if (resetWarning is not null) ShowConnectionError(resetWarning);
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs args) => await RefreshAsync();
-    private void MainPages_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    private string CurrentSection => (RootNavigation.SelectedItem as NavigationViewItem)?.Tag as string ?? "Status";
+    private bool IsOverview => CurrentSection is "Status" or "NeedsYou";
+
+    private void Refresh_Click(object sender, RoutedEventArgs args) => overviewRefresh?.Restart();
+    private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) => ActivateSection();
+
+    private void ActivateSection()
     {
-        if (WorkspaceView is not null && !ReferenceEquals(MainPages.SelectedItem, WorkspacePage))
-            WorkspaceView.CancelReceiving();
+        // XAML can select its first item before construction has finished.
+        if (overviewRefresh is null || closed) return;
+        string section = CurrentSection;
+        bool overview = IsOverview;
+        RootNavigation.Header = (RootNavigation.SelectedItem as NavigationViewItem)?.Content ?? "Status";
+        StatusPage.Visibility = section == "Status" ? Visibility.Visible : Visibility.Collapsed;
+        NeedsYouPage.Visibility = section == "NeedsYou" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceView.Visibility = overview ? Visibility.Collapsed : Visibility.Visible;
+        if (!overview)
+        {
+            overviewRefresh.Stop();
+            WorkspaceView.ShowPage(section switch
+            {
+                "Approvals" => WorkspacePage.Approvals,
+                "Roadmap" => WorkspacePage.Roadmap,
+                "Actions" => WorkspacePage.Actions,
+                _ => WorkspacePage.Chat
+            });
+        }
+        WorkspaceView.SetActive(!overview && api is not null);
+        if (overview && api is not null) overviewRefresh.Restart();
+        else overviewRefresh.Stop();
+        RefreshButton.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
+        SetBusy(refresh is not null);
     }
     private void Cancel_Click(object sender, RoutedEventArgs args) => refresh?.Cancel();
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(CancellationToken cancellationToken)
     {
-        if (api is null || refresh is not null || closed) return;
-        using var cancellation = new CancellationTokenSource();
+        if (api is null || refresh is not null || closed || !IsOverview) return;
+        var client = api;
+        bool statusPage = CurrentSection == "Status";
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(30));
         refresh = cancellation;
         SetBusy(true);
         ConnectionError.IsOpen = false;
-        StatusError.IsOpen = false;
-        InboxError.IsOpen = false;
-        ConnectionState.Text = "Loading status and inbox…";
-        if (statusLoaded) SnapshotState.Text = "Refreshing — showing the previous snapshot. " + snapshotDescription;
-        if (inboxLoaded) InboxState.Text = "Refreshing — showing the previous inbox. " + inboxDescription;
+        if (statusPage) StatusError.IsOpen = false; else InboxError.IsOpen = false;
+        ConnectionState.Text = statusPage ? "Loading status…" : "Loading items that need you…";
+        if (statusPage && statusLoaded) SnapshotState.Text = "Refreshing. Showing the previous snapshot. " + snapshotDescription;
+        if (!statusPage && inboxLoaded) InboxState.Text = "Refreshing. Showing the previous items. " + inboxDescription;
         try
         {
-            var results = await Task.WhenAll(LoadStatusAsync(api, cancellation.Token), LoadInboxAsync(api, cancellation.Token));
-            if (!closed)
-                ConnectionState.Text = results.All(ok => ok)
-                    ? "Connected — status and inbox refreshed."
-                    : "Refresh incomplete — see the status and inbox messages below. Previous data may be stale.";
+            bool loaded = statusPage
+                ? await LoadStatusAsync(client, cancellation.Token)
+                : await LoadInboxAsync(client, cancellation.Token);
+            if (!closed && ReferenceEquals(client, api) && !cancellation.IsCancellationRequested)
+                ConnectionState.Text = loaded
+                    ? "Connected. This section refreshes automatically every 30 seconds while open."
+                    : "Refresh incomplete. Previous data may be stale; see the message below.";
         }
         catch (OperationCanceledException)
         {
-            if (!closed)
+            if (!closed && ReferenceEquals(client, api) && !cancellationToken.IsCancellationRequested)
             {
                 ConnectionState.Text = "Refresh canceled. Any previously loaded data may be stale.";
                 if (statusLoaded) SnapshotState.Text = "May be stale after cancellation. " + snapshotDescription;
@@ -184,7 +243,7 @@ public sealed partial class MainWindow : Window
         {
             var status = await client.GetStatusAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
-            if (closed) return false;
+            if (closed || !ReferenceEquals(client, api)) return false;
             var attention = Presentation.Projects(status.Attention);
             var active = Presentation.Projects(status.Active);
             var idle = Presentation.Projects(status.Idle);
@@ -203,7 +262,7 @@ public sealed partial class MainWindow : Window
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
-            if (closed) return false;
+            if (closed || cancellation.IsCancellationRequested || !ReferenceEquals(client, api)) return false;
             StatusError.Message = DescribeError(error);
             StatusError.IsOpen = true;
             SnapshotState.Text = statusLoaded ? "Stale — status refresh failed. " + snapshotDescription : "No status snapshot loaded.";
@@ -217,11 +276,11 @@ public sealed partial class MainWindow : Window
         {
             var response = await client.GetInboxAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
-            if (closed) return false;
+            if (closed || !ReferenceEquals(client, api)) return false;
             var items = Presentation.Inbox(response);
             InboxItems.ItemsSource = items;
             InboxEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            InboxEmpty.Text = "Nothing needs review in this inbox.";
+            InboxEmpty.Text = "Nothing needs your review.";
             inboxLoaded = true;
             inboxDescription = items.Count + " items. Received: " + DateTimeOffset.Now.ToString("g") + ".";
             InboxState.Text = inboxDescription;
@@ -230,10 +289,10 @@ public sealed partial class MainWindow : Window
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
-            if (closed) return false;
+            if (closed || cancellation.IsCancellationRequested || !ReferenceEquals(client, api)) return false;
             InboxError.Message = DescribeError(error);
             InboxError.IsOpen = true;
-            InboxState.Text = inboxLoaded ? "Stale — inbox refresh failed. " + inboxDescription : "No inbox loaded.";
+            InboxState.Text = inboxLoaded ? "Previous items may be stale. " + inboxDescription : "No review items loaded.";
             return false;
         }
     }
@@ -257,14 +316,14 @@ public sealed partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        SaveButton.IsEnabled = !busy;
-        ForgetButton.IsEnabled = !busy;
-        ServerBox.IsEnabled = !busy;
-        TokenBox.IsEnabled = !busy;
-        HttpConsent.IsEnabled = !busy;
-        RefreshButton.IsEnabled = !busy && connection is not null;
-        CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        LoadingBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.IsEnabled = store is not null && !busy;
+        ForgetButton.IsEnabled = store is not null && !busy;
+        ServerBox.IsEnabled = store is not null && !busy;
+        TokenBox.IsEnabled = store is not null && !busy;
+        HttpConsent.IsEnabled = store is not null && !busy;
+        RefreshButton.IsEnabled = !busy && api is not null && IsOverview;
+        CancelButton.Visibility = busy && IsOverview ? Visibility.Visible : Visibility.Collapsed;
+        LoadingBar.Visibility = busy && IsOverview ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowConnectionError(string message)
@@ -292,7 +351,7 @@ public sealed partial class MainWindow : Window
         InboxEmpty.Text = "Connect to see items that need review.";
         InboxEmpty.Visibility = Visibility.Visible;
         SnapshotState.Text = snapshotDescription = "No status snapshot loaded.";
-        InboxState.Text = inboxDescription = "No inbox loaded.";
+        InboxState.Text = inboxDescription = "No review items loaded.";
         StatusError.IsOpen = InboxError.IsOpen = false;
     }
 }
