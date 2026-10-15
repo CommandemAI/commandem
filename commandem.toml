@@ -18760,9 +18760,13 @@ missions = [
 
 [[mission]]
   id = "m-32e2b6b5"
-  title = "Chat: Open a long reply as a document in its own tab"
+  title = "Local document viewer tab: open long replies and agent-made documents in the pane"
   status = "next"
   note = "Trigger: owner, 2026-10-15 ('can you open that response in a new tab so i can view it without needing to deal with chat'), after a long multi-decision reply had to be hand-converted into an HTML page the coordinator opened in the browser. Evidence: owner-decisions questions were re-asked twice in chat because the answer scrolled away. Change: an 'Open as document' action on assistant messages over a length threshold (and on any reply with tables/options) that opens the message as a rendered, scrollable document tab in the pane (reusing the Files preview / TranscriptDoc rendering, with content caps), plus 'Open in browser' export. Options blocks stay actionable from the document (chips send back to the chat). Done = action visible on long replies, snapshot + live-snapshot verified, render-doctrine caps ported."
   issue = 0
   estimate = "M"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner: widened from long chat replies to any LOCAL document an agent produces (HTML like owner-decisions-2026-10-15.html, Markdown, a long reply), shown in a pane tab beside chat. Reuse UsageWebView (WKWebView) for HTML and the Files preview for Markdown. Safety: no network and no JavaScript by default, local file URLs only, links open in the real browser, plus an 'Open in browser' button. NOT a general browser (route, never rebuild). Port the content caps (previewDisplayCap) and the document-render doctrine."
+    at = "2026-10-15T08:28:33Z"
 # <<< commandem roadmap <<<
