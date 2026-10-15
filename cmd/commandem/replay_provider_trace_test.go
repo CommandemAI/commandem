@@ -12,6 +12,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/providertrace"
 )
@@ -238,6 +239,70 @@ func TestReplayDoesNotInventToolResultFromUnpairedCall(t *testing.T) {
 	if len(limits) != 1 || limits[0].Code != "provider_results_trace_degraded" {
 		t.Fatalf("unpaired limits = %+v", limits)
 	}
+}
+
+// TestReplayDistinguishesOrdinaryFromRealFailureKind pins the toolfail2
+// port (ba2fd0fe/4e4791ae/671104b6): Replay must carry the SAME closed
+// FailureKind vocabulary trace/sessiontrace/chat/owner-eye already use
+// (agents.ClassifyToolFailure, surfaced here via providertrace.Event.
+// FailureKind), not collapse every IsError=true tool result to one
+// undifferentiated "failed" label. Before this port, projectProviderTrace
+// read only the boolean IsError and never looked at FailureKind at all, so
+// an ordinary "usage" exit (the harness's sleep-chain guard, an unread-
+// before-Edit precondition -- see toolfailure.go) rendered identically to a
+// real policy/sandbox/timeout denial.
+func TestReplayDistinguishesOrdinaryFromRealFailureKind(t *testing.T) {
+	trace := providertrace.Trace{
+		Identity:  providerparity.Identity{Provider: "claude", Profile: "default"},
+		SessionID: "failure-kinds",
+		Fidelity: providertrace.FidelityReport{
+			Messages: providertrace.FidelityObserved,
+			Tools:    providertrace.FidelityObserved,
+			Results:  providertrace.FidelityDegraded,
+		},
+		Events: []providertrace.Event{
+			{Sequence: 1, Kind: providertrace.EventTool, Tool: "Edit", IsError: boolp(true), FailureKind: "usage"},
+			{Sequence: 2, Kind: providertrace.EventTool, Tool: "Bash", IsError: boolp(true), FailureKind: "blocked"},
+		},
+	}
+	var events []replayEvent
+	var limits []replayLimit
+	projectProviderTrace("failure-kind-run", trace, func(event replayEvent) { events = append(events, event) }, &limits)
+
+	usageResult := findReplayEvent(events, "run:failure-kind-run:transcript:1:result")
+	blockedResult := findReplayEvent(events, "run:failure-kind-run:transcript:2:result")
+	if usageResult == nil || blockedResult == nil {
+		t.Fatalf("missing synthetic tool_result events: %+v", events)
+	}
+
+	if usageResult.Detail["failure_kind"] != "usage" {
+		t.Fatalf("ordinary tool_result lost its failure_kind: %+v", usageResult.Detail)
+	}
+	if !ownereye.OrdinaryFailureKinds[usageResult.Detail["failure_kind"].(string)] {
+		t.Fatalf("usage must classify as ordinary: %+v", usageResult.Detail)
+	}
+	if strings.Contains(usageResult.Summary, "failed") {
+		t.Fatalf("an ordinary usage exit must not read as a failure in Replay's summary: %q", usageResult.Summary)
+	}
+
+	if blockedResult.Detail["failure_kind"] != "blocked" {
+		t.Fatalf("real denial lost its failure_kind: %+v", blockedResult.Detail)
+	}
+	if ownereye.OrdinaryFailureKinds[blockedResult.Detail["failure_kind"].(string)] {
+		t.Fatalf("blocked must NOT classify as ordinary: %+v", blockedResult.Detail)
+	}
+	if !strings.Contains(blockedResult.Summary, "failed") {
+		t.Fatalf("a real policy denial must still read as a failure in Replay's summary: %q", blockedResult.Summary)
+	}
+}
+
+func findReplayEvent(events []replayEvent, id string) *replayEvent {
+	for i := range events {
+		if events[i].ID == id {
+			return &events[i]
+		}
+	}
+	return nil
 }
 
 func TestReplayRefusesCrossProviderOwnerWithoutDestinationProfile(t *testing.T) {
