@@ -883,22 +883,28 @@ func subcommands() []*cobra.Command {
 				fs.String("file", "", "Template input file.")
 				fs.Int("version", 0, "Select a template version.")
 			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), merge (branches), run (template), template (ls/show/save/rm/history).\nControls and templates are provided by their action units. Run/merge default to preview; executing them and add/budget/steer are refused inside unattended agents and plugins."),
-		withLong(leafCobra("op [plan|start|ls|show|status|report|pause|resume|stop|adjust] ...", "Propose, authorize, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
+		withLong(leafCobra("op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate] ...", "Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tag", "", "op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).")
 				fs.Float64("avg-cost", 0.5, "op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses).")
 				fs.Int("runs-per-week", 40, "op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base).")
-				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan (dispatch, once it lands in P3, bounds to this).")
+				fs.Int("fanout", 3, "op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling).")
 				fs.Float64("budget", 0, "op plan: operation-wide USD cap (0 = none).")
 				fs.String("window", "week", "op plan: planning horizon label -- \"week\" (the current ISO week) or a free-form window like \"2d\".")
 				fs.String("name", "", "op plan: override the proposed operation's display name.")
 				fs.Bool("stage", false, "op plan: persist the preview as a draft operation (still nothing authorized or spent).")
-				fs.Bool("yes", false, "op start: skip the confirm prompt.")
+				fs.Bool("yes", false, "op start/integrate: skip the confirm prompt.")
+				fs.Bool("execute", false, "op start: authorize AND dispatch now, rather than only persisting the draft as scheduled. op integrate: actually run the integrator (default previews only).")
+				fs.Bool("auto-integrate", false, "op start: force AUTO-MERGE for this operation even if the global op_auto_integrate preference is \"manual\" (frozen at authorization).")
+				fs.Bool("manual", false, "op start: force MANUAL review for this operation even if the global default is auto-merge (frozen at authorization).")
+				fs.String("drop-lane", "", "op adjust: mark a still-pending lane id skipped.")
+				fs.String("add-lane", "", "op adjust: add a lane (\"<project>=<task>\") to --stage-index, which must not have dispatched yet.")
+				fs.Int("stage-index", 0, "op adjust/integrate: target one stage by its 0-based index.")
 				fs.Bool("json", false, "Emit a named JSON object.")
 				fs.Bool("md", false, "op report: render as Markdown (reserved; currently same as text).")
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")
-			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; P3 adds dispatch), ls (default, newest first), show, status (compact), report, pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (not yet -- P3).\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further. See docs/design-operation-runner.md."),
+			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: drop or add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). See docs/design-operation-runner.md."),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
