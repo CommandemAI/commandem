@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -98,6 +99,18 @@ type statusChange struct {
 // statusSummaryJSON is the small, Go-owned status contract used by shells that
 // need counts without copying rules.Bucket, acknowledgement, snooze, or decay
 // logic. Names are attention projects only and already urgency-sorted.
+//
+// Attention and ReviewTotal are deliberately DIFFERENT counts, not two
+// names for the same thing: Attention is the number of PROJECTS with a
+// failing check / monitor-down / error / stalled session etc. (rules.
+// Bucket); ReviewTotal is reviewQueueTotal's canonical "actionable review
+// queue" size (approvals/plans/kills/reviews/runs/conflicts -- the same
+// definition `commandem inbox --json`'s "total" reports). A project can be
+// in attention with nothing in the review queue (a stale repo nobody is
+// touching) and vice versa (a plan awaiting approval on an otherwise-quiet
+// project). See reviewQueueTotal's doc comment for the full picture,
+// including why this is still narrower than the menubar notification
+// bell's count.
 type statusSummaryJSON struct {
 	Attention         int      `json:"attention"`
 	Active            int      `json:"active"`
@@ -106,10 +119,11 @@ type statusSummaryJSON struct {
 	MutedAcked        int      `json:"muted_acked"`
 	MutedSnoozed      int      `json:"muted_snoozed"`
 	StateAvailable    bool     `json:"state_available"`
+	ReviewTotal       int      `json:"review_total"`
 }
 
 func buildStatusSummaryJSON(projects []project.Project, state *State, now time.Time,
-	decayHours int, stateAvailable bool,
+	decayHours int, stateAvailable bool, reviewTotal int,
 ) statusSummaryJSON {
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucketWithDecay(
 		projects, state, now, decayHours)
@@ -121,6 +135,7 @@ func buildStatusSummaryJSON(projects []project.Project, state *State, now time.T
 		Attention: len(attention), Active: len(active), Quiet: len(quiet),
 		AttentionProjects: names, MutedAcked: mutedAcked,
 		MutedSnoozed: mutedSnoozed, StateAvailable: stateAvailable,
+		ReviewTotal: reviewTotal,
 	}
 }
 
@@ -251,7 +266,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		if jsonOut {
 			summary := buildStatusSummaryJSON(
 				nil, &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}},
-				time.Now(), attentionDecayHours(), true)
+				time.Now(), attentionDecayHours(), true, reviewQueueTotal(ctx))
 			out, err := wrapStatusJSON(nil, nil, nil, nil, summary)
 			if err == nil {
 				fmt.Println(string(out))
@@ -293,7 +308,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		jsonNow := time.Now()
 		jsonProjects := annotateCheckAcks(projects, state, jsonNow)
 		summary := buildStatusSummaryJSON(
-			jsonProjects, state, jsonNow, attentionDecayHours(), stateAvailable)
+			jsonProjects, state, jsonNow, attentionDecayHours(), stateAvailable, reviewQueueTotal(ctx))
 		out, err := wrapStatusJSON(jsonProjects, snap.GitData, snap.GHData, fleetAttn, summary)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -1208,9 +1223,22 @@ type streamState struct {
 	fleetItems      []fleetAttnItem // cached fleet/surface attention (throttled pull)
 	fleetSig        string
 	fleetAt         time.Time
+	reviewTotal     int // cached reviewQueueTotal (throttled pull, see reviewPullInterval)
+	reviewAt        time.Time
 	monitorSnapshot *observeSnapshot
 	monitorAt       time.Time
 }
+
+// reviewPullInterval throttles the stream's review-queue recomputation the
+// same way fleetPullInterval throttles the fleet-node pull: reviewQueueTotal
+// walks the local agent-run store (and, through gatherInbox's
+// inboxRemoteRuns, the same bounded fleet pull fleetAttention already
+// makes), so re-deriving it every tick at a sub-second --interval would be
+// wasted, duplicate work. A decoupled constant (not a reuse of
+// fleetPullInterval) on purpose: the two pulls cost different things and
+// have no reason to share a cadence beyond happening to need the same
+// "don't do this every tick" discipline today.
+const reviewPullInterval = 20 * time.Second
 
 // fleetPullInterval throttles the stream's fleet-node network pull: the tick
 // already blocks on snapshot.FetchFresh, so refreshing fleet attention at most
@@ -1359,6 +1387,15 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 		st.fleetSig = string(fb)
 		st.fleetAt = time.Now()
 	}
+	// Throttled review-queue total (see reviewQueueTotal/reviewPullInterval):
+	// the SAME canonical "actionable review queue" count `commandem inbox
+	// --json`'s total reports, so a live consumer (the menubar sidebar, a
+	// future badge) can match `commandem inbox` without its own subprocess
+	// call or re-derivation.
+	if st.reviewAt.IsZero() || time.Since(st.reviewAt) >= reviewPullInterval {
+		st.reviewTotal = reviewQueueTotal(ctx)
+		st.reviewAt = time.Now()
+	}
 	now := time.Now()
 	projBytes := marshalProjectsWithBucket(next.Projects, state, now)
 	// Smart-group memberships ride the snapshot so the live menubar renders
@@ -1370,7 +1407,8 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 	sgItems := smartGroupMemberships(next.Projects)
 	sgBytes, _ := json.Marshal(sgItems)
 	sgSig := string(sgBytes)
-	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig; shouldEmitSnapshot(sig, st, now) {
+	reviewSig := strconv.Itoa(st.reviewTotal)
+	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig + "|" + reviewSig; shouldEmitSnapshot(sig, st, now) {
 		var fleet any
 		if len(st.fleetItems) > 0 {
 			fleet = st.fleetItems
@@ -1379,7 +1417,7 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 		if len(sgItems) > 0 {
 			groups = sgItems
 		}
-		enc.SnapshotFull(json.RawMessage(projBytes), next.Offline, fleet, groups)
+		enc.SnapshotWithReview(json.RawMessage(projBytes), next.Offline, fleet, groups, st.reviewTotal)
 		st.snapSig = sig
 		st.snapAt = now
 	}

@@ -106,6 +106,19 @@ type StatusResponse struct {
 	// shell renders. Additive/omitempty -- absent when no nodes are
 	// registered (the common case), so an older client is unaffected.
 	FleetAttention []FleetAttentionItem `json:"fleet_attention,omitempty"`
+	// ReviewTotal mirrors `status --json`'s top-level summary.review_total
+	// (cmd/commandem's reviewQueueTotal): the canonical "actionable review
+	// queue" count, the SAME definition `commandem inbox --json`'s "total"
+	// / GET /api/inbox's "total" report (computed with noPRs=true here, the
+	// same cheap-poll tradeoff /api/status already makes for fleet_attention
+	// -- see writeStatusResponse's reviewTotalCached). A client wanting the
+	// PR-inclusive, authoritative count still calls /api/inbox; this field
+	// exists so a cheap, frequently-polled /api/status badge can already
+	// match `commandem inbox` without a second round trip in the common
+	// case. Deliberately narrower than any client-local "all notifications"
+	// badge that also folds in non-review attention/dismissed state -- see
+	// cmd/commandem's reviewQueueTotal doc comment.
+	ReviewTotal int `json:"review_total"`
 }
 
 // InboxItem is one thing that needs review, normalized across surfaces

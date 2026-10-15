@@ -540,6 +540,9 @@
         "null"
       ]
     },
+    "review_total": {
+      "type": "integer"
+    },
     "smart_groups": {
       "items": {
         "properties": {

@@ -321,6 +321,14 @@ type webServer struct {
 	fleetAttnMu    sync.Mutex
 	fleetAttnAt    time.Time
 	fleetAttnCache []fleetAttnItem
+	// reviewTotalMu/reviewTotalAt/reviewTotalCacheVal throttle /api/status's
+	// review-queue recomputation the same way fleetAttn* throttles the
+	// fleet-node pull (reviewQueueTotal walks the local agent-run store
+	// and, via gatherInbox's inboxRemoteRuns, the same bounded fleet pull
+	// fleetAttentionCached already makes).
+	reviewTotalMu       sync.Mutex
+	reviewTotalAt       time.Time
+	reviewTotalCacheVal int
 	// statusRefresh singleflights handleStatus's background cache warm;
 	// see triggerBackgroundStatusRefresh. Zero value is a valid, idle state.
 	statusRefresh statusRefreshState
@@ -380,6 +388,21 @@ func (s *webServer) fleetAttentionCached() []fleetAttnItem {
 		s.fleetAttnAt = time.Now()
 	}
 	return s.fleetAttnCache
+}
+
+// reviewTotalCached returns the canonical review-queue count (see
+// reviewQueueTotal's doc comment), refreshing it at most once per
+// reviewPullInterval -- the same throttle `commandem stream` applies to
+// the identical pull (status.go's streamState.reviewAt), since /api/status
+// is polled far more often than the review queue actually changes.
+func (s *webServer) reviewTotalCached() int {
+	s.reviewTotalMu.Lock()
+	defer s.reviewTotalMu.Unlock()
+	if s.reviewTotalAt.IsZero() || time.Since(s.reviewTotalAt) >= reviewPullInterval {
+		s.reviewTotalCacheVal = reviewQueueTotal(context.Background())
+		s.reviewTotalAt = time.Now()
+	}
+	return s.reviewTotalCacheVal
 }
 
 func newWebServer(cfg webConfig) *webServer {
@@ -801,6 +824,7 @@ func (s *webServer) writeStatusResponse(w http.ResponseWriter, projects []projec
 		RefreshMS:      s.cfg.Interval.Milliseconds(),
 		GeneratedAt:    asOf.UTC().Format(time.RFC3339),
 		FleetAttention: s.fleetAttentionCached(),
+		ReviewTotal:    s.reviewTotalCached(),
 	}
 	if stale {
 		resp.Stale = true

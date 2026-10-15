@@ -45,6 +45,11 @@ import (
 //     and omitted on a normal (fresh) snapshot; a consumer that ignores
 //     unknown keys renders it exactly like any other snapshot, just one
 //     tick sooner and honestly marked old.
+//   - (no bump) added `review_total` on `snapshot` via SnapshotWithReview
+//     (2026-10-15, the bell-vs-inbox count-mismatch fix): the canonical
+//     Go-computed review-queue count, mirroring `commandem inbox --json`'s
+//     "total". Additive and only present when the caller uses
+//     SnapshotWithReview; older/simpler emitters are unaffected.
 const SchemaVersion = 2
 
 // Event names emitted on the stream. Exported as the contract surface a
@@ -138,6 +143,39 @@ func (e *Encoder) SnapshotFleet(projects any, offline bool, fleet any) {
 // unchanged; no schema bump (the fleet_attention precedent).
 func (e *Encoder) SnapshotFull(projects any, offline bool, fleet, smartGroups any) {
 	payload := map[string]any{"projects": projects}
+	if offline {
+		payload["offline"] = true
+	}
+	if fleet != nil {
+		payload["fleet_attention"] = fleet
+	}
+	if smartGroups != nil {
+		payload["smart_groups"] = smartGroups
+	}
+	e.Emit(EventSnapshot, payload)
+}
+
+// SnapshotWithReview is SnapshotFull plus an additive "review_total" field:
+// the canonical Go-computed count of items in the fleet-wide review queue
+// (cmd/commandem's reviewQueueTotal -- the SAME aggregation `commandem
+// inbox --json`'s "total" reports, computed with noPRs=true for the same
+// per-tick cost reason fleet_attention is throttled). This is deliberately
+// NARROWER than the menubar notification bell's count (which additionally
+// folds in non-review project attention, fleet runs, and update/denial
+// sources, then filters by locally dismissed/seen state and per-category
+// preferences no Go process can see) -- see NotificationCenterView.swift's
+// doc comment for that superset. review_total gives every consumer
+// (sidebar, web, iOS) ONE canonical "review queue" number without
+// re-deriving the merge, so a client badge showing review work can match
+// `commandem inbox` exactly instead of drifting from it independently.
+//
+// Additive: SnapshotFull/SnapshotFleet/SnapshotOffline never set this key
+// at all (not even to 0), so an older/simpler caller's wire is unchanged;
+// no schema bump. Unlike fleet/smartGroups, review_total is NOT omitted
+// when zero -- zero pending review items is a real, meaningful count, not
+// an absent-field sentinel.
+func (e *Encoder) SnapshotWithReview(projects any, offline bool, fleet, smartGroups any, reviewTotal int) {
+	payload := map[string]any{"projects": projects, "review_total": reviewTotal}
 	if offline {
 		payload["offline"] = true
 	}
