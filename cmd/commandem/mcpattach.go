@@ -326,18 +326,17 @@ func cmdMCPAttach(cmd *cobra.Command, args []string) (bool, int) {
 		return true, 0
 
 	default: // add
-		// `mcp add <project> --bundle <name>` -- a named starter group of
-		// verified presets (mcpbundle.go), handled before any preset/manual
-		// target parsing since it supplies its own member list.
-		if bundle, _ := cmd.Flags().GetString("bundle"); strings.TrimSpace(bundle) != "" {
-			return true, cmdMCPBundle(cmd, p, bundle, jsonOut, force)
-		}
-
 		agentFlag, _ := cmd.Flags().GetString("agent")
 		agents, aerr := mcpResolveAgents(agentFlag)
 		if aerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", aerr)
 			return true, 2
+		}
+
+		// Resolve the same target selection before either bundle or individual
+		// dispatch. A bundle must never silently fall back to Claude's config.
+		if bundle, _ := cmd.Flags().GetString("bundle"); strings.TrimSpace(bundle) != "" {
+			return true, cmdMCPBundle(cmd, p, bundle, agents, jsonOut, force)
 		}
 
 		// PRESET form: `mcp add <project> <preset>` -- a curated catalog server

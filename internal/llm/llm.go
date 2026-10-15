@@ -39,7 +39,7 @@ import (
 // stall, auth prompt, stuck model) hangs the caller forever -- `eval` fans
 // these out and wg.Waits, the web handler invokes them. The HTTP-API providers
 // already set an http.Client timeout; this gives the CLI legs the same ceiling.
-const cliQueryTimeout = 180 * time.Second
+const cliQueryTimeout = defaultCLIQueryTimeout
 
 // Provider is an AI model backend. It is an INTERFACE (not a struct +
 // switch) so verbs depend on the capability, and so a test can inject a fake
@@ -473,7 +473,17 @@ type claudeProvider struct{ model string }
 func (claudeProvider) Name() string    { return "claude" }
 func (claudeProvider) Available() bool { return claudebin.Path() != "" }
 func (p claudeProvider) CostPerMillionTokens() float64 {
-	switch strings.ToLower(p.model) {
+	model := strings.ToLower(p.model)
+	// Retain the existing approximate family estimate when audit defaults
+	// pin a version. The canonical pin table also owns this identity mapping;
+	// these legacy estimates are not a live billing-price discovery.
+	for family, pinned := range defaultClaudeAuditModels {
+		if model == pinned {
+			model = family
+			break
+		}
+	}
+	switch model {
 	case "haiku":
 		return 0.8
 	case "opus":
@@ -601,16 +611,32 @@ func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (str
 // trimmed stdout. Shared by queryClaudeConfigured and
 // queryClaudeStructuredConfigured -- only the argv differs.
 func runClaudeCLI(bin string, args []string, agentHome string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	timeout, err := effectiveCLIQueryTimeout()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	// Keep the option terminator, but carry the prompt on stdin. Large audit
+	// diffs exceed exec ARG_MAX; stdin also keeps leading dashes as data.
+	// The builders retain their guarded final prompt for compatibility with
+	// pure argument construction callers; only actual process argv drops it.
+	var input *strings.Reader
+	if n := len(args); n >= 2 && args[n-2] == "--" {
+		input = strings.NewReader(args[n-1])
+		args = args[:n-1]
+	}
 	cmd := exec.CommandContext(ctx, bin, args...)
+	if input != nil {
+		cmd.Stdin = input
+	}
 	cmd.Env = claudebin.CleanEnvAt(agentHome)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("claude timed out after %s", cliQueryTimeout)
+			return "", fmt.Errorf("claude timed out after %s", timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
@@ -618,12 +644,18 @@ func runClaudeCLI(bin string, args []string, agentHome string) (string, error) {
 		}
 		return "", fmt.Errorf("claude failed: %s", msg)
 	}
+	// os/exec ignores a stdin EPIPE after a successful child exit. Refuse
+	// success when bytes were never copied; this is not a read receipt from
+	// the real model, whose consumption remains provider-owned.
+	if input != nil && input.Len() != 0 {
+		return "", errors.New("claude input transport incomplete")
+	}
 	return strings.TrimSpace(stdout.String()), nil
 }
 
 // queryGemini prefers the HTTP API when an API key is available -- it is a direct
 // REST call (~seconds) versus the gemini CLI's node startup + up-to-
-// cliQueryTimeout (180s) latency, and the CLI's headless `-p` REQUIRES the same
+// the configurable CLI timeout latency, and the CLI's headless `-p` REQUIRES the same
 // key anyway (its OAuth login does not cover -p), so the CLI has no auth
 // advantage when a key exists. The CLI is the fallback: used first only when NO
 // key is set (relying on the CLI's own login), and as a backstop if the HTTP call
@@ -700,7 +732,11 @@ func queryGeminiCLIConfigured(bin, prompt, model string) (string, error) {
 }
 
 func queryGeminiCLIConfiguredAt(bin, prompt, model, agentHome string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	timeout, err := effectiveCLIQueryTimeout()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, geminiCLIArgsModel(prompt, model)...)
 	// Preserve cached login and bridge the optional AI Studio key.
@@ -723,7 +759,7 @@ func queryGeminiCLIConfiguredAt(bin, prompt, model, agentHome string) (string, e
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("gemini CLI timed out after %s", cliQueryTimeout)
+			return "", fmt.Errorf("gemini CLI timed out after %s", timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
@@ -898,7 +934,11 @@ func codexQueryArgs(prompt string, opts QueryOptions) []string {
 }
 
 func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	timeout, err := effectiveCLIQueryTimeout()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, codexQueryArgs(prompt, opts)...)
 	cmd.Env = codexbin.EnvAt(bin, opts.agentHome)
@@ -907,7 +947,7 @@ func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, err
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("codex CLI timed out after %s", cliQueryTimeout)
+			return "", fmt.Errorf("codex CLI timed out after %s", timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
@@ -946,7 +986,11 @@ func antigravityQueryArgs(prompt string, opts QueryOptions) []string {
 }
 
 func queryAntigravity(prompt string, opts QueryOptions) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	timeout, err := effectiveCLIQueryTimeout()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := antigravitybin.Command(ctx, antigravityQueryArgs(prompt, opts)...)
 	var stdout, stderr bytes.Buffer
@@ -954,7 +998,7 @@ func queryAntigravity(prompt string, opts QueryOptions) (string, error) {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("Antigravity timed out after %s", cliQueryTimeout)
+			return "", fmt.Errorf("Antigravity timed out after %s", timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {

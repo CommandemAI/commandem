@@ -19018,3 +19018,31 @@ missions = [
   campaign = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
+[[mission]]
+  id = "m-fcee5dd0"
+  design = "docs/design-audit-validation-tools.md"
+  title = "Committee audit validation: model budgets, CLI delivery, disclosed skips and bundle agent routing"
+  status = "now"
+  note = "Owner-approved follow-up to docs/audit-validation-sample-RESULTS.md. Reproduce current-source truncation/timeout/privacy-outcome and MCP bundle-agent defects with fake executables, then qualify minimal fixes. No paid calls or cadence scaling here; coordinator owns full integration."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-3149bdc9"
+    title = "Qualify model-specific audit input budgets and large-prompt Claude delivery with current-source RED/GREEN; preserve conservative unknowns and option safety."
+
+  [[mission.task]]
+    id = "t-5f8b5530"
+    title = "Make CLI-provider timeout strict and configurable with a ten-minute default and delivered fake-process controls."
+
+  [[mission.task]]
+    id = "t-40e27cd3"
+    title = "Expose typed privacy-gate audit skips in human/JSON/persisted outcomes without retrying blocked seats or weakening enforcement."
+
+  [[mission.task]]
+    id = "t-54524e7e"
+    title = "Preserve --agent on MCP bundle preview/apply and auth follow-ups; qualify selected-agent/no-write opposites and retain secret canaries."
+
+  [[mission.comment]]
+    text = "Bounded qualification complete: actual context/truncation, exec E2BIG, partial stdin success, timeout, typed privacy/artifact/seat-selection, default-reporting and bundle-agent negatives retained with matching GREEN. Final focused matching 168 Go test nodes and selected race 145 nodes PASS/0FAIL/0SKIP; golden help and two metadata E2E checks PASS; gofmt, focused vet and private CLI build PASS. No paid calls. Built-in exact model pins change versions versus the alias-based sample; budget/price estimates do not certify entitlement or billing. Four tasks remain pending full integration; coordinator owns full suite and product land."
+    at = "2026-10-15T13:39:26Z"
+# <<< commandem roadmap <<<

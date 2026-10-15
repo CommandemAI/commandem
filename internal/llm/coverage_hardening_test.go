@@ -48,7 +48,7 @@ func fakeBin(t *testing.T, name, script string) string {
 
 func TestQueryClaudeConfiguredSuccess(t *testing.T) {
 	isolateHome(t)
-	bin := fakeBin(t, "claude", argEchoScript)
+	bin := fakeBin(t, "claude", argEchoScript+"/bin/cat\n")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	out, err := queryClaudeConfigured("audit this", 100, QueryOptions{Model: "haiku", Effort: "low"})
@@ -86,7 +86,7 @@ func TestRunClaudeCLIFailure(t *testing.T) {
 
 func TestQueryClaudeStructuredConfigured(t *testing.T) {
 	isolateHome(t)
-	bin := fakeBin(t, "claude", argEchoScript)
+	bin := fakeBin(t, "claude", argEchoScript+"/bin/cat\n")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	schema := map[string]any{"type": "object"}
@@ -551,7 +551,7 @@ func TestQueryAntigravityFailure(t *testing.T) {
 
 func TestConfiguredProviderQueryClaudeCase(t *testing.T) {
 	isolateHome(t)
-	bin := fakeBin(t, "claude", argEchoScript)
+	bin := fakeBin(t, "claude", argEchoScript+"/bin/cat\n")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	p, err := ResolveConfigured("claude", QueryOptions{Model: "haiku", WorkingDir: t.TempDir()})
@@ -680,7 +680,7 @@ func TestAppleProviderQueryFailure(t *testing.T) {
 
 func TestConfiguredStructuredFullSurface(t *testing.T) {
 	isolateHome(t)
-	bin := fakeBin(t, "claude", argEchoScript)
+	bin := fakeBin(t, "claude", argEchoScript+"/bin/cat\n")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	cs := configuredStructured{configured: configuredProvider{
@@ -713,7 +713,7 @@ func TestConfiguredStructuredFullSurface(t *testing.T) {
 
 func TestGuardedStructuredFullSurface(t *testing.T) {
 	isolateHome(t)
-	bin := fakeBin(t, "claude", argEchoScript)
+	bin := fakeBin(t, "claude", argEchoScript+"/bin/cat\n")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
 	sp, ok := AsStructuredProvider(guardedProvider{
