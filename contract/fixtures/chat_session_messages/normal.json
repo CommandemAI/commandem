@@ -1,0 +1,33 @@
+{
+  "project": "Commandem",
+  "provider": "claude",
+  "id": "sess_8f3a21",
+  "model": "claude-opus-4-8",
+  "effort": "high",
+  "messages": [
+    {
+      "role": "user",
+      "text": "Can you fix the dispatch 403 message?",
+      "ts": "2026-10-14T11:58:00Z"
+    },
+    {
+      "role": "assistant",
+      "text": "Done -- the server now echoes its own reason string.",
+      "ts": "2026-10-14T12:00:00Z",
+      "details": [
+        {
+          "kind": "tool",
+          "correlationID": "tool_1",
+          "title": "Edit",
+          "text": "{\"file_path\":\"cmd/commandem/web.go\"}",
+          "output": "ok",
+          "filePath": "cmd/commandem/web.go",
+          "failed": false
+        }
+      ]
+    }
+  ],
+  "has_more": true,
+  "next_before": 0,
+  "truncated": false
+}

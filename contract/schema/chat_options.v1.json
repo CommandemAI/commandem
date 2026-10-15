@@ -1,0 +1,67 @@
+{
+  "$id": "https://commandem.app/contract/chat_options.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Discovered provider/model/effort catalog for the chat composer. Generated from internal/contract.ChatOptionsResponse; do not hand-edit.",
+  "properties": {
+    "providers": {
+      "items": {
+        "properties": {
+          "default_effort": {
+            "type": "string"
+          },
+          "default_model": {
+            "type": "string"
+          },
+          "efforts": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "efforts_by_model": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "default_effort",
+          "default_model",
+          "efforts",
+          "id",
+          "label",
+          "models"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "providers"
+  ],
+  "title": "commandem GET /api/chat/options v1",
+  "type": "object"
+}

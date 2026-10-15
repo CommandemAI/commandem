@@ -4,10 +4,8 @@ import android.content.Context
 import app.commandem.android.model.StatusResponse
 
 /**
- * The seam the later versioned-contract Mission swaps: today it reads the
- * checked-in fixture; a future change points the same interface at a real
- * `GET /api/status` call (and generated Kotlin client types) without the
- * UI layer -- [app.commandem.android.ui.StatusScreen] -- changing at all.
+ * Fixture-loading seam for the deterministic preview and its UI checks.
+ * Live screens use [CommandemApi] and the canonical generated payloads.
  */
 interface StatusRepository {
     suspend fun load(): StatusResponse
@@ -18,9 +16,8 @@ interface StatusRepository {
  * screenshots against (`assets/fixtures/status_sample.json`), shaped
  * exactly like a real `GET /api/status` response (see android/README.md).
  *
- * P0 has no network client yet -- scope is docs/design-client-
- * architecture.md's "P0 toolchain... project skeleton... status" -- so
- * this is the only [StatusRepository] implementation for now.
+ * This loader does no network I/O; it remains useful alongside the live
+ * client for scripted UI verification without a server or credentials.
  */
 class FixtureStatusRepository(
     private val context: Context,

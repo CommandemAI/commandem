@@ -95,3 +95,48 @@ type SessionMessagesResponse struct {
 	NextBefore *int          `json:"next_before,omitempty"`
 	Truncated  bool          `json:"truncated,omitempty"`
 }
+
+// ChatProviderOption is relocated from webChatProviderOption with the existing wire fields unchanged.
+type ChatProviderOption struct {
+	ID             string              `json:"id"`
+	Label          string              `json:"label"`
+	Models         []string            `json:"models"`
+	Efforts        []string            `json:"efforts"`
+	EffortsByModel map[string][]string `json:"efforts_by_model,omitempty"`
+	DefaultModel   string              `json:"default_model"`
+	DefaultEffort  string              `json:"default_effort"`
+	IsDefault      bool                `json:"is_default,omitempty"`
+}
+
+// ChatTurnRequest is relocated from webChatRequest with the existing wire fields unchanged.
+type ChatTurnRequest struct {
+	Project        string `json:"project"`
+	Agent          string `json:"agent"`
+	Resume         string `json:"resume"` // session id to continue; "" starts fresh
+	Message        string `json:"message"`
+	Mode           string `json:"mode"`  // "" -> default
+	Model          string `json:"model"` // "" -> claude default
+	Effort         string `json:"effort"`
+	IdempotencyKey string `json:"idempotency_key"`
+	// Approve opts THIS turn into interactive tool-approval so the phone can
+	// Allow/Deny a `confirm` event (mobile STEERING, not just converse). It
+	// requires idempotency_key (the decision channel key) and default mode.
+	// Off (the legacy default) is the exact prior read+converse behavior.
+	Approve bool `json:"approve,omitempty"`
+	// Steering keeps this request open through explicitly submitted corrections.
+	// Legacy clients retain the original single-turn lifecycle.
+	Steering bool `json:"steering,omitempty"`
+	// PrivacyAck is an explicit human acknowledgement for a reviewable Data
+	// Use Gate result. The server never infers it from tool approval.
+	PrivacyAck bool `json:"privacy_ack,omitempty"`
+	// Incognito requests the provider-aware no-retention adapter. Unsupported
+	// providers return a stream error rather than silently retaining history.
+	Incognito bool `json:"incognito,omitempty"`
+	// PrivacyMode is additive; older mobile clients keep standard behavior.
+	PrivacyMode string `json:"privacy_mode,omitempty"`
+}
+
+// ChatOptionsResponse is the provider/model/effort catalog from GET /api/chat/options.
+type ChatOptionsResponse struct {
+	Providers []ChatProviderOption `json:"providers"`
+}

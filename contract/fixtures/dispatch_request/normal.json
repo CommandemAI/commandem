@@ -1,0 +1,7 @@
+{
+  "action": "enqueue",
+  "project": "Commandem",
+  "flags": {
+    "task": "add a CHANGELOG entry"
+  }
+}
