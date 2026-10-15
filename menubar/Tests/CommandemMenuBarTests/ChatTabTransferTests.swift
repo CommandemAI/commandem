@@ -75,6 +75,66 @@ final class ChatTabTransferTests: XCTestCase {
         XCTAssertEqual(s.reordering(1, before: 1).ids, [0, 1, 2])
     }
 
+    // MARK: AppKit drag port -- insertion-index math
+    // (docs/design-tab-strip-appkit-drag.md): `ChatTabBarView.insertionSlot(at:)`
+    // turns a drop point's x-coordinate into a raw ARRANGEMENT slot (0 =
+    // before every chip, items.count = append); `ChatTabStrip.beforeID(in:forSlot:)`
+    // is the pure function that turns that slot into the `beforeID` the
+    // production move/reorder path expects, sharing the exact tab-0 redirect
+    // `dropInsertionPoint(in:for:)` always used. These pin the slot-to-beforeID
+    // math WITHOUT mounting any view -- the geometry (midpoint comparisons)
+    // is exercised separately by the live probe, which no hermetic test can
+    // drive (CGEventPost needs real HID input).
+
+    func testDropInsertionPointRedirectsTabZeroToTheSecondTab() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
+                     ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false),
+                     ChatTabStrip.Item(id: 2, title: "Gemini", agent: "gemini", busy: false)]
+        XCTAssertEqual(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]), 1,
+                       "a drop resolving to the pinned tab 0 redirects to whatever sits second")
+    }
+
+    func testDropInsertionPointOnTabZeroAloneAppends() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false)]
+        XCTAssertNil(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]),
+                     "tab 0 with no siblings has nothing to redirect to -- append")
+    }
+
+    func testDropInsertionPointOnANonZeroTabReturnsItself() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
+                     ChatTabStrip.Item(id: 5, title: "Codex", agent: "codex", busy: false)]
+        XCTAssertEqual(ChatTabStrip.dropInsertionPoint(in: items, for: items[1]), 5)
+    }
+
+    func testBeforeIDForSlotPastTheLastChipAppends() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
+                     ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false)]
+        XCTAssertNil(ChatTabStrip.beforeID(in: items, forSlot: items.count),
+                     "slot == items.count is the append-at-end drop target")
+        XCTAssertNil(ChatTabStrip.beforeID(in: items, forSlot: items.count + 1),
+                     "a slot past the end is still append, never out of bounds")
+    }
+
+    func testBeforeIDForSlotZeroRedirectsPastThePinnedFirstTab() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
+                     ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false),
+                     ChatTabStrip.Item(id: 2, title: "Gemini", agent: "gemini", busy: false)]
+        // Slot 0 ("before every chip") lands on items[0], which IS tab 0 --
+        // must agree with dropInsertionPoint's own redirect, never insert
+        // literally before the pinned tab.
+        XCTAssertEqual(ChatTabStrip.beforeID(in: items, forSlot: 0), 1)
+    }
+
+    func testBeforeIDForAnInteriorSlotMatchesTheTargetChipsID() {
+        let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
+                     ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false),
+                     ChatTabStrip.Item(id: 2, title: "Gemini", agent: "gemini", busy: false)]
+        XCTAssertEqual(ChatTabStrip.beforeID(in: items, forSlot: 1), 1,
+                       "slot 1 (between tab 0 and tab 1) inserts before tab 1")
+        XCTAssertEqual(ChatTabStrip.beforeID(in: items, forSlot: 2), 2,
+                       "slot 2 (between tab 1 and tab 2) inserts before tab 2")
+    }
+
     // MARK: TabRef / home resolution
 
     func testNativeTabsResolveHomeToThemselves() {
