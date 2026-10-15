@@ -429,3 +429,76 @@ under `orchestration/evidence/codex-windows-ui-20261015/p2-capture/`.
 These qualify a synthetic linked production view, not real-server/provider
 execution, production desktop pixels, x64 builds or physical hardware. No
 saved connection or credential is read and no machine software is installed.
+
+## x64 cross-build and ARM64-hosted validation
+
+Mission `m-eced4d8a`, task `t-727a80d4`, separates the VM-doable portion from
+the owner-required real x64 device receipt. The immutable integrated baseline
+`e80e6e31` fails an ordinary Debug build with `-r win-x64` and `NETSDK1032`:
+the RID conflicts with the hardcoded ARM64 platform target. No platform override
+is used to conceal that mismatch. The evidence controller exits 0 because it
+collected the expected failure; the actual baseline build exits 1.
+
+Checkpoint `86db43b3` selects the platform target from the RID, retaining ARM64
+as the default. Both the explicit x64 build and the default build exit 0 with
+zero warnings/errors. All 38 native PE files, including the x64 apphost, are
+AMD64; the default apphost remains AA64. The same grader rejects that ARM64
+apphost as x64. Managed IL-only/AnyCPU files are classified separately, not as
+native x86 dependencies. These builds use SDK 10.0.301 from the repository root.
+
+The exact tracked `validate.ps1 -RuntimeIdentifier win-x64` also terminates
+naturally with exit 0 from `windows/`, where `global.json` selects SDK 9.0.315.
+Its tests pass **194/194**, zero failures/skips, including the owned synthetic
+Credential Locker case; its Debug x64 build has zero warnings/errors. The
+script requests `--arch x64` and emits results under `TestResults/win-x64/`.
+Actual testhost CPU identity was not captured: the bounded WMI instrument fails,
+and VSTest reports its runner as ARM64. This is a Windows test pass with an x64
+request, not proof that the tests executed as AMD64. The product's process
+architecture requires a separate runtime observation.
+
+The first validator launcher loses its native exit code after termination;
+its passing test/build output is retained but does not qualify script exit 0.
+A launcher retaining the process handle obtains the actual natural exit 0 on
+the matching run. No tracked source change or additional test case is involved.
+The in-memory PowerShell parser preserves the tracked script's file/root context
+without changing machine execution policy. Existing x64 .NET 9.0.17 is used;
+no SDK/runtime installer or package registration runs.
+
+Three pre-native admission controls also pass: `win-x86` is rejected before
+the script body, the omitted argument selects ARM64, and uppercase `WIN-X64`
+normalizes to `win-x64`. A private command-resolution sentinel prevents any
+native command in those controls. Failed private exception-type resolution and
+an incorrect derived audit field are retained before the corrected controls;
+the tracked validator is unchanged throughout.
+
+The recovered product UI receipt records an actual AMD64 process on the ARM64
+host: `GetProcessInformation(ProcessMachineTypeInfo)` returns `0x8664`, while
+`IsWow64Process2` reports native machine `0xAA64` and raw process field `0x0000`.
+The latter is recorded without treating it as an x64-emulation failure. Exact
+owned PID/birth, executable/runtime hashes, owner-token check and Session 2 agree.
+The visible disconnected setup has protected password input, HTTP consent off
+and refresh disabled. Local setup collapse exposes all three status buckets and
+the empty snapshot; Inbox shows its empty state and disabled Approve/Dismiss.
+The product and observer close naturally with exit 0, without timeout or forced
+cleanup. The Session 0 negative launches no product and reports unobserved.
+
+This positive run finished before the Mac app relaunched. Its completed remote
+receipts are recovered, not replayed. A fresh post-relaunch census finds no
+leftover owned tasks, product, observer or compiler processes. Source/runtime
+pins and absent settings remain unchanged. The first Session 0 launcher had
+read a WinExe's output before it completed; its instrument failure is retained,
+and explicit process waiting qualifies the matching negative. The x64 smoke
+uses no saved token, real server, provider, or P2 mutation and is not full P2
+interaction or physical-device acceptance.
+
+Final post-relaunch closure binds the clean `86db43b3` checkpoint, all 114 source
+and 269 runtime hashes (264 product plus five observer files), absent settings,
+and zero owned tasks, products, observers, testhosts or compiler processes. The
+VM slot is released. Subsequent repository changes only record documentation
+and the roadmap; the qualified product and validator source bytes are unchanged.
+
+Preregistration, baseline/build grading and validator receipts are under support
+`orchestration/evidence/codex-windows-x64-20261015/`. See
+[the release gate](../docs/windows-x64-release-gate.md) for the remaining native
+x64 versus physical-hardware checks. Neither cross-build nor emulation completes
+the owner's real-device release requirement.

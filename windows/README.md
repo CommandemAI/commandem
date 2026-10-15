@@ -1,7 +1,7 @@
 # Windows native preview
 
 Mission `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`, uses WinUI 3 and
-the shared, generated API contract. This is an unpackaged Windows ARM64 client connecting to an existing Commandem HTTP
+the shared, generated API contract. This is an unpackaged Windows ARM64/x64 client connecting to an existing Commandem HTTP
 server. It does not embed or start the Go service.
 
 ## Prerequisites and contract dependency
@@ -9,10 +9,11 @@ server. It does not embed or start the Go service.
 Use the existing Windows 11 ARM64 VM with .NET SDK **9.0.315** or **10.0.301**, Visual Studio
 Build Tools 2022 with C# and C++ ARM64 tools, and Windows SDK **26100**.
 `global.json` selects the .NET 9 SDK; the WinUI project references Windows App
-SDK **1.6.250602001** and targets `win-arm64`. `WindowsAppSDKSelfContained=true`
+SDK **1.6.250602001** and defaults to `win-arm64`; an explicit `win-x64` RID
+selects the x64 target. `WindowsAppSDKSelfContained=true`
 copies the native App SDK beside the executable, so distribute the entire
-output directory. This setting does **not** bundle .NET: the ARM64 .NET 9
-runtime remains a prerequisite. App SDK security and servicing updates require
+output directory. This setting does **not** bundle .NET: the .NET 9
+runtime for the selected architecture remains a prerequisite. App SDK security and servicing updates require
 updating the app's NuGet version and redistributing its bundled files. See the
 [Microsoft deployment guide](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/self-contained-deploy/deploy-self-contained-apps).
 The validation script installs no SDK, runtime, application, or tool; package
@@ -42,6 +43,8 @@ From Windows PowerShell 5.1, run:
 
 ```powershell
 & C:\cm\codex\windows\validate.ps1
+# Request x64 tests and build x64 output:
+& C:\cm\codex\windows\validate.ps1 -RuntimeIdentifier win-x64
 ```
 
 If the machine's execution policy refuses scripts, leave that policy in place
@@ -50,18 +53,20 @@ and run the equivalent commands directly in the PowerShell session:
 ```powershell
 $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 Set-Location C:\cm\codex
-dotnet test windows/Commandem.Tests/Commandem.Tests.csproj -maxcpucount:2
+dotnet test windows/Commandem.Tests/Commandem.Tests.csproj --arch arm64 -maxcpucount:2
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build windows/Commandem.WinUI/Commandem.WinUI.csproj -c Debug -r win-arm64 -maxcpucount:2
 exit $LASTEXITCODE
 ```
 
 The script refreshes the process PATH from the machine and user environments,
-runs the xUnit project with `dotnet test`, then builds the WinUI application
-with `dotnet build -c Debug -r win-arm64`. Both commands use at most two MSBuild
+runs the xUnit project with the selected `--arch`, then builds the WinUI
+application with `dotnet build -c Debug -r <selected-RID>`. For the inline x64
+equivalent, use `--arch x64` and `-r win-x64` in the respective commands.
+Both commands use at most two MSBuild
 workers. A nonzero test exit stops the script before the application build;
 build failure also propagates its exit code. Logs and test results go under
-the ignored `windows/TestResults/` directory. There is no application launch
+the ignored `windows/TestResults/<RID>/` directory, with a GUID per run. There is no application launch
 or machine configuration change in the script.
 
 ## Connection and credential handling
@@ -146,5 +151,7 @@ Screenshots use an opaque theme background inside the private captured view and
 bounded pixel-buffer convergence after the selected Pivot item loads. The first
 transparent/transition snapshots remain recorded as failed capture evidence.
 Final PNGs are under support `orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
-These checks use no saved connection, real server or provider. Windows x64
-builds, physical hardware and configured real-server UI remain unqualified.
+These checks use no saved connection, real server or provider. The separate
+[x64 release gate](../docs/windows-x64-release-gate.md) records cross-build and
+emulated-smoke qualification. Native physical x64 and configured real-server
+UI remain separate release evidence; emulation does not establish either.
