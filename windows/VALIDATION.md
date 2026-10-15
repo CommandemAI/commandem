@@ -664,3 +664,78 @@ client behavior. These checks do not contact a real server or provider, read
 saved credentials, install software or qualify physical x64 hardware. Task
 `t-727a80d4` remains open; the earlier x64 VM evidence identifies its own source
 checkpoint.
+
+## Owner-eye presentation polish
+
+Mission `m-eced4d8a`, task `t-22281744`, follows review of the integrated P3
+screenshots. Immutable baseline `aa887337` reproduces all five reported
+defects with actual delivered data: one item says **1 items**, all six panes
+have a 56-pixel heading/body gap, unavailable history stays visible, disabled
+inbox actions lack a nearby explanation and recent times show locale-dependent
+absolute captions without bound tooltips. An available cursor is an opposite
+control. The first private adapter failed on serializer `ArrayList` values;
+accepting enumerable arrays while refusing malformed strings/dictionaries fixes
+that instrument, not the product or predicates. Both receipts remain retained.
+
+The treatment uses a shared pane inset, singular count helper, cursor-dependent
+history visibility and a nearby explanation of the inbox's read-only preview
+limitation. It does not mislabel dispatch tokens as read-only. One timestamp
+formatter supplies recent relative captions and invariant absolute tooltips
+with UTC offsets. Existing public formatting controls first fail twice with
+healthy absence controls. Three further failures convict a general parser
+inventing missing date/time components; accepting only complete offset-bearing
+wire strings corrects those cases. The final portable driver passes 35 cases:
+31 new repository cases plus four existing-API witnesses. It does not establish
+native UI or Locker behavior.
+
+Review also finds an unshipped draft caching relative words across refresh
+failures. A preserved draft preimage plus the same injected clock seam actually
+fails four age checks after a five-minute advance and failed native refresh.
+The corrected presentation retains original instants and reprojects inbox cards.
+Matching native controls then render ages 7/5/5/7 minutes and retain the original
+absolute tooltips. Actual visible zero/one/two-item labels and single-message,
+approval, task and mission metadata pass. The exact private data-reset routine
+clears captions, cards and tooltips; this is not a credential-removal claim.
+Only presentation time is injected; OS time and refresh/deadline policies stay
+unchanged. This draft regression is not attributed to the shipped P3 baseline.
+
+Checkpoint `508b747d` passes **254 fresh Windows VM tests**, zero failures/skips,
+including the previous 223, 31 new presentation cases and the GUID-owned native
+Locker case. Tests request ARM64; actual testhost CPU identity remains unmeasured.
+The ARM64 Debug product, clock fixture and normal linked-shell fixture each
+build with **zero warnings/errors**. These are direct current-checkpoint runs,
+separate from the historical P3 test reuse above.
+
+The matching native sample passes all five predicates. Every pane's measured
+outer heading/body/first-action delta is zero physical pixels. Actual bound
+snapshot, receipt and card tooltips contain their original absolute instants;
+the available cursor remains visible/enabled while unavailable history is hidden.
+The same capture helper refuses a detached element before producing pixels.
+Root and independent reviewers view the fresh Chat/Status/Needs-you sample;
+its opaque PNGs equal the last three native BGRA buffers. A local gate-schema
+mismatch stops Full before any VM call; adding equivalent compatibility fields
+preserves the original approval and all assertions, then admits Full.
+
+Fresh Full dispatch `2fc4938e` and read `6d59f3ba` pass all workflow and reset
+controls. Dispatch records Chat 1, Decision 2, Kill 1 and Enqueue 1; the separate
+response-gated reset epoch makes zero mutations. Read scope makes zero and
+leaves all six mutators disabled. Every host, wrapper and controller closes
+naturally 0. Root, the owner-eye reviewer and independent evidence reviewer
+individually view all eight **1164 x 903** final PNGs. Each opaque PNG decodes to
+the last three equal native BGRA buffers, with selected reference, loaded state
+and generation stable. The gallery contains exactly the accepted six dispatch
+and two read images, hash-identical to raw captures:
+`orchestration/screens/windows/2fc4938ec8944847979ab05cdf2da959/`.
+
+Final read-only closure binds clean `508b747d`, 119 source files and 264 artifacts
+each for product, normal fixture and clock fixture. All hashes stay stable;
+settings remain absent, owned tasks/processes/compilers are zero and the VM slot
+is released. Subsequent repository changes only record this result and roadmap.
+Evidence, preregistration, failed instruments and independent verdicts are under
+support `orchestration/evidence/codex-windows-polish-20261015/`.
+
+Task `t-22281744` is complete for the qualified synthetic native presentation.
+No real server/provider, saved credential read, installer, physical x64 device
+or timing-performance result is claimed. Physical release task `t-727a80d4`
+stays open. [The polish record](../docs/windows-parity-polish.md) ranks remaining
+Android/web parity gaps without implementing them.
