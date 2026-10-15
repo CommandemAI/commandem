@@ -86,7 +86,11 @@ struct StreamScrollDriver: View {
 
     private func scroll(_ id: String) {
         AutoScrollLiveProbe.noteStreamFollow(id: id, pin: atBottom, mode: autoScrollMode, delivered: false)
-        guard autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
+        // A pending (ticked, unsent) multi-select option must not have the
+        // page moved out from under the reader by new activity arriving
+        // below it -- see TranscriptDoc.hasPendingOptionSelection.
+        guard autoScrollMode.followsActivity(wasAtBottom: atBottom),
+              !TranscriptDoc.hasPendingOptionSelection else { return }
         let now = Date()
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
@@ -103,7 +107,8 @@ struct StreamScrollDriver: View {
         // path is already throttled to <=4x/s, so it is one extra scrollTo per
         // accepted follow, not per token.
         DispatchQueue.main.async {
-            guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom) else { return }
+            guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom),
+                  !TranscriptDoc.hasPendingOptionSelection else { return }
             AutoScrollLiveProbe.traceAutomaticFollow("stream-reassert-\(id)") {
                 proxy.scrollTo(id, anchor: .bottom)
             }
@@ -119,6 +124,7 @@ struct StreamScrollDriver: View {
         if id == "chatBottom", let handle = scrollHandle {
             FallbackScrollConverge.schedule(handle) {
                 ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom)
+                    && !TranscriptDoc.hasPendingOptionSelection
             }
         }
     }
