@@ -1,0 +1,102 @@
+---
+mission_id: m-ad137ec2
+---
+# Managed Agents M4: repair the observed API boundaries
+
+## Trigger and evidence
+
+The owner-approved M4 live sample in `docs/data-managed-sample.md` sections
+2.1-2.3 and 6 recorded successful, budget-stopped and confirmation-pending
+sessions without a top-level GET `stop_reason`. Current projection and approval
+code reads that absent field. The same sample recorded tool-config/advisor
+wire rejections, an export refusal contrary to D4 and a deployment-registration
+cycle. This unit repairs only those observed boundaries, with one commit per
+fix and no real API calls or new spending.
+
+Source of truth: the recorded payload/error evidence, plus official Managed
+Agents event and API reference docs checked 2026-10-15:
+- https://platform.claude.com/docs/en/managed-agents/events-and-streaming
+- https://platform.claude.com/docs/en/api/beta/sessions/events/list
+- https://platform.claude.com/docs/en/managed-agents/permission-policies
+
+The event API carries `stop_reason` on `session.status_idle`; pending call IDs
+are `stop_reason.event_ids`. Confirmation replies use `tool_use_id` and an
+allow/deny result. Event history defaults to ascending processed time and
+paginates via `next_page`. These are event fields, not invented GET fields.
+GET remains the source of reported usage/list cost. No budget-enforcement or
+spend-ceiling claim follows from correctly labeling `budget_reached`.
+
+## Frozen controls before treatment
+
+1. Session state (t-32a36c94): real-shaped list/GET payloads omit stop_reason.
+   A successful idle session must project Done; budget idle must project Failed
+   with reason `budget`; a requires_action idle must project AwaitingApproval.
+   The latest relevant lifecycle event wins; a prior idle must not override a
+   later running transition. Missing, malformed, stale or unavailable event
+   evidence must not fabricate successful completion. Cost/usage still comes
+   from the resource. Meaningful current-source RED is required before wiring.
+2. Confirmation (t-a947e044-adjacent): actual approve/deny reads pending IDs
+   from event evidence despite GET omission, sends the exact IDs once with the
+   requested decision/reason, and refuses absent/invalid/stale pending work
+   without a POST. Never treat a custom tool call as a confirmation by guess.
+3. Origination (t-cf6a4c59): configs carry `name` equal to `type`, and an enabled
+   advisor emits a bare resolved model string. Role-only configuration must
+   resolve through the existing injected role path or refuse locally with a
+   clear reason; it must never silently omit the required model. Preserve
+   imported unknown fields and disabled/advisor-absent behavior.
+4. Export (t-11ba2812): omit a commandem stdio MCP server and emit a visible
+   warning on export and origination; retain unrelated hosted MCP entries and
+   preserve the source definition/imported original. No new remote endpoint.
+   Do not silently drop an arbitrary unsupported server without disclosure.
+5. Registration (t-e4a6b060): support an in-product zero-to-deployed path,
+   allowing a deliberately undeployed surface or linking the returned agent ID
+   on explicit deploy. A missing agent must still refuse session creation
+   before any spending request. Dry-run/refused/failed deploy must not invent
+   a linked agent or erase other registered surfaces.
+
+Every named fix needs a current-source semantic negative and a healthy opposite
+before treatment, matching focused GREEN after, realistic payloads with no GET
+stop_reason, and resource/credential isolation. Prefer injected HTTP transports
+for locally runnable controls; add named loopback httptest acceptance fixtures
+for the coordinator where required. A denied bind is instrument failure, never
+a RED verdict. Root will not launch real HTTP/provider calls or paid samples.
+Focused packages only; coordinator runs deferred HTTP/full integration checks.
+
+## Delivery boundary
+
+One long-lived codex workbench; preserve unrelated guidance preimages and
+foreign roadmap entries. Commit per fix with `Mission: 778`, normal hooks and
+no land/install/push here. Record results and remaining unqualified live
+behavior in each unit. A live recheck requires separate owner authorization.
+
+
+## Fix 1: event-derived state and resource cost
+
+The current-source discriminator used list/GET resources without stop_reason.
+Successful, budget and pending-confirmation outcomes failed as recorded in M4;
+the active-session opposite passed. An initial fixture version unnecessarily
+required a detail GET for the active opposite; that instrument-only assertion
+was corrected before treatment and its first receipt retained. The qualified
+baseline is `state-baseline-corrected` (three negative leaves, healthy active
+opposite). Matching treatment passed all five test nodes under race.
+
+`GetSessionState` keeps raw GET unchanged, reads usage/current metadata from
+that resource, and uses a bounded newest two-lifecycle-event window for the
+reason. No old idle may cross a later running/retry transition. Missing or
+unqualified evidence cannot fabricate successful completion; explicit unknown
+outcomes remain distinct from the budget reason. Surface reads only fetch this
+state for owned idle/terminated resources. Three older fixture setups now serve
+separate list/GET/event payloads; their existing outcome/cost assertions remain
+unchanged. No persistence schema or provider dispatch changed.
+
+`state-bounds-race` passed 32 nodes, including a pre-existing no-credential test
+which unexpectedly could open a loopback listener in this environment; it
+recorded zero requests and closed it. Root did not use that as API evidence.
+The final deliberate nonbinding selector `state-final-race` passed 31 nodes
+with no failures/skips. New transport controls themselves never open listeners.
+Deferred coordinator HTTP checks: `TestManagedM4EventStateLoopback` and the
+existing `TestManagedSurfaceRequiresActionEntersAttention`,
+`TestManagedSurfaceFiltersToCommandemSessions`,
+`TestManagedSurfaceReceiptsDeriveCostAndSkipInFlight`, plus the existing
+unreachable/no-credential HTTP controls. No real API or paid recheck ran.
+Confirmation commands still use raw GET until the next ordered fix.
