@@ -5128,6 +5128,36 @@ enum SidebarRowTextColor {
     }
 }
 
+// HoverIntent is the pure "did the pointer mean to hover" decision behind
+// ProjectRow's quick-action reveal delay, extracted so the threshold is
+// unit-testable without a live Task/Timer or a hosted view.
+//
+// Trigger (owner report, 2026-10-15, screenshot "Screenshot 2026-10-15 at
+// 3.26.03 AM.png"): "the sidebar slider menu ... now it triggers
+// immediately on mouseover and makes it nearly impossible to click the
+// workbench button." The reveal fired on the very first mouseover frame,
+// and because the quick-action icons used to be INSERTED into the row's
+// HStack only while hovering (ProjectRow.body's old `if hovering &&
+// hasActions { HStack {...} }`), every sibling to its left -- including
+// the "N workbenches" chip -- reflowed left the instant the pointer
+// entered the row, so the chip moved out from under the pointer before a
+// click could land. The delay here fixes the "fires too eagerly" half (a
+// pointer merely passing over the row toward the chip no longer reveals
+// the icons at all); the reflow itself is fixed separately by
+// `ProjectRow.actionsArea`, which keeps the icons' reserved width
+// constant regardless of visibility. Hiding has NO delay -- the pointer
+// leaving the row must still feel instant, so only the SHOW direction is
+// debounced.
+enum HoverIntent {
+    static let delay: TimeInterval = 0.4
+
+    /// Given the pointer has been continuously hovering for `elapsed`
+    /// seconds, should the quick actions become visible?
+    static func isPastDelay(elapsed: TimeInterval) -> Bool {
+        elapsed >= delay
+    }
+}
+
 struct ProjectRow: View, Equatable {
     // Equatable over VALUE data (closures excluded, like the chat/agent rows):
     // the sidebar rebuilds its ForEach on every selection change, so without
@@ -5149,9 +5179,13 @@ struct ProjectRow: View, Equatable {
     // sites (and the snapshot harness) stay valid; the real sidebar passes the
     // bucket-derived text so it's correct under color-blind-safe.
     var statusText: String? = nil
-    // Group membership shown as a small chip next to the name (all
-    // sidebar modes), so adding a project to a group gives instant,
-    // visible feedback even in the Status view. nil/"" = ungrouped.
+    // Group membership. Surfaced via `rowTooltip`'s `.help()` text and the
+    // accessibility label, NOT a visible chip on the row's top line anymore
+    // (removed 2026-10-15, owner report: it crowded the board-unread badge
+    // and the "N workbenches" chip out of a narrow sidebar). nil/"" =
+    // ungrouped. Still drives SECTION grouping elsewhere (groupProjectsByGroup,
+    // the sidebar's group filter) -- this field only controls the row's OWN
+    // presentation.
     var group: String? = nil
     // True when a persistent terminal session is live for this project
     // (TerminalRegistry). Shows a small terminal glyph so a background shell
@@ -5189,7 +5223,17 @@ struct ProjectRow: View, Equatable {
     // expansion. Excluded from == like the other action closures (a fresh
     // capturing closure must never defeat row-skip).
     var onToggleWorkbenches: (() -> Void)? = nil
+    // `hovering` tracks the raw pointer-in-row signal; `showActions` is the
+    // debounced (HoverIntent.delay) value that actually drives the quick
+    // actions' opacity -- see HoverIntent's doc comment for the 2026-10-15
+    // trigger. Neither participates in layout: actionsArea(visible:) below
+    // reserves its width unconditionally, so toggling either never reflows
+    // the row. `showActions` is not `private`: it gains a memberwise-init
+    // parameter this way, which ProjectRowHoverReflowTests uses to render
+    // the row already in its "actions visible" state without simulating a
+    // real NSEvent mouse hover.
     @State private var hovering = false
+    @State var showActions = false
     @Environment(\.colorScheme) private var colorScheme
 
     // nameColor / detailColor: EXPLICIT, non-dynamic colors for the row's own
@@ -5216,6 +5260,22 @@ struct ProjectRow: View, Equatable {
 
     private var hasActions: Bool { onOpen != nil || onAck != nil || onSnooze != nil }
 
+    // The group/tag chip used to render inline on the row's top line
+    // alongside the board-unread badge and the "N workbenches" chip --
+    // cramped per the same 2026-10-15 owner report that flagged the hover
+    // reflow ("tags should also be moved somewhere else from the expanded
+    // view because it's getting cramped"). It moves here: a mouse tooltip
+    // that costs no row width at all, folded into `rowTooltip` below. The
+    // sidebar's own group filters key off `model.effectiveGroup` directly,
+    // not this chip, so removing the chip doesn't touch filtering. Not
+    // `private`: ProjectRowHoverReflowTests asserts its exact text.
+    var rowTooltip: String {
+        var lines: [String] = []
+        if let group, !group.isEmpty { lines.append("Group: \(group)") }
+        if !detail.isEmpty { lines.append(detail) }
+        return lines.joined(separator: "\n")
+    }
+
     var body: some View {
         HStack(spacing: Space.sm) {
             Circle().fill(dotColor).frame(width: 7, height: 7)
@@ -5232,15 +5292,10 @@ struct ProjectRow: View, Equatable {
                             .help("Live terminal session")
                             .accessibilityLabel("live terminal")
                     }
-                    if let group, !group.isEmpty {
-                        Text(group)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5).padding(.vertical, 0.5)
-                            .background(Color.secondary.opacity(0.15))
-                            .clipShape(Capsule())
-                            .lineLimit(1)
-                    }
+                    // Group/tag chip intentionally NOT rendered here anymore
+                    // -- see rowTooltip's doc comment. It still reaches
+                    // VoiceOver (accessibilityLabel below) and a mouse
+                    // tooltip (.help(rowTooltip)), just not row width.
                     if boardUnread > 0 {
                         Text("\(boardUnread)")
                             .font(.caption2).fontWeight(.semibold)
@@ -5287,31 +5342,70 @@ struct ProjectRow: View, Equatable {
                 }
             }
             Spacer()
-            if hovering && hasActions {
-                HStack(spacing: 1) {
-                    if let onOpen { actionButton("terminal", "Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: name)))", onOpen) }
-                    if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
-                    if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
-                }
-                .transition(.opacity)
-            }
+            actionsArea(visible: showActions)
         }
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h } }
+        .help(rowTooltip)
+        .onHover { h in
+            withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h }
+        }
+        // HoverIntent.delay debounce: a pointer merely passing over the row
+        // must not reveal the quick actions (2026-10-15 owner report). SwiftUI
+        // cancels the prior iteration whenever `hovering` changes, so leaving
+        // the row immediately starts the `else` branch below with no await
+        // ahead of it -- hiding is instant, only showing is delayed.
+        .task(id: hovering) {
+            if hovering {
+                try? await Task.sleep(nanoseconds: UInt64(HoverIntent.delay * 1_000_000_000))
+                if !Task.isCancelled { showActions = true }
+            } else {
+                showActions = false
+            }
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name), \(statusLabel)")
+        .accessibilityLabel("\(name), \(statusLabel)" + (group.map { $0.isEmpty ? "" : ", group \($0)" } ?? ""))
         .accessibilityHint(detail.isEmpty ? "" : detail)
+    }
+
+    // The quick-action icons (Open/Ack/Snooze). Extracted to its own
+    // function, taking `visible` explicitly, so the "reserved space, never
+    // reflow" fix is independently testable (ProjectRowHoverReflowTests):
+    // visibility is purely `.opacity`/`.allowsHitTesting`, so this view's
+    // INTRINSIC WIDTH is identical whether `visible` is true or false --
+    // unlike the old `if hovering && hasActions { HStack {...} }`, which
+    // added/removed the HStack from the tree and shifted every sibling
+    // (including the "N workbenches" chip) left the instant the pointer
+    // entered the row. Whenever `hasActions` is true the HStack is ALWAYS
+    // part of the layout, so Spacer()'s computed width -- and therefore the
+    // leading content's available width -- never changes with hover state.
+    // Not `private`: ProjectRowHoverReflowTests (a separate file, reached
+    // via @testable import) hosts this directly to measure its intrinsic
+    // width at visible: true vs false.
+    @ViewBuilder
+    func actionsArea(visible: Bool) -> some View {
+        if hasActions {
+            HStack(spacing: 1) {
+                if let onOpen { actionButton("terminal", "Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: name)))", onOpen) }
+                if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
+                if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
+            }
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
+            .animation(Motion.animation(.easeInOut(duration: 0.15)), value: visible)
+        }
     }
 
     private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         // Density-scaled glyph + a padded hit frame (the bare .subheadline
         // Images had glyph-bounds targets). Read directly, not via
-        // @AppStorage: these accessories exist only inside the `hovering`
-        // branch, and every hover re-evaluates the body, so the value is
-        // fresh by construction -- and the row's Equatable == stays
-        // untouched (no new compared field, no hot read while idle).
-        // Width scales; height is capped at 20 so a Large accessory can't
-        // grow a single-line row on hover (a hover must never jiggle layout).
+        // @AppStorage: `actionsArea` rebuilds this on every body eval
+        // regardless of visibility (it's always in the tree now, see
+        // actionsArea's doc comment), so the value is fresh by construction
+        // -- and the row's Equatable == stays untouched (no new compared
+        // field, no hot read while idle). Width scales; height is capped at
+        // 20 so a Large accessory can't grow a single-line row on hover (a
+        // hover must never jiggle layout).
         let d = ControlDensityPrefs.current
         return Button(action: action) {
             Image(systemName: icon)

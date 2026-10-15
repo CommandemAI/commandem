@@ -1564,6 +1564,48 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        trace("07e-sidebar-row-hover")
+        shot("07e-sidebar-row-hover", into: dir, size: CGSize(width: 264, height: 160)) {
+            // 2026-10-15 owner report ("Screenshot 2026-10-15 at
+            // 3.26.03 AM.png"): the quick-action reveal used to reflow the
+            // row (ProjectRow's old `if hovering && hasActions { HStack
+            // {...} }`), shoving the "N workbenches" chip left out from
+            // under the pointer the instant you tried to click it; the
+            // same crowded row is also where the owner asked for the
+            // group/tag chip to move somewhere less cramped. Both rows
+            // below carry IDENTICAL fixture data (group, board-unread
+            // badge, workbench chip) -- one idle, one with showActions:
+            // true to simulate the hover reveal (this harness renders
+            // off-screen with no real NSEvent stream, see
+            // ProjectRowHoverReflowTests for the measured width-invariance
+            // pin). Eyeball that: the group chip is gone from both top
+            // lines (it now lives in the row's .help() tooltip only), and
+            // the workbench "51" chip sits at the exact same x position in
+            // both rows.
+            let fixtureAvatar = ProjectAvatar(CommandemProject(
+                name: "Commandem", workingDir: "/tmp/commandem", isPeriodic: true,
+                checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+                lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+                vscodeOpen: nil, tags: nil, group: nil, bucket: "attention",
+                suggest: nil, links: nil))
+            return List {
+                Section("Idle (no hover)") {
+                    ProjectRow(name: "Commandem", detail: "agent run was killed - review...",
+                               dotColor: .orange, group: "aws-fleet", boardUnread: 2,
+                               workbenchCount: 51, avatar: fixtureAvatar,
+                               onOpen: {}, onAck: {}, onSnooze: {}, onToggleWorkbenches: {})
+                }
+                Section("Hovering") {
+                    ProjectRow(name: "Commandem", detail: "agent run was killed - review...",
+                               dotColor: .orange, group: "aws-fleet", boardUnread: 2,
+                               workbenchCount: 51, avatar: fixtureAvatar,
+                               onOpen: {}, onAck: {}, onSnooze: {}, onToggleWorkbenches: {},
+                               showActions: true)
+                }
+            }
+            .listStyle(.sidebar)
+        }
+
         trace("15-activity-chart")
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [
