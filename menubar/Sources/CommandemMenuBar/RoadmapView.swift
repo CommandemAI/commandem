@@ -2244,6 +2244,35 @@ struct RoadmapView: View {
     /// Done missions the document paints before noting the rest.
     static let doneDocCap = 300
 
+    /// Per-row freeform-text budgets for the ONE live composed row
+    /// (`missionRow`, spliced into the document path at the selection).
+    /// `commentList`'s "Cap the painted count... a read cap, like the note
+    /// cap" comment capped the comment COUNT (12) but never the per-comment
+    /// TEXT -- the exact "a read cap is NOT a render cap" gap already fixed
+    /// for the title and note fields (mission 147) and for the open-doc
+    /// task line (.prefix(120), openDocText). Confirmed against the live
+    /// roadmap (2026-10-14): 851 missions, 1657 comments, longest 8293
+    /// chars, several >3000 -- an unbounded Text that size sits inside the
+    /// StackLayout/explicitAlignment recursion "THE RULE" describes, and
+    /// the composed row (unlike doneDocText/openDocText) pays that cost on
+    /// every alignment-guide pass, not once. Mirrors the note cap (400) and
+    /// the doc-task cap (120) so all four per-row text fields share one
+    /// discipline.
+    static let commentRowTextCap = 400
+    static let taskTitleRowCap = 120
+
+    /// Pure, so the cap is testable without mounting a view (the
+    /// `openDocText`/`doneDocText` precedent) -- `shown` is what the row's
+    /// `Text` lays out, `truncated` says whether the full text is longer.
+    static func commentRowDisplayText(_ text: String) -> (shown: String, truncated: Bool) {
+        (String(DisplaySlice.head(text, cap: commentRowTextCap).shown),
+         text.count > commentRowTextCap)
+    }
+    static func taskTitleRowDisplayText(_ title: String) -> (shown: String, truncated: Bool) {
+        (String(DisplaySlice.head(title, cap: taskTitleRowCap).shown),
+         title.count > taskTitleRowCap)
+    }
+
     /// The settled-vs-live split, applied to the roadmap (2026-08-13 10:34Z
     /// field wedge; the transcript's own invention ported home): DONE missions
     /// -- the overwhelming majority of a mature roadmap, ~135 of this repo's
@@ -3414,9 +3443,16 @@ struct RoadmapView: View {
                             }
                         }
                     }
-                    Text(tasks[t].title).font(.caption)
+                    // CAPPED, matching openDocText's task-title cap (.prefix(120))
+                    // -- the row path had no equivalent (a 1502-char task title
+                    // is live in this roadmap today).
+                    let titleDisplay = Self.taskTitleRowDisplayText(tasks[t].title)
+                    Text(titleDisplay.shown + (titleDisplay.truncated ? "…" : ""))
+                        .font(.caption)
                         .strikethrough(g.strike)
                         .foregroundStyle(st == "pending" || st == "ask" ? .primary : .secondary)
+                        .help(String(tasks[t].title.prefix(MissionTitleField.titleTooltipCap))
+                              + (tasks[t].title.count > MissionTitleField.titleTooltipCap ? " …" : ""))
                     if st == "ask" {
                         Text("ask").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
                     } else if st == "skip" {
@@ -3465,8 +3501,21 @@ struct RoadmapView: View {
                         Image(systemName: ConversationLanguage.roadmapHistoryIcon)
                             .font(.caption2).foregroundStyle(.tertiary)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(c.text).font(.caption)
+                            // CAPPED (2026-10-14 pane=detail:Roadmap HANG/
+                            // STALL: 5.4-7.5s, ~100% CPU for the duration --
+                            // genuine computation, not scheduler starvation).
+                            // Same shape as the title/note fix: slice bounds
+                            // what the Text lays out, the tooltip stays
+                            // capped too (mission 147's "a 3.4KB tooltip was
+                            // never readable anyway"), and the full text is
+                            // still reachable via `roadmap --set N` / the
+                            // manifest.
+                            let commentDisplay = Self.commentRowDisplayText(c.text)
+                            Text(commentDisplay.shown + (commentDisplay.truncated ? "…" : ""))
+                                .font(.caption)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .help(String(c.text.prefix(MissionTitleField.titleTooltipCap))
+                                      + (c.text.count > MissionTitleField.titleTooltipCap ? " …" : ""))
                             if let at = c.at, !at.isEmpty {
                                 Text(relativeStamp(at)).font(.caption2).foregroundStyle(.tertiary)
                             }

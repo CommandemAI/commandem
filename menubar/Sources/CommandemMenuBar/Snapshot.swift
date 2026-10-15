@@ -2104,6 +2104,19 @@ enum Snapshot {
             missions[2].design = "docs/design-3-voice-commands.md"
             missions[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
             missions[2].design_status = "draft"
+            // The 2026-10-14 pane=detail:Roadmap HANG/STALL fixture: a
+            // roadmap-history comment and a task title at the exact lengths
+            // caught live (commandem.toml: 8293 and 1502 chars). Both render
+            // ONLY through this selected mission's live row (commentList /
+            // taskList), so this snapshot proves the cap (RoadmapView.
+            // commentRowTextCap / taskTitleRowCap) keeps the row's painted
+            // height bounded and visibly ellipsized instead of laying out
+            // the full string.
+            missions[2].comments = [RoadmapComment(
+                text: String(repeating: "a long roadmap-history entry that keeps going ", count: 170),
+                at: "2026-10-14T18:52:00Z")]
+            missions[2].tasks = [RoadmapTask(
+                title: String(repeating: "a task title that keeps going well past one line ", count: 28))]
             let preview = RoadmapPreview(missions: missions, passed: 8, total: 9, failing: [],
                                          next: "Finish \"Open mission 0\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)
