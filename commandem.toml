@@ -10087,6 +10087,10 @@ missions = [
     text = "2026-10-15 owner: wants the GNN across all projects to stay a future option, and wants preferences to customize which projects are included/excluded. Coordinator proposed a weak-train/gold-grade preregistration amendment (behavioral signals train, the owner's human labels only grade); awaiting the owner's choice."
     at = "2026-10-15T08:36:31Z"
 
+  [[mission.comment]]
+    text = "2026-10-15: PROPOSED amendment drafted at docs/design-592-amendment-weak-train-gold-grade.md (299c8da9): GOLD = operator judgments, grading/promotion only; WEAK = behavioral signals (bridge accept/dismiss, resume-from-another-session, handoffs, relationship feedback), training only, with leakage + label-shuffle + feature-copy-cheater controls and a GNN-vs-scorer margin on gold. Awaiting owner decisions 1-5 at the end of the doc."
+    at = "2026-10-15T09:15:19Z"
+
 [[mission]]
   id = "m-cc030d2b"
   title = "Keep per-project roadmap data scoped across project switches"
@@ -18863,6 +18867,7 @@ missions = [
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:12:00Z"
+
 [[mission]]
   id = "m-0b530a4f"
   design = "docs/design-flake2-swarm-progress.md"
