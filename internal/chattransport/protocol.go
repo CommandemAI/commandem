@@ -1,6 +1,6 @@
 // Package chattransport provides an opt-in reconnectable local session kernel.
-// It is not wired into the CLI or desktop. A live provider turn surviving an
-// app relaunch requires those integrations and separate acceptance evidence.
+// The CLI's unix-v1 adapter is opt-in. Desktop adoption requires additional
+// integration and separate active-turn acceptance evidence.
 package chattransport
 
 import (

@@ -1089,6 +1089,7 @@ func subcommands() []*cobra.Command {
 				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")
 				fs.Bool("no-seed", false, "Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal.")
 				fs.Bool("workbench", false, "Run this chat in the selected agent's isolated workbench.")
+				registerChatTransportFlags(fs)
 			}, cmdChat)),
 		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
 			func(fs *pflag.FlagSet) {

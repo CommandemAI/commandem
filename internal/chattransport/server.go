@@ -17,19 +17,20 @@ import (
 )
 
 type Server struct {
-	ctx         context.Context
-	cancel      context.CancelFunc
-	cfg         Config
-	descriptor  Descriptor
-	credential  []byte
-	session     *session
-	listener    *net.UnixListener
-	mu          sync.Mutex
-	connections map[*net.UnixConn]struct{}
-	slots       chan struct{}
-	next        atomic.Uint64
-	closed      bool
-	closeOnce   sync.Once
+	ctx          context.Context
+	cancel       context.CancelFunc
+	cfg          Config
+	descriptor   Descriptor
+	credential   []byte
+	session      *session
+	listener     *net.UnixListener
+	mu           sync.Mutex
+	connections  map[*net.UnixConn]struct{}
+	slots        chan struct{}
+	next         atomic.Uint64
+	closed       bool
+	closeOnce    sync.Once
+	endpointDone chan struct{}
 }
 
 func NewServer(ctx context.Context, cfg Config) (*Server, error) {
@@ -125,7 +126,7 @@ func NewServer(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	serverCtx, cancelServer := context.WithCancel(ctx)
 	s := &Server{ctx: serverCtx, cancel: cancelServer, cfg: cfg, descriptor: descriptor, credential: credential, listener: listener,
-		connections: make(map[*net.UnixConn]struct{}), slots: make(chan struct{}, limits.MaxClients)}
+		connections: make(map[*net.UnixConn]struct{}), slots: make(chan struct{}, limits.MaxClients), endpointDone: make(chan struct{})}
 	s.session = newSession(serverCtx, cfg, descriptor.Epoch)
 	s.session.expire = func() { _ = s.Close() }
 	go s.accept()
@@ -185,6 +186,12 @@ func (s *Server) Descriptor() Descriptor { return s.descriptor }
 func (s *Server) Status() Status         { return s.session.status() }
 func (s *Server) Done() <-chan struct{}  { return s.session.done }
 
+// EndpointDone closes after Close's owned listener/connection closure and
+// inode-scoped cleanup operations return. Errors from those existing operations
+// are not reported by Close, so this receipt does not prove artifact absence.
+// It is neither a serve-handler join nor the callback's exit receipt.
+func (s *Server) EndpointDone() <-chan struct{} { return s.endpointDone }
+
 // CallbackDone closes after the registered callback returns, or after shutdown
 // before any callback launch. This is separate from the terminal decision.
 func (s *Server) CallbackDone() <-chan struct{} { return s.session.callbackDone }
@@ -205,6 +212,7 @@ func (s *Server) Close() error {
 		s.mu.Unlock()
 		removeOwned(s.descriptor.SocketPath, s.descriptor.SocketIdentity)
 		removeOwned(s.descriptor.CredentialPath, s.descriptor.CredentialIdentity)
+		close(s.endpointDone)
 	})
 	return nil
 }
