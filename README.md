@@ -122,9 +122,9 @@ again with the artifact's real shipped text prepended, scored by deterministic
 checkers (string/regex — no LLM judge). Results accumulate in a local log;
 this table is regenerated from it, unflattering rows included:
 
-<!-- regenerate: commandem measure --history --md  (974 calls on file) -->
+<!-- regenerate: commandem measure --history --md  (1040 calls on file) -->
 
-**apple** (592 calls):
+**apple** (600 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
@@ -135,9 +135,10 @@ this table is regenerated from it, unflattering rows included:
 | cross-project memory seed | memory-seed | 40/40 | 0/40 | +100pt | ~86 | HELPS |
 | skill:commandem-fleet | skill | 30/30 | 0/29 | +100pt | ~495 | HELPS |
 | skill:causal-debugging | skill | 7/9 | 2/9 | +56pt | ~526 | INERT |
+| skill:frontend-design | skill | 2/4 | 3/4 | -25pt | ~2348 | UNDERPOWERED |
 | skill:swiftui-render-doctrine | skill | 9/9 | 3/9 | +67pt | ~540 | HELPS |
 
-**claude** (180 calls):
+**claude** (238 calls):
 
 | Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |
 |---|---|---|---|---|---|---|
@@ -146,6 +147,7 @@ this table is regenerated from it, unflattering rows included:
 | finish-honestly module | directive | 12/13 | 13/13 | -8pt | ~78 | INERT |
 | find-bugs recipe | recipe | 13/13 | 13/13 | +0pt | ~113 | INERT |
 | cross-project memory seed | memory-seed | 20/20 | 0/20 | +100pt | ~86 | HELPS |
+| skill:frontend-design | skill | 28/28 | 24/29 | +17pt | ~2348 | INERT |
 
 <sub>Regenerated 2026-10-13 after fixing a pairing-provenance gap: 934 of the
 974 accumulated rows predate the `run_id` field (added 2026-10-03), and the
@@ -158,6 +160,21 @@ those rows' pairing from timestamp ordering within each identity group
 which is why several rows above read higher n than the previous snapshot of
 this table — more evidence accumulated in the interim, not a changed
 method.</sub>
+
+<sub>Updated 2026-10-15: added `skill:frontend-design` (Anthropic's own
+most-installed marketplace plugin, 1.29M installs — [full measurement
+writeup](docs/frontend-design-measurement-843-PREREGISTRATION.md)) on both
+models. This table stays a curated subset of the full accumulated log, not
+a literal dump of `measure --history --md` — it omits `NO-DATA` rows and
+research-only artifact variants (ladder-rung and domain-pairing probes,
+the `local`-model-group rows) that aren't part of the named battery this
+table tracks; every row shown is still copied verbatim from the real
+generator output, never hand-computed. The claude row pools a SAMPLE
+(1 trial) and FULL (6 trial) run plus one unpaired row surviving from an
+aborted pre-fix attempt that hit a real argv bug (fixed same-day,
+`84a25a93`) — see the linked writeup for the full breakdown, including a
+FULL-run-alone reading (p=0.125) alongside this pooled one (p=0.0625);
+both read INERT.</sub>
 
 <sub>Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05);
 UNDERPOWERED below 6 complete pairs. Earlier n=1–4 readings of this same
