@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -155,7 +156,9 @@ func killManagedSession(ctx context.Context, n fleet.Node, sessionID string) err
 // half via agentDefSelfGateRefused; this function only does the network
 // call once a human invocation already cleared that gate).
 //
-// It reads the session's stop_reason.event_ids -- the blocking tool-call
+// It reads event-derived stop_reason.event_ids and verifies each referenced
+// tool/MCP event has evaluated_permission=ask before sending anything. These
+// are the blocking tool-call
 // event ids events-and-streaming.md's "Respond to confirmation requests"
 // names -- and answers every one of them in a SINGLE POST
 // /v1/sessions/{id}/events request ("You can send several confirmations in
@@ -165,7 +168,7 @@ func killManagedSession(ctx context.Context, n fleet.Node, sessionID string) err
 // result can explain why, per the same doc section.
 func approveManagedSession(ctx context.Context, n fleet.Node, sessionID string, allow bool, denyMessage string) error {
 	client := managedClientFor(n)
-	sess, err := client.GetSession(ctx, sessionID)
+	sess, err := client.GetSessionState(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("read session: %w", err)
 	}
@@ -178,6 +181,45 @@ func approveManagedSession(ctx context.Context, n fleet.Node, sessionID string, 
 	}
 	if len(sess.StopReason.EventIDs) == 0 {
 		return fmt.Errorf("session %s has no pending tool-confirmation event ids", sessionID)
+	}
+	// requires_action also covers custom-tool calls. Validate every referenced
+	// event before sending anything; custom results are not confirmations.
+	pending := make(map[string]bool, len(sess.StopReason.EventIDs))
+	for _, id := range sess.StopReason.EventIDs {
+		if strings.TrimSpace(id) == "" || pending[id] {
+			return fmt.Errorf("session %s has blank or duplicate pending tool-confirmation event ids", sessionID)
+		}
+		pending[id] = true
+	}
+	history, err := client.ListEvents(ctx, sessionID, managedagents.ListEventsOptions{Types: []string{
+		"agent.tool_use", "agent.mcp_tool_use", "agent.custom_tool_use",
+	}})
+	if err != nil {
+		return fmt.Errorf("read pending tool events: %w", err)
+	}
+	confirmed := make(map[string]bool, len(pending))
+	for _, event := range history {
+		if !pending[event.ID] {
+			continue
+		}
+		if confirmed[event.ID] {
+			return fmt.Errorf("session %s has ambiguous pending tool-confirmation event ids", sessionID)
+		}
+		if event.Type != "agent.tool_use" && event.Type != "agent.mcp_tool_use" {
+			return fmt.Errorf("session %s has a pending event that needs a custom tool result, not a tool confirmation", sessionID)
+		}
+		var permission struct {
+			EvaluatedPermission string `json:"evaluated_permission"`
+		}
+		if err := json.Unmarshal(event.Raw, &permission); err != nil || permission.EvaluatedPermission != "ask" {
+			return fmt.Errorf("session %s has a pending tool event without an ask confirmation", sessionID)
+		}
+		confirmed[event.ID] = true
+	}
+	for id := range pending {
+		if !confirmed[id] {
+			return fmt.Errorf("session %s has a pending tool-confirmation event missing from event history", sessionID)
+		}
 	}
 	result := "allow"
 	if !allow {

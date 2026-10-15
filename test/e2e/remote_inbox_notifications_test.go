@@ -22,10 +22,10 @@ func TestManagedRemoteInboxNotificationEpisodes(t *testing.T) {
 		sess := map[string]any{"id": tc.id, "status": tc.status,
 			"created_at": time.Now().UTC().Format(time.RFC3339),
 			"metadata":   map[string]string{"commandem_run_id": tc.id, "commandem_project": "demo", "commandem_task": "fixture"}}
-		if tc.stop != "" {
-			sess["stop_reason"] = map[string]any{"type": tc.stop}
-		}
 		mf.fake.sessions[tc.id] = sess
+		if tc.stop != "" {
+			mf.fake.setIdleLocked(tc.id, tc.stop, nil)
+		}
 	}
 	mf.fake.mu.Unlock()
 	var previous map[string]string
