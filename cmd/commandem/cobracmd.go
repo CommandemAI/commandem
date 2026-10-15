@@ -502,8 +502,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("draft", false, "Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.")
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
-				fs.Bool("json", false, "Emit the staged records as JSON (machine mode; no interactive confirm).")
+				fs.Bool("json", false, "Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
 				fs.Bool("history", false, "Show durable delivered/drafted/skipped/expired outcomes; stage nothing.")
+				fs.Bool("lanes", false, "Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...) or one exact live provider@UUID chat address.")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
@@ -521,6 +522,11 @@ func subcommands() []*cobra.Command {
 				"target lane. The\n"+
 				"watcher records each delivered/drafted/skipped/expired result; inspect\n"+
 				"them with `commandem announce --history` (or --history --json).\n\n"+
+				"With --lanes, inspect the persisted chat lane ledger instead of staging\n"+
+				"a note. It accepts only --json, with no project, message or other flags.\n"+
+				"The output is a ledger snapshot; process liveness and delivery reachability\n"+
+				"are not verified. Legacy address, session and turn metadata is unknown.\n"+
+				"This mode sends no notes and writes no receipts.\n\n"+
 				"Each live delivery SPENDS A TURN in that session, so a run confirms once\n"+
 				"(showing the targeted count -- the app resolves the live/non-live split)\n"+
 				"unless --yes; --json is machine mode.\n\n"+
@@ -2108,6 +2114,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryAnnounceLanes(args); handled {
+		return code
+	}
 	if clisCapabilityInspectionRequested(args) {
 		return executeClisCapabilityInspection(args)
 	}
