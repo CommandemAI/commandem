@@ -31,6 +31,7 @@ type Judge struct {
 
 // Verdict is one judge's raw output (or its failure, kept honest).
 type Verdict struct {
+	Outcome
 	Judge    string `json:"judge"`
 	Findings string `json:"findings,omitempty"`
 	Err      string `json:"err,omitempty"`
@@ -65,8 +66,9 @@ func Run(judges []Judge, prompt string) []Verdict {
 			defer wg.Done()
 			out[i].Judge = j.Name
 			text, err := j.Q.Query(prompt, maxJudgeTokens)
+			out[i].Outcome = ClassifyQueryError(err)
 			if err != nil {
-				out[i].Err = err.Error()
+				out[i].Err = QueryErrorText(err)
 				return
 			}
 			out[i].Findings = strings.TrimSpace(text)

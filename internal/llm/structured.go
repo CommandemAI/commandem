@@ -176,7 +176,11 @@ func queryCodexCLIStructuredConfigured(bin, prompt string, opts QueryOptions, sc
 	if err := f.Close(); err != nil {
 		return "", fmt.Errorf("write schema file: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	timeout, err := effectiveCLIQueryTimeout()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, codexQueryArgsStructured(prompt, opts, f.Name())...)
 	cmd.Env = codexbin.EnvAt(bin, opts.agentHome)
@@ -185,7 +189,7 @@ func queryCodexCLIStructuredConfigured(bin, prompt string, opts QueryOptions, sc
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("codex CLI timed out after %s", cliQueryTimeout)
+			return "", fmt.Errorf("codex CLI timed out after %s", timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
