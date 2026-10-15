@@ -43,7 +43,7 @@ func TestRunStatesFromStoreAdaptsAgentRun(t *testing.T) {
 	started := time.Now().Add(-5 * time.Minute).UTC()
 	if err := st.PutRun(&agents.AgentRun{
 		RunID: "r1", Project: "demo", Phase: agents.Failed,
-		Reason: "error", Err: "boom", StartedAt: started,
+		Reason: "error", Err: "boom", StartedAt: started, VerifyFailed: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestRunStatesFromStoreAdaptsAgentRun(t *testing.T) {
 	}
 	got := states[0]
 	if got.RunID != "r1" || got.Project != "demo" || got.Phase != "failed" ||
-		got.Reason != "error" || got.Err != "boom" || !got.StartedAt.Equal(started) {
+		got.Reason != "error" || got.Err != "boom" || !got.StartedAt.Equal(started) || !got.VerifyFailed {
 		t.Errorf("runStatesFromStore adapted %+v incorrectly", got)
 	}
 
