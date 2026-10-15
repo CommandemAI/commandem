@@ -61,9 +61,18 @@ public enum CommandemRelaunch {
 
     /// Spawn first; failure never terminates the caller. The child waits for
     /// termination rather than opening after a guessed sleep interval.
+    ///
+    /// `notify` fires with "helper spawned" right after the helper process
+    /// launches and "terminate requested" right before `terminate()` is
+    /// called -- the caller's hook for a durable, self-describing log line
+    /// at each step, so a future stuck relaunch is visible in that log
+    /// rather than only in a hang sample (the 2026-10-15 incident: the app
+    /// sat at `.terminateLater` for 16 minutes with nothing recording that
+    /// termination had even been requested).
     @MainActor
     @discardableResult
-    public static func relaunch(bundleURL: URL = Bundle.main.bundleURL) -> Bool {
+    public static func relaunch(bundleURL: URL = Bundle.main.bundleURL,
+                                notify: (String) -> Void = { _ in }) -> Bool {
         launchThenTerminate(bundleURL: bundleURL, launch: { arguments in
             let helper = Process()
             helper.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -73,17 +82,20 @@ public enum CommandemRelaunch {
             helper.standardOutput = FileHandle.nullDevice
             helper.standardError = FileHandle.nullDevice
             do { try helper.run(); return true } catch { return false }
-        }, terminate: { NSApplication.shared.terminate(nil) })
+        }, terminate: { NSApplication.shared.terminate(nil) }, notify: notify)
     }
 
     @MainActor
     static func launchThenTerminate(bundleURL: URL, launch: ([String]) -> Bool,
-                                    terminate: () -> Void) -> Bool {
+                                    terminate: () -> Void,
+                                    notify: (String) -> Void = { _ in }) -> Bool {
         guard installedBuildDate(bundleURL: bundleURL) != nil,
               let arguments = helperArguments(parentPID: ProcessInfo.processInfo.processIdentifier,
                                               bundleURL: bundleURL, timeout: 60)
         else { return false }
         guard launch(arguments) else { return false }
+        notify("helper spawned")
+        notify("terminate requested")
         terminate()
         return true
     }

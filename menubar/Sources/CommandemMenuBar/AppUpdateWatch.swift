@@ -59,6 +59,25 @@ enum AppUpdateWatch {
     /// (owner, 2026-10-08: "sometimes i need to press relaunch twice").
     /// Now the wait is capped at `relaunchWaitSeconds`, `RelaunchProgress`
     /// names it in the banner and menu, and a second press means "now".
+    ///
+    /// MECHANISM (2026-10-15, owner force-quit after three Relaunch presses
+    /// did nothing for ~16 minutes): when a chat was still BUSY, this
+    /// completion fires from `pauseForQuit`'s bounded-wait `DispatchWorkItem`
+    /// -- i.e. from INSIDE a currently-executing GCD main-queue callback
+    /// (`_dispatch_main_queue_drain` on the stack of the resulting hang
+    /// sample). Calling `CommandemRelaunch.relaunch()` (which calls
+    /// `NSApplication.terminate(nil)`) synchronously from there is a
+    /// deadlock: `terminate(nil)` blocks in a nested run loop once the
+    /// delegate replies `.terminateLater`, and libdispatch's main-queue
+    /// drain is NOT re-entrant, so `applicationShouldTerminate`'s own later
+    /// `DispatchQueue.main.async` reply can never run while nested inside
+    /// this same GCD frame -- the app parks in `mach_msg` forever (further
+    /// presses are accepted as events but can't make progress either).
+    /// Hopping through a `RunLoop.main.perform` block first breaks out of
+    /// the GCD frame before `terminate()` is ever called, so the nested
+    /// loop AppKit spins afterward is never itself nested inside a GCD
+    /// drain. See MainQueueReentrancyTests (menubar/RelaunchSupport) for the
+    /// isolated proof.
     @MainActor static func relaunch() {
         let progress = RelaunchProgress.shared
         if progress.inProgress {
@@ -70,9 +89,11 @@ enum AppUpdateWatch {
         ChatRegistry.shared.stopAllForQuit(boundSeconds: relaunchWaitSeconds,
                                            onWaiting: { progress.waitingChats = $0 }) {
             progress.waitingChats = 0
-            if !CommandemRelaunch.relaunch() {
-                progress.inProgress = false
-                note("relaunch helper refused or failed; application remains open")
+            RunLoop.main.perform(inModes: [.common]) {
+                if !CommandemRelaunch.relaunch(notify: note) {
+                    progress.inProgress = false
+                    note("relaunch helper refused or failed; application remains open")
+                }
             }
         }
     }
