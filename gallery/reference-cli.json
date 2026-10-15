@@ -619,7 +619,7 @@
     },
     {
       "name": "op",
-      "short": "Propose, authorize, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
+      "short": "Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
