@@ -149,15 +149,19 @@ func TestRetrievalQualityBaseline(t *testing.T) {
 	// Documented baselines (see docs/retrieval-quality.md). These are floors:
 	// the measured values are at or above them. Bump the doc AND these floors
 	// together when a deliberate ranker improvement raises the measured score.
-	// Measured on this fixture (2026-08): precision@3=0.5333, MRR=1.0000,
-	// nDCG@3=0.9226. precision@3 is capped below 1.0 by construction -- several
-	// queries have only 1-2 truly relevant items, so a perfect ranker still
-	// scores <1 at k=3 (missing relevant items count as misses in the k
-	// denominator). The floors sit a small margin under the measured values.
+	// Measured on this fixture (2026-10-15, after the D10-part-2 IDF-weighting
+	// change -- see internal/memory's score() doc comment for the mechanism
+	// and docs/retrieval-quality.md for the before/after table):
+	// precision@3=0.5667, MRR=1.0000, nDCG@3=0.9533 (previously 0.5333 /
+	// 1.0000 / 0.9226 under raw-hit-count term weighting). precision@3 is
+	// capped below 1.0 by construction -- several queries have only 1-2 truly
+	// relevant items, so a perfect ranker still scores <1 at k=3 (missing
+	// relevant items count as misses in the k denominator). The floors sit a
+	// small margin under the measured values.
 	const (
-		minPrecisionAtK = 0.53
+		minPrecisionAtK = 0.56
 		minMRR          = 0.95
-		minNDCGAtK      = 0.90
+		minNDCGAtK      = 0.93
 	)
 	if m.Cases != len(retrievalCases) {
 		t.Fatalf("evaluated %d cases, want %d", m.Cases, len(retrievalCases))

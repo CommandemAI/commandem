@@ -1202,7 +1202,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 	// advice. Reference-only framing; degrades silently when memory is empty.
 	seededFrom := 0
 	if q := roadmapMemoryQuery(cfg.Name, missions); q != "" {
-		if seed, n := buildMemorySeed(q, 4); n > 0 {
+		if seed, n := buildMemorySeed(cfg.Name, q, 4); n > 0 {
 			sb.WriteString("\n" + seed)
 			seededFrom = n
 		}

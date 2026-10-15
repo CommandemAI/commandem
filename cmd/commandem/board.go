@@ -277,11 +277,22 @@ func projectForCwdName() string {
 	if err != nil {
 		return ""
 	}
-	cwd = filepath.Clean(cwd)
 	configs, err := registry.Load()
 	if err != nil {
 		return ""
 	}
+	return projectForCwdNameIn(cwd, configs)
+}
+
+// projectForCwdNameIn is projectForCwdName's pure matching core, extracted
+// so a caller that already holds a loaded registry (e.g. `commandem recall`,
+// which also needs the full config list for its [memory] share opt-out) can
+// reuse it without a second registry.Load() -- on a real fleet-sized
+// registry (167 project TOMLs, measured 2026-10-15) that second parse was a
+// genuinely measurable chunk of `commandem recall`'s wall time, not a
+// rounding error. See recall_scope.go's resolveCallerProject.
+func projectForCwdNameIn(cwd string, configs []registry.ProjectConfig) string {
+	cwd = filepath.Clean(cwd)
 	best, bestLen := "", -1
 	for _, c := range configs {
 		wd := strings.TrimSpace(c.WorkingDir)

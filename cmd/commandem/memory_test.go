@@ -12,7 +12,7 @@ func TestBuildMemorySeed(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	// No memory yet -> empty seed (so a no-signal run leaves the prompt alone).
-	if seed, n := buildMemorySeed("fix the flaky retry", 5); seed != "" || n != 0 {
+	if seed, n := buildMemorySeed("", "fix the flaky retry", 5); seed != "" || n != 0 {
 		t.Errorf("empty store: seed=%q n=%d, want empty/0", seed, n)
 	}
 
@@ -23,7 +23,7 @@ func TestBuildMemorySeed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	seed, n := buildMemorySeed("fix the flaky retry race", 5)
+	seed, n := buildMemorySeed("", "fix the flaky retry race", 5)
 	if n != 1 {
 		t.Fatalf("seed count = %d, want 1", n)
 	}

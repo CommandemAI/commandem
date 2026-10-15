@@ -46,6 +46,42 @@ type HooksConfig struct {
 	TicketStampHook    *bool `toml:"ticket_stamp_hook" json:"ticket_stamp_hook,omitempty"`
 }
 
+// MemoryConfig is the per-project `[memory]` table: whether THIS project's
+// own cross-project-memory lessons are eligible to be recalled by OTHER
+// projects (D10, 2026-10-15 -- "make fleet-wide recall a preference" owner
+// decision). Share is a *bool so ABSENT (nil) means "inherit the derived
+// default" rather than a hardcoded true/false -- see MemorySharedOrDefault.
+// This is a VISIBILITY opt-out, orthogonal to recall SCOPE (support.
+// Preferences.RecallScope / `recall --scope`): a project can opt out of
+// being recalled by others regardless of what scope the caller requests, and
+// a project always sees its OWN lessons when it recalls, even with
+// share = false (opting out hides you from others, never from yourself).
+type MemoryConfig struct {
+	Share *bool `toml:"share" json:"share,omitempty"`
+}
+
+// MemorySharedOrDefault resolves whether a project's own lessons may be
+// recalled by OTHER projects (fleet / project+general scope recall
+// originating elsewhere). An explicit [memory] share always wins; an absent
+// share defaults to false for a privacy-SENSITIVE classification
+// (confidential or restricted -- internal/privacy.ProjectPolicy.
+// EffectiveClassification) and true otherwise, so a project marked
+// privacy-sensitive via `commandem privacy` opts out of fleet-wide recall
+// without the owner having to find a second knob (the owner's explicit
+// instruction: "a project marked privacy-sensitive ... defaults to
+// share=false").
+func MemorySharedOrDefault(cfg ProjectConfig) bool {
+	if cfg.Memory.Share != nil {
+		return *cfg.Memory.Share
+	}
+	switch cfg.Privacy.EffectiveClassification() {
+	case privacydata.ClassificationConfidential, privacydata.ClassificationRestricted:
+		return false
+	default:
+		return true
+	}
+}
+
 // Forge identifies the code-forge a project couples to for tickets/issues and
 // the enforcement hooks that emit them. "github" (the default when absent) keeps
 // every forge-coupled surface active; "none" turns them into a QUIET, DISCLOSED
@@ -371,7 +407,11 @@ type ProjectConfig struct {
 	Forge string
 	// Hooks is the per-project standing on/off posture for the distributed
 	// enforcement hooks. A nil field means "inherit global, else enabled".
-	Hooks      HooksConfig
+	Hooks HooksConfig
+	// Memory is the per-project `[memory]` visibility posture (D10): whether
+	// this project's own lessons may be recalled by OTHER projects. Nil Share
+	// means "inherit the derived default"; use MemorySharedOrDefault.
+	Memory     MemoryConfig
 	Limits     support.LimitsConfig
 	Privacy    privacydata.ProjectPolicy
 	ConfigPath string
@@ -431,6 +471,7 @@ type tomlProject struct {
 	RoadmapDoc           string                    `toml:"roadmap_doc"` // markdown roadmap companion (path)
 	Forge                string                    `toml:"forge"`       // "github" (default) | "none"
 	Hooks                HooksConfig               `toml:"hooks"`       // [hooks] per-hook standing posture
+	Memory               MemoryConfig              `toml:"memory"`      // [memory] cross-project recall visibility (D10)
 	Limits               support.LimitsConfig      `toml:"limits"`      // [limits] quota-exhaustion policy
 	Privacy              privacydata.ProjectPolicy `toml:"privacy"`     // [privacy] project data-use policy
 }
@@ -553,6 +594,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			RolesTasks:           tp.RolesTasks,
 			Limits:               tp.Limits,
 			Privacy:              tp.Privacy,
+			Memory:               tp.Memory,
 			ConfigPath:           path,
 		})
 	}

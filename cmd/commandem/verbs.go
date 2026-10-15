@@ -1711,7 +1711,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	promptTask := task
 	if useSeed {
 		stateSeed := buildStateSeed(cfg)
-		memorySeed, n := buildMemorySeed(task, 5)
+		memorySeed, n := buildMemorySeed(cfg.Name, task, 5)
 		var prefix strings.Builder
 		if stateSeed != "" {
 			prefix.WriteString(stateSeed)

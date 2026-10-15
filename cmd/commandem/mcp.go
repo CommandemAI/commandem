@@ -622,6 +622,9 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("recall: %v", err))
 	}
+	// D10 (2026-10-15): mcpClampRecallResults is ALSO where the [memory]
+	// share=false opt-out is enforced for this surface -- see its doc comment
+	// for why a separate filter here would be dead code.
 	results = mcpClampRecallResults(al, results)
 	if len(results) > limit {
 		results = results[:limit]
@@ -634,11 +637,27 @@ func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
 	for i := range results {
 		results[i].Entry = mcpLesson(results[i].Entry)
 	}
-	b, err := json.Marshal(map[string]any{"query": args.Query, "results": results, "content_notice": mcpUntrustedNotice})
+	scope, scopeReason := mcpRecallScopeDescription(al)
+	b, err := json.Marshal(map[string]any{
+		"query": args.Query, "results": results, "content_notice": mcpUntrustedNotice,
+		"scope": scope, "scope_reason": scopeReason, // self-describing output (D10)
+	})
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal: %v", err))
 	}
 	return mcpTextResult(string(b))
+}
+
+// mcpRecallScopeDescription names which memory.Scope the active allowlist
+// implies for the recall tool, and why -- the MCP surface's precedence
+// layer 2 (an agent definition's own declared `--projects` scope), which
+// governs independently of the global recall_scope preference since an MCP
+// server process is always spawned FOR a specific agent definition's scope.
+func mcpRecallScopeDescription(al *mcpAllowlist) (memory.Scope, string) {
+	if al == nil || al.allProjects {
+		return memory.ScopeFleet, "no --projects restriction active for this MCP server"
+	}
+	return memory.ScopeProjectGeneral, "an agent-definition --projects restriction (D10) clamps recall to its own project(s) plus untagged lessons"
 }
 
 func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {

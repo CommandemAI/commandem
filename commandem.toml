@@ -18994,4 +18994,12 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15 owner: widened from long chat replies to any LOCAL document an agent produces (HTML like owner-decisions-2026-10-15.html, Markdown, a long reply), shown in a pane tab beside chat. Reuse UsageWebView (WKWebView) for HTML and the Files preview for Markdown. Safety: no network and no JavaScript by default, local file URLs only, links open in the real browser, plus an 'Open in browser' button. NOT a general browser (route, never rebuild). Port the content caps (previewDisplayCap) and the document-render doctrine."
     at = "2026-10-15T08:28:33Z"
+
+[[mission]]
+  id = "m-e1610444"
+  title = "Make cross-project recall scope a preference, measure + improve retrieval (D10)"
+  status = "done"
+  note = "Owner decision D10 (2026-10-15): fleet-wide recall default is now internal/memory.Scope (fleet|project|project+general), precedence CLI --scope > agent-definition --projects (MCP) > recall_scope pref (default fleet); commandem.toml [memory] share=false opts a project out of OTHER projects' recall (privacy-sensitive classification defaults false); self-describing scope/reason on every result. Part 2 measured: adopted IDF term weighting (precision@3 0.5333->0.5667, nDCG@3 0.9226->0.9533, MRR unchanged) and a same-project boost (0/3->3/3 on a dedicated adversarial corpus); tried-and-rejected a recency-decay change (traced to a stable-sort insertion-order artifact, recorded as a null result); dedupe + query-expansion flagged as needing infra not built yet. Real-store latency measurement (2196 entries/167 projects) caught + fixed a double registry.Load() in cmdRecall. See docs/retrieval-quality.md, CLAUDE.md 'How commandem recall scope works'."
+  campaign = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<

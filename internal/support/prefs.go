@@ -277,6 +277,20 @@ type Preferences struct {
 	// per-dispatch flags may override it; the effective rule is frozen on a run
 	// before provider execution.
 	Limits LimitsConfig `json:"limits,omitempty" toml:"limits,omitempty"`
+
+	// RecallScope is the GLOBAL default for how far cross-project memory
+	// recall reaches (D10, 2026-10-15 owner decision: "make fleet-wide
+	// recall a preference"): "fleet" (every project, the long-standing
+	// default and the moat), "project" (the caller's own project only), or
+	// "project+general" (the caller's own project plus untagged lessons).
+	// Empty means the built-in default, "fleet" -- so an absent key is
+	// exactly today's behavior. Precedence (highest first): an explicit
+	// per-call override (`recall --scope`) > an agent definition's own
+	// declared project scope (the `commandem mcp --projects` allowlist a
+	// compiled `[[mcp_servers]].projects` entry arms) > this preference.
+	// See internal/memory.Scope / internal/memory.ParseScope and CLAUDE.md's
+	// "How commandem recall scope works".
+	RecallScope string `json:"recall_scope,omitempty" toml:"recall_scope,omitempty"`
 }
 
 // LimitsConfig is shared by settings.toml and project manifests. Empty fields
@@ -454,6 +468,36 @@ func DirectiveSyncOrDefault(raw string) string {
 	return v
 }
 
+// ValidRecallScopes duplicates internal/memory's Scope vocabulary as plain
+// strings. internal/memory already depends on internal/store +
+// internal/support (support.Path), so support importing memory back would
+// cycle -- the same reason HooksPref above is a duplicate of
+// internal/registry.HooksConfig rather than an import. Kept small (3
+// literals) and pinned in lockstep with memory.Scopes() by
+// cmd/commandem's TestRecallScopePrefsLockstep, the same discipline
+// ValidModeNames documents for its own drift history.
+var ValidRecallScopes = map[string]bool{
+	"fleet":           true,
+	"project":         true,
+	"project+general": true,
+}
+
+// RecallScopeDefault is "fleet": the long-standing cross-project recall
+// behavior, kept as the default when `recall_scope` is unset (D10,
+// 2026-10-15) -- an absent key is exactly today's behavior.
+const RecallScopeDefault = "fleet"
+
+// RecallScopeOrDefault resolves the recall_scope preference, defaulting
+// unset/blank to RecallScopeDefault -- the same OrDefault shape
+// DirectiveSyncOrDefault / internal/registry.ForgeOrDefault use.
+func RecallScopeOrDefault(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" {
+		return RecallScopeDefault
+	}
+	return v
+}
+
 // validatePreferences rejects a Preferences value whose fields don't meet
 // their documented contract (a bad duration, an out-of-range int, a
 // multi-line display name that would corrupt a TOML line edit, ...).
@@ -536,6 +580,9 @@ func validatePreferences(p Preferences) error {
 	}
 	if d := strings.ToLower(strings.TrimSpace(p.DirectiveSync)); d != "" && d != "ask" && d != "auto" && d != "off" {
 		return fmt.Errorf("invalid directive_sync %q (want \"ask\", \"auto\", or \"off\")", p.DirectiveSync)
+	}
+	if !ValidRecallScopes[strings.ToLower(strings.TrimSpace(p.RecallScope))] && strings.TrimSpace(p.RecallScope) != "" {
+		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", or \"project+general\")", p.RecallScope)
 	}
 	if n := strings.TrimSpace(p.AgentName); n != "" {
 		// A display name only: single line, bounded. Reject control chars (a
@@ -673,6 +720,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("directive_sync", p.DirectiveSync, cur.DirectiveSync)
+	setStr("recall_scope", p.RecallScope, cur.RecallScope)
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)

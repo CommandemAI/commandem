@@ -15,17 +15,23 @@ test, not asserted by hand.
 
 ## The ranker under test
 
-`memory.Search` (`internal/memory/memory.go`) has two paths:
+`memory.Search` / `memory.SearchScoped` (`internal/memory/memory.go`) have two
+paths:
 
 - **Term-overlap** (the default, always-available, no-dependency path): distinct
-  non-stopword query terms matched against each entry's text + tags + kind, with
-  a mild recency boost as a tiebreaker (`score`). This is what runs when no
-  embedding model is configured.
+  non-stopword query terms matched against each entry's text + tags + kind,
+  **IDF-weighted** (`score`, `buildIDF` -- see *D10 part 2* below for why), with
+  a mild recency boost as a tiebreaker. This is what runs when no embedding
+  model is configured.
 - **Semantic** (opt-in): when `COMMANDEM_EMBED_MODEL` is set (a remote
   OpenAI-compatible `/v1/embeddings` server, or `=apple` for the on-device
   helper), entries are ranked by cosine similarity to the query embedding
   (`rankSemantic`), with the term-overlap score as a fallback for un-embedded
   entries.
+
+`SearchScoped` additionally applies a **same-project boost** (`sameProjectBoost`)
+when a caller project is known and the scope is fleet-wide or
+project+general -- see *D10 part 2* below.
 
 The default benchmark measures **term-overlap only**, so it is deterministic and
 hermetic. The embedding variants need external services and are gated behind the
@@ -69,19 +75,21 @@ machines and clocks.
 Regenerate: `go test ./internal/ctxeval/ -run TestRetrievalQualityBaseline -v`
 (the test logs the values).
 
-| Metric        | Measured | Gate floor |
-|---------------|----------|------------|
-| precision@3   | 0.5333   | 0.53       |
-| MRR           | 1.0000   | 0.95       |
-| nDCG@3        | 0.9226   | 0.90       |
+| Metric        | Measured (2026-10-15) | Gate floor | Measured (2026-08, pre-D10-part-2) |
+|---------------|------------------------|------------|-------------------------------------|
+| precision@3   | 0.5667                 | 0.56       | 0.5333                              |
+| MRR           | 1.0000                 | 0.95       | 1.0000                              |
+| nDCG@3        | 0.9533                 | 0.93       | 0.9226                              |
 
-Measured 2026-08 on the fixture above.
+The 2026-10-15 column is current; the last column is the pre-D10-part-2
+number, kept so the IDF-weighting change's effect (below) is visible directly
+in this table, not just in a changelog.
 
-**Why precision@3 is ~0.53, not ~1.0** (stated per the honesty rules): several
+**Why precision@3 is ~0.57, not ~1.0** (stated per the honesty rules): several
 queries have only 1–2 truly relevant items, so even a *perfect* ranker scores
 below 1.0 at k=3 — the empty top-3 slots count as misses in the k denominator.
 This is a property of the corpus, not a ranker weakness; MRR (1.0 — a relevant
-item is always ranked first) and nDCG@3 (0.92 — the relevant items are ranked
+item is always ranked first) and nDCG@3 (0.95 — the relevant items are ranked
 high) are the discriminating signals, and precision@3 is reported for
 completeness rather than as a headline.
 
@@ -94,6 +102,165 @@ corpus) fails the build. **When a deliberate ranker improvement raises a measure
 value, bump this table AND the `min…` constants in the test together** — the doc
 and the gate are kept in sync by hand, on purpose, so the baseline is never
 quietly lowered.
+
+## D10 part 2 (2026-10-15): measured retrieval improvements
+
+Owner decision D10 made cross-project recall's fleet-wide default a
+preference (`recall_scope`; see CLAUDE.md's "How commandem recall scope
+works") and asked for a measured attempt at improving retrieval quality
+itself, one change at a time, against this same corpus, keeping only what
+helps. Four ideas were tried; two were adopted, one was tried and explicitly
+NOT adopted (a null/negative finding, recorded rather than hidden), and two
+were assessed as out of reach with the current infrastructure.
+
+### Adopted: IDF-weighted term matching (replaces raw hit count)
+
+**Mechanism.** The old scorer counted every matching query term as worth
+exactly 1, so a COMMON, non-discriminating token could count for as much as a
+RARE, topical one. Concretely: the query *"fix a mutex lock order deadlock"*
+tokenizes to `fix, mutex, lock, order, deadlock`. `fix` is also the literal
+value of `Entry.Kind` on three unrelated fixture entries (`memory.KindFix`),
+so every `kind=fix` entry picked up a free match on `fix` regardless of
+topic. That let `render-storm` (an unrelated SwiftUI entry, matching ONLY on
+`fix` via its Kind) outrank `deadlock-pool` (the genuinely relevant entry,
+matching on the rare topical term `deadlock`) for that query — dropping a
+true relevant result out of the top-3 and capping precision@3.
+
+**Fix.** `score`/`buildIDF` (`internal/memory/memory.go`) weight each matched
+term by its inverse document frequency *within the pool actually being
+searched* (classic BM25-style idf, `log(1 + N/df)`, floored at 0.1 so an
+only-moderately-common term still contributes). `mutex`/`deadlock` (rare)
+now outweigh `fix` (common), and the mis-ranking above is corrected.
+
+**Measured effect** (same corpus, same 10 cases, same k=3): precision@3
+0.5333 → 0.5667 (+0.033), nDCG@3 0.9226 → 0.9533 (+0.031), MRR unchanged at
+1.0000 (ceiling already, and — checked explicitly — no query regressed; the
+fix only reorders within queries that previously mis-ranked). Computed by
+`buildIDF` over each query's own pool, so it scopes naturally per-call: a
+`ScopeProject`-restricted search gets idf weights relative to that project's
+own lessons, not the whole fleet's.
+
+### Adopted: same-project boost (fleet-wide / project+general scope only)
+
+**Mechanism isolated.** The main corpus above can't test this: several of
+its labelled "relevant" sets are *deliberately* cross-project (the moat the
+corpus exists to prove), so it has no caller-project dimension to measure
+against. A SEPARATE, small, hand-labelled corpus was built
+(`internal/ctxeval/same_project_boost_experiment_test.go`, disclosed as new,
+not reused): two lessons on nearly the same topic recorded in two DIFFERENT
+projects, tied on term relevance for a query asked from one of those
+projects' context. The fixture insertion order is deliberately adversarial
+(the distractor project's entry is always added BEFORE the home project's),
+so a stable-sort tie resolves AGAINST the home project unless a real signal
+breaks it — this is what caught the recency finding below as spurious, and
+the same discipline applies here.
+
+**Measured effect**: WITHOUT a boost, the caller's own project ranked #1 in
+**0 of 3** adversarial cases (the distractor won every tie by insertion
+order — not a real signal). WITH a flat `+0.75` additive boost
+(`sameProjectBoostAmount`, smaller than a typical multi-term relevance gap,
+so it breaks near-ties without overriding a genuinely stronger cross-project
+match) applied in `SearchScoped` whenever a caller project is known and the
+scope is `fleet` or `project+general`, the caller's own project ranked #1 in
+**3 of 3**. Verified RED→GREEN by temporarily disabling the boost and
+re-running (0/3), then restoring it (3/3) — not just asserted.
+`TestRetrievalQualityBaseline` is UNCHANGED by this addition (0.5667/1.0/
+0.9533, identical to the IDF-only numbers above): it calls the
+project-agnostic `Search`, not `SearchScoped`, so the boost doesn't apply
+there, and no regression was introduced on the main corpus either way.
+
+This also answers the owner's conditional instruction directly: on the
+dedicated same-project corpus, a NAIVE fleet-wide ranking (no boost) failed
+to prefer the caller's own project 3/3 times when tied with a cross-project
+distractor — i.e. an unboosted fleet-wide default genuinely can rank an
+equally-relevant OTHER-project lesson ahead of a caller's own, for a
+project-relevant query. The same-project boost is the proposed and now
+implemented fix.
+
+### Tried and NOT adopted: recency decay changes (null/negative finding)
+
+Two variants were measured against the main corpus: removing the recency
+tiebreaker entirely, and steepening it (half-life 90d → 45d). Steepening
+changed nothing (identical to baseline: 0.5333/1.0/0.9226, the pre-IDF
+numbers). Removing recency entirely LOOKED like an improvement — it produced
+the *exact same* numbers as the IDF-weighting fix above (0.5667/1.0/0.9533)
+— but per-query diffing showed why: on the one query where it changed
+anything, the two tied entries (`deadlock-pool` and `render-storm`, the
+same "fix"-Kind collision IDF fixes) have EQUAL raw hit counts once recency
+stops breaking the tie, and `sort.SliceStable` then preserves FIXTURE
+INSERTION ORDER — `deadlock-pool` happens to be defined earlier in the
+fixture slice than `render-storm`. That is an accident of corpus
+authoring, not a ranking decision, and would not generalize to a real store
+where insertion order is arbitrary (whichever lesson happened to be recorded
+first). **Verdict: no recency change was adopted.** The production
+`score()` keeps its original `0.5*(1-ageDays/90)` tiebreaker, unchanged. This
+is recorded as a negative result per CLAUDE.md's causal-design directive
+("a recorded negative result is progress; a hidden one is a trap for the
+next session") rather than silently dropped.
+
+### Not attempted: dedupe of near-identical lessons, query expansion
+
+Both require infrastructure this corpus and codebase don't currently have:
+**dedupe** needs a similarity/near-duplicate detector (embedding cosine, or a
+shingling/edit-distance heuristic) to decide what counts as "near-identical"
+in the first place — building and validating one is a separate unit of work,
+not a one-line scoring tweak, and the existing corpus has no deliberately
+near-duplicate entries to measure against (adding a couple would test the
+DETECTOR, not retrieval quality). **Query expansion from the project's own
+vocabulary** needs a source of "the project's own vocabulary" (e.g. recent
+commit messages, filenames, or `internal/coderag`'s existing code index) that
+`internal/memory` has no wiring to today; `internal/coderag` is the closest
+existing primitive and a plausible future source, but integrating it is a
+cross-package design decision, not a scoring-function change. Both are
+flagged here rather than attempted half-way.
+
+### Embeddings: measured, confirmed still behind term-overlap on this corpus
+
+Re-measured 2026-10-15 with the on-device Apple embedder
+(`COMMANDEM_EMBED_MODEL=apple`): precision@3=0.3667, MRR=0.9200, nDCG@3=0.7218
+— all three WORSE than the (now-improved) term-overlap baseline above. This
+is consistent with the existing doctrine that `apple`/`local` models are a
+token-efficiency/privacy feature for trivial tasks, not a quality upgrade
+(CLAUDE.md's "'Local-first' is about WHERE ORCHESTRATION RUNS, never about
+model quality"); this corpus is far too small to train/tune an embedding
+space, and the result should be read as "no evidence embeddings help a
+corpus this size on-device", not "embeddings are bad". It does not gate
+(unchanged policy); see *Embedding variants* below to reproduce.
+
+### Latency (indicative; allocations are the solid measure)
+
+Wall-clock `commandem recall <query> --json` against the REAL local store
+(2026-10-15: 2196 entries / 2.67 MB `memory.jsonl`, 167 registered projects),
+run from `/tmp` on an otherwise-busy dev machine, 25 samples:
+
+| Percentile | Before registry-load dedup | After |
+|---|---|---|
+| p50 | ~0.42s | ~0.34s |
+| p95 | ~0.84s | ~0.57s |
+
+**This is INDICATIVE ONLY** (load-noisy — a shared dev machine, not an
+isolated benchmark host) and should not be read as a precise SLO. It DID
+catch a real, fixable inefficiency: `commandem recall`'s cwd-based caller-
+project inference and its `[memory]` share-exclusion lookup each called
+`registry.Load()` independently, parsing all 167 project TOML files TWICE
+per invocation. `resolveRecallCallerContext` (`cmd/commandem/recall_scope.go`)
+now loads the registry once and derives both from it — the before/after
+numbers above are the same query, same machine, same session, before and
+after that one fix.
+
+The SOLID, deterministic measure is Go benchmark allocations/op over a
+synthetic 2200-entry / 170-project corpus matching the real store's scale
+(`internal/memory/bench_test.go`, `go test ./internal/memory/ -bench . -benchmem`):
+
+| Benchmark | ns/op (indicative) | B/op | allocs/op |
+|---|---|---|---|
+| `SearchPoolTermOverlap` (scoring only, in-memory pool) | ~3.6ms | ~2.5MB | 8822 |
+| `SearchScopedFleetWithSameProjectBoost` (full path: file read + JSON decode + score + boost) | ~18-25ms | ~9.8MB | 34709 |
+| `SearchScopedProjectGeneral` (pre-filtered pool, smaller working set) | ~6-11ms | ~5.7MB | 15849 |
+
+`allocs/op` held exactly stable (8822 / 34709 / 15849) across repeated runs
+while `ns/op` varied with machine load — confirming the doc's own guidance:
+report wall-clock as indicative, trust the allocation counts.
 
 ## Embedding variants (opt-in)
 
