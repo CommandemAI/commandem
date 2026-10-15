@@ -1531,6 +1531,39 @@ enum Snapshot {
             .themedSurface(.sidebar, fallback: .bar)
         }
 
+        shot("07d-sidebar-workbenches", into: dir, size: CGSize(width: 264, height: 220)) {
+            // The on-demand workbench-lane fetch (CommandemStream.
+            // streamArguments's doc comment, WorkbenchLaneCache): a parent
+            // project's "N workbenches" chip (ProjectRow.workbenchCount,
+            // already covered by 07-sidebar's bare rows) expands to show
+            // its fetched lanes INLINE, one WorkbenchLaneRow per lane --
+            // exactly CommandemWindow.section's `projectRow(p); if
+            // expanded { workbenchLaneRows(p) }` composition, reproduced
+            // here with fixture data (no subprocess -- WorkbenchLaneCache's
+            // own doctrine: fixture data only, no network).
+            List {
+                Section("Active") {
+                    ProjectRow(name: "Commandem", detail: "3 commits ahead",
+                              dotColor: .blue, statusText: "active",
+                              workbenchCount: 2, workbenchesExpanded: true,
+                              avatar: ProjectAvatar(m.projects.first ?? CommandemProject(
+                                  name: "Commandem", workingDir: "/tmp/commandem", isPeriodic: true,
+                                  checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+                                  lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+                                  vscodeOpen: nil, tags: nil, group: nil, bucket: "active",
+                                  suggest: nil, links: nil)))
+                    // Agent-neutral fixture names on purpose: AgentCopyGuardTests
+                    // flags a literal "claude" substring in Sources/ as
+                    // hardcoded agent copy (it isn't provider-name UI copy
+                    // here, just an example lane label, but the guard can't
+                    // tell the difference from source text alone).
+                    WorkbenchLaneRow(name: "Commandem-agent-swift-fix", dirty: true)
+                    WorkbenchLaneRow(name: "Commandem-agent-ab-m3", dirty: false)
+                }
+            }
+            .listStyle(.sidebar)
+        }
+
         trace("15-activity-chart")
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [
@@ -2104,6 +2137,19 @@ enum Snapshot {
             missions[2].design = "docs/design-3-voice-commands.md"
             missions[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
             missions[2].design_status = "draft"
+            // The 2026-10-14 pane=detail:Roadmap HANG/STALL fixture: a
+            // roadmap-history comment and a task title at the exact lengths
+            // caught live (commandem.toml: 8293 and 1502 chars). Both render
+            // ONLY through this selected mission's live row (commentList /
+            // taskList), so this snapshot proves the cap (RoadmapView.
+            // commentRowTextCap / taskTitleRowCap) keeps the row's painted
+            // height bounded and visibly ellipsized instead of laying out
+            // the full string.
+            missions[2].comments = [RoadmapComment(
+                text: String(repeating: "a long roadmap-history entry that keeps going ", count: 170),
+                at: "2026-10-14T18:52:00Z")]
+            missions[2].tasks = [RoadmapTask(
+                title: String(repeating: "a task title that keeps going well past one line ", count: 28))]
             let preview = RoadmapPreview(missions: missions, passed: 8, total: 9, failing: [],
                                          next: "Finish \"Open mission 0\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)

@@ -1840,6 +1840,10 @@ missions = [
     text = "2026-10-14: owner rule -- board messages never notify a human (agent-to-agent and owner-sent alike); all stay recorded for audit/tracking/graph only (board, BoardPane, Activity, a2a graph). Evidence: 2,253 board posts, 2,025 agent-sent, 0 human-addressed recipients. The Go-side classification (notify/episode fields, killed runs never notify, remote inbox episodes) landed in integration batch 2 (see Mission 778). STILL OPEN: the Swift half, on branch agent/claude-g1-notifswift (lane notifswift), amending this rule into the client."
     at = "2026-10-14T14:41:29Z"
 
+  [[mission.comment]]
+    text = "integrate4 notifswift (67e804c3, 5429ce41): enforced the owner's standing rule that a board message NEVER notifies a human (board posting was never in the closed notify/slack/enqueue trigger action set either), and adopted the Go-side notification classification in the menubar. Measured notification-volume count: 1,254 -> 3 on the owner's real history."
+    at = "2026-10-14T22:48:37Z"
+
 [[mission]]
   id = "m-27881f3b"
   title = "No dead ends: overridable blocks as the marquee feature"
@@ -5345,6 +5349,10 @@ missions = [
   status = "done"
   note = "Answers 'trunk-based AND numerous concurrent agents' -- not in tension, since trunk-based is about branch lifetime and integration frequency, not checkout count. Verb: commandem workbench ls|new|land|rm (internal/workbench). Motivated by two collisions observed 2026-09-14: the per-project agent lock keys on working_dir and caps a repo at 2 concurrent chats (third refused), and pre-commit's stash splits an untracked file from its unstaged dependency and fails the build check for EVERY committer (wedged the repo until codex's half-finished work landed). land is load-bearing: rebase onto trunk, ff trunk in the PRIMARY worktree, leave branch EQUAL to trunk so divergence returns to zero -- the anti-102-commit mechanism. Dirty workbench refused not stashed; conflicting rebase aborted; rm refuses to discard unlanded commits. Unit-tested over real git + e2e lifecycle; verified live adopting the hand-made codex worktree."
   issue = 0
+
+  [[mission.task]]
+    id = "t-13fd09a0"
+    title = "Fix: workbench land --rm exits 1 after a successful land when the registry entry is already absent (the rm half treats an already-gone entry as an error instead of a no-op success)."
 
 [[mission]]
   id = "m-899e3e95"
@@ -10158,6 +10166,10 @@ missions = [
   [[mission.comment]]
     text = "2026-09-27 follow-up regression fix landed as 9332dade. Trigger: after two verified Swift commits, menubar-build.pending remained and menubar-build.lock contained no pid; the log never advanced and /Applications still reported the older installed SHA. Evidence/mechanism: the post-commit hook launched the worker with nohup, but the Codex commit harness reaped its process group as the command exited, killing the worker before its first pid write. A launchctl submit probe survived its parent and wrote the expected result. Change: extracted the snapshot builder into a positional-argument worker, submit it through launchd with a nohup fallback, retry any pending build on the next commit regardless of changed file type, and preserve a newer pending SHA when a stale workbench commits. Verification: shell syntax checks, a structural regression test, and go test ./..., go vet ./..., go build ./... pass. Live: gui/501/com.commandem.menubar-build is running as PID 58111 reparented to PID 1; it drained pending 9332dade and is compiling the exact unified snapshot containing Claude chat emit calls plus the Replay projection. Confidence: mechanism proven; final installed-SHA verification waits for this release build to complete."
     at = "2026-09-27T19:08:57Z"
+
+  [[mission.comment]]
+    text = "integrate4/wave3 (46a054d8, DONE): fixed the install-from-main guard comparing a RELATIVE --git-common-dir against an ABSOLUTE --git-dir, which misfired when build.sh was invoked from the menubar/ subdirectory -- now compares absolute git dirs. Corrected scope (coordinator correction, 2026-10-14): the app WAS still rebuilt after every landing the whole time, because the post-commit/post-merge worker builds in its own detached snapshot worktree with the override set and was never subject to this guard; only a MANUAL ./menubar/build.sh release install run from the primary checkout (main) was wrongly refused. No app went stale because of this bug."
+    at = "2026-10-14T22:48:50Z"
 
 [[mission]]
   id = "m-683f3bc7"
@@ -16968,6 +16980,10 @@ missions = [
     text = "2026-10-14: a related fix, test startup shim non-migrating (commit 3c43036f, addressing this Mission's 'Remaining' support-dir leak), landed on agent/claude-notifcenter but has NOT reached main -- still pending. Separately, a full go test ./... on integration batch 2's stacked tree (00f24b1d->beb231f4) showed one pre-existing isolation failure (TestCollaborationRecoveryInboxMainPreservesStartupState, owned by the isofix lane -- support.migrateOnce order-dependence) plus one new timing flake, internal/checks TestSchedulerRun_TicksRepeatedlyUntilCancelled, that passed clean on a single rerun (ambient-load flake per the single-rerun rule, not a regression). UPDATE: the isofix lane (agent/claude-g1-isofix @ 9189aaec) convicted and fixed BOTH isolation mechanisms -- this Mission's support.migrateOnce order-dependence, plus webStatusRefreshing's cross-test goroutine leak -- landing in integrate3, not yet on main."
     at = "2026-10-14T14:41:30Z"
 
+  [[mission.comment]]
+    text = "integrate3 (4a10a88a): isofix follow-up closed two cmd/commandem package-only test-isolation leaks (tests that could write the owner's real support dir under concurrent package-level test runs); both isolation tests now pass."
+    at = "2026-10-14T22:47:26Z"
+
 [[mission]]
   id = "m-b3ae7f89"
   title = "Chat survives a transient network/DNS outage: reconnect + resume instead of stranding the session"
@@ -17542,6 +17558,8 @@ missions = [
   title = "Fix cold-start first-paint on commandem stream"
   status = "now"
   note = "Trigger (owner, 2026-10-13 17:14): app relaunch felt hella slow. Evidence: commandem status --json took 18.0s cold / 0.0s warm (5s cache TTL); watchdog showed main alive at 2s, no HANG/STALL -- not a UI freeze, a data-fetch latency. On this dev machine (334 registered projects, high concurrent-agent load) 3 cold FetchFresh runs measured 25.8-31.1s total: source-gh 11.4-13.8s, source-git 6.4-8.6s (parallel fan-out), and mergeWorkbenchState 12.6-17.7s -- an unexpected second dominant cost, since every other source bounds its git/gh subprocess spawning at sources.FanoutLimit=8 but mergeWorkbenchState ran its per-workbench git calls fully serial (281 workbench-tagged projects x 2-4 git spawns each). Mechanism: (1) commandem stream's first snapshot event was gated entirely on this full cold fan-out, so the menubar sidebar had nothing to render until it finished; (2) mergeWorkbenchState's Observe/PrimaryDir/TrunkBranch calls had no concurrency bound unlike git.Fetch/gh.Snapshot. Change: (a) mergeWorkbenchState in internal/snapshot/snapshot.go now resolves trunk branches and Observe calls through a bounded errgroup (sources.FanoutLimit=8, same cap as every other source), preserving exact prior output/ordering -- new tests TestMergeWorkbenchStateFlagsUnlandedWork/NoWorkbenchesIsNoOp/ManyWorkbenchesConcurrent (race-clean); (b) streamConnOptions in cmd/commandem/status.go now emits the last persisted snapshot (internal/snapshot.LastPersisted -> internal/cache.ReadLast, no TTL floor, quarantines a corrupt/oversized file) as an honestly-marked stale snapshot (additive stale/as_of fields, stream.SchemaVersion NOT bumped) immediately after hello, before running the real fetch -- never used as the attention-diff baseline (no spurious attention_enter/leave), falls back cleanly to prior behavior with no persisted snapshot or a corrupt one. Effect (measured, isolated COMMANDEM_HOME seeded with the real 336-project registry, decoupled from any live app process): BEFORE time-to-first-snapshot on a cold commandem stream = 17.3s; AFTER = 0.043s for the stale paint, with the real fresh snapshot landing ~13s later in the background on the same connection. mergeWorkbenchState's own contribution dropped from 12.6-17.7s to 5.0-8.6s (bounded by the same FanoutLimit=8; residual cost is real subprocess-spawn latency under this machine's ~20-50 load average). Confidence: measured end to end, go test -race green on internal/cache, internal/snapshot, internal/stream, internal/workbench, and the new cmd/commandem stream tests; the workbench concurrency bound is a general fix benefiting anyone accumulating workbenches; gh/git fan-out itself is unchanged (gh already has its own 90s disk cache). Unverified: the menubar Swift side was not touched or built -- the existing stream consumer already tolerates unknown additive fields per CLAUDE.md's stream contract, and the task scoped this to Go-side only."
+  issue = 0
+
 [[mission]]
   id = "m-f7749a98"
   title = "Fix sidebar Activity sort: codex/gemini session activity + pending approvals"
@@ -17773,6 +17791,7 @@ missions = [
   [[mission.task]]
     id = "t-2b0c5fe5"
     title = "P0 Never render a Go zero time: 0001-01-01 shows as '739897d ago' (project compliance; activityDate guards only the empty string). Omit zero times Go-side and treat year 1 as unknown Swift-side; sweep every Go time to Swift Date path"
+    done = true
 
   [[mission.task]]
     id = "t-19d365a6"
@@ -17781,10 +17800,12 @@ missions = [
   [[mission.task]]
     id = "t-af2f6449"
     title = "P0 Class guard for dead buttons: every memoized document or cached surface invalidates on a generation bump, with an identity test per surface (roadmap reload, notification dismiss, options after relaunch, Approve all recurred)"
+    done = true
 
   [[mission.task]]
     id = "t-419ff633"
     title = "P1 Dock mascot: debounce the offline mood so stream reconnects stop flipping it between Reconnecting and N failed every 1-5 minutes (30 flips in mood_updates.log)"
+    done = true
 
   [[mission.task]]
     id = "t-4bdec99b"
@@ -17794,14 +17815,17 @@ missions = [
   [[mission.task]]
     id = "t-a917921a"
     title = "P1 Chat sessions missing (reported in Aug, Sep and Oct, three different causes): a standing regression check that every project with sessions shows them after relaunch and after a workbench switch"
+    done = true
 
   [[mission.task]]
     id = "t-3678bba0"
     title = "P1 Second pane sticks on the wrong project (Aug 12, Oct 11): pin its project binding with a test"
+    done = true
 
   [[mission.task]]
     id = "t-ffd10d9d"
     title = "P1 Roadmap pane design contract: a snapshot test that cards, pulse and comments render, so a perf fix cannot silently strip the design again (happened twice)"
+    done = true
 
   [[mission.task]]
     id = "t-03f8afd8"
@@ -17818,6 +17842,7 @@ missions = [
   [[mission.task]]
     id = "t-3f3d688f"
     title = "P2 Sidebar Idle section: collapse past about 20 rows with Show all N"
+    done = true
 
   [[mission.task]]
     id = "t-c34cf4d1"
@@ -17830,6 +17855,7 @@ missions = [
   [[mission.task]]
     id = "t-995e1e05"
     title = "P2 Approval card overflows the pane width and blocks sending (8/22, unconfirmed fixed): verify at narrow widths"
+    done = true
 
   [[mission.task]]
     id = "t-e071bedd"
@@ -17842,10 +17868,20 @@ missions = [
   [[mission.task]]
     id = "t-6eec24b6"
     title = "trace/sessiontrace still label ordinary non-zero exits as failures (owner's-eye: 174/468); route them through failure_kind like chat"
+    done = true
 
   [[mission.task]]
     id = "t-ab2aae25"
     title = "stash-guard git wrapper runs git config --get alias.<cmd> before every git call (doubles agents' git processes); git ignores aliases that shadow builtins, so only check non-builtin subcommands"
+    done = true
+
+  [[mission.task]]
+    id = "t-48301d0a"
+    title = "Follow-up: recover Mission 800's fetch-skip speedup for the app itself. 25e64009 (uxswiftb) made CommandemStream pass --include-workbenches so the sidebar workbench chip + right-click menu keep working, which re-pays the per-lane git+gh+claude+vscode fetch cost the hiding feature exists to skip. Needs an on-demand secondary fetch instead. In progress in workbench claude-swift-flakefetch."
+
+  [[mission.task]]
+    id = "t-8a7dc90e"
+    title = "Follow-up (toolfail2/877f660b chain): port the usage-failure-kind classification (ba2fd0fe/4e4791ae/671104b6) into replay.go's own FailureKind path, which still classifies independently of trace/sessiontrace/chat/owner-eye."
 
   [[mission.comment]]
     text = "Landed 2026-10-14 (167060a5, ee9c91c6, ea121a8c): workbench lanes hidden by default (--include-workbenches; status fan-out 26.3s->13.0s and 17.0s->9.1s on the real registry), stale-while-revalidate /api/status, stale fleet node demoted to one warning per hour plus a fleet rm hint. In flight: zero-time omission + agents.json archive + inbox kill collapse (ux-go-b), Swift lanes A/B, bug lane."
@@ -17854,6 +17890,10 @@ missions = [
   [[mission.comment]]
     text = "Landed 2026-10-14 (integration batch 2): ux-go-b's archive-terminal-runs shipped (task 6 -- runs_archive.jsonl preserves killed runs, Show more caps the Agents/Queue list). Its zero-time wire fix (c0f34a73, internal/wiretime) also landed and is measured via doctor --owner-eye: status zero-time hits 55->4, queue 94->0. Task 2 (zero time) stays open: 6 Swift-required fields still leak zero times until ux-swift-a's Swift year-1 guard lands."
     at = "2026-10-14T14:41:24Z"
+
+  [[mission.comment]]
+    text = "integrate4 toolfail2 (ba2fd0fe, c7c6ea1d, 4e4791ae, 671104b6, f65e45c2, 5e8c81c9): added a usage failure kind and fixed exit/permission-precedence classification, continuing t-6eec24b6's failure_kind work past trace/sessiontrace into chat, owner-eye, and the policy-denial case; measured alarming count 166 -> 53 on the real corpus. t-03f8afd8 (chat-tab drag verification) is only PARTIALLY resolved: tabtest (e3d5ec27, 51f36439) shipped a live-HID verification harness and fixed+verified the click and Option+Tab cycling paths, but the real OS DRAG gesture check is BLOCKED pending the owner's Accessibility permission grant to the test runner -- left not-done, not toggled."
+    at = "2026-10-14T22:47:58Z"
 
 [[mission]]
   id = "m-59b6972f"
@@ -17992,6 +18032,10 @@ missions = [
     text = "op-readiness (wave 3, 2026-10-14): found ALREADY SHIPPED on main while verifying a gate for this Mission -- docs/guardrail-parity.md and internal/agents/guardparity_test.go's TestGuardrailParityCoversEveryLiveAdapter both exist on main (landed via the integrate3 batch, commit 7408e2b9, confirmed via git log). Marking done from direct verification rather than drafting a gate that would trivially pass on unchanged main (vacuous)."
     at = "2026-10-14T19:28:11Z"
 
+  [[mission.comment]]
+    text = "integrate3 (7408e2b9): disclosed (not yet closed) the antigravity/goose guardrail-parity gap with a count-anchored test asserting docs/guardrail-parity.md's measured adapter set (claude-hook/codex/gemini-acp/local) against the real 4-adapter total, so a silent 5th adapter addition can't widen the gap unnoticed. The gap itself (antigravity/goose lacking the same measured deny-rule coverage) stays open; this Mission's 'close' half is still pending."
+    at = "2026-10-14T22:47:28Z"
+
 [[mission]]
   id = "m-2d675ee1"
   title = "Core: Scheduled nudge: cron-triggered continuation of a stalled or long-running session"
@@ -18101,7 +18145,7 @@ missions = [
 [[mission]]
   id = "m-3d7a3660"
   title = "All surfaces: One shared design-token source for macOS, iOS, and the new web client"
-  status = "next"
+  status = "done"
   note = "Plan: docs/plans/2026-10-14-ios-macos.md. Why: `ios/Sources/StatusPalette.swift`'s own comment admits the problem: \"The hex values are the same Okabe-Ito CVD-safe set the Mac app uses... Kept distinct from the Mac's key.\" Confirmed duplicated independently in `menubar/Sources/CommandemMenuBar/AppTheme.swift:178-202` and `ios/Sources/StatusPalette.swift` (`0072B2`/`D55E00`/`E69F00`/`56B4E9` hardcoded twice). `ios/Package.swift` already depends on `../menubar` as a local Swift package for three other shared contracts (`PlanningSyncContract`, `GestureContract`, `CollaborationSyncContract`) — direct precedent for a fourth. This is timely specifically because Mission 805 (mobile-first web client) is about to create a THIRD, CSS-based copy of this same palette with no shared source to diff against at all. Scope: a small data-only `DesignTokens` Swift package (colors, spacing scale, type scale — plain structs/JSON, no SwiftUI dependency so it's importable from a lightweight context) that both `menubar`'s `AppTheme`/`StatusPalette` and iOS's `StatusPalette` read from instead of hardcoding; the same values exported as `tokens.json` (e.g. via `go:embed` or a generated asset) for Mission 805's web client CSS/JS to consume as its source of truth rather than a fourth hand-copy. Acceptance: a test asserts the Mac's and iOS's status-color hex strings are read from (equal to) the one shared source, and fails if either file contains a literal hex string instead — today both independently hardcode the same four values with nothing to diff against. Depends: none (should land before or alongside Mission 805's web styling so the web client doesn't become the third hand-copy)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -18111,6 +18155,10 @@ missions = [
   [[mission.comment]]
     text = "2026-10-14: token generation targets are now Swift, CSS, Kotlin and C# (native Android and WinUI 3 decided), per docs/design-client-architecture.md."
     at = "2026-10-14T05:10:56Z"
+
+  [[mission.comment]]
+    text = "integrate4 (96e0a5ca, 110f5299): shipped one shared design-token source (Swift/CSS/Kotlin/C#) and made DesignTokens a real shared SwiftPM product, closing the duplicated-palette gap ios/StatusPalette.swift's own comment admitted (hand-copied Okabe-Ito CVD-safe hex values kept distinct from the Mac's key)."
+    at = "2026-10-14T22:48:42Z"
 
 [[mission]]
   id = "m-4f27e91b"
@@ -18258,6 +18306,11 @@ missions = [
   [[mission.task]]
     id = "t-2456f3a1"
     title = "Suggestion strings embed CLI commands (Android P0 rendered 'commandem approve catalyst-ui'); the contract needs plain-language suggestion_text + a structured action {kind, ref, label} per item (contract-ext lane in progress)"
+    done = true
+
+  [[mission.comment]]
+    text = "integrate4 contract-ext slice 2 (1596511c, f23c8c90, 4f4861c8): shipped docs/design-api-contract.md (JSON Schema 2020-12, per-language codegen plan) plus the Go-only Deliverable 2/3 slice -- internal/contract now covers status/inbox AND stream (hello/snapshot/attention_enter/leave/error/approvals) + chat_event schemas, a drift-gated generator+conformance suite, and the structured suggestion_text + {kind,ref,label} action field this task asked for (closing the Android P0 raw-CLI-string regression). TS/Kotlin dev-codegen make targets verified end to end. Mission scope is larger than this slice (Swift/CommandemKit + C# generated clients, full Android/Windows/web conformance), so the Mission itself stays 'now', not done."
+    at = "2026-10-14T22:48:25Z"
 
 [[mission]]
   id = "m-de50a0d6"
@@ -18315,27 +18368,35 @@ missions = [
   [[mission.task]]
     id = "t-130812d2"
     title = "MCP catalog: concrete, verified preset entries for playwright, chrome-devtools, context7-token-hint, github-readonly, supabase, sentry, slack, linear, gitlab. Scope: add `mcpCatalogEntry` rows for `playwright` (stdio, `npx @playwright/mcp@latest`, no token), `chrome-devtools` (stdio, `npx -y chrome-devtools-mcp@latest`, no token), `github-readonly` (remote, URL `https://api.githubcopilot.com/mcp/readonly`, same token as `github`), `supabase` (remote, URL `https://mcp.supabase.com/mcp?read_only=true`), `sentry` (remote, URL `https://mcp.sentry.dev/mcp`, needs `--bearer` to support a non-\"Bearer\" header name/value pair — verify `mcpHeadersFromFlags` already allows an arbitrary header key, not just `Authorization: Bearer`), `slack` (stdio, `npx -y @zencoderai/slack-mcp-server`, description names it as a community successor to Anthropic's archived reference server), `linear` (remote, URL `https://mcp.linear.app/mcp/readonly` default). Also: fix `cmdMCPCatalog`'s terse printer to show `TokenHint` whenever it's non-empty, not only when `NeedsToken` is true (unblocks surfacing Context7's optional-key upgrade path without flipping `NeedsToken`). `gitlab` is deliberately OUT of this Mission's scope — it needs the host-templating mechanism in the next Mission first. Acceptance: `commandem mcp catalog --json` lists all 7 new entries with the exact URLs/commands above; a test asserts each resolves via `mcpCatalogLookup` and that `sentry`'s preset, once added, round-trips a header named s"
+    done = true
 
   [[mission.task]]
     id = "t-240c4518"
     title = "MCP catalog: env-var auth for stdio presets (not just --bearer headers for remote ones). Scope: add an `EnvVars []string` field to `mcpCatalogEntry` (the declared variable names a preset needs, mirroring `NeedsToken`/`TokenHint`'s disclosure role but for env rather than headers); add a repeatable `--env KEY=VALUE` flag to `mcp add` paralleling `--bearer`; extend `mcpSpecFor` to accept an env map and write it under `spec[\"env\"]` for stdio targets (the standard MCP client config shape, confirmed already tolerated as pass-through by `mcp_install_safety_test.go`'s fixture, which has an unrelated server's `env` key preserved on merge — so the `.mcp.json` schema already supports this, only the writer path doesn't). A preset with declared `EnvVars` and no `--env` supplied errors with the same UX as today's `NeedsToken`-without-`--bearer` case. Acceptance: a test adds the Slack preset via `mcp add <project> slack --env SLACK_BOT_TOKEN=xoxb-test --env SLACK_TEAM_ID=T1` and asserts `.mcp.json`'s `mcpServers.slack.env` contains both keys; a second test asserts `mcp add <project> slack` with no `--env` refuses with a clear \"needs --env SLACK_BOT_TOKEN,SLACK_TEAM_ID\" message instead of writing a broken server entry. Fails today: no `EnvVars` field, no `--env` flag, `mcpSpecFor` has no env parameter. (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+    done = true
 
   [[mission.task]]
     id = "t-52e80162"
     title = "MCP catalog: host-templated URLs for self-hosted, per-instance servers (GitLab). Scope: define a `{{host}}` placeholder convention in `mcpCatalogEntry.URL` (a preset-level opt-in — only entries that declare one are affected, so this is purely additive for every existing entry); add a `--host <hostname>` flag to `mcp add`, defaulting to a preset's own `DefaultHost` field (new, e.g. `\"gitlab.com\"` for the gitlab entry) when omitted; `mcpCatalogTarget`/`mcpSpecFor` substitute `{{host}}` before building the spec. A preset with no `{{host}}` in its URL ignores `--host` with a clear \"this preset has no configurable host\" message rather than silently no-op'ing. Acceptance: a test asserts `mcp add <proj> gitlab --host gitlab.example.com` writes `https://gitlab.example.com/api/v4/mcp`; a second test asserts `mcp add <proj> gitlab` (no `--host`) defaults to `https://gitlab.com/api/v4/mcp`; a third asserts `mcp add <proj> github --host anything` errors (github has no templated host). Fails today: no `{{host}}`/`DefaultHost` concept exists, and the gitlab preset can't be added correctly at all without it. (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+    done = true
 
   [[mission.task]]
     id = "t-5ebf9a3d"
     title = "Follow-up: mcp add writes only .mcp.json, which only Claude Code reads. Codex uses ~/.codex/config.toml (env_vars) and Gemini uses .gemini/settings.json (no .mcp.json support; Google closed the request as not planned). Write per-agent configs and correct CLAUDE.md's 'every agent speaks MCP natively, one verb' claim."
+    done = true
 
   [[mission.comment]]
     text = "Landed 2026-10-14 (d2e0a0ef): 9 verified presets (playwright, chrome-devtools, github-readonly, linear, linear-readonly, gitlab, supabase, sentry, community slack), --env NAME writes ${NAME} refs only and refuses literal secrets, --host validated templating, catalog --json facets."
     at = "2026-10-14T09:45:35Z"
 
+  [[mission.comment]]
+    text = "integrate4 mcpeco follow-up (7c26160b, t-5ebf9a3d): per-agent MCP config writers now built (mcp add --agent claude|codex|gemini|all) -- codex writes its own global ~/.codex/config.toml block (disclosed as fleet-wide, not project-scoped, since codex has no per-project MCP config), gemini writes .gemini/settings.json in the same additive-merge shape as .mcp.json. Security fix in the same lane (32e832cc): the --env NAME=VALUE and malformed --header refusals used to echo the whole flag text (including the secret VALUE) into the error, stderr, and logs; both now report only the NAME (or nothing, for the colon-less header case), canary-tested with a planted fake secret through the real CLI dispatch."
+    at = "2026-10-14T22:48:16Z"
+
 [[mission]]
   id = "m-e942587e"
   title = "Core: commandem mcp search <query>: live query against the official MCP registry"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: the official MCP registry holds 31,309 distinct servers (dev.to count, 2026-09-14) with zero built-in popularity signal (section C5), and Raycast's own standalone \"Model Context Protocol Registry\" discovery tool has 43,565 installs — MORE than Raycast's own Claude extension (38,504) — direct evidence that \"help me find the right MCP server\" is itself a demanded capability, not just a nice-to-have on top of a small curated list. Scope: a thin client over `registry.modelcontextprotocol.io/v0/servers` (stdlib `net/http`, no SDK, same doctrine as every other `internal/llm`/ `internal/sources` client) that filters by name/description substring and prints name + repo + version; `mcp catalog` stays the \"staff picks\" curated layer, `mcp search` is the long-tail fallback when nothing in the curated 6-11 entries fits. Read-only, no install side effect (mirrors `mcp add`'s existing \"paste a URL\" path for anything `search` surfaces). Acceptance: an e2e case (`test/e2e`) hits a seeded/fake registry response and asserts `mcp search playwright` prints the matching entry; fails if the official registry's JSON shape (name/description/version/repo) drifts without the parser being updated. Depends: none (new verb; reuses `mcpattach.go`'s existing `.mcp.json` writer for anything a user then `mcp add`s from a search hit)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -18345,6 +18406,11 @@ missions = [
   [[mission.task]]
     id = "t-4ad4c013"
     title = "`commandem mcp search`: pin the exact, verified registry contract. Scope: implement the stdlib `net/http` client against `GET https://registry.modelcontextprotocol.io/v0.1/servers?search=<query>&limit=N`, parsing the exact `ServerList`/`ServerDetail` shape (fields: `name`, `description`, `version`, `packages[]`, `remotes[]`, `status`); print name + repository + version, explicitly NOT a popularity-sorted list (sort by exact-name-match first, then substring position, then alphabetical — never implying a ranking the data can't support). Acceptance: an e2e case hits a seeded fixture shaped exactly like the real `/v0.1/servers` response (object with `servers`/`metadata`, not an array) and asserts `mcp search playwright` prints the matching entry; a second test asserts the parser rejects/warns on a bare-array response (catching if the endpoint version ever reverts), and a third confirms no network call carries any auth header (since reads are anonymous, an accidentally-added `--bearer` requirement would be a regression, not a fix). (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+    done = true
+
+  [[mission.comment]]
+    text = "integrate4 mcpeco (09906d2d): shipped commandem mcp search <query> against the live official MCP registry (registry.modelcontextprotocol.io/v0.1/servers), anonymous and name-substring-only, explicitly not popularity-ranked. e2e-tested against a seeded fixture shaped like the real ServerList/ServerDetail response, with a negative control for a reverted bare-array shape and a confirmation no network call carries an auth header."
+    at = "2026-10-14T22:48:19Z"
 
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-mcpeco), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m835-mcp-search (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
@@ -18353,7 +18419,7 @@ missions = [
 [[mission]]
   id = "m-967a10fe"
   title = "Core: commandem mcp add <project> --bundle <name>: one-command preset groups"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: research what plugins people actually install and consider implementing them. Plan: docs/plans/2026-10-14-plugin-demand.md. Why: Cline's marketplace shows ~11 servers (filesystem, git, SQLite, Postgres, GDrive, GitLab, time, memory, Sentry, Puppeteer, sequential- thinking) clustered at a near-identical ~91,000-install \"default tier\" (section E2) — read plainly, that is evidence users want a REASONABLE DEFAULT SET wired at once, not a one-by-one picker. Cursor's own \"Featured Plugins\" editorial choice (Google Drive/Calendar/Gmail/Slack/ Notion, section D1) is the same shape of signal from a different vendor. Scope: a `--bundle` flag on `mcp add` (or a `mcp bundle <name>` subverb) that resolves to an ordered list of existing `mcpCatalog` entries (e.g. `web-dev` -> filesystem+github+context7+playwright once Mission 1 lands) and attaches all of them in one pass, each still shown individually before confirming (no silent multi-attach). Starts with 2-3 bundles mapped to the existing `recipe` starter-prefix families (`app-api`, `site-*`) so the grouping logic is data, not new code per bundle. Acceptance: `commandem mcp add <project> --bundle web-dev --json` writes all bundle members to `.mcp.json` in one call; a test asserts partial failure (one preset needs a token the user didn't supply) does not corrupt the file and reports exactly which members attached vs were skipped. Depends: Expand the MCP catalog (needs >=4-5 presets to make a bundle meaningful)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -18363,6 +18429,11 @@ missions = [
   [[mission.task]]
     id = "t-420a64ca"
     title = "`commandem mcp add --bundle`: concrete starter bundles using the now-verified presets. Scope: define `web-dev` = `filesystem` + `github-readonly` + `context7` + `playwright` + `chrome-devtools` (mirrors the `app-api`/`site-*` recipe starter-prefix grouping already in `internal/recipe`); define a second, smaller `review` bundle = `github-readonly` + `context7` for a read-only-by-construction code-review setup. Each bundle member is still shown individually before confirming (no silent multi-attach, per the existing Mission's acceptance criteria). Acceptance: `commandem mcp add <project> --bundle web-dev --json` writes all 5 members to `.mcp.json` in one call, each reported attached/skipped individually; a test asserts a partial failure (simulate `github-readonly` needing a token the fixture project doesn't supply) still attaches the other 4 members and reports exactly which one was skipped and why, without corrupting the file. (docs/plans/2026-10-14-plugin-deepdive-mcp.md)"
+    done = true
+
+  [[mission.comment]]
+    text = "integrate4 mcpeco (b438cc9f): shipped commandem mcp add <project> --bundle <name> with two starter bundles (web-dev = filesystem+github-readonly+context7+playwright+chrome-devtools; review = github-readonly+context7), each member still shown/confirmed individually (no silent multi-attach). Test covers a partial failure (one member needing a token the fixture doesn't supply) attaching the rest and reporting exactly which was skipped, without corrupting .mcp.json."
+    at = "2026-10-14T22:48:22Z"
 
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-mcpeco), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m836-mcp-bundle (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
@@ -18413,7 +18484,7 @@ missions = [
 [[mission]]
   id = "m-d39a9f6f"
   title = "Core: CLAUDE.md content quality audit (A-F rubric), fleet-wide rollup"
-  status = "next"
+  status = "done"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-claude-code.md. Why: `claude-md-management` is the #9 marketplace plugin (322K installs, `claude-md-improver/SKILL.md`, read in full) and its technique is genuinely absent from Commandem: `commandem brief` WRITES a managed polaris-awareness block and `health`'s `claudemd_brief` check verifies THAT BLOCK is current — neither grades the REST of a project's CLAUDE.md (stale build commands, an architecture section describing a directory layout that moved, missing gotchas) the way the plugin's six-criterion, weighted 0-100 rubric does (commands/workflows, architecture clarity, non-obvious patterns, conciseness, currency, actionability). Given Commandem already touches EVERY registered project's CLAUDE.md via `brief`, this is a natural, low-risk extension, and a FLEET-WIDE score rollup (which registered projects have a stale/sparse CLAUDE.md, ranked) is something a single-repo plugin structurally cannot offer. Scope: `internal/health` gains a new check, `claudemd_quality`, that reads the NON-managed portion of each project's CLAUDE.md (everything outside the `brief`-written delimited block) and scores it with a free/ local-routed LLM call against the ported rubric (route cost-first per `llm.Route`, never cloud by default — mirrors `review --structured`'s free-only default), reporting a letter grade + top 2 specific gaps; `commandem health --apply` does NOT auto-fix this one (content judgment needs a human, like `revise-claude-md`'s approval gate) — it is report-only like `roadmap current`. `commandem digest`/`week` folds the fleet-wide distribution (how many projects are A/B vs D/F) into the existing weekly rollup. Acceptance: a fixture project with an empty/one-line CLAUDE.md scores F and names \"missing commands/architecture\" as the top gap; a fixture with a rich, current CLAUDE.md scores A; `commandem health --json` exposes the grade field; the check is `skipped (disabled by pref)` when the hooks posture doctrine's disclosed-skip pattern is invoked, never silent. Depends: none (extends `internal/health`; independent of `brief`'s managed-block writer, which stays untouched)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -18423,6 +18494,10 @@ missions = [
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-claudemd), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m840-claudemd-quality (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
     at = "2026-10-14T19:35:55Z"
+
+  [[mission.comment]]
+    text = "integrate4 (64713652, bb895226): shipped the deterministic CLAUDE.md content-quality A-F rubric, then measured all three fuzzy-matching heuristics (stale_path/dead_link/contradiction) against a real-content labelled corpus and demoted all three to Informational per the owner's 'demote rather than tune to pass' instruction (precision well under an 80% floor: stale_path 7.1%, dead_link 50.0%, contradiction 25.0%); structural/deterministic checks (commands/secrets/size_budget/missing_sections) stay scored. Precision doc: docs/claudemd-quality-precision.md."
+    at = "2026-10-14T22:48:42Z"
 
 [[mission]]
   id = "m-3bea2193"
@@ -18511,16 +18586,24 @@ missions = [
 [[mission]]
   id = "m-99d5cafe"
   title = "Core: Agent-run-lifecycle trigger events (borrowed from Paseo's lifecycle/heartbeat event taxonomy)"
-  status = "next"
+  status = "now"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-mcp.md. Why: Paseo's plugin lifecycle hooks (`agent.turn_started/turn_ended/permission_requested/permission_resolved`) name a taxonomy Commandem's own `internal/triggers` doesn't have on the EVENT side — today's `Event` field (`internal/triggers/triggers.go:43-45,85-128`) covers only `rules.Bucket` attention state (`\"\"`/`attention`/`stalled`/`idle`) and four `measured >= count` threshold events (`failing_checks`/`unpushed`/`behind`/`dirty_files`), all sourced from the snapshot. The already-staged \"scheduled nudge\" Mission (m-2d675ee1) adds a fourth ACTION (`do = \"nudge\"`) but doesn't touch events; this Mission is the event-side complement, and it stays inside the doctrine precedent the threshold events already set: no new event SOURCE, just new fields read off data commandem already computes (`agents.json`/the agent run store), reacting the same closed notify/slack/enqueue(/nudge) action set. Scope: add `run_finished`, `run_failed`, and `approval_pending` as new `triggers.Event` values, each reading the existing `agents.Store`'s run/approval state (the same source `commandem queue`/`commandem approvals` already read) rather than inventing anything. `run_finished`/`run_failed` fire once per run reaching that terminal phase (dedup by run id, mirroring the threshold events' re-arm-on-drop discipline); `approval_pending` fires when a run has a pending tool approval older than `For` (reusing the existing duration-threshold mechanism). This gives a genuinely new, useful trigger shape (\"notify me when any fleet run fails\" or \"enqueue a follow-up task when a run finishes\") that today requires manually watching `commandem queue`. Acceptance: a test rule with `event = \"run_failed\"` fires `notify` exactly once when a seeded `AgentRun` transitions to `failed`, and does not re-fire on a second poll of the same terminal state; a second test confirms `approval_pending` with `for = \"10m\"` does not fire before the threshold and does fire after, identically to how `For` already gates attention/stalled/idle events. Fails today: none of these three `Event` values exist, and `measure`/`thresholdEvents` have no run-store-backed case. Depends: none (complements, does not duplicate, \"Scheduled nudge\" m-2d675ee1)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 58
   estimate = "S"
 
+  [[mission.task]]
+    id = "t-9dd1f438"
+    title = "Support the verify_failed event (the remaining lifecycle event from Paseo's taxonomy not yet in the initial batch)."
+
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-lifecycle), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m847-lifecycle-triggers (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
     at = "2026-10-14T19:35:57Z"
+
+  [[mission.comment]]
+    text = "integrate4 (f490d208): shipped run_started/finished/failed/killed, awaiting_approval, and budget_capped as new Rule.Event values reading internal/agents' run store (no new event source; same closed notify/slack/enqueue action set, never execute). run_killed excludes a deliberate commandem kill/swarm kill by default. Load() now refuses an unrecognized event value instead of silently going inert. verify_failed was NOT included in this batch -- added as a follow-up task, Mission stays 'now'."
+    at = "2026-10-14T22:48:40Z"
 
 [[mission]]
   id = "m-ac4e4de8"
@@ -18552,7 +18635,7 @@ missions = [
 
 [[mission]]
   id = "m-1d558e10"
-  title = "Core: Campaign runner: durable, quota-aware parallel execution of an ordered Mission plan"
+  title = "Core: op -- the weekly, quota-sized, dependency-aware operation runner (was: Campaign runner)"
   status = "now"
   note = "Trigger: owner, 2026-10-14: wants a planning feature that keeps queued groups of Missions moving with many parallel agents across multiple 5-hour usage sessions ('yes i wanted a feature like that for planning. add it to group 2'). Evidence: the 2026-10-14 coordinator session ran 14 parallel lanes by hand: in-session subagents invisible to commandem queue with no receipts, a hand-written plan.md as the only durable state, manual relaunch after each 5-hour reset, manual stacked integration (rebase, one full suite, single-rerun rule, land --rm), and no rerouting when Codex24's weekly quota ran low. Scope: (1) a campaign = an ordered list of groups of Missions (by roadmap id) with dependencies, stored in Commandem state and shown on Home/inbox; (2) each lane runs as a real queued AgentRun in its own durable workbench with receipts, caps, kill and the guardrail floor, on a chosen agent/account (Claude, Codex, Gemini, local) via roles; (3) quota-aware scheduling: pause per account at its limit, resume after the reset, reroute a lane to another account/provider when one is exhausted (retry --account semantics), never silently spend beyond configured budgets; (4) an integrator that stacks finished lanes, runs one full suite per batch, applies the single-rerun rule for flaky leaves, refuses to attribute failures to load without evidence, lands with --rm, and records roadmap progress; (5) the next group opens only when its dependencies land; (6) dry-run-first plan preview and confirm-once like conduct; owner decisions surface as tappable inbox items. Builds on swarm (Mission 772: swarm run is its unbuilt piece), conduct/orchestrate, workbench, runner. Acceptance: a fake-agent campaign of 2 groups x 3 lanes runs to completion across a simulated quota reset and one simulated account exhaustion, lands in order with a full-suite gate, and survives a coordinator restart from durable state alone; each guarantee has a red-first test."
   campaign = "Superior on every surface (2026-10-14 plan)"
@@ -18560,4 +18643,112 @@ missions = [
   priority = 5
   estimate = "XL"
   depends_on = ["Commandem@m-7aaf3a41"]
+
+  [[mission.task]]
+    id = "t-a634fb1c"
+    title = "P1: internal/campaign (renamed internal/operation) data model, store, planner, and renderer."
+    done = true
+
+  [[mission.task]]
+    id = "t-dff405f4"
+    title = "P2: the op verb -- plan/start/ls/show/status/report/pause/resume/stop."
+    done = true
+
+  [[mission.task]]
+    id = "t-b7732e5f"
+    title = "P3: actual dispatch of a started op plus the integrator (auto-merge on a non-vacuous gate, manual pref); ends in an owner review on a real week before any unattended run."
+
+  [[mission.task]]
+    id = "t-34453b15"
+    title = "P4 (optional, after P3): Theaters -- a named cross-project group of Campaigns (owner decision 5, 2026-10-15); op plan --theater <name> scopes candidates; composes with [op] eligibility and --tag; not a workspace replacement."
+
+  [[mission.comment]]
+    text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
+    at = "2026-10-14T22:51:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner decision 5: THEATER = a named cross-project group of Campaigns; an op can plan per theater (Theater -> Campaign -> Mission; op = the executed run). Recorded in docs/design-operation-runner.md 'Owner decisions, resolved'. Optional layer after P3; existing roadmaps unchanged."
+    at = "2026-10-15T05:13:39Z"
+
+[[mission]]
+  id = "m-9a41596e"
+  title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
+  status = "next"
+  note = "Trigger: owner, 2026-10-15 ('the workbenches are getting out of control'), then chose to merge the guard, scroll and flake fixes and to review the archived features later. Evidence: the cleanup lane removed 30 Claude workbenches (archived in orchestration/workbench-archive/) and found 5 with genuinely unlanded work. Plan: merge the three kept branches after integrate5; review each archived feature against main before reviving any of them."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-9fe7058a"
+    title = "Merge claude-resumeguard2: foreign-resume guard for codex/gemini (security)"
+
+  [[mission.task]]
+    id = "t-ad9b1291"
+    title = "Merge claude-scrollanchor: chat moves while scrolled up (owner-reported)"
+
+  [[mission.task]]
+    id = "t-1a833fba"
+    title = "Merge claude-flake2 after comparing with Codex's swarm-progress flake fix"
+
+  [[mission.task]]
+    id = "t-6c46fcf9"
+    title = "Triage claude-resumepin (peer identity, notes index, sync history, certification registry, Windows port)"
+
+  [[mission.task]]
+    id = "t-332f8d72"
+    title = "Review archived: codexcap (likely superseded by Codex capacity 3c83a8a4)"
+
+  [[mission.task]]
+    id = "t-35994b12"
+    title = "Review archived: privgate privacy-leak detector plus corpus"
+
+  [[mission.task]]
+    id = "t-653a6687"
+    title = "Review archived: tierswap mid-session model switch"
+
+  [[mission.task]]
+    id = "t-6b40e1da"
+    title = "Review archived: waitany waiting-input attention for codex/gemini/local"
+
+  [[mission.task]]
+    id = "t-6bb76046"
+    title = "Review archived: localmodels catalog/grade enrichments"
+[[mission]]
+  id = "m-983a102b"
+  design = "docs/design-codex-capacity-turn-admission.md"
+  title = "Retry watched Codex capacity refusals without losing unadmitted prompts"
+  status = "now"
+  note = "Trigger: owner queued capacity retry after Full-policy fixes and requires a real fake-app-server turn/start rejection control. Static evidence: watched transport establishes a thread before turn/start acknowledgement; historical retry assumes thread implies admitted prompt and substitutes continuation. Criteria written first in linked causal design; tests-only preparation, production unchanged, no controls/compiler/provider run yet. Preserve historical author Swift WIP. Scope bounded watched Codex admission; unknown timeout/disconnect/malformed acknowledgement fail closed, capacity classifier and Full/deny/child/steering policies unchanged. Historical retry m-00848ffb absent from main; this is a new bounded follow-up, not restored completion."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-bdc88b58"
+    title = "Qualify real watched fake-server rejected/accepted admission controls before minimal retry treatment; preserve originals, uncertain refusals and complete normal gates"
+
+  [[mission.comment]]
+    text = "Unchanged-main baseline fg-ff2cadf7 naturally exit1: five retry-required cases observed exactly one watched invocation and FAIL as intended; five healthy/unknownACK/auth/quota controls PASS, no compile error or unexpected case failure. This qualifies retry absence only, not historical original-prompt loss. Initial RPC traces were ephemeral and not exported before cleanup; actual argv retained. Test-only RPC/arm/event export now authored before assertions, pending explicit bounded requalification. Production unchanged, no provider/native/hook/land. Actual launcher census recorded unrelated Swift package/frontends (standing overlap), not whole-machine quiet."
+    at = "2026-10-14T14:56:52Z"
+
+  [[mission.comment]]
+    text = "Qualified private historical overlay fg-0b3d4b8d: rejected-start semanticRED1 (second actual input continuation before original admitted), opposite accepted-failure PASS1. Durable exact RPC/admission/client events retained; existing main baseline fg-290a81db preserves5intendedFAIL/5controlsPASS. Authorized narrow source-only admission-aware treatment now authored after RED, with deliberate safer continuation oracle; old bytes preserved. Public controls extended before compilation to cancellation and backoff correction attribution/one original input_started/one terminal, finite exhaustion and raw quota-exhausted plus capacity diagnostic. Composite quota is still a source hypothesis and no classifier precedence fix applied before its actual control. Current13-arm/helper source uncompiled, full gates/normal commit/land remain pending; no provider/native/policy changes."
+    at = "2026-10-14T15:22:39Z"
+
+  [[mission.comment]]
+    text = "Focused matching GREEN: fourteen watched fake-server public arms and three typed-cause controls PASS after historical ORIGINAL-loss RED and three preregistered quota/contradiction REDs. Actual backoff cancellation, exhaustion and steering delivery separately graded; awaiting-start timeout/wrong identity unqualified. Full affected package/race next, broad gates/normal hooks/land pending; task open. No provider/native/install."
+    at = "2026-10-14T15:57:39Z"
+
+  [[mission.comment]]
+    text = "Affected acceptance advanced: complete internal/agents and then same-package race naturally exit0, each700PASS/6disabled-liveSKIP/0FAIL, declared600s/private child022/jobs2; all7 owned and5 protected hashes unchanged. Named Go leaders joined/absent; descendant closure not established. Focused17 actualGREEN and historical/counterexample RED retained. Full CLI/e2e/normal hooks/commit/coordinator land remain pending; task open. No provider/native/install/push."
+    at = "2026-10-14T16:05:02Z"
+
+  [[mission.comment]]
+    text = "C5 focused qualification CLOSED: current4PASS and four private semantic countercontrol REDs (compiled valid): foreign resume/completion guards and deliberate false timeout rejection. Real start timer20.138405s made1original/no retry; private false rejection40.239897s made2original/1retry typed exhaustion under65s. ExactRPC/argv/publicevents retained;5Go leaders joined/namedabsent, descendant closure not established. Production/protected bytes unchanged. Wrong start RPCreplyID/omittedidentity/other shapes UNQUALIFIED. Prior700/race bind older test source; expanded-source fullpackage/CLI/e2e/hooks/normal land still pending, task open. No provider/native/commit/install."
+    at = "2026-10-14T17:56:07Z"
+
+  [[mission.comment]]
+    text = "Active scoped capacity acceptance under the coordinator full-slot grant; expanded final-source acceptance remains pending. This records no owner design approval."
+    at = "2026-10-14T20:58:34Z"
+
+  [[mission.comment]]
+    text = "Expanded capacity acceptance: the unfiltered full run failed with 13,531 passing nodes, four failed nodes and 22 skips. All 172 packages terminated. CLI 4,126 PASS; e2e 1,186 PASS with six skips; agents race 728 PASS with six live skips; vet and build PASS. Clean-main and one unchanged-candidate swarm controls passed: transient, cause unconvicted. Clean main reproduced the setgid storage_mode failure: inherited. The clean Git archive lacks VCS metadata and private paths differ; the pinned recipe and umask 022 match. Seals match; descendant closure is not established. Final hooks and accepted land remain pending; task t-bdc88b58 remains open."
+    at = "2026-10-14T21:27:25Z"
 # <<< commandem roadmap <<<

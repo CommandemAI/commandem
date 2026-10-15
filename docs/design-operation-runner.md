@@ -78,6 +78,24 @@ questions:
    it ships gated behind an owner review of one real week's `op plan`
    output -- not a date, a demonstrated-safe dry run.
 
+5. **Theater: a named, CROSS-PROJECT group of Campaigns; an op can plan
+   per theater.** Trigger: owner, 2026-10-15 ("i thought of a word that
+   could encompass campaigns and missions: theater"), then chose the
+   cross-project meaning over "one project's whole roadmap". Evidence for
+   the gap: a Campaign belongs to ONE project's roadmap, and a `workspace`
+   groups PROJECTS (which surfaces show), not WORK; nothing groups related
+   Campaigns that span repos (e.g. a "clients" theater holding the iOS,
+   Android, web and Windows Campaigns). Shape: Theater -> Campaign ->
+   Mission, with an op as the executed run. `op plan --theater <name>`
+   scopes candidates to that theater's Campaigns' Missions, composing with
+   (not replacing) decision 3's `[op]` eligibility table and `--tag`.
+   Deliberately NOT a workspace replacement: workspaces scope what every
+   view shows; theaters scope what an op runs. Staging: an optional layer
+   built after P3; existing Campaigns and Missions are unchanged, and a
+   roadmap with no theaters behaves exactly as today. Where a theater's
+   definition lives (global support-dir file vs a manifest table) is a P4
+   design question, not yet decided.
+
 ## Causal chain
 
 - **Trigger.** The owner watched the 2026-10-14 coordinator session run group 1

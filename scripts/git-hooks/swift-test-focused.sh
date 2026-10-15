@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# Focused Swift test selection for the menubar package (commit-time hook).
+#
+# Trigger (owner decision 2026-10-15, "Focused tests at commit, full suite
+# at the merge batch"): swift-test-menubar used to run the FULL menubar
+# `swift test` -- about 3,300 tests, 10-20 min under load -- on every
+# commit touching menubar/*.swift. That is far past the commit-hook
+# budget. This runs (a) a full package+test BUILD every time (a compile
+# check: it catches a cross-module break even when no test exercises the
+# broken path) and (b) a FOCUSED `swift test --filter` over just the test
+# classes relevant to what changed, plus a small always-run smoke set.
+# The full, unfiltered suite moves to the MERGE BATCH: the integration
+# lane runs it once before landing (`make swift-test-full`; see
+# CLAUDE.md's commit-conventions / pre-commit section).
+#
+# Selection rules (documented here so a future reader can audit them
+# without reverse-engineering the regex below):
+#   1. A changed TEST file (its path contains /Tests/) contributes its
+#      own XCTestCase class names, verbatim.
+#   2. A changed SOURCE file (anything else under menubar/**/*.swift)
+#      contributes every XCTestCase class, across every test target,
+#      whose file name starts with the source file's "stem" -- the base
+#      type name with at most one trailing generic suffix word (View,
+#      Pane, Row, ...) stripped. Example: RoadmapView.swift has stem
+#      "Roadmap", so every Roadmap*Tests.swift class runs (RoadmapDoneDocTests,
+#      RoadmapSearchTests, RoadmapGlanceProbeTests, ...).
+#   3. A fixed SMOKE set always runs, regardless of what changed: see
+#      SMOKE_CLASSES below. These are cheap (21 XCTest methods total) and
+#      guard the two classes of breakage a localized diff would not
+#      otherwise surface: the Go<->Swift wire-vocabulary contract
+#      (WireVocabTests), the stream decode contract (StreamArgumentsTests),
+#      and the hot-read render-discipline regression gate documented in
+#      CLAUDE.md's render-performance doctrine (RenderStormGuardTests).
+#   4. If rules 1-2 together select nothing (a change with no obviously
+#      related test -- e.g. a build script or a brand-new file with no
+#      sibling test yet), the smoke set runs ALONE and the hook says so
+#      explicitly. It never silently runs zero tests.
+#
+# COMMANDEM_FULL_SWIFT_TEST=1 forces the full, unfiltered suite -- a
+# named, logged escape hatch (e.g. right before a merge-batch land, or
+# when selection looks wrong and you want ground truth).
+#
+# Two env vars exist purely so the SELECTION LOGIC is unit-testable
+# without paying for a real Xcode build (see
+# test/e2e/swifttestfocused_test.go): COMMANDEM_SWIFT_TEST_
+# FOCUSED_ROOT overrides the repo root (a test points it at a throwaway
+# fixture tree shaped like <root>/menubar/{Sources,Tests}/...), and
+# COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1 computes and prints the selection
+# (and the resulting --filter regex) without touching Xcode, `swiftpm.sh`,
+# or running a single test. Neither is meant to be set by a human at the
+# commit-time hook.
+set -uo pipefail
+
+DRYRUN="${COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN:-}"
+ROOT="${COMMANDEM_SWIFT_TEST_FOCUSED_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+cd "$ROOT" || exit 1
+
+# Same GIT_* scrub as go-test-all / post-commit / pre-push: git exports an
+# absolute GIT_DIR into hook environments, which overrides -C/cwd repo
+# discovery in every child -- SwiftPM's own git subprocesses AND the test
+# run itself (the 2026-08-13 git-metadata corruption class; full story in
+# scripts/git-hooks/pre-push). This hook runs at the COMMIT stage, where
+# nothing else sits between git's hook env and the suite, so the scrub is
+# MORE load-bearing here than in go-test-all.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
+if [ "$DRYRUN" != "1" ] && ! /usr/bin/xcrun --find swift >/dev/null 2>&1; then
+    echo "(Xcode Swift not available; skipping menubar test)"
+    exit 0
+fi
+
+cd menubar || exit 1
+
+# Always-run smoke set -- see rule 3 above. Kept here, not in a separate
+# config file, so the list and its rationale never drift apart.
+SMOKE_CLASSES=(WireVocabTests StreamArgumentsTests RenderStormGuardTests)
+
+if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
+    if [ "$DRYRUN" = "1" ]; then
+        echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- would run the full suite (dry run)."
+        exit 0
+    fi
+    echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the full suite (escape hatch)."
+    ./swiftpm.sh build --build-tests || exit 1
+    exec ./swiftpm.sh test
+fi
+
+# Changed files: whatever pre-commit (or a manual caller) passed us,
+# restricted to *.swift under menubar/ that still exist (a deleted file
+# selects nothing).
+CHANGED=()
+for f in "$@"; do
+    case "$f" in
+        menubar/*.swift)
+            rel="${f#menubar/}"
+            [ -f "$rel" ] && CHANGED+=("$rel")
+            ;;
+    esac
+done
+
+extract_classes() {
+    # XCTestCase class declarations: `[final ]class Foo: XCTestCase`.
+    # Attribute lines above the declaration (@MainActor, ...) don't matter
+    # -- the class keyword and base type are always on one line.
+    grep -ohE '(final )?class [A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase' "$1" 2>/dev/null \
+        | sed -E 's/^(final )?class //; s/[[:space:]]*:[[:space:]]*XCTestCase$//'
+}
+
+SELECTED=("${SMOKE_CLASSES[@]}")
+FOCUSED=()
+
+# --- rule 1: a changed test file contributes its own classes ---
+# The ${arr[@]+"${arr[@]}"} guard below (repeated at each array expansion
+# that can legitimately be empty) works around a real bash 3.2 bug: macOS
+# ships bash 3.2 as /bin/bash, where "${arr[@]}" on a ZERO-element array
+# throws "unbound variable" under `set -u`, even though ${#arr[@]} (just
+# the count) does not. Fixed upstream in bash 4.4+; this script targets
+# the shell that's actually on PATH at commit time.
+for f in "${CHANGED[@]+"${CHANGED[@]}"}"; do
+    case "$f" in
+        */Tests/*)
+            while IFS= read -r cls; do
+                [ -n "$cls" ] || continue
+                SELECTED+=("$cls")
+                FOCUSED+=("$cls (own file: $f)")
+            done < <(extract_classes "$f")
+            ;;
+    esac
+done
+
+# --- rule 2: a changed source file contributes stem-matched classes ---
+SUFFIXES=(View Pane Row Model Store Manager Controller Service Doc Window
+          Card Bar Section List Dialog Sheet Tab Monitor Proxy Watch Guard
+          Probe Button Field Picker Menu Overlay Panel Header Footer Cell Item)
+
+ALL_TEST_FILES="$(find Tests GestureSupport/Tests RelaunchSupport/Tests -name '*.swift' 2>/dev/null)"
+
+for f in "${CHANGED[@]+"${CHANGED[@]}"}"; do
+    case "$f" in
+        */Tests/*) continue ;;  # already handled by rule 1
+    esac
+    base="$(basename "$f" .swift)"
+    stems=("$base")
+    for suf in "${SUFFIXES[@]}"; do
+        case "$base" in
+            *"$suf")
+                stem="${base%"$suf"}"
+                [ ${#stem} -ge 4 ] && stems+=("$stem")
+                ;;
+        esac
+    done
+    for stem in "${stems[@]}"; do
+        while IFS= read -r tf; do
+            [ -n "$tf" ] || continue
+            tbase="$(basename "$tf" .swift)"
+            case "$tbase" in
+                "$stem"*)
+                    while IFS= read -r cls; do
+                        [ -n "$cls" ] || continue
+                        SELECTED+=("$cls")
+                        FOCUSED+=("$cls (stem \"$stem\" <- $f)")
+                    done < <(extract_classes "$tf")
+                    ;;
+            esac
+        done <<< "$ALL_TEST_FILES"
+    done
+done
+
+# Dedupe, preserving nothing in particular -- order doesn't matter for a
+# regex alternation. Built with a read loop, NOT `arr=($(cmd))`: FOCUSED
+# entries contain spaces (the "(stem \"X\" <- file)" annotation), and an
+# unquoted `$(...)` inside an array literal word-splits on every space, not
+# just every newline -- silently turning one annotated entry into several
+# bogus array elements and inflating the printed count below.
+UNIQUE_SELECTED=()
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    UNIQUE_SELECTED+=("$line")
+done < <(printf '%s\n' "${SELECTED[@]+"${SELECTED[@]}"}" | sort -u)
+UNIQUE_FOCUSED=()
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    UNIQUE_FOCUSED+=("$line")
+done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | sort -u)
+
+if [ "$DRYRUN" != "1" ]; then
+    echo "swift-test-focused: building (package + test targets)..."
+    ./swiftpm.sh build --build-tests || exit 1
+fi
+
+if [ "${#FOCUSED[@]}" -eq 0 ]; then
+    echo "swift-test-focused: no changed file matched a test class or stem;" \
+         "running the smoke set ONLY (${#SMOKE_CLASSES[@]} classes:" \
+         "${SMOKE_CLASSES[*]}). Full suite runs at the merge batch" \
+         "(make swift-test-full)."
+else
+    n_files=$(printf '%s\n' "${CHANGED[@]+"${CHANGED[@]}"}" | sort -u | wc -l | tr -d ' ')
+    echo "swift-test-focused: focused: ${#UNIQUE_SELECTED[@]} classes" \
+         "(${#UNIQUE_FOCUSED[@]} from $n_files changed file(s), plus" \
+         "${#SMOKE_CLASSES[@]} always-run smoke classes). Full suite runs" \
+         "at the merge batch (make swift-test-full)."
+fi
+
+# swift test's --filter is a regex SEARCH (not an anchored full match)
+# against the fully-qualified "<test-target>.<test-case>/<test>" string
+# (see `make menubar-chat-test`'s existing `--filter
+# CodexModelSwitchIntegrationTests`, a bare class name) -- so an
+# alternation of exact class names, unanchored, selects every method on
+# every matching class without needing to know the target or method name.
+FILTER="$(printf '%s|' "${UNIQUE_SELECTED[@]+"${UNIQUE_SELECTED[@]}"}")"
+FILTER="${FILTER%|}"
+FILTER="(${FILTER})"
+
+if [ "$DRYRUN" = "1" ]; then
+    echo "swift-test-focused: filter: $FILTER"
+    exit 0
+fi
+
+./swiftpm.sh test --filter "$FILTER"

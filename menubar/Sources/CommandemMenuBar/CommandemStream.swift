@@ -45,6 +45,11 @@ import Foundation
 //     child block forever on a full 64KB pipe buffer.
 @MainActor
 final class CommandemStream {
+    /// The `commandem stream` argv the app runs. A static so a probe test can
+    /// pin that it excludes agent-workbench lanes (see the comment at the
+    /// spawn site for the 2026-10-14 lag this reverted).
+    static let streamArguments = ["stream", "--interval", "3s", "--monitor"]
+
     // App-lifetime reference so the app delegate can stop the stream
     // on quit (applicationWillTerminate). Set by CommandemApp.start().
     static var active: CommandemStream?
@@ -166,22 +171,19 @@ final class CommandemStream {
 
         let process = Process()
         process.executableURL = commandem
-        // --include-workbenches: Go now EXCLUDES agent-workbench lanes from
-        // the default snapshot (Mission 800, 2026-10-14 -- a real 26.3s
-        // fetch fell to 13.0s on a 260-project registry once lanes stopped
-        // paying their own git+gh+claude+vscode fetch). The app still wants
-        // their rows, though: the sidebar's existing right-click
-        // "Workbenches" menu (rowMenu) and the "N workbenches" chip's
-        // tap-to-expand both read lanes out of model.projects, and a
-        // base project's own `workbench_count` field is populated by the
-        // SAME merge pass regardless of this flag, so passing it costs
-        // nothing on THAT front. The trade made explicit: the app does not
-        // get Mission 800's fetch-skip speedup (CLI/script callers do,
-        // since they default to excluding); recovering it here needs an
-        // on-demand secondary fetch when a lane view is actually opened,
-        // deferred as a follow-up (the Go call is cheap to add; the
-        // restart-the-stream-on-toggle plumbing is not a one-line change).
-        process.arguments = ["stream", "--interval", "3s", "--monitor", "--include-workbenches"]
+        // NO --include-workbenches (reverted 2026-10-14 evening). Passing it
+        // made every 3s snapshot carry 261 projects instead of 53 (208
+        // agent-workbench lanes, each paying its own git+gh+claude+vscode
+        // fetch), and the owner's app went laggy: HANG/STALL lines every few
+        // seconds, the app at ~98% CPU, and hang samples naming
+        // CommandemModel.projects.setter + the sidebar getters. Mission 800's
+        // fetch-skip speedup belongs to the app too. Cost, stated plainly:
+        // the sidebar's right-click "Workbenches" menu and the "N
+        // workbenches" chip's tap-to-expand read lane rows from
+        // model.projects and show none until the on-demand lane fetch lands
+        // (lane claude-swift-flakefetch). The chip's COUNT still comes from
+        // each base project's Go-side workbench_count, unaffected.
+        process.arguments = Self.streamArguments
 
         let outPipe = Pipe()
         process.standardOutput = outPipe
