@@ -25,7 +25,9 @@ fi
 # grant across invocations. support/ and captures/ are still wiped each run
 # (fresh fixture state); the .app bundle's PATH and bundle id persist so a
 # one-time grant survives rebuild-and-rerun cycles.
-run_dir="/tmp/commandem-tabdrag-fixed"
+# The bundle lives under the support dir, NOT /tmp: a reboot wiped the
+# /tmp copy (2026-10) and with it the identity the grant was keyed to.
+run_dir="${COMMANDEM_TABDRAG_DIR:-$HOME/Library/Application Support/commandem/test-harness/tabdrag}"
 bundle_id="dev.commandem.tabdrag.fixed"
 app="$run_dir/TabDrag.app"
 rm -rf "$run_dir/support" "$run_dir/captures"
@@ -35,7 +37,12 @@ bin="menubar/.build/debug/CommandemMenuBar"
 cp "$bin" "$app/Contents/MacOS/Commandem"
 cp menubar/Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
-codesign --force --timestamp=none --sign - "$app" >/dev/null 2>&1
+# Ad-hoc signing (the default) changes the code hash on every rebuild, which
+# can drop the Accessibility grant. COMMANDEM_TABDRAG_SIGN_ID names a stable
+# local code-signing identity (e.g. a self-signed or Apple Development
+# certificate) so the grant survives rebuilds. Kept out of the script on
+# purpose: identity names carry personal details.
+codesign --force --timestamp=none --sign "${COMMANDEM_TABDRAG_SIGN_ID:--}" "$app" >/dev/null 2>&1
 test_pid=""
 cleanup() {
     if [ -n "$test_pid" ] && kill -0 "$test_pid" 2>/dev/null; then kill "$test_pid" 2>/dev/null || true; fi
