@@ -191,6 +191,9 @@ func OriginateManaged(def Definition) (map[string]any, error) {
 	if strings.TrimSpace(def.Model.ID) == "" {
 		return nil, fmt.Errorf("agent %q has no model.id (it resolves via routing.role=%q, a commandem-only routing concept Managed Agents cannot read); set [model] id explicitly before --deploy", def.Slug, def.Routing.Role)
 	}
+	if err := managedRequireOriginatedAdvisorModel(def); err != nil {
+		return nil, err
+	}
 	if len(def.Tools.Custom) > 0 {
 		return nil, fmt.Errorf("hosted custom-tool edits have no local executor or verified wire mapping: %w", ErrManagedUnsupportedEdit)
 	}
@@ -236,6 +239,21 @@ func OriginateManaged(def Definition) (map[string]any, error) {
 	return object, nil
 }
 
+// managedRequireOriginatedAdvisorModel applies only to fresh create requests.
+// A local role is not a Managed model id; do not emit an enabled advisor whose
+// required wire model would be absent or guessed. Imported objects retain their
+// original value forms through ExportManaged's separate overlay path.
+func managedRequireOriginatedAdvisorModel(def Definition) error {
+	if def.Multiagent == nil || def.Multiagent.Advisor == nil || !def.Multiagent.Advisor.Enabled {
+		return nil
+	}
+	advisor := def.Multiagent.Advisor
+	if strings.TrimSpace(advisor.Model) == "" {
+		return fmt.Errorf("agent %q has no multiagent.advisor.model (advisor role=%q is a commandem-only routing concept Managed Agents cannot read); set [multiagent.advisor] model explicitly before --deploy", def.Slug, advisor.Role)
+	}
+	return nil
+}
+
 // managedOriginateToolset builds the single agent_toolset_20260401 tool
 // entry for a freshly originated agent: default_config.permission_policy
 // per D7 (section 9 -- the design's own recommended option, taken per the
@@ -261,7 +279,7 @@ func managedOriginateToolset(def Definition) (map[string]any, error) {
 	}
 	configs := make([]any, 0, len(managedKnownCapabilities))
 	for _, name := range managedKnownCapabilities {
-		configs = append(configs, map[string]any{"type": name, "enabled": allowed[name]})
+		configs = append(configs, map[string]any{"type": name, "name": name, "enabled": allowed[name]})
 	}
 	toolset["configs"] = configs
 	return toolset, nil
