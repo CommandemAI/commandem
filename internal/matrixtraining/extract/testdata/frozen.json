@@ -1,0 +1,138 @@
+{
+  "inventory": [
+    {
+      "provider": "claude",
+      "account": "default",
+      "native_id": "source-native",
+      "matrix_id": "matrix:source",
+      "project": "Origin",
+      "started_at": "2026-10-15T11:55:00Z"
+    },
+    {
+      "provider": "codex",
+      "account": "work",
+      "native_id": "target-native",
+      "matrix_id": "matrix:target",
+      "project": "Destination",
+      "started_at": "2026-10-15T11:59:00Z"
+    },
+    {
+      "provider": "gemini",
+      "account": "default",
+      "native_id": "other-native",
+      "matrix_id": "matrix:other",
+      "project": "Other",
+      "started_at": "2026-10-15T11:54:00Z"
+    }
+  ],
+  "join": {
+    "name": "last_origin_before_first_target_after_v1",
+    "window_seconds": 600
+  },
+  "manifests": [
+    {
+      "id": "sealed-card-1",
+      "manifest": {
+        "schema_version": 1,
+        "captured_at": "2026-10-15T12:00:00Z",
+        "run_id": "artifact-owner-not-a-session",
+        "session_id": "target-native",
+        "turn_seq": 1,
+        "turn_id": "turn-example",
+        "agent": "codex",
+        "account": "work",
+        "project": "Destination",
+        "transition": {
+          "transition_id": "transition-example",
+          "plan_revision": "plan-r1",
+          "preview_revision": "preview-r1",
+          "payload_revision": "payload-r1",
+          "matrix_revision": "matrix-r1"
+        },
+        "entries": [
+          {
+            "id": "artifact-entry-not-a-session",
+            "identity": "offered-source",
+            "state": "delivered",
+            "kind": "session",
+            "project": "Origin",
+            "provider": "claude",
+            "account": "default",
+            "native_session_id": "source-native",
+            "matrix_node_id": "matrix:source",
+            "permission": "allowed",
+            "precedence": "matrix"
+          },
+          {
+            "id": "artifact-other-not-a-session",
+            "identity": "offered-other",
+            "state": "considered",
+            "kind": "session",
+            "project": "Other",
+            "provider": "gemini",
+            "account": "default",
+            "native_session_id": "other-native",
+            "matrix_node_id": "matrix:other",
+            "permission": "allowed",
+            "precedence": "matrix",
+            "exclusion": "removed_by_review"
+          }
+        ]
+      },
+      "candidates": {
+        "offered-source": {
+          "left": {
+            "provider": "codex",
+            "account": "work",
+            "native_id": "target-native",
+            "matrix_id": "matrix:target"
+          },
+          "right": {
+            "provider": "claude",
+            "account": "default",
+            "native_id": "source-native",
+            "matrix_id": "matrix:source"
+          },
+          "features": {
+            "revision": "matrix-link-features-v1",
+            "hash": "sha256:1f72a88701362003e803134652fd6cd9edfdfd8fa0ca432f8c147e0f25317321",
+            "values": {
+              "similarity": 0.1,
+              "shared_file": 0,
+              "shared_mission": 0,
+              "same_model": 0,
+              "cross_provider": 1,
+              "time_proximity": 0.5
+            }
+          }
+        },
+        "offered-other": {
+          "left": {
+            "provider": "codex",
+            "account": "work",
+            "native_id": "target-native",
+            "matrix_id": "matrix:target"
+          },
+          "right": {
+            "provider": "gemini",
+            "account": "default",
+            "native_id": "other-native",
+            "matrix_id": "matrix:other"
+          },
+          "features": {
+            "revision": "matrix-link-features-v1",
+            "hash": "sha256:72ba006eb9f7577c8335faf8f1c767e44d8fa3018abb5e56f52a0c054fc614d6",
+            "values": {
+              "similarity": 0.9,
+              "shared_file": 0,
+              "shared_mission": 0,
+              "same_model": 0,
+              "cross_provider": 1,
+              "time_proximity": 0.5
+            }
+          }
+        }
+      }
+    }
+  ]
+}
