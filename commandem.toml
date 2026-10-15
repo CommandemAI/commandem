@@ -18685,6 +18685,7 @@ missions = [
   [[mission.task]]
     id = "t-b7732e5f"
     title = "P3: actual dispatch of a started op plus the integrator (auto-merge on a non-vacuous gate, manual pref); ends in an owner review on a real week before any unattended run."
+    done = true
 
   [[mission.task]]
     id = "t-34453b15"
@@ -18697,6 +18698,10 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15 owner decision 5: THEATER = a named cross-project group of Campaigns; an op can plan per theater (Theater -> Campaign -> Mission; op = the executed run). Recorded in docs/design-operation-runner.md 'Owner decisions, resolved'. Optional layer after P3; existing roadmaps unchanged."
     at = "2026-10-15T05:13:39Z"
+
+  [[mission.comment]]
+    text = "P3 shipped (claude-go-1): op start --execute actually dispatches a ready stage's lanes with bounded fan-out through the existing runAcrossProjects guarded runtime (denylist floor, kill switch, per-run caps, receipts, queue-visible AgentRuns), then runs internal/operationintegrate over each finished stage before advancing -- single synchronous user-typed process, no daemon. Integrator: per-lane gate must fail on unmodified trunk and pass on the lane's own branch (operation.LaneVerdict evidence), then stacks via sequential git merge --no-ff in a scratch worktree and runs the project's full suite once; auto-merge (git merge --ff-only, never push) only when all gates honest + suite passes + AutoIntegrate (frozen at op start, default on, global op_auto_integrate pref or --manual/--auto-integrate override). op integrate --execute is the manual escape valve out of awaiting_review. op adjust: minimal --drop-lane/--add-lane on still-pending lanes. op status/report show per-lane verdicts. Scope reductions recorded in CLAUDE.md + code comments: unstamped dispatch (no internal/swarm record), throwaway worktrees not durable workbenches, no single-rerun flaky-leaf handling, no proactive quota gate / resource-class semaphore (reactive per-turn quota still applies). Self-gated (start --execute/integrate --execute/adjust refused inside unattended runs and plugins). RED-before/GREEN-after proven for: vacuous gate, failing suite, manual pref, kill sentinel, conflict stacking (internal/operationintegrate tests); real dispatch/advance/merge end-to-end with a fake claude binary (cmd/commandem + test/e2e). P4 (theaters) and the owner review-a-real-week gate before unattended use remain open."
+    at = "2026-10-15T08:28:58Z"
 
 [[mission]]
   id = "m-9a41596e"

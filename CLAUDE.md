@@ -700,7 +700,7 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
 ### Verb index (complete)
 
 - `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove/merge/run/template flags are registered for later action units.
-- `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust]`
+- `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate]`
   (Mission 850, "the weekly planner") -- an ORDERED, quota-sized, dependency-
   aware OPERATION over roadmap work: a STAGE is a dependency group, a LANE is
   one agent working one Mission (`internal/operation`; was named "campaign"
@@ -716,16 +716,69 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   persists it as a draft (still nothing authorized or spent -- PROVEN by
   TestOpPlanDispatchesNothing, which points a fake claude binary that fails
   if ever invoked and asserts it never is). `op start` is the ONE
-  authorization event: P2 only VALIDATES and PERSISTS the draft as
-  scheduled; dispatch is P3. `pause`/`resume` are self-gated (refused
-  inside an unattended agent or plugin, since they change future spend);
-  `stop` is a brake and is never gated, matching `kill`. `adjust` is a
-  named stub ("not implemented yet (P3)"). Four owner decisions (2026-10-14)
-  shape the whole surface: AUTO-MERGE-with-a-manual-override integration
-  gate (P3), the `op` noun itself (plain terms, no military jargon --
-  "campaign" collided with the existing roadmap Campaign and "week"/"plan"
-  were already real verbs), manifest-field eligibility, and a phased
-  rollout ending in an owner review before any unattended run.
+  authorization event: without `--execute` it only VALIDATES and PERSISTS the
+  draft as scheduled (unchanged since P2); `--execute` (P3, task t-b7732e5f)
+  actually DISPATCHES -- a single, synchronous, EXPLICITLY user-typed process
+  (never a daemon, never a schedule, the rollout decision's own gate) that
+  dispatches a ready stage's lanes with a bounded fan-out through the SAME
+  guarded runtime every conduct/orchestrate worker uses
+  (`cmd/commandem/op_dispatch.go` -> the existing `runAcrossProjects` core:
+  the RiskyToolDenylist floor, `commandem kill`, per-run turn/budget caps,
+  receipts, queue-visible AgentRuns -- reused in-process rather than via a
+  `conduct` subprocess), runs the INTEGRATOR
+  (`internal/operationintegrate` + `cmd/commandem/op_integrate.go`) over each
+  finished stage, and only then advances to the next -- the literal
+  mechanization of "advancing stages as dependencies finish." The integrator
+  enforces the owner's gate-honesty safety condition PER LANE before
+  anything stacks: the lane's own verify command must FAIL against the
+  project's unmodified trunk (non-vacuous -- closing the exact "`go build &&
+  go test` passes on the unchanged repo" false-completion the project's own
+  fan-out operating policy already names) and PASS against the lane's own
+  branch (honest), evidence recorded either way
+  (`operation.Integration.LaneVerdicts`, what `op status`/`op report` surface
+  as "per-lane gate verdicts with evidence"); it then stacks every candidate
+  in one throwaway scratch worktree and runs the project's full-suite
+  command ONCE over the stack. Auto-merge (`git merge --ff-only` in the
+  PRIMARY checkout, NEVER a push) fires only when every lane's gate was
+  honest, the stack has no conflicts, the stacked suite passed, AND
+  auto-integrate is in effect for this operation (`Operation.AutoIntegrate`,
+  frozen at `op start` authorization: built-in default is auto-merge; the
+  global `op_auto_integrate = "manual"` preference or a per-op
+  `--manual`/`--auto-integrate` flag overrides it) -- any other outcome
+  (a vacuous/dishonest gate, a failing stacked suite, or the manual
+  preference) falls back to `Integration.Status "awaiting_review"`, never a
+  silent merge. `op integrate <id> [--stage-index N] [--execute]` is the
+  manual escape valve out of `awaiting_review`: dry-run preview by default
+  (even when AutoIntegrate is already on), `--execute` attempts the merge
+  for that one explicit, owner-typed call regardless of the operation's own
+  frozen preference. `pause`/`resume`/`adjust`/`integrate` are self-gated
+  (refused inside an unattended agent or plugin, since they change future
+  spend or dispatch); `stop` is a brake and is never gated, matching `kill`.
+  `adjust` is MINIMAL by design: `--drop-lane ID` marks a still-planned lane
+  skipped, `--add-lane "<project>=<task>" --stage-index N` adds one to a
+  stage that has not dispatched yet -- both refuse outright once a lane/stage
+  has moved past planned/pending, so adjust can never discard dispatch or
+  integration evidence. Honest, recorded scope reductions versus the full
+  design (docs/design-operation-runner.md): a stage dispatches UNSTAMPED
+  (no `internal/swarm` record per stage) rather than each stage becoming one
+  swarm; lanes run in THROWAWAY `internal/worktree` isolation (the existing
+  `runAcrossProjects` default) rather than durable `internal/workbench`
+  lanes; the integrator has no single-rerun-of-a-flaky-leaf handling and
+  stacks via sequential `git merge --no-ff` rather than literal
+  cherry-pick/rebase; and the proactive per-account quota gate (section 5)
+  and the native-build/load resource-class semaphore (section 8.3) are not
+  built -- the REACTIVE per-turn quota layer every `conduct`/`orchestrate`
+  worker already has still applies unchanged. Five owner decisions
+  (2026-10-14) shape the whole surface: AUTO-MERGE-with-a-manual-override
+  integration gate (realized in P3 as above), the `op` noun itself (plain
+  terms, no military jargon -- "campaign" collided with the existing roadmap
+  Campaign and "week"/"plan" were already real verbs), manifest-field
+  eligibility, a phased rollout ending in an owner review before any
+  unattended run (satisfied: P3 dispatch is reachable ONLY via an explicit
+  `op start --execute`/`op integrate --execute` typed by a live human, never
+  a daemon/schedule, and is refused inside an unattended agent run or a
+  plugin like `pause`/`resume` already were), and a cross-project "theater"
+  grouping (staged for a later phase, roadmap unchanged today).
 - `commandem roles [<pattern>]` shows agent/model@effort bindings and sources (`--json`); `roles set <role> <agent/model@effort> [<pattern>]` writes global or project overrides. `prefs --set roles.super_floor hard|moderate|off [<pattern>]` controls complexity demotion (default hard); explicit agent/model/role flags keep their binding. Review judges demote only below 20 changed lines. Simple conduct goals skip decomposition and need one unambiguous target. Worker ESCALATE lines summon one super turn within the existing run caps; chat exposes Summon super and @super. Seven-day demotion/escalation counts appear in fleet usage and the Roles pane. On-device trivial bindings fall back to claude/haiku@low for tool execution because Apple has no tool adapter.
 - `commandem hooks --install|--status|--uninstall` extends the same token-tiering gate to raw Claude sessions by merging one identifiable PreToolUse entry into the user's Claude settings; unrelated settings and hooks are preserved.
 - `commandem acp ls|add|rm` manages `acp_agents.toml`, the declared-custom-ACP-CLI registry Mission 806 shipped (`internal/acpagent`): a saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and now `open` (`internal/agentcli.Lookup` resolves `acp:<name>` dynamically against the registry, so no built-in dispatch-registry entry is needed per declared CLI). `acp ls [--json]` lists every profile plus a live `available` (PATH-resolves) readout; `acp add <name> --command <path> --sandbox confined|none [--label L] [--arg A]... [--env K=V]... [--egress-host H]...` validates the command exists (refuses an entry whose binary can't be found) and refuses a `--command` containing a shell metacharacter (a hygiene check at the input surface -- the profile's own launch never shells out); `acp rm <name>` removes one. Per the CLI conventions below, these are registry-noun edits and act directly, like `tag add` -- no `--apply`/confirmation. `acp add` is refused inside an unattended agent run or a plugin-invoked commandem (the same self-escalation class as `agents --create --template`/`fleet add --kind managed-agents`): a run must not register new agent executables for itself. See docs/acp-agents.md for the full design, mode-mapping table, and sandbox-posture honesty caveats.
@@ -3355,6 +3408,37 @@ standard `brief` was held to):
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The
   guardrails-before-autonomy doctrine held: confirmed + logged, never silent.
+- **Operation auto-merge (`op start --execute` / `op integrate --execute`,
+  Mission 850 P3, task t-b7732e5f)** — SANCTIONED, and the deliberate,
+  RECORDED refinement of the `orchestrate` doctrine line this document states
+  elsewhere in full: "broadcast a bounded, isolated, reviewable fan-out YES;
+  a self-starting auto-merging swarm NO." An operation's integrator DOES
+  auto-merge a landed lane straight onto trunk with `git merge --ff-only`
+  (`internal/operationintegrate`) -- on its face the exact "auto-merging"
+  half of that NO. It does not cross the line because it is missing the
+  OTHER half, "self-starting": every dispatch and every merge traces back to
+  one explicit, owner-typed `op start --execute` or `op integrate --execute`
+  -- never a daemon, never a schedule (the rollout decision's own gate,
+  `docs/design-operation-runner.md` "Owner decisions, resolved" item 4) --
+  and `op start`/`op integrate` are refused outright inside an unattended
+  agent run or a plugin invocation, exactly like `pause`/`resume` already
+  were, so a run can never authorize its own operation's merges. It is also
+  GATED, not blind: a merge fires only when a lane's own verify command
+  failed on the project's unmodified trunk and passed on the lane's branch
+  (closing the vacuous-gate false-completion this document's own fan-out
+  operating policy already names), the stacked full-suite run passed, and
+  the operation's AutoIntegrate preference (frozen at authorization, default
+  on, overridable per-op or via the global `op_auto_integrate` setting) says
+  so -- any gap falls back to `awaiting_review`, never a silent merge. And it
+  is OWNER-REVIEWED: the same phased-rollout decision that gated P3 behind a
+  demonstrated-safe `op plan` dry run also requires every `op start
+  --execute` to be a fresh, explicit human act (never resumed by anything
+  but a human typing the command again). So the precise, narrower claim
+  this project can make is: no self-starting auto-merge exists anywhere in
+  commandem; a USER-STARTED, gated, owner-reviewed one now does, for
+  exactly one durable record type (`internal/operation`), never for a bare
+  `swarm`/`orchestrate`/`conduct` fan-out, which still never auto-merges
+  anything.
 - **Richer remote dashboard (`commandem web` /api/project + /api/queue +
   /api/roadmap)** — read-only drill-down (git/checks), the agent-run monitor,
   and the cross-project roadmap rollup (P#13; a lazy-loaded dashboard section
