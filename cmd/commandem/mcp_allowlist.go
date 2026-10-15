@@ -370,6 +370,24 @@ func mcpClampByProjectField[T any](al *mcpAllowlist, items []T, projectOf func(T
 // mcpClampRecallResults applies D10: recall defaults to the allowlist's own
 // project(s) plus untagged lessons, fleet-wide only when the allowlist
 // itself is fleet-wide ("*" or no --projects given at all).
+//
+// This clamp is ALSO the enforcement point for the [memory] share=false
+// per-project opt-out (registry.MemorySharedOrDefault; the 2026-10-15 D10
+// generalization of recall scope into a preference) on the MCP surface --
+// deliberately, there is no SEPARATE share-based filter here. A project not
+// named in al.projects is already dropped by the loop below regardless of
+// its share setting, so share=false adds nothing on a RESTRICTED allowlist
+// (anything outside the allowed set is already gone); and with al nil or
+// fleet-wide there is no "self" project to exclude OTHERS relative to -- an
+// unrestricted MCP session reads as the direct owner, the same "no caller
+// identity -> no exclusion" rule cmd/commandem's excludeUnshared applies to
+// an unscoped `commandem recall`. (A standalone mcpExcludeUnsharedRecall was
+// written and then DELETED here after `go test` with it stubbed out proved
+// it never changed a single assertion -- every reachable branch was already
+// subsumed by this clamp. Recorded so a future reader doesn't reintroduce
+// the same dead code: the CLI's excludeUnshared is the real enforcement
+// point precisely because the CLI has no pre-existing project-set clamp to
+// lean on; MCP already does.)
 func mcpClampRecallResults(al *mcpAllowlist, results []memory.Scored) []memory.Scored {
 	if al == nil || al.allProjects {
 		return results

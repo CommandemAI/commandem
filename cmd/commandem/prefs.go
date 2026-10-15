@@ -192,6 +192,13 @@ var knownPrefs = []struct {
 		Valid: []string{"github", "none"},
 	},
 	{
+		Key: "recall_scope",
+		Desc: "global default for how far `recall`/buildMemorySeed reach: fleet (every project, default), " +
+			"project (the caller's own project only), or project+general (own project + untagged lessons). " +
+			"An agent definition's own `--projects` scope and `recall --scope` both override this per call.",
+		Valid: []string{"fleet", "project", "project+general"},
+	},
+	{
 		Key: "directive_sync",
 		Desc: "how a changed brief directives source propagates into every project's managed " +
 			"CLAUDE.md/AGENTS.md/GEMINI.md block: ask (default; one confirm-before-apply notification " +
@@ -493,6 +500,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Forge
 	case "directive_sync":
 		return support.DirectiveSyncOrDefault(prefs.DirectiveSync)
+	case "recall_scope":
+		return support.RecallScopeOrDefault(prefs.RecallScope)
 	case "agent":
 		return prefs.Agent
 	case "agent_format":
@@ -674,6 +683,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Forge = value // SavePreferences validates github|none
 	case "directive_sync":
 		prefs.DirectiveSync = value // SavePreferences validates ask|auto|off
+	case "recall_scope":
+		prefs.RecallScope = value // knownPrefs.Valid already gated it to fleet|project|project+general
 	case "agent":
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
 	case "agent_format":
@@ -778,6 +789,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Forge = ""
 	case "directive_sync":
 		prefs.DirectiveSync = ""
+	case "recall_scope":
+		prefs.RecallScope = ""
 	case "agent":
 		prefs.Agent = ""
 	case "agent_format":
