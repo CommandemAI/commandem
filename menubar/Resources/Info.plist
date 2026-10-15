@@ -83,6 +83,21 @@
                 <string>public.data</string>
             </array>
         </dict>
+        <!-- The project-toolbar group drag payload (ProjectTabBar, Phase 2 of
+             docs/design-tab-strip-appkit-drag.md). Never leaves this process
+             (always a same-bar reorder), but declared for the same reason the
+             chat-tab type is: a real exported data type, not an app-private
+             dynamic one, matching ProjectGroupDragPasteboard's UTType. -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.scarcrux.commandem.project-tab-group</string>
+            <key>UTTypeDescription</key>
+            <string>Commandem project toolbar group</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

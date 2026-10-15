@@ -1,0 +1,588 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// AppKit-hosted project detail toolbar (docs/design-tab-strip-appkit-drag.md,
+/// Phase 2): group-level drag-to-reorder, porting the SAME Pathem-style
+/// NSDraggingSource/drop-target mechanism Phase 1 built for the chat-tab
+/// strip. Tab-LEVEL drag (moving an individual tab within or across groups,
+/// or off the bar to hide it) is deliberately NOT included this phase -- see
+/// the design doc's "Phase 2" section for the full reasoning (it needs every
+/// tab individually rendered, which conflicts with today's pulldown-collapse
+/// for a multi-tab group, and this phase's budget covers the group-level win
+/// plus its OWN test/snapshot investment, not a toolbar visual rewrite with
+/// none).
+extension UTType {
+    static let commandemProjectTabGroup = UTType(exportedAs: "com.scarcrux.commandem.project-tab-group",
+                                                 conformingTo: .data)
+}
+
+/// The group-reorder drag payload: just a title, since a group's identity on
+/// the bar IS its title (`ProjectTabBar.Group.title`, unique by construction
+/// -- the static `groups` table never repeats one). Never leaves this
+/// process (always a same-bar reorder, no cross-pane/cross-window target the
+/// way a chat tab has), but declared as a real exported UTType in Info.plist
+/// anyway, matching `ChatTabDragPasteboard`'s own precedent.
+struct ProjectGroupDragPayload: Equatable {
+    let title: String
+}
+
+enum ProjectGroupDragPasteboard {
+    static let type = NSPasteboard.PasteboardType(UTType.commandemProjectTabGroup.identifier)
+
+    static func item(title: String) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setPropertyList(["title": title], forType: type)
+        return item
+    }
+
+    static func payload(_ pasteboard: NSPasteboard) -> ProjectGroupDragPayload? {
+        guard let plist = pasteboard.propertyList(forType: type) as? [String: Any],
+              let title = plist["title"] as? String else { return nil }
+        return ProjectGroupDragPayload(title: title)
+    }
+}
+
+/// SwiftUI entry point, mirroring `ChatTabBarHost`'s role exactly: owns the
+/// layout @AppStorage (hidden tabs, group order, icons-only, icon size) and
+/// the theme @AppStorage, wraps the actual `NSViewRepresentable` in a
+/// horizontal `ScrollView` (the SAME overflow-handling precedent
+/// `ProjectTabBar`'s own pre-Phase-2 body already used), and turns every
+/// user action into a write through the pure `TabLayoutPrefs` functions --
+/// one path for a menu action and a drag to share, never two.
+struct ProjectGroupBarHost: View {
+    let chat: CommandemChat
+    @Binding var tab: ProjectDetailView.Tab
+
+    @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
+    @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
+    @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
+    @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
+    @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+
+    private var accent: NSColor {
+        if let c = AccentChoice(rawValue: accentName)?.color { return NSColor(c) }
+        return .controlAccentColor
+    }
+
+    /// Point-size mapping for the AppKit chip's SF Symbol, replacing the old
+    /// SwiftUI `.imageScale(.small/.medium/.large)` (which scales relative
+    /// to the font's own point size -- AppKit's `NSImage.SymbolConfiguration`
+    /// wants an absolute point size instead).
+    private var iconPointSize: CGFloat {
+        switch tabIconSizeRaw {
+        case "small": return 11
+        case "large": return 15
+        default: return 13
+        }
+    }
+
+    private var visibleGroups: [ProjectTabBar.Group] {
+        TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
+    }
+
+    var body: some View {
+        let _ = themeGen  // re-applies the bar's chip colors on a theme change
+        // OVERFLOW HANDLING (owner 2026-08-28, unchanged from the pre-Phase-2
+        // body): a horizontal ScrollView never hard-clips -- when the groups
+        // don't fit, the strip scrolls instead of pushing one off/under the
+        // edge. Icons-only + a smaller icon size (both kept) keep it fitting
+        // in the common case.
+        ScrollView(.horizontal, showsIndicators: false) {
+            ProjectGroupBarRepresentable(
+                allGroups: ProjectTabBar.groups, visibleGroups: visibleGroups, activeTab: tab,
+                hiddenRaw: hiddenRaw, orderRaw: orderRaw, iconsOnly: tabBarIconsOnly,
+                iconPointSize: iconPointSize, iconSizeRaw: tabIconSizeRaw, accent: accent, chat: chat,
+                onSelectTab: { tab = $0 },
+                onReorder: { title, before in
+                    orderRaw = TabLayoutPrefs.reorderingGroup(title, before: before, in: orderRaw,
+                                                              groups: ProjectTabBar.groups)
+                },
+                onToggleHidden: { hiddenRaw = TabLayoutPrefs.togglingHidden($0, in: hiddenRaw) },
+                onMoveGroup: { title, delta in
+                    orderRaw = TabLayoutPrefs.movingGroup(title, by: delta, in: orderRaw,
+                                                          groups: ProjectTabBar.groups)
+                },
+                onSetIconsOnly: { tabBarIconsOnly = $0 },
+                onSetIconSizeRaw: { tabIconSizeRaw = $0 },
+                onReset: { hiddenRaw = ""; orderRaw = "" })
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ProjectGroupBarRepresentable: NSViewRepresentable {
+    let allGroups: [ProjectTabBar.Group]
+    let visibleGroups: [ProjectTabBar.Group]
+    let activeTab: ProjectDetailView.Tab
+    let hiddenRaw: String
+    let orderRaw: String
+    let iconsOnly: Bool
+    let iconPointSize: CGFloat
+    let iconSizeRaw: String
+    let accent: NSColor
+    let chat: CommandemChat
+    let onSelectTab: (ProjectDetailView.Tab) -> Void
+    let onReorder: (_ title: String, _ beforeTitle: String?) -> Void
+    let onToggleHidden: (ProjectTabBar.Tab) -> Void
+    let onMoveGroup: (_ title: String, _ delta: Int) -> Void
+    let onSetIconsOnly: (Bool) -> Void
+    let onSetIconSizeRaw: (String) -> Void
+    let onReset: () -> Void
+
+    func makeNSView(context: Context) -> ProjectGroupChipBarView { ProjectGroupChipBarView() }
+
+    func updateNSView(_ bar: ProjectGroupChipBarView, context: Context) {
+        bar.apply(allGroups: allGroups, visibleGroups: visibleGroups, activeTab: activeTab,
+                  hiddenRaw: hiddenRaw, iconsOnly: iconsOnly, iconPointSize: iconPointSize,
+                  iconSizeRaw: iconSizeRaw, accent: accent, chat: chat,
+                  onSelectTab: onSelectTab, onReorder: onReorder, onToggleHidden: onToggleHidden,
+                  onMoveGroup: onMoveGroup, onSetIconsOnly: onSetIconsOnly,
+                  onSetIconSizeRaw: onSetIconSizeRaw, onReset: onReset)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProjectGroupChipBarView,
+                      context: Context) -> CGSize? {
+        CGSize(width: nsView.fittingSize.width, height: ProjectGroupChipBarView.barHeight)
+    }
+}
+
+/// The ONE drop target for a group-reorder drag (Pathem's `TabBarStack`,
+/// the SAME pattern `ChatTabBarView` already ports). Also hosts the
+/// right-click context menu (Icons only / Icon size / per-group tab
+/// visibility + Move left/right / Reset) -- ported to a plain `NSMenu` here,
+/// not a SwiftUI `.contextMenu`, because the bar's content is AppKit now;
+/// same items, same actions as the pre-Phase-2 body.
+final class ProjectGroupChipBarView: NSStackView {
+    /// A toolbar row is shorter than the chat strip's pill row.
+    static let barHeight: CGFloat = 28
+
+    private(set) var visibleGroups: [ProjectTabBar.Group] = []
+    private var allGroups: [ProjectTabBar.Group] = []
+    private var activeTab: ProjectDetailView.Tab = .chat
+    private var hiddenRaw = ""
+    private var iconsOnly = false
+    private var iconSizeRaw = "medium"
+    private var accent: NSColor = .controlAccentColor
+    private weak var chatForDot: CommandemChat?
+
+    private var onSelectTabCallback: ((ProjectDetailView.Tab) -> Void)?
+    private var onReorderCallback: ((String, String?) -> Void)?
+    private var onToggleHiddenCallback: ((ProjectTabBar.Tab) -> Void)?
+    private var onMoveGroupCallback: ((String, Int) -> Void)?
+    private var onSetIconsOnlyCallback: ((Bool) -> Void)?
+    private var onSetIconSizeRawCallback: ((String) -> Void)?
+    private var onResetCallback: (() -> Void)?
+
+    private let dropIndicator = ProjectGroupDropIndicatorView()
+
+    /// Only data that affects what gets DRAWN -- same "closures excluded"
+    /// rebuild-gate discipline `ChatTabBarView.Signature` already uses.
+    private struct Signature: Equatable {
+        let titles: [String]
+        let tabRawsPerGroup: [[String]]
+        let activeTab: String
+        let iconsOnly: Bool
+        let iconSizeRaw: String
+        let accent: NSColor
+    }
+    private var lastSignature: Signature?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        orientation = .horizontal
+        spacing = 6
+        alignment = .centerY
+        translatesAutoresizingMaskIntoConstraints = false
+        setHuggingPriority(.required, for: .vertical)
+        registerForDraggedTypes([ProjectGroupDragPasteboard.type])
+        dropIndicator.isHidden = true
+        addSubview(dropIndicator)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func apply(allGroups: [ProjectTabBar.Group], visibleGroups: [ProjectTabBar.Group],
+               activeTab: ProjectDetailView.Tab, hiddenRaw: String, iconsOnly: Bool,
+               iconPointSize: CGFloat, iconSizeRaw: String, accent: NSColor, chat: CommandemChat,
+               onSelectTab: @escaping (ProjectDetailView.Tab) -> Void,
+               onReorder: @escaping (String, String?) -> Void,
+               onToggleHidden: @escaping (ProjectTabBar.Tab) -> Void,
+               onMoveGroup: @escaping (String, Int) -> Void,
+               onSetIconsOnly: @escaping (Bool) -> Void,
+               onSetIconSizeRaw: @escaping (String) -> Void,
+               onReset: @escaping () -> Void) {
+        self.allGroups = allGroups
+        self.hiddenRaw = hiddenRaw
+        self.iconSizeRaw = iconSizeRaw
+        self.chatForDot = chat
+        onSelectTabCallback = onSelectTab
+        onReorderCallback = onReorder
+        onToggleHiddenCallback = onToggleHidden
+        onMoveGroupCallback = onMoveGroup
+        onSetIconsOnlyCallback = onSetIconsOnly
+        onSetIconSizeRawCallback = onSetIconSizeRaw
+        onResetCallback = onReset
+
+        let signature = Signature(titles: visibleGroups.map(\.title),
+            tabRawsPerGroup: visibleGroups.map { $0.tabs.map(\.rawValue) }, activeTab: activeTab.rawValue,
+            iconsOnly: iconsOnly, iconSizeRaw: iconSizeRaw, accent: accent)
+        self.visibleGroups = visibleGroups
+        self.activeTab = activeTab
+        self.iconsOnly = iconsOnly
+        self.accent = accent
+        guard signature != lastSignature else { return }
+        lastSignature = signature
+        rebuild(iconPointSize: iconPointSize)
+    }
+
+    private func rebuild(iconPointSize: CGFloat) {
+        for view in arrangedSubviews {
+            removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        for group in visibleGroups {
+            let chip = ProjectGroupChipView(group: group, activeTab: activeTab, iconsOnly: iconsOnly,
+                iconPointSize: iconPointSize, accent: accent,
+                liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil)
+            chip.bar = self
+            addArrangedSubview(chip)
+            chip.heightAnchor.constraint(equalToConstant: Self.barHeight).isActive = true
+        }
+        dropIndicator.removeFromSuperview()
+        addSubview(dropIndicator)
+    }
+
+    private var chipViews: [ProjectGroupChipView] { arrangedSubviews.compactMap { $0 as? ProjectGroupChipView } }
+
+    // MARK: actions chips call into
+
+    func selectTab(_ t: ProjectDetailView.Tab) { onSelectTabCallback?(t) }
+
+    /// A multi-tab group's left-click-without-drag menu -- the same content
+    /// (each member, a checkmark on the active one) the old SwiftUI `Menu`
+    /// showed.
+    func openGroupMenu(for group: ProjectTabBar.Group, in view: NSView) {
+        let menu = NSMenu()
+        for t in group.tabs {
+            let item = menu.addItem(withTitle: t.displayName, action: #selector(pickTabFromMenu(_:)),
+                                    keyEquivalent: "")
+            item.target = self
+            item.representedObject = t.rawValue
+            item.state = (t == activeTab) ? .on : .off
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height), in: view)
+    }
+
+    @objc private func pickTabFromMenu(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let t = ProjectDetailView.Tab(rawValue: raw) else { return }
+        onSelectTabCallback?(t)
+    }
+
+    // MARK: drag / drop (group reorder)
+
+    func insertionSlot(at point: NSPoint) -> Int {
+        var slot = 0
+        for (i, chip) in chipViews.enumerated() where point.x > chip.frame.midX { slot = i + 1 }
+        return slot
+    }
+
+    private func beforeTitle(atSlot slot: Int) -> String? {
+        slot < visibleGroups.count ? visibleGroups[slot].title : nil
+    }
+
+    private func showIndicator(atSlot slot: Int?) {
+        guard let slot else { dropIndicator.isHidden = true; return }
+        let chips = chipViews
+        let x: CGFloat
+        if chips.isEmpty {
+            x = bounds.minX + 2
+        } else if slot >= chips.count {
+            x = chips[chips.count - 1].frame.maxX + spacing / 2
+        } else {
+            x = chips[slot].frame.minX - spacing / 2
+        }
+        dropIndicator.layer?.backgroundColor = accent.cgColor
+        dropIndicator.frame = NSRect(x: x, y: 2, width: 2, height: max(0, bounds.height - 4))
+        dropIndicator.isHidden = false
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { update(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { update(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { showIndicator(atSlot: nil) }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        showIndicator(atSlot: nil)
+        guard let payload = ProjectGroupDragPasteboard.payload(sender.draggingPasteboard) else { return false }
+        let slot = insertionSlot(at: convert(sender.draggingLocation, from: nil))
+        onReorderCallback?(payload.title, beforeTitle(atSlot: slot))
+        return true
+    }
+
+    private func update(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard ProjectGroupDragPasteboard.payload(sender.draggingPasteboard) != nil else { return [] }
+        showIndicator(atSlot: insertionSlot(at: convert(sender.draggingLocation, from: nil)))
+        return .move
+    }
+
+    // MARK: right-click context menu (unchanged content from the pre-
+    // Phase-2 SwiftUI `.contextMenu`: Icons only, Icon size, per-group tab
+    // visibility + Move group left/right, Reset)
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        let iconsItem = menu.addItem(withTitle: "Icons only", action: #selector(toggleIconsOnly),
+                                     keyEquivalent: "")
+        iconsItem.target = self
+        iconsItem.state = iconsOnly ? .on : .off
+
+        let sizeMenu = NSMenu()
+        for (label, tag) in [("Small", "small"), ("Medium", "medium"), ("Large", "large")] {
+            let item = sizeMenu.addItem(withTitle: label, action: #selector(setIconSize(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tag
+            item.state = (iconSizeRaw == tag) ? .on : .off
+        }
+        let sizeItem = menu.addItem(withTitle: "Icon size", action: nil, keyEquivalent: "")
+        menu.setSubmenu(sizeMenu, for: sizeItem)
+
+        menu.addItem(.separator())
+        let hidden = Set(TabLayoutPrefs.list(hiddenRaw))
+        for group in allGroups {
+            let groupMenu = NSMenu()
+            for t in group.tabs {
+                let item = groupMenu.addItem(withTitle: t.displayName,
+                    action: #selector(toggleHiddenFromMenu(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = t.rawValue
+                item.state = hidden.contains(t.rawValue) ? .off : .on
+            }
+            groupMenu.addItem(.separator())
+            let left = groupMenu.addItem(withTitle: "Move group left", action: #selector(moveGroupLeft(_:)),
+                                         keyEquivalent: "")
+            left.target = self
+            left.representedObject = group.title
+            let right = groupMenu.addItem(withTitle: "Move group right", action: #selector(moveGroupRight(_:)),
+                                          keyEquivalent: "")
+            right.target = self
+            right.representedObject = group.title
+            let groupItem = menu.addItem(withTitle: group.title, action: nil, keyEquivalent: "")
+            menu.setSubmenu(groupMenu, for: groupItem)
+        }
+
+        menu.addItem(.separator())
+        let resetItem = menu.addItem(withTitle: "Reset tab layout", action: #selector(resetTapped),
+                                     keyEquivalent: "")
+        resetItem.target = self
+        return menu
+    }
+
+    @objc private func toggleIconsOnly() { onSetIconsOnlyCallback?(!iconsOnly) }
+
+    @objc private func setIconSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        onSetIconSizeRawCallback?(raw)
+    }
+
+    @objc private func toggleHiddenFromMenu(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let t = ProjectTabBar.Tab(rawValue: raw) else { return }
+        onToggleHiddenCallback?(t)
+    }
+
+    @objc private func moveGroupLeft(_ sender: NSMenuItem) {
+        guard let title = sender.representedObject as? String else { return }
+        onMoveGroupCallback?(title, -1)
+    }
+
+    @objc private func moveGroupRight(_ sender: NSMenuItem) {
+        guard let title = sender.representedObject as? String else { return }
+        onMoveGroupCallback?(title, 1)
+    }
+
+    @objc private func resetTapped() { onResetCallback?() }
+}
+
+/// A thin vertical line showing where a dragged group would land. Same
+/// raw-frame-math positioning as `ChatTabDropIndicatorView` (duplicated
+/// rather than shared -- small, and keeps the two bars independent).
+private final class ProjectGroupDropIndicatorView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var isFlipped: Bool { false }
+}
+
+/// One AppKit group chip: a single-tab group IS the tab (clicking it sets
+/// `tab` directly, the pre-Phase-2 behavior unchanged); a multi-tab group
+/// shows its own icon/label (or the ACTIVE member's, when one of its tabs is
+/// selected -- same rule as before) and opens a menu of its members on
+/// click. Deliberately acts on `mouseUp` WITHOUT a drag, not on `mouseDown`
+/// immediately like `ChatTabChipView` -- see the design doc's Phase 2
+/// section for why the two can't share that choice.
+final class ProjectGroupChipView: NSView, NSDraggingSource {
+    weak var bar: ProjectGroupChipBarView?
+    let group: ProjectTabBar.Group
+    private let activeTab: ProjectDetailView.Tab
+    private var pressStart: NSPoint?
+    private var dragging = false
+
+    private var isActive: Bool { group.tabs.contains(activeTab) }
+    private var displayTitle: String {
+        isActive && group.tabs.count > 1 ? activeTab.displayName : group.title
+    }
+
+    init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
+         iconPointSize: CGFloat, accent: NSColor, liveDotChat: CommandemChat?) {
+        self.group = group
+        self.activeTab = activeTab
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        let active = group.tabs.contains(activeTab)
+        layer?.cornerRadius = Radius.sm
+        layer?.backgroundColor = (active ? accent.withAlphaComponent(0.14) : NSColor.clear).cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = (active ? accent : NSColor.separatorColor.withAlphaComponent(0.5)).cgColor
+        toolTip = displayTitle
+        build(iconsOnly: iconsOnly, iconPointSize: iconPointSize, accent: accent, active: active,
+              liveDotChat: liveDotChat)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func build(iconsOnly: Bool, iconPointSize: CGFloat, accent: NSColor, active: Bool,
+                       liveDotChat: CommandemChat?) {
+        let iconView = NSImageView()
+        iconView.image = NSImage(systemSymbolName: group.icon, accessibilityDescription: nil)
+        iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: iconPointSize,
+                                                                    weight: active ? .semibold : .regular)
+        iconView.contentTintColor = active ? accent : .labelColor
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(iconView)
+        heightAnchor.constraint(equalToConstant: ProjectGroupChipBarView.barHeight).isActive = true
+        widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: iconPointSize + 2),
+            iconView.heightAnchor.constraint(equalToConstant: iconPointSize + 2),
+        ])
+
+        var trailing: NSView = iconView
+        var trailingInset: CGFloat = -8
+        if !iconsOnly {
+            let field = NSTextField(labelWithString: displayTitle)
+            field.font = .systemFont(ofSize: 12, weight: active ? .semibold : .regular)
+            field.textColor = .labelColor
+            field.lineBreakMode = .byTruncatingTail
+            field.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(field)
+            NSLayoutConstraint.activate([
+                field.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
+                field.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+            trailing = field
+            trailingInset = -6
+        }
+
+        // Mission 662's StreamingTail discipline, ported: `ChatTabLiveDot`
+        // reads `chat.busy`/`chat.streaming`/`chat.thinking` live, so it must
+        // stay a NARROW, isolated leaf -- never a property this chip itself
+        // reads (that would re-create the 2026-08-09 popup-resync storm this
+        // file's own history warns about). A tiny, non-interactive
+        // NSHostingView carries exactly that one leaf; it never participates
+        // in this chip's drag/click handling, so it cannot reintroduce the
+        // gesture-ownership fragility the design doc's Phase 2 section
+        // explains for why this chip is NOT a hosted-SwiftUI-content wrapper
+        // more broadly.
+        if let liveDotChat {
+            let host = NSHostingView(rootView: ChatTabLiveDot(chat: liveDotChat))
+            host.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(host)
+            NSLayoutConstraint.activate([
+                host.leadingAnchor.constraint(equalTo: trailing.trailingAnchor),
+                host.centerYAnchor.constraint(equalTo: centerYAnchor),
+                host.widthAnchor.constraint(lessThanOrEqualToConstant: 14),
+                host.trailingAnchor.constraint(equalTo: trailingAnchor, constant: trailingInset),
+            ])
+        } else {
+            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: trailingInset).isActive = true
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        return bounds.contains(local) ? self : nil
+    }
+
+    /// Deliberately does NOT act here (contrast `ChatTabChipView.mouseDown`,
+    /// which selects immediately) -- this press might still become a drag,
+    /// and "open the group's menu" vs. "start reordering this group" are
+    /// mutually exclusive outcomes of the SAME gesture start, so resolution
+    /// has to wait for `mouseUp`/the threshold. See the design doc.
+    override func mouseDown(with event: NSEvent) {
+        pressStart = event.locationInWindow
+        dragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = pressStart, !dragging else { return }
+        let point = event.locationInWindow
+        guard abs(point.x - start.x) > 6 || abs(point.y - start.y) > 6 else { return }
+        dragging = true
+        let pasteboardItem = ProjectGroupDragPasteboard.item(title: group.title)
+        let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
+        draggingItem.setDraggingFrame(bounds, contents: snapshot())
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressStart = nil; dragging = false }
+        guard !dragging else { return }  // a completed drag already acted via the bar's drop handler
+        if group.tabs.count == 1 {
+            bar?.selectTab(group.tabs[0])
+        } else {
+            bar?.openGroupMenu(for: group, in: self)
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession,
+                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .move
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                          operation: NSDragOperation) {
+        // A drop outside the bar is a no-op, same as Phase 1's chat chip --
+        // no tear-off; a group only moves on a successful bar drop.
+        pressStart = nil
+        dragging = false
+    }
+
+    private func snapshot() -> NSImage {
+        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return NSImage(size: bounds.size) }
+        cacheDisplay(in: bounds, to: rep)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    // MARK: accessibility
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityLabel() -> String? { displayTitle }
+    override func accessibilityPerformPress() -> Bool {
+        if group.tabs.count == 1 {
+            bar?.selectTab(group.tabs[0])
+        } else {
+            bar?.openGroupMenu(for: group, in: self)
+        }
+        return true
+    }
+}
