@@ -162,7 +162,7 @@ func TestWriteReceiptRejectsUnboundedIdentifiersAndInconsistentReason(t *testing
 func TestReceiptExactLaneIdentityRoundTrip(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	const uuid = "11111111-1111-4111-8111-111111111111"
-	for _, lane := range []string{"codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid} {
+	for _, lane := range []string{"codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid, "api:TeamCase.v2", "api:TeamCase@" + uuid, "api:team.v2@" + uuid, "api:9Team.API_-@" + uuid} {
 		r := testReceipt("exact", time.Now().UTC())
 		r.To, r.From = lane, lane
 		if err := WriteReceipt(r); err != nil {
