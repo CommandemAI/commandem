@@ -22,13 +22,14 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ReadOnlyMessage.Text = Presentation.ReadOnlyReason + " Device permissions are enforced by the server.";
+        ReadOnlyMessage.Text = "Inbox is read-only. Chat and actions require this device's verified dispatch permission.";
         store = new ConnectionStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Commandem", "connection.json"), new Locker());
         Closed += (_, _) =>
         {
             closed = true;
             refresh?.Cancel();
+            WorkspaceView.Dispose();
             http?.Dispose();
             TokenBox.Password = "";
         };
@@ -93,6 +94,7 @@ public sealed partial class MainWindow : Window
         http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(45) };
         connection = next;
         api = new CommandemApi(http, next);
+        WorkspaceView.SetConnection((ICommandemP2Api)api);
         RefreshButton.IsEnabled = true;
         ConnectionState.Text = "Connected configuration saved. Refreshing data…";
     }
@@ -116,6 +118,7 @@ public sealed partial class MainWindow : Window
         http?.Dispose();
         http = null;
         api = null;
+        WorkspaceView.SetConnection(null);
         connection = null;
         TokenBox.Password = "";
         ServerBox.Text = "";
@@ -132,6 +135,11 @@ public sealed partial class MainWindow : Window
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs args) => await RefreshAsync();
+    private void MainPages_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (WorkspaceView is not null && !ReferenceEquals(MainPages.SelectedItem, WorkspacePage))
+            WorkspaceView.CancelReceiving();
+    }
     private void Cancel_Click(object sender, RoutedEventArgs args) => refresh?.Cancel();
 
     private async Task RefreshAsync()

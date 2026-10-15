@@ -1,6 +1,6 @@
 # Windows Phase B validation record
 
-Roadmap: `m-eced4d8a`, Phase B task `t-38c44240`. Use stable identity when
+Roadmap: `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`. Use stable identity when
 resolving the mutable display number.
 
 Trigger: the owner selected a native WinUI 3 client over the shared versioned
@@ -145,3 +145,131 @@ hashes remained unchanged. This is a delivery limit, not an app rendering
 failure. The UI remains **unobserved**, with no claim of visual acceptance.
 Canary criteria, raw receipts and grading are retained under support
 `orchestration/evidence/codex-winui-p1-20261015/ui-delivery/`.
+
+## P2 acceptance and semantic controls
+
+P2 adds chat sessions and paging, NDJSON turns with explicit idempotent retry,
+approval decisions, read-only roadmap and scoped stop/enqueue actions. It uses
+the 25 generated C# contract files already on main, including the unified
+Android/web payloads. No handwritten endpoint payloads or server changes are
+part of this unit. Status and inbox behavior remain covered by the P1 cases.
+
+Criteria were written before the P2 controls under support
+`orchestration/evidence/codex-windows-p2-20261015/PREREGISTRATION.md`:
+
+1. Verify the read permission probe, then check permissions again before every
+   mutation. Read, missing and unknown scope or disabled dispatch sends no POST.
+   Authentication and scope refusals also invalidate cached UI authority.
+2. Preserve generated request/receipt identities, workbench source projects,
+   transcript paging and the exact idempotency key on an explicit same-turn
+   retry. Do not retry automatically or describe deduplication as replay.
+3. Exercise fragmented NDJSON, incomplete EOF, cancellation, bounded reads,
+   malformed responses, terminal errors, actual 403 reasons and redaction through
+   fake HTTP handlers, without contacting a provider.
+4. Exercise late responses, context changes, revocation and controller state
+   through a fake API; separately test the same native view source in a synthetic
+   UI host. UI fixture calls are not HTTP-delivery evidence.
+5. Run native Windows tests, build Debug ARM64 with zero warnings/errors, and
+   grade window observation and screenshots separately from compilation.
+
+The existing transport initially rejects the health route: a real current-source
+RED fails that test while the opposite status/inbox read control passes. The
+treatment adds the route and endpoint methods. The 106 new API/stream cases do
+not claim to be old-main REDs for methods that did not exist there. A separate
+no-op controller scaffold executes 16 cases: 15 fail and one disconnected
+fail-closed control passes; matching implemented controllers pass all 16.
+
+A later targeted control convicts cached authority remaining enabled after a
+401, 403 or explicit scope refusal. All six new cases fail before the repair;
+matching controller cases pass **22/22** afterward, with identical test bytes.
+The first combined portable gate passes **191/191**, zero skips. This run links
+the real client/contract code and all managed cases but excludes native Locker;
+it does not qualify a Windows build or UI.
+
+Review then identifies a second-turn transcript loss: clearing the live reply
+for a new receive discards the previous reply, and successful sends never add
+the user's message. Two controls fail after delivering two completed logical
+turns, including an uncertain receive retried with the original key. The repair
+appends generated user/assistant messages only on a successful terminal result;
+an incomplete or failed attempt adds neither, so retry cannot duplicate them.
+The native view renders completed messages from that history. Matching controller
+cases pass **24/24**, including the original 22. The final merged portable gate
+passes **193/193**, zero failures or skips, with an exact case inventory and
+unchanged source/test pins. Native Locker remains explicitly excluded.
+
+## Session-bound P1 observation follow-up
+
+A same-user Task Scheduler `InteractiveToken` task using `RunEx` with an explicit
+session ID successfully runs a nonce-bound delivery canary in interactive
+Session 2. Its natural exit, exact parent/child identity, same-user/session,
+completion markers and cleanup all pass. No console sign-in requirement is
+established. Earlier failures remain recorded: a ping-only child guard rejected
+the measured `conhost.exe` companion; a later manifest-reader preflight wrapped
+PowerShell 5.1's JSON array and counted it incorrectly. The reader repair passes
+the 40-entry control and refuses 39/41-entry or wrong-hash controls.
+
+The corrected positive observer actually starts in Session 2 and launches the
+unchanged P1 app. It reaches its observation deadline without finding a matching
+UIA window. Its result is **UI unobserved**, not successful visual acceptance or
+a convicted app rendering failure. The owned app is stopped during bounded
+cleanup; the exact task and process family are gone, all 40 runtime artifact
+hashes are unchanged, and default settings remain absent. No saved configuration,
+credential or provider is read. Receipts are retained under support
+`orchestration/evidence/codex-winui-p1-20261015/ui-task-delivery/`.
+
+## P2 native gate
+
+Checkpoint `8144715fd8f73fd168a20e178e79cacdd030a282`, on whole main
+`f03ee977`, passes **194/194 native Windows ARM64 cases**, zero failures or
+skips. The case multiset is exactly the 193 managed cases plus one native
+Credential Locker case; all original 64 P1 case identities remain present.
+The matching Debug `win-arm64` build succeeds with **zero warnings and errors**.
+Test and build each exit 0 naturally, with no timeout. This run uses installed
+SDK **10.0.301** from the repository root and targets .NET 9. No SDK, runtime
+or application is installed.
+
+The first native preflight refuses raw Mac hashes before starting dotnet.
+Read-only comparison convicts Git checkout normalization: all 84 mismatches
+are exactly LF-to-CRLF conversions; the other 30 files match unchanged. The
+corrected private binder independently derives those Windows hashes from the
+Mac checkpoint and requires all 114 raw Windows hashes unchanged before/after.
+The Git source remains clean at the exact checkpoint, with no file rewrite or
+Git configuration change. The failed preflight remains failed instrument
+evidence, not a product test failure. The corrected native test/build receipts,
+TRX and independent grader are under support
+`orchestration/evidence/codex-windows-p2-20261015/native/` and
+`orchestration/evidence/codex-windows-p2-20261015/grading/native194.final.grade.json`.
+
+## P2 UI gate remains open
+
+A separate private WinUI fixture links the exact P2 view and real client/contract
+projects, injecting only synthetic generated payloads. It never constructs
+MainWindow, settings, Credential Locker or an HTTP transport. Its corrected
+Debug ARM64 build passes with zero warnings/errors. Earlier private failures
+are retained: a PowerShell helper collided with the built-in `H` alias, then
+the default compile glob included the loose baseline view twice. Those are
+instrument/project defects, not semantic product REDs.
+
+The one delivery scenario starts the bound wrapper and owned fixture process
+in same-user Session 2 on `WinSta0/Default`, using the qualified Task Scheduler
+`InteractiveToken`/`RunEx` route. It does not observe the nonce/PID UIA window
+before the bounded deadline. The host writes no state journals, so there is
+also no `OnLaunched` evidence or target-window placement receipt. The owned
+fixture requires forced cleanup after a close request. Exact task/process
+cleanup completes; the final census is empty and all 47 fixture runtime and
+114 product source hashes remain unchanged.
+
+**UI is unobserved.** Selection/reset baseline scenarios and the final happy/read
+interaction cases never run; they are neither RED nor GREEN. No PNG is captured
+and none of the planned eight screenshots is claimed. No app rendering failure
+or console sign-in requirement is established. A useful next discriminating
+control is a launch from an owner-confirmed interactive console, recording
+actual window/entry evidence before diagnosing the app. That control has not
+run. Both `t-38c44240` and `t-291f869e` remain pending.
+
+Private source, failed/corrected build receipts and the actual delivery failure
+are retained under support
+`orchestration/evidence/codex-windows-p2-20261015/fixturehost/`. No real saved
+configuration, credential, server or provider is used. Final repository edits
+after checkpoint `8144715` only record documentation and roadmap evidence; the
+native-qualified C# and XAML bytes are unchanged.
