@@ -35,9 +35,10 @@ own previous instance's orphans.
 
 This doc records the current app/proxy IPC, the delivered conservative
 cleanup, an isolated reconnect transport prerequisite, and the remaining
-CLI/Swift adoption work. The transport package is currently unimported and
-unwired. Its local controls do not make the app's chats survive a restart;
-adoption is not implemented.
+CLI/Swift adoption work. The delivered `50d239013` transport package is
+unimported and unwired; the source-only opt-in CLI candidate below has not
+been validated or delivered. Local package controls do not make the app's
+chats survive a restart; desktop adoption is not implemented.
 
 ## What ships with this doc (interim scoped cleanup)
 
@@ -337,7 +338,7 @@ owner, and observes the same active provider turn continuing. Existing
 ledger fixtures exercise subprocess selection and notice attribution;
 they do not establish provider continuity.
 
-## Remaining CLI and Swift delivery plan (NOT IMPLEMENTED)
+## Remaining CLI and Swift delivery plan (NOT DELIVERED)
 
 These are the next delivery units for Mission `m-60289f3a`. The standalone
 kernel's local package controls are recorded below; actual CLI/provider and
@@ -472,7 +473,7 @@ at this checkpoint. No broader runtime or installed-app claim is made here.
 
 This cleanup still terminates confirmed legacy orphans. A separate
 standalone reconnect transport package now has isolated local runtime
-controls, recorded below, but is unimported and unwired. Continuous state
+controls, recorded below, but was unimported and unwired at delivery. Continuous state
 checkpoint or snapshot, CLI and Swift integration, lease-to-ledger
 protection, and acceptance for the same active provider turn remain open
 on Mission 768.
@@ -502,7 +503,7 @@ three process-lookup outcomes, proxy-authoritative owner/generation CAS,
 a fixed attachment high-watermark before synchronized input, bounded
 ordered NDJSON and ordinal/digest admission with explicit gaps. Detach
 keeps its stable Reader open; explicit Stop or expiry cancels it. The
-kernel currently has no importer or CLI opt-in path.
+kernel had no importer or CLI opt-in path in its delivered source unit.
 
 Criteria were written before execution. The bounded sample passed all five
 selected test nodes with no failures or skips, distinguishing actual
@@ -559,8 +560,57 @@ No repository source was changed to turn these failures into passes.
 
 The installed CLI reports `v1.1.0-3835-g50d239013`; its Go build metadata
 records the exact source commit above and `vcs.modified=false`. This
-verifies the CLI source stamp. The kernel remains unimported and unwired,
-so the artifact exposes no reconnect capability or app activation.
+verifies the CLI source stamp. That artifact's kernel is unimported and
+unwired, so it exposes no reconnect capability or app activation.
 Mission 768's task 5 is complete; its true adoption task remains pending
 and the Mission remains `now`. Actual CLI/provider continuity, Swift
 bootstrap/checkpoint/privacy and lease-to-ledger protection remain open.
+
+## Opt-in CLI bridge candidate (source-only, validation and delivery pending)
+
+The next prerequisite connects `cmdChat`'s actual provider dispatch to the
+kernel's stable Reader/Writer under explicit `--transport=unix-v1` flags;
+ordinary stdio remains the default. The candidate binds resolved account,
+profile/runtime home and tab scope, publishes a complete private descriptor
+without its bearer credential, and keeps diagnostic SIGPIPE protection for
+the opt-in command lifetime. Its separate `EndpointDone` receipt follows
+owned endpoint closure attempts; it does not prove artifact absence or join
+every handler or the provider callback. Stop acknowledgment, endpoint
+closure and callback completion are distinct observations. Private modes
+are refused while retention/privacy policy remains unresolved.
+
+Five production paths and four test files have source review; no compiler,
+test, provider or installed-capability result is claimed for this candidate.
+The proposed command controls currently contain 18 parent methods/32 nodes,
+including a test-binary real chat-leaf/Claude-adapter path with a local fake
+SDK held across force-exit/join of its sole app reader. Same proxy/provider
+PID+birth, fresh SDK/turn identities, authenticated replacement and original
+result are required; respawn/resume/resent prompt cannot substitute. The
+scanned-request count is a terminal snapshot, not proof that every late
+queued write was scanned. The added E2E source proposes two parents/nine
+nodes using the built production CLI for help and rejection branches only,
+with an executable trap witnessing any unexpected provider invocation.
+
+A separate owned-filesystem control compares the same selected profile
+scope before and after its missing vendor-state directory is created,
+contrasting direct and symlink parents. Source predicts a change for the
+symlink case because a missing path is bound literally but an existing path
+is resolved; no runtime failure or production path correction is claimed
+yet. The process fixture canonicalizes its temporary root before creating
+state so its own path spelling cannot manufacture a companion mismatch.
+This focused scope contrast runs before the unchanged four-parent sample;
+any correction requires an actual intended failure, reviewed source and
+re-pins, then the identical positive.
+
+Criteria are written before runtime in a private validation packet. The
+bounded sample selects four parents/eight nodes: partial publication,
+held original turn, Stop and SDK-free stdio/unix-v1 SIGPIPE contrasts. A
+separate protection-omission control must fail on the real diagnostic
+child's SIGPIPE, restore exact source and pass the identical positive before
+broader controls and regression. Root must grade actual discovery,
+treatment, failure/success and cleanup evidence; source counts may change
+only through another reviewed fixture/control revision. Each phase needs
+its own fresh reservation/census, without claiming continuous machine quiet.
+No sample has run yet. Mission 768's task 6 is pending; true desktop
+adoption/task 2 remains pending, including Swift bootstrap, lease-to-ledger
+protection and bounded checkpoint/outbox/ACK/privacy decisions.
