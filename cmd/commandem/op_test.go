@@ -60,6 +60,31 @@ func TestOpVerbRegistersAllFlags(t *testing.T) {
 	}
 }
 
+// TestOpHelpDisclosesInstallerHookBehavior is audit finding #3's disclosure
+// requirement (2026-10-15): `op -h` and the --execute flag's own help text
+// must say plainly that a landed stage's fast-forward merge happens in the
+// project's PRIMARY checkout and therefore fires that repo's post-merge
+// hook (e.g. `make install`) -- not just a buried code comment.
+func TestOpHelpDisclosesInstallerHookBehavior(t *testing.T) {
+	root := newRootCmd()
+	cmd, _, err := root.Find([]string{"op"})
+	if err != nil || cmd == root {
+		t.Fatal("op not registered")
+	}
+	long := cmd.Long
+	if !strings.Contains(long, "post-merge hook") {
+		t.Errorf("op -h long description does not disclose the post-merge hook/installer behavior: %q", long)
+	}
+	execFlag := cmd.Flags().Lookup("execute")
+	if execFlag == nil || !strings.Contains(execFlag.Usage, "post-merge hook") {
+		usage := ""
+		if execFlag != nil {
+			usage = execFlag.Usage
+		}
+		t.Errorf("op --execute flag help does not disclose the post-merge hook/installer behavior: %q", usage)
+	}
+}
+
 // TestOpPlanDispatchesNothing is the P2 acceptance test the coordinator
 // named explicitly: `op plan` must spend nothing and dispatch nothing. The
 // proof has two independent legs. (1) a structural one: op plan's own code
