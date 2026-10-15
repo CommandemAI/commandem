@@ -5,7 +5,7 @@
     xmlns:local="using:Commandem.Windows"
     Title="Commandem">
     <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
-    <Grid Padding="28" RowSpacing="18">
+    <Grid Padding="24" RowSpacing="14" AutomationProperties.AutomationId="WindowsShell">
         <Grid.Resources>
             <DataTemplate x:Key="ProjectTemplate">
                 <Border Padding="16" Margin="0,0,0,8" CornerRadius="8"
@@ -39,14 +39,14 @@
         </Grid.RowDefinitions>
         <StackPanel Spacing="8">
             <TextBlock Text="Commandem" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock Text="Your projects, chats and review workspace" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="Your projects, conversations and next actions" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="12">
             <Expander x:Name="SetupPanel" Header="Server connection" IsExpanded="True" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="12" HorizontalAlignment="Stretch">
                     <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-server:8080" />
                     <PasswordBox x:Name="TokenBox" Header="Device token" PasswordRevealMode="Hidden" />
-                    <TextBlock x:Name="CredentialMessage" Text="The token is stored in Windows Credential Locker. It is never saved in the connection settings file." TextWrapping="Wrap" />
+                    <TextBlock x:Name="CredentialMessage" Text="Windows stores your token securely. It is never saved in the connection settings file." TextWrapping="Wrap" />
                     <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP on a trusted network" />
                     <TextBlock Text="HTTP exposes your device token and server data to the network. Use HTTPS when possible." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -66,14 +66,28 @@
                     <TextBlock x:Name="ConnectionState" Text="Disconnected — add a server connection to load your projects." TextWrapping="Wrap" />
                     <TextBlock x:Name="ReadOnlyMessage" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
-                <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" IsEnabled="False" />
+                <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh now" Click="Refresh_Click" IsEnabled="False" />
                 <Button x:Name="CancelButton" Grid.Column="2" Content="Cancel refresh" Click="Cancel_Click" Visibility="Collapsed" />
             </Grid>
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" Visibility="Collapsed" />
         </StackPanel>
-        <Pivot x:Name="MainPages" Grid.Row="2" SelectionChanged="MainPages_SelectionChanged">
-            <PivotItem Header="Status">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <NavigationView x:Name="RootNavigation" Grid.Row="2" PaneDisplayMode="Left"
+                        OpenPaneLength="172" IsPaneOpen="True" IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False" IsBackButtonVisible="Collapsed" Header="Status"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        AutomationProperties.AutomationId="RootNavigation"
+                        AutomationProperties.Name="Main navigation"
+                        SelectionChanged="Navigation_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="NavStatus" Content="Status" Tag="Status" AutomationProperties.AutomationId="NavStatus" />
+                <NavigationViewItem Content="Needs you" Tag="NeedsYou" AutomationProperties.AutomationId="NavNeedsYou" />
+                <NavigationViewItem Content="Chat" Tag="Chat" AutomationProperties.AutomationId="NavChat" />
+                <NavigationViewItem Content="Approvals" Tag="Approvals" AutomationProperties.AutomationId="NavApprovals" />
+                <NavigationViewItem Content="Roadmap" Tag="Roadmap" AutomationProperties.AutomationId="NavRoadmap" />
+                <NavigationViewItem Content="Runs and tasks" Tag="Actions" AutomationProperties.AutomationId="NavRuns" />
+            </NavigationView.MenuItems>
+            <Grid>
+                <ScrollViewer x:Name="StatusPage" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12" Padding="0,8,12,20">
                         <InfoBar x:Name="StatusError" IsOpen="False" IsClosable="False" Severity="Warning" />
                         <TextBlock x:Name="SnapshotState" Text="No status snapshot loaded." TextWrapping="Wrap" />
@@ -88,12 +102,10 @@
                         <ItemsControl x:Name="IdleItems" ItemTemplate="{StaticResource ProjectTemplate}" />
                     </StackPanel>
                 </ScrollViewer>
-            </PivotItem>
-            <PivotItem Header="Inbox">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="NeedsYouPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Spacing="12" Padding="0,8,12,20">
                         <InfoBar x:Name="InboxError" IsOpen="False" IsClosable="False" Severity="Warning" />
-                        <TextBlock x:Name="InboxState" Text="No inbox loaded." TextWrapping="Wrap" />
+                        <TextBlock x:Name="InboxState" Text="No review items loaded." TextWrapping="Wrap" />
                         <TextBlock x:Name="InboxEmpty" Text="Connect to see items that need review." TextWrapping="Wrap" />
                         <ItemsControl x:Name="InboxItems" ItemTemplate="{StaticResource InboxTemplate}" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
@@ -102,10 +114,8 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
-            </PivotItem>
-            <PivotItem x:Name="WorkspacePage" Header="Workspace">
-                <local:P2WorkspaceView x:Name="WorkspaceView" />
-            </PivotItem>
-        </Pivot>
+                <local:P2WorkspaceView x:Name="WorkspaceView" Visibility="Collapsed" />
+            </Grid>
+        </NavigationView>
     </Grid>
 </Window>

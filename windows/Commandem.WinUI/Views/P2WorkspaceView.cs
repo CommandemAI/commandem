@@ -4,8 +4,11 @@ using Commandem.Windows.Client;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Commandem.Windows;
+
+public enum WorkspacePage { Chat, Approvals, Roadmap, Actions }
 
 // The native view receives an API, never a token or a settings path. The private
 // UI fixture host links this same source and injects a synthetic API.
@@ -15,7 +18,11 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly ApprovalsController approvals = new();
     private readonly RoadmapController roadmap = new();
     private readonly object renderSync = new();
-    private bool renderQueued, rendering, disposed, actionBusy;
+    private bool renderQueued, rendering, disposed, actionBusy, active;
+    private readonly ActiveRefreshLoop refreshLoop;
+    private WorkspacePage selectedPage;
+    private readonly Dictionary<WorkspacePage, FrameworkElement> screens = [];
+    private readonly List<(ListViewItem Item, Border Frame, TextBlock Role, TextBlock Body)> messageRows = [];
     private long connectionGeneration;
     private ICommandemP2Api? api;
     private ContentDialog? pendingDialog;
@@ -24,68 +31,82 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private string? sessionsSignature, approvalsSignature, roadmapSignature;
 
     private readonly TextBox project = Input("Project", "P2Project");
-    private readonly ComboBox provider = new() { Header = "Chat provider", Width = 180 };
-    private readonly Pivot pages = new();
+    private readonly ComboBox provider = new() { Header = "Chat provider", Width = 160 };
+    private readonly ContentControl pages = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly StackPanel context = new() { Orientation = Orientation.Horizontal, Spacing = 10 };
     private readonly TextBlock notice = Text("Connect a server to load your workspace.", "P2Notice");
-    private readonly ListView sessions = List("P2Sessions", 160);
-    private readonly TextBox transcript = Output("Transcript", "P2Transcript", 220);
+    private readonly ListView sessions = List("P2Sessions", 96);
+    private readonly ListView transcript = new() { SelectionMode = ListViewSelectionMode.None, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly TextBox draft = Input("Message", "P2Draft");
-    private readonly TextBlock chatNotice = Text("Load chats to check this device's permissions.", "P2ChatNotice");
-    private readonly Button loadChats = Button("Load chats", "P2LoadChats");
+    private readonly TextBlock chatNotice = Text("Choose a project to see its chats.", "P2ChatNotice");
     private readonly Button newChat = Button("New chat", "P2NewChat");
     private readonly Button older = Button("Load older messages", "P2Older");
-    private readonly Button send = Button("Send turn", "P2Send");
+    private readonly Button send = Button("Send", "P2Send");
     private readonly Button stop = Button("Stop receiving", "P2Stop");
-    private readonly Button retry = Button("Retry same turn", "P2Retry");
+    private readonly Button retry = Button("Retry same message", "P2Retry");
     private readonly ListView approvalList = List("P2Approvals", 220);
     private readonly TextBox approvalPreview = Output("Selected request", "P2ApprovalPreview", 150);
     private readonly TextBlock approvalNotice = Text("No approval snapshot loaded.", "P2ApprovalNotice");
-    private readonly Button loadApprovals = Button("Refresh approvals", "P2LoadApprovals");
     private readonly Button allow = Button("Allow", "P2Allow");
     private readonly Button deny = Button("Deny", "P2Deny");
     private readonly ListView missionList = List("P2Missions", 430);
     private readonly TextBlock roadmapNotice = Text("No roadmap snapshot loaded.", "P2RoadmapNotice");
-    private readonly Button loadRoadmap = Button("Refresh roadmap", "P2LoadRoadmap");
     private readonly ListView runs = List("P2Runs", 220);
-    private readonly TextBox task = Input("Task to stage for this project", "P2Task");
+    private readonly TextBox task = Input("Task description", "P2Task");
     private readonly TextBlock actionNotice = Text("Check permissions before sending actions.", "P2ActionNotice");
-    private readonly Button loadActions = Button("Refresh runs and permissions", "P2LoadActions");
     private readonly Button kill = Button("Stop selected run", "P2Kill");
-    private readonly Button enqueue = Button("Enqueue task", "P2Enqueue");
+    private readonly Button enqueue = Button("Add task to queue", "P2Enqueue");
 
     public P2WorkspaceView() : this(null) { }
 
     public P2WorkspaceView(ICommandemP2Api? client)
     {
+        refreshLoop = new ActiveRefreshLoop(RefreshActivePageAsync,
+            error => { if (!disposed) notice.Text = Error(error); });
         AutomationProperties.SetAutomationId(this, "P2Workspace");
         AutomationProperties.SetAutomationId(provider, "P2Provider");
         AutomationProperties.SetAutomationId(pages, "P2Pages");
+        AutomationProperties.SetAutomationId(transcript, "P2Transcript");
+        AutomationProperties.SetName(transcript, "Messages");
         foreach (string name in new[] { "claude", "codex", "gemini" }) provider.Items.Add(name);
         provider.SelectedIndex = 0;
         project.PlaceholderText = "Choose a project by name";
         project.Width = 300;
         draft.AcceptsReturn = true;
         draft.TextWrapping = TextWrapping.Wrap;
-        draft.MinHeight = 72;
+        draft.MinHeight = 64;
+        draft.MaxHeight = 84;
         task.AcceptsReturn = true;
         task.TextWrapping = TextWrapping.Wrap;
-        task.MinHeight = 72;
+        task.MinHeight = 64;
+        task.MaxHeight = 96;
+        sessions.MaxHeight = approvalList.MaxHeight = missionList.MaxHeight = runs.MaxHeight = double.PositiveInfinity;
+        context.Children.Add(project); context.Children.Add(provider);
 
-        pages.Items.Add(Page("Chat", "P2ChatPage", loadChats, newChat, chatNotice, sessions, older, transcript,
-            draft, Row(send, stop, retry)));
-        pages.Items.Add(Page("Approvals", "P2ApprovalsPage", loadApprovals, approvalNotice, approvalList,
-            approvalPreview, Row(allow, deny)));
-        pages.Items.Add(Page("Roadmap", "P2RoadmapPage", loadRoadmap, roadmapNotice, missionList));
-        pages.Items.Add(Page("Actions", "P2ActionsPage", loadActions, actionNotice, runs, kill,
-            Text("Enqueue stages a task; it does not start execution.", "P2EnqueueExplanation"), task, enqueue));
+        // Chat's transcript owns its scroll area; a surrounding ScrollViewer
+        // would measure it unbounded and push the reply/composer out of view.
+        var chats = Screen("P2ChatSessions", 1, newChat, sessions);
+        var conversation = Screen("P2Conversation", 1, older, transcript, draft, Row(send, stop, retry));
+        var chatColumns = new Grid { ColumnSpacing = 14 };
+        chatColumns.ColumnDefinitions.Add(new() { Width = new GridLength(220) });
+        chatColumns.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        chatColumns.Children.Add(chats);
+        Grid.SetColumn(conversation, 1); chatColumns.Children.Add(conversation);
+        screens[WorkspacePage.Chat] = Screen("P2ChatPage", 1, chatNotice, chatColumns);
+        screens[WorkspacePage.Approvals] = Screen("P2ApprovalsPage", 1,
+            approvalNotice, approvalList, approvalPreview, Row(allow, deny));
+        screens[WorkspacePage.Roadmap] = Screen("P2RoadmapPage", 1, roadmapNotice, missionList);
+        screens[WorkspacePage.Actions] = Screen("P2ActionsPage", 1, actionNotice, runs, kill,
+            Text("Adding a task to the queue does not start it.", "P2EnqueueExplanation"), task, enqueue);
         var root = new Grid { RowSpacing = 10 };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
-        root.Children.Add(Row(project, provider));
+        root.Children.Add(context);
         Grid.SetRow(notice, 1); root.Children.Add(notice);
         Grid.SetRow(pages, 2); root.Children.Add(pages);
         Content = root;
+        pages.Content = screens[WorkspacePage.Chat];
 
         chat.Changed += _ => QueueRender();
         approvals.Changed += _ => QueueRender();
@@ -101,20 +122,15 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         approvalList.SelectionChanged += (_, _) => RenderApprovals();
         runs.SelectionChanged += (_, _) => RenderActions();
         task.TextChanged += (_, _) => RenderActions();
-        loadChats.Click += async (_, _) => await Safe(() => chat.LoadSessionsAsync(project.Text.Trim(), Provider, lifetime.Token));
         newChat.Click += async (_, _) => await Safe(() => chat.LoadSessionsAsync(project.Text.Trim(), Provider, lifetime.Token));
         older.Click += async (_, _) => await Safe(() => chat.LoadOlderAsync(lifetime.Token));
         send.Click += async (_, _) => await Safe(() => chat.SendAsync(cancellation: lifetime.Token));
         stop.Click += (_, _) => chat.CancelReceiving();
         retry.Click += async (_, _) => await Safe(() => chat.RetryAsync(lifetime.Token));
-        loadApprovals.Click += async (_, _) => await Safe(() => approvals.RefreshAsync(lifetime.Token));
         allow.Click += async (_, _) => await Decide("allow");
         deny.Click += async (_, _) => await Decide("deny");
-        loadRoadmap.Click += async (_, _) => await Safe(() => roadmap.RefreshAsync(lifetime.Token));
-        loadActions.Click += async (_, _) => await RefreshActions();
         kill.Click += async (_, _) => await Safe(KillSelected);
         enqueue.Click += async (_, _) => await Enqueue();
-        pages.SelectionChanged += (_, e) => { if (!rendering && ReferenceEquals(e.OriginalSource, pages)) chat.CancelReceiving(); };
         SetConnection(client);
     }
 
@@ -124,11 +140,53 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         if (rendering || disposed) return;
         chat.SetContext(project.Text.Trim(), Provider);
         RenderAll();
+        if (active && selectedPage == WorkspacePage.Chat && api is not null)
+            refreshLoop.Restart(TimeSpan.FromMilliseconds(350));
+    }
+
+    public void ShowPage(WorkspacePage page)
+    {
+        if (disposed) return;
+        if (!screens.TryGetValue(page, out var screen)) throw new ArgumentOutOfRangeException(nameof(page));
+        bool changed = selectedPage != page;
+        selectedPage = page;
+        pages.Content = screen;
+        context.Visibility = page is WorkspacePage.Chat or WorkspacePage.Actions ? Visibility.Visible : Visibility.Collapsed;
+        if (changed)
+        {
+            chat.CancelReceiving();
+            if (active && api is not null) refreshLoop.Restart();
+        }
+    }
+
+    public void SetActive(bool value)
+    {
+        if (disposed || active == value) return;
+        active = value;
+        if (value && api is not null) refreshLoop.Restart();
+        else { refreshLoop.Stop(); chat.CancelReceiving(); }
+    }
+
+    private async Task RefreshActivePageAsync(CancellationToken cancellation)
+    {
+        if (disposed || !active || api is null) return;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellation);
+        switch (selectedPage)
+        {
+            case WorkspacePage.Chat: await chat.RefreshSessionsAsync(linked.Token); break;
+            case WorkspacePage.Approvals:
+                if (!approvals.Snapshot.Value.IsLoading && approvals.Snapshot.Value.PendingIds.Count == 0)
+                    await approvals.RefreshAsync(linked.Token);
+                break;
+            case WorkspacePage.Roadmap: await roadmap.RefreshAsync(linked.Token); break;
+            case WorkspacePage.Actions: await RefreshActions(linked.Token); break;
+        }
     }
 
     public void SetConnection(ICommandemP2Api? client)
     {
         if (disposed) return;
+        refreshLoop.Stop();
         connectionGeneration++;
         pendingDialog?.Hide();
         var previous = lifetime;
@@ -144,8 +202,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         approvals.SetConnection(client);
         roadmap.SetConnection(client);
         sessionsSignature = approvalsSignature = roadmapSignature = null;
-        notice.Text = client is null ? "Connect a server to load your workspace." : "Choose a project and load a screen. Actions require verified dispatch permission.";
+        notice.Text = client is null ? "Connect a server to load your workspace." : "Updates automatically while this screen is open.";
         RenderAll();
+        if (active && client is not null) refreshLoop.Restart();
     }
 
     public void CancelReceiving() => chat.CancelReceiving();
@@ -177,14 +236,20 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private void RenderChat()
     {
         var s = chat.Snapshot.Value;
-        string signature = string.Join("\n", s.Sessions.Select(x => x.Id + "|" + x.Provider + "|" + x.SourceProject + "|" + x.Title));
+        string signature = string.Join("\n", s.Sessions.Select(x => x.Id + "|" + x.Provider + "|" + x.SourceProject + "|" + x.Title + "|" + x.Messages));
         if (signature != sessionsSignature)
         {
             sessionsSignature = signature;
             sessions.Items.Clear();
             foreach (var session in s.Sessions)
-                sessions.Items.Add(Item(session, session.Title ?? "Untitled chat",
-                    session.Provider + " · " + (session.SourceProject ?? s.Project) + " · " + session.Messages + " messages"));
+            {
+                var row = Item(session, session.Title ?? "Untitled chat",
+                    session.Provider + " · " + (session.SourceProject ?? s.Project) + " · " + session.Messages + " messages");
+                row.Padding = new Thickness(4, 2, 4, 2);
+                var labels = ((StackPanel)row.Content).Children.OfType<TextBlock>().ToArray();
+                labels[0].FontSize = 14; labels[1].FontSize = 12;
+                sessions.Items.Add(row);
+            }
         }
         // Context can reset while the returned list is byte-for-byte identical.
         // Synchronize selection too, so the sole row can be selected again.
@@ -193,7 +258,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
             (string.IsNullOrWhiteSpace(session.Provider) ? s.Provider : session.Provider) == s.Provider &&
             (string.IsNullOrWhiteSpace(session.SourceProject) ? s.Project : session.SourceProject) == s.SessionProject);
         if (!ReferenceEquals(sessions.SelectedItem, selectedRow)) sessions.SelectedItem = selectedRow;
-        loadChats.IsEnabled = newChat.IsEnabled = api is not null && !string.IsNullOrWhiteSpace(project.Text) && !s.IsLoadingSessions && !s.IsSending;
+        newChat.IsEnabled = api is not null && !string.IsNullOrWhiteSpace(project.Text) && !s.IsLoadingSessions && !s.IsSending;
         sessions.IsEnabled = !s.IsSending;
         older.IsEnabled = s.CanLoadOlder;
         send.IsEnabled = s.CanSend && !s.CanRetry;
@@ -201,16 +266,52 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         stop.IsEnabled = s.IsSending;
         draft.IsEnabled = api is not null && !s.IsSending;
         if (draft.Text != s.Draft) draft.Text = s.Draft;
-        string history = string.Join("\n\n", s.Messages.Select(m => m.Role + ":\n" + m.Text));
-        string text = history + (s.Completed || s.AssistantText.Length == 0 ? "" : "\n\nAssistant:\n" + s.AssistantText);
-        if (transcript.Text != text) transcript.Text = text;
-        chatNotice.Text = s.Error ?? s.Notice ?? (s.Confirmation is not null
-            ? "The server is waiting for confirmation. The turn has not completed."
-            : s.IsSending ? "Receiving the turn. Stopping reception does not confirm whether server execution stopped."
-            : s.Completed ? "Turn completed."
-            : s.IsLoadingTranscript || s.IsLoadingSessions ? "Loading chats…"
-            : s.Access.Reason ?? "Ready. Each send checks device permissions again.");
-        if (s.CanRetry) chatNotice.Text += " Retry same turn preserves its idempotency key; a duplicate response is not a transcript replay.";
+        RenderMessages(Presentation.ChatMessages(s));
+        chatNotice.Text = s.Error ?? s.SessionError ?? s.Notice ?? (s.Confirmation is not null
+            ? "The server is waiting for confirmation. The message has not completed."
+            : s.IsSending ? "Receiving the reply. Stopping reception does not confirm whether server execution stopped."
+            : s.Completed ? "Reply complete."
+            : s.IsLoadingTranscript || s.IsLoadingSessions ? "Updating chats…"
+            : string.IsNullOrWhiteSpace(s.Project) ? "Choose a project to see its chats."
+            : s.Access.Reason ?? (s.Sessions.Count == 0 ? "No chats yet. Start a new chat below." : "Select a chat or start a new one."));
+        if (s.CanRetry) chatNotice.Text += " Retry sends the same message again. It may run again if the server no longer remembers the first attempt.";
+    }
+
+    private void RenderMessages(IReadOnlyList<ChatMessageCard> cards)
+    {
+        while (messageRows.Count > cards.Count)
+        {
+            transcript.Items.RemoveAt(messageRows.Count - 1);
+            messageRows.RemoveAt(messageRows.Count - 1);
+        }
+        for (int index = 0; index < cards.Count; index++)
+        {
+            var card = cards[index];
+            if (index == messageRows.Count)
+            {
+                var role = Text("", "P2MessageRole" + index);
+                role.FontSize = 12;
+                var body = Text("", "P2MessageBody" + index);
+                body.IsTextSelectionEnabled = true;
+                var frame = new Border
+                {
+                    Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 2, 0, 6),
+                    CornerRadius = new CornerRadius(10),
+                    Child = new StackPanel { Spacing = 5, Children = { role, body } }
+                };
+                var item = new ListViewItem { Content = frame, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+                AutomationProperties.SetAutomationId(item, "P2Message" + index);
+                transcript.Items.Add(item);
+                messageRows.Add((item, frame, role, body));
+            }
+            var row = messageRows[index];
+            row.Role.Text = card.Speaker;
+            if (row.Body.Text != card.Text) row.Body.Text = card.Text;
+            row.Frame.HorizontalAlignment = card.IsUser ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+            string brush = card.IsUser ? "ControlFillColorSecondaryBrush" : "CardBackgroundFillColorDefaultBrush";
+            if (Application.Current.Resources.TryGetValue(brush, out var background)) row.Frame.Background = background as Brush;
+            AutomationProperties.SetName(row.Item, card.Speaker + " message");
+        }
     }
 
     private void RenderApprovals()
@@ -233,7 +334,6 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         var selected = (approvalList.SelectedItem as ListViewItem)?.Tag as Approval;
         bool canDecide = selected is not null && s.Access.CanMutate && !s.PendingIds.Contains(selected.Id);
         allow.IsEnabled = deny.IsEnabled = canDecide;
-        loadApprovals.IsEnabled = api is not null && !s.IsLoading;
         approvalPreview.Text = selected is null ? "Select a request to inspect it before deciding." : selected.Preview + (string.IsNullOrEmpty(selected.Diff) ? "" : "\n\n" + selected.Diff);
         approvalNotice.Text = s.Error ?? (s.IsLoading ? "Loading approvals…" : s.Access.Reason ?? (s.Items.Count == 0 ? "No pending approvals." : s.Items.Count + " pending approvals."));
     }
@@ -250,7 +350,6 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
             foreach (var m in missions ?? []) missionList.Items.Add(Item(m, m.Title,
                 m.Project + " · " + m.Status + (m.TasksTotal is > 0 ? " · " + m.TasksDone + "/" + m.TasksTotal + " tasks" : "")));
         }
-        loadRoadmap.IsEnabled = api is not null && !s.IsLoading;
         roadmapNotice.Text = s.Error ?? (s.IsLoading ? "Loading roadmap…" : s.Roadmap is null ? "No roadmap snapshot loaded."
             : s.Roadmap.MissionsDone + "/" + s.Roadmap.MissionsTotal + " missions done. Read-only." + (s.IsStale ? " Previous snapshot may be stale." : ""));
     }
@@ -258,7 +357,6 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private void RenderActions()
     {
         if (disposed) return;
-        loadActions.IsEnabled = api is not null && !actionBusy;
         kill.IsEnabled = pendingDialog is null && !actionBusy && actionAccess.CanMutate && runs.SelectedItem is ListViewItem { Tag: RunRow };
         enqueue.IsEnabled = !actionBusy && actionAccess.CanMutate && !string.IsNullOrWhiteSpace(project.Text) && !string.IsNullOrWhiteSpace(task.Text);
     }
@@ -269,16 +367,19 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
             await Safe(() => approvals.DecideAsync(selected.Id, decision, lifetime.Token));
     }
 
-    private async Task RefreshActions()
+    private async Task RefreshActions(CancellationToken cancellation = default)
     {
         if (api is null || actionBusy) return;
-        var client = api; var generation = connectionGeneration; var token = lifetime.Token;
+        var client = api; var generation = connectionGeneration;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellation);
+        var token = linked.Token;
         actionBusy = true; actionAccess = MutationAccess.Unknown; RenderActions();
         try
         {
             var permissions = client.GetMutationAccessAsync(token);
             var queue = client.GetQueueAsync(cancellation: token);
             await Task.WhenAll(permissions, queue);
+            token.ThrowIfCancellationRequested();
             if (disposed || generation != connectionGeneration) return;
             actionAccess = await permissions;
             runs.Items.Clear();
@@ -287,6 +388,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
                     runs.Items.Add(Item(run, run.Task, run.Project + " · " + run.Phase));
             actionNotice.Text = actionAccess.Reason ?? "Select a run to stop, or stage a task. Every action checks permissions again.";
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { if (!disposed && generation == connectionGeneration) { actionAccess = MutationAccess.Unknown; actionNotice.Text = Error(error); } }
         finally { if (!disposed && generation == connectionGeneration) { actionBusy = false; RenderActions(); } }
     }
@@ -302,7 +404,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         try
         {
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || disposed || generation != connectionGeneration) return;
-            await Action(async (client, token) => { await client.KillRunAsync(selected.RunId, token); return "Server acknowledged the stop request. Refresh runs to check its outcome."; });
+            await Action(async (client, token) => { await client.KillRunAsync(selected.RunId, token); return "Server acknowledged the stop request. The run list will update automatically."; });
         }
         finally { pendingDialog = null; if (!disposed) RenderActions(); }
     }
@@ -311,7 +413,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     {
         if (!enqueue.IsEnabled) return;
         string target = project.Text.Trim(), content = task.Text;
-        await Action(async (client, token) => { await client.EnqueueAsync(target, content, token); return "Task staged. This action did not start execution."; });
+        await Action(async (client, token) => { await client.EnqueueAsync(target, content, token); return "Task added to the queue. It has not started."; });
     }
 
     private async Task Action(Func<ICommandemP2Api, CancellationToken, Task<string>> operation)
@@ -352,12 +454,17 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private static ListView List(string id, double height) { var x = new ListView { MaxHeight = height, SelectionMode = ListViewSelectionMode.Single }; AutomationProperties.SetAutomationId(x, id); return x; }
     private static Button Button(string text, string id) { var x = new Button { Content = text }; AutomationProperties.SetAutomationId(x, id); return x; }
     private static StackPanel Row(params UIElement[] children) { var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; foreach (var c in children) p.Children.Add(c); return p; }
-    private static PivotItem Page(string title, string id, params UIElement[] children)
+    private static Grid Screen(string id, int scrollingRow, params FrameworkElement[] children)
     {
-        var body = new StackPanel { Spacing = 10, Padding = new Thickness(0, 8, 12, 20) };
-        foreach (var child in children) body.Children.Add(child);
-        var page = new PivotItem { Header = title, Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
-        AutomationProperties.SetAutomationId(page, id); return page;
+        var body = new Grid { RowSpacing = 8, Padding = new Thickness(0, 4, 12, 8) };
+        AutomationProperties.SetAutomationId(body, id);
+        for (int index = 0; index < children.Length; index++)
+        {
+            body.RowDefinitions.Add(new() { Height = index == scrollingRow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetRow(children[index], index);
+            body.Children.Add(children[index]);
+        }
+        return body;
     }
     private static ListViewItem Item(object value, string title, string detail) => new()
     {
@@ -368,6 +475,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     {
         if (disposed) return;
         disposed = true; connectionGeneration++;
+        refreshLoop.Dispose();
         lifetime.Cancel(); lifetime.Dispose();
         chat.Dispose(); approvals.Dispose(); roadmap.Dispose();
         GC.SuppressFinalize(this);

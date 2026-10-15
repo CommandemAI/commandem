@@ -89,11 +89,22 @@ The native adapter uses Microsoft's
 The unpackaged app uses the App SDK's automatic registration-free WinRT
 initialization through `WindowsPackageType=None` and native SDK bundling.
 
-## Workspace
+## Navigation and conversations
 
-Alongside attention-bucketed status and a read-only inbox, Workspace offers
-chat sessions, paged transcripts, streamed turns, approval decisions, a read-only
-roadmap, and stop/enqueue actions. Enter a project name and load a screen.
+The persistent navigation pane opens Status, Needs you, Chat, Approvals,
+Roadmap, and Runs and tasks directly. Needs you is the read-only review inbox.
+Each selected section loads automatically and refreshes 30 seconds after its
+previous read completes. Enter a project name for Chat or Runs and tasks;
+chat context edits are coalesced briefly. Leaving a section cancels its refresh.
+Each refresh loop allows one callback at a time; the overview and workspace
+use separate loops. Refreshing chats preserves the selected conversation,
+draft and retry identity, and skips active sends and transcript loads.
+
+Chat renders separate selectable message cards with You/Agent speaker labels,
+paged history and streamed turns. System and tool messages retain their own
+labels; unknown roles use Message without changing the generated payload.
+Approvals supports decisions, Roadmap is read-only, and Runs and tasks supports
+confirmed stop requests and adding tasks to the queue.
 Session reads and resumed turns use the session's source project, including
 workbench sessions. Enqueue stages a task; it does not start execution. Stopping
 a run requires confirmation; an acknowledgement is not proof the run stopped.
@@ -119,6 +130,8 @@ The client consumes generated payloads for all endpoints. Controller state is
 presentation state, not a second wire contract. It cancels old reads/streams on
 connection or chat context changes and discards late responses from that context.
 Inbox mutation and local Go-service lifecycle controls remain outside this slice.
+See [the P3 parity record](../docs/windows-p3-parity.md) for the causal controls,
+refresh limits and synthetic-shell composition boundary.
 
 ## Verification
 

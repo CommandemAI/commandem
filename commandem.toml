@@ -19277,7 +19277,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-eced4d8a"
   title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
-  status = "next"
+  status = "now"
   note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -19302,6 +19302,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-727a80d4"
     title = "Qualify native WinUI x64 builds and a real Windows x64 device before release"
+
+  [[mission.task]]
+    id = "t-3864e422"
+    title = "Qualify Windows P3 flat navigation, message cards and bounded automatic loading with native screenshots"
 
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
@@ -19346,6 +19350,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "VM portion of t-727a80d4 qualified on 86db43b3, base e80e6e31. Unchanged-source x64 build failed NETSDK1032 with actual exit 1 and no platform override. Minimal RID/target repair gives explicit x64 and default ARM64 builds with zero warnings/errors. All 38 native PE files, including the apphost, are AMD64; the same grader rejects the ARM64 opposite. Tracked validator on SDK 9.0.315 exits naturally 0 with 194 exact test passes and zero skips, including owned Locker. Actual testhost CPU remains UNKNOWN despite the x64 request. Recovered pre-cut product UI directly reports process 8664, host AA64 and raw WOW64 field 0; owner, birth and Session 2 agree. Protected setup, HTTP off, disabled Refresh, three status buckets and read-only Inbox pass; product and observer close naturally 0. No smoke replay after relaunch. Three admission controls pass; failed private instruments remain recorded. Fresh closure binds 114 source and 269 runtime hashes, absent settings and zero owned tasks/processes/compilers; VM released. docs/windows-x64-release-gate.md distinguishes native-x64 VM software checks from hardware checks. Physical x64 release acceptance remains pending; t-727a80d4 stays open. No install, provider/server call, full Go suite, land or push. Evidence: orchestration/evidence/codex-windows-x64-20261015/."
     at = "2026-10-15T21:35:24Z"
+
+  [[mission.comment]]
+    text = "Owner assigned P3 after the x64 VM handoff. Android screenshots and web navigation/message components confirm the intended parity; current Windows has nested pivots, manual-only loads and a serialized transcript TextBox. Current main 19042e6f is adopted with the qualified x64 patch. Frozen baseline native controls will verify delivered navigation with zero automatic reads, rendered history without separate message cards, and absent direct shell destinations before treatment. Then flat navigation, active-only bounded refresh preserving chat identity, message cards, native tests/ARM64 Debug and fresh synthetic screenshots. Physical x64 task remains open. Criteria: orchestration/evidence/codex-windows-p3-20261015/PREREGISTRATION.md."
+    at = "2026-10-15T21:40:41Z"
 
 [[mission]]
   id = "m-85b52648"
