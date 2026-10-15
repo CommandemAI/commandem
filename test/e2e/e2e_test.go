@@ -32,6 +32,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/privacy"
@@ -893,6 +894,78 @@ func TestTriggersLifecycle(t *testing.T) {
 	out, _, code := c.run("triggers")
 	if code != 0 || !strings.Contains(out, "rule") {
 		t.Errorf("triggers preview after init exit %d:\n%s", code, out)
+	}
+
+	// verify_failed (Mission 847 follow-up): a rule scoped to that one
+	// event must fire for a run whose OWN --verify gate failed
+	// (AgentRun.VerifyFailed) and must NOT fire for an ordinary failed run
+	// that never carried that flag -- the whole point of the new event is
+	// to be a strict subset of run_failed, not an alias for it.
+	triggersPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "triggers.toml")
+	rule := "\n[[rule]]\nname  = \"verify-gate-failed\"\nproject = \"alpha\"\nevent = \"verify_failed\"\ndo    = \"notify\"\n"
+	existing, err := os.ReadFile(triggersPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(triggersPath, append(existing, rule...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HOME", c.home)
+	t.Setenv("COMMANDEM_HOME", "")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "verify-fail-1", Project: "alpha", Phase: agents.Failed,
+		Err: "verify failed: exit status 1", VerifyFailed: true,
+		EnqueuedAt: now, StartedAt: now, EndedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "ordinary-fail-1", Project: "alpha", Phase: agents.Failed,
+		Err: "some other error", VerifyFailed: false,
+		EnqueuedAt: now, StartedAt: now, EndedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	jsonOut, stderr, code := c.run("triggers", "--json")
+	if code != 0 {
+		t.Fatalf("triggers --json exit %d: %s\n%s", code, jsonOut, stderr)
+	}
+	var got struct {
+		WouldFire []struct {
+			Rule    string `json:"rule"`
+			Project string `json:"project"`
+			Action  string `json:"action"`
+			Reason  string `json:"reason"`
+			RunID   string `json:"run_id,omitempty"`
+		} `json:"would_fire"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
+		t.Fatalf("triggers --json unmarshal: %v\n%s", err, jsonOut)
+	}
+	var fired, misfired bool
+	for _, f := range got.WouldFire {
+		if f.Rule == "verify-gate-failed" && f.RunID == "verify-fail-1" {
+			fired = true
+			if !strings.Contains(f.Reason, "verify") {
+				t.Errorf("verify_failed firing reason should mention verify: %q", f.Reason)
+			}
+		}
+		if f.Rule == "verify-gate-failed" && f.RunID == "ordinary-fail-1" {
+			misfired = true
+		}
+	}
+	if !fired {
+		t.Errorf("verify_failed rule did not fire for the verify-gated failure: %s", jsonOut)
+	}
+	if misfired {
+		t.Errorf("verify_failed rule fired for an ordinary (non-verify) failure: %s", jsonOut)
 	}
 }
 

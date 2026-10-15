@@ -313,6 +313,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	if xerr == nil && r.VerifyCmd != "" {
 		check := gateCommand(ctx, runDir, r.VerifyCmd)
 		if output, err := check.CombinedOutput(); err != nil {
+			r.VerifyFailed = true
 			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
 		}
 	}

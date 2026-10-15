@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/providertrace"
@@ -144,6 +145,9 @@ func projectProviderTrace(runID string, trace providertrace.Trace, add func(repl
 			}
 			if source.IsError != nil {
 				detail["error"] = *source.IsError
+				if *source.IsError {
+					detail["failure_kind"] = replayFailureKind(source.FailureKind)
+				}
 			}
 			if source.DurationMS != nil {
 				detail["duration_ms"] = *source.DurationMS
@@ -157,13 +161,25 @@ func projectProviderTrace(runID string, trace providertrace.Trace, add func(repl
 				if source.DurationMS != nil {
 					resultAt = resultAt.Add(time.Duration(*source.DurationMS) * time.Millisecond)
 				}
+				resultDetail := map[string]any{"error": *source.IsError, "body_available": false}
 				summary := source.Tool + " completed; result body unavailable"
 				if *source.IsError {
-					summary = source.Tool + " failed; result body unavailable"
+					// Carry the SAME closed FailureKind vocabulary (and
+					// ordinary/alarming split) trace/sessiontrace/chat/owner-eye
+					// already use, rather than collapsing every error to one
+					// "failed" label -- see ownereye.OrdinaryFailureKinds and
+					// the toolfail2 chain (ba2fd0fe/4e4791ae/671104b6).
+					kind := replayFailureKind(source.FailureKind)
+					resultDetail["failure_kind"] = kind
+					if ownereye.OrdinaryFailureKinds[kind] {
+						summary = fmt.Sprintf("%s exited (%s); result body unavailable", source.Tool, kind)
+					} else {
+						summary = fmt.Sprintf("%s failed (%s); result body unavailable", source.Tool, kind)
+					}
 				}
 				add(replayEvent{ID: id + ":result", TS: resultAt, Source: "transcript", Kind: "tool_result", Actor: "commandem",
 					Parent: id, Grade: "observed", Relation: "evidence-for", Summary: summary, Ref: ref,
-					Detail: map[string]any{"error": *source.IsError, "body_available": false}})
+					Detail: resultDetail})
 			}
 		case providertrace.EventToolResult:
 			resultParent, relation := parent, "structural"
@@ -182,6 +198,21 @@ func projectProviderTrace(runID string, trace providertrace.Trace, add func(repl
 		*limits = append(*limits, replayLimit{Code: code,
 			Detail: fmt.Sprintf("%s@%s %s fidelity is %s: %s", trace.Identity.Provider, trace.Identity.Profile, gap.Area, fidelity, gap.Reason)})
 	}
+}
+
+// replayFailureKind normalizes an upstream FailureKind to the closed
+// vocabulary's safe default (agents.FailureError) when unset, so an older
+// archive entry or an unclassified result never leaves Replay's
+// failure_kind field empty. Never reclassifies text itself -- the kind is
+// always sourced from the SAME shared classifier
+// (agents.ClassifyToolFailure, via sessiontrace -> providertrace) trace,
+// chat, and owner-eye already read; this function only fills the gap when
+// that upstream classification is missing.
+func replayFailureKind(kind string) string {
+	if kind == "" {
+		return agents.FailureError
+	}
+	return kind
 }
 
 func traceFidelity(report providertrace.FidelityReport, area string) providertrace.Fidelity {

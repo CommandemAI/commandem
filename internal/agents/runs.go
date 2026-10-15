@@ -236,6 +236,17 @@ type AgentRun struct {
 	// runs it after auto-execute and marks the run Failed if it exits
 	// non-zero, so a broken task can't silently reach Done.
 	VerifyCmd string `json:"verify_cmd,omitempty"`
+	// VerifyFailed records that THIS run's Failed phase was specifically
+	// caused by its --verify gate (VerifyCmd exiting non-zero) -- distinct
+	// from the agent's own turn erroring, a gate-contract evidence
+	// failure, or a quota exhaustion. Set by executeRun/
+	// runnerExecuteClaimedWithTurns at the same point they mark the run
+	// Failed; read by internal/triggers' "verify_failed" lifecycle event
+	// (Mission 847 follow-up) so a rule can react to a verify-gate miss
+	// specifically rather than any run_failed. Additive/omitempty per the
+	// state-file evolution doctrine: an older binary that never sets this
+	// field simply never satisfies the new event.
+	VerifyFailed bool `json:"verify_failed,omitempty"`
 	// Node names the fleet surface a run belongs to (Outpost phase 3 fleet
 	// aggregation; Managed Agents, M3). For an OUTPOST node it is set only
 	// in-memory for runs folded in from `commandem fleet` nodes -- never

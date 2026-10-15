@@ -128,6 +128,14 @@ var thresholdEvents = map[string]bool{
 //	"budget_capped"     a run completed because it hit --max-budget-usd
 //	                    (Phase done, Reason "budget" -- the same Reason
 //	                    `queue`/`queue --receipts` already surfaces).
+//	"verify_failed"     a run reached Phase failed because its OWN
+//	                    --verify gate exited non-zero (AgentRun.
+//	                    VerifyFailed; Mission 847 follow-up) -- a strict
+//	                    SUBSET of run_failed, for a rule that wants to
+//	                    react to a verify-gate miss specifically rather
+//	                    than any failure reason. A run_failed rule still
+//	                    fires for the same event too (the closed event
+//	                    set is additive, not a replacement).
 var runEvents = map[string]bool{
 	"run_started":       true,
 	"run_finished":      true,
@@ -136,6 +144,7 @@ var runEvents = map[string]bool{
 	"awaiting_approval": true,
 	"approval_pending":  true, // alias for awaiting_approval
 	"budget_capped":     true,
+	"verify_failed":     true,
 }
 
 // knownEvent reports whether ev (already lower-cased + trimmed) is a
@@ -425,6 +434,10 @@ type RunState struct {
 	Reason    string // e.g. "budget" (agents.AgentRun.Reason)
 	Err       string // e.g. "killed via commandem kill" (agents.AgentRun.Err)
 	StartedAt time.Time
+	// VerifyFailed mirrors agents.AgentRun.VerifyFailed: this Failed run's
+	// failure was specifically its own --verify gate exiting non-zero.
+	// Read only by the "verify_failed" event.
+	VerifyFailed bool
 }
 
 // ownerKilledPrefix is the common prefix every direct `commandem kill` /
@@ -478,6 +491,10 @@ func (c Config) MatchRuns(runs []RunState, now time.Time) []Firing {
 				if r.Phase != RunPhaseFailed {
 					continue
 				}
+			case "verify_failed":
+				if r.Phase != RunPhaseFailed || !r.VerifyFailed {
+					continue
+				}
 			case "run_killed":
 				if r.Phase != RunPhaseKilled {
 					continue
@@ -520,6 +537,12 @@ func runEventReason(event string, r RunState) string {
 			reason = "no error recorded"
 		}
 		return fmt.Sprintf("run %s failed: %s", r.RunID, reason)
+	case "verify_failed":
+		reason := strings.TrimSpace(r.Err)
+		if reason == "" {
+			reason = "no error recorded"
+		}
+		return fmt.Sprintf("run %s failed its --verify gate: %s", r.RunID, reason)
 	case "run_killed":
 		return fmt.Sprintf("run %s was killed", r.RunID)
 	case "budget_capped":
@@ -628,12 +651,21 @@ do      = "notify"
 # AGENT-RUN-LIFECYCLE events (Mission 847) fire on one agent run's own
 # transitions, read from commandem's run store (the same data "queue" shows).
 # Events: run_started | run_finished | run_failed | run_killed |
-# awaiting_approval | budget_capped. Each fires once per (rule, project, run).
+# awaiting_approval | budget_capped | verify_failed. Each fires once per
+# (rule, project, run).
 
 # Notify whenever any fleet run fails.
 # [[rule]]
 # name  = "any-run-failed"
 # event = "run_failed"
+# do    = "notify"
+
+# Notify specifically when a run's own --verify gate exited non-zero (a
+# strict subset of run_failed, for when you only care about the verify
+# gate rather than every failure reason).
+# [[rule]]
+# name  = "verify-gate-failed"
+# event = "verify_failed"
 # do    = "notify"
 
 # Notify when a run sits awaiting your approval for 10+ minutes.
