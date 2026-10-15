@@ -161,6 +161,20 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 				opts.Effort = binding.Effort
 			}
 		}
+		// Only our built-in defaults are pinned. Explicit command, project and
+		// global role selections retain their exact model/alias semantics.
+		// Pinning changes the selected version versus the validation sample's
+		// mutable aliases; disclose it rather than claiming equal cost/quality.
+		if resolved == "claude" && modelRaw == "" && claudeModel == "" && super.Source == "default" {
+			family := opts.Model
+			if family == "" {
+				family = "sonnet"
+			}
+			if pinned, ok := llm.DefaultClaudeAuditModel(family); ok && strings.TrimSpace(os.Getenv("ANTHROPIC_DEFAULT_"+strings.ToUpper(family)+"_MODEL")) == "" {
+				opts.Model = pinned
+				fmt.Fprintf(os.Stderr, "commandem: audit default model pinned: %s -> %s\n", family, pinned)
+			}
+		}
 		p, err := llm.ResolveConfigured(resolved, opts)
 		if super.Role == roles.Trivial && modelRaw == "" && claudeModel == "" && !cmd.Flags().Changed("agents") && !cmd.Flags().Changed("judges") {
 			p, err = configuredRoleProvider(super)
@@ -179,6 +193,7 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 
 	// Budget the material to the SMALLEST window on the panel (a 4k-window
 	// local judge must see the same capped material, not error).
+	materialOriginalChars := len(material)
 	budget := 0
 	for _, s := range panel {
 		if !s.available {
@@ -188,9 +203,11 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			budget = b
 		}
 	}
-	if budget > 0 && len(material) > budget {
+	materialTruncated := budget > 0 && len(material) > budget
+	if materialTruncated {
 		material = material[:budget] + "\n... (material truncated to fit the smallest judge's context window)"
 	}
+	materialPreparedChars := len(material)
 
 	if !execute {
 		fmt.Printf("commandem: committee audit (dry run) -- %s\n", subject)
@@ -205,8 +222,11 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			}
 			fmt.Printf("  agent %-13s %-30s %s  model=%s effort=%s thinking=%s\n",
 				s.label, state, cost, auditOptionDisplay(s.options.Model), auditOptionDisplay(s.options.Effort), auditOptionDisplay(s.options.Thinking))
+			window := llm.ContextWindow(s.p)
+			fmt.Printf("    context_tokens=%d context_reason=%s\n", window.Tokens, window.Reason)
 		}
 		fmt.Printf("  material: %d chars (%s)\n", len(material), materialKind)
+		fmt.Printf("  material: original_chars=%d prepared_chars=%d truncated=%t\n", materialOriginalChars, materialPreparedChars, materialTruncated)
 		if question != "" {
 			fmt.Printf("  question: %s\n", question)
 		}
@@ -221,73 +241,67 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 
 	var judges []audit.Judge
-	var cheapest llm.Provider
+	var secondarySeats []auditSecondarySeat
 	for _, s := range panel {
 		if !s.available {
 			fmt.Fprintf(os.Stderr, "commandem: judge %s is unavailable; the panel proceeds without it.\n", s.label)
 			continue
 		}
 		judges = append(judges, audit.Judge{Name: s.label, Q: s.p})
-		if cheapest == nil || s.p.CostPerMillionTokens() < cheapest.CostPerMillionTokens() {
-			cheapest = s.p
-		}
+		secondarySeats = append(secondarySeats, auditSecondarySeat{label: s.label, provider: s.p})
 	}
 	if len(judges) == 0 {
 		fmt.Fprintln(os.Stderr, "commandem: no selected judge is available.")
 		return 1
 	}
 	fmt.Fprintf(os.Stderr, "commandem: auditing with %d judge(s)...\n", len(judges))
+	for _, s := range panel {
+		if s.available {
+			window := llm.ContextWindow(s.p)
+			fmt.Fprintf(os.Stderr, "commandem: audit %s context_tokens=%d context_reason=%s\n", s.label, window.Tokens, window.Reason)
+		}
+	}
+	if materialTruncated {
+		fmt.Fprintf(os.Stderr, "commandem: audit material truncated: original_chars=%d prepared_chars=%d; omitted material is not reviewed.\n", materialOriginalChars, materialPreparedChars)
+	}
 	verdicts := audit.Run(judges, audit.Prompt(subject, question, material))
+	secondary := newAuditSecondaryPanel(secondarySeats, verdicts)
 
-	// Confidence pass (Mission 841): split each judge's raw findings and
-	// score them 0-100 against a false-positive rubric, via the cheapest
-	// available judge (reused, not a fresh provider resolution -- the
-	// scoring call stays "cheap" by riding the panel's cheapest seat). A
-	// finding below minConfidence is marked Hidden, never removed -- the
-	// raw per-judge text printed below still carries it, and --json marks
-	// every finding so nothing silently shrinks unexplained.
-	scoredFindings, filteredCount := audit.ApplyConfidence(verdicts, cheapest, minConfidence)
+	// Only completed primary seats may score, synthesize or verify a lens.
+	// Typed privacy refusals are disclosed and never retried by a later stage.
+	var scoredFindings []audit.ScoredFinding
+	filteredCount := 0
+	if seat := secondary.choose(false); seat != nil {
+		scoredFindings, filteredCount = audit.ApplyConfidence(verdicts, secondary.observed("confidence", seat), minConfidence)
+	}
 	synthesisVerdicts := filterVerdictsForSynthesis(verdicts, scoredFindings)
-
 	synthesis := ""
 	if len(judges) > 1 {
-		if out, err := cheapest.Query(audit.SynthesisPrompt(subject, synthesisVerdicts), 1200); err == nil {
-			synthesis = strings.TrimSpace(out)
-		} else {
-			fmt.Fprintf(os.Stderr, "commandem: synthesis failed (%v); the per-judge verdicts below stand alone.\n", err)
+		if seat := secondary.choose(false); seat != nil {
+			if out, err := secondary.observed("synthesis", seat).Query(audit.SynthesisPrompt(subject, synthesisVerdicts), 1200); err == nil {
+				synthesis = strings.TrimSpace(out)
+			} else {
+				fmt.Fprintf(os.Stderr, "commandem: synthesis unavailable (%s); the per-judge verdicts below stand alone.\n", audit.QueryErrorText(err))
+			}
 		}
 	}
 
-	// Silent-failure lens (Mission 842): a named review focus folded into
-	// the default panel ONLY when a free judge is seated ("if cheap");
-	// --lens silent-failure forces it on the cheapest available judge
-	// regardless. The deterministic pre-pass always runs (it's free) even
-	// when no judge can verify it, so candidates are never silently lost.
 	var lensResult *SilentFailureReview
-	wantLens := lensFlag == lensSilentFailure
-	var lensQuerier llm.Provider
-	var lensProviderName string
-	for _, s := range panel {
-		if s.available && s.p.CostPerMillionTokens() == 0 {
-			lensQuerier = s.p
-			lensProviderName = s.label
-			break
+	lensSeat := secondary.choose(true)
+	wantLens := lensFlag == lensSilentFailure || (lensFlag == "" && lensSeat != nil)
+	if wantLens && len(secondary.completed) > 0 {
+		if lensSeat == nil {
+			lensSeat = secondary.choose(false)
 		}
-	}
-	if lensFlag == "" && lensQuerier != nil {
-		wantLens = true
-	}
-	if wantLens {
-		q, name := lensQuerier, lensProviderName
-		if q == nil {
-			q, name = cheapest, "cheapest available judge"
+		if lensSeat != nil {
+			result := runSilentFailureLens(cfg.WorkingDir, material, secondary.observed("silent_failure", lensSeat), lensSeat.label)
+			result.Project = cfg.Name
+			lensResult = &result
 		}
-		result := runSilentFailureLens(cfg.WorkingDir, material, q, name)
-		result.Project = cfg.Name
-		lensResult = &result
-	} else if lensFlag == "" {
-		fmt.Fprintln(os.Stderr, "commandem: silent-failure lens skipped (no free judge seated in the panel; add local/apple or pass --lens silent-failure to force).")
+	} else if lensFlag == "" && len(secondary.completed) > 0 {
+		fmt.Fprintln(os.Stderr, "commandem: silent-failure lens skipped (no free completed judge seated in the panel; add local/apple or pass --lens silent-failure to force).")
 	}
+	status := auditExecutionStatus(verdicts, secondary.outcomes)
 
 	// Durable record, append-only (audits.jsonl under the support dir).
 	judgeModels := make(map[string]string, len(panel))
@@ -298,21 +312,41 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			legacyModel = s.resolved
 		}
 		judgeModels[s.label] = legacyModel
-		judgeConfig[s.label] = map[string]string{
+		window := llm.ContextWindow(s.p)
+		judgeConfig[s.label] = map[string]any{
 			"agent": s.label, "model": auditOptionDisplay(s.options.Model),
 			"effort": auditOptionDisplay(s.options.Effort), "thinking": auditOptionDisplay(s.options.Thinking),
+			"context_tokens": window.Tokens, "context_reason": window.Reason,
 		}
 	}
 	rec := map[string]any{
 		"ts": time.Now().UTC().Format(time.RFC3339), "project": cfg.Name,
+		"status": status, "stage_outcomes": secondary.outcomes,
 		"subject": subject, "question": question,
 		"judge_models": judgeModels, "judge_config": judgeConfig, "verdicts": verdicts, "synthesis": synthesis,
+		"material_original_chars": materialOriginalChars, "material_prepared_chars": materialPreparedChars, "material_truncated": materialTruncated,
 		// scored_findings carries EVERY finding, visible or hidden, marked --
 		// never silently dropped. findings is the final filtered view (the
 		// nitpick a low-confidence score hides from here still appears above
 		// in raw "verdicts" AND in scored_findings with hidden=true).
 		"min_confidence": minConfidence, "filtered_count": filteredCount,
 		"scored_findings": scoredFindings, "findings": visibleFindings(scoredFindings),
+	}
+	// A refused question can contain the very sensitive bytes that blocked
+	// launch. Keep the disposition without publishing or persisting that input.
+	for _, verdict := range verdicts {
+		if verdict.Status == audit.StatusSkipped {
+			rec["question"] = ""
+			rec["question_omitted"] = "privacy_gate"
+			break
+		}
+	}
+	for _, stage := range secondary.outcomes {
+		if stage.Status == audit.StatusSkipped {
+			rec["question"] = ""
+			rec["question_omitted"] = "privacy_gate"
+			break
+		}
 	}
 	if lensResult != nil {
 		rec["silent_failure"] = lensResult
@@ -322,10 +356,20 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 
 	if jsonOut {
-		return emitJSON(rec)
+		if code := emitJSON(rec); code != 0 {
+			return code
+		}
+		if status == audit.StatusFailed {
+			return 1
+		}
+		return 0
 	}
 	for _, v := range verdicts {
 		fmt.Printf("\n== judge %s ==\n", v.Judge)
+		if v.Status == audit.StatusSkipped {
+			fmt.Println(v.Err)
+			continue
+		}
 		if v.Err != "" {
 			fmt.Printf("abstained: %s\n", v.Err)
 			continue
@@ -348,6 +392,11 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 			fmt.Println("  (all findings scored below the confidence threshold; --min-confidence 0 to show)")
 		}
 	}
+	for _, stage := range secondary.outcomes {
+		if stage.Status != audit.StatusCompleted {
+			fmt.Printf("commandem: %s judge %s: %s\n", stage.Stage, stage.Judge, stage.Err)
+		}
+	}
 	if filteredCount > 0 {
 		fmt.Printf("\n%d low-confidence finding(s) hidden, --min-confidence 0 to show.\n", filteredCount)
 	}
@@ -357,6 +406,9 @@ func cmdAudit(cmd *cobra.Command, args []string) int {
 	}
 	if synthesis != "" {
 		fmt.Printf("\n== committee report ==\n%s\n", synthesis)
+	}
+	if status == audit.StatusFailed {
+		return 1
 	}
 	return 0
 }
