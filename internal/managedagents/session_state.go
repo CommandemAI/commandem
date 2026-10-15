@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // GetSessionState combines the resource (including its reported usage/cost)
@@ -42,6 +43,11 @@ func (c *Client) GetSessionState(ctx context.Context, id string) (*Session, erro
 	}
 	if len(page.Data) == 0 {
 		return sess, nil // Outcome remains explicitly undetermined.
+	}
+	for _, event := range page.Data {
+		if strings.TrimSpace(event.ID) == "" || event.ProcessedAt == nil || event.ProcessedAt.IsZero() {
+			return nil, fmt.Errorf("managedagents: lifecycle event lacks processed identity evidence")
+		}
 	}
 	latest := page.Data[0]
 	if sess.Status == SessionStatusTerminated {

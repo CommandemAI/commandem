@@ -14,9 +14,11 @@ func (f m4StateTransport) RoundTrip(r *http.Request) (*http.Response, error) { r
 
 func TestManagedM4StateEvidenceBounds(t *testing.T) {
 	idle := func(reason string) map[string]any {
-		return map[string]any{"id": "sevt_" + reason + "_fixture", "type": "session.status_idle", "stop_reason": map[string]any{"type": reason, "event_ids": []string{"sevt_tool_fixture"}}}
+		return map[string]any{"id": "sevt_" + reason + "_fixture", "processed_at": "2026-10-15T12:00:00Z", "type": "session.status_idle", "stop_reason": map[string]any{"type": reason, "event_ids": []string{"sevt_tool_fixture"}}}
 	}
-	transition := func(kind string) map[string]any { return map[string]any{"id": "sevt_transition_fixture", "type": kind} }
+	transition := func(kind string) map[string]any {
+		return map[string]any{"id": "sevt_transition_fixture", "processed_at": "2026-10-15T12:00:01Z", "type": kind}
+	}
 	cases := []struct {
 		name, status, resourceID string
 		events                   []any
@@ -26,9 +28,12 @@ func TestManagedM4StateEvidenceBounds(t *testing.T) {
 		{"latest-idle-wins", "idle", "sesn_fixture", []any{idle("end_turn"), idle("requires_action")}, "end_turn", false},
 		{"new-running-invalidates-old-idle", "idle", "sesn_fixture", []any{transition("session.status_running"), idle("end_turn")}, "", true},
 		{"missing-stop-does-not-trust-resource", "idle", "sesn_fixture", []any{transition("session.status_idle")}, "", false},
+		{"idle-event-missing-identity", "idle", "sesn_fixture", []any{map[string]any{"type": "session.status_idle", "processed_at": "2026-10-15T12:00:00Z", "stop_reason": map[string]any{"type": "end_turn"}}}, "", true},
+		{"idle-event-missing-processed-time", "idle", "sesn_fixture", []any{map[string]any{"id": "sevt_missing_time", "type": "session.status_idle", "stop_reason": map[string]any{"type": "end_turn"}}}, "", true},
+		{"idle-event-zero-processed-time", "idle", "sesn_fixture", []any{map[string]any{"id": "sevt_zero_time", "type": "session.status_idle", "processed_at": "0001-01-01T00:00:00Z", "stop_reason": map[string]any{"type": "end_turn"}}}, "", true},
 		{"empty-history-unknown", "idle", "sesn_fixture", []any{}, "", false},
 		{"future-stop-retained-not-certified", "idle", "sesn_fixture", []any{idle("future_reason")}, "future_reason", false},
-		{"malformed-stop", "idle", "sesn_fixture", []any{map[string]any{"id": "sevt_fixture", "type": "session.status_idle", "stop_reason": 7}}, "", true},
+		{"malformed-stop", "idle", "sesn_fixture", []any{map[string]any{"id": "sevt_fixture", "processed_at": "2026-10-15T12:00:00Z", "type": "session.status_idle", "stop_reason": 7}}, "", true},
 		{"response-window-bound", "idle", "sesn_fixture", []any{idle("end_turn"), idle("end_turn"), idle("end_turn")}, "", true},
 		{"terminated-after-idle-budget", "terminated", "sesn_fixture", []any{transition("session.status_terminated"), idle("budget_reached")}, "budget_reached", false},
 		{"terminated-after-running-not-old-done", "terminated", "sesn_fixture", []any{transition("session.status_terminated"), transition("session.status_running")}, "", false},

@@ -100,3 +100,16 @@ existing `TestManagedSurfaceRequiresActionEntersAttention`,
 `TestManagedSurfaceReceiptsDeriveCostAndSkipInFlight`, plus the existing
 unreachable/no-credential HTTP controls. No real API or paid recheck ran.
 Confirmation commands still use raw GET until the next ordered fix.
+
+
+### Fix 1 follow-up: processed event identity
+
+Independent source review found the first event reader could accept an idle
+event without its required ID/processed timestamp. New current-reader controls
+convicted missing ID, missing processed_at and zero processed_at as three
+semantic failures; all other state controls stayed healthy. Requiring a
+nonblank ID and a present/nonzero processed timestamp closes that narrow gap.
+Positive fixtures now include those real event fields. Matching state/phase
+race controls passed 34 nodes with no failures/skips. This is a qualification
+of the frozen malformed-evidence criterion, not live API validation.
+Confirmation work was preserved privately while this distinct fix committed.

@@ -52,7 +52,7 @@ func checkManagedM4EventState(t *testing.T, loopback bool) {
 					if tc.stop == "requires_action" {
 						stop["event_ids"] = []string{"sevt_tool_fixture"}
 					}
-					json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "sevt_idle_fixture", "type": "session.status_idle", "stop_reason": stop}}, "next_page": "unused_older_history"})
+					json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "sevt_idle_fixture", "processed_at": "2026-10-15T12:00:00Z", "type": "session.status_idle", "stop_reason": stop}}, "next_page": "unused_older_history"})
 				default:
 					t.Errorf("unexpected fixture HTTP request: %s %s", r.Method, r.URL.Path)
 					http.Error(w, "unexpected", 500)
