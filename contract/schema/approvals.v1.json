@@ -1,0 +1,62 @@
+{
+  "$id": "https://commandem.app/contract/approvals.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/approvals: pending tool-approval gates. Generated from internal/contract.ApprovalsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "approvals": {
+      "items": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "diff": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "preview",
+          "project",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "count": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "approvals",
+    "count"
+  ],
+  "title": "commandem /api/approvals v1",
+  "type": "object"
+}
