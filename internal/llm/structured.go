@@ -109,7 +109,10 @@ func claudeQueryArgsStructured(prompt string, opts QueryOptions, schemaJSON stri
 	if opts.Thinking != "" {
 		args = append(args, "--settings", fmt.Sprintf(`{"alwaysThinkingEnabled":%t}`, opts.Thinking == "on"))
 	}
-	return append(args, prompt)
+	// "--" end-of-options: see claudeQueryArgs in llm.go for why this is
+	// load-bearing (a prompt starting with "-" otherwise reads as an
+	// unrecognized claude option).
+	return append(args, "--", prompt)
 }
 
 func queryClaudeStructuredConfigured(prompt string, maxTokens int, opts QueryOptions, schema map[string]any) (string, error) {
@@ -150,7 +153,10 @@ func codexQueryArgsStructured(prompt string, opts QueryOptions, schemaFile strin
 		}
 		args = append(args, "-c", "model_reasoning_summary="+summary)
 	}
-	return append(args, prompt)
+	// "--" end-of-options: see codexQueryArgs in llm.go for why this is
+	// load-bearing (a prompt starting with "-" otherwise reads as an
+	// unrecognized codex option).
+	return append(args, "--", prompt)
 }
 
 func queryCodexCLIStructuredConfigured(bin, prompt string, opts QueryOptions, schema map[string]any) (string, error) {

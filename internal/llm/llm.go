@@ -573,7 +573,14 @@ func claudeQueryArgs(prompt string, opts QueryOptions) []string {
 	if opts.Thinking != "" {
 		args = append(args, "--settings", fmt.Sprintf(`{"alwaysThinkingEnabled":%t}`, opts.Thinking == "on"))
 	}
-	return append(args, prompt)
+	// "--" end-of-options: the prompt is the final positional even when it
+	// starts with "-" (SKILL.md front matter "---", a markdown list, a
+	// diff) -- without it, claude's own argv parser reads such a prompt as
+	// an unrecognized option and errors before ever reaching the model.
+	// internal/agents' claudeArgs/withStreamJSON already carries this exact
+	// fix (added 2026-08-29 for a memory seed starting with "---
+	// REFERENCE: ..."); this mirrors it here. claude honors "--" (verified).
+	return append(args, "--", prompt)
 }
 
 func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (string, error) {
@@ -665,6 +672,13 @@ func queryGeminiConfigured(prompt string, maxTokens int, opts QueryOptions) (str
 // broke this path entirely). Re-verify the flags on a gemini CLI upgrade.
 // geminiCLIArgs is the headless argv (extracted so a test can assert it never
 // regresses to the unsupported --max-tokens / positional-prompt form).
+//
+// Audited 2026-10-15 for the leading-dash-prompt bug fixed in
+// claudeQueryArgs/codexQueryArgs (a prompt starting with "-" misread as an
+// option when it lands as a bare trailing positional): this builder is
+// already safe by construction, since the prompt is always a flag VALUE
+// (immediately follows "-p"), never a standalone positional -- TestGeminiCLIArgs
+// pins that shape.
 func geminiCLIArgs(prompt string) []string {
 	return geminiCLIArgsModel(prompt, "")
 }
@@ -876,7 +890,11 @@ func codexQueryArgs(prompt string, opts QueryOptions) []string {
 		}
 		args = append(args, "-c", "model_reasoning_summary="+summary)
 	}
-	return append(args, prompt)
+	// "--" end-of-options -- same reasoning as claudeQueryArgs above (a
+	// prompt starting with "-" otherwise reads as an unrecognized codex
+	// option); internal/agents/agentproxy.go's codex turn args already
+	// carry this exact fix.
+	return append(args, "--", prompt)
 }
 
 func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, error) {
@@ -913,6 +931,9 @@ func queryOpenAIAPIModel(apiKey, prompt string, maxTokens int, selectedModel str
 		apiKey, model, prompt, maxTokens)
 }
 
+// Audited 2026-10-15 for the leading-dash-prompt bug (see claudeQueryArgs):
+// already safe, since the prompt is always the VALUE of "-p", never a bare
+// trailing positional.
 func antigravityQueryArgs(prompt string, opts QueryOptions) []string {
 	args := []string{"--output-format", "text", "--disable-slash-commands", "--sandbox", "--mode", "plan", "--new-project"}
 	if opts.Model != "" {
