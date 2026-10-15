@@ -105,3 +105,114 @@ sleep/resume, and installer repair/uninstall. x64 emulation is useful smoke
 coverage but does not replace native x64 acceptance. This task establishes a
 build lane; it does not claim a usable Windows agent runtime, desktop shell, or
 release candidate.
+
+## Native Windows ARM64 verification (Mission m-eced4d8a Phase A, 2026-10-15)
+
+Everything above (and `docs/known-limitations.md`'s Windows entry) was
+verified by CROSS-COMPILING from macOS -- `GOOS=windows go build`/`go vet`/
+`go test -c` -- never by actually running the resulting binaries or test
+binaries on a real Windows machine. The owner's Windows 11 ARM VM
+(commandem-winvm, made agent-buildable for this Mission) closes that gap:
+this section records what has now been run NATIVELY, not cross-compiled.
+
+**Clean on a native run, no changes needed:** `go build ./...`,
+`go vet ./...` (both exit 0, Go 1.27.2 windows/arm64), and the full test
+suites of `internal/filelock`, `internal/stream`. `commandem.exe version` /
+`projects --json` / `status --json` against an isolated, empty
+`COMMANDEM_HOME` all behave correctly (`status` exits 1 with "no project
+source available", the documented empty-registry contract -- not a bug).
+
+**Real, previously-invisible Windows-only bugs found and fixed** (each with
+a RED-before/GREEN-after test, commit history in `agent/claude-windows`):
+
+1. **Test isolation was a complete no-op on Windows.** `os.UserHomeDir()`
+   reads `USERPROFILE` there, never `HOME`, so the `t.Setenv("HOME",
+   t.TempDir())` idiom this entire test suite relies on never reached
+   `resolveDir`'s windows branch -- every native `go test` run resolved
+   `Dir()`/`LogDir()` through the REAL `%LOCALAPPDATA%\commandem`
+   regardless of isolation. This is the Windows instance of the exact
+   hazard the project's own "Settings reverting = test leak" lesson
+   already names for darwin/Linux, just never seen before because nobody
+   had run native Windows tests. Fixed with `testHomeOverride()`
+   (`internal/support/testguard.go`): under `testing.Testing()`, an
+   isolated (diverged-from-startup) `HOME` now takes priority over the
+   live `%LOCALAPPDATA%` on Windows too. `ExpandHome`/`CollapseHome` had
+   the identical gap (direct `os.UserHomeDir()` calls) and got the same
+   fix via a shared `currentHome()` helper.
+2. **The `GuardTestWrite` safety net was inert on Windows.**
+   `startupSupportDir()` (the reference point a test write is checked
+   against, specifically to stop a test from clobbering the owner's real
+   state) had no Windows case, so it could never correctly identify "the
+   real support dir" there. Fixed by mirroring `resolveDir`'s own
+   `windowsStateDir` call.
+3. **`LogDir()` had no Windows case at all** (unlike `Dir()`, fixed for
+   Mission 827): logs landed in a dotfile-style
+   `%USERPROFILE%\.local\state\commandem\logs` instead of alongside
+   `Dir()`'s own `%LOCALAPPDATA%\commandem`.
+4. **`ExpandHome` only recognized `"~"` + the host's native separator**
+   (`"~\"` on Windows), but `CollapseHome` -- and every manifest/doc in
+   this codebase -- stores a tilde path with a forward slash
+   (`"~/Code/x"`). A forward-slash tilde path silently failed the prefix
+   check and was returned UNCHANGED, reopening the exact
+   `"<repoPath>/~/Code/x"` doubled-path bug `CollapseHome`'s own doc
+   comment already names as the thing it exists to prevent -- just for
+   the one separator Windows uses natively.
+5. **Three `internal/registry` tests embedded a raw Windows path
+   (containing backslashes) into a double-quoted TOML string** via naive
+   Go string concatenation -- invalid TOML (`\U` starts a Unicode
+   escape), so the fixture never parsed on Windows. Switched to TOML
+   literal (single-quoted) strings, which the TOML spec itself
+   recommends for exactly this case. Production manifest writes were
+   never affected (`Register` already uses the real `toml.Encoder`).
+6. **A POSIX-permission-bits assertion doesn't hold on NTFS**
+   (`internal/store`'s `TestWriteAtomicCreatesFile`): Go's `os.FileMode`
+   on Windows synthesizes a value from the read-only attribute alone, so
+   a requested `0o755` is never reported back literally. Skipped just
+   that one assertion on Windows; the content and tmp-cleanup checks in
+   the same test are unaffected.
+7. **`test/e2e`'s binary-build harness needed a `.exe` suffix on
+   Windows** (`go build -o <explicit-path>` does not auto-append one the
+   way the package-name-inferred default output does), and every spawned
+   subprocess needed `USERPROFILE` set alongside `HOME` in its minimal
+   env, for the same reason as finding #1 -- but this time in PRODUCTION
+   code running as a real subprocess, not a test binary, so
+   `testHomeOverride` does not apply. Added a shared `baseEnv(home)`
+   helper and pointed the four `e2e_test.go` subprocess-launch sites at
+   it; `test/e2e`'s core verb tests (`TestVersionAndEmptyRegistry`,
+   `TestAddAndProjects`, `TestStatusRuns`, `TestStatusSince`,
+   `TestHelpAndUnknownVerb`) now pass natively.
+
+**Known, NOT newly introduced** (pre-existing portability debt, same class
+CLAUDE.md's CI section already documents for `ubuntu-latest`): four
+`internal/support` tests (`TestDirAndPathHonorHome`, `TestDirIsUnderExpectedBase`,
+`TestLogDirIsUnderExpectedBase`, `TestPathNestedParts`) hardcode the macOS
+`"Library/Application Support"` path shape with no `runtime.GOOS` guard.
+They fail on Windows for the identical reason they already fail on Linux --
+not something this Mission introduced, and out of this pass's bounded
+scope to retrofit (that is the larger, already-named "make the macOS-only
+tests skip cleanly on Linux" cleanup).
+
+**~20 other `test/e2e/*.go` files** construct a subprocess env inline the
+same ad-hoc way `e2e_test.go` did before fix #7 (`[]string{"HOME=" + ...,
+"PATH=" + ...}`, no `USERPROFILE`) -- `grep -rl '"HOME=" + ' test/e2e/*.go`
+finds them. NOT migrated to `baseEnv` in this pass (bounded scope); they
+likely need the same fix to pass natively on Windows.
+
+**One OPEN, NOT root-caused finding:** `TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers`
+is genuinely flaky on native Windows (observed ~1/3 runs, reproduced even
+running the single test in isolation, repeated): `rename
+settings.toml.tmp -> settings.toml: Access is denied.` The locking logic
+(`withPrefsLock`, an exclusive flock on a `.lck` sentinel around the whole
+read-modify-write cycle) was inspected and appears correct -- all
+concurrent `SavePreferences` callers should serialize through it. Neither
+`internal/store`'s `WriteAtomic` nor `prefs.go`'s inline tmp+rename has any
+Windows-specific retry wrapper around `os.Rename`, and Windows (unlike
+POSIX) can transiently refuse to rename over a destination another handle
+has open -- a known class of flake for atomic-rename patterns on Windows,
+often triggered by antivirus/Defender briefly opening a freshly-written
+file. This was NOT fixed here, per the project's "fix only what the
+evidence convicts" directive: the mechanism is a well-evidenced hypothesis,
+not a conviction. The needed next instrument is a Windows-specific
+retry-on-`ERROR_ACCESS_DENIED`/`ERROR_SHARING_VIOLATION` wrapper around
+`os.Rename`, most naturally added to `internal/store`'s shared primitive
+(and mirrored in `prefs.go`'s inline path) rather than guessed at here.
