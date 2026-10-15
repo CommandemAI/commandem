@@ -170,3 +170,38 @@ audit and the CLI passed; a private CLI build passed. No CLI help or public
 handbook source membership changed, so no help regeneration or catalog restamp
 was performed. Normal commit hooks and coordinator integration are separate
 receipts; the four roadmap tasks remain pending integration.
+
+## Integration input-receipt regression
+
+The coordinator's first full integration run found a regression in
+`TestSmartReplyActualGenerationBranchEvidence`: both model arms still read
+the argv receipt for assistant input after this unit intentionally moved that
+input to stdin. The fake already captured stdin separately. The actual path
+remains `suggest --reply` through `SmartReplies` and the shared Claude runner;
+the input was delivered, but the evidence assertion inspected the wrong channel.
+
+An unchanged local candidate run reproduced the two exact content-assertion
+failures; the deterministic options arm passed (raw
+`5a2db1381f830fc440bcbbf634e9dcb5793843e3966cfa1eaff036521747d330`).
+The repair changes only which existing receipt the content assertion reads.
+It preserves the separate launch witness and every branch, cost, latency,
+metadata and no-model assertion. Exact matching passed all four test nodes
+(raw `6bcd118470895504b87de79a5e61c8840950fae5ea44375192299273556278e7`).
+
+A private omission contrast drained stdin but recorded an empty input receipt
+while retaining plausible fake suggestions and the launch marker. Both model
+arms failed at the content assertion again; the deterministic arm passed
+(raw `9d41a27526879e13827674a036c8a267810b0deed45355cc0a0685a2cf36b2ca`).
+The final fixture was restored byte-exact. This verifies the input witness can
+discriminate missing evidence; it does not attest to real model consumption.
+
+The requested E2E selection `SmartReply|Suggest|Measure|Commit|Review|Audit`
+passed 28 test nodes, zero failures/skips (raw
+`649b445419975272ae678304c964b3741313d330f8b0a34594abbd1b31e57815`).
+Focused audit, review, measure, suggest and commit CLI checks passed 66 nodes,
+zero failures/skips (raw
+`4997da49f4511b18fc5afd4534c3a33ce717095edd0c80b9910d327192d6cdfd`).
+Read-only scans found no other affected one-shot Claude argv-content fixture.
+Native agent and streaming-chat transports remain separate and unchanged.
+The original full-run failure remains recorded; these are focused corrections,
+not a replacement full-suite verdict. No paid calls or installed-app actions.

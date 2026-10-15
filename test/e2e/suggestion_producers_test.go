@@ -85,7 +85,7 @@ if [ "$REPLY_TEST_FAILURE" = 1 ]; then exit 1; fi
 				t.Fatalf("model call treatment mismatch: %v", callErr)
 			}
 			if tc.modelCalled {
-				input, err := os.ReadFile(filepath.Join(c.home, "reply-treatment.log"))
+				input, err := os.ReadFile(filepath.Join(c.home, "reply-input.log"))
 				if err != nil {
 					t.Fatal(err)
 				}
