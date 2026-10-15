@@ -114,6 +114,19 @@ definitions)".
 | Library (global, reusable) | `<support>/agent_defs/<slug>/v<N>.toml` | Immutable per version (the swarm-template rule): save writes v<N+1> |
 | Built-in templates | embedded `internal/agentdef/templates/*.toml` | Read-only; `--create --template` copies one into a project instance |
 
+**Precedence (owner decision D2, 2026-10-15): repo beats personal
+library beats built-in.** When a slug resolves in more than one layer
+(a project instance shadows a library definition of the same slug,
+which in turn shadows a built-in template), the most LOCAL layer wins:
+`.commandem/agents/<slug>.toml` first, then `<support>/agent_defs/
+<slug>/v<N>.toml` (latest version), then the embedded template. This
+mirrors the general rule that a repo's own committed state outranks the
+owner's global defaults (e.g. a project manifest overriding
+`settings.toml` elsewhere in this doc). `--create --template` always
+copies a built-in INTO a project instance rather than reading through
+the precedence chain, so the common path never needs it; the chain
+exists for `--compile`/`--validate` resolving a bare slug.
+
 The SCHEMA is canonical; the file format is not (owner decision D1,
 2026-10-13: "use both, for more support of external standards"). One
 `commandem.agent` model is read from and written to three encodings:
@@ -457,11 +470,16 @@ name (TestUnverifiedCapabilityIsWarningNotName,
 
 ### 3.2 The template set
 
-There are 12 Console-derived templates, plus Blank and Swarm lead
-(Commandem-native; owner decision D3). Each template sets a role, not a
-fixed model, where possible. The engine comes from the owner's `roles`
-bindings, which is the layer-above posture. Templates that were Console
-fixtures keep the fixture's model as their default.
+**Owner decision D3, 2026-10-15: ship 13 in v1 (12 Console-derived +
+Blank); HOLD Swarm lead.** Swarm lead (row 13, Commandem-native) is not
+shipped until the swarm runner (Mission 772 S8 / `swarm run`) lands --
+its own gate depends on that verb existing, the same dependency T2's Bug
+hunter swarm launch already carries (section 8, section 10). The table
+below still documents all 14 for completeness; row 13 is marked HELD.
+Each template sets a role, not a fixed model, where possible. The
+engine comes from the owner's `roles` bindings, which is the
+layer-above posture. Templates that were Console fixtures keep the
+fixture's model as their default.
 
 | # | Template | Console origin [tags] | Adaptation | Routing default | Tools / permissions | Advisor | Multiagent | Properties / verify gate | Reuses | Commandem MCP |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -475,15 +493,21 @@ fixtures keep the fixture's model as their default.
 | 7 | **Data analyst** | Data analyst [-] | Research and experiment repos: load, explore and chart `docs/data-*.jsonl`. The validate-before-scaling directive is in the system prompt: it never launches a full run, only proposes one with pre-registered criteria | role `worker` | read/grep/glob/edit/write/bash(python in worktree); no web; mode `edit`; `--worktree` | on | off | artifact markdown + png; gate: the analysis script re-runs and regenerates every referenced chart | `experiment`, `measure --history` | context |
 | 8 | **Bug hunter** (flagship) | Bug hunter [Dynamic workflow] | Today's `/tmp/cm-audit/run.sh`, made declarative. Split recent merges into slices -> parallel read-only auditors -> merge ranked findings. "Reports only the bugs it can prove": every finding is CONFIRMED or PLAUSIBLE with file:line at HEAD and the verification method | auditors `claude/claude-opus-5-5@high;account=console`; lead role `super` | auditor: Read/Grep/Glob + `Bash(git show:*)`, `Bash(git log:*)`, `Bash(git diff:*)`, `Bash(git blame:*)`, `Bash(nice go test:*)`, `Bash(go vet:*)`; mode `plan` (never edits) | on (lead) | workflows on -> swarm template `bug-hunter` (one worker per slice, $7 cap, the script's value); subagents off | gate per worker: findings JSON parses, every file:line exists at HEAD, grade in {confirmed, plausible}. Red control: a finding citing a nonexistent line fails | `swarm run`, `swarm report`, `evidence --swarm` | recall, roadmap, board |
 | 9 | **Docs & issue responder** | Support agent [-] (adapted) | Answers dev questions and incoming GitHub issues/discussions from the repo's docs, code and memory. Escalates to Bug repro (staged `handoff`) or a board note when it can't. Drafts replies; never posts (`gh` is floor) | role `research` | read/grep/glob + `commandem issue`/`context`/`recall`/`search`; mode `plan` | off | subagents on (handoff to Bug repro) | artifact markdown (draft reply); gate: every answer cites a repo path or doc URL | `context`, `recall`, `search`, `issue`, `handoff` | context, search, recall |
-| 10 | **Contract & deadline tracker** | Contract tracker [-] (adapted) | Tracks API contracts (frozen `--json` shapes, `contract/vocab.json`, golden tests), deprecations, dependency licenses, and expiries: tokens, certs (`monitor ssl_expiry_days`), CLI versions (`clis`), EOLs, credits. It turns obligations into **due-dated roadmap tasks** (`roadmap --add-task ... --due`), which already surface overdue/due-soon. It never writes a general reminder (D6) | role `research` | read/grep/glob/bash(`commandem clis\|monitor --json`, golden test run); mode `plan` | off | off | optional schedule `@weekly` (stage); artifact json (obligations) | `roadmap --due`, `monitor`, `clis`, golden tests | roadmap, health |
+| 10 | **Contract & deadline tracker** | Contract tracker [-] (adapted) | Tracks API contracts (frozen `--json` shapes, `contract/vocab.json`, golden tests), deprecations, dependency licenses, and expiries: tokens, certs (`monitor ssl_expiry_days`), CLI versions (`clis`), EOLs, credits. It turns obligations into **due-dated roadmap tasks** (`roadmap --add-task ... --due`), which already surface overdue/due-soon, rather than an agent-owned reminder (D6 added that general capability 2026-10-15; this template keeps the roadmap-task mechanism since it already does the job) | role `research` | read/grep/glob/bash(`commandem clis\|monitor --json`, golden test run); mode `plan` | off | off | optional schedule `@weekly` (stage); artifact json (obligations) | `roadmap --due`, `monitor`, `clis`, golden tests | roadmap, health |
 | 11 | **Upstream watchlist** | Stock watchlist scanner [Dynamic workflow] (adapted) | What changed since the last check for each watched upstream repo or package (releases, breaking changes, CVEs), and optionally your own fleet (new PRs, branches, failing runs). One worker per watched item; the Stack monitor def is the worker | lead role `super`, workers role `research` | worker: read + web_fetch (`allow_web`) + `commandem vulns\|reviews\|repos --json`; mode `plan` | on (lead) | workflows on -> swarm template `upstream-watchlist` | no schedule by default. If the owner adds one, it STAGES one plan-only lead run; the fan-out still needs `swarm run --execute` | Stack monitor, `repos`, `reviews`, `vulns` | status, repos, queue |
 | 12 | **Demo & changelog video** | Video explainer maker [Dynamic workflow] (adapted) | A release or merged feature -> a script + captions + a scripted capture through the live-snapshot harness and the demo fixture (Mission 312 `m-101be462`; the private demo CLI `m-3a1095a4`). Encode and music go to an external tool the owner runs, never built in. macOS only | lead role `super`, workers role `worker` | read/grep/glob/write + bash(`make live-snapshots`, the demo CLI); mode `edit`; `--worktree` | off | workflows on (one segment per feature) | artifact markdown (script + captions) + png frames; gate: every captioned step has a frame file | `LiveSnapshot`, private demo CLI | activity |
-| 13 | **Swarm lead** (Commandem-native) | none | Goal -> a previewed swarm (conduct decompose or a template) -> report. The orchestrator the Dynamic-workflow templates hand to | role `super` | read/grep/glob + `commandem swarm\|conduct\|queue --json` (preview verbs only); mode `plan` | on | workflows on (selects a template) | gate: `swarm report --json` verdict present; it never `--execute`s itself (agentSelfGate refuses it) | `conduct`, `swarm`, `evidence` | status, queue, roadmap, board |
+| 13 | **Swarm lead** (Commandem-native) **[HELD, D3: ships when `swarm run` lands]** | none | Goal -> a previewed swarm (conduct decompose or a template) -> report. The orchestrator the Dynamic-workflow templates hand to | role `super` | read/grep/glob + `commandem swarm\|conduct\|queue --json` (preview verbs only); mode `plan` | on | workflows on (selects a template) | gate: `swarm report --json` verdict present; it never `--execute`s itself (agentSelfGate refuses it) | `conduct`, `swarm`, `evidence` | status, queue, roadmap, board |
 
 Scope note, recorded as owner decision D3: the owner first triaged
 Support agent, Contract tracker, Stock watchlist and Video explainer OUT,
 then decided on 2026-10-13 to adapt all four to dev use (rows 9-12). The
 originals stay importable and round-trip losslessly, but are not shipped.
+
+A second D3 decision followed on 2026-10-15: ship 13 of the 14 (rows
+0-12) in v1; HOLD row 13 (Swarm lead) until the swarm runner (Mission
+772 S8 / `swarm run`) lands. This closes the `options` block section 9
+originally posed (ship all 14 / ship 13 / ship the flagship three
+first) in favor of the middle option.
 
 ### 3.3 How multiagent maps
 
@@ -555,9 +579,20 @@ commandem mcp --tools status,roadmap,board,recall,search,context --projects <slu
 - Tools that take a project (search, context, roadmap, board, health,
   repos, queue, activity) are clamped to `--projects`. A request for
   another project is refused, not silently widened.
-- `recall` is the cross-project moat. It stays fleet-wide only when the
-  agent definition says `projects = ["*"]`. The default is the agent's
-  own project plus lessons with no project tag (owner decision D10).
+- `recall` is the cross-project moat. **Owner decision D10, 2026-10-15:
+  fleet-wide BY DEFAULT**, reversing the original "own project plus
+  untagged lessons" default -- with a PREFERENCE to narrow it, composed
+  three ways: a global `settings.toml` default (e.g. an owner who wants
+  every agent scoped down without editing each definition), a
+  per-definition `projects` override (an explicit narrower list, or
+  `projects = ["@self"]` for the old own-project-only behavior), and a
+  per-project OPT-OUT of being recalled (a project can keep its own
+  lessons out of another agent's fleet-wide recall even when that
+  agent's own scope is unrestricted). `projects = ["*"]` stays the
+  explicit fleet-wide form for a definition overriding a narrower global
+  default. A separate lane is building this scope control and improving
+  retrieval quality concurrently; this decision fixes the default
+  direction, not the ranking/retrieval implementation.
 
 | Allowlist class | Tools |
 |---|---|
@@ -651,36 +686,55 @@ Templates that benefit:
 - **Swarm lead**: status, queue, roadmap, board.
 - Also Incident responder and Spec extractor.
 
-### 4.3 Cloud agents need a remote endpoint (OPEN, D4)
+### 4.3 Cloud agents need a remote endpoint (DECIDED 2026-10-15, D4: build, after an audit)
 
 Managed Agents `mcp_servers` entries are `{type:"url", name, url}` with
 auth in vaults ([agent-setup](https://platform.claude.com/docs/en/managed-agents/agent-setup),
-fetched 2026-10-13), so stdio is unreachable. Three options, none built
-until decided:
+fetched 2026-10-13), so stdio is unreachable. Three options were posed;
+the owner chose to BUILD option 2, sequenced strictly:
 
-1. **Defer (recommended for v1).** Export omits the `commandem` server
-   with a warning row.
-2. **A Streamable-HTTP `/mcp` on `commandem web`.** A per-agent token
-   minted like `pair` devices (revocable, hash-only, scoped to a
+1. **Defer (recommended for v1, NOT taken).** Export omits the
+   `commandem` server with a warning row.
+2. **CHOSEN: a Streamable-HTTP `/mcp` on `commandem web`.** A per-agent
+   token minted like `pair` devices (revocable, hash-only, scoped to a
    project set and the read-only allowlist), with no dispatch and no
-   writes. Gates:
-   - **New surface.** The stdio audit did not cover HTTP transport,
-     session handling or reachability, so a separate audit is
-     required before it ships.
-   - **Reachability.** The hosted agent must reach the endpoint from
-     Anthropic's cloud, which means exposing `commandem web` publicly
-     (Tailscale Funnel or Cloudflare Tunnel). That is a posture
-     change, not a config tweak.
-   - **Sovereignty.** search, context and recall would send code and
-     cross-project memory to a hosted agent. That is legitimate when
-     the owner chooses it, but it must be per-project and disclosed.
-     The default stays off.
-3. **A self-hosted Managed environment.** Managed Agents supports
-   `environment.config.type = "self_hosted"`, where tools run on your
-   infrastructure while the loop runs on Anthropic's side. The agent's
-   `bash` could call the local `commandem` CLI directly, with no remote
-   MCP endpoint. This also needs its own audit: a hosted loop would
-   drive local tool execution.
+   writes. The owner's sequencing is strict and ordered -- each step
+   gates the next, and nothing ships until the step before it is done:
+   1. **Design + threat model first.** A dedicated design doc naming
+      the attack surface (token theft/replay, SSRF via a malicious
+      `url`, reachability exposure) before any server code.
+   2. **Then the audit.** A dedicated security audit against that
+      threat model -- the existing stdio MCP audit (section 4.1) did
+      NOT cover HTTP transport, session handling or reachability, so it
+      cannot stand in for this one.
+   3. **Then the build, READ-ONLY to start.** The first shipped version
+      exposes only status, memory (recall), and board READ -- no
+      mutating tool. It sits BEHIND the existing `--allow-dispatch`
+      ceiling (the same gate `commandem web`'s other mutating routes
+      already require), with scoped per-agent tokens (project set +
+      read-only allowlist, same shape as `pair` devices).
+   4. **Mutating tools need a second review**, not folded into the
+      first build. This is a second, later decision, not part of v1.
+   - **Reachability** (unchanged gate). The hosted agent must reach the
+     endpoint from Anthropic's cloud, which means exposing `commandem
+     web` publicly (Tailscale Funnel or Cloudflare Tunnel). That is a
+     posture change, not a config tweak, and stays the owner's to make
+     per-deployment.
+   - **Sovereignty** (unchanged gate). search, context and recall would
+     send code and cross-project memory to a hosted agent. That is
+     legitimate when the owner chooses it, but it must be per-project
+     and disclosed. The default stays off until the owner opts a
+     project in.
+   - Maps to task **M5** (section 8), which now carries this sequence
+     rather than "none until decided."
+3. **A self-hosted Managed environment (NOT taken for v1).** Managed
+   Agents supports `environment.config.type = "self_hosted"`, where
+   tools run on your infrastructure while the loop runs on Anthropic's
+   side. The agent's `bash` could call the local `commandem` CLI
+   directly, with no remote MCP endpoint. This also needs its own
+   audit: a hosted loop would drive local tool execution. Left on the
+   table as a later alternative if option 2's reachability/sovereignty
+   gates prove too costly.
 
 ## 5. Managed Agents as an execution surface
 
@@ -917,10 +971,37 @@ corrections: follow reality, record it here).**
     the liftable `git push` floor (D9).
   - The local hard floor cannot be enforced inside Anthropic's
     container. The builder says so in place.
-- **Deployments (hosted cron) are refused in v1.** A Deployment
-  executes and spends on a schedule, which local doctrine forbids. A
-  Recurring agent targeting Managed stages its runs locally instead
-  (D5).
+- **Deployments (hosted cron) are ALLOWED for Recurring agents, with
+  guardrails (owner decision D5, 2026-10-15, reversing the original
+  "refuse in v1" recommendation below this bullet's history).** A
+  Deployment executes and spends on Anthropic's own schedule, so the
+  guardrails are load-bearing, not cosmetic:
+  - **Both a per-run AND a daily budget cap are required.** Creating or
+    updating a schedule is refused client-side if either is missing --
+    never an unbounded-spend schedule, the same "always set and never
+    removed" discipline as the per-session budget in section 5.1.
+  - **Creating or changing a schedule is refused inside an unattended
+    run or a plugin** (`agentSelfGate`/`pluginFleetGate`), the same
+    self-escalation class as `fleet add --kind managed-agents`: minting
+    a new standing spend commitment is not something a run may do to
+    itself.
+  - **Scheduled runs fold into the existing surfaces**: they appear in
+    `queue`/`activity` like any other Managed session (section 5.2's
+    `ManagedSurface`), and a failed or over-budget scheduled run raises
+    ATTENTION exactly like a failed/over-budget ordinary run.
+  - **The existing stop mechanisms reach it**: `commandem kill` and
+    `op pause` both stop a running scheduled session.
+  - **Hitting the daily cap PAUSES the schedule**, not just the single
+    run -- it stays paused until the owner explicitly resumes it. A
+    daily-cap trip is never silently retried the next day.
+  - **Every schedule is off by default.** Creating a Recurring agent
+    definition does not, by itself, create a Deployment; arming one is
+    a separate, explicit step.
+
+  This is the Managed-specific case. A Recurring agent NOT targeting the
+  Managed surface is unaffected: it still stages locally through
+  `internal/triggers` (section 3.1's Recurring row), never executing on
+  its own.
 
 ## 6. UX
 
@@ -1063,7 +1144,15 @@ Sections:
   balance and expiry are not readable by Commandem
   (`docs/known-limitations.md`). The owner enters them as due-dated
   obligations.
-- **Recurring is stage-only.** A scheduled agent never executes and
+- **Recurring is stage-only, EXCEPT a Managed Agents Deployment (D5,
+  2026-10-15).** A Recurring agent targeting a non-Managed engine never
+  executes and never launches a swarm on its own -- it only stages. A
+  Recurring agent explicitly deployed to Managed Agents DOES execute on
+  Anthropic's own schedule, under the guardrails in section 5.2: both a
+  per-run and a daily budget cap required, schedule creation/changes
+  refused inside unattended runs and plugins, failed/over-budget runs
+  raise attention, `kill`/`op pause` stop it, the daily cap pauses
+  rather than retries, and every schedule is off by default. It still
   never launches a swarm on its own.
 
 ## 8. Work breakdown
@@ -1107,7 +1196,7 @@ claude's. Each unit lists disjoint files and a red/green test.
 | **M2** ManagedSurface | claude | `internal/execsurface/managed.go` | Phase-mapping table test (each `status`/`stop_reason` row). `requires_action` yields awaiting-approval and an attention item. An unreachable API is noted, never blocking `MergeRuns` |
 | **M3** verbs | claude | `cmd/commandem/{fleet,agentq,agentkill}.go` deltas, `agentsdef.go --deploy` | e2e against a fake server: `enqueue anthropic:p` stages with no POST; the runner POSTs a session with a budget; `kill --run anthropic:<id>` sends interrupt then archive; `--deploy` records `provenance.managed` |
 | **M4** live validation sample | claude + owner go-ahead | `docs/data-managed-sample.md` (pre-registered) | Criteria written first. One Deep researcher session with a $1 budget. Discrimination control: a session forced into `requires_action` must appear in `inbox`, and a budget of $0.05 must end `budget_reached` and fail the run. Spends credits, so owner go-ahead first |
-| **M5** remote MCP endpoint | gated on D4 + audit | none until decided | none until decided |
+| **M5** remote MCP endpoint | gated on a dedicated design+threat-model doc, then a dedicated security audit (D4, DECIDED 2026-10-15: build after audit, section 4.3) | TBD: a design+threat-model doc first (no code), then the audit's own fix set, then `cmd/commandem/web_mcp.go` (Streamable-HTTP `/mcp`, read-only tools only: status, memory/recall, board read) + per-agent token minting alongside `pair` | Sequenced, not a single unit: (1) the design+threat-model doc is reviewed before any server code; (2) the audit runs against that threat model, not the stdio audit's findings; (3) the build ships READ-ONLY, behind the existing `--allow-dispatch` ceiling, with scoped per-agent tokens (project set + read-only allowlist); (4) a mutating tool is an explicit, later, second review -- never folded into this unit |
 
 ## 9. Open owner decisions
 
@@ -1132,49 +1221,100 @@ and green after):
 | **F3** JSON Schema | `schema/commandem.agent.v1.json` generated from the types and checked in; drift fails the test; emitted files carry the schema reference | `TestAgentSchemaInSync`, fixtures validate against it |
 | **F4** marketplace YAML front matter | recipe + plugin parsers accept `---` YAML alongside `+++` TOML into the same manifest; `build-gallery.py` mirrors it | `TestRecipeYAMLFrontMatter`, `TestPluginYAMLFrontMatterSameLint`, the gallery parser test |
 
-**D2. Where definitions live.** Recommended: project instances in-repo
-(`.commandem/agents/`), a versioned global library, and embedded
-templates (section 1.1).
+**D2. Where definitions live. DECIDED 2026-10-15 (owner): three layers,
+as recommended.** Project instances in-repo (`.commandem/agents/`), a
+versioned PERSONAL library in the support dir, and embedded built-in
+templates (section 1.1). Precedence when a slug resolves in more than
+one layer: repo beats personal library beats built-in (added to section
+1.1, which previously left the order implicit).
 
-**D3. Template set.** 12 Console-derived (all adapted, per the
-2026-10-13 decision) + Blank + Swarm lead. Confirm Swarm lead ships in
-v1.
+**D3. Template set. DECIDED 2026-10-15 (owner): ship 13 (drop Swarm
+lead until swarm run lands).** 12 Console-derived (all adapted, per the
+2026-10-13 decision) plus Blank ship in v1 (section 3.2). Swarm lead
+(the 14th, Commandem-native) is HELD: it does not ship until the swarm
+runner (Mission 772 S8 / `swarm run`) lands, since its own launch and
+gate both depend on that verb existing -- the same dependency T2's Bug
+hunter swarm launch already carries (section 8). This was the middle of
+three posed options (ship all 14 / ship 13 / ship the flagship three
+first); the options block is resolved and removed.
 
-```options
-Ship all 14 (12 adapted + Blank + Swarm lead)
-Ship 13 (drop Swarm lead until swarm run lands)
-Ship the flagship first (Blank, Deep researcher, Bug hunter), the rest after
-```
+**D4. Remote MCP for cloud agents. DECIDED 2026-10-15 (owner): BUILD
+it, but only after a dedicated security audit.** This chooses the
+second of three posed options (build a Streamable-HTTP `/mcp` on
+`commandem web` with scoped per-agent tokens) over deferring (the
+original v1 recommendation) or a self-hosted Managed environment. The
+sequence is strict, section 4.3 has the full detail: design + threat
+model first, then the dedicated audit (the existing stdio MCP audit,
+section 4.1, does not cover this new HTTP transport), then the build.
+The build starts READ-ONLY (status, memory/recall, board read) with
+scoped per-agent tokens, behind the existing `--allow-dispatch`
+ceiling. A mutating tool is explicitly out of this decision and needs
+its own, later, second review. Maps to task **M5** (section 8).
 
-**D4. Remote MCP for cloud agents.**
+**D5. Managed Deployments (hosted cron) for Recurring agents. DECIDED
+2026-10-15 (owner): ALLOW, with guardrails -- reverses the original
+"refuse in v1" recommendation.** Section 5.2 and section 7 carry the
+full guardrail list; in summary:
+- both a per-run AND a daily budget cap are required (refused
+  client-side if either is missing -- never unbounded);
+- creating or changing a schedule is refused inside an unattended run
+  or a plugin (the same self-escalation class as `fleet add --kind
+  managed-agents`);
+- scheduled runs appear in `queue`/`activity` like any other Managed
+  session, and a failed or over-budget run raises attention;
+- `commandem kill` / `op pause` stop a running scheduled session;
+- hitting the daily cap PAUSES the schedule until the owner explicitly
+  resumes it, never a silent next-day retry;
+- every schedule is off by default.
 
-```options
-Defer; export omits the commandem server with a warning (recommended)
-Build /mcp on commandem web with scoped per-agent tokens, after a dedicated audit
-Use a self-hosted Managed environment so the hosted agent calls the local CLI, after its own audit
-```
+A Recurring agent NOT targeting Managed is unaffected: it still stages
+locally through `internal/triggers`, never executing on its own.
 
-**D5. Managed Deployments (hosted cron) for Recurring agents.**
-Recommended: refuse in v1; Recurring stays local and stage-only.
+**D6. Contract & deadline reminders. DECIDED 2026-10-15 (owner): ADD
+agent-owned reminders -- a scope evolution, not the original "keep
+`reminders` list/cancel-only" recommendation.** Red lines: every
+reminder belongs to an agent AND a project/Mission (no free-floating
+personal reminder); delivery is through commandem's existing
+`notify`/`inbox` only, never a new channel; no calendar or email
+integration, ever; every reminder is listed and cancellable through the
+existing `reminders` verb (widened scope, same surface, same
+`--disable <id>` convention). Recorded as a new bullet under CLAUDE.md's
+"Scope evolution (recorded honestly, not implicit)" section, and the
+`reminders` verb description there is updated -- it previously said
+commandem's own reminders only. The Contract & deadline tracker
+template (section 3.2, row 10) is unchanged: it still prefers due-dated
+roadmap tasks for obligations, since those already surface
+overdue/due-soon; the new capability is the general one other agent
+definitions can use.
 
-**D6. Contract & deadline reminders.** Recommended: due-dated roadmap
-tasks (existing surface) plus an optional scheduled `notify` rule; keep
-`reminders` list/cancel-only, as CLAUDE.md scopes it.
+**D7. Permission policy on export when the owner edited permissions.
+DECIDED 2026-10-15 (owner): as recommended.** `always_ask` for
+edit/run-capable tools (`ask`/`edit` modes), `always_allow` only for
+read-only capability sets, never emit `auto` unless it was imported
+that way and left untouched (section 1.3's "Otherwise D7 applies" note
+is unchanged).
 
-**D7. Permission policy on export when the owner edited permissions.**
-Recommended: `always_ask` for `ask`/`edit` modes and `always_allow` only
-for read-only capability sets; never emit `auto` unless it was imported
-and left untouched.
+**D8. Gemini CLI as a compile target. DECIDED 2026-10-15 (owner): keep
+both gemini and antigravity, as recommended.** Both stay compile
+targets (section 2.1, section 2.2); nothing in section 2 changes.
 
-**D8. Gemini CLI as a compile target.** Keep both gemini and antigravity
-(recommended, both installed and working), or antigravity only.
+**D9. GitHub access for hosted sessions. DECIDED 2026-10-15 (owner): as
+recommended.** Read-only fine-grained token by default; push is an
+explicit, disclosed per-agent opt-in (section 5.2 already states this
+unchanged).
 
-**D9. GitHub access for hosted sessions.** Recommended: read-only
-fine-grained token by default; push as an explicit, disclosed opt-in.
-
-**D10. `recall` scope over MCP.** Recommended: the agent's own project
-plus untagged lessons by default; fleet-wide only when the definition
-says `projects = ["*"]`.
+**D10. `recall` scope over MCP. DECIDED 2026-10-15 (owner): fleet-wide
+BY DEFAULT, with a PREFERENCE to narrow -- reverses the original "the
+agent's own project plus untagged lessons by default" recommendation.**
+Narrowing composes three ways (section 4.2 has the full detail): a
+global `settings.toml` default, a per-definition `projects` override
+(including the old own-project-only behavior via `projects =
+["@self"]`), and a per-project OPT-OUT of being recalled (so a project
+can keep its own lessons out of another agent's fleet-wide recall even
+when that agent's own scope is unrestricted). A separate lane is
+building this scope control and improving retrieval quality
+concurrently; this decision fixes the default direction, not the
+ranking/retrieval implementation.
 
 ## 10. Recommended first slice
 
@@ -1191,6 +1331,11 @@ Why this slice:
 
 The Bug hunter swarm launch follows when Mission 772's S8 wires
 `swarm run`.
+
+This slice is unaffected by the 2026-10-15 owner decisions (section 9):
+it already excludes Swarm lead (D3), touches no remote MCP surface
+(D4/M5), no Managed Deployments (D5), no reminders work (D6), and no
+`recall` scope change (D10).
 
 ## Appendix A: owner fixtures (byte-exact goldens for A2)
 
