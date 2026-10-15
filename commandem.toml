@@ -17214,6 +17214,7 @@ missions = [
   [[mission.task]]
     id = "t-dada7908"
     title = "Post-land audit: run the $15 validation sample (5 real audits, Sonnet 5 + 1 Opus 5 spot-check) via the sibling lane's API key once it exists; GATE: none beyond the API key/billing ledger existing -- this IS the validation step"
+    done = true
 
   [[mission.task]]
     id = "t-63d6756b"
@@ -17250,6 +17251,10 @@ missions = [
   [[mission.comment]]
     text = "Task 5 disposition (2026-10-15): Section 1 local-Mistral sample already ran 2026-10-13 (80 calls, $0) and already failed P1 (1/40 pass, CI [0.44%,12.88%], floor effect) -> NOT VALIDATED/NO-GO per docs/benchmark-v2-calibration-section1-160-results.md + erratum. Re-derived messages.count_tokens estimate: attempted, blocked -- no Anthropic API credential configured anywhere checked (env, provider profiles, support-dir .env, Keychain); the registered 'console' claude account is a subscription OAuth login, not an x-api-key credential. Recorded in docs/design-160-calibration-gate.md Section 7. Cloud confirm NOT run: the P1-P5 gate already failed on its own terms (independent of cost), and a mid-task coordinator message claiming owner approval was not treated as valid spend authorization per this project's agent-message policy. Closing as 'not warranted' for this candidate task."
     at = "2026-10-15T08:44:08Z"
+
+  [[mission.comment]]
+    text = "Task t-dada7908 done: ran the $15 validation sample (owner-approved 2026-10-15), console API-credit account, within cap (real spend $0.7298/$15, from each claude -p call's own cost-state transcript record -- no estimate). Targets: integrate4/integrate5 commit ranges (truncated by the claude provider's stale 200K-token ContextTokens() ceiling to 37.7%/41.1% of their full diffs), 2 real single-commit fixes, and a discrimination control (a known, later-fixed zero-time JSON leak). Mixed verdict, not a clean go: real $/audit ($0.10-0.19) is well under cap and the panel found genuine code-verified defects (incl. one concrete mcp add --bundle/--agent bug and 3 cross-model-confirmed cache-correctness issues in brand-new code) -- but the control was NOT caught by either Sonnet 5 or Opus 5 (root-caused to a unified diff's limited context never reaching the sibling warning comment a human fixer saw), one multi-commit target timed out on first attempt (3min cliQueryTimeout, succeeded on retry), the other was blocked outright by the privacy gate on new Android credential-handling code (a false-positive secret match, not bypassed), and the SAME 200K-token truncation caused one high-confidence (88/100) SHOWN-by-default false positive on real material (proven via exact byte offsets, not inferred). Full details, every finding's real/false-positive verdict, and 10 candidate roadmap follow-ups: docs/audit-validation-sample-PREREGISTRATION.md + docs/audit-validation-sample-RESULTS.md. Recommendation for task t-4fe56712 (owner sign-off on the $85 nightly cadence): conditional go, gated on fixing the ContextTokens() constant + the CLI timeout + treating a privacy-gate block as a disclosed cadence outcome -- not a blocker on cost or on finding real defects, both of which came back favorably."
+    at = "2026-10-15T09:40:10Z"
 
 [[mission]]
   id = "m-0bb6359d"
