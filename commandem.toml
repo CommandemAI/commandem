@@ -18508,6 +18508,10 @@ missions = [
   priority = 3
   estimate = "XL"
 
+  [[mission.task]]
+    id = "t-38c44240"
+    title = "Qualify native WinUI ARM64 P1 setup, status and read-only inbox against generated contracts"
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
     at = "2026-10-14T19:27:41Z"
@@ -18515,6 +18519,14 @@ missions = [
   [[mission.comment]]
     text = "Phase A (native Windows 11 ARM64 verification, not cross-compile) + the C# contract emitter both landed in workbench Commandem-claude-windows (branch agent/claude-windows, HEAD 664b3d4a, 9 commits, not yet integrated to main): go build/go vet clean natively; internal/store, internal/filelock, internal/registry, internal/stream, internal/contract test suites 100% green natively; commandem.exe version/projects/status smoke-tested against an isolated empty COMMANDEM_HOME; test/e2e's core verb tests pass natively. Found+fixed 7 real Windows-only bugs (test-isolation via t.Setenv(HOME) was a no-op on Windows, GuardTestWrite was inert on Windows, LogDir() had no Windows case, ExpandHome/CollapseHome separator mismatch, 3 invalid-TOML test fixtures, a POSIX-perm-bits assertion, e2e harness .exe+USERPROFILE) -- each with a RED-before/GREEN-after test, full detail in docs/windows-port-seams.md's new 'Native Windows ARM64 verification' section. One open, not-root-caused flaky-rename finding left for a follow-up (also documented there). C# contract emitter (internal/contract/gen -lang csharp, windows/Commandem.Contract/) shipped separately and was handed to Codex's WinUI lane (codex-windows) to consume -- Codex owns Phase B (the WinUI 3 app itself: project skeleton, Credential Locker, API client, status/inbox screens, xUnit). Not landed to main; awaiting coordinator integration."
     at = "2026-10-15T10:12:22Z"
+
+  [[mission.comment]]
+    text = "Owner resumed Windows after Android landed8d503. Repackaging the qualified P1 client as an independent24-file addition on current main8d503, preserving all25currentgeneratedC#payloads and old4c8ancestry. Historical native64-case RED/GREEN and zero-warning ARM64 build remain retained; current-main native requalification and a nonce-gated Session2 UI delivery check are next. Prior taskt-4ac15ca3 existed only on the preserved unlanded branch; this current canonical task records its continuity. UI is still UNOBSERVED; earlier0xc0000142 failures occurred before observer entry, not proven app rendering failures. Prefs and Matrix are separately mapped future units, no whole-manifest import or main edits."
+    at = "2026-10-15T16:57:21Z"
+
+  [[mission.comment]]
+    text = "Independent P1 unit on main 8d5031e7 passed fresh native Windows ARM64 xUnit 64/64, zero failures/skips and exact case identities; owned synthetic Locker case passed. Matching WinUI Debug build has zero warnings/errors. Historical six semantic REDs and fixes remain retained. The script-policy refusal occurred before tests; inline commands passed without policy changes. One Session 2 delivery canary verified identity/birth but CreateProcessAsUserW returned 1314 before child creation; Session 0 no-app control passed. UI remains UNOBSERVED, with no rendering verdict; all handles closed, census zero and 40 runtime hashes unchanged. Task stays pending integration and UI qualification. Ready unit includes only Windows client/tests/docs plus this mission; prefs and Matrix remain separate. Evidence: orchestration/evidence/codex-windows-resume-20261015 and codex-winui-p1-20261015/ui-delivery."
+    at = "2026-10-15T17:12:24Z"
 
 [[mission]]
   id = "m-85b52648"
