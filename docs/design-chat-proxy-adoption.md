@@ -262,28 +262,19 @@ by *something other than the pipes the dead app used to hold*.
    e.g. recorded in the `ChatProcessLedger.Entry` alongside pid/owner/
    preferenceKey, so a relaunching app can find it without guessing a
    temp path that died with the old instance's knowledge of it.
-2. **Both EOF cascades must stop firing, per provider, not just the outer
-   pipe.** For claude: `classifyInput` (chat.go:2249) and `sendTurns`'s
-   EOF branch (chat.go:2476-2479) deliberately close `claude`'s own stdin
-   on an app disconnect "for a clean exit" -- adoption needs that
-   DISABLED (or redirected to a standby wait) when the disconnect is a
-   candidate for reconnect, not a real shutdown. For codex/gemini:
-   `ChatViaAgent`'s EOF branch (agentproxy.go:551-556) calls
-   `cancelTurn()` on an interactive session's in-flight turn when it
-   processes EOF. That explicit cancellation must also be suppressed
-   for a reconnectable disconnect; closing Claude's stdin cannot be
-   assumed to preserve an active response either. These are TWO
-   separate call sites in two separate proxy implementations; a fix to
-   one does not cover the other. Today, stdin EOF and a broken stdout
-   pipe are *intentionally* the proxy's shutdown signal (see
-   `ChatProcessLedger.swift`'s framing of quick self-termination as the
-   common, acceptable case). Adoption inverts that: the proxy must
-   distinguish "my owning app process exited" from "I should exit" and
-   instead enter a standby state -- keep the underlying provider process
-   and its session alive, buffer (or simply stop trying to flush)
-   outbound events, and wait on a new socket for a reconnecting client.
-   This is a real behavior change to each proxy's control flow, not a
-   wrapper.
+2. **Distinguish lease loss from provider EOF, per provider.** The existing
+   stdio path deliberately treats app-input EOF as shutdown: Claude's
+   `classifyInput`/`sendTurns` path drains and closes the provider stdin;
+   `ChatViaAgent` cancels an interactive in-flight turn on input EOF. A
+   reconnecting transport must retain its provider-facing Reader and not
+   deliver that EOF merely because a client lease disconnects. Explicit
+   Stop, expiry and actual shutdown must still end the retained session.
+   The CLI bridge below makes that distinction at the stable stream
+   boundary rather than rewriting these provider adapters. Its local fake
+   Claude control verifies one original turn across owner loss; actual
+   installed providers, including Codex/Gemini cancellation behavior, still
+   need their own continuity acceptance. Merely swapping sockets while
+   closing the retained Reader would preserve the original EOF cascade.
 3. **A bounded, replayable event buffer for the gap.** Between the old
    app dying and the new instance connecting, any `ChatEvent`s the
    `claude` subprocess emits have nowhere to go. The proxy would need to
@@ -566,51 +557,68 @@ Mission 768's task 5 is complete; its true adoption task remains pending
 and the Mission remains `now`. Actual CLI/provider continuity, Swift
 bootstrap/checkpoint/privacy and lease-to-ledger protection remain open.
 
-## Opt-in CLI bridge candidate (source-only, validation and delivery pending)
+## Opt-in CLI bridge qualification (desktop adoption still pending)
 
-The next prerequisite connects `cmdChat`'s actual provider dispatch to the
-kernel's stable Reader/Writer under explicit `--transport=unix-v1` flags;
-ordinary stdio remains the default. The candidate binds resolved account,
-profile/runtime home and tab scope, publishes a complete private descriptor
-without its bearer credential, and keeps diagnostic SIGPIPE protection for
-the opt-in command lifetime. Its separate `EndpointDone` receipt follows
-owned endpoint closure attempts; it does not prove artifact absence or join
-every handler or the provider callback. Stop acknowledgment, endpoint
-closure and callback completion are distinct observations. Private modes
-are refused while retention/privacy policy remains unresolved.
+The CLI bridge is a prerequisite for Mission `m-60289f3a`, narrow task
+`t-7781b41d`; broad adoption task `t-5158b9d9` stays open. Clean main
+`9b38f1aa` still dispatches directly over stdio. A main-compatible test of
+its actual Cobra chat leaf compiles and fails specifically because
+`--transport` is absent, while the preexisting-flags companion passes.
+The identical controls pass with this bridge. This is not a missing-symbol
+compiler failure or evidence that desktop adoption already works.
 
-Five production paths and four test files have source review; no compiler,
-test, provider or installed-capability result is claimed for this candidate.
-The proposed command controls currently contain 18 parent methods/32 nodes,
-including a test-binary real chat-leaf/Claude-adapter path with a local fake
-SDK held across force-exit/join of its sole app reader. Same proxy/provider
-PID+birth, fresh SDK/turn identities, authenticated replacement and original
-result are required; respawn/resume/resent prompt cannot substitute. The
-scanned-request count is a terminal snapshot, not proof that every late
-queued write was scanned. The added E2E source proposes two parents/nine
-nodes using the built production CLI for help and rejection branches only,
-with an executable trap witnessing any unexpected provider invocation.
+The opt-in `--transport=unix-v1` path connects actual `cmdChat` provider
+callbacks to the kernel's stable Reader/Writer. Ordinary stdio remains the
+default. Scope binds provider, selected account, profile/runtime homes,
+support namespace, project and tab. Descriptor publication is complete,
+private and exclusive, excludes bearer bytes, and checks owned inode
+identities during cleanup. `EndpointDone` follows owned endpoint closure
+attempts: it does not prove artifact absence, join every handler, or replace
+Stop acknowledgment and callback completion receipts.
 
-A separate owned-filesystem control compares the same selected profile
-scope before and after its missing vendor-state directory is created,
-contrasting direct and symlink parents. Source predicts a change for the
-symlink case because a missing path is bound literally but an existing path
-is resolved; no runtime failure or production path correction is claimed
-yet. The process fixture canonicalizes its temporary root before creating
-state so its own path spelling cannot manufacture a companion mismatch.
-This focused scope contrast runs before the unchanged four-parent sample;
-any correction requires an actual intended failure, reviewed source and
-re-pins, then the identical positive.
+Qualification on 2026-10-15 convicted and repaired two draft defects:
 
-Criteria are written before runtime in a private validation packet. The
-bounded sample selects four parents/eight nodes: partial publication,
-held original turn, Stop and SDK-free stdio/unix-v1 SIGPIPE contrasts. A
-separate protection-omission control must fail on the real diagnostic
-child's SIGPIPE, restore exact source and pass the identical positive before
-broader controls and regression. Root must grade actual discovery,
-treatment, failure/success and cleanup evidence; source counts may change
-only through another reviewed fixture/control revision. Each phase needs
-its own fresh reservation/census, without claiming continuous machine quiet.
-No sample has run yet. Mission 768's task 6 is pending; true desktop
-adoption/task 2 remains pending, including Swift bootstrap, lease-to-ledger
-protection and bounded checkpoint/outbox/ACK/privacy decisions.
+- Creating a missing selected vendor home changed its scope when an existing
+  parent was a symlink. A real-filesystem direct-parent control passed while
+  the symlink-parent control failed. Resolving the existing ancestor before
+  appending missing components makes both pass without creating state;
+  dangling links and other unresolved ancestors still fail closed.
+- Explicit standard privacy could coexist with effective incognito from the
+  flag or environment. Actual built CLI children then published a standard
+  endpoint before any provider execution. Both mixed-input cases now refuse
+  before publication because both provider dispatch paths pass effective
+  incognito into transport admission. The same observer proves standard
+  admission still publishes. All three owned children are waited; observation
+  deadlines are inconclusive, not privacy-bug evidence. Private stdio
+  behavior remains unchanged; private reconnect retention is not implemented.
+
+The preregistered four-parent/eight-node sample passes: incomplete metadata
+cannot publish, a held local fake-Claude turn completes after authenticated
+owner replacement, Stop acknowledges and joins that original fake provider,
+and real closed-stdio diagnostics distinguish ordinary stdio from unix-v1.
+A compile-preserving omission of SIGPIPE protection fails on the real
+child's broken-pipe signal; exact source restoration passes the unchanged
+positive. The original-turn witness checks proxy/provider PID and birth,
+SDK/turn identities, one observed prompt/spawn, replacement generation,
+original result and cheaters representing replacement/resume/replay. Its
+terminal input count is a snapshot, not proof about all possible late writes.
+No installed provider, Codex/Gemini live-turn continuation, or desktop UI
+was exercised.
+
+Focused regression passes: 21 command transport parents/40 nodes,
+39 kernel parents/68 nodes, 13 fake-provider compatibility parents/52 nodes,
+and three built-CLI parents/13 nodes, with no failures or skips. Node counts
+include parent aggregates and subtests, not distinct independent scenarios.
+The compatibility selection includes current upstream steering/capacity
+and privacy behavior without invoking real providers. The prepared head is
+recorded in the coordinator handoff. No whole-repository, installed-app or
+delivery claim follows from these focused gates. The original draft and raw RED/GREEN receipts are
+retained privately with source pins; normal integration is still required.
+
+Residual acceptance remains explicit: Swift bootstrap, durable checkpoint
+or outbox before acknowledgment, authenticated lease-to-ledger cleanup
+protection, and provider-specific continuity. Kernel ACK means the client
+asserted persistence; these tests do not certify a disk checkpoint. A failed
+Stop reply can defer kernel closure; the CLI bounds the unresolved wait and
+then closes, but this exact failed-reply branch has no dedicated control.
+Do not infer an ACK, artifact cleanup or provider join from terminal state.

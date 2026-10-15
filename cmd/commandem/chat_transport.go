@@ -72,6 +72,7 @@ func chatTransportAccountAgent(cmd *cobra.Command, effective string) string {
 type chatTransportOptions struct{ Mode, Directory, Tab string }
 type chatTransportIdentity struct {
 	Provider, Account, WorkingDir, ProfileHome, RuntimeHome, Privacy string
+	Incognito                                                        bool
 }
 type chatTransportPolicy struct {
 	Limits                                                       chattransport.Limits
@@ -139,16 +140,32 @@ func chatTransportPath(value string) (string, error) {
 		return "", errors.New("chat transport requires resolved absolute identity paths")
 	}
 	value = filepath.Clean(value)
-	// Existing symlinks must resolve now; a missing vendor state root may be
-	// created by its provider later, so bind its exact absolute selection.
-	resolved, err := filepath.EvalSymlinks(value)
-	if err == nil {
-		return resolved, nil
+	// Resolve the existing ancestor even when the selected vendor directory
+	// does not exist yet. Its later creation must not change account scope
+	// merely because a parent was already selected through a symlink.
+	var missing []string
+	for anchor := value; ; {
+		_, err := os.Lstat(anchor)
+		if err == nil {
+			resolved, err := filepath.EvalSymlinks(anchor)
+			if err != nil {
+				return "", err // Existing dangling links are unresolved identities.
+			}
+			for index := len(missing) - 1; index >= 0; index-- {
+				resolved = filepath.Join(resolved, missing[index])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(anchor)
+		if parent == anchor {
+			return "", err
+		}
+		missing = append(missing, filepath.Base(anchor))
+		anchor = parent
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	return value, nil
 }
 
 func chatTransportScopeHash(value any) (string, error) {
@@ -173,7 +190,7 @@ func resolveChatTransportScope(identity chatTransportIdentity, tab string) (chat
 	}
 	// Private stdio sessions retain their existing provider behavior. This
 	// opt-in transport does not choose a private-mode replay retention policy.
-	if identity.Privacy != "standard" {
+	if identity.Privacy != "standard" || identity.Incognito {
 		return chattransport.Scope{}, errors.New("unix-v1 currently requires standard Privacy; private-mode reconnect retention is not implemented")
 	}
 	account := identity.Account

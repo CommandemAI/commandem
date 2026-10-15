@@ -17868,6 +17868,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Current CLI source progress after reviewed scope-control addition: nine source/test paths, command18 parents/32 nodes and built-CLI E2E2 parents/9 nodes; bounded sample4/8 unchanged. Actual filesystem treatment compares the same selected missing profile before/after mkdir under direct and symlink parents; current literal-missing versus resolved-existing path behavior predicts symlink-only red. Root must retain actual intended failure before a narrow correction/re-pin and identical positive. No runtime, compiler, provider or delivery result claimed; old17/29 preparation comment remains historical. Task6 pending, task2 true adoption pending, Mission now."
     at = "2026-10-13T18:08:29Z"
 
+  [[mission.comment]]
+    text = "2026-10-15: preserved all 11 original bridge draft paths, normal hooks passed, rebased onto whole9b38f1aa (preservation6384a1d1). Actual current-main Cobra RED proves unix-v1 CLI flags absent while healthy companion passes; candidate matching GREEN. Real selected-home creation convicted alias-parent scope drift (direct-parent passes), fixed by canonicalizing existing ancestor plus missing suffix; matching GREEN. Built-CLI positive endpoint observations convicted standard+incognito flag/env privacy admission (not timeout, zero provider invocation, owned children killed/waited); both fixed and matching GREEN. Signal-protection omission dies by SIGPIPE; production source restored byte-exact. Focused fake-transport/original-turn qualification underway. Narrow t-7781b41d remains pending until normal integration; broad t-5158b9d9 remains pending for Swift bootstrap, durable checkpoint/outbox, lease-ledger cleanup, and provider-specific continuity. Windows emitter head preempts with a WIP commit."
+    at = "2026-10-15T09:00:44Z"
+
 [[mission]]
   id = "m-ad8c4e8e"
   title = "Refuse a chat resume whose session belongs to a different project"
