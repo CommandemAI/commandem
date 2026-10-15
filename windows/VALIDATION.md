@@ -4,8 +4,10 @@ Roadmap: `m-eced4d8a`, Phase B tasks `t-38c44240` and `t-291f869e`. Use stable i
 resolving the mutable display number.
 
 Trigger: the owner selected a native WinUI 3 client over the shared versioned
-API. This slice owns setup, protected credentials, status buckets and a read-only
-inbox. It does not implement Go services, provider execution or dispatch.
+API. The original P1 slice owned setup, protected credentials, status buckets
+and a read-only inbox, without dispatch. Later P2 and P3 sections record chat,
+permission-gated actions and presentation changes. The client does not embed Go
+services or execute providers locally.
 
 Before the first VM build, acceptance requires:
 
@@ -27,9 +29,10 @@ Before the first VM build, acceptance requires:
 
 At the initial preflight, the API had no GET identifying the caller's own
 scope. The server now exposes `device_scope` through authenticated `/api/health`.
-This read-only preview does not consume that probe or enable mutation actions.
-Any actual server 403 reason is preserved. No guessed scope or fabricated
-server receipt is displayed.
+The historical P1 preview did not consume that probe or enable mutation actions.
+P2 and P3 consume it before enabling or sending mutations. Actual server 403
+reasons are preserved, with bearer values redacted. No guessed scope or
+fabricated server receipt is displayed.
 
 ## 2026-10-15 non-model VM preflight
 
@@ -558,3 +561,106 @@ uses immutable checkpoint files, with explicit Git LF/Windows CRLF mapping.
 Evidence and preregistration: support
 `orchestration/evidence/codex-windows-p3-20261015/`. See
 [the parity design](../docs/windows-p3-parity.md) for scope and refresh limits.
+
+The corrected product checkpoint `25e40711` and its exact linked-shell fixture
+both build Debug ARM64 with **zero warnings/errors**. Immutable 118-file source
+binding passes; product and fixture each have 264 pinned runtime files. The
+initial private resource preflight had compared Git LF bytes with checked-out
+CRLF bytes and refused before any test/build. Explicit content-preserving
+newline mapping corrects only that instrument; the refusal remains retained.
+
+The first two-page capture sample passes actual visual and native-buffer checks:
+Status shows all three buckets/cards and Needs you shows a synthetic review
+item with disabled actions. All six navigation destinations stay visible.
+Both 1164 x 903 PNGs are opaque and decode to the last three equal native BGRA
+buffers, with the actual selected screen reference, loaded state and generation
+held stable. Host and wrapper close naturally 0, no mutations, unchanged pins and
+clean task/process census. This qualifies capture design, not the full workflow.
+
+Two later Full attempts remain failed instruments. The first cannot bind its
+interactive wrapper and launches no app; its discovery cause is unproven.
+One unchanged retry gets past discovery and actually opens Chat, then waits on
+stale fixture telemetry. Navigation with a blank project makes no API call, and
+the private selection handler had never published the new section. The final
+state confirms Chat selection; no product navigation defect is inferred.
+The private handler now publishes navigation changes. A new small-sample
+control requires actual empty Chat selection/header, fresh navigation telemetry
+and zero additional fake calls before any complete capture run. Product code,
+native test inputs and the accepted product build are unchanged by that repair.
+
+The repaired two-page sample then passes, including actual empty Chat selection
+with fresh navigation telemetry and no additional API call. A fresh Full reaches
+automatic reads, the session reset/reselect control and exactly four completed
+message cards, then fails before the first Chat pixel sample. The failed run
+records one fake chat mutation and only two images; it is not the full workflow
+or an eight-image pass. Stage-only diagnostics reproduce the failure in the
+private event-only Loaded waiter: at its timeout the same selected Chat element
+reports loaded, visible and correctly sized, with dispatcher access and zero
+frame requests. That receipt alone does not explain the missing callback. The
+private readiness repair checks actual state on Loaded, LayoutUpdated and one
+queued UI turn, retaining the ten-second bound and every buffer/selection guard.
+Its detached-element refusal and three-page sample are separate gates before
+another Full attempt. All failed instruments remain recorded.
+
+That first readiness repair still times out, while its detached-element
+negative correctly refuses capture. A trace-only sample then isolates the
+observer's effect: the same Chat element reports loaded before registration,
+unloaded immediately after adding the private Loaded handler, and loaded again
+immediately after removing it. Its visual ancestry, root, reference and bounds
+stay unchanged; the queued check also sees the perturbed false state. This
+convicts private handler registration as the trigger without claiming an
+underlying WinUI implementation cause. The narrow treatment checks actual
+loaded/visible state before attaching any handler; actually unloaded elements
+retain the bounded wait and refusal. Capture buffers and Full assertions are
+unchanged.
+
+The matching three-page sample `730d44ec` passes before another Full run.
+The same helper refuses a detached, unloaded element after its ten-second
+bound, producing no frames or pixels. Actual Chat, Status and Needs you take
+the already-loaded fast path without attaching handlers. All three fresh
+1164 x 903 PNGs are opaque and decode exactly to the last three equal native
+buffers; selected identity, loaded state and generation remain stable. Root
+and independent reviewers view every image. The sample makes zero mutations,
+closes naturally 0 and retains unchanged source/runtime pins with clean
+task/process census. Its fresh source-bound gate admits Full; it does not
+itself establish the remaining workflows or eight final screenshots.
+
+## P3 final native UI and screenshot qualification
+
+Product checkpoint `25e40711` passes fresh Full dispatch `819eb199` and read
+`dcee6bdf` through the same production shell and supplied synthetic API. Native
+UI assertions verify all six flat destinations, automatic reads, sole-session
+reset/reselect, four distinct completed message cards without duplicate live
+text, approval decisions, read-only roadmap and stop/enqueue. Dispatch records
+exactly Chat 1, Decision 2, Kill 1 and Enqueue 1; its separate reset epoch makes
+zero mutations and clears four prior surfaces before releasing fresh responses.
+Read scope makes zero mutations and leaves all six action controls disabled.
+Both hosts, wrappers and controllers exit naturally 0, without forced cleanup.
+
+Exactly eight fresh **1164 x 903** PNGs are individually viewed by root, the
+owner's-eye parity reviewer and the independent evidence reviewer. All selected
+navigation/header/content combinations agree, four Chat messages and the
+composer are readable, and read-scope reasons and disabled buttons are visible.
+Every opaque PNG decodes to the last three matching native BGRA buffers, with
+actual loaded state, selected reference and generation stable. The durable
+gallery contains only the accepted six dispatch and two read images, each
+hash-identical to its raw capture:
+`orchestration/screens/windows/819eb199a16645879f955df32f75dd29/`.
+
+The final read-only closure binds clean VM source `25e40711`, all 118 source
+files, 264 product and 264 linked-fixture artifacts. Settings remain absent;
+owned task/process/compiler counts are zero and the VM slot is released.
+Subsequent changes only record documentation and this mission's result. The
+223-test result remains the actual run on source-equivalent `b0c8d069`, not a
+rerun on the corrected commit; actual testhost CPU remains unknown. ARM64 Debug
+product and fixture builds have zero warnings/errors. All negative and failed
+instruments above remain retained under support
+`orchestration/evidence/codex-windows-p3-20261015/`, alongside
+`independent-final8-closure-grade.json`, `ROOT_FINAL_VISUAL_GRADE.json` and
+`OWNER_EYE_FULL8_REVIEW.json`.
+
+Task `t-3864e422` is complete for synthetic native presentation and the qualified
+client behavior. These checks do not contact a real server or provider, read
+saved credentials, install software or qualify physical x64 hardware. Task
+`t-727a80d4` remains open; the earlier x64 VM evidence identifies its own source
+checkpoint.
