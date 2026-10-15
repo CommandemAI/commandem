@@ -61,10 +61,18 @@ private native fixture supplies synthetic generated payloads and makes no HTTP
 or provider call; its title and capture records identify it as synthetic.
 
 Focused callback, cancellation, permission and presentation tests supplement
-the existing contract/controller suite. Native ARM64 tests, zero-warning Debug
+the existing contract/controller suite. Windows VM tests, zero-warning ARM64 Debug
 builds, matching UI assertions and individually inspected fresh full-shell
 screenshots are separate acceptance gates. Actual counts and outcomes belong
 in [the validation record](../windows/VALIDATION.md).
+
+The final qualification passes 223 tests on source-equivalent inputs, an ARM64
+Debug build with zero warnings/errors, both synthetic Full flows and all eight
+individually viewed/native-buffer-verified screenshots. The durable gallery is
+under support `orchestration/screens/windows/819eb199a16645879f955df32f75dd29/`.
+The validation record distinguishes the exact test checkpoint, private capture
+instrument repairs and actual product source; it does not imply a fresh test
+rerun or a measured testhost CPU identity.
 
 The earlier [x64 VM gate](windows-x64-release-gate.md) identifies its own qualified
 checkpoint. This P3 unit does not claim new physical x64 acceptance, real-server
