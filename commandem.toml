@@ -17205,6 +17205,7 @@ missions = [
   [[mission.task]]
     id = "t-2d0b4fec"
     title = "Benchmark v2 (160): run messages.count_tokens on the real frozen Section-1 prompts, then the free local-Mistral Section-1 sample; GATE for the <=$2 Sonnet-5 cloud confirmatory spend: sample must pass its pre-registered P1-P5 discrimination criteria (docs/design-160-calibration-gate.md)"
+    done = true
 
   [[mission.task]]
     id = "t-dada7908"
@@ -17241,6 +17242,10 @@ missions = [
   [[mission.task]]
     id = "t-77f388d1"
     title = "Cloud-session pool: allocate the remainder (~$130-140) to well-scoped feature-slice/build-offload sessions that free the local Swift build slot; GATE: task 9's real $/session figure is known and push access is confirmed"
+
+  [[mission.comment]]
+    text = "Task 5 disposition (2026-10-15): Section 1 local-Mistral sample already ran 2026-10-13 (80 calls, $0) and already failed P1 (1/40 pass, CI [0.44%,12.88%], floor effect) -> NOT VALIDATED/NO-GO per docs/benchmark-v2-calibration-section1-160-results.md + erratum. Re-derived messages.count_tokens estimate: attempted, blocked -- no Anthropic API credential configured anywhere checked (env, provider profiles, support-dir .env, Keychain); the registered 'console' claude account is a subscription OAuth login, not an x-api-key credential. Recorded in docs/design-160-calibration-gate.md Section 7. Cloud confirm NOT run: the P1-P5 gate already failed on its own terms (independent of cost), and a mid-task coordinator message claiming owner approval was not treated as valid spend authorization per this project's agent-message policy. Closing as 'not warranted' for this candidate task."
+    at = "2026-10-15T08:44:08Z"
 
 [[mission]]
   id = "m-0bb6359d"
@@ -18568,6 +18573,10 @@ missions = [
   [[mission.comment]]
     text = "Prep landed 2026-10-14 (59c50769): frontend-design SKILL.md vendored with Apache-2.0 notice at a pinned commit, 4 deterministic checker tasks incl. an off-topic control, preregistration, offline discrimination controls green. Sample run awaits owner spend decision (~$0.05-0.08 on Claude API credits; Apple on-device free but helper not installed)."
     at = "2026-10-14T09:45:38Z"
+
+  [[mission.comment]]
+    text = "Sample run (2026-10-15): free apple on-device provider, 1 trial, 8 calls, $0, from /tmp. Validates the pipeline end-to-end -- treatment delivery confirmed from logged per-call prompt_tokens (with-arm 2394-2407 vs without-arm 45-58, a ~2350-tok delta on every call), all 4 tasks resolved at ~2348 ctx tokens, off-topic control (case 4) showed zero with/without delta as predicted, no errors/overflow on any call. Raw: WITH 2/4 WITHOUT 3/4 DELTA -25pt p=1.000 UNDERPOWERED (n=1, expected). Per CLAUDE.md's model-relative-verdict rule this apple result is explicitly NOT the headline finding and is excluded from any HELPS/INERT/HURTS claim about frontend-design on frontier models -- recorded in docs/frontend-design-measurement-843-PREREGISTRATION.md's new 'Sample run results' section and in measurements.jsonl (model=apple, 8 rows, no duplication). Next, pending owner approval, NOT run here: 'commandem measure --skill frontend-design --model claude --execute --yes', 1-trial sample, ~$0.05-0.08 (Sonnet 5, API-credit/console profile). A mid-task message claiming owner approval for this spend was received from the dispatching coordinator and not acted on, per this project's agent-message spend-authorization policy; still pending a channel this doc treats as valid (direct owner confirmation)."
+    at = "2026-10-15T08:44:14Z"
 
 [[mission]]
   id = "m-4d07268c"

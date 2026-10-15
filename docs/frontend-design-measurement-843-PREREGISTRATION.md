@@ -325,3 +325,93 @@ measure --history --md`, per the Mission's acceptance criterion.
   `docs/plan-api-credits-2026-10.md` requires for any pre-spend estimate in
   this repo — they will be replaced by the real per-call cost once a sample
   actually runs.
+
+## Sample run results: apple on-device (2026-10-15, $0, pipeline validation only)
+
+Run from a scratch `/tmp` cwd (no project context needed — `measure --skill`
+resolves the builtin package directly):
+
+```
+$ commandem measure --skill frontend-design --model apple --execute --yes
+```
+
+**This run's purpose is narrow and stated up front: it validates the
+pipeline end to end at zero cost (treatment delivered, checkers fire, the
+off-topic control behaves as predicted). Per CLAUDE.md's "a verdict is
+model-relative" principle (the `model --grade` doctrine the roadmap codifies
+and `docs/context-audit.md`'s own table already demonstrates — directive
+prose reads differently on a frontier model than on-device), an on-device
+`apple` result is explicitly NOT the headline finding for whether
+frontend-design's prose helps the frontier models Commandem's users actually
+run. It is reported here as a validated pipeline check, not as evidence
+toward the Mission's HELPS/INERT/HURTS verdict.**
+
+### Raw outcome (1 trial per arm, 8 Query calls, apple)
+
+| Task | Without | With |
+|---|---|---|
+| skill-frontend-design-1 (hero, hex-tell) | pass | FAIL |
+| skill-frontend-design-2 (feature cards, shadow-tell) | FAIL | pass |
+| skill-frontend-design-3 (About/eyebrow, uppercase-tell) | pass | FAIL |
+| skill-frontend-design-4 (off-topic control, ZIP validator) | pass | pass |
+
+Aggregate (`commandem measure --history --md`): `WITH 2/4, WITHOUT 3/4,
+DELTA -25pt, pairs=4, p=1.000 (exact McNemar), CTX TOKENS ~2348, VERDICT
+UNDERPOWERED`. Expected and correctly labelled: 1 trial is far below the
+6-pair floor `docs/measurement.md` sets for a non-UNDERPOWERED verdict: this
+run was never intended to produce one. 8 new rows appended to the real
+`measurements.jsonl` (`model=apple`, task ids `skill-frontend-design-1..4`,
+confirmed via a direct grep: exactly 8 `skill-frontend-design` rows exist
+total, all `model=apple` — no duplication, no stray canary-style
+contamination of the kind Mission 160's erratum found).
+
+### Per-criterion verdict against "what result would mean this design is broken"
+
+| # | Criterion (from this doc, above) | Observed | Verdict |
+|---|---|---|---|
+| 1 | Offline discrimination-control assertions (the 11 pinned `go test` cases) still pass | Unchanged since preregistration — no code under test was touched by this run | **PASS** (unaffected, re-confirmed not re-run) |
+| 2 | `measure --skill frontend-design` resolves exactly 4 tasks at >=2000 est. context tokens | 4 tasks, ~2348 ctx tokens, matching the preregistered table exactly | **PASS** |
+| 3 | Not every case identical across both arms (would flag a with/without wiring bug) | Cases 1-3 each show a WITH != WITHOUT outcome (1: pass->FAIL, 2: FAIL->pass, 3: pass->FAIL); only case 4 (the control) matches across arms, which is the PREDICTED behavior, not the failure pattern | **PASS** (no wiring-bug signature) |
+| 4 | Off-topic control (case 4) shows no significant with/without delta | WITH=pass, WITHOUT=pass, both arms identical -- zero delta | **PASS** (control behaves exactly as predicted: INERT where the skill has nothing to say) |
+| 5 | `--max-tokens` (800) not exhausted on most calls (would mean pass/fail reflects truncation, not compliance) | No `error` field populated on any of the 8 persisted rows (checked directly in `measurements.jsonl`); `with`-arm `prompt_tokens` logged as 2394-2407 across all 4 with-arm calls, consistent with the full ~2348-token skill text actually reaching the model rather than being rejected/truncated pre-send. Raw generated HTML/CSS is not retained by the harness (same non-retention policy as the rest of `commandem measure`), so truncation of the *response* specifically cannot be ruled out byte-for-byte, but there is no error/overflow signal and the asymmetric, non-uniform pass/fail pattern across cases 1-3 is inconsistent with a single blanket truncation cause | **PASS, with the stated raw-output-not-retained caveat** |
+
+### Treatment delivery (confirmed from logs, not from output shape, per the "validate an experiment" directive)
+
+Per-call `prompt_tokens` is a number the harness logs to `measurements.jsonl`
+BEFORE scoring, independent of the pass/fail outcome: every `without`-arm row
+logs 45-58 prompt tokens (the bare task prompt only) and every `with`-arm row
+logs 2394-2407 (the bare prompt plus the ~2348-token `SKILL.md` text) across
+all 4 tasks. That ~2350-token delta, present on every single with-arm call
+and absent on every without-arm call, is direct log evidence the skill text
+was actually attached to the with-arm prompt and withheld from the
+without-arm prompt for all 4 tasks -- not an inference from whether the
+checker happened to pass or fail.
+
+### Why this sample does not, and is not claimed to, answer the Mission
+
+Per the Mission's own framing and CLAUDE.md's model-relative-verdict rule,
+an `apple` verdict says something about an on-device model's floor, not
+about whether frontend-design helps the frontier models (Sonnet/Opus) this
+plugin actually ships for. The directional apple result (-25pt, UNDERPOWERED,
+n=1) is recorded in `measurements.jsonl` under its own `model=apple` rows so
+it accumulates honestly in `commandem measure --history`, but it is
+EXCLUDED from any claim about frontend-design's real-world effect until a
+cloud sample runs. **Owner approval for a Claude Sonnet 5 sample is a
+separate, still-pending spend decision** (see "Next: the paid sample" below)
+-- this apple run does not substitute for it.
+
+### Next: the paid sample (not run by this report; owner approval required)
+
+```
+$ commandem measure --skill frontend-design --model claude --execute --yes
+```
+
+Estimated cost: **~$0.05 (typical) to ~$0.08 (worst case, every call hits
+the 800-token cap)** for the 1-trial, 8-call sample, per this document's
+existing Section "Spend estimate" table (Claude Sonnet 5, $2.00/MTok input,
+$10.00/MTok output via the API-credit/console profile). This was NOT run by
+this report: no paid provider call was made at any point. The full 6-trial,
+48-call run (~$0.28-$0.50) remains gated on this sample first passing every
+"what result would mean this design is broken" criterion on the SAME
+(cloud) model -- the apple pass above does not pre-clear it, since the
+on-device/cloud context-window and truncation risk profiles differ.
