@@ -18841,6 +18841,10 @@ missions = [
     id = "t-2e4d25a5"
     title = "Qualify the delivered identity-delay timeout RED and progress-aware observer with exact twelve retries, healthy/global opposites and a disconnected-progress countercontrol; preserve default 150ms wait, admission predicates and source owner-loop, then full affected/race/CLI/e2e and normal land."
 
+  [[mission.task]]
+    id = "t-02a1f9b2"
+    title = "Qualify remaining identity/planning fixture safety and observation budgets with delivered delayed real process-identity controls, preserving held turns, actual retry waits and exact typed admission/refusal assertions."
+
   [[mission.comment]]
     text = "Focused design validation now qualified after preserving and repairing two fixture failures: first global opposite used the same project; first disconnected whole-matrix counter released a holder before observing the final refusal. Both are retained as nonaccepting setup/instrument evidence, not production admission defects. Current test-only bounded drain observes the same attempt before release. Actual current three-phase chain: on-disk matching 12 leaf plus 2 parent PASS; identical original-case 120ms identity delay with progress connected 14 nodes PASS; same delay with progress disconnected 7 leaf PASS and 5 intended leaf FAIL plus 2 parent FAIL, zero unexpected or instrument-invalid outcomes. Both paired arms delivered the same 16 identity queries and twelve real waits of at least 150ms, typed project busy and zero second starts; connected emitted/observed twelve events, disconnected emitted/observed zero and reached the intended late-drain timeout. Raw counter run remains FAILED by design. Chain 270.219s of declared 1080s; owned Go leaders naturally joined/named absent, escaped descendants unknown. Default wait, context and twelve-retry admission policy unchanged. Full affected package/race/CLI/e2e and normal land remain pending after capacity and integrate5; task stays pending."
     at = "2026-10-14T20:28:19Z"
@@ -18852,6 +18856,14 @@ missions = [
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:13:09Z"
+
+  [[mission.comment]]
+    text = "Coordinator reports integrate6 landed13a77d24, with standalone identity5s context and planning3s observer failures followed by isolated/full passes. Ambient cause remains unconvicted. New follow-up will discriminate fixture context cancellation vs ongoing admission progress before changing test-only bounds; production admission and prior negatives remain preserved. Focused only; full integration slots reserved."
+    at = "2026-10-15T09:00:36Z"
+
+  [[mission.comment]]
+    text = "Current-source delayed controls qualify identity5s-context RED and two planning3s-observer RED leaves; exact late busy and held-child/holder witnesses separate observation failure from admission. Test-only identity60s context plus existing progress observer passed matching controls; private cap omissions produced actual forbidden third/second admissions and intended semantic RED. Complete focused swarm family normal61PASS and race61PASS, zero skips; production rules/150ms waits/twelve retries/exact refusal assertions unchanged. Synthetic fixture mechanism only, ambient cause unknown. Normal gated commit and coordinator integration pending; follow-up task remains pending."
+    at = "2026-10-15T09:31:01Z"
 
 [[mission]]
   id = "m-32e2b6b5"

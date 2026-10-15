@@ -168,6 +168,14 @@ func TestSwarmAdmissionPlanningAndAccountModes(t *testing.T) {
 	}
 }
 
+// Observe actual completed grace waits instead of charging their progress against
+// a total three-second deadline. The original three-second no-progress threshold
+// and the turn's eight-second context remain separate failure boundaries.
+func swarmAdmissionPlanningObserveSecond(turn *swarmAdmissionTurn, progress <-chan struct{}) (started, stalled bool, observed int) {
+	started, _, stalled, observed = swarmAdmissionObserveSecond(turn, progress)
+	return started, stalled, observed
+}
+
 func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 	cases := []struct {
 		name, firstEntry, secondEntry string
@@ -187,6 +195,7 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 			dir := swarmAdmissionWorkingDir(t)
 			firstHome := swarmAdmissionPlanningHome(t, home, "codex", c.firstAccount)
 			secondHome := swarmAdmissionPlanningHome(t, home, "gemini", c.secondAccount)
+			grace := swarmAdmissionObserveGrace(t)
 			var first, second *swarmAdmissionTurn
 			if c.firstEntry == "watched" {
 				first = swarmAdmissionLaunch(t, "codex", dir, false)
@@ -203,13 +212,14 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 			} else {
 				second = swarmAdmissionPlanningLaunch(t, c.secondEntry, "gemini", dir, c.secondAccount, secondHome)
 			}
-			secondStarted := false
-			select {
-			case <-second.started:
-				secondStarted = true
+			secondStarted, stalled, _ := swarmAdmissionPlanningObserveSecond(second, grace.progress)
+			switch {
+			case secondStarted:
 				t.Error("planning_singleflight_violation: second child started while same-directory planning/unattended holder remained pending")
-			case result := <-second.done:
-				second.result = &result
+			case stalled:
+				t.Fatal("instrument_invalid: second planning/mixed turn neither started nor refused within bound")
+			default:
+				result := *second.result
 				var busy *ErrBusy
 				if !errors.As(result.err, &busy) || busy.Global || busy.Limit != 1 || busy.Task != before[0].Task || second.startCount.Load() != 0 {
 					t.Errorf("instrument_invalid: planning/mixed refusal lacked exact non-global held busy cause: %v", result.err)
@@ -218,8 +228,6 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 				if errors.As(result.err, &quota) || errors.As(ClassifyQuotaError("gemini", c.secondAccount, result.err), &quota) {
 					t.Error("local admission refusal was misclassified as provider quota")
 				}
-			case <-time.After(3 * time.Second):
-				t.Fatal("instrument_invalid: second planning/mixed turn neither started nor refused within bound")
 			}
 			if got := swarmAdmissionHolders(t); len(got) != 1 || got[0].Task != before[0].Task {
 				t.Errorf("planning/mixed refusal changed held ledger: before=%+v after=%+v", before, got)
@@ -257,6 +265,199 @@ func TestSwarmAdmissionPlanningDefaultSameDirectory(t *testing.T) {
 			}
 			if os.Getenv("HOME") != originalSystemHome {
 				t.Error("instrument_invalid: system HOME changed")
+			}
+			swarmAdmissionNoProvider(t, home)
+		})
+	}
+}
+
+// A synthetic own-PID identity delay qualifies the old planning observer's
+// boundary independently from admission policy. The first actual pipe-held
+// child and its exact ledger identity are established before delay is armed.
+func TestSwarmAdmissionPlanningDelayedObserverDefaultSameDirectory(t *testing.T) {
+	for _, c := range []struct {
+		name, firstEntry, secondEntry string
+		disconnectProgress            bool
+	}{
+		{"plan_then_unattended_account", "plan_account", "unattended_account", false},
+		{"unattended_account_then_plan", "unattended_account", "plan_account", false},
+		{"plan_then_unattended_account_disconnected", "plan_account", "unattended_account", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			originalSystemHome := os.Getenv("HOME")
+			home := swarmAdmissionEnvironment(t)
+			dir := swarmAdmissionWorkingDir(t)
+			const firstAccount, secondAccount = "FixturePrimary", "FixtureSecondary"
+			firstHome := swarmAdmissionPlanningHome(t, home, "codex", firstAccount)
+			secondHome := swarmAdmissionPlanningHome(t, home, "gemini", secondAccount)
+			const delay = 120 * time.Millisecond
+			ps := swarmFixtureInstallPSDelay(t, home, delay)
+			ps.Calibrate(t)
+			grace := swarmAdmissionObserveGrace(t)
+
+			first := swarmAdmissionPlanningLaunch(t, c.firstEntry, "codex", dir, firstAccount, firstHome)
+			first.requireStarted(t)
+			before := swarmAdmissionHolders(t)
+			if len(before) != 1 || before[0].Task != "unattended:codex:"+firstAccount || before[0].Key != dir || before[0].Project != "swarm-planning-fixture" || before[0].PID != os.Getpid() || before[0].ProcStarted == "" || before[0].StartedAt.IsZero() {
+				t.Fatal("instrument_invalid: first planning holder lacks exact account/task/key/project/process identity")
+			}
+			select {
+			case result := <-first.done:
+				first.result = &result
+				t.Fatal("instrument_invalid: first planning child completed before delay was armed")
+			default:
+			}
+
+			ps.Arm(t)
+			began := time.Now()
+			second := swarmAdmissionPlanningLaunch(t, c.secondEntry, "gemini", dir, secondAccount, secondHome)
+			progress := (<-chan struct{})(grace.progress)
+			if c.disconnectProgress {
+				progress = nil // Keep every real wait/emission; disconnect only observation.
+			}
+			secondStarted, stalled, observed := swarmAdmissionPlanningObserveSecond(second, progress)
+			if stalled {
+				// This drains only the SAME attempt, for at most four more
+				// seconds, while the first holder is still unreleased.
+				swarmAdmissionDrainLateResult(t, second)
+			}
+			elapsed := time.Since(began)
+			if secondStarted || second.startCount.Load() != 0 {
+				ps.Disarm(t)
+				select {
+				case result := <-first.done:
+					first.result = &result
+					t.Fatal("instrument_invalid: first child completed or cancelled before forbidden-admission witness")
+				default:
+				}
+				if first.startCount.Load() != 1 || second.startCount.Load() != 1 {
+					t.Fatal("instrument_invalid: forbidden-admission request did not follow exactly one first and second actual child start")
+				}
+				snapshot := swarmAdmissionHolders(t)
+				firstPresent, secondPresent := false, false
+				for _, entry := range snapshot {
+					firstPresent = firstPresent || entry == before[0]
+					secondPresent = secondPresent || (entry.Task == "unattended:gemini:"+secondAccount && entry.Key == dir && entry.Project == "swarm-planning-fixture" && entry.PID == os.Getpid() && entry.ProcStarted == before[0].ProcStarted && !entry.StartedAt.IsZero())
+				}
+				if !firstPresent || !secondPresent || len(snapshot) != 2 {
+					t.Fatal("instrument_invalid: forbidden-admission snapshot did not retain exact first tuple and one actual second holder")
+				}
+				select {
+				case result := <-second.done:
+					second.result = &result
+					t.Fatal("instrument_invalid: forbidden second child completed before its owned pipe release")
+				default:
+				}
+				t.Log("planning_forbidden_admission_snapshot first_pipe_held=true first_tuple_present=true second_actual_start=true second_tuple_present=true holder_count=2")
+				secondMode := "plan"
+				if c.secondEntry == "unattended_account" {
+					secondMode = UnattendedAgentMode
+				}
+				// The original public launcher and finish helper must deliver
+				// real mode/home/marker/session output from the actual second
+				// child while the first pipe remains held. This is stronger
+				// than a synthetic start notification or permissive ledger.
+				swarmAdmissionPlanningFinish(t, second, secondMode, secondHome)
+				if t.Failed() {
+					t.Fatal("instrument_invalid: forbidden actual second child failed mode/home/session/marker delivery")
+				}
+				select {
+				case result := <-first.done:
+					first.result = &result
+					t.Fatal("instrument_invalid: first child completed or cancelled during forbidden second-child delivery")
+				default:
+				}
+				t.Log("planning_forbidden_admission_delivery second_mode_home_session_marker_verified=true first_pipe_still_held=true")
+				t.Error("planning_singleflight_violation: forbidden second actual child completed valid delivery while the original first child remained pipe-held")
+				// Existing same-PID/directory release is collective: finishing
+				// the second may remove both ledger records. Only the earlier
+				// two-holder snapshot proves simultaneous ledger identity;
+				// the subsequent first.done checks prove its physical hold.
+				firstMode := "plan"
+				if c.firstEntry == "unattended_account" {
+					firstMode = UnattendedAgentMode
+				}
+				swarmAdmissionPlanningFinish(t, first, firstMode, firstHome)
+				if got := len(swarmAdmissionHolders(t)); got != 0 {
+					t.Fatalf("instrument_invalid: final forbidden-admission fixture ledger=%d want0", got)
+				}
+				if os.Getenv("HOME") != originalSystemHome {
+					t.Fatal("instrument_invalid: forbidden-admission fixture changed system HOME")
+				}
+				swarmAdmissionNoProvider(t, home)
+				return
+			}
+			if second.result == nil {
+				t.Fatal("instrument_invalid: delayed forbidden second attempt has no final result")
+			}
+			begins, ends := ps.Counts(t)
+			ps.Disarm(t)
+
+			var busy *ErrBusy
+			if errors.Is(second.result.err, context.Canceled) || errors.Is(second.result.err, context.DeadlineExceeded) || !errors.As(second.result.err, &busy) || busy.Global || busy.Limit != 1 || busy.Project != before[0].Project || busy.Task != before[0].Task || busy.PID != before[0].PID || !busy.Since.Equal(before[0].StartedAt) || len(busy.Active) != 1 || busy.Active[0].Task != before[0].Task || busy.Active[0].PID != before[0].PID || !busy.Active[0].Since.Equal(before[0].StartedAt) {
+				t.Fatal("instrument_invalid: delayed attempt lacks exact noncancelled non-global busy/oldest/active-held identity")
+			}
+			var quota *QuotaExhaustedError
+			if errors.As(second.result.err, &quota) || errors.As(ClassifyQuotaError("gemini", secondAccount, second.result.err), &quota) {
+				t.Fatal("instrument_invalid: local delayed admission refusal became provider quota")
+			}
+			if begins != 13 || ends != 13 || grace.waits.Load() != 12 || grace.emitted.Load() != 12 {
+				t.Fatalf("instrument_invalid: delayed planning delivery begins=%d ends=%d waits=%d emitted=%d", begins, ends, grace.waits.Load(), grace.emitted.Load())
+			}
+			minimum := 13*delay + 12*150*time.Millisecond
+			if elapsed < minimum {
+				t.Fatalf("instrument_invalid: aggregate attempt elapsed_us=%d below delivered-query-and-wait floor_us=%d", elapsed.Microseconds(), minimum.Microseconds())
+			}
+			// Only the disconnected control leaves progress unread. Drain any
+			// remaining events AFTER the final result, separately from those
+			// actually consumed by the observer.
+			collected := 0
+		drain:
+			for {
+				select {
+				case <-grace.progress:
+					collected++
+				default:
+					break drain
+				}
+			}
+			swarmAdmissionRequireGrace(t, grace, observed+collected, 12)
+			if got := swarmAdmissionHolders(t); len(got) != 1 || got[0] != before[0] {
+				t.Fatal("instrument_invalid: delayed planning verdict changed exact held ledger")
+			}
+			select {
+			case result := <-first.done:
+				first.result = &result
+				t.Fatal("instrument_invalid: original planning child completed or cancelled before delayed verdict")
+			default:
+			}
+			t.Logf("planning_delay_verdict disconnected=%t stalled=%t begins=%d ends=%d waits=%d emitted=%d observed=%d collected_after_result=%d elapsed_us=%d final_busy=true global=false limit=1 oldest_and_active_match=true second_starts=%d first_held=true cancelled=false", c.disconnectProgress, stalled, begins, ends, grace.waits.Load(), grace.emitted.Load(), observed, collected, elapsed.Microseconds(), second.startCount.Load())
+			if c.disconnectProgress {
+				if !stalled || observed != 0 {
+					t.Error("planning_discrimination_failure: disconnected progress must retain the old observer stall with zero observed events")
+				}
+			} else if stalled {
+				t.Error("intended_planning_observation_failure: original three-second total observer expired before the same attempt's exact final busy refusal")
+			} else if observed != 12 {
+				t.Errorf("planning_discrimination_failure: connected non-stalled observer events=%d want12", observed)
+			}
+
+			// Both original eight-second launch contexts and the first held
+			// child survive every observation, delivery and semantic verdict.
+			// Release/retirement checks retain the original fixture contract.
+			first.release()
+			second.release()
+			mode := "plan"
+			if c.firstEntry == "unattended_account" {
+				mode = UnattendedAgentMode
+			}
+			swarmAdmissionPlanningFinish(t, first, mode, firstHome)
+			second.finish(t, false)
+			if got := len(swarmAdmissionHolders(t)); got != 0 {
+				t.Fatalf("instrument_invalid: final delayed planning ledger=%d want0", got)
+			}
+			if os.Getenv("HOME") != originalSystemHome {
+				t.Fatal("instrument_invalid: delayed planning fixture changed system HOME")
 			}
 			swarmAdmissionNoProvider(t, home)
 		})
