@@ -187,6 +187,26 @@ miss.
   (Mission 586 tasks 2-6 remain) -- the four packages' REAL functionality
   (process-group kill, the memory watchdog, FIFO-based tests) is still
   Unix-only; only the compile/vet gap closed.
+- **NATIVELY run on Windows 11 ARM64 for the first time 2026-10-15**
+  (Mission m-eced4d8a Phase A, the owner's VM), not just cross-compiled --
+  and native execution found real bugs cross-compilation structurally
+  cannot: `go build ./...` and `go vet ./...` are clean, but a native
+  `go test` surfaced that the `t.Setenv("HOME", t.TempDir())` isolation
+  idiom every test in this repo uses was a COMPLETE NO-OP on Windows
+  (`os.UserHomeDir()` reads `USERPROFILE` there, never `HOME`), so a
+  native Windows test run resolved `Dir()`/`LogDir()` through the REAL
+  `%LOCALAPPDATA%\commandem` regardless of isolation -- fixed, along with
+  six other real Windows-only bugs (a dead `LogDir()` branch, a
+  `~`-expansion separator mismatch, invalid-TOML test fixtures, a POSIX-
+  permission-bits assertion, and the `test/e2e` harness needing a `.exe`
+  suffix + `USERPROFILE`). Full list, evidence, and one still-open
+  (not-root-caused) flaky-rename finding: see "Native Windows ARM64
+  verification" in `docs/windows-port-seams.md`. `internal/store`,
+  `internal/filelock`, `internal/registry`, `internal/stream`,
+  `internal/contract` test suites and a `commandem.exe`
+  version/projects/status smoke test now pass natively; `internal/support`
+  passes except four PRE-EXISTING tests that hardcode the macOS directory
+  shape (the same class already known to fail on Linux, not new).
 - **The VS Code focus source and iCloud-hygiene checks are Mac-only.** On
   Linux they return empty / no-op cleanly rather than erroring, but that
   means focus-based attention promotion and `doctor`'s iCloud sweep are
