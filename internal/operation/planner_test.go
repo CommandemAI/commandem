@@ -80,8 +80,18 @@ func TestPlanRespectsDependencyOrder(t *testing.T) {
 	if ga != 0 {
 		t.Fatalf("a (no deps) landed in stage %d, want 0", ga)
 	}
-	if len(pr.Warnings) != 0 {
-		t.Fatalf("unexpected warnings for a clean dependency chain: %+v", pr.Warnings)
+	if len(pr.Warnings) != 3 {
+		t.Fatalf("clean dependency chain without Mission gates must disclose three vacuous gates: %+v", pr.Warnings)
+	}
+	for _, candidate := range []Candidate{a, b, c} {
+		if findWarning(pr.Warnings, "vacuous_gate", candidate.MissionRef) == nil {
+			t.Fatalf("missing vacuous gate for %s: %+v", candidate.MissionRef, pr.Warnings)
+		}
+	}
+	for _, warning := range pr.Warnings {
+		if warning.Kind != "vacuous_gate" {
+			t.Fatalf("unexpected dependency warning for a clean chain: %+v", warning)
+		}
 	}
 }
 

@@ -39,6 +39,9 @@ func Render(pr PlanResult) string {
 				dep = "  (depends on " + strings.Join(l.DependsOn, ", ") + ")"
 			}
 			fmt.Fprintf(&b, "  %-8s %-24s %-32s ~$%.2f%s\n", l.ID, l.Project, l.Title, l.EstCostUSD, dep)
+			if l.GateContract != nil {
+				fmt.Fprintf(&b, "           Mission gate: %s (%s)\n", l.GateContract.ID, l.GateContract.Revision)
+			}
 			// P3 dispatch outcome: only printed once a lane has actually run
 			// (State beyond "planned"), so a pre-dispatch plan preview stays
 			// exactly as terse as it always was.
@@ -58,9 +61,22 @@ func Render(pr PlanResult) string {
 		}
 	}
 
-	if len(pr.Warnings) > 0 {
+	warnings := append([]PlanWarning(nil), pr.Warnings...)
+	for _, finding := range GateWarnings(c) {
+		known := false
+		for _, prior := range warnings {
+			if prior.Kind == finding.Kind && prior.MissionRef == finding.MissionRef {
+				known = true
+				break
+			}
+		}
+		if !known {
+			warnings = append(warnings, finding)
+		}
+	}
+	if len(warnings) > 0 {
 		b.WriteString("\nWarnings:\n")
-		for _, w := range pr.Warnings {
+		for _, w := range warnings {
 			fmt.Fprintf(&b, "  - %s [%s]: %s\n", w.MissionRef, w.Kind, w.Detail)
 		}
 	}
@@ -99,6 +115,16 @@ func renderIntegration(b *strings.Builder, integ *Integration) {
 			mark = "ok"
 		}
 		fmt.Fprintf(b, "    %-8s gate %-4s  base-failed=%-5t branch-passed=%-5t", v.LaneID, mark, v.BaseFailed, v.BranchPassed)
+		if v.BaseGate != nil || v.BranchGate != nil {
+			base, branch := "unknown", "unknown"
+			if v.BaseGate != nil && v.BaseGate.Status != "" {
+				base = string(v.BaseGate.Status)
+			}
+			if v.BranchGate != nil && v.BranchGate.Status != "" {
+				branch = string(v.BranchGate.Status)
+			}
+			fmt.Fprintf(b, " base-gate=%s branch-gate=%s", base, branch)
+		}
 		if v.Reason != "" {
 			fmt.Fprintf(b, "  (%s)", v.Reason)
 		}

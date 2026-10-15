@@ -81,6 +81,11 @@ func opError(cmd *cobra.Command, err error) int {
 
 func opJSON(cmd *cobra.Command, key string, value any, studyWarnings ...[]operation.PlanWarning) int {
 	envelope := map[string]any{key: value}
+	if op, ok := value.(*operation.Operation); ok {
+		if findings := operation.GateWarnings(op); len(findings) > 0 {
+			envelope["gate_findings"] = findings
+		}
+	}
 	if len(studyWarnings) > 0 && len(studyWarnings[0]) > 0 {
 		envelope["study_warnings"] = studyWarnings[0]
 	}
@@ -306,9 +311,10 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 	status := operation.Derive(o, time.Now())
 	stages := operation.StageDisplayStatuses(o)
 	verdicts := opStageVerdictSummaries(o)
+	gateFindings := operation.GateWarnings(o)
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
-		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o), "integration": verdicts})
+		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o), "integration": verdicts, "gate_findings": gateFindings})
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", o.ID, status)
 	for i, s := range stages {
@@ -318,6 +324,9 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 				v.Eligible, v.Lanes, len(v.Landed), len(v.Conflicted), o.ID)
 		}
 		fmt.Fprintln(cmd.OutOrStdout())
+	}
+	for _, finding := range gateFindings {
+		fmt.Fprintf(cmd.OutOrStdout(), "  [%s] %s: %s\n", finding.Kind, finding.MissionRef, finding.Detail)
 	}
 	return 0
 }
@@ -364,6 +373,9 @@ func opStart(cmd *cobra.Command, args []string) int {
 	if o == nil {
 		return code
 	}
+	if err := opCheckGateBindings(o, -1, time.Now()); err != nil {
+		return opError(cmd, err)
+	}
 	execute, _ := cmd.Flags().GetBool("execute")
 	yes, _ := cmd.Flags().GetBool("yes")
 	asJSON, _ := cmd.Flags().GetBool("json")
@@ -396,6 +408,9 @@ func opStart(cmd *cobra.Command, args []string) int {
 		err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
 			if op.Status != operation.StatusDraft {
 				return fmt.Errorf("op %s is %s, not draft; nothing to start", op.ID, op.Status)
+			}
+			if err := opCheckGateBindings(op, -1, now); err != nil {
+				return err
 			}
 			freshStudyWarnings, err := opCheckExperimentIntents(op, -1)
 			if err != nil {
@@ -681,6 +696,11 @@ func opIntegrateCmd(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	execute, _ := cmd.Flags().GetBool("execute")
+	if execute {
+		if err := operation.CheckExecutable(o); err != nil {
+			return opError(cmd, err)
+		}
+	}
 	asJSON, _ := cmd.Flags().GetBool("json")
 	stageSet := cmd.Flags().Changed("stage-index")
 	var onlyStage int
