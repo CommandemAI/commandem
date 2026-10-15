@@ -105,6 +105,35 @@ func opFakeClaudeNeverCalled(t *testing.T) (bin, marker string) {
 	return bin, marker
 }
 
+// opFakeClaudeCrashesCounting writes a fake claude that ALWAYS exits 1 (a
+// genuine crash -- no branch, no AUTOPILOT_DONE), recording one marker file
+// per invocation (via mktemp, so concurrent/sequential calls never collide)
+// in countDir -- so a test can assert EXACTLY how many times it ran, not
+// just whether it ran at all (audit finding #1: proving a dependent stage
+// never dispatches needs a call COUNT, a single "was it ever called" marker
+// can't distinguish "ran once" from "ran twice").
+func opFakeClaudeCrashesCounting(t *testing.T) (bin, countDir string) {
+	t.Helper()
+	countDir = t.TempDir()
+	bin = filepath.Join(t.TempDir(), "fake-claude-crashes")
+	script := "#!/bin/sh\n" +
+		`mktemp "` + countDir + `/call-XXXXXX" >/dev/null` + "\n" +
+		"exit 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin, countDir
+}
+
+func opCallCount(t *testing.T, countDir string) int {
+	t.Helper()
+	entries, err := os.ReadDir(countDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
 func opDecodeOperation(t *testing.T, out string) operation.Operation {
 	t.Helper()
 	var env struct {
@@ -194,6 +223,104 @@ depends_on = ["proja@m-0000000a"]
 	}
 }
 
+// TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent is the
+// RED-before/GREEN-after test for audit finding #1 (2026-10-15, CONFIRMED by
+// a real run with a fake claude that exits 1): opApplyDispatchResults used
+// to promote ANY Branch=="" lane straight to LaneIntegrated, with no check
+// of res.Err/Reason at all. A genuinely CRASHED lane (the agent's process
+// exited nonzero, produced no branch, and never declared done) was
+// indistinguishable from an honest no-op -- the whole operation reported
+// "finished", and a dependent stage would have dispatched on work that
+// never actually ran.
+//
+// This drives the PRODUCTION path (`op start --execute` over two real git
+// projects with a real dependency edge) rather than calling
+// opApplyDispatchResults directly, so it proves the fix end to end: stage 0's
+// lane crashes (fake claude exits 1 every time, counted via
+// opFakeClaudeCrashesCounting), and the assertions are that (a) the crashed
+// lane is NEVER promoted to LaneIntegrated, (b) stage 0's Integration is
+// "failed" with the crash evidence attached, (c) the OPERATION's derived
+// status is "degraded", never "finished", and (d) the fake claude was called
+// EXACTLY ONCE -- proving stage 1 (projb, which depends on proja's Mission)
+// never dispatched on the unfinished dependency.
+func TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent(t *testing.T) {
+	opDispatchFixtureEnv(t)
+	opGitProject(t, "proja", `check_command = "test -f file-a.txt"
+
+[op]
+missions = ["m-0000000a"]
+
+[[mission]]
+id = "m-0000000a"
+title = "file-a.txt"
+status = "now"
+`)
+	opGitProject(t, "projb", `check_command = "test -f file-b.txt"
+
+[op]
+missions = ["m-0000000b"]
+
+[[mission]]
+id = "m-0000000b"
+title = "file-b.txt"
+status = "now"
+depends_on = ["proja@m-0000000a"]
+`)
+	bin, countDir := opFakeClaudeCrashesCounting(t)
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	id := planEnv.Plan.Operation.ID
+	if id == "" || len(planEnv.Plan.Operation.Stages) != 2 {
+		t.Fatalf("expected a 2-stage dependency-ordered plan: %s", out)
+	}
+
+	// op start --execute itself may exit nonzero (the agent errored) -- the
+	// assertions below are what actually matter, so don't gate on code here.
+	execVerbStdout(t, "op", "start", id, "--execute", "--yes", "--json")
+
+	final := opShowOperation(t, id)
+	if final.Status != operation.StatusDegraded {
+		t.Fatalf("operation status = %s, want degraded (a crashed lane must never let the op report finished): %+v", final.Status, final)
+	}
+	if len(final.Stages) != 2 {
+		t.Fatalf("want 2 stages: %+v", final.Stages)
+	}
+	stage0 := final.Stages[0]
+	if len(stage0.Lanes) != 1 {
+		t.Fatalf("want 1 lane in stage 0: %+v", stage0)
+	}
+	lane0 := stage0.Lanes[0]
+	if lane0.State == operation.LaneIntegrated {
+		t.Fatalf("crashed lane %s was promoted to LaneIntegrated -- it must never be (branch=%q err=%q reason=%q)",
+			lane0.ID, lane0.Branch, lane0.Err, lane0.Reason)
+	}
+	if stage0.Integration == nil || stage0.Integration.Status != "failed" {
+		t.Fatalf("stage 0 integration = %+v, want a failed record naming the crashed lane", stage0.Integration)
+	}
+	// Stage 1 (projb) must never have been dispatched at all: its lane stays
+	// LanePlanned, and the fake claude's call count proves it was invoked
+	// exactly once (for proja's lane), never for projb's.
+	stage1 := final.Stages[1]
+	if len(stage1.Lanes) != 1 || stage1.Lanes[0].State != operation.LanePlanned {
+		t.Fatalf("stage 1 lane should still be planned (never dispatched): %+v", stage1.Lanes)
+	}
+	if n := opCallCount(t, countDir); n != 1 {
+		t.Fatalf("fake claude was called %d time(s), want exactly 1 (proja only) -- stage 1 must never dispatch on proja's unfinished work", n)
+	}
+}
+
 func opShowOperation(t *testing.T, id string) operation.Operation {
 	t.Helper()
 	code, out := execVerb(t, "op", "show", id, "--json")
@@ -207,6 +334,128 @@ func gitLog(t *testing.T, dir string) string {
 	t.Helper()
 	out, _ := exec.Command("git", "-C", dir, "log", "--oneline", "--all").CombinedOutput()
 	return string(out)
+}
+
+// TestOpStartResumeHonorsManualOverride is the RED/GREEN test for audit
+// finding #4 (2026-10-15): opStart's NON-DRAFT ("resume") path never called
+// resolveAutoIntegrate at all, so `op start <id> --execute --manual` on an
+// op already authorized AUTO (the default) silently ignored --manual and
+// still auto-merged. This authorizes WITHOUT --execute first (so the op
+// reaches "scheduled" with AutoIntegrate=true persisted and nothing yet
+// dispatched), then drives the actual buggy code path: a SECOND, SEPARATE
+// `op start <id> --execute --manual` call. --manual must be honored (the
+// safe, narrowing direction): the record's AutoIntegrate flips to false, and
+// the real dispatch that follows lands in awaiting_review, never merged.
+func TestOpStartResumeHonorsManualOverride(t *testing.T) {
+	opDispatchFixtureEnv(t)
+	dir := opGitProject(t, "demo", `check_command = "test -f file-a.txt"
+
+[op]
+missions = ["m-0000000a"]
+
+[[mission]]
+id = "m-0000000a"
+title = "file-a.txt"
+status = "now"
+`)
+	t.Setenv("COMMANDEM_CLAUDE_BIN", opFakeClaudeThatWorks(t))
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	id := planEnv.Plan.Operation.ID
+
+	// Authorize only (no --execute): status -> scheduled, AutoIntegrate ->
+	// true (the built-in default), nothing dispatched yet.
+	if code, out := execVerb(t, "op", "start", id, "--yes"); code != 0 {
+		t.Fatalf("op start (authorize only): %d %s", code, out)
+	}
+	authorized := opShowOperation(t, id)
+	if !authorized.AutoIntegrate {
+		t.Fatalf("expected AutoIntegrate=true right after plain authorization: %+v", authorized)
+	}
+
+	// THE buggy path: a SEPARATE `op start --execute --manual` call resuming
+	// an already-authorized (auto) op.
+	code, out = execVerbStdout(t, "op", "start", id, "--execute", "--manual", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("op start --execute --manual (resume): %d %s", code, out)
+	}
+	final := opDecodeOperation(t, out)
+	if final.AutoIntegrate {
+		t.Fatal("--manual on the RESUME path must flip AutoIntegrate to false, not silently ignore it")
+	}
+	if len(final.Stages) != 1 || final.Stages[0].Integration == nil || final.Stages[0].Integration.Status != "awaiting_review" {
+		t.Fatalf("stage 0 = %+v, want awaiting_review (manual honored on resume, not merged)", final.Stages[0])
+	}
+	if _, err := os.Stat(filepath.Join(dir, "file-a.txt")); err == nil {
+		t.Fatal("file-a.txt must NOT be on trunk -- --manual on resume was supposed to block the auto-merge")
+	}
+}
+
+// TestOpStartResumeRefusesAutoIntegrateWidening is audit finding #4's other
+// required direction: --auto-integrate on the RESUME path must be REFUSED
+// outright (widening a merge policy is an authorization-time decision, never
+// something a resume can grant itself), proven with a "must never be called"
+// fake claude so a refusal that still somehow dispatched would be caught.
+func TestOpStartResumeRefusesAutoIntegrateWidening(t *testing.T) {
+	opDispatchFixtureEnv(t)
+	opGitProject(t, "demo", `check_command = "test -f file-a.txt"
+
+[op]
+missions = ["m-0000000a"]
+
+[[mission]]
+id = "m-0000000a"
+title = "file-a.txt"
+status = "now"
+`)
+	bin, marker := opFakeClaudeNeverCalled(t)
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	id := planEnv.Plan.Operation.ID
+
+	// Authorize as MANUAL explicitly (no --execute): AutoIntegrate -> false.
+	if code, out := execVerb(t, "op", "start", id, "--manual", "--yes"); code != 0 {
+		t.Fatalf("op start --manual (authorize only): %d %s", code, out)
+	}
+	authorized := opShowOperation(t, id)
+	if authorized.AutoIntegrate {
+		t.Fatalf("expected AutoIntegrate=false right after --manual authorization: %+v", authorized)
+	}
+
+	// THE buggy direction: a resume may never WIDEN to auto-integrate.
+	if code, out := execVerb(t, "op", "start", id, "--execute", "--auto-integrate", "--yes"); code == 0 {
+		t.Fatalf("op start --execute --auto-integrate on a resume unexpectedly succeeded: %s", out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the fake claude binary was invoked -- a refused --auto-integrate widening must dispatch NOTHING")
+	}
+	final := opShowOperation(t, id)
+	if final.AutoIntegrate {
+		t.Fatal("AutoIntegrate must still be false -- the refused --auto-integrate call must never have taken effect")
+	}
 }
 
 // TestOpStartExecuteKillSentinelStopsDispatch is the RED/GREEN pair for the
