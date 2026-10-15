@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -29,6 +30,7 @@ type wireVocab struct {
 	CheckStatuses   []string `json:"check_statuses"`
 	MonitorStatuses []string `json:"monitor_statuses"`
 	StreamEvents    []string `json:"stream_events"`
+	ChatLaneStates  []string `json:"chat_lane_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -86,6 +88,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "monitor_statuses",
 		[]string{string(monitor.StatusUp), string(monitor.StatusDown), string(monitor.StatusUnknown)},
 		v.MonitorStatuses)
+
+	assertSetEqual(t, "chat_lane_states", []string{
+		chatlanes.StateBusy, chatlanes.StateIdle, chatlanes.StateAwaitingApproval,
+	}, v.ChatLaneStates)
 
 	assertSetEqual(t, "stream_events", []string{
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,

@@ -318,6 +318,7 @@ final class CommandemChat {
     // busy; it just makes the wait honest so you know when to Stop.
     var busy: Bool = false {
         didSet {
+            if oldValue != busy { laneLifecycle?.observedBusy(busy) }
             if busy && !oldValue {
                 turnStartedAt = Date()
             } else if !busy {
@@ -396,12 +397,22 @@ final class CommandemChat {
     // The model claude resolved for this session (from system/init). Lets the
     // model menu show what "Default" actually is; empty until the session lands.
     var sessionModel: String = ""
-    private(set) var sessionID: String? = nil
+    private(set) var sessionID: String? = nil {
+        // Forward repeated assignments too: a new process can observe the
+        // same provider ID, while its binding must begin with no session.
+        didSet { laneLifecycle?.observedSession(sessionID) }
+    }
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
     // (or the turn ends / session stops). The Go proxy owns the policy
     // and fail-closed timeout — this is purely the render + the answer.
-    var pendingConfirm: PendingConfirm? = nil
+    var pendingConfirm: PendingConfirm? = nil {
+        didSet {
+            if (oldValue != nil) != (pendingConfirm != nil) {
+                laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
+            }
+        }
+    }
 
     struct PendingConfirm: Identifiable, Equatable {
         let id: String   // confirm_id (claude's tool_use_id)
@@ -425,7 +436,13 @@ final class CommandemChat {
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
     // awaiting your "Approve & proceed" / "Keep planning". Drives the
     // plan-approval card. Cleared on the next turn or on stop().
-    var pendingPlan: String? = nil
+    var pendingPlan: String? = nil {
+        didSet {
+            if (oldValue != nil) != (pendingPlan != nil) {
+                laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
+            }
+        }
+    }
 
     // Auto-continue: when on, after a turn ends with no decision pending, the
     // pane auto-sends a bounded "keep going" continuation, so a full-auto
@@ -1107,7 +1124,9 @@ final class CommandemChat {
     // Confirmed by the proxy hello, not inferred from a selected control. The
     // composer can therefore distinguish a requested private start from the
     // provider actually accepting the no-retention contract.
-    var incognitoActive = false
+    var incognitoActive = false {
+        didSet { laneLifecycle?.observedPrivacy(ephemeral: incognitoActive) }
+    }
 
     // The launch parameters of the CURRENT start, so the hello handler can
     // retry the same start once when a specific resume falls back (see the
@@ -1181,6 +1200,31 @@ final class CommandemChat {
     }
 
     @ObservationIgnored private var process: Process?
+    // One receipt/projection per successfully spawned proxy generation.
+    // Keep the thread-safe binding separate so nonisolated deinit can close
+    // it without entering the main-actor projection.
+    @ObservationIgnored private var laneLedgerBinding: ChatProcessLedger.Binding?
+    @ObservationIgnored private var laneLifecycle: ChatLaneLifecycle?
+
+    private func attachLaneLedger(_ binding: ChatProcessLedger.Binding, ephemeral: Bool,
+                                  now: @escaping () -> Date = Date.init) {
+        laneLedgerBinding?.close()
+        laneLedgerBinding = binding
+        laneLifecycle = ChatLaneLifecycle(ephemeral: ephemeral, now: now) { binding.update($0) }
+    }
+
+    private func bindLaneLedger(process p: Process, project: String, agent: String,
+                                address: String, ephemeral: Bool) {
+        let preferenceKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+        let initial = ChatLaneLifecycle.initialMetadata
+        // Keep the exact launched child, not just a pid that could be reused
+        // while birth lookup waits on the background ledger queue. Binding
+        // checks this child before registration; it is not a liveness claim.
+        attachLaneLedger(ChatProcessLedger.bind(
+            pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
+            address: address, initialMetadata: initial,
+            stillCurrent: { [p] in p.isRunning }), ephemeral: ephemeral)
+    }
     @ObservationIgnored private var stdin: FileHandle?
     @ObservationIgnored private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
     @ObservationIgnored private var readTask: Task<Void, Never>?
@@ -1581,7 +1625,7 @@ final class CommandemChat {
         readTask?.cancel()
         fallbackTask?.cancel()
         try? stdin?.close()
-        if let pid = process?.processIdentifier { ChatProcessLedger.remove(pid: pid) }
+        laneLedgerBinding?.close()
         process?.terminate()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
     }
@@ -2017,7 +2061,8 @@ final class CommandemChat {
         // it, so `commandem announce` run BY an agent knows its sender (skips
         // its own lanes; tells the recipient how to reply).
         env["COMMANDEM_CHAT_AGENT"] = agent
-        env["COMMANDEM_CHAT_ADDRESS"] = agent + "@" + announceLaneID
+        let laneAddress = agent + "@" + announceLaneID
+        env["COMMANDEM_CHAT_ADDRESS"] = laneAddress
         env["COMMANDEM_CHAT_PROJECT"] = project
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
@@ -2111,8 +2156,8 @@ final class CommandemChat {
         // preferenceKey carries the exact pane/tab namespace so a reconciled
         // orphan can be attributed to the one tab it belonged to (session-
         // restore reliability, 2026-10-12) -- not just "this project".
-        ChatProcessLedger.record(pid: p.processIdentifier, project: project, agent: agent,
-                                 preferenceKey: registryPreferenceKey.isEmpty ? nil : registryPreferenceKey)
+        bindLaneLedger(process: p, project: project, agent: agent,
+                       address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
         process = p
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
@@ -3666,6 +3711,11 @@ final class CommandemChat {
     }
 
     func stop() {
+        // Invalidate queued persistence before any busy/approval/privacy clear
+        // can project teardown as a new state for this or a replacement row.
+        laneLedgerBinding?.close()
+        laneLedgerBinding = nil
+        laneLifecycle = nil
         // An armed review may ride the existing stop/start that creates its
         // fresh destination. Once bytes were written, however, a restart must
         // never bind that old request to the new provider session.
@@ -3708,7 +3758,6 @@ final class CommandemChat {
         fallbackTask = nil
         try? stdin?.close()
         stdin = nil
-        if let pid = process?.processIdentifier { ChatProcessLedger.remove(pid: pid) }
         process?.terminate()
         process = nil
         connected = false
@@ -5078,6 +5127,15 @@ final class CommandemChat {
     // ids -> no re-diff, no flicker), else we replace with the fresh replay.
     // Either way the result is cached for the next open.
 #if DEBUG
+    // Attach an explicitly private binding while driving the real busy and
+    // NDJSON handle paths. No process, provider, rendering or owner ledger is
+    // needed. Existing sessionID is deliberately not seeded into the binding.
+    func attachLaneLedgerForTesting(_ binding: ChatProcessLedger.Binding,
+                                     ephemeral: Bool = false,
+                                     now: @escaping () -> Date = Date.init) {
+        attachLaneLedger(binding, ephemeral: ephemeral, now: now)
+    }
+
     func setSmartReplyInputsForTesting(path: String, project: String,
                                       assistant: String, privacy: PrivacyMode = .standard) {
         commandemBinaryPath = path

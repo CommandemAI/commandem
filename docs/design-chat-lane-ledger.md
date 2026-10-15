@@ -1,7 +1,7 @@
 ---
 mission_id: m-62902978
 ---
-# Chat-lane ledger: read-only Go groundwork
+# Chat-lane ledger: reader and transition writer
 
 ## Trigger, evidence, and boundary
 
@@ -14,13 +14,13 @@ agent and additive ownerPid, ownerLstart, preferenceKey. It records spawn/stop
 identity for crash cleanup; it does not persist addresses, sessions or turn
 state. These are observed code boundaries, not a new live desktop sample.
 
-This approved prerequisite builds only a Go reader and `announce --lanes`
-(with --json). The full product Mission is not approved. No Swift writer,
+The original prerequisite built only a Go reader and `announce --lanes`
+(with --json). At that time the full product Mission was not approved. That unit authorized no Swift writer,
 cleanup policy, routing, environment scraping, process signaling, polling
-service, live-state inference or provider work is authorized here. Legacy
+service, live-state inference or provider work. Legacy
 rows necessarily report unknown metadata until a later writer exists.
 
-## Proposed additive writer contract (later, not implemented)
+## Original reader-unit proposed writer contract (historical)
 
 Keep the existing flat array and exact legacy field meanings. Add optional
 address (provider@UUID for the current chat instance), session_id (the provider
@@ -177,7 +177,7 @@ announce --json description and new --lanes row; no summary/source-pin restamp.
 | Tolerant fields/rows and visible source/limit errors | PASS | Reader9 and focused command fixtures; no repair |
 | Full CLI startup read-only and strict flags | PASS | Private execute/global/pre-verb/binary negatives then matching11 PASS |
 | No staging/state mutation in read mode | PASS | Private HOME trees compare bytes, modes, membership and mtimes; workspace env preserved after treatment |
-| Swift writer/live lane state | NOT IMPLEMENTED | Full Mission and writer remain unapproved; no live ledger or UI sampled |
+| Swift writer/live lane state (original reader unit) | NOT IMPLEMENTED | Writer was outside that unit; no live ledger or UI sampled |
 
 Counts are Go test nodes including parents, not unique leaves. Independent
 source reviews found no remaining blocker in this bounded reader/CLI scope.
@@ -185,3 +185,163 @@ No real app, process environment discovery, process signal, API/provider,
 spend, full suite, native build, installation or publication ran in this unit.
 File Stat/Open and bounded reads are not an OS-level I/O race/deadline
 guarantee; recorded identity is not proof of liveness or reachability.
+
+
+## Owner-approved Swift writer: frozen criteria (2026-10-15)
+
+The owner subsequently approved Mission m-62902978: "Fine, keep the lane-ledger
+groundwork going" (coordinator relay, 2026-10-15). The reader landed as
+911bc80c and the coordinator observed seven live rows with honest unknowns.
+This unit fills those unknowns from the existing CommandemChat transitions;
+it changes neither lane addressing nor orphan cleanup authority.
+
+The exact address is the value assigned to the proxy's COMMANDEM_CHAT_ADDRESS,
+not the parent app's inherited environment. Register one writer binding per
+spawn. The additive Entry keys are address, session_id, state, last_turn_end,
+and preview. Dates encode RFC3339 strings. Legacy rows still decode with nil
+metadata. Process/owner birth identity remains authoritative for cleanup.
+
+A private serial background queue performs birth lookup, read/modify/atomic
+write and removal. A binding is cancelled before stop clears observable state;
+queued updates cannot append a removed row, or mutate a replacement receipt.
+Identical snapshots are deduplicated; queued snapshots coalesce. Existing
+synchronous fixture/cleanup APIs keep their contracts and share the ledger
+lock. Transition writes do not change cleanup predicates or signal processes.
+
+Only busy edges, live approval changes, observed session changes and negotiated
+privacy strengthening feed the projection. Token deltas, transcript flushes and keystrokes do not. A normal
+streamed turn without approval/privacy transitions has at most two durable
+transition writes, after the once-per-spawn bootstrap registration: busy and idle/end. Session changes during busy are folded into the
+next state boundary (at latest turn end); idle session changes publish once.
+Approval state takes priority over busy, including a plan waiting after result.
+last_turn_end records an observed busy-to-not-busy edge, not successful work.
+New process bindings start with no session, avoiding a previous process's ID.
+
+Preview is a bounded single-line state description (for example, "Turn in
+progress"), not a transcript excerpt. This provides a useful honest summary
+without adding a durable copy of prompts, responses, tool arguments or secrets.
+Incognito/strict additionally omit provider session IDs. No polling, defaults
+writes, body reads or new privacy opt-outs are introduced.
+
+Address stability is deferred: the current instance UUID distinguishes two
+panes sharing a provider session; session IDs can arrive late, change on fork,
+or be provisional. Deriving an address from that ID would change destination
+identity and needs independent RED/GREEN coverage. This unit retains the
+existing UUID and assignment unchanged.
+
+Frozen discriminators and acceptance:
+
+1. Decode and re-encode an old ledger without losing pid/birth/owner/tab fields;
+   observe new named fields and RFC3339 dates on the wire. Current Entry fails
+   the additive round-trip oracle semantically, rather than by a missing symbol.
+2. Exercise the real CommandemChat busy/NDJSON event path with an injected private
+   ledger. A streamed turn with many deltas must finish idle, have the observed
+   session and end timestamp, and perform no more than two transition writes.
+   No helper-only simulated loop qualifies this criterion.
+3. Pending/resolved tool and plan approvals produce awaiting-approval then the
+   appropriate busy/idle state. Duplicate assignments and deltas do not write.
+4. Session changes while idle publish; busy session changes coalesce into the
+   next boundary. A fresh binding never inherits a previous process session.
+   Incognito/strict never persist session IDs or transcript text.
+5. All injected persistence callbacks execute off main. Deterministic queued
+   stop/update/replacement controls prove no resurrection or stale overwrite.
+   Unrelated rows survive. Fixture-only tests never inspect the owner's ledger.
+6. Focused native tests and normal commit hooks must pass; the coordinator runs
+   the full native suite at integration. No live provider, owner UI, external
+   application, installation, launch or push is part of local acceptance.
+
+Results will distinguish source/fixture behavior from unobserved installed
+runtime behavior. A persisted state is the last observed transition, not a
+fresh liveness or successful-message-delivery guarantee.
+
+
+### Candidate source review before matching native controls
+
+Independent review found two concrete interactions to discriminate before
+acceptance: synthesized full Entry equality would make mutable metadata part
+of three existing cleanup receipt comparisons, and a duplicate against the
+last persisted snapshot could discard a revert while a different write was
+in flight. The proposed controls hold the write callback or change only the
+new metadata, preserving opposite healthy identities. No cleanup signal scope
+will change: immutable identity must retain exactly the pre-existing seven
+pid/birth/project/agent/owner/tab fields. The binding's replacement protection
+additionally checks its assigned address.
+
+Registration is best effort, as before. Failed or malformed bootstrap reads
+never become an append on a later update; this deliberately avoids resurrecting
+an externally removed row. An already-running write can finish after close,
+then exact queued removal follows. Queueing removes main-thread disk/process
+work but leaves a short crash window before initial registration is durable.
+The shared lock is process-local, not a cross-process file transaction or a
+filesystem deadline guarantee.
+
+
+Before the next controls, review also identified the enlarged queued-birth
+window and future-row erasure through Codable RMW. The added child-validity
+and explicit-URL read seams first retain current behavior (witness accepted
+but ignored; ordinary Codable read). Synthetic child-exit and future-field
+controls must go RED there before the guards are enabled. The production
+witness captures the exact launched Process, not a recycled PID or self.process.
+A writer-only known-field ceiling refuses unknown flat-row keys/future object
+roots without rewriting; the read-only Go reader remains tolerant. Existing
+synchronous cleanup APIs retain their prior format contract, so this is not
+a whole-app future-field-preservation claim or ledger format migration.
+
+
+The three new state values are pinned as chat_lane_states in the shared wire
+vocabulary, with typed Swift values, Go constants and both parity tests.
+Source review also found a pre-existing routing limit: valid mixed-case or
+dotted API profile names produce exact addresses the existing Go address
+regex rejects. This writer preserves those exact assigned strings; changing
+profile identity/routing grammar is outside this unit. Built-in lower-case
+provider interoperability is qualified; those profile addresses remain a
+separate follow-up, and the reader discloses them as unknown/invalid_value.
+
+
+## Swift writer local results
+
+The original Entry compiled and passed four legacy/null/future-read controls;
+three additive round trips failed with 15 expected assertions. The first
+candidate then passed the real 96-delta busy/result probe, all ten chat
+transition/privacy/stop methods, seven codec and ten storage methods. Two
+cleanup identity cases and the held-write reversion case failed as predicted
+(three failed methods, four assertions; zero unexpected failures).
+
+The narrow treatment restores precisely the seven pre-existing immutable
+receipt fields at the three cleanup checks and retains a latest snapshot even
+when it equals a prior persisted value while another write is in flight.
+Separate seam-only controls then failed all four synthetic child-exit arms and
+two future-row erasure arms; five opposite controls passed. Those seams first
+accepted but ignored the witness and retained the old Codable loader, so these
+are semantic failures, not missing-symbol or compiler failures. Enabling the
+child witness and known-field ceiling repaired those paths.
+
+Final focused native acceptance passed 70 methods with zero failures/skips:
+43 new writer controls, six shared vocabulary checks, and 21 existing orphan
+reconciliation methods. The last group includes existing real owned-helper
+cleanup controls; it signals/reaps only its own fixture children. New writer
+controls use explicit private storage and synthetic births, with no owner
+ledger, provider, app UI or real PID-reuse sample. Two race-enabled Go focused
+commands passed: internal/chatlanes and the actual Go vocabulary contract test.
+An intentional idle -> idle-drift-control vocabulary mutation made both Swift
+and Go parity guards fail; the fixture was restored byte-for-byte afterwards.
+
+| Criterion | Local verdict | Boundary |
+| --- | --- | --- |
+| Legacy/new wire compatibility | PASS | Four healthy old controls; three semantic feature REDs then seven codec PASS |
+| Real streamed turn write bound | PASS | Actual busy/96 delta/result path, exactly two transition writes after bootstrap, callbacks off main |
+| Approvals, session and private retention | PASS | Real confirm/plan/hello/result paths; session property observer; generic previews and omitted ephemeral IDs |
+| Cancellation and immutable cleanup identity | PASS | Queue/write-held opposites and negative regressions repaired; 21 existing cleanup methods pass |
+| Original-child/future-field guards | PASS | Six intended seam negatives then repaired controls; actual OS PID recycling not sampled |
+| Shared state vocabulary | PASS | Typed values on both sides, race checks, actual drift mutation RED on each guard |
+| Installed/live writer and full suite | PENDING INTEGRATION | Exact spawn env mapping is source-reviewed; full native suite and installed observation belong to coordinator |
+
+A normal no-approval/no-privacy-change turn bound excludes its once-per-spawn
+registration. Approval/privacy transitions can legitimately write more. A
+session observed mid-turn is durable by the next state boundary, not at token
+rate. Birth observation/Process checks are not an atomic OS reuse proof;
+recorded metadata is not current liveness. Writer-only future-field refusal,
+process-local locking, best-effort bootstrap/removal, and the API-profile
+address grammar limitation above remain explicit limits. The additional
+first-spawn missing-ledger control and normal commit hooks are reported in the
+private READY receipt; no full-suite pass is inferred from the focused run.

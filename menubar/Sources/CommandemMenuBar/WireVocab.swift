@@ -76,6 +76,15 @@ enum ChatModeVocab: String, CaseIterable {
     case plan, `default`, acceptEdits, dontAsk, auto, bypassPermissions
 }
 
+// Observed lane states persisted by the desktop and read by internal/chatlanes.
+// Nil metadata remains unknown; unknown is not a writer-observed state.
+// Both languages pin this triplet against contract/vocab.json.
+enum ChatLaneStateVocab: String, CaseIterable {
+    case busy
+    case idle
+    case awaitingApproval = "awaiting-approval"
+}
+
 enum AutonomyTierVocab: String, CaseIterable {
     case standard, guarded
     case guardedWeb = "guarded-web"

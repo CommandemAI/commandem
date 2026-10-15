@@ -51,6 +51,29 @@ enum ChatProcessLedger {
         // entries are still killed as orphans, they just cannot be attributed
         // to a specific tab (see reconcileOrphansFromPreviousLaunch).
         var preferenceKey: String? = nil
+        // Observed chat metadata only. None of these values establishes
+        // process liveness or changes cleanup/adoption authority.
+        var address: String? = nil
+        var sessionID: String? = nil
+        var state: String? = nil
+        var lastTurnEnd: String? = nil
+        var preview: String? = nil
+
+        // Match exactly the immutable receipt fields that existed before lane
+        // metadata. State/session/preview changes cannot change cleanup authority.
+        func hasSameProcessReceipt(as other: Entry) -> Bool {
+            pid == other.pid && lstart == other.lstart
+                && project == other.project && agent == other.agent
+                && ownerPid == other.ownerPid && ownerLstart == other.ownerLstart
+                && preferenceKey == other.preferenceKey
+        }
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case pid, lstart, project, agent, ownerPid, ownerLstart, preferenceKey
+            case address, state, preview
+            case sessionID = "session_id"
+            case lastTurnEnd = "last_turn_end"
+        }
     }
 
     // 2026-09-27 incident: this was the REAL support dir under XCTest too, so
@@ -132,6 +155,226 @@ enum ChatProcessLedger {
         let before = entries.count
         entries.removeAll { $0.pid == pid }
         if entries.count != before { save(entries) }
+    }
+
+    /// A state description assembled at observed chat boundaries. These values
+    /// never receive prompt, response or tool text. Dates already use RFC3339
+    /// so existing synchronous Codable readers keep their encoding contracts.
+    struct Metadata: Equatable {
+        var sessionID: String? = nil
+        var state: String? = nil
+        var lastTurnEnd: String? = nil
+        var preview: String? = nil
+    }
+
+    private static let writerQueue = DispatchQueue(label: "commandem.chat-lane-ledger", qos: .utility)
+
+    /// Spawn and stop callers only enqueue work. Birth reads and persistence
+    /// execute on one private queue, with the existing ledger lock protecting
+    /// each transaction against synchronous fixtures and cleanup write-back.
+    static func bind(pid: Int32, project: String, agent: String,
+                     preferenceKey: String? = nil, address: String,
+                     initialMetadata: Metadata = Metadata(),
+                     stillCurrent: @escaping () -> Bool) -> Binding {
+        Binding(pid: pid, project: project, agent: agent, preferenceKey: preferenceKey,
+                address: address, initialMetadata: initialMetadata, ownerPID: getpid(),
+                queue: writerQueue, birthLookup: realLstart,
+                read: { loadWriterEntries(at: path) }, write: saveWriterEntries,
+                stillCurrent: stillCurrent)
+    }
+
+    /// A missing file is a fresh ledger; an unreadable or malformed file is
+    /// unresolved and must not be replaced with a successful empty read.
+    static func loadWriterEntries(at url: URL) -> [Entry]? {
+        do {
+            let data = try Data(contentsOf: url)
+            // Codable ignores future fields. Refuse this RMW when any row is
+            // newer than the fields this writer can preserve; the Go reader
+            // remains tolerant and no envelope or migration is introduced.
+            let known = Set(Entry.CodingKeys.allCases.map(\.rawValue))
+            guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+                  rows.allSatisfy({ Set($0.keys).isSubset(of: known) }) else { return nil }
+            return try JSONDecoder().decode([Entry].self, from: data)
+        } catch {
+            let failure = error as NSError
+            if failure.domain == NSCocoaErrorDomain, failure.code == NSFileReadNoSuchFileError { return [] }
+            return nil
+        }
+    }
+
+    private static func saveWriterEntries(_ entries: [Entry]) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: path.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(entries)
+            try data.write(to: path, options: .atomic)
+            return true
+        } catch { return false }
+    }
+
+    /// One process spawn owns one binding. Cancellation is synchronous and
+    /// never waits for birth lookup or disk I/O; removal follows already-running
+    /// work on the same queue. After registration, updates only replace an
+    /// existing exact receipt and can never recreate a removed row.
+    final class Binding {
+        private let pid: Int32
+        private let project: String
+        private let agent: String
+        private let preferenceKey: String?
+        private let address: String
+        private let ownerPID: Int32
+        private let queue: DispatchQueue
+        private let birthLookup: (Int32) -> String
+        private let stillCurrent: () -> Bool
+        private let read: () -> [Entry]?
+        private let write: ([Entry]) -> Bool
+        private let stateLock = NSLock()
+        // Only short in-memory operations hold stateLock. No cancellation
+        // caller can be held behind a slow persistence callback.
+        private var closed = false
+        private var scheduled = false
+        private var pending: Metadata?
+        private var persisted: Metadata?
+        // Queue-confined identity and registration state.
+        private var identityResolved = false
+        private var receipt: Entry?
+        private var registrationAttempted = false
+
+        /// The injected serial queue and callbacks let tests own every byte
+        /// and deterministically hold queued work without real ps or signals.
+        init(pid: Int32, project: String, agent: String,
+             preferenceKey: String? = nil, address: String,
+             initialMetadata: Metadata = Metadata(), ownerPID: Int32,
+             queue: DispatchQueue, birthLookup: @escaping (Int32) -> String,
+             read: @escaping () -> [Entry]?, write: @escaping ([Entry]) -> Bool,
+             stillCurrent: @escaping () -> Bool = { true }) {
+            self.pid = pid
+            self.project = project
+            self.agent = agent
+            self.preferenceKey = preferenceKey
+            self.address = address
+            self.ownerPID = ownerPID
+            self.queue = queue
+            self.birthLookup = birthLookup
+            self.stillCurrent = stillCurrent
+            self.read = read
+            self.write = write
+            update(initialMetadata)
+        }
+
+        func update(_ metadata: Metadata) {
+            stateLock.lock()
+            guard !closed, pending != metadata,
+                  pending != nil || scheduled || persisted != metadata else {
+                stateLock.unlock()
+                return
+            }
+            pending = metadata
+            let needsSchedule = !scheduled
+            scheduled = true
+            stateLock.unlock()
+            if needsSchedule { queue.async { self.drain() } }
+        }
+
+        func close() {
+            stateLock.lock()
+            guard !closed else { stateLock.unlock(); return }
+            closed = true
+            pending = nil
+            stateLock.unlock()
+            queue.async { self.removeReceipt() }
+        }
+
+        private var isClosed: Bool {
+            stateLock.lock(); defer { stateLock.unlock() }
+            return closed
+        }
+
+        private func nextPending() -> Metadata? {
+            stateLock.lock(); defer { stateLock.unlock() }
+            guard !closed, let value = pending else {
+                pending = nil
+                scheduled = false
+                return nil
+            }
+            pending = nil
+            if value == persisted {
+                scheduled = false
+                return nil
+            }
+            return value
+        }
+
+        private func markPersisted(_ metadata: Metadata) {
+            stateLock.lock(); defer { stateLock.unlock() }
+            persisted = metadata
+        }
+
+        private func drain() {
+            if !identityResolved {
+                identityResolved = true
+                if !isClosed, pid > 0, ownerPID > 0, stillCurrent() {
+                    let birth = birthLookup(pid)
+                    let ownerBirth = isClosed || !stillCurrent() ? "" : birthLookup(ownerPID)
+                    if !birth.isEmpty, !ownerBirth.isEmpty, !isClosed, stillCurrent() {
+                        receipt = Entry(pid: pid, lstart: birth, project: project, agent: agent,
+                                        ownerPid: ownerPID, ownerLstart: ownerBirth,
+                                        preferenceKey: preferenceKey, address: address)
+                    }
+                }
+            }
+            while let metadata = nextPending() {
+                guard let receipt else { continue }
+                persist(metadata, for: receipt)
+            }
+        }
+
+        private func matchesReceipt(_ entry: Entry, _ original: Entry) -> Bool {
+            entry.pid == original.pid && entry.lstart == original.lstart
+                && entry.ownerPid == original.ownerPid && entry.ownerLstart == original.ownerLstart
+                && entry.project == original.project && entry.agent == original.agent
+                && entry.preferenceKey == original.preferenceKey && entry.address == original.address
+        }
+
+        private func persist(_ metadata: Metadata, for original: Entry) {
+            let registration = !registrationAttempted
+            registrationAttempted = true
+            ChatProcessLedger.lock.lock(); defer { ChatProcessLedger.lock.unlock() }
+            guard !isClosed, var entries = read() else { return }
+            var updated = original
+            updated.sessionID = metadata.sessionID
+            updated.state = metadata.state
+            updated.lastTurnEnd = metadata.lastTurnEnd
+            updated.preview = metadata.preview
+            if registration {
+                entries.removeAll { $0.pid == original.pid }
+                entries.append(updated)
+            } else {
+                guard let index = entries.firstIndex(where: { matchesReceipt($0, original) }) else { return }
+                if entries[index] == updated { markPersisted(metadata); return }
+                entries[index] = updated
+            }
+            // A queued PID lookup must not attribute a recycled PID to this
+            // spawn. Check the exact Process-backed witness only for first
+            // registration; observed turn-end metadata may follow child exit.
+            guard !isClosed, !registration || stillCurrent() else { return }
+            if write(entries) { markPersisted(metadata) }
+        }
+
+        private func removeReceipt() {
+            guard registrationAttempted, let receipt else { return }
+            ChatProcessLedger.lock.lock(); defer { ChatProcessLedger.lock.unlock() }
+            guard var entries = read() else { return }
+            let count = entries.count
+            entries.removeAll { matchesReceipt($0, receipt) }
+            if entries.count != count { _ = write(entries) }
+        }
+
+#if DEBUG
+        func drainForTesting(_ completion: @escaping () -> Void) {
+            queue.async { completion() }
+        }
+#endif
     }
 
     /// Compatibility-only pure selector with the original string-lookup
@@ -376,11 +619,11 @@ enum ChatProcessLedger {
     }
 
     /// The production write-back reducer, shared with identity controls.
-    /// Full Entry equality preserves any replacement recorded at a reused
-    /// pid between selection and write-back; uncertain/live outcomes remain.
+    /// Immutable receipt equality preserves a replacement recorded at a reused
+    /// pid between selection and write-back; mutable lane metadata is irrelevant.
     static func pruningConfirmedEntries(_ entries: [Entry], outcomes: [ReapOutcome]) -> [Entry] {
         let confirmed = outcomes.filter { $0.shouldPrune }.map { $0.entry }
-        return entries.filter { !confirmed.contains($0) }
+        return entries.filter { current in !confirmed.contains { $0.hasSameProcessReceipt(as: current) } }
     }
 
     /// Reaps exactly THIS app instance's own live chat proxies -- the
@@ -534,12 +777,12 @@ enum ChatProcessLedger {
         }
     }
 
-    /// Production write-back matches the full receipt, including birth and
+    /// Production write-back matches the immutable receipt, including birth and
     /// owner. A replacement appended during a lookup/signal must survive.
     static func pruningReconciledEntries(_ entries: [Entry],
                                         outcomes: [OrphanReconciliationOutcome]) -> [Entry] {
         let obsolete = outcomes.filter { $0.shouldPrune }.map { $0.entry }
-        return entries.filter { !obsolete.contains($0) }
+        return entries.filter { current in !obsolete.contains { $0.hasSameProcessReceipt(as: current) } }
     }
 
     /// Launch must not turn a failed receipt read/decode into an empty ledger
@@ -610,7 +853,7 @@ enum ChatProcessLedger {
             // ownership changed during a lookup. A missing/replaced/unreadable
             // exact receipt blocks this old selection without touching it.
             lock.lock()
-            let receiptIsCurrent = loadLaunchEntries()?.contains(entry) == true
+            let receiptIsCurrent = loadLaunchEntries()?.contains(where: { $0.hasSameProcessReceipt(as: entry) }) == true
             lock.unlock()
             guard receiptIsCurrent else { return retained(.receiptUnresolved) }
             let sent = signal(entry.pid)

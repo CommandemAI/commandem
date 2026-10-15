@@ -19983,8 +19983,25 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-3de686e7"
     title = "Design and qualify a tolerant read-only Go ledger reader plus announce --lanes/--json against legacy and additive fixture ledgers; no Swift writer or liveness inference."
+    done = true
+
+  [[mission.task]]
+    id = "t-be4d20c0"
+    title = "Qualify the additive Swift lane writer on real chat transitions with off-main coalesced persistence, streamed-turn write bound, legacy compatibility and stale-close/privacy controls."
+
+  [[mission.task]]
+    id = "t-ad028f45"
+    title = "Qualify the source-observed mixed-case/dotted API-profile lane-address grammar mismatch before changing routing; preserve case-sensitive profile identity."
 
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
     at = "2026-10-15T19:03:21Z"
+
+  [[mission.comment]]
+    text = "Owner-approved Swift follow-up started from accepted reader 911bc80c. Frozen criteria in design-chat-lane-ledger.md before implementation; exact assigned address, transition-only background writes, generic state preview, no routing or cleanup policy change. Focused native controls only; coordinator full suite at integration."
+    at = "2026-10-15T19:13:36Z"
+
+  [[mission.comment]]
+    text = "Swift writer READY for integration: original codec 4 healthy/3 semantic RED ->7PASS; candidate cleanup2+inflight1 RED repaired; child/future-field seam6RED+5healthy -> repaired. Final focused Swift70PASS plus restored first-spawn/vocab12PASS; Go reader/vocab race PASS; actual shared-vocab mutation rejected by both languages. Real96-delta busy/result probe exactly2 transition writes after bootstrap, all callbacks off-main. No owner app/provider/spend/install/push or full suite; coordinator full native acceptance pending. Exact spawn mapping source-reviewed; generic state preview and ephemeral-session omission."
+    at = "2026-10-15T19:40:43Z"
 # <<< commandem roadmap <<<
