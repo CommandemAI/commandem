@@ -10028,8 +10028,20 @@ missions = [
     done = true
 
   [[mission.task]]
-    id = "t-b3e7574a"
-    title = "Project participation preference for Matrix/GNN: settings.toml matrix.include/exclude (names, tag:, group:), per-project commandem.toml [matrix] participate, privacy-sensitive projects excluded by default, Settings toggle + 'commandem matrix projects' showing in/out and why; experiments freeze the effective project set in their manifest; Cardem stays hard-excluded for the transfer test"
+    id = "t-89d9607d"
+    title = "Project participation preference for Matrix/GNN: settings.toml matrix.include/exclude (names, tag:, group:), per-project commandem.toml [matrix] participate, privacy-sensitive projects INCLUDED by default (owner reversed the draft's default-out recommendation 2026-10-15; excluded only via explicit matrix.exclude or participate=false), Settings toggle + 'commandem matrix projects' showing in/out and why; experiments freeze the effective project set in their manifest; Cardem stays hard-excluded for the transfer test"
+
+  [[mission.task]]
+    id = "t-c4fe9dc4"
+    title = "Inline optional thumbs-up/thumbs-down + reason chips (wrong project / too old / not relevant) on every Matrix/bridge suggestion -- gold label capture at the point of use, per docs/design-592-amendment-weak-train-gold-grade.md section 1 GOLD provenance 3; generalizes internal/relationshipfeedback (maps to its Outcome field, needs a new optional Reason field), never required, never a modal"
+
+  [[mission.task]]
+    id = "t-d84a509f"
+    title = "Build the weak-signal extraction pipeline (W1 Matrix accept/dismiss, W2 resume-from-session, W3 handoffs in the default set) per docs/design-592-amendment-weak-train-gold-grade.md sections 1-3, with every leakage control (L1-L5) and discrimination control (1-5) seen RED on an engineered-to-fail synthetic case before trusted on real data"
+
+  [[mission.task]]
+    id = "t-0e439ab6"
+    title = "Online suggestion-quality metrics + holdout A/B for scorer changes (content-free, local): suggestion accept rate, dismiss rate, thumbs-down-per-100-suggestions, ignore rate in commandem metrics; a preregistered-metric minimum-sample holdout A/B is the actual product ship/rollback gate for any scorer or model change, per docs/design-592-amendment-weak-train-gold-grade.md section 4(0) -- the 120-judgment gold set and research gates (4a/4b) no longer gate what ships"
 
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
@@ -10090,6 +10102,10 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15: PROPOSED amendment drafted at docs/design-592-amendment-weak-train-gold-grade.md (299c8da9): GOLD = operator judgments, grading/promotion only; WEAK = behavioral signals (bridge accept/dismiss, resume-from-another-session, handoffs, relationship feedback), training only, with leakage + label-shuffle + feature-copy-cheater controls and a GNN-vs-scorer margin on gold. Awaiting owner decisions 1-5 at the end of the doc."
     at = "2026-10-15T09:15:19Z"
+
+  [[mission.comment]]
+    text = "Owner APPROVED (2026-10-15) the weak-train/gold-grade amendment (docs/design-592-amendment-weak-train-gold-grade.md) with six changes from the draft's recommendations: (1) explicit relationship ratings AND a new inline optional thumbs-up/down + reason-chip control on every Matrix/bridge suggestion count as GOLD, not weak -- gold capture moves to point of use since manual labeling stalled at 10/120 for six weeks; combined-set balance criteria + sampled-subset-alone stratified reporting + a no-reversal promotion rule guard the self-selection this introduces. (2) GNN comparative margin confirmed as proposed (>=0.03 absolute log-loss reduction on gold, with a bootstrap CI; else no-go). (3) Handoffs (W3) ship in the DEFAULT weak training set, not ablation-only, with a mandatory with/without-W3 ablation reported on every promotion run regardless. (4) The product's actual ship/rollback decision no longer waits on any labeling: it runs on ONLINE content-free metrics (suggestion accept/dismiss rate, thumbs-down-per-100, ignore rate) with a preregistered holdout A/B for any scorer/model change, via commandem metrics. (5) Consequently the 120-judgment gold set and both offline gates (interpretable scorer, GNN) are RECLASSIFIED as Mission 592's own RESEARCH-ONLY track, not a product gate. (6) Privacy-sensitive (confidential/restricted) projects are INCLUDED by default in Matrix participation (reversing the draft's default-out recommendation); the owner excludes a project explicitly via matrix.exclude or per-project [matrix] participate=false. Matrix-only -- memory recall's share default is separate. Full detail in the amendment doc, now status APPROVED 2026-10-15 with owner changes."
+    at = "2026-10-15T09:50:51Z"
 
 [[mission]]
   id = "m-cc030d2b"
