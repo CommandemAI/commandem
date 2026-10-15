@@ -26,6 +26,14 @@ const (
 	SourceInvalid   = "invalid"
 )
 
+// Observed lane states shared with the Swift writer. These constants are
+// pinned against contract/vocab.json; missing metadata remains unknown.
+const (
+	StateBusy             = "busy"
+	StateIdle             = "idle"
+	StateAwaitingApproval = "awaiting-approval"
+)
+
 type Snapshot struct {
 	SchemaVersion int       `json:"schema_version"`
 	SourceStatus  string    `json:"source_status"`
@@ -147,7 +155,7 @@ func Read(path string) (Snapshot, error) {
 		entry.SessionID = result.text(fields, index, "session_id")
 		if state := result.text(fields, index, "state"); state != nil {
 			switch *state {
-			case "busy", "idle", "awaiting-approval":
+			case StateBusy, StateIdle, StateAwaitingApproval:
 				entry.State = *state
 			default:
 				result.warn(index, "state", "invalid_value")

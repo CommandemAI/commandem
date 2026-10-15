@@ -13,6 +13,7 @@ final class WireVocabTests: XCTestCase {
         let stream_events: [String]
         // Audit H7 additions.
         let chat_modes: [String]
+        let chat_lane_states: [String]
         let autonomy_tiers: [String]
         let floor_modes: [String]
         let policy_tiers: [String]
@@ -49,6 +50,11 @@ final class WireVocabTests: XCTestCase {
         // Go-side would drop out of the subset and fail here.
         XCTAssertTrue(CommandemStream.handledEvents.isSubset(of: Set(v.stream_events)),
             "CommandemStream.handledEvents drifted from contract/vocab.json")
+    }
+
+    func testChatLaneStateVocabMatchesContract() throws {
+        let v = try loadFixture()
+        assertSet("chat_lane_states", ChatLaneStateVocab.allCases.map(\.rawValue), v.chat_lane_states)
     }
 
     // The phase membership sets back the menubar's Approve/Kill gating and

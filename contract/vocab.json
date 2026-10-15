@@ -47,6 +47,11 @@
     "auto",
     "bypassPermissions"
   ],
+  "chat_lane_states": [
+    "busy",
+    "idle",
+    "awaiting-approval"
+  ],
   "continuity_reasons": [
     "none",
     "fork",
