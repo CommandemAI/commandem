@@ -584,6 +584,50 @@ func TestMapClaudeEvent(t *testing.T) {
 		{name: "empty text delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":""}}}`, wantLen: 0},
 		{name: "empty thinking delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}`, wantLen: 0},
 		{name: "signature delta ignored", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"signature_delta","signature":"x"}}}`, wantLen: 0},
+		// BUG 2 (owner report 2026-10-15): a background Task/Agent subagent's
+		// OWN turns were rendered as ordinary top-level "Claude" bubbles,
+		// indistinguishable from the coordinator's own replies. Claude's
+		// stream-json marks a sidechain (subagent) message with a non-null
+		// parent_tool_use_id sibling to "type"/"message" -- the SAME shape as
+		// a top-level assistant/user turn otherwise, so without this guard it
+		// mapped identically. The coordinator's own Task tool_use/tool_result
+		// (which carry no parent_tool_use_id -- they belong to ITS turn, not
+		// the sidechain) already surface the dispatch + final summary, so a
+		// sidechain turn is dropped here with no information loss to the
+		// user-visible transcript.
+		{
+			name:    "sidechain assistant message dropped (parent_tool_use_id set)",
+			raw:     `{"type":"assistant","parent_tool_use_id":"toolu_01abc","message":{"role":"assistant","content":[{"type":"text","text":"Waiting for the notification"}]}}`,
+			wantLen: 0,
+		},
+		{
+			name:    "sidechain user tool_result dropped (parent_tool_use_id set)",
+			raw:     `{"type":"user","parent_tool_use_id":"toolu_01abc","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu9","content":"ok","is_error":false}]}}`,
+			wantLen: 0,
+		},
+		{
+			name:    "sidechain text delta dropped (parent_tool_use_id set)",
+			raw:     `{"type":"stream_event","parent_tool_use_id":"toolu_01abc","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}}`,
+			wantLen: 0,
+		},
+		{
+			name:      "top-level assistant message with NO parent_tool_use_id still renders",
+			raw:       `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`,
+			wantLen:   1,
+			wantEvent: "message",
+		},
+		{
+			name:      "top-level assistant message with EMPTY parent_tool_use_id still renders",
+			raw:       `{"type":"assistant","parent_tool_use_id":"","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`,
+			wantLen:   1,
+			wantEvent: "message",
+		},
+		{
+			name:      "top-level assistant message with NULL parent_tool_use_id still renders",
+			raw:       `{"type":"assistant","parent_tool_use_id":null,"message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`,
+			wantLen:   1,
+			wantEvent: "message",
+		},
 	}
 
 	for _, tc := range cases {
