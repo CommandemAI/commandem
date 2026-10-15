@@ -10075,6 +10075,10 @@ missions = [
     text = "Owner Acceptance + Matrix prep: t-42cc5cec ready/validated. Retain initial actual HOLD (already-judged first3), boundary/sampling/privacy RED→GREEN and per-criterion NO-GO in the causal ledger. Private artifact /tmp/commandem-592-offline-qualified-or_jnqre; at most3 pairs prepared,1 shown then quit,0 actual judgments/providers/product writes. Full CLI33.854/e2e57.482 PASS; normal hooks/commit/immediate DRYRUN land follow. No scaling or model activation authorization."
     at = "2026-10-10T13:51:58Z"
 
+  [[mission.comment]]
+    text = "2026-10-15 re-check (lane claude-research, t-7dba1103): saved index and feedback ledger are byte-identical to the 2026-10-09 validation (same SHA-256 bindings), so NO-GO is unchanged. Re-ran the offline validator and its 7 discrimination controls (healthy-120 structurally eligible; reverse-duplicates still count as 3 not 120) plus an independent cross-check via the read-only 'commandem sessions --learning-status --json' path (confirmed via source read to touch no transcripts/embeddings/provider). Corpus remains 10/120 labels, 9/8 projects PASS, 3/3 providers PASS, 3/30 cross-provider FAIL, 7/3 related/unrelated (70/30%) FAIL balance, 3/10 (30%) max project share FAIL. Candidate pool (234 non-Cardem sessions/25 projects/3 providers, cached 2026-09-28) already exceeds every coverage minimum, so no non-labeling collection action remains; this is purely ~110 more operator judgments. Per the prereg's own 'never an automatic inference' clause, a model cannot supply them, so this lane stops at that gate rather than substituting or scaling. Zero provider calls, zero writes to matrix_index_v2.json/matrix_feedback.jsonl, zero Cardem admission. Evidence: docs/mission-592-corpus-collection-2026-10-15.md. Task t-7dba1103 stays open."
+    at = "2026-10-15T08:33:14Z"
+
 [[mission]]
   id = "m-cc030d2b"
   title = "Keep per-project roadmap data scoped across project switches"
