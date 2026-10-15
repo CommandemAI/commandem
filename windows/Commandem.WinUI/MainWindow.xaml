@@ -26,7 +26,8 @@
                         <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <TextBlock Text="{Binding Kind}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{Binding When}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding When}" ToolTipService.ToolTip="{Binding WhenAbsolute}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -86,7 +87,7 @@
                 <NavigationViewItem Content="Roadmap" Tag="Roadmap" AutomationProperties.AutomationId="NavRoadmap" />
                 <NavigationViewItem Content="Runs and tasks" Tag="Actions" AutomationProperties.AutomationId="NavRuns" />
             </NavigationView.MenuItems>
-            <Grid>
+            <Grid x:Name="PaneContent" Padding="56,0,12,0" AutomationProperties.AutomationId="PaneContent">
                 <ScrollViewer x:Name="StatusPage" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12" Padding="0,8,12,20">
                         <InfoBar x:Name="StatusError" IsOpen="False" IsClosable="False" Severity="Warning" />
@@ -108,6 +109,9 @@
                         <TextBlock x:Name="InboxState" Text="No review items loaded." TextWrapping="Wrap" />
                         <TextBlock x:Name="InboxEmpty" Text="Connect to see items that need review." TextWrapping="Wrap" />
                         <ItemsControl x:Name="InboxItems" ItemTemplate="{StaticResource InboxTemplate}" />
+                        <TextBlock x:Name="InboxReadOnlyReason" AutomationProperties.AutomationId="InboxReadOnlyReason"
+                                   Text="This inbox is read-only in the Windows preview. Approve and dismiss are unavailable here."
+                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Button Content="Approve" IsEnabled="False" />
                             <Button Content="Dismiss" IsEnabled="False" />

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using Commandem.Contract;
 using Commandem.Windows.Client;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,6 +11,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly ConnectionStore? store;
     private readonly ICommandemP2Api? suppliedApi;
+    private readonly TimeProvider clock;
     private ActiveRefreshLoop? overviewRefresh;
     private HttpClient? http;
     private ICommandemApi? api;
@@ -17,22 +19,29 @@ public sealed partial class MainWindow : Window
     private bool closed;
     private bool statusLoaded;
     private bool inboxLoaded;
-    private string snapshotDescription = "No status snapshot loaded.";
-    private string inboxDescription = "No review items loaded.";
+    private string? snapshotGeneratedAt;
+    private DateTimeOffset? snapshotReceivedAt;
+    private DateTimeOffset? inboxReceivedAt;
+    private InboxResponse? inboxSnapshot;
+    private int inboxItemCount;
+    private string snapshotPrefix = "";
+    private string inboxPrefix = "";
 
     public MainWindow() : this(CreateConnectionStore(), null) { }
 
     // Hosts may supply an already configured client. This shares the production
     // shell without opening local settings or creating a credential vault.
-    internal MainWindow(ICommandemP2Api client) : this(null, client ?? throw new ArgumentNullException(nameof(client))) { }
+    internal MainWindow(ICommandemP2Api client, TimeProvider? clock = null)
+        : this(null, client ?? throw new ArgumentNullException(nameof(client)), clock) { }
 
     private static ConnectionStore CreateConnectionStore() => new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Commandem", "connection.json"), new Locker());
 
-    private MainWindow(ConnectionStore? connectionStore, ICommandemP2Api? client)
+    private MainWindow(ConnectionStore? connectionStore, ICommandemP2Api? client, TimeProvider? clock = null)
     {
         store = connectionStore;
         suppliedApi = client;
+        this.clock = clock ?? TimeProvider.System;
         InitializeComponent();
         ReadOnlyMessage.Text = "Needs you is read-only. Chat and run actions follow this device's permissions.";
         overviewRefresh = new(RefreshAsync, error =>
@@ -178,6 +187,8 @@ public sealed partial class MainWindow : Window
         StatusPage.Visibility = section == "Status" ? Visibility.Visible : Visibility.Collapsed;
         NeedsYouPage.Visibility = section == "NeedsYou" ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceView.Visibility = overview ? Visibility.Collapsed : Visibility.Visible;
+        if (section == "Status") PresentStatus();
+        if (section == "NeedsYou") PresentInbox();
         if (!overview)
         {
             overviewRefresh.Stop();
@@ -209,8 +220,8 @@ public sealed partial class MainWindow : Window
         ConnectionError.IsOpen = false;
         if (statusPage) StatusError.IsOpen = false; else InboxError.IsOpen = false;
         ConnectionState.Text = statusPage ? "Loading status…" : "Loading items that need you…";
-        if (statusPage && statusLoaded) SnapshotState.Text = "Refreshing. Showing the previous snapshot. " + snapshotDescription;
-        if (!statusPage && inboxLoaded) InboxState.Text = "Refreshing. Showing the previous items. " + inboxDescription;
+        if (statusPage && statusLoaded) PresentStatus("Refreshing. Showing the previous snapshot. ");
+        if (!statusPage && inboxLoaded) PresentInbox("Refreshing. Showing the previous items. ");
         try
         {
             bool loaded = statusPage
@@ -226,8 +237,8 @@ public sealed partial class MainWindow : Window
             if (!closed && ReferenceEquals(client, api) && !cancellationToken.IsCancellationRequested)
             {
                 ConnectionState.Text = "Refresh canceled. Any previously loaded data may be stale.";
-                if (statusLoaded) SnapshotState.Text = "May be stale after cancellation. " + snapshotDescription;
-                if (inboxLoaded) InboxState.Text = "May be stale after cancellation. " + inboxDescription;
+                if (statusLoaded) PresentStatus("May be stale after cancellation. ");
+                if (inboxLoaded) PresentInbox("May be stale after cancellation. ");
             }
         }
         finally
@@ -254,9 +265,9 @@ public sealed partial class MainWindow : Window
             SetBucket(ActiveHeading, ActiveEmpty, "Active", active.Count);
             SetBucket(IdleHeading, IdleEmpty, "Idle", idle.Count);
             statusLoaded = true;
-            var generated = Presentation.Time(status.GeneratedAt);
-            snapshotDescription = "Snapshot: " + generated + ". Received: " + DateTimeOffset.Now.ToString("g") + ".";
-            SnapshotState.Text = (status.Stale == true ? "Server reports a stale snapshot. " : "") + snapshotDescription;
+            snapshotGeneratedAt = status.GeneratedAt;
+            snapshotReceivedAt = clock.GetUtcNow();
+            PresentStatus(status.Stale == true ? "Server reports a stale snapshot. " : "");
             return true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
@@ -265,7 +276,7 @@ public sealed partial class MainWindow : Window
             if (closed || cancellation.IsCancellationRequested || !ReferenceEquals(client, api)) return false;
             StatusError.Message = DescribeError(error);
             StatusError.IsOpen = true;
-            SnapshotState.Text = statusLoaded ? "Stale — status refresh failed. " + snapshotDescription : "No status snapshot loaded.";
+            PresentStatus(statusLoaded ? "Stale — status refresh failed. " : "");
             return false;
         }
     }
@@ -277,13 +288,16 @@ public sealed partial class MainWindow : Window
             var response = await client.GetInboxAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (closed || !ReferenceEquals(client, api)) return false;
-            var items = Presentation.Inbox(response);
+            var now = clock.GetUtcNow();
+            var items = Presentation.Inbox(response, now);
             InboxItems.ItemsSource = items;
             InboxEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             InboxEmpty.Text = "Nothing needs your review.";
             inboxLoaded = true;
-            inboxDescription = items.Count + " items. Received: " + DateTimeOffset.Now.ToString("g") + ".";
-            InboxState.Text = inboxDescription;
+            inboxSnapshot = response;
+            inboxItemCount = items.Count;
+            inboxReceivedAt = now;
+            PresentInbox("");
             return true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
@@ -292,9 +306,45 @@ public sealed partial class MainWindow : Window
             if (closed || cancellation.IsCancellationRequested || !ReferenceEquals(client, api)) return false;
             InboxError.Message = DescribeError(error);
             InboxError.IsOpen = true;
-            InboxState.Text = inboxLoaded ? "Previous items may be stale. " + inboxDescription : "No review items loaded.";
+            PresentInbox(inboxLoaded ? "Previous items may be stale. " : "");
             return false;
         }
+    }
+
+    // Cache source instants, never relative phrases such as "just now". A failed
+    // read, cancellation or return to a section must age the last good receipt.
+    private void PresentStatus(string? prefix = null)
+    {
+        if (prefix is not null) snapshotPrefix = prefix;
+        if (!statusLoaded)
+        {
+            SnapshotState.Text = "No status snapshot loaded.";
+            ToolTipService.SetToolTip(SnapshotState, null);
+            return;
+        }
+        var now = clock.GetUtcNow();
+        var generated = Presentation.Timestamp(snapshotGeneratedAt, now);
+        var received = Presentation.Timestamp(snapshotReceivedAt, now);
+        SnapshotState.Text = snapshotPrefix + "Snapshot: " + generated.Text + ". Received: " + received.Text + ".";
+        ToolTipService.SetToolTip(SnapshotState, generated.Absolute is null
+            ? "Received: " + received.Absolute
+            : "Snapshot: " + generated.Absolute + "\nReceived: " + received.Absolute);
+    }
+
+    private void PresentInbox(string? prefix = null)
+    {
+        if (prefix is not null) inboxPrefix = prefix;
+        if (!inboxLoaded)
+        {
+            InboxState.Text = "No review items loaded.";
+            ToolTipService.SetToolTip(InboxState, null);
+            return;
+        }
+        var now = clock.GetUtcNow();
+        if (inboxSnapshot is not null) InboxItems.ItemsSource = Presentation.Inbox(inboxSnapshot, now);
+        var received = Presentation.Timestamp(inboxReceivedAt, now);
+        InboxState.Text = inboxPrefix + Presentation.Count(inboxItemCount, "item") + ". Received: " + received.Text + ".";
+        ToolTipService.SetToolTip(InboxState, received.Absolute);
     }
 
     private static void SetBucket(TextBlock heading, TextBlock empty, string title, int count)
@@ -350,8 +400,13 @@ public sealed partial class MainWindow : Window
         IdleHeading.Text = "Idle (0)";
         InboxEmpty.Text = "Connect to see items that need review.";
         InboxEmpty.Visibility = Visibility.Visible;
-        SnapshotState.Text = snapshotDescription = "No status snapshot loaded.";
-        InboxState.Text = inboxDescription = "No review items loaded.";
+        snapshotGeneratedAt = null;
+        snapshotReceivedAt = inboxReceivedAt = null;
+        inboxSnapshot = null;
+        inboxItemCount = 0;
+        snapshotPrefix = inboxPrefix = "";
+        PresentStatus();
+        PresentInbox();
         StatusError.IsOpen = InboxError.IsOpen = false;
     }
 }
