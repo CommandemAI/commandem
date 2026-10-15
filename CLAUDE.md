@@ -137,6 +137,9 @@ commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem transition plan --json # resolve exact native resume vs reviewed Matrix bridge/handoff vs clean start before a pane/provider switch
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+commandem announce --lanes --json # read the persisted chat lane ledger snapshot
+                              #   Legacy address/session/turn metadata stays
+                              #   unknown; liveness/delivery are not verified.
 commandem config <pat>          # list/--show a project's Claude config files
 commandem policy grants [pat] --json  # human-approved exact-operation grants the
                               #   approval cards save (shared across compatible
@@ -1012,7 +1015,7 @@ section above or in `commandem <verb> -h`.
   reply sends when its target lane is live and becomes a visible pending card
   when that lane is not live. Each live delivery SPENDS A TURN, so it confirms
   once (targeted-count upper bound, since the app resolves live-vs-non-live)
-  unless `--yes`; `--json`/`--dry-run` machine/preview. Refused for
+  unless `--yes`; `--json`/`--dry-run` machine/preview. Staging is refused for
   plugin/unattended-agent invocations (it steers live human sessions) and
   NOT exposed over MCP. Explicitly NOT for hook/infra changes that must
   self-teach AT THE GATE (enforcement beats instruction); `steer` message a

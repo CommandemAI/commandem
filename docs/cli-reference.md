@@ -573,7 +573,8 @@ Stage an operator note for asynchronous delivery into LIVE chat sessions; inspec
 | `--from` | Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT. |
 | `--group` | Announce to every project in this group. |
 | `--history` | Show durable delivered/drafted/skipped/expired outcomes; stage nothing. |
-| `--json` | Emit the staged records as JSON (machine mode; no interactive confirm). |
+| `--json` | Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm). |
+| `--lanes` | Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing. |
 | `-n, --n` | With --history: maximum recent outcomes (0 = all). |
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |

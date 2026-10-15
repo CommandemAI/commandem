@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if handled, code := tryAnnounceLanes(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if clisCapabilityInspectionRequested(os.Args[1:]) {
 		os.Exit(executeClisCapabilityInspection(os.Args[1:]))
 	}
