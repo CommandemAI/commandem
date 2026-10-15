@@ -1314,7 +1314,11 @@ section above or in `commandem <verb> -h`.
   cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
-  conductor P4 cross-project moat; `internal/memory`); `tell` POST a note
+  conductor P4 cross-project moat; `internal/memory`). FLEET-WIDE BY
+  DEFAULT, but `recall_scope` (D10, 2026-10-15) makes that a preference --
+  see "How commandem recall scope works" below; `recall --scope
+  fleet|project|project+general` is the per-call override, and a result
+  always states which scope applied and why; `tell` POST a note
   to the cross-project message board -- `tell <project|all> "<msg>"`, sender
   inferred from the cwd's project (or `--from`), `--kind note|handoff|
   status`; pull-based (the recipient reads it via `board`, it never starts
@@ -1919,6 +1923,63 @@ Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence ove
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The snapshot pipeline (`snapshot.Fetch` / `snapshot.FetchFresh` in `internal/snapshot`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
 Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff.)** The `schema_version` **bump rule lives in one place -- the `SchemaVersion` doc comment in `internal/stream/stream.go`** (with a changelog): bump ONLY on a breaking change (renamed/removed event, or a changed payload shape an existing consumer parses); additive events and additive optional fields do NOT bump, because consumers ignore unknown events and unknown keys by contract. SchemaVersion is 2 today (the `approvals` event bumped it under an earlier "bump on any new event" reading; the additive per-project `bucket` field correctly did not). The menubar reads the hello `schema_version` and warns once if the stream is newer than the app was built against (`streamSchemaVersionBuiltAgainst`), turning the field from decorative into a diagnostic.
+
+## How commandem recall scope works
+
+Cross-project memory (`commandem remember`/`commandem recall`, `autopilot
+--seed`'s `buildMemorySeed`, and the MCP `commandem_recall` tool) is
+**fleet-wide by default** — a lesson recorded for one project is retrievable
+from any other, the cross-project moat. D10 (owner decision, 2026-10-15)
+made that default a **preference** instead of a hardcoded behavior, with a
+disclosed precedence chain and a privacy opt-out, both measured against
+`internal/ctxeval`'s retrieval-quality corpus (`docs/retrieval-quality.md`).
+
+**Three named scopes** (`internal/memory.Scope`): `fleet` (every project,
+the default), `project` (the caller's own project only), `project+general`
+(the caller's own project plus untagged/"general" lessons — entries with no
+`Project` at all). `internal/memory.SearchScoped` is the shared primitive
+every surface funnels through.
+
+**Precedence (highest first):**
+
+1. An explicit **per-call override** — `recall --scope fleet|project|
+   project+general` on the CLI. An invalid value here is a real error (a
+   typo in a flag you just typed should be loud).
+2. An **agent definition's own declared project scope** — on the MCP
+   surface, a `commandem mcp --projects <names>` restriction (compiled from
+   a `commandem.agent`'s `[[mcp_servers]].projects`, see
+   `docs/design-agent-builder.md` section 4.2's "D10" allowlist clamp)
+   governs independently, since that process is always spawned FOR one
+   agent definition's scope. `mcpClampRecallResults` is both the project
+   clamp AND the enforcement point for layer-4's opt-out on this surface —
+   see its doc comment for why a separate filter there would be dead code.
+3. The **`recall_scope` global preference** (`settings.toml`, via `prefs
+   recall_scope <value>` / `prefs --json`; default `fleet`). A hand-edited,
+   invalid preference value degrades to `fleet` rather than erroring —
+   recall must never hard-fail over a stale config value nobody is actively
+   looking at.
+4. **Built-in default: `fleet`.**
+
+A `project`/`project+general` scope with no determinable caller project
+(e.g. `commandem recall` run outside any registered repo) **degrades to
+`fleet`**, disclosed in the reason — never a silent empty result. The
+caller project is inferred from cwd the same way `commandem tell` infers
+its sender (`projectForCwdName`).
+
+**Orthogonal: the `[memory] share` per-project opt-out** (`commandem.toml`,
+`registry.MemorySharedOrDefault`) controls whether a project's OWN lessons
+may be recalled by OTHER projects, regardless of which scope they used — a
+project always sees its own lessons, even with `share = false`. Explicit
+`share` always wins; unset defaults to `false` when `[privacy]
+classification` is `confidential`/`restricted` (a privacy-sensitive project
+opts out without a second knob) and `true` otherwise. Enforced in
+`cmd/commandem`'s `excludeUnshared` (the real, load-bearing filter — the CLI
+has no pre-existing project-set clamp to lean on the way MCP does).
+
+**Self-describing output** (every recall result states which scope applied
+and why): the CLI prints `commandem: recall scope: <scope> (<reason>)` to
+stderr and nests a `"scope":{"scope":...,"project":...,"reason":...}` object
+in `--json`; the MCP tool adds `scope`/`scope_reason` to its JSON result.
 
 ## How the macOS menubar shell works
 
@@ -3083,7 +3144,8 @@ standard `brief` was held to):
   calls: commandem exposes read-only tools (status, search, health,
   projects, open, monitor, activity, roadmap, and `polaris_recall` --
   the v2 P4 cross-project memory, so an agent in ANY repo can query how
-  a problem was solved across all of them; phase 102 added the rest of
+  a problem was solved across all of them (scoped per the agent definition's
+  own `--projects`, D10 -- see "How commandem recall scope works"); phase 102 added the rest of
   the observation surface: queue, approvals, repos, context, tokens,
   stalled, skills) to AI agents over stdio JSON-RPC. Every builtin tool is a
   thin adapter over the same verb/internal logic (read-only except `open`
