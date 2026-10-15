@@ -1,0 +1,58 @@
+{
+  "$id": "https://commandem.app/contract/chat_sessions.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/sessions: one project's chat session list. Generated from internal/contract.SessionsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "project": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "sessions": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "last_activity": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "messages": {
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "source_project": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workbench_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "messages",
+          "provider"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "project",
+    "provider",
+    "sessions"
+  ],
+  "title": "commandem /api/sessions v1",
+  "type": "object"
+}

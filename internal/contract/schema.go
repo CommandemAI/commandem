@@ -93,6 +93,55 @@ func Payloads() []PayloadSpec {
 			Description: "One commandem-framed line from the chat proxy (served live and by POST /api/chat): delta/message/tool/tool_result/result/confirm/error/... Mirrors internal/agents.ChatEvent (see chat.go's doc comment for why this is a mirror, not a type alias). Generated from internal/contract.ChatEvent; do not hand-edit.",
 			Type:        reflect.TypeOf(ChatEvent{}),
 		},
+		// --- web client P2 additions (docs/design-web-client.md) ---------
+		{
+			ID:          "chat_sessions",
+			Title:       "commandem /api/sessions v1",
+			Description: "Body of GET /api/sessions: one project's chat session list. Generated from internal/contract.SessionsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(SessionsResponse{}),
+		},
+		{
+			ID:          "chat_session_messages",
+			Title:       "commandem /api/session v1",
+			Description: "Body of GET /api/session: one chat session's paged transcript. Generated from internal/contract.SessionMessagesResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(SessionMessagesResponse{}),
+		},
+		{
+			ID:          "approvals",
+			Title:       "commandem /api/approvals v1",
+			Description: "Body of GET /api/approvals: pending tool-approval gates. Generated from internal/contract.ApprovalsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(ApprovalsResponse{}),
+		},
+		{
+			ID:          "dispatch",
+			Title:       "commandem /api/dispatch v1",
+			Description: "Body of POST /api/dispatch, /api/inbox/decision, and /api/approvals/decision. Generated from internal/contract.DispatchResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(DispatchResponse{}),
+		},
+		{
+			ID:          "pair_devices",
+			Title:       "commandem /api/pair/devices v1",
+			Description: "Body of GET /api/pair/devices: the read-only paired-device roster. Generated from internal/contract.PairDevicesResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(PairDevicesResponse{}),
+		},
+		{
+			ID:          "health",
+			Title:       "commandem /api/health v1",
+			Description: "Body of GET /api/health: the authenticated capability probe. Generated from internal/contract.HealthResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(HealthResponse{}),
+		},
+		{
+			ID:          "queue",
+			Title:       "commandem /api/queue v1",
+			Description: "Body of GET /api/queue: the agent run queue + recent receipts. Generated from internal/contract.QueueResponse by `go generate ./internal/contract/...`; do not hand-edit. See QueueResponse's doc comment for the Receipts field's documented-subset caveat.",
+			Type:        reflect.TypeOf(QueueResponse{}),
+		},
+		{
+			ID:          "roadmap",
+			Title:       "commandem /api/roadmap v1",
+			Description: "Body of GET /api/roadmap: the cross-project roadmap rollup + board data. Generated from internal/contract.RoadmapResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(RoadmapResponse{}),
+		},
 	}
 }
 
