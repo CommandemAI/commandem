@@ -569,3 +569,25 @@ object in its result event, per the same `stream-json` family
 `internal/agents` already parses for `rate_limit_event`) wired into
 `queryClaudeConfigured`/`runClaudeCLI` to capture real per-call cost. Not
 fixed in this pass -- recorded as a follow-up, not silently worked around.
+
+## Case-3 confirmatory follow-up (Sonnet 5, 2026-10-15)
+
+Trigger: the full run's case 3 (tracked-out ALL-CAPS labels) showed 6/6 with vs
+2/6 without (4/0 discordant, p=0.125, underpowered). Owner approved a case-3-only
+follow-up (~$0.25). Pre-stated before running: verdict from the NEW trials only
+(not pooled with the 6 that motivated it), exact McNemar at alpha 0.05.
+
+Run: `commandem measure --skill frontend-design --model claude --task
+skill-frontend-design-3 --trials 12 --max-calls 24 --execute`, console
+(API-credit) Claude profile, 24 calls, 0 errors.
+
+| Case 3 | With skill | Without | Discordant | p (exact McNemar) | Verdict |
+|---|---|---|---|---|---|
+| Tracked-out ALL-CAPS labels | 12/12 | 3/12 | 9/0 | 0.004 | HELPS |
+
+Graded: PROVEN (on this checker, this model): the skill eliminates the
+tracked-out ALL-CAPS label tell on Sonnet 5. Still INERT overall (cases 1-2 at
+ceiling without the skill), so the honest summary is "inert on what Sonnet
+already does, decisively helpful on the one tell it doesn't avoid alone".
+Model-relative; single-turn proxy tasks. Cost from Console usage (the CLI's
+text output reports no per-call cost).
