@@ -133,6 +133,123 @@ func TestConfiguredCLIArgs(t *testing.T) {
 	}
 }
 
+// TestClaudeAndCodexArgvGuardLeadingDashPrompt pins a real bug found via
+// Mission 843's live Sonnet sample: a prompt beginning with "-" (SKILL.md
+// front matter "---", a markdown list, a diff) is parsed by both the claude
+// and codex CLIs as an unrecognized OPTION when it lands as a bare trailing
+// positional with no "--" end-of-options marker ahead of it -- e.g. `claude
+// -p --output-format text "---\nname: x"` fails with "error: unknown option
+// '---\nname: x'"; `claude -p --output-format text -- "<prompt>"` works.
+// internal/agents already carries this exact fix (claudeArgs/withStreamJSON's
+// "--", added 2026-08-29 because a cross-project memory seed starts with
+// "--- REFERENCE: lessons ..."); this pins the SAME fix for the
+// internal/llm eval/measure/review/commit provider layer, which lacked it --
+// the layer Mission 843's `commandem measure --skill ... --model claude`
+// goes through, prepending the skill's SKILL.md (front matter "---") as the
+// with-arm prompt.
+func TestClaudeAndCodexArgvGuardLeadingDashPrompt(t *testing.T) {
+	const dashPrompt = "---\nname: a-skill\n---\nbody text"
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"claudeQueryArgs", claudeQueryArgs(dashPrompt, QueryOptions{})},
+		{"claudeQueryArgsStructured", claudeQueryArgsStructured(dashPrompt, QueryOptions{}, `{"type":"object"}`)},
+		{"codexQueryArgs", codexQueryArgs(dashPrompt, QueryOptions{})},
+		{"codexQueryArgsStructured", codexQueryArgsStructured(dashPrompt, QueryOptions{}, "/tmp/schema.json")},
+	}
+	for _, c := range cases {
+		n := len(c.args)
+		if n < 2 {
+			t.Errorf("%s: argv too short to carry a guard: %v", c.name, c.args)
+			continue
+		}
+		if c.args[n-1] != dashPrompt {
+			t.Errorf("%s: last arg = %q, want the prompt itself", c.name, c.args[n-1])
+			continue
+		}
+		if c.args[n-2] != "--" {
+			t.Errorf("%s: prompt not preceded by a \"--\" end-of-options marker; argv = %v", c.name, c.args)
+		}
+	}
+}
+
+// fakeCLIRejectsUnguardedDashScript returns a POSIX sh script mirroring the
+// real claude/codex CLIs' own argv-parsing behavior for THIS bug class only:
+// the trailing argument is rejected as an unrecognized option when it starts
+// with "-" UNLESS a literal "--" end-of-options marker appeared earlier in
+// argv (in which case it is a positional, dash-prefixed or not). It is
+// deliberately not a full CLI emulation -- only the one parsing rule this
+// bug and fix turn on -- and it spends no quota (no real provider is ever
+// contacted when COMMANDEM_CLAUDE_BIN/COMMANDEM_CODEX_BIN pin this script).
+func fakeCLIRejectsUnguardedDashScript() string {
+	return `#!/bin/sh
+saw_dashdash=0
+last=""
+for a in "$@"; do
+  if [ "$a" = "--" ]; then
+    saw_dashdash=1
+  fi
+  last="$a"
+done
+case "$last" in
+  -*)
+    if [ "$saw_dashdash" = "1" ]; then
+      echo "OK"
+      exit 0
+    fi
+    echo "error: unknown option '$last'" >&2
+    exit 1
+    ;;
+  *)
+    echo "OK"
+    exit 0
+    ;;
+esac
+`
+}
+
+func writeFakeDashRejectingCLI(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "fake-cli")
+	if err := os.WriteFile(bin, []byte(fakeCLIRejectsUnguardedDashScript()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+// TestFakeClaudeCLIRejectsUnguardedLeadingDashPrompt proves the bug end to
+// end against a fake binary that mimics the real claude CLI's rejection of
+// an unguarded leading-dash positional (RED before the argv fix, GREEN
+// after). COMMANDEM_CLAUDE_BIN pins the fake binary ahead of any real claude
+// install, the same pattern every other fake-claude-bin test in this repo
+// uses, so this spends no quota.
+func TestFakeClaudeCLIRejectsUnguardedLeadingDashPrompt(t *testing.T) {
+	t.Setenv("COMMANDEM_CLAUDE_BIN", writeFakeDashRejectingCLI(t))
+	out, err := queryClaudeConfigured("---\nname: a-skill\n---\nbody", 800, QueryOptions{})
+	if err != nil {
+		t.Fatalf("queryClaudeConfigured with a leading-dash prompt: %v (argv missing the \"--\" guard)", err)
+	}
+	if out != "OK" {
+		t.Errorf("unexpected output %q", out)
+	}
+}
+
+// TestFakeCodexCLIRejectsUnguardedLeadingDashPrompt is the same proof for
+// the codex CLI path (queryOpenAIConfigured -> codexCLIPath ->
+// queryCodexCLIConfigured -> codexQueryArgs). Spends no quota:
+// COMMANDEM_CODEX_BIN pins the fake binary ahead of any real codex install.
+func TestFakeCodexCLIRejectsUnguardedLeadingDashPrompt(t *testing.T) {
+	t.Setenv("COMMANDEM_CODEX_BIN", writeFakeDashRejectingCLI(t))
+	out, err := queryOpenAIConfigured("---\nname: a-skill\n---\nbody", 800, QueryOptions{})
+	if err != nil {
+		t.Fatalf("queryOpenAIConfigured with a leading-dash prompt: %v (argv missing the \"--\" guard)", err)
+	}
+	if out != "OK" {
+		t.Errorf("unexpected output %q", out)
+	}
+}
+
 func TestCostPerMillionTokens(t *testing.T) {
 	for _, name := range []string{"claude", "gemini", "openai"} {
 		p, err := Resolve(name)
