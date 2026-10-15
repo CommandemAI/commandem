@@ -19132,4 +19132,24 @@ missions = [
   status = "done"
   note = "Owner report 2026-10-15 (screenshot): selecting across paragraphs in chat did not highlight normally. Mechanism (traced draw pass): BubbleLayoutManager.fillBackgroundRectArray clamped AppKit's merged multi-line selection ribbon to the first intersecting line's width. Fix 0e3914d4 splits each fill rect per intersecting line. Evidence: TranscriptSelectionHighlightProbeTests pixel probe RED on main (x=92) and GREEN after (x=297); snapshot 34d-transcript-selection. A first hypothesis (used-line walk breaking at blank separators) was tested and refuted. Diff/Log/History/Roadmap panes do not share the override."
   issue = 0
+
+[[mission]]
+  id = "m-c97f5acf"
+  design = "docs/design-experiment-tracker.md"
+  title = "Track experiment lifecycle, evidence and planning spend"
+  status = "now"
+  note = "Owner approved 2026-10-15: build the experiment lifecycle tracker and documentation-only backfill using existing experiment declarations, linked Mission/Campaign/Week planning. Preserve unknowns, research negatives and native suites compatibility. Findings are nonblocking; explicit paid-study scheduling requires recorded preregistration and approval. No study/provider runs or spend in this unit."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-a3a07212"
+    title = "Add compatible experiment lifecycle list/show, advisory findings, nullable spend capture and documentation-only backfill with semantic controls."
+
+  [[mission.task]]
+    id = "t-95500531"
+    title = "Link explicit experiment operation lanes to recorded prerequisite admission and cap sizing, with no-launch negative controls and unchanged preparation paths."
+
+  [[mission.task]]
+    id = "t-0736c6fb"
+    title = "Derive Mission/board/Campaign/Week research summaries, preserve old JSON clients, and regenerate CLI references through documented generators."
 # <<< commandem roadmap <<<
