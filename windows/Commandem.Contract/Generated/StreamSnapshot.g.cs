@@ -42,6 +42,9 @@ public sealed record StreamSnapshotEvent
 
     [JsonPropertyName("as_of")]
     public DateTimeOffset? AsOf { get; init; }
+
+    [JsonPropertyName("review_total")]
+    public int? ReviewTotal { get; init; }
 }
 
 public sealed record StreamProject

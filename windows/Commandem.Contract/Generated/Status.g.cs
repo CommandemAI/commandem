@@ -45,6 +45,9 @@ public sealed record StatusResponse
 
     [JsonPropertyName("fleet_attention")]
     public List<FleetAttentionItem>? FleetAttention { get; init; }
+
+    [JsonPropertyName("review_total")]
+    public int ReviewTotal { get; init; }
 }
 
 public sealed record StatusProject
