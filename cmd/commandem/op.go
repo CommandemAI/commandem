@@ -363,7 +363,7 @@ func opStart(cmd *cobra.Command, args []string) int {
 		if !yes {
 			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)?", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
 			if execute {
-				fmt.Fprint(cmd.OutOrStdout(), " This validates the plan AND BEGINS DISPATCHING it now.")
+				fmt.Fprint(cmd.OutOrStdout(), " This validates the plan AND BEGINS DISPATCHING it now. A landed stage fast-forwards each project's trunk in its primary checkout, which fires that repo's post-merge hook (e.g. `make install`).")
 			} else {
 				fmt.Fprint(cmd.OutOrStdout(), " This validates and persists the plan; nothing dispatches yet (pass --execute to also dispatch).")
 			}
@@ -400,16 +400,50 @@ func opStart(cmd *cobra.Command, args []string) int {
 			return 0
 		}
 		o.Status, o.AutoIntegrate = operation.StatusScheduled, autoIntegrate
-	} else if !execute {
-		return opError(cmd, fmt.Errorf("op %s is %s, not draft; nothing to start (pass --execute to resume dispatching it)", o.ID, o.Status))
-	} else if derived := operation.Derive(o, time.Now()); derived.Terminal() {
-		return opError(cmd, fmt.Errorf("op %s is already %s; nothing to start", o.ID, derived))
-	} else if !yes {
-		fmt.Fprintf(cmd.OutOrStdout(), "Resume dispatching %s (%d lane(s) in %d stage(s))?\n[y/N] ", o.ID, o.LaneCount(), len(o.Stages))
-		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-			fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
-			return 0
+	} else {
+		// Resuming an ALREADY-authorized op (e.g. after `op resume`, or a
+		// prior `op start --execute` that stopped for a stage needing the
+		// owner). AutoIntegrate was frozen at authorization; audit finding #4
+		// (2026-10-15) found this branch silently ignored --manual/
+		// --auto-integrate entirely, so a flag the owner typed here had no
+		// effect at all -- `op start <id> --execute --manual` on an
+		// already-auto op still auto-merged.
+		if !execute {
+			return opError(cmd, fmt.Errorf("op %s is %s, not draft; nothing to start (pass --execute to resume dispatching it)", o.ID, o.Status))
+		}
+		if derived := operation.Derive(o, time.Now()); derived.Terminal() {
+			return opError(cmd, fmt.Errorf("op %s is already %s; nothing to start", o.ID, derived))
+		}
+		// --auto-integrate WIDENS what a resume is allowed to merge, so it is
+		// refused outright on a non-draft op: widening the merge policy is an
+		// authorization-time decision (a fresh `op start` on a new draft),
+		// never something a resume can grant itself.
+		if v, _ := cmd.Flags().GetBool("auto-integrate"); cmd.Flags().Changed("auto-integrate") && v {
+			return opError(cmd, fmt.Errorf("op %s is already authorized (auto_integrate=%t); --auto-integrate only applies at authorization (a fresh `op start` on a draft), never when resuming an already-scheduled op", o.ID, o.AutoIntegrate))
+		}
+		// --manual only ever NARROWS (turns auto-merge off), the safe
+		// direction, so a resume may apply it -- honored and logged, never
+		// silently dropped.
+		if v, _ := cmd.Flags().GetBool("manual"); cmd.Flags().Changed("manual") && v && o.AutoIntegrate {
+			now := time.Now()
+			if err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
+				op.AutoIntegrate = false
+				op.AppendEvent(operation.Event{At: now, Kind: operation.EventAuthorized, Actor: "owner",
+					Detail: "auto_integrate=false (--manual applied on resume)"})
+				return nil
+			}); err != nil {
+				return opError(cmd, err)
+			}
+			o.AutoIntegrate = false
+			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: %s: --manual applied -- auto-merge is now off for the rest of this operation.\n", o.ID)
+		}
+		if !yes {
+			fmt.Fprintf(cmd.OutOrStdout(), "Resume dispatching %s (%d lane(s) in %d stage(s))? A landed stage fast-forwards each project's trunk in its primary checkout, which fires that repo's post-merge hook (e.g. `make install`).\n[y/N] ", o.ID, o.LaneCount(), len(o.Stages))
+			line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+			if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+				fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
+				return 0
+			}
 		}
 	}
 
