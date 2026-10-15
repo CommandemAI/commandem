@@ -1159,25 +1159,31 @@ Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an 
 | `--watch` | Keep nudging until the agent signals done or a cap is hit (else one turn). |
 | `--yes` | Skip the confirmation prompt (it resumes + auto-approves under the denylist floor). |
 
-### `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust] ...`
+### `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate] ...`
 
-Propose, authorize, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).
+Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).
 
 | flag | meaning |
 |---|---|
+| `--add-lane` | op adjust: add a lane ("<project>=<task>") to --stage-index, which must not have dispatched yet. |
 | `--all` | op ls: list every operation. |
+| `--auto-integrate` | op start: force AUTO-MERGE for this operation even if the global op_auto_integrate preference is "manual" (frozen at authorization only -- refused on an already-authorized op; widening must happen at a fresh `op start`). |
 | `--avg-cost` | op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). |
 | `--budget` | op plan: operation-wide USD cap (0 = none). |
-| `--fanout` | op plan: per-stage concurrency recorded on the plan (dispatch, once it lands in P3, bounds to this). |
+| `--drop-lane` | op adjust: mark a still-pending lane id skipped. |
+| `--execute` | op start: authorize AND dispatch now, rather than only persisting the draft as scheduled. op integrate: actually run the integrator (default previews only). A landed stage fast-forward-merges in the project's PRIMARY checkout, which fires that repo's post-merge hook (e.g. `make install`); a stacking merge in the scratch worktree also fires post-commit memory capture. |
+| `--fanout` | op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling). |
 | `--json` | Emit a named JSON object. |
+| `--manual` | op start: force MANUAL review for this operation even if the global default is auto-merge. Frozen at authorization, but also honored when resuming an already-authorized op (--manual only ever narrows, the safe direction). |
 | `--md` | op report: render as Markdown (reserved; currently same as text). |
 | `-n, --n` | op ls: maximum operations to list (0 = all). |
 | `--name` | op plan: override the proposed operation's display name. |
 | `--runs-per-week` | op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). |
 | `--stage` | op plan: persist the preview as a draft operation (still nothing authorized or spent). |
+| `--stage-index` | op adjust/integrate: target one stage by its 0-based index. |
 | `--tag` | op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility). |
 | `--window` | op plan: planning horizon label -- "week" (the current ISO week) or a free-form window like "2d". |
-| `--yes` | op start: skip the confirm prompt. |
+| `--yes` | op start/integrate: skip the confirm prompt. |
 
 ### `commandem orchestrate [flags] <pattern> --task "..." --task "..."`
 
