@@ -25,8 +25,8 @@ func TestMissionGatePlanAndStoreRetainFrozenNamedFields(t *testing.T) {
 	if lane.Verify != "printf legacy" {
 		t.Fatal("the explicit legacy Verify field must remain unchanged")
 	}
-	if plan.Operation.SchemaVersion != 3 {
-		t.Fatalf("operation schema = %d, want 3", plan.Operation.SchemaVersion)
+	if plan.Operation.SchemaVersion != CurrentSchemaVersion {
+		t.Fatalf("operation schema = %d, want %d", plan.Operation.SchemaVersion, CurrentSchemaVersion)
 	}
 	want, err := json.Marshal(contract)
 	if err != nil {
@@ -43,8 +43,8 @@ func TestMissionGatePlanAndStoreRetainFrozenNamedFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.SchemaVersion != 3 {
-		t.Fatalf("stored schema = %d, want 3", loaded.SchemaVersion)
+	if loaded.SchemaVersion != CurrentSchemaVersion {
+		t.Fatalf("stored schema = %d, want %d", loaded.SchemaVersion, CurrentSchemaVersion)
 	}
 	if got, err := json.Marshal(opGateLaneContract(t, &loaded.Stages[0].Lanes[0])); err != nil || string(got) != string(want) {
 		t.Fatalf("Store lost frozen definition: %s; %v", got, err)
@@ -122,14 +122,14 @@ func TestMissionGateExactReferenceAndDurableIDConventionRemainValid(t *testing.T
 }
 
 func TestMissionGateLegacyRecordsRemainReadableAndFutureSchemaRefuses(t *testing.T) {
-	for _, schema := range []int{1, 2, 3, 4} {
+	for _, schema := range []int{1, 2, 3, CurrentSchemaVersion, CurrentSchemaVersion + 1} {
 		op := opGateOperation(t, nil)
 		op.SchemaVersion = schema
 		err := op.Validate()
-		if schema <= 3 && err != nil {
+		if schema <= CurrentSchemaVersion && err != nil {
 			t.Fatalf("legacy/current schema %d refused: %v", schema, err)
 		}
-		if schema == 4 && !errors.Is(err, ErrNewerSchema) {
+		if schema > CurrentSchemaVersion && !errors.Is(err, ErrNewerSchema) {
 			t.Fatalf("future execution/write schema must refuse with ErrNewerSchema, got %v", err)
 		}
 	}

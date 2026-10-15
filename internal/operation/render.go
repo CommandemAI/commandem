@@ -136,6 +136,7 @@ func renderIntegration(b *strings.Builder, integ *Integration) {
 			status = "pass"
 		}
 		fmt.Fprintf(b, "    suite[%s] %s (%ds): %s\n", sr.Scope, status, sr.DurationS, sr.Command)
+		renderVerifierGuard(b, sr.VerifyGuard)
 	}
 	if len(integ.Landed) > 0 {
 		fmt.Fprintf(b, "    landed: %s\n", strings.Join(integ.Landed, ", "))

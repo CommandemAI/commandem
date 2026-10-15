@@ -274,13 +274,15 @@ func opShow(cmd *cobra.Command, args []string) int {
 // with evidence") -- `op show`/`op report` carry the full
 // operation.Integration record (every LaneVerdict, suite output, notes);
 // this is the at-a-glance counterpart: how many lanes were evaluated, how
-// many were gate-honest, whether anything landed.
+// many were gate-honest, whether anything landed, and the named integration
+// reason. Gate honesty alone does not imply the stack's source is admitted.
 type opStageVerdictSummary struct {
 	Integration string   `json:"integration,omitempty"` // operation.Integration.Status, "" if not yet attempted
 	Lanes       int      `json:"lanes_evaluated,omitempty"`
 	Eligible    int      `json:"lanes_eligible,omitempty"`
 	Landed      []string `json:"landed,omitempty"`
 	Conflicted  []string `json:"conflicted,omitempty"`
+	Notes       []string `json:"notes,omitempty"`
 }
 
 func opStageVerdictSummaries(o *operation.Operation) []opStageVerdictSummary {
@@ -298,6 +300,7 @@ func opStageVerdictSummaries(o *operation.Operation) []opStageVerdictSummary {
 		out[i] = opStageVerdictSummary{
 			Integration: st.Integration.Status, Lanes: len(st.Integration.LaneVerdicts), Eligible: eligible,
 			Landed: st.Integration.Landed, Conflicted: st.Integration.Conflicted,
+			Notes: append([]string(nil), st.Integration.Notes...),
 		}
 	}
 	return out
@@ -319,11 +322,15 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", o.ID, status)
 	for i, s := range stages {
 		fmt.Fprintf(cmd.OutOrStdout(), "  stage %d: %s", i, s)
-		if v := verdicts[i]; v.Integration != "" {
+		v := verdicts[i]
+		if v.Integration != "" {
 			fmt.Fprintf(cmd.OutOrStdout(), "  (gate evidence: %d/%d lane(s) eligible, %d landed, %d conflicted -- `op show %s` for detail)",
 				v.Eligible, v.Lanes, len(v.Landed), len(v.Conflicted), o.ID)
 		}
 		fmt.Fprintln(cmd.OutOrStdout())
+		for _, note := range v.Notes {
+			fmt.Fprintf(cmd.OutOrStdout(), "    %s\n", note)
+		}
 	}
 	for _, finding := range gateFindings {
 		fmt.Fprintf(cmd.OutOrStdout(), "  [%s] %s: %s\n", finding.Kind, finding.MissionRef, finding.Detail)
