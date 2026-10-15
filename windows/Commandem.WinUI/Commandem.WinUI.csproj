@@ -11,7 +11,9 @@
     <!-- MRT resource generation needs the .NET-compatible build tasks even
          for an unpackaged app (WindowsAppSDK issue 3548). -->
     <EnableMsixTooling>true</EnableMsixTooling>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <!-- Bundle the native App SDK: framework registration alone did not satisfy
+         the 1.6 bootstrapper's DDLM dependency on the validation VM. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
