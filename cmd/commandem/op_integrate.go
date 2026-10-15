@@ -1,7 +1,7 @@
 package main
 
 // op_integrate.go is the I/O half of the integrator (Mission 850 P3, task
-// t-b7732e5f): it groups one stage's finished, branch-producing lanes BY
+// t-b7732e5f): it groups one stage's finished lanes, including clean no-ops, BY
 // PROJECT (a stage can span several projects; internal/operationintegrate
 // itself knows only one repo at a time, see its own package doc), resolves
 // each lane's verify command and the project's full-suite command from the
@@ -29,12 +29,12 @@ import (
 )
 
 // opIntegratableLanes partitions stage idx's lanes into those the integrator
-// must evaluate (dispatched, produced a branch, not yet landed) grouped by
+// must evaluate (dispatched and not yet landed, including clean no-ops) grouped by
 // project, in lane order within each project.
 func opIntegratableLanes(o *operation.Operation, stageIdx int) map[string][]operation.Lane {
 	byProject := map[string][]operation.Lane{}
 	for _, lane := range o.Stages[stageIdx].Lanes {
-		if lane.State != operation.LaneDispatched || lane.Branch == "" {
+		if lane.State != operation.LaneDispatched || (lane.Branch == "" && (lane.Err != "" || !opIsCompletionReason(lane.Reason))) {
 			continue
 		}
 		byProject[lane.Project] = append(byProject[lane.Project], lane)
@@ -42,9 +42,9 @@ func opIntegratableLanes(o *operation.Operation, stageIdx int) map[string][]oper
 	return byProject
 }
 
-// opResolveVerifyAndSuite resolves one project's live check_command (the
-// default for both a lane's own Verify and the stack's full-suite command --
-// "the same gate the project already trusts", design section 7.2 step 4).
+// opResolveVerifyAndSuite resolves the project's live full-suite command.
+// It also supplies repo-health evidence for lanes without a Mission binding;
+// that fallback is review-only and never establishes Mission completion.
 func opResolveVerifyAndSuite(proj registry.ProjectConfig) string {
 	cmd := proj.CheckCommand
 	if live, err := registry.LoadManifest(proj.WorkingDir); err == nil && live.CheckCommand != "" {
@@ -64,9 +64,8 @@ func opResolveVerifyAndSuite(proj registry.ProjectConfig) string {
 // authorization" like every other cap in this project).
 //
 // Returns the (possibly nil, when there was nothing to integrate) merged
-// Integration record for display, and an error only for a genuine I/O
-// failure (never for an honest "nothing landed" outcome -- that is a result,
-// not an error).
+// Integration record for display, and an error for an I/O failure or refused
+// execution admission. An honest "nothing landed" outcome remains a result.
 func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, forceAutoIntegrate bool) (*operation.Integration, error) {
 	o, err := operation.Open().Load(operationID)
 	if err != nil {
@@ -74,6 +73,9 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 	}
 	if stageIdx < 0 || stageIdx >= len(o.Stages) {
 		return nil, fmt.Errorf("op %s: stage %d does not exist", o.ID, stageIdx)
+	}
+	if err := opCheckGateBindings(o, stageIdx, time.Now()); err != nil {
+		return nil, err
 	}
 
 	// A lane that was dispatched, produced NO branch, and did NOT cleanly
@@ -88,7 +90,7 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 	// (2026-10-15).
 	var crashed []operation.Lane
 	for _, lane := range o.Stages[stageIdx].Lanes {
-		if lane.State == operation.LaneDispatched && lane.Branch == "" && !opIsCompletionReason(lane.Reason) {
+		if lane.State == operation.LaneDispatched && lane.Branch == "" && (lane.Err != "" || !opIsCompletionReason(lane.Reason)) {
 			crashed = append(crashed, lane)
 		}
 	}
@@ -126,10 +128,21 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 		var candidates []operationintegrate.Candidate
 		for _, l := range lanes {
 			verify := l.Verify
-			if verify == "" {
+			reviewOnly := l.GateContract == nil && verify == ""
+			if reviewOnly {
 				verify = suite
 			}
-			candidates = append(candidates, operationintegrate.Candidate{LaneID: l.ID, Branch: l.Branch, Verify: verify})
+			candidates = append(candidates, operationintegrate.Candidate{
+				LaneID: l.ID, Branch: l.Branch, Verify: verify,
+				GateContract: l.GateContract, ReviewOnly: reviewOnly,
+			})
+		}
+		// A preceding project may have taken time to integrate; refresh again
+		// immediately before any checks or merge for this project.
+		if err := opCheckGateBindings(o, stageIdx, time.Now()); err != nil {
+			merged.Notes = append(merged.Notes, fmt.Sprintf("[%s] gate binding changed before integration: %v", projectName, err))
+			anyAwaiting = true
+			break // retain any preceding project's landed evidence below
 		}
 		res, ierr := operationintegrate.IntegrateProject(ctx, operationintegrate.Config{
 			AutoIntegrate: autoIntegrate,
