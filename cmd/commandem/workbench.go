@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -348,6 +349,16 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 	}
 	name := workbench.ProjectFor(base.Name, agent)
 	if _, err := registry.Remove(name); err != nil {
+		if errors.Is(err, registry.ErrNotRegistered) {
+			// Already absent -- e.g. a concurrent `commandem remove`/doctor
+			// sweep, or a prior --rm attempt that got this far before
+			// failing elsewhere. The worktree/branch removal above already
+			// succeeded and the registry now holds exactly the state we
+			// wanted (no entry), so this is success, not a failure to
+			// report upward; log it so it's still visible, not silent.
+			fmt.Fprintf(os.Stderr, "commandem: registry entry %q was already absent.\n", name)
+			return nil
+		}
 		return fmt.Errorf("worktree removed but registry entry %q remains: %w", name, err)
 	}
 	return nil

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,6 +109,54 @@ func containsAll(s string, subs ...string) bool {
 		}
 	}
 	return true
+}
+
+// TestMCPInboxDescriptionMatchesUrgencyTiers pins the commandem_inbox MCP
+// tool's wire-facing Description against the REAL urgency consts, so a
+// future tier reorder (like the killed-collapse fix that moved
+// urgencyKilled from 65, above review, down to 40, below everything) can't
+// silently leave the description stale. It previously drifted exactly that
+// way: it kept reading "killed runs (65) > PRs awaiting review (60)" long
+// after the code moved killed to the bottom, which would mislead any agent
+// reading the MCP tool's own metadata about the real ordering.
+func TestMCPInboxDescriptionMatchesUrgencyTiers(t *testing.T) {
+	var def mcpToolDef
+	for _, d := range mcpToolDefinitions() {
+		if d.Name == "commandem_inbox" {
+			def = d
+		}
+	}
+	if def.Name == "" {
+		t.Fatal("commandem_inbox tool definition not found")
+	}
+	wantOrder := fmt.Sprintf(
+		"pending tool approvals (%d) > agent plans awaiting approve (%d) > blocked runs (%d) > PRs awaiting review (%d) > roadmap/GitHub sync conflicts (%d) > failed runs (%d) > worktree runs finished OK (%d) > killed runs (%d",
+		urgencyApproval, urgencyPlan, urgencyBlocked, urgencyReview, urgencyConflict, urgencyFailed, urgencyFinished, urgencyKilled)
+	if !strings.Contains(def.Description, wantOrder) {
+		t.Errorf("commandem_inbox description does not reflect the real urgency order.\nwant it to contain:\n  %s\ngot:\n  %s", wantOrder, def.Description)
+	}
+
+	// The "kind" filter's enum must list every real inboxKinds entry (it
+	// drifted too: "blocked" and "conflict" existed in inboxKinds but were
+	// missing from the advertised enum).
+	schema, _ := def.InputSchema.(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	kindProp, _ := props["kind"].(map[string]any)
+	enum, _ := kindProp["enum"].([]string)
+	advertised := map[string]bool{}
+	for _, k := range enum {
+		advertised[k] = true
+	}
+	for k := range inboxKinds {
+		if !advertised[k] {
+			t.Errorf("commandem_inbox kind enum is missing %q (present in inboxKinds)", k)
+		}
+	}
+	for k := range advertised {
+		if !inboxKinds[k] {
+			t.Errorf("commandem_inbox kind enum advertises %q, which gatherInbox's kind filter does not recognize", k)
+		}
+	}
 }
 
 // TestGatherInboxCollapsesKilledAcrossRealSources is the end-to-end

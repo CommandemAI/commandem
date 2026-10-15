@@ -832,15 +832,25 @@ section above or in `commandem <verb> -h`.
   surfaces the branches an orchestrate broadcast left behind; `stash` git
   stashes; `reviews` PRs awaiting review; `inbox` the UNIFIED review
   inbox -- ONE urgency-ranked, fleet-wide list of everything that needs
-  you, normalizing the four review surfaces (pending tool approvals /
-  agent plans awaiting approve / killed+failed+worktree-done runs / PRs
-  awaiting review) into one stream sorted by the SAME rules.Urgency
-  reason chain the attention view uses (approvals 100 > plan 70 >
-  killed 65 > review 60 > failed 50 > finished 45). Each item carries a
-  normalized kind/ref/action so the app's keyboard-driven inbox renders
-  + dispatches them uniformly; `--json`, `--no-prs` (skip the gh
-  fan-out), `--kind`, `--since`. Reuses approvals.List + the agents run
-  store + reviews' fetchReviewPRs (no new data source) -- the
+  you, normalizing the review surfaces (pending tool approvals / agent
+  plans awaiting approve / roadmap<->GitHub sync conflicts / blocked
+  runs / killed+failed+worktree-done runs / PRs awaiting review) into
+  one stream sorted by inbox's OWN urgency tiers (approvals 100 >
+  plan 70 > blocked 68 > review 60 > conflict 55 > failed 50 >
+  finished 45 > killed 40) -- mirroring rules.Urgency's attention-bucket
+  reason chain EXCEPT for killed, which sits LOWEST here and
+  deliberately diverges from rules.Urgency's killed=65 (still correct
+  for `status`'s per-project attention bucket, which has no
+  repeated-row problem to solve). Every killed item is owner-initiated
+  by construction (a deliberate `commandem kill`, never a crash), so
+  collapseKilledItems folds every kill on the SAME project into ONE
+  summary row (a count plus the newest run's own title/detail/ref/
+  action) instead of one row per kill -- a real session had 40 of 43
+  inbox items be kills, drowning everything else needing review. Each
+  item carries a normalized kind/ref/action so the app's keyboard-driven
+  inbox renders + dispatches them uniformly; `--json`, `--no-prs` (skip
+  the gh fan-out), `--kind`, `--since`. Reuses approvals.List + the
+  agents run store + reviews' fetchReviewPRs (no new data source) -- the
   "cross-view completed" the positioning thesis is built on;
   `deps` inter-project dependencies; `time` est. time from commits;
   `digest` weekly work summary; `commandem week --json` joins the weekly digest,
