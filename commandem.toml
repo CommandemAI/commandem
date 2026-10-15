@@ -18485,4 +18485,47 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-15 owner decision 5: THEATER = a named cross-project group of Campaigns; an op can plan per theater (Theater -> Campaign -> Mission; op = the executed run). Recorded in docs/design-operation-runner.md 'Owner decisions, resolved'. Optional layer after P3; existing roadmaps unchanged."
     at = "2026-10-15T05:13:39Z"
+
+[[mission]]
+  id = "m-9a41596e"
+  title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
+  status = "next"
+  note = "Trigger: owner, 2026-10-15 ('the workbenches are getting out of control'), then chose to merge the guard, scroll and flake fixes and to review the archived features later. Evidence: the cleanup lane removed 30 Claude workbenches (archived in orchestration/workbench-archive/) and found 5 with genuinely unlanded work. Plan: merge the three kept branches after integrate5; review each archived feature against main before reviving any of them."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-9fe7058a"
+    title = "Merge claude-resumeguard2: foreign-resume guard for codex/gemini (security)"
+
+  [[mission.task]]
+    id = "t-ad9b1291"
+    title = "Merge claude-scrollanchor: chat moves while scrolled up (owner-reported)"
+
+  [[mission.task]]
+    id = "t-1a833fba"
+    title = "Merge claude-flake2 after comparing with Codex's swarm-progress flake fix"
+
+  [[mission.task]]
+    id = "t-6c46fcf9"
+    title = "Triage claude-resumepin (peer identity, notes index, sync history, certification registry, Windows port)"
+
+  [[mission.task]]
+    id = "t-332f8d72"
+    title = "Review archived: codexcap (likely superseded by Codex capacity 3c83a8a4)"
+
+  [[mission.task]]
+    id = "t-35994b12"
+    title = "Review archived: privgate privacy-leak detector plus corpus"
+
+  [[mission.task]]
+    id = "t-653a6687"
+    title = "Review archived: tierswap mid-session model switch"
+
+  [[mission.task]]
+    id = "t-6b40e1da"
+    title = "Review archived: waitany waiting-input attention for codex/gemini/local"
+
+  [[mission.task]]
+    id = "t-6bb76046"
+    title = "Review archived: localmodels catalog/grade enrichments"
 # <<< commandem roadmap <<<
