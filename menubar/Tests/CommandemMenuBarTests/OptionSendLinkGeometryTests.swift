@@ -151,4 +151,53 @@ final class OptionSendLinkGeometryTests: XCTestCase {
                           + "width (\(rect.width)pt) -- the newline-in-the-link-range regression "
                           + "that put a real click's midpoint past the visible glyphs")
     }
+
+    /// Owner report 2026-10-15: "options like this still don't work when
+    /// they're followed by text" -- a DIFFERENT failure than b201ddbb's
+    /// phantom-width regression (that fix stands; this proves it). Pins that
+    /// a LATER message in the transcript cannot reopen the geometry bug: the
+    /// optionsend link's range and bounding rect must stay exactly as tight
+    /// when a message follows the options block as when it is the last
+    /// message (OptionSendLinkGeometryStaysNearTheVisibleLabel, above).
+    /// Ruling this layer out is what pointed the investigation at the
+    /// VIEWPORT instead -- see OptionPendingSelectionAutoScrollTests.
+    func testOptionSendLinkGeometryUnaffectedByAFollowingMessage() throws {
+        let body = "Pick:\n\n```options-multi\nAlpha\nBeta\n```\n"
+        let m0 = CommandemChat.ChatMessage(role: "assistant", text: body)
+        let m1 = CommandemChat.ChatMessage(role: "assistant", text: "A later message after the options block.")
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false, expanded: [], expandedTools: [])
+
+        let probe = TranscriptDoc.buildWithRanges([m0, m1], style: style, newMarker: nil, policy: policy).text
+        guard let toggle = firstLink(host: "optiontoggle", in: probe) else {
+            return XCTFail("fixture must render an optiontoggle link")
+        }
+        let id = try XCTUnwrap(Int(toggle.url.pathComponents.filter { $0 != "/" }.first ?? ""))
+        TranscriptDoc.toggleOption(id)
+        defer { TranscriptDoc.clearOptionChecks() }
+
+        let doc = TranscriptDoc.buildWithRanges([m0, m1], style: style, newMarker: nil, policy: policy).text
+        guard let send = firstLink(host: "optionsend", in: doc) else {
+            return XCTFail("fixture must render an optionsend link once a box is checked")
+        }
+        let lastCharIndex = send.range.location + send.range.length - 1
+        let lastChar = (doc.string as NSString).substring(with: NSRange(location: lastCharIndex, length: 1))
+        XCTAssertNotEqual(lastChar, "\n",
+                          "the optionsend range must not include its trailing newline even with a "
+                          + "later message present")
+
+        let storage = NSTextStorage()
+        let lm = BubbleLayoutManager()
+        let tc = NSTextContainer(size: NSSize(width: 420, height: CGFloat.greatestFiniteMagnitude))
+        tc.widthTracksTextView = true
+        tc.lineFragmentPadding = 0
+        storage.addLayoutManager(lm)
+        lm.addTextContainer(tc)
+        storage.setAttributedString(doc)
+        lm.ensureLayout(for: tc)
+        let glyphs = lm.glyphRange(forCharacterRange: send.range, actualCharacterRange: nil)
+        let rect = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+        XCTAssertLessThan(rect.width, 210,
+                          "a following message must not reopen the phantom-width regression "
+                          + "(rect=\(rect.width)pt)")
+    }
 }
