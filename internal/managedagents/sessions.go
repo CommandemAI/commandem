@@ -134,8 +134,10 @@ type CreateSessionParams struct {
 
 // Session is a Managed Agents session resource.
 type Session struct {
-	ID            string          `json:"id"`
-	Status        string          `json:"status"`
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	// StopReason is derived by GetSessionState from session.status_idle events.
+	// The real GET resource omits this field (M4 sample, 2026-10-15).
 	StopReason    *StopReason     `json:"stop_reason,omitempty"`
 	Agent         json.RawMessage `json:"agent,omitempty"`
 	EnvironmentID string          `json:"environment_id,omitempty"`

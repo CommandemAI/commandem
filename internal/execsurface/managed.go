@@ -36,18 +36,11 @@ const (
 	MetadataTaskKey    = "commandem_task"
 )
 
-// managedReasonUnexpectedIdle / managedReasonTerminatedUnknown name the two
-// defensive-default outcomes managedPhase can report when the API returns a
-// shape this package's reading of the docs doesn't anticipate (an idle
-// session with no stop_reason; a terminated session whose last stop_reason
-// is absent or not one of the three documented types). Both report Failed
-// rather than silently treating the run as still in flight or quietly
-// successful -- a self-describing failure per CLAUDE.md's "Causal design"
-// directive ("errors... should state their own cause") -- but are
-// deliberately NOT the same as a genuine budget/API failure, so they carry
-// their own distinguishing text.
+// These reasons distinguish missing event evidence from a real budget/API
+// failure. An idle resource alone cannot certify an outcome: the stop reason
+// is read from its latest lifecycle event by GetSessionState (M4 correction).
 const (
-	managedReasonUnexpectedIdle    = "managed session idle with no stop_reason (unexpected)"
+	managedReasonUnexpectedIdle    = "managed session idle with no usable idle-event stop_reason (outcome undetermined)"
 	managedReasonTerminatedUnknown = "terminated (outcome undetermined)"
 )
 
@@ -96,13 +89,8 @@ func (s ManagedSurface) configured() bool {
 	return s.client != nil && s.client.Credential != nil
 }
 
-// managedPhase maps one Managed Agents session's status/stop_reason onto
-// Commandem's agents.Phase, and the table this unit's acceptance test
-// covers (design-agent-builder.md section 5.2's table, re-verified against
-// session-operations.md and events-and-streaming.md 2026-10-13 while
-// building this -- the design doc's status/stop_reason VALUES already
-// matched the docs exactly, so no correction was needed there; see below
-// for the one genuine correction this unit makes).
+// managedPhase maps a resource status and event-derived stop reason onto a
+// Commandem phase. GetSessionState supplies the latter; raw GET omits it.
 //
 //	status          stop_reason       -> Phase              reason
 //	running         (n/a)             -> Executing
@@ -126,17 +114,8 @@ func (s ManagedSurface) configured() bool {
 //	terminated      (absent/other)    -> Failed              managedReasonTerminatedUnknown
 //	(other status)  --                -> Failed              "unrecognized managed session status <status>"
 //
-// CORRECTION to design-agent-builder.md section 5.2: the design doc's first
-// draft wrote "terminated | done or failed, per a session GET" without
-// saying how to tell which. Re-reading session-operations.md and
-// events-and-streaming.md for this unit found no field on the Session
-// resource that states WHY a session terminated (no error code, no
-// "archived by" marker) -- "Session has ended, either because of an
-// unrecoverable error or because it was archived" is the full extent of
-// what's documented. The best available signal is whatever StopReason the
-// session last reported before termination (unverified against a live
-// terminated session -- see this unit's report); absent that, this package
-// reports the outcome as explicitly undetermined rather than guessing Done.
+// A terminated resource can retain the immediately preceding idle reason,
+// but an intervening running/retry transition makes that outcome unknown.
 func managedPhase(sess managedagents.Session) (agents.Phase, string) {
 	switch sess.Status {
 	case managedagents.SessionStatusRunning, managedagents.SessionStatusRescheduling:
@@ -193,6 +172,16 @@ func (s ManagedSurface) commandemSessions(ctx context.Context) ([]managedagents.
 	for _, sess := range all {
 		if sess.Metadata[MetadataRunIDKey] == "" {
 			continue // not a Commandem-created session
+		}
+		if sess.Status == managedagents.SessionStatusIdle || sess.Status == managedagents.SessionStatusTerminated {
+			current, err := s.client.GetSessionState(ctx, sess.ID)
+			if err != nil {
+				return nil, err
+			}
+			sess = *current
+			if sess.Metadata[MetadataRunIDKey] == "" {
+				continue // Resource ownership changed since the listing.
+			}
 		}
 		out = append(out, sess)
 	}
