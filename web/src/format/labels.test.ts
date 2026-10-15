@@ -110,6 +110,11 @@ function makeInboxItem(overrides: Partial<InboxItem>): InboxItem {
     title: "A plan",
     ref: "run-123",
     action: "approve --run run-123",
+    // notify is a required field on the real wire type (internal/contract.
+    // InboxItem.Notify has no `omitempty` -- false is meaningful data, not
+    // absence); default it here so every other fixture call site doesn't
+    // have to repeat it.
+    notify: false,
     ...overrides,
   };
 }

@@ -1,79 +1,69 @@
-// Hand-typed mirror of the Go wire types served by `commandem web`
-// (cmd/commandem/web.go, web_inbox.go). These are NOT generated.
+// GENERATED-BACKED wire types for `commandem web`'s /api/* surface.
 //
-// TODO(contract): agent/claude-g2-contract (Mission 830, not yet on main as
-// of this writing) adds `internal/contract` + a TS codegen step
-// (`make generate-contract-ts`) that will replace this file with a
-// generated one reflected directly off the Go types, the same way
-// internal/agentdef/gen already generates schema/commandem.agent.v1.json.
-// When that lane lands: delete this file's hand-typed shapes, import the
-// generated ones, and keep only the parts of this module that aren't pure
-// data shape (none, today). Every field below was read directly off the Go
-// struct definitions in cmd/commandem/web.go / web_inbox.go / inbox.go /
-// internal/agents/receipt.go on 2026-10-14; a field add on the Go side is
-// additive and ignored here by contract (CLAUDE.md's "Swift decoders
-// degrade, don't blank" doctrine, translated to TS: an unknown JSON key is
-// simply absent from the typed view, never an error).
+// Every interface below is derived from the versioned API contract
+// (contract/schema/*.v1.json -> contract/gen/typescript/*.ts, produced by
+// `make generate-contract-ts` from internal/contract's Go types -- see
+// docs/design-api-contract.md and docs/design-web-client.md). This file
+// does NOT hand-declare the wire shapes; it `import type`s the generated
+// top-level response interfaces (renamed on import only -- the generated
+// files themselves are never hand-edited) and derives each nested
+// row/item type via an indexed-access type (`Response["field"][number]`),
+// because the schema generator inlines nested objects rather than naming
+// them (contract's schema.go deliberately emits no $ref -- see its doc
+// comment), so json-schema-to-typescript has no separate name to export
+// for e.g. one project row within StatusResponse.
+//
+// Every `import type` here is erased by esbuild at build time (proven:
+// `go run ./web/gen` builds clean even with contract/gen/typescript/
+// absent, since a type-only import is never resolved as a module -- see
+// the final report), so this is a DEV-TIME dependency only: regenerate
+// via `make generate-contract-ts` after an internal/contract type changes,
+// then `go generate ./web/...` to rebuild web/dist. A handful of fields
+// get a locally NARROWED literal-union override for ergonomics (the
+// generator emits `string`, no enum info) -- the override is additive and
+// never contradicts the generated shape (the union always ends in
+// `| string`, so an unrecognized value still type-checks). The narrowing
+// is a plain INTERSECTION (`Raw & { field: "a" | "b" | string }`), never
+// `Omit<Raw, "field"> & {...}`: every generated interface carries a
+// catch-all `[k: string]: unknown` index signature (additionalProperties
+// is intentionally unconstrained, schema.go's doc comment), and `keyof`
+// an indexed type collapses to plain `string` -- so `Omit`/`Pick` over one
+// of these silently degrades EVERY named property to `unknown` (proven
+// with an isolated tsc repro; not a hypothetical). A bare intersection
+// does not go through `keyof` and has no such hazard: TS resolves
+// `string & "a"` to the literal `"a"`, narrowing cleanly.
+import type { CommandemApiApprovalsV1 } from "../../../contract/gen/typescript/approvals";
+import type { CommandemChatProxyNDJSONEventV1 } from "../../../contract/gen/typescript/chat_event";
+import type { CommandemApiSessionV1 } from "../../../contract/gen/typescript/chat_session_messages";
+import type { CommandemApiSessionsV1 } from "../../../contract/gen/typescript/chat_sessions";
+import type { CommandemApiDispatchV1 } from "../../../contract/gen/typescript/dispatch";
+import type { CommandemApiHealthV1 } from "../../../contract/gen/typescript/health";
+import type { CommandemApiInboxV1 } from "../../../contract/gen/typescript/inbox";
+import type { CommandemApiPairDevicesV1 } from "../../../contract/gen/typescript/pair_devices";
+import type { CommandemApiProjectV1 } from "../../../contract/gen/typescript/project";
+import type { CommandemApiQueueV1 } from "../../../contract/gen/typescript/queue";
+import type { CommandemApiRoadmapV1 } from "../../../contract/gen/typescript/roadmap";
+import type { CommandemApiStatusV1 } from "../../../contract/gen/typescript/status";
 
-/** One project row as rendered in an attention/active/idle bucket. */
-export interface ProjectRow {
-  name: string;
-  working_dir: string;
+// ---- GET /api/status --------------------------------------------------
+
+export type StatusResponse = CommandemApiStatusV1;
+type RawProjectRow = NonNullable<StatusResponse["attention"]>[number];
+export type ProjectRow = RawProjectRow & {
   bucket: "attention" | "active" | "idle" | string;
-  summary: string;
-  tags: string;
-  suggest: string;
-  git_branch?: string;
-  git_dirty?: boolean;
-  git_ahead?: number;
-  git_behind?: number;
-  urgency?: number;
-  attention_reason?: string;
-  pending_approvals?: number;
-  workbench_of?: string;
-}
+};
+export type FleetAttentionItem = NonNullable<StatusResponse["fleet_attention"]>[number];
 
-export interface FleetAttentionItem {
-  // Shape is intentionally loose (node/run-id/reason); the Status screen
-  // only needs to count + list these, not act on them in P1.
-  [key: string]: unknown;
-}
+// ---- GET /api/project ---------------------------------------------------
 
-export interface StatusResponse {
-  attention: ProjectRow[];
-  active: ProjectRow[];
-  idle: ProjectRow[];
-  ts: string;
-  refresh_ms: number;
-  generated_at: string;
-  stale?: boolean;
-  stale_seconds?: number;
-  fleet_attention?: FleetAttentionItem[];
-}
+export type ProjectDetail = CommandemApiProjectV1;
+export type ProjectCheck = NonNullable<ProjectDetail["checks"]>[number];
 
-export interface ProjectCheck {
-  name: string;
-  ok: boolean;
-}
+// ---- GET /api/queue ------------------------------------------------------
 
-export interface ProjectDetail {
-  name: string;
-  working_dir: string;
-  bucket: string;
-  summary: string;
-  suggest: string;
-  git_branch?: string;
-  git_dirty: boolean;
-  git_ahead: number;
-  git_behind: number;
-  checks: ProjectCheck[];
-}
-
-/** One queued/in-flight/finished agent run (webRunJSON). */
-export interface RunRow {
-  run_id: string;
-  project: string;
-  task: string;
+export type QueueResponse = CommandemApiQueueV1;
+type RawRunRow = NonNullable<QueueResponse["runs"]>[number];
+export type RunRow = RawRunRow & {
   phase:
     | "queued"
     | "planning"
@@ -88,71 +78,67 @@ export interface RunRow {
     | "failed"
     | "killed"
     | string;
-  kind?: string;
-  account?: string;
-  err?: string;
-  out_tokens?: number;
-  started_at?: string;
-  live?: string;
-  node?: string;
-  swarm_id?: string;
-  swarm_worker?: string;
-}
+};
+/** One finished-run receipt. Named `Receipt` to match the project's prior
+ * hand-typed interface -- the field set is the documented SUBSET
+ * contract.ReceiptSummary describes (see its Go doc comment); the real
+ * wire payload carries more fields this client never reads. */
+export type Receipt = NonNullable<QueueResponse["receipts"]>[number];
+export type Readiness = QueueResponse["readiness"];
 
-/** One finished-run receipt (internal/agents.Receipt, fields this client
- * renders only -- the Go struct carries many more). */
-export interface Receipt {
-  project: string;
-  task: string;
-  kind: string;
-  reason: string;
-  turns?: number;
-  cost_usd?: number;
-  duration_s?: number;
-  branch?: string;
-  diff_stat?: string;
-  finished_at: string;
-  graded?: string;
-}
+// ---- GET /api/inbox --------------------------------------------------
 
-export interface Readiness {
-  status: "ready" | "degraded" | "down" | "unknown" | string;
-  [key: string]: unknown;
-}
-
-export interface QueueResponse {
-  runs: RunRow[];
-  receipts: Receipt[];
-  readiness: Readiness;
-  total?: number;
-  counts?: Record<string, number>;
-}
-
-/** One unified-inbox item (cmd/commandem/inbox.go's inboxItem). */
-export interface InboxItem {
-  swarm_id?: string;
+export type InboxResponse = CommandemApiInboxV1;
+type RawInboxItem = NonNullable<InboxResponse["items"]>[number];
+export type InboxItem = RawInboxItem & {
   kind: "approval" | "plan" | "killed" | "review" | "run" | string;
-  urgency: number;
-  project: string;
-  title: string;
-  detail?: string;
-  ref: string;
-  action: string;
-  url?: string;
-  age?: string;
-  created?: string;
-  node?: string;
-  risk?: number;
-  risk_why?: string;
-}
+};
 
-export interface InboxResponse {
-  items: InboxItem[];
-  total: number;
-  by_kind: Record<string, number>;
-}
+// ---- POST /api/dispatch, /api/inbox/decision, /api/approvals/decision --
 
-export interface DispatchResponse {
-  ok?: boolean;
-  error?: string;
-}
+export type DispatchResponse = CommandemApiDispatchV1;
+
+// ---- GET /api/sessions, GET /api/session, chat NDJSON events ----------
+
+export type SessionsResponse = CommandemApiSessionsV1;
+type RawChatSession = NonNullable<SessionsResponse["sessions"]>[number];
+export type ChatSession = RawChatSession & {
+  provider: "claude" | "codex" | "gemini" | "local" | string;
+};
+
+export type SessionMessagesResponse = CommandemApiSessionV1;
+type RawChatMessage = NonNullable<SessionMessagesResponse["messages"]>[number];
+export type ChatMessage = RawChatMessage & { role: "user" | "assistant" | string };
+export type ChatMessageDetail = NonNullable<RawChatMessage["details"]>[number];
+
+/** One NDJSON line from the live chat proxy (POST /api/chat). The
+ * `event` field is intentionally left as plain `string` (not narrowed):
+ * the event vocabulary is large (CLAUDE.md's chat_events list in
+ * contract/vocab.json) and this client only switches on a handful of
+ * values, ignoring everything else by contract (the "unknown events are
+ * ignored, forward-compatible" rule the design doc section 2.5 states). */
+export type ChatEvent = CommandemChatProxyNDJSONEventV1;
+
+// ---- GET /api/approvals, POST /api/approvals/decision ------------------
+
+export type ApprovalsResponse = CommandemApiApprovalsV1;
+export type Approval = NonNullable<ApprovalsResponse["approvals"]>[number];
+
+// ---- GET /api/pair/devices ---------------------------------------------
+
+export type PairDevicesResponse = CommandemApiPairDevicesV1;
+type RawPairedDevice = NonNullable<PairDevicesResponse["devices"]>[number];
+export type PairedDevice = RawPairedDevice & { scope: "read" | "dispatch" | string };
+
+// ---- GET /api/health -----------------------------------------------------
+
+export type HealthResponse = CommandemApiHealthV1 & {
+  device_scope: "read" | "dispatch" | string;
+};
+
+// ---- GET /api/roadmap ---------------------------------------------------
+
+export type RoadmapResponse = CommandemApiRoadmapV1;
+export type RoadmapProject = NonNullable<RoadmapResponse["projects"]>[number];
+export type RoadmapMission = NonNullable<RoadmapResponse["missions"]>[number];
+export type RoadmapCampaign = NonNullable<RoadmapResponse["campaigns"]>[number];

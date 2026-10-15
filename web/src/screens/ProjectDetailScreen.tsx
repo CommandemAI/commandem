@@ -71,11 +71,11 @@ export function ProjectDetailScreen(props: {
       {gitState && <p className="card-git">{gitState}</p>}
       {detail.suggest && <p className="card-suggest">{detail.suggest}</p>}
 
-      {detail.checks.length > 0 && (
+      {(detail.checks ?? []).length > 0 && (
         <section className="section">
           <h2 className="subsection-header">Checks</h2>
           <div className="checks-row">
-            {detail.checks.map((c) => (
+            {(detail.checks ?? []).map((c) => (
               <span key={c.name} className={`chk ${c.ok ? "chk-ok" : "chk-fail"}`}>
                 {c.name}
               </span>
