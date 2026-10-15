@@ -3,6 +3,8 @@ package collabsync
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -11,7 +13,13 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-const localMarkdownWatchPageLimit = 100
+const (
+	localMarkdownWatchPageLimit      = 100
+	localMarkdownWatchDirectoryLimit = 256
+)
+
+var errLocalMarkdownWatchUnsafeTree = errors.New("Local Markdown managed watch tree must contain real directories and no symlinks")
+var errLocalMarkdownWatchReplace = errors.New("Local Markdown directory watch generation requires replacement")
 
 const (
 	localMarkdownWatchSettleDelay = 75 * time.Millisecond
@@ -53,7 +61,7 @@ func (w *LocalMarkdownWatcher) Close() {
 }
 
 // StartLocalMarkdownWatcher installs watches on the Local Markdown root and
-// both managed kind directories before performing an initial typed pull. The
+// real directories beneath both managed kinds before the initial typed pull. The
 // callback receives content-free evidence for the initial reconciliation,
 // every relevant filesystem signal, and watcher failures. A successful return
 // guarantees the initial pull was durably applied to OperationsStore.
@@ -83,7 +91,8 @@ func StartLocalMarkdownWatcher(ctx context.Context, store *OperationsStore, bind
 			_ = filesystem.Close()
 		}
 	}()
-	if err := addLocalMarkdownWatches(filesystem, adapter.root); err != nil {
+	directories := newLocalMarkdownWatchSet(filesystem)
+	if err := directories.sync(adapter.root); err != nil {
 		return nil, err
 	}
 	initial, err := reconcileLocalMarkdownWatch(ctx, store, bindingID, adapter, "initial")
@@ -99,7 +108,7 @@ func StartLocalMarkdownWatcher(ctx context.Context, store *OperationsStore, bind
 	closeOnError = false
 	go func() {
 		defer close(watcher.done)
-		defer filesystem.Close()
+		defer directories.close()
 		var settleTimer *time.Timer
 		var settled <-chan time.Time
 		var burstDeadline time.Time
@@ -165,13 +174,23 @@ func StartLocalMarkdownWatcher(ctx context.Context, store *OperationsStore, bind
 			case <-settled:
 				settled = nil
 				burstDeadline = time.Time{}
+				// Register new/replaced directories before scanning artifacts.
+				// A later save then either appears in this pull or leaves an
+				// event queued for the next one. An unsafe tree still goes
+				// through the ordinary typed refusal, without new watches.
+				watchErr := directories.sync(adapter.root)
+				filesystem = directories.watcher
+				if watchErr != nil && !errors.Is(watchErr, errLocalMarkdownWatchUnsafeTree) {
+					emitLocalMarkdownWatchEvidence(onEvidence, LocalMarkdownWatchEvidence{Cause: "filesystem", FailureCode: "watch_rearm_failed"})
+					continue
+				}
 				evidence, pullErr := reconcileLocalMarkdownWatch(wctx, store, bindingID, adapter, "filesystem")
 				if pullErr != nil {
 					evidence.FailureCode = "pull_failed"
 					emitLocalMarkdownWatchEvidence(onEvidence, evidence)
 					continue
 				}
-				if err := addLocalMarkdownWatches(filesystem, adapter.root); err != nil {
+				if watchErr != nil {
 					evidence.FailureCode = "watch_rearm_failed"
 				}
 				emitLocalMarkdownWatchEvidence(onEvidence, evidence)
@@ -202,15 +221,152 @@ func reconcileLocalMarkdownWatch(ctx context.Context, store *OperationsStore, bi
 	}
 }
 
-func addLocalMarkdownWatches(watcher *fsnotify.Watcher, root string) error {
-	for _, path := range []string{root, filepath.Join(root, "notes"), filepath.Join(root, "comments")} {
-		if err := watcher.Add(path); err != nil {
-			// Adding an existing watch is harmless on supported fsnotify
-			// backends. Other failures remain fail-closed and content-free.
-			if strings.Contains(strings.ToLower(err.Error()), "already") {
-				continue
+// This bounds explicit directory registrations, including empty directories.
+// Backends may hold additional descriptors for child files. FileInfo is only
+// ephemeral identity evidence; it is neither persisted nor emitted to callers.
+type localMarkdownWatchSet struct {
+	watcher     *fsnotify.Watcher
+	directories map[string]os.FileInfo
+	newWatcher  func() (*fsnotify.Watcher, error)
+}
+
+func newLocalMarkdownWatchSet(watcher *fsnotify.Watcher) *localMarkdownWatchSet {
+	return &localMarkdownWatchSet{watcher: watcher, directories: make(map[string]os.FileInfo), newWatcher: fsnotify.NewWatcher}
+}
+
+func (w *localMarkdownWatchSet) close() {
+	_ = w.watcher.Close()
+}
+
+func (w *localMarkdownWatchSet) replace(root string) error {
+	filesystem, err := w.newWatcher()
+	if err != nil || filesystem == nil {
+		if filesystem != nil {
+			_ = filesystem.Close()
+		}
+		return errors.New("start replacement Local Markdown filesystem watcher")
+	}
+	candidate := newLocalMarkdownWatchSet(filesystem)
+	if err := candidate.sync(root); err != nil {
+		candidate.close()
+		return err
+	}
+	retired := w.watcher
+	w.watcher, w.directories = candidate.watcher, candidate.directories
+	// The new generation is fully armed before adoption. Closing the entire
+	// retired backend releases hidden child-file descriptors that automatic
+	// directory removal can leave behind on kqueue. Each generation has at
+	// most 256 explicit directories; their brief overlap is bounded by 512.
+	_ = retired.Close()
+	return nil
+}
+
+func (w *localMarkdownWatchSet) sync(root string) error {
+	// Preflight before adding any new directory. Some backends enumerate its
+	// child files internally, so a known symlink must be refused first.
+	wanted := make(map[string]os.FileInfo)
+	if err := walkLocalMarkdownWatchDirectories(root, func(path string, info os.FileInfo) error {
+		wanted[path] = info
+		return nil
+	}); err != nil {
+		return err
+	}
+	active := make(map[string]bool)
+	for _, path := range w.watcher.WatchList() {
+		active[path] = true
+	}
+	for path, prior := range w.directories {
+		current, exists := wanted[path]
+		if !exists || !os.SameFile(prior, current) || !active[path] {
+			// A path-only remove/re-add cannot retire hidden child-file
+			// watches after the backend already removed the directory.
+			return w.replace(root)
+		}
+	}
+
+	// Scan again and register each ancestor before enumerating its children.
+	// Merely adding the preflight snapshot leaves a gap for a child created
+	// between that snapshot and its parent's registration.
+	seen := make(map[string]bool)
+	err := walkLocalMarkdownWatchDirectories(root, func(path string, info os.FileInfo) error {
+		seen[path] = true
+		if prior, exists := w.directories[path]; exists {
+			if os.SameFile(prior, info) {
+				return nil
 			}
+			return errLocalMarkdownWatchReplace
+		}
+		if len(w.directories) >= localMarkdownWatchDirectoryLimit {
+			return errors.New("Local Markdown managed directory watch limit exceeded")
+		}
+		current, err := os.Lstat(path)
+		if err != nil || !current.IsDir() || current.Mode()&os.ModeSymlink != 0 || !os.SameFile(info, current) {
+			return errors.New("Local Markdown managed directory changed during watch registration")
+		}
+		if err := w.watcher.Add(path); err != nil {
 			return errors.New("watch Local Markdown managed directory")
+		}
+		w.directories[path] = current
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, errLocalMarkdownWatchReplace) {
+			return w.replace(root)
+		}
+		return err
+	}
+	for path := range w.directories {
+		if !seen[path] {
+			return w.replace(root)
+		}
+	}
+	return nil
+}
+
+func walkLocalMarkdownWatchDirectories(root string, visit func(string, os.FileInfo) error) error {
+	info, err := os.Lstat(root)
+	if err != nil {
+		return errors.New("inspect Local Markdown managed watch root")
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errLocalMarkdownWatchUnsafeTree
+	}
+	count := 1
+	if err := visit(root, info); err != nil {
+		return err
+	}
+	for _, name := range []string{"notes", "comments"} {
+		managed := filepath.Join(root, name)
+		err := filepath.WalkDir(managed, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				// The retained root watch observes a removed kind directory;
+				// ordinary pull recreates it and its Create queues another pass.
+				if path == managed && errors.Is(walkErr, fs.ErrNotExist) {
+					return nil
+				}
+				return errors.New("inspect Local Markdown managed watch tree")
+			}
+			if entry.Type()&os.ModeSymlink != 0 {
+				return errLocalMarkdownWatchUnsafeTree
+			}
+			if !entry.IsDir() {
+				if path == managed {
+					return errLocalMarkdownWatchUnsafeTree
+				}
+				return nil
+			}
+			count++
+			if count > localMarkdownWatchDirectoryLimit {
+				return errors.New("Local Markdown managed directory watch limit exceeded")
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return errors.New("inspect Local Markdown managed watch directory")
+			}
+			return visit(path, info)
+		})
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -227,6 +383,12 @@ func localMarkdownWatchEventRelevant(root string, event fsnotify.Event) bool {
 	}
 	if parts[0] != "notes" && parts[0] != "comments" {
 		return false
+	}
+	// Removed/renamed directories cannot be classified by inspecting the old
+	// path. Topology signals within the managed tree therefore re-arm watches
+	// regardless of extension; ordinary writes still require Markdown names.
+	if event.Has(fsnotify.Create) || event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename) {
+		return true
 	}
 	return strings.EqualFold(filepath.Ext(parts[len(parts)-1]), ".md")
 }
