@@ -12,16 +12,20 @@ export interface CommandemApiStatusV1 {
           ref?: string;
           [k: string]: unknown;
         };
+        attention_reason?: string;
         bucket: string;
         git_ahead?: number;
         git_behind?: number;
         git_branch?: string;
         git_dirty?: boolean;
         name: string;
+        pending_approvals?: number;
         suggest: string;
         suggestion_text?: string;
         summary: string;
         tags: string;
+        urgency?: number;
+        workbench_of?: string;
         working_dir: string;
         [k: string]: unknown;
       }[]
@@ -34,20 +38,35 @@ export interface CommandemApiStatusV1 {
           ref?: string;
           [k: string]: unknown;
         };
+        attention_reason?: string;
         bucket: string;
         git_ahead?: number;
         git_behind?: number;
         git_branch?: string;
         git_dirty?: boolean;
         name: string;
+        pending_approvals?: number;
         suggest: string;
         suggestion_text?: string;
         summary: string;
         tags: string;
+        urgency?: number;
+        workbench_of?: string;
         working_dir: string;
         [k: string]: unknown;
       }[]
     | null;
+  fleet_attention?: {
+    err?: string;
+    node: string;
+    phase: string;
+    project: string;
+    reason: string;
+    run: string;
+    task?: string;
+    [k: string]: unknown;
+  }[];
+  generated_at: string;
   idle:
     | {
         action?: {
@@ -56,21 +75,27 @@ export interface CommandemApiStatusV1 {
           ref?: string;
           [k: string]: unknown;
         };
+        attention_reason?: string;
         bucket: string;
         git_ahead?: number;
         git_behind?: number;
         git_branch?: string;
         git_dirty?: boolean;
         name: string;
+        pending_approvals?: number;
         suggest: string;
         suggestion_text?: string;
         summary: string;
         tags: string;
+        urgency?: number;
+        workbench_of?: string;
         working_dir: string;
         [k: string]: unknown;
       }[]
     | null;
   refresh_ms: number;
+  stale?: boolean;
+  stale_seconds?: number;
   ts: string;
   [k: string]: unknown;
 }

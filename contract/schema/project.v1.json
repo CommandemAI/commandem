@@ -1,0 +1,68 @@
+{
+  "$id": "https://commandem.app/contract/project.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/project: one project's git/check detail. Generated from internal/contract.ProjectDetail by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "bucket": {
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "git_ahead": {
+      "type": "integer"
+    },
+    "git_behind": {
+      "type": "integer"
+    },
+    "git_branch": {
+      "type": "string"
+    },
+    "git_dirty": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "suggest": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "working_dir": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "bucket",
+    "checks",
+    "git_ahead",
+    "git_behind",
+    "git_dirty",
+    "name",
+    "suggest",
+    "summary",
+    "working_dir"
+  ],
+  "title": "commandem /api/project v1",
+  "type": "object"
+}
