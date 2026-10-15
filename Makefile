@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-clients
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -188,6 +188,15 @@ e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && ./swiftpm.sh test
+# swift-test-full: the FULL, unfiltered menubar suite (~3,300 tests,
+# 10-20 min under load). The pre-commit stage (swift-test-menubar) runs a
+# FOCUSED subset instead (scripts/git-hooks/swift-test-focused.sh); this
+# target is where the full suite now lives -- the integration lane runs it
+# once per merge batch before landing (owner decision 2026-10-15, "Focused
+# tests at commit, full suite at the merge batch"). Same target as
+# menubar-test today; kept as its own name so the merge-batch step reads
+# as what it is, independent of whatever the commit-time hook does next.
+swift-test-full: menubar-test
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the

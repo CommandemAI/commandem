@@ -78,9 +78,19 @@ repos:
         language: system
         pass_filenames: false
         files: ^menubar/GestureSupport/
+      # Owner decision 2026-10-15, "Focused tests at commit, full suite at
+      # the merge batch": the full `swift test` (~3,300 tests, 10-20 min
+      # under load) no longer runs here -- it moved to the merge batch
+      # (`make swift-test-full`, run by the integration lane once before
+      # landing; see CLAUDE.md's commit-conventions / pre-commit section).
+      # This stage runs a full build (package + test targets, a compile
+      # check) plus a FOCUSED `swift test --filter` over the test classes
+      # relevant to what changed, plus a small always-run smoke set. See
+      # scripts/git-hooks/swift-test-focused.sh for the selection rules;
+      # COMMANDEM_FULL_SWIFT_TEST=1 forces the full suite here too.
       - id: swift-test-menubar
-        name: swift test (menubar)
-        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; if /usr/bin/xcrun --find swift >/dev/null 2>&1; then cd menubar && ./swiftpm.sh test; else echo "(Xcode Swift not available; skipping menubar test)"; fi'
-        language: system
-        pass_filenames: false
+        name: swift test (menubar, focused)
+        entry: scripts/git-hooks/swift-test-focused.sh
+        language: script
+        pass_filenames: true
         files: ^menubar/.*\.swift$
