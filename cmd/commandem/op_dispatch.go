@@ -19,7 +19,7 @@ package main
 // internal/worktree (runAcrossProjects' existing isolation), not a durable
 // internal/workbench (the design's WorktreeProvisioner seam, P2 in the full
 // design, never built). Both are named here and in
-// docs/design-operation-runner.md's P3 task record rather than silently
+// docs/design-operation-runner.md's "P3 implementation record" section rather than silently
 // dropped; neither affects the guardrails a lane runs under.
 
 import (
@@ -104,11 +104,42 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 	return lanes, results, err
 }
 
+// opIsCompletionReason reports whether reason is a genuine, DECLARED
+// completion signal from autopilot's own Reason vocabulary (internal/
+// autopilot/autopilot.go) -- "sentinel" (hit AUTOPILOT_DONE), "verified"
+// (--verify passed), or "until" (a --until goal-check passed). Every other
+// value ("error", "quota_exhausted", "stopped", "blocked", "max-turns",
+// "budget") means the lane's run ended WITHOUT the agent declaring the work
+// done, so an empty Branch alongside one of THOSE is not a safe "nothing to
+// do" -- it could be a crash, a kill, a resource exhaustion, or the agent
+// giving up partway. "blocked" (AUTOPILOT_BLOCKED, the agent explicitly
+// declaring the goal impossible) is deliberately excluded too: an honest
+// "I can't do this" is still not the Mission actually being done, and a
+// dependent stage's own dependency genuinely was not satisfied.
+//
+// Mission 850 P3 audit finding #1 (2026-10-15, CONFIRMED by a real run with
+// a fake claude that exits 1): a naive "no branch = no-op" check promoted a
+// genuinely CRASHED lane straight to LaneIntegrated, the whole operation
+// reported "finished", and a dependent stage dispatched on work that never
+// ran (TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent).
+func opIsCompletionReason(reason string) bool {
+	switch reason {
+	case "sentinel", "verified", "until":
+		return true
+	default:
+		return false
+	}
+}
+
 // opApplyDispatchResults writes each lane's dispatch outcome back onto the
 // Operation record under the store's own lock. A lane that produced no
-// branch (an honest "already done, nothing to change" outcome) is promoted
-// straight to LaneIntegrated -- there is nothing for the integrator to
-// evaluate or stack.
+// branch AND genuinely, cleanly completed (opIsCompletionReason, Err=="") is
+// promoted straight to LaneIntegrated -- an honest "already done, nothing to
+// change" outcome with nothing for the integrator to evaluate or stack.
+// Anything else with no branch (an error, a kill, exhausted quota/budget/
+// turns, or a declared-impossible goal) stays LaneDispatched; opIntegrateStage
+// treats THAT as a crashed lane that poisons the whole stage, never a silent
+// no-op promotion (audit finding #1).
 func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.Lane, results []orchestrate.SubResult) error {
 	if len(lanes) == 0 {
 		return nil
@@ -140,9 +171,11 @@ func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.
 			lane.Reason = res.Reason
 			lane.RunID = res.RunID
 			lane.Err = res.Err
-			if lane.Branch == "" {
-				// Nothing to integrate: an honest no-op (already done, or a
-				// genuinely empty change) is not a failure.
+			if lane.Branch == "" && lane.Err == "" && opIsCompletionReason(lane.Reason) {
+				// A genuine no-op: the agent declared the goal done/verified
+				// and made no change (already satisfied, or the work needed
+				// none). Anything else with no branch stays LaneDispatched --
+				// see opIsCompletionReason's doc comment.
 				lane.State = operation.LaneIntegrated
 			}
 		}

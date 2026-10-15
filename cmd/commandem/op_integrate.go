@@ -75,6 +75,35 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 	if stageIdx < 0 || stageIdx >= len(o.Stages) {
 		return nil, fmt.Errorf("op %s: stage %d does not exist", o.ID, stageIdx)
 	}
+
+	// A lane that was dispatched, produced NO branch, and did NOT cleanly
+	// complete (opIsCompletionReason) is a CRASHED lane -- opApplyDispatchResults
+	// already refused to promote it to LaneIntegrated for exactly this
+	// reason. Its presence poisons the WHOLE stage: the owner's own
+	// acceptance condition is "a dependent stage never dispatches on work
+	// that never ran," so this skips stacking/merging ENTIRELY (never even
+	// calls IntegrateProject, so no project in this stage can land anything
+	// while one of its sibling lanes crashed) and goes straight to a failed
+	// Integration naming the crash. Mission 850 P3 audit finding #1
+	// (2026-10-15).
+	var crashed []operation.Lane
+	for _, lane := range o.Stages[stageIdx].Lanes {
+		if lane.State == operation.LaneDispatched && lane.Branch == "" && !opIsCompletionReason(lane.Reason) {
+			crashed = append(crashed, lane)
+		}
+	}
+	if len(crashed) > 0 {
+		now := time.Now()
+		merged := &operation.Integration{Status: "failed", StackedAt: &now}
+		for _, l := range crashed {
+			merged.Notes = append(merged.Notes, fmt.Sprintf("lane %s (%s) did not complete cleanly (reason=%q err=%q); the stage is refused, nothing stacked or merged", l.ID, l.Project, l.Reason, l.Err))
+		}
+		if err := opPersistIntegration(operationID, stageIdx, merged, now, nil); err != nil {
+			return nil, err
+		}
+		return merged, nil
+	}
+
 	byProject := opIntegratableLanes(o, stageIdx)
 	if len(byProject) == 0 {
 		return nil, nil
@@ -141,8 +170,19 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 	for _, id := range allLanded {
 		landedSet[id] = true
 	}
+	if err := opPersistIntegration(operationID, stageIdx, merged, now, landedSet); err != nil {
+		return nil, err
+	}
+	return merged, nil
+}
 
-	err = operation.Open().Update(operationID, func(op *operation.Operation) error {
+// opPersistIntegration writes merged onto Stage idx, promotes every lane
+// named in landedSet to LaneIntegrated, stamps EndedAt once the stage truly
+// passed, and records an EventStageIntegrated -- the single writer shared by
+// the normal (byProject) path above and the crashed-lane short-circuit, so
+// the two can never diverge in how they persist a result.
+func opPersistIntegration(operationID string, stageIdx int, merged *operation.Integration, now time.Time, landedSet map[string]bool) error {
+	return operation.Open().Update(operationID, func(op *operation.Operation) error {
 		if stageIdx < 0 || stageIdx >= len(op.Stages) {
 			return fmt.Errorf("op %s: stage %d no longer exists", op.ID, stageIdx)
 		}
@@ -157,13 +197,8 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 			endedAt := now
 			stage.EndedAt = &endedAt
 		}
-		kind := operation.EventStageIntegrated
-		op.AppendEvent(operation.Event{At: now, Kind: kind, StageIndex: &stageIdx,
+		op.AppendEvent(operation.Event{At: now, Kind: operation.EventStageIntegrated, StageIndex: &stageIdx,
 			Detail: fmt.Sprintf("integration %s (%d landed, %d conflicted)", merged.Status, len(merged.Landed), len(merged.Conflicted)), Actor: "scheduler"})
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return merged, nil
 }
