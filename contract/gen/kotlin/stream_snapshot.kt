@@ -28,6 +28,9 @@ data class StreamSnapshot (
     val offline: Boolean? = null,
     val projects: List<Project>? = null,
 
+    @SerialName("review_total")
+    val reviewTotal: Long? = null,
+
     @SerialName("smart_groups")
     val smartGroups: List<SmartGroup>? = null,
 
@@ -57,6 +60,9 @@ data class Project (
     val action: Action? = null,
     val agent: Agent? = null,
 
+    @SerialName("agent_activity")
+    val agentActivity: String? = null,
+
     @SerialName("agent_cli")
     val agentCLI: String? = null,
 
@@ -75,6 +81,7 @@ data class Project (
     val checkResults: List<CheckResult>? = null,
 
     val claude: Claude? = null,
+    val codescan: Codescan? = null,
 
     @SerialName("dir_missing")
     val dirMissing: Boolean? = null,
@@ -156,6 +163,12 @@ data class Project (
 
     val vuln: Vuln? = null,
 
+    @SerialName("workbench_count")
+    val workbenchCount: Long? = null,
+
+    @SerialName("workbench_of")
+    val workbenchOf: String? = null,
+
     @SerialName("working_dir")
     val workingDir: String
 )
@@ -231,6 +244,23 @@ data class Claude (
 
     @SerialName("waiting_since")
     val waitingSince: String? = null
+)
+
+@Serializable
+data class Codescan (
+    val critical: Long? = null,
+    val high: Long? = null,
+    val low: Long? = null,
+    val medium: Long? = null,
+
+    @SerialName("scanned_at")
+    val scannedAt: String? = null,
+
+    @SerialName("skip_reason")
+    val skipReason: String? = null,
+
+    val skipped: Boolean? = null,
+    val total: Long? = null
 )
 
 @Serializable

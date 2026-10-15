@@ -167,6 +167,7 @@ export interface CommandemStreamSnapshotEventV1 {
         [k: string]: unknown;
       }[]
     | null;
+  review_total?: number;
   smart_groups?: {
     expr: string;
     matches: string[] | null;
