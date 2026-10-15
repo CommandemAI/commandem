@@ -1,0 +1,102 @@
+{
+  "$id": "https://commandem.app/contract/chat_session_messages.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/session: one chat session's paged transcript. Generated from internal/contract.SessionMessagesResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "effort": {
+      "type": "string"
+    },
+    "has_more": {
+      "type": "boolean"
+    },
+    "id": {
+      "type": "string"
+    },
+    "messages": {
+      "items": {
+        "properties": {
+          "details": {
+            "items": {
+              "properties": {
+                "correlationID": {
+                  "type": "string"
+                },
+                "failed": {
+                  "type": "boolean"
+                },
+                "filePath": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failed",
+                "kind",
+                "text",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "next_before": {
+      "type": "integer"
+    },
+    "project": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "effort",
+    "has_more",
+    "id",
+    "messages",
+    "model",
+    "project",
+    "provider"
+  ],
+  "title": "commandem /api/session v1",
+  "type": "object"
+}

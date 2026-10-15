@@ -1,0 +1,18 @@
+{
+  "$id": "https://commandem.app/contract/dispatch.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of POST /api/dispatch, /api/inbox/decision, and /api/approvals/decision. Generated from internal/contract.DispatchResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "error": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "ok"
+  ],
+  "title": "commandem /api/dispatch v1",
+  "type": "object"
+}

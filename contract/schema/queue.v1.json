@@ -1,0 +1,148 @@
+{
+  "$id": "https://commandem.app/contract/queue.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/queue: the agent run queue + recent receipts. Generated from internal/contract.QueueResponse by `go generate ./internal/contract/...`; do not hand-edit. See QueueResponse's doc comment for the Receipts field's documented-subset caveat.",
+  "properties": {
+    "counts": {
+      "type": "object"
+    },
+    "readiness": {
+      "properties": {
+        "observed_at": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "receipts": {
+      "items": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "cost_usd": {
+            "type": "number"
+          },
+          "diff_stat": {
+            "type": "string"
+          },
+          "duration_s": {
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "graded": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "turns": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "finished_at",
+          "kind",
+          "project",
+          "reason",
+          "task"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "runs": {
+      "items": {
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "err": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "live": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "out_tokens": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "swarm_id": {
+            "type": "string"
+          },
+          "swarm_worker": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "project",
+          "run_id",
+          "task"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "total": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "readiness",
+    "receipts",
+    "runs"
+  ],
+  "title": "commandem /api/queue v1",
+  "type": "object"
+}
