@@ -1,22 +1,27 @@
 package main
 
 // `commandem inbox` is the unified review inbox: ONE ranked, fleet-wide
-// list of everything that needs YOU, aggregated from the four review
-// surfaces that were previously separate verbs --
+// list of everything that needs YOU, aggregated from the review surfaces
+// that were previously separate verbs --
 //
-//   - pending tool approvals      (`approvals`  / urgency 100)
-//   - agent plans awaiting approve (`queue`      / urgency 70)
-//   - killed runs to review        (`queue`      / urgency 65)
+//   - pending tool approvals        (`approvals`  / urgency 100)
+//   - agent plans awaiting approve  (`queue`      / urgency 70)
+//   - blocked runs                  (`queue`      / urgency 68)
 //   - PRs awaiting your review      (`reviews`    / urgency 60)
+//   - roadmap<->GitHub sync conflicts (`roadmap`  / urgency 55)
 //   - failed runs                   (`queue`      / urgency 50)
 //   - worktree runs finished OK     (`queue`      / urgency 45; a branch to merge)
+//   - killed runs to review         (`queue`      / urgency 40; collapsed to
+//     one row per project -- see urgencyKilled's doc comment below for why
+//     this one tier deliberately diverges from rules.Urgency's reason chain)
 //
-// The tiers mirror rules.Urgency's reason chain, so the inbox is sorted
-// most-urgent-first exactly like the attention view. Each item carries a
-// normalized Kind + Ref + Action so a single keyboard-driven surface (the
-// menubar's unified inbox) can render and dispatch them uniformly -- the
-// "cross-view completed" the positioning thesis is built on: across N
-// repos and every agent, here are the things that need you, in order.
+// The tiers otherwise mirror rules.Urgency's reason chain, so the inbox is
+// sorted most-urgent-first exactly like the attention view. Each item
+// carries a normalized Kind + Ref + Action so a single keyboard-driven
+// surface (the menubar's unified inbox) can render and dispatch them
+// uniformly -- the "cross-view completed" the positioning thesis is built
+// on: across N repos and every agent, here are the things that need you,
+// in order.
 //
 // It reuses the existing gather paths (approvals.List, the agents run
 // store, reviews' fetchReviewPRs fan-out) -- no new data source, just the

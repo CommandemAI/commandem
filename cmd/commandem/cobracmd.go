@@ -1568,7 +1568,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
-				fs.String("kind", "", "Show only one kind: approval, plan, blocked, killed, review, run.")
+				fs.String("kind", "", "Show only one kind: approval, plan, blocked, killed, review, run, conflict.")
 				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
 			}, cmdInbox),
 		withProjectCompletion(leafCobra("deps [flags] [<pattern>]",

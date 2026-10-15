@@ -1170,6 +1170,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				_ = wt.Discard()
 			}
 			run.Phase = agents.Failed
+			run.VerifyFailed = true
 			run.Err = "verify failed: " + string(vout)
 			run.EndedAt = time.Now().UTC()
 			_ = store.PutRun(run)
