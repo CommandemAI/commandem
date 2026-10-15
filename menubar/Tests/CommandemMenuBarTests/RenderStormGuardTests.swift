@@ -404,7 +404,15 @@ final class RenderStormGuardTests: XCTestCase {
 
     func testNoHotPropertyReadsInPaneOrTranscript() throws {
         let banned = ["chat.streaming", "chat.thinking"]
-        let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]
+        // ProjectTabBarAppKit.swift (Phase 2, docs/design-tab-strip-appkit-drag.md)
+        // ported the StreamingTail discipline to the AppKit toolbar: the busy
+        // dot stays an isolated ChatTabLiveDot leaf hosted via NSHostingView,
+        // never a property ProjectGroupChipView itself reads. Guarded here so
+        // a future edit can't quietly fold the dot's logic back into the
+        // chip's own body/init and re-create the 2026-08-09 popup-resync
+        // storm this file's own history already paid to fix once.
+        let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift",
+                                  "ProjectTabBarAppKit.swift"]
         var offenders: [String] = []
         for (name, lines) in try sourceFiles() where files.contains(name) {
             for (i, line) in lines.enumerated()
