@@ -18572,4 +18572,29 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Accepted capacity retry landed as 590949fa after coordinator grading and append-only roadmap reconciliation. The deterministic admission controls and expanded race, CLI, e2e, vet and build passed; the raw full-suite failure remains recorded with the clean-control-qualified inherited setgid and transient swarm fixture outcomes. This closes the bounded watched-Codex retry Mission and task only; live providers, other transports, omitted identities and arbitrary side-effect idempotence remain unqualified."
     at = "2026-10-15T07:15:56Z"
+
+[[mission]]
+  id = "m-4416d62a"
+  design = "docs/design-slack-credential-hygiene.md"
+  title = "Keep Slack service credentials out of installed arguments"
+  status = "done"
+  note = "The original argv-exposure premise was superseded by landed 2723448df. On current main 590949fa, a newly calibrated actual-Cobra installer witness verifies exact file-only service arguments, private regular mode-0600 credential storage preserving the supplied URL, watch/interval semantics, three owned fake-manager calls and zero HTTP calls. Observer controls detect credential-bearing artifacts and reject malformed input. Focused Slack checks pass. No new product RED/GREEN or implementation is claimed; broader file-admission hardening and full/platform acceptance are not certified here."
+  issue = 0
+  priority = 80
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-113a4dff"
+    title = "Remove webhook credentials from installed Slack service arguments through mode-0600 file references, with hermetic artifact RED/GREEN controls and no live service or provider access."
+    state = "skip"
+
+  [[mission.task]]
+    id = "t-1589033e"
+    title = "Verify the shipped 2723448df credential-file install path through a calibrated actual-handler artifact witness, secret-file checks and focused Slack tests; no new implementation RED/GREEN claim."
+    done = true
+
+  [[mission.comment]]
+    text = "2026-10-15 takeover: same durable codex-slack-credential-hygiene workbench, whole-main 590949fa adopted. Source-only draft preserved first. The first compiled witness was INVALID, not RED: it wrongly expected two manager calls and omitted the legacy-label unload. Recorded that result before correcting the exact sequence. Corrected witness GREEN on unchanged production code; final focused TestSlack* and TestResolveSlackWebhookURL* run PASS (17 test/subtest nodes, zero failures/skips), natural exit 0. The existing argv fix shipped in 2723448df, so the duplicate implementation task is skipped as superseded; verification task is done. Normal commit hooks still required, coordinator owns integration. No full Go run, real manager, external webhook, provider, install, land or push. Private receipts include the invalid baseline at orchestration/evidence/codex-steering-slack-20261015. Prospective bounds/link/ownership checks from the old preregistration were not implemented or certified by this witness."
+    at = "2026-10-15T07:21:21Z"
+
 # <<< commandem roadmap <<<
