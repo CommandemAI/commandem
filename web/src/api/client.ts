@@ -4,10 +4,16 @@
 // also why streaming endpoints (not used in P1) must use fetch() +
 // ReadableStream rather than EventSource (EventSource cannot set headers).
 import type {
+  ApprovalsResponse,
   DispatchResponse,
+  HealthResponse,
   InboxResponse,
+  PairDevicesResponse,
   ProjectDetail,
   QueueResponse,
+  RoadmapResponse,
+  SessionMessagesResponse,
+  SessionsResponse,
   StatusResponse,
 } from "./types";
 
@@ -127,8 +133,10 @@ export class ApiClient {
     });
   }
 
-  /** Approve/deny a staged plan via POST /api/inbox/decision (plan items
-   * only; tool approvals and reviews are read-only from this client in P1). */
+  /** Approve/deny a staged plan via POST /api/inbox/decision. Plan items
+   * only -- a tool approval (kind "approval") must go through
+   * approvalDecision() instead; the server rejects any other kind here
+   * with a 400 ("only plan items support inbox decisions"). */
   inboxDecision(
     kind: string,
     ref: string,
@@ -137,6 +145,184 @@ export class ApiClient {
     return this.request<DispatchResponse>("/api/inbox/decision", {
       method: "POST",
       body: JSON.stringify({ kind, ref, decision }),
+    });
+  }
+
+  getHealth(): Promise<HealthResponse> {
+    return this.request<HealthResponse>("/api/health");
+  }
+
+  getRoadmap(): Promise<RoadmapResponse> {
+    return this.request<RoadmapResponse>("/api/roadmap");
+  }
+
+  getPairDevices(): Promise<PairDevicesResponse> {
+    return this.request<PairDevicesResponse>("/api/pair/devices");
+  }
+
+  /** The VAPID public key for Web Push subscription (Settings' notification
+   * toggle). Not a named contract payload (it's a single opaque string, not
+   * worth a schema) -- `{key: string}` is the handler's real, stable shape. */
+  getPushKey(): Promise<{ key: string }> {
+    return this.request<{ key: string }>("/api/push/key");
+  }
+
+  /** `sub` is a browser `PushSubscription.toJSON()` object (endpoint +
+   * keys.p256dh/auth) -- passed through verbatim to the server, which
+   * decodes it as webpush-go's own Subscription shape. */
+  pushSubscribe(sub: unknown): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>("/api/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(sub),
+    });
+  }
+
+  pushUnsubscribe(endpoint: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>("/api/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    });
+  }
+
+  /** Self-revoke THIS device's paired token (exempt from the dispatch-scope
+   * gate server-side -- revoking only ever reduces privilege). */
+  unpairCurrent(): Promise<void> {
+    return this.request<void>("/api/pair/current", { method: "DELETE" });
+  }
+
+  getSessions(project: string, provider?: string): Promise<SessionsResponse> {
+    const q = new URLSearchParams({ project });
+    if (provider) q.set("provider", provider);
+    return this.request<SessionsResponse>(`/api/sessions?${q}`);
+  }
+
+  getSessionMessages(
+    project: string,
+    id: string,
+    opts?: { provider?: string; before?: number; limit?: number },
+  ): Promise<SessionMessagesResponse> {
+    const q = new URLSearchParams({ project, id });
+    if (opts?.provider) q.set("provider", opts.provider);
+    if (opts?.before !== undefined) q.set("before", String(opts.before));
+    if (opts?.limit !== undefined) q.set("limit", String(opts.limit));
+    return this.request<SessionMessagesResponse>(`/api/session?${q}`);
+  }
+
+  getApprovals(): Promise<ApprovalsResponse> {
+    return this.request<ApprovalsResponse>("/api/approvals");
+  }
+
+  /** Answer a pending tool-approval gate via POST /api/approvals/decision
+   * ("allow" | "deny" -- NOT "approve"/"deny" like inboxDecision, matching
+   * the server's own vocabulary for this endpoint). */
+  approvalDecision(
+    id: string,
+    decision: "allow" | "deny",
+    opts?: { reason?: string; scope?: "session" | "project" | "global" },
+  ): Promise<DispatchResponse> {
+    return this.request<DispatchResponse>("/api/approvals/decision", {
+      method: "POST",
+      body: JSON.stringify({ id, decision, reason: opts?.reason, scope: opts?.scope }),
+    });
+  }
+
+  /** Resumes (or starts, when `resume` is "") a chat session and streams
+   * ONE turn's NDJSON events via fetch()+ReadableStream -- deliberately NOT
+   * EventSource, which cannot set an Authorization header (design doc
+   * section 2.5). `onEvent` fires once per decoded line, in order; the
+   * returned promise resolves when the stream ends (a `result` event, a
+   * server-closed connection, or `signal` aborting it) and rejects on a
+   * non-2xx response or a network failure. Line-splitting tolerates a
+   * chunk boundary landing mid-line (buffers the remainder for the next
+   * chunk) -- a chunked HTTP body makes no promise that one `read()` is
+   * one line. */
+  async streamChat(
+    body: {
+      project: string;
+      agent?: string;
+      resume?: string;
+      message: string;
+      idempotency_key: string;
+      model?: string;
+      effort?: string;
+      mode?: string;
+    },
+    onEvent: (event: Record<string, unknown>) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const headers = new Headers({
+      Authorization: `Bearer ${this.token}`,
+      "Content-Type": "application/json",
+    });
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!resp.ok || !resp.body) {
+      let detail = "";
+      try {
+        const parsed = await resp.json();
+        detail = typeof parsed?.error === "string" ? parsed.error : "";
+      } catch {
+        // non-JSON error body; fall through with the bare status
+      }
+      throw new ApiError(resp.status, detail || `${resp.status} ${resp.statusText}`);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newlineIndex: number;
+      while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newlineIndex).trim();
+        buffer = buffer.slice(newlineIndex + 1);
+        if (!line) continue;
+        try {
+          onEvent(JSON.parse(line));
+        } catch {
+          // a torn/malformed line is skipped, never thrown -- matching the
+          // Swift decoders' "degrade, don't blank" doctrine for this
+          // external, line-oriented wire contract
+        }
+      }
+    }
+    const trailing = buffer.trim();
+    if (trailing) {
+      try {
+        onEvent(JSON.parse(trailing));
+      } catch {
+        // final partial line with no trailing newline; same tolerance as above
+      }
+    }
+  }
+
+  /** Submit an Allow/Deny decision for a mid-turn `confirm` event on an
+   * APPROVED turn (POST /api/chat/decision). Only meaningful for a turn
+   * started with `approve: true` (not used by this client's basic
+   * read/converse flow yet -- see the final report's documented scope
+   * cut); kept here so a future steering UI has a ready call site. */
+  chatDecision(
+    key: string,
+    confirmId: string,
+    decision: "allow" | "deny",
+    opts?: { reason?: string; scope?: string; pattern?: string },
+  ): Promise<DispatchResponse> {
+    return this.request<DispatchResponse>("/api/chat/decision", {
+      method: "POST",
+      body: JSON.stringify({
+        key,
+        confirm_id: confirmId,
+        decision,
+        reason: opts?.reason,
+        scope: opts?.scope,
+        pattern: opts?.pattern,
+        source: "mobile",
+      }),
     });
   }
 }

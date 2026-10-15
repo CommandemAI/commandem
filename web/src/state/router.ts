@@ -1,14 +1,25 @@
 // A tiny hash-based router -- no react-router dependency (the whole app is
-// 4 screens plus a detail view; a route table this small does not justify
-// a routing library, matching the render-performance doctrine's "don't
-// convert/add what doesn't need it" spirit applied to dependencies).
+// a handful of screens plus a couple of detail views; a route table this
+// small does not justify a routing library, matching the render-performance
+// doctrine's "don't convert/add what doesn't need it" spirit applied to
+// dependencies).
 import { Signal } from "./signal";
+
+/** Chat's session id sentinel for "start a fresh session" (resume: "") --
+ * a literal string rather than `undefined` so the route stays a plain,
+ * URL-roundtrippable value (`#/chat/<project>/new`). */
+export const NEW_CHAT_SESSION = "new";
 
 export type Route =
   | { screen: "status" }
   | { screen: "inbox" }
   | { screen: "queue" }
-  | { screen: "project"; name: string };
+  | { screen: "project"; name: string }
+  | { screen: "chat" }
+  | { screen: "chat"; project: string }
+  | { screen: "chat"; project: string; session: string }
+  | { screen: "roadmap" }
+  | { screen: "settings" };
 
 function parseHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
@@ -16,8 +27,17 @@ function parseHash(hash: string): Route {
   if (screen === "project" && rest[0]) {
     return { screen: "project", name: decodeURIComponent(rest[0]) };
   }
+  if (screen === "chat") {
+    if (rest[0] && rest[1]) {
+      return { screen: "chat", project: decodeURIComponent(rest[0]), session: decodeURIComponent(rest[1]) };
+    }
+    if (rest[0]) return { screen: "chat", project: decodeURIComponent(rest[0]) };
+    return { screen: "chat" };
+  }
   if (screen === "inbox") return { screen: "inbox" };
   if (screen === "queue") return { screen: "queue" };
+  if (screen === "roadmap") return { screen: "roadmap" };
+  if (screen === "settings") return { screen: "settings" };
   return { screen: "status" };
 }
 
@@ -29,8 +49,18 @@ export function routeToHash(route: Route): string {
       return "#/inbox";
     case "queue":
       return "#/queue";
+    case "roadmap":
+      return "#/roadmap";
+    case "settings":
+      return "#/settings";
     case "project":
       return `#/project/${encodeURIComponent(route.name)}`;
+    case "chat":
+      if ("session" in route) {
+        return `#/chat/${encodeURIComponent(route.project)}/${encodeURIComponent(route.session)}`;
+      }
+      if ("project" in route) return `#/chat/${encodeURIComponent(route.project)}`;
+      return "#/chat";
   }
 }
 

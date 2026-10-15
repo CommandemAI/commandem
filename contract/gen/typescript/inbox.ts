@@ -13,8 +13,10 @@ export interface CommandemApiInboxV1 {
         age?: string;
         created?: string;
         detail?: string;
+        episode?: string;
         kind: string;
         node?: string;
+        notify: boolean;
         project: string;
         ref: string;
         risk?: number;

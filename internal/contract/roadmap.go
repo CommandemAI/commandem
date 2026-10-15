@@ -1,0 +1,79 @@
+package contract
+
+// This file covers GET /api/roadmap (cmd/commandem/web.go's handleRoadmap).
+// RoadmapProject and RoadmapMission are MIRRORS (not relocations) of
+// internal/roadmap's RollupRow and MissionCard: that package imports
+// internal/registry (tomledit, the project manifest parser), a real
+// project-specific dependency this package's doc comment says it does not
+// pull in -- the same "heavier package, so mirror rather than relocate"
+// call chat.go's ChatEvent already made. roadmap_test.go's
+// TestRoadmapTypesMirrorRoadmapPackage is the drift guard, structural
+// parity in both directions via reflection (same helper
+// contract_chatevent_test.go already established).
+//
+// RoadmapCampaign IS a true relocation: it mirrors the `mobileCampaign`
+// type handleRoadmap previously declared as a local, unexported struct
+// directly in cmd/commandem/web.go (not in internal/roadmap), so it is
+// pulled out and aliased exactly like RunRow/Approval/etc.
+
+// RoadmapProject is one project's roadmap rollup row. Mirrors
+// internal/roadmap.RollupRow.
+type RoadmapProject struct {
+	Project string `json:"project"`
+	Now     string `json:"now,omitempty"`
+	Done    int    `json:"missions_done"`
+	Total   int    `json:"missions_total"`
+}
+
+// RoadmapMission is one Mission card across every registered project's
+// roadmap. Mirrors internal/roadmap.MissionCard.
+type RoadmapMission struct {
+	Project           string   `json:"project"`
+	WorkingDir        string   `json:"working_dir"`
+	ID                string   `json:"id,omitempty"`
+	Index             int      `json:"index"`
+	Title             string   `json:"title"`
+	Status            string   `json:"status"`
+	Note              string   `json:"note,omitempty"`
+	Issue             int      `json:"issue,omitempty"`
+	TasksDone         int      `json:"tasks_done,omitempty"`
+	TasksTotal        int      `json:"tasks_total,omitempty"`
+	Due               string   `json:"due,omitempty"`
+	Priority          *int     `json:"priority,omitempty"`
+	Estimate          string   `json:"estimate,omitempty"`
+	PlannedStart      string   `json:"planned_start,omitempty"`
+	PlannedEnd        string   `json:"planned_end,omitempty"`
+	DependsOn         []string `json:"depends_on,omitempty"`
+	DependencyIssues  []string `json:"dependency_issues,omitempty"`
+	GateID            string   `json:"gate_id,omitempty"`
+	GateReadiness     string   `json:"gate_readiness,omitempty"`
+	LastComment       string   `json:"last_comment,omitempty"`
+	LastCommentAt     string   `json:"last_comment_at,omitempty"`
+	LocalCommentCount int      `json:"local_comment_count,omitempty"`
+}
+
+// RoadmapCampaign is the mobile-safe projection of one campaign (no host
+// filesystem path). Relocated verbatim from cmd/commandem/web.go's local
+// `mobileCampaign` type.
+type RoadmapCampaign struct {
+	Project           string `json:"project"`
+	ID                string `json:"id,omitempty"`
+	Index             int    `json:"index"`
+	Title             string `json:"title"`
+	Status            string `json:"status"`
+	Why               string `json:"why,omitempty"`
+	Due               string `json:"due,omitempty"`
+	MissionsDone      int    `json:"missions_done,omitempty"`
+	MissionsTotal     int    `json:"missions_total,omitempty"`
+	LocalCommentCount int    `json:"local_comment_count,omitempty"`
+}
+
+// RoadmapResponse is the body of GET /api/roadmap.
+type RoadmapResponse struct {
+	Projects      []RoadmapProject  `json:"projects"`
+	Active        int               `json:"active"`
+	MissionsDone  int               `json:"missions_done"`
+	MissionsTotal int               `json:"missions_total"`
+	Missions      []RoadmapMission  `json:"missions"`
+	Campaigns     []RoadmapCampaign `json:"campaigns"`
+}

@@ -1,10 +1,11 @@
-import React from "react";
-import type { ApiClient } from "../api/client";
+import React, { useState } from "react";
+import { ApiClient, ApiError } from "../api/client";
 import type { QueueResponse } from "../api/types";
 import { ReceiptRow, RunQueueRow } from "../components/QueueRow";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { Signal } from "../state/signal";
+import { showToast } from "../state/toast";
 
 const LOAD_MORE_STEP = 20;
 
@@ -20,11 +21,35 @@ export function QueueScreen(props: {
   api: ApiClient;
   resource: PolledResource<QueueResponse>;
   limitSignal: Signal<number>;
+  deviceScope: string;
 }): React.ReactElement {
-  const { resource, limitSignal } = props;
-  void props.api; // reserved for a future kill/dispatch action on this screen
+  const { api, resource, limitSignal, deviceScope } = props;
   useResourceLifecycle(resource);
   const state = useResource(resource);
+  const [dispatchBlockedReason, setDispatchBlockedReason] = useState<string | null>(null);
+  const [killing, setKilling] = useState<string | null>(null);
+  const canDispatch = deviceScope === "dispatch";
+
+  async function handleKill(runId: string) {
+    setKilling(runId);
+    try {
+      const resp = await api.dispatch("kill", "", { run: runId });
+      if (resp.ok) {
+        showToast("Run stopped");
+        resource.refreshNow();
+      } else {
+        showToast(resp.error || "Could not stop that run");
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        setDispatchBlockedReason(err.message);
+      } else {
+        showToast(err instanceof ApiError ? err.message : "Network error");
+      }
+    } finally {
+      setKilling(null);
+    }
+  }
 
   if (state.loading && !state.data) {
     return (
@@ -44,6 +69,9 @@ export function QueueScreen(props: {
   const total = data?.total ?? runs.length;
   const shownTerminal = finished.length;
   const totalTerminal = Math.max(total - inFlight.length, shownTerminal);
+  const killDisabledReason = !canDispatch
+    ? "This device is read-only (scope=read); re-pair with dispatch scope to stop a run."
+    : (dispatchBlockedReason ?? undefined);
 
   return (
     <div className="screen screen-queue">
@@ -51,13 +79,22 @@ export function QueueScreen(props: {
         <h1>Fleet</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
+      {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
 
       <section className="section">
         <h2 className="subsection-header">In flight ({inFlight.length})</h2>
         {inFlight.length === 0 ? (
           <div className="empty-state">No runs in progress.</div>
         ) : (
-          inFlight.map((run) => <RunQueueRow key={run.run_id} run={run} />)
+          inFlight.map((run) => (
+            <RunQueueRow
+              key={run.run_id}
+              run={run}
+              onKill={() => void handleKill(run.run_id)}
+              killDisabled={!canDispatch || !!dispatchBlockedReason || killing === run.run_id}
+              killDisabledReason={killDisabledReason}
+            />
+          ))
         )}
       </section>
 
