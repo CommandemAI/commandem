@@ -18760,10 +18760,23 @@ missions = [
   [[mission.task]]
     id = "t-b7732e5f"
     title = "P3: actual dispatch of a started op plus the integrator (auto-merge on a non-vacuous gate, manual pref); ends in an owner review on a real week before any unattended run."
+    done = true
 
   [[mission.task]]
     id = "t-34453b15"
     title = "P4 (optional, after P3): Theaters -- a named cross-project group of Campaigns (owner decision 5, 2026-10-15); op plan --theater <name> scopes candidates; composes with [op] eligibility and --tag; not a workspace replacement."
+
+  [[mission.task]]
+    id = "t-398619d6"
+    title = "Source a per-Mission verify gate for op auto-merge (audit finding #2, 2026-10-15): Candidate.Verify is never populated, so every lane's gate falls back to the project's check_command -- the SAME command the stacked full suite runs -- making the per-lane non-vacuous-gate check practically unreachable on a healthy trunk. Investigate wiring a project's .commandem/gates/*.json outcome-gate contract (internal/gatecontract) as Lane.Verify, e.g. via a 'commandem gate validate <id> <project>' shell invocation; needs a per-Mission gate-id convention and confirmation the contract runs correctly from a scratch/stacking worktree, not just the registered project path."
+
+  [[mission.task]]
+    id = "t-1e488ce5"
+    title = "Run the integrator's base (unmodified-trunk) gate in a scratch TRUNK worktree, not the primary checkout, and treat a gate command that fails to even START (GateRun.Err set) as ineligible rather than counting it as a non-vacuous RED (audit finding #6, 2026-10-15 -- internal/operationintegrate's laneVerdict currently runs the base check directly in repoDir and treats any exec error as BaseFailed=true, which is wrong: an unrunnable gate command tells you nothing, and running it in the primary checkout at all, even read-only by convention, is unenforced isolation)."
+
+  [[mission.task]]
+    id = "t-25d92e3a"
+    title = "Add tests for the op scheduler's in-loop brakes (StopRequested/pause/SIGINT checked between stage dispatches, not just before the first one) and apply internal/verifyguard (the verifier-subversion detector conduct/orchestrate already use) to the integrator's stacked full-suite run, not just the lane's own dispatch turn (audit finding #7, 2026-10-15)."
 
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
@@ -18772,6 +18785,14 @@ missions = [
   [[mission.comment]]
     text = "2026-10-15 owner decision 5: THEATER = a named cross-project group of Campaigns; an op can plan per theater (Theater -> Campaign -> Mission; op = the executed run). Recorded in docs/design-operation-runner.md 'Owner decisions, resolved'. Optional layer after P3; existing roadmaps unchanged."
     at = "2026-10-15T05:13:39Z"
+
+  [[mission.comment]]
+    text = "P3 shipped (claude-go-1): op start --execute actually dispatches a ready stage's lanes with bounded fan-out through the existing runAcrossProjects guarded runtime (denylist floor, kill switch, per-run caps, receipts, queue-visible AgentRuns), then runs internal/operationintegrate over each finished stage before advancing -- single synchronous user-typed process, no daemon. Integrator: per-lane gate must fail on unmodified trunk and pass on the lane's own branch (operation.LaneVerdict evidence), then stacks via sequential git merge --no-ff in a scratch worktree and runs the project's full suite once; auto-merge (git merge --ff-only, never push) only when all gates honest + suite passes + AutoIntegrate (frozen at op start, default on, global op_auto_integrate pref or --manual/--auto-integrate override). op integrate --execute is the manual escape valve out of awaiting_review. op adjust: minimal --drop-lane/--add-lane on still-pending lanes. op status/report show per-lane verdicts. Scope reductions recorded in CLAUDE.md + code comments: unstamped dispatch (no internal/swarm record), throwaway worktrees not durable workbenches, no single-rerun flaky-leaf handling, no proactive quota gate / resource-class semaphore (reactive per-turn quota still applies). Self-gated (start --execute/integrate --execute/adjust refused inside unattended runs and plugins). RED-before/GREEN-after proven for: vacuous gate, failing suite, manual pref, kill sentinel, conflict stacking (internal/operationintegrate tests); real dispatch/advance/merge end-to-end with a fake claude binary (cmd/commandem + test/e2e). P4 (theaters) and the owner review-a-real-week gate before unattended use remain open."
+    at = "2026-10-15T08:28:58Z"
+
+  [[mission.comment]]
+    text = "Coordinator audit of a1806aca (2026-10-15) said DON'T LAND AS IS; fixed in claude-go-1 with RED-before/GREEN-after tests driving the production path: #1 MUST (op_dispatch.go promoted a crashed lane to integrated, confirmed with a real fake-claude-exits-1 run) -- fixed, a crashed lane now poisons its whole stage to failed/degraded, never dispatches a dependent. #4 MUST (opStart's resume path ignored --manual/--auto-integrate) -- fixed, --manual honored on resume (safe direction), --auto-integrate refused on resume (widening is authorization-only). #3 (install-hook firing undisclosed, hook output dropped) -- fixed: CombinedOutput relay (mirrors internal/workbench.Land's mergeFF) + confirm-prompt/help disclosure. #5 (empty SuiteCommand trivially passed via sh -c \"\") -- fixed: scored not-passed directly. #2 (Candidate.Verify never populated, making auto-merge practically unreachable on a healthy trunk) -- stated plainly in CLAUDE.md rather than faked; wiring .commandem/gates/ contracts as Verify judged not small/clean, tracked as the new task above. #6/#7 -- tracked as the two new tasks above per the audit's own instruction not to fix now. #9 (stale docs/design-operation-runner.md pointer) -- fixed, added the P3 implementation record section. All verified: go build/vet clean, full focused suite green (internal/operation, internal/operationintegrate, cmd/commandem -run Op, test/e2e -run Op)."
+    at = "2026-10-15T09:50:47Z"
 
 [[mission]]
   id = "m-9a41596e"

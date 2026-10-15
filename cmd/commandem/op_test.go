@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -51,10 +52,36 @@ func TestOpVerbRegistersAllFlags(t *testing.T) {
 	if cmd.GroupID != "agent" {
 		t.Fatalf("op category: %q", cmd.GroupID)
 	}
-	for _, name := range []string{"tag", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all"} {
+	for _, name := range []string{"tag", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all",
+		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("op missing flag %q", name)
 		}
+	}
+}
+
+// TestOpHelpDisclosesInstallerHookBehavior is audit finding #3's disclosure
+// requirement (2026-10-15): `op -h` and the --execute flag's own help text
+// must say plainly that a landed stage's fast-forward merge happens in the
+// project's PRIMARY checkout and therefore fires that repo's post-merge
+// hook (e.g. `make install`) -- not just a buried code comment.
+func TestOpHelpDisclosesInstallerHookBehavior(t *testing.T) {
+	root := newRootCmd()
+	cmd, _, err := root.Find([]string{"op"})
+	if err != nil || cmd == root {
+		t.Fatal("op not registered")
+	}
+	long := cmd.Long
+	if !strings.Contains(long, "post-merge hook") {
+		t.Errorf("op -h long description does not disclose the post-merge hook/installer behavior: %q", long)
+	}
+	execFlag := cmd.Flags().Lookup("execute")
+	if execFlag == nil || !strings.Contains(execFlag.Usage, "post-merge hook") {
+		usage := ""
+		if execFlag != nil {
+			usage = execFlag.Usage
+		}
+		t.Errorf("op --execute flag help does not disclose the post-merge hook/installer behavior: %q", usage)
 	}
 }
 
@@ -289,11 +316,10 @@ func TestOpSelfGateRefusesMutatingActionsInsideUnattendedRun(t *testing.T) {
 	}
 }
 
-func TestOpAdjustIsANamedStub(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("COMMANDEM_HOME", home)
-	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
-		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+// opStagedID stages a one-lane draft operation against a freshly registered
+// project and returns its id.
+func opStagedID(t *testing.T, project string) string {
+	t.Helper()
 	code, out := execVerb(t, "op", "plan", "--stage", "--json")
 	if code != 0 {
 		t.Fatalf("plan --stage: %d %s", code, out)
@@ -305,11 +331,95 @@ func TestOpAdjustIsANamedStub(t *testing.T) {
 			} `json:"operation"`
 		} `json:"plan"`
 	}
-	_ = json.Unmarshal([]byte(out), &planEnv)
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	if planEnv.Plan.Operation.ID == "" {
+		t.Fatalf("no operation id staged (project %q wired correctly?): %s", project, out)
+	}
+	return planEnv.Plan.Operation.ID
+}
 
-	code, out = execVerb(t, "op", "adjust", planEnv.Plan.Operation.ID)
-	if code == 0 || !strings.Contains(out, "not implemented yet (P3)") {
-		t.Fatalf("op adjust = %d %q, want a refusal naming P3", code, out)
+func TestOpAdjustDropsAPendingLane(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+	id := opStagedID(t, "demo")
+
+	code, out := execVerb(t, "op", "show", id, "--json")
+	if code != 0 {
+		t.Fatalf("op show: %d %s", code, out)
+	}
+	var env struct {
+		Operation operation.Operation `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	if len(env.Operation.Stages) == 0 || len(env.Operation.Stages[0].Lanes) == 0 {
+		t.Fatalf("expected at least one lane: %+v", env.Operation)
+	}
+	laneID := env.Operation.Stages[0].Lanes[0].ID
+
+	if code, out := execVerb(t, "op", "adjust", id, "--drop-lane", laneID); code != 0 {
+		t.Fatalf("op adjust --drop-lane: %d %s", code, out)
+	}
+	code, out = execVerb(t, "op", "show", id, "--json")
+	if code != 0 {
+		t.Fatalf("op show after drop: %d %s", code, out)
+	}
+	env.Operation = operation.Operation{}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode after drop: %v\n%s", err, out)
+	}
+	if env.Operation.Stages[0].Lanes[0].State != operation.LaneSkipped {
+		t.Fatalf("lane state = %q, want skipped", env.Operation.Stages[0].Lanes[0].State)
+	}
+
+	// Dropping the same (now-skipped) lane again must refuse -- adjust only
+	// edits a lane still in LanePlanned.
+	if code, _ := execVerb(t, "op", "adjust", id, "--drop-lane", laneID); code == 0 {
+		t.Fatal("dropping an already-skipped lane should refuse")
+	}
+}
+
+func TestOpAdjustAddsALaneToAPendingStage(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+	opWriteProject(t, "other", nil, nil, "")
+	id := opStagedID(t, "demo")
+
+	code, out := execVerb(t, "op", "adjust", id, "--add-lane", "other=do the thing", "--stage-index", "0", "--json")
+	if code != 0 {
+		t.Fatalf("op adjust --add-lane: %d %s", code, out)
+	}
+
+	code, out = execVerb(t, "op", "show", id, "--json")
+	if code != 0 {
+		t.Fatalf("op show: %d %s", code, out)
+	}
+	var env struct {
+		Operation operation.Operation `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	found := false
+	for _, l := range env.Operation.Stages[0].Lanes {
+		if l.Project == "other" && l.Task == "do the thing" && l.State == operation.LanePlanned {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("added lane not found: %+v", env.Operation.Stages[0].Lanes)
+	}
+
+	// An unresolvable project is refused outright, not silently added.
+	if code, _ := execVerb(t, "op", "adjust", id, "--add-lane", "does-not-exist=task", "--stage-index", "0"); code == 0 {
+		t.Fatal("adding a lane for an unregistered project should refuse")
 	}
 }
 

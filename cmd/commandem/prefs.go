@@ -180,6 +180,11 @@ var knownPrefs = []struct {
 		Valid: []string{"off", "auto", "approve"},
 	},
 	{
+		Key:   "op_auto_integrate",
+		Desc:  "global default for a NEW operation's auto-merge setting (Mission 850); `op start --auto-integrate`/`--manual` always wins per-op",
+		Valid: []string{"auto", "manual"},
+	},
+	{
 		Key: "forge",
 		Desc: "global code-forge default (github|none); \"none\" makes the forge-coupled health checks a " +
 			"disclosed skip. A project's manifest `forge` overrides this. Per-hook toggles live in a " +
@@ -482,6 +487,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.Autonomy
 	case "roadmap_design":
 		return prefs.RoadmapDesign
+	case "op_auto_integrate":
+		return prefs.OpAutoIntegrate
 	case "forge":
 		return prefs.Forge
 	case "directive_sync":
@@ -661,6 +668,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Autonomy = value
 	case "roadmap_design":
 		prefs.RoadmapDesign = value
+	case "op_auto_integrate":
+		prefs.OpAutoIntegrate = value // knownPrefs.Valid already gated it to auto|manual
 	case "forge":
 		prefs.Forge = value // SavePreferences validates github|none
 	case "directive_sync":
@@ -763,6 +772,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Autonomy = ""
 	case "roadmap_design":
 		prefs.RoadmapDesign = ""
+	case "op_auto_integrate":
+		prefs.OpAutoIntegrate = ""
 	case "forge":
 		prefs.Forge = ""
 	case "directive_sync":
