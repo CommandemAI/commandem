@@ -134,7 +134,7 @@ func validBoundedToken(s string, max int) bool {
 
 // Lane routing tokens have a separate grammar from receipt IDs, which become
 // filenames. Preserve legacy names while admitting exact and API provider IDs.
-var receiptProviderPattern = regexp.MustCompile(`^[a-z][a-z0-9_:-]*$`)
+var receiptProviderPattern = regexp.MustCompile(`^` + laneProviderPattern + `$`)
 
 func validReceiptLane(s string) bool {
 	if len(s) > maxLaneBytes {

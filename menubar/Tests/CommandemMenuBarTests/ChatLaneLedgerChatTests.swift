@@ -138,6 +138,32 @@ final class ChatLaneLedgerChatTests: XCTestCase {
         }
     }
 
+    func testFreshCodexReadyAndHistoryStayUnknownUntilObservedTurn() throws {
+        let fixture = try Fixture()
+        let (chat, binding) = attached(fixture)
+        defer { close(binding) }
+        chat.setLastStartArgsForTesting(agent: "codex")
+        handle(chat, #"{"event":"hello","agent":"codex"}"#)
+        chat.setSessionIDForTesting("fixture-resumed-session")
+        handle(chat, #"{"event":"message","role":"assistant","text":"Historical answer","historical":true}"#)
+        handle(chat, #"{"event":"ready"}"#)
+        drain(binding)
+        XCTAssertFalse(chat.busy)
+        XCTAssertNil(try fixture.wire()["state"], "ready/history do not prove an observed turn")
+        XCTAssertNil(try fixture.wire()["last_turn_end"])
+        XCTAssertEqual(try fixture.wire()["session_id"] as? String, "fixture-resumed-session")
+        fixture.resetWriteCount()
+        chat.busy = true
+        drain(binding)
+        XCTAssertEqual(try fixture.wire()["state"] as? String, "busy")
+        handle(chat, #"{"event":"result"}"#)
+        drain(binding)
+        XCTAssertEqual(try fixture.wire()["state"] as? String, "idle")
+        XCTAssertNotNil(try fixture.wire()["last_turn_end"])
+        XCTAssertEqual(fixture.writeCount, 2)
+        try fixture.assertIsolatedCallbacks()
+    }
+
     func testRealStreamFinishesIdleWithObservedSessionAndAtMostTwoWrites() throws {
         let fixture = try Fixture()
         let (chat, binding) = attached(fixture)

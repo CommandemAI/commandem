@@ -15,6 +15,16 @@ final class AnnounceWatchTests: XCTestCase {
                        draft: draft, created_at: createdAt)
     }
 
+    func testMixedCaseDottedAPIProfileKeepsExactInstanceRouting() {
+        let sender = "api:TeamCase.v2@11111111-1111-4111-8111-111111111111"
+        let peer = "api:TeamCase.v2@22222222-2222-4222-8222-222222222222"
+        XCTAssertFalse(AnnounceWatch.accepts(agent: sender, to: "api:TeamCase.v2", from: sender))
+        XCTAssertTrue(AnnounceWatch.accepts(agent: peer, to: peer, from: sender))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: sender, to: peer, from: nil))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: peer, to: nil, from: "api:TeamCase.v2"))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: "codex@22222222-2222-4222-8222-222222222222", to: peer, from: nil))
+    }
+
     func testExactLaneRoutingExcludesOnlyTheSender() {
         let sender = "codex@11111111-1111-4111-8111-111111111111"
         let peer = "codex@22222222-2222-4222-8222-222222222222"
@@ -305,7 +315,9 @@ final class AnnounceWatchTests: XCTestCase {
             .appendingPathComponent("announce-exact-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let uuid = "11111111-1111-4111-8111-111111111111"
-        for (index, lane) in ["codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid].enumerated() {
+        for (index, lane) in ["codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid,
+                              "api:TeamCase.v2", "api:TeamCase@" + uuid,
+                              "api:team.v2@" + uuid, "api:9Team.API_-@" + uuid].enumerated() {
             let source = AnnounceRecord(id: "exact-\(index)", project: "P", message: "private", draft: false,
                                         created_at: "2026-09-29T12:00:00Z", to: lane, from: lane)
             let receipt = AnnounceReceiptStore.receipt(for: source, resolution:
