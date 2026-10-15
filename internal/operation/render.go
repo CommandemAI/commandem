@@ -39,6 +39,22 @@ func Render(pr PlanResult) string {
 				dep = "  (depends on " + strings.Join(l.DependsOn, ", ") + ")"
 			}
 			fmt.Fprintf(&b, "  %-8s %-24s %-32s ~$%.2f%s\n", l.ID, l.Project, l.Title, l.EstCostUSD, dep)
+			// P3 dispatch outcome: only printed once a lane has actually run
+			// (State beyond "planned"), so a pre-dispatch plan preview stays
+			// exactly as terse as it always was.
+			if l.State != LanePlanned {
+				switch {
+				case l.Branch != "":
+					fmt.Fprintf(&b, "           -> %s: branch %s (%s)%s\n", l.State, l.Branch, firstNonEmpty(l.DiffStat, "no diffstat"), errSuffix(l.Err))
+				case l.Err != "":
+					fmt.Fprintf(&b, "           -> %s: %s%s\n", l.State, l.Reason, errSuffix(l.Err))
+				default:
+					fmt.Fprintf(&b, "           -> %s: %s, no changes\n", l.State, firstNonEmpty(l.Reason, "done"))
+				}
+			}
+		}
+		if g.Integration != nil {
+			renderIntegration(&b, g.Integration)
 		}
 	}
 
@@ -62,8 +78,64 @@ func Render(pr PlanResult) string {
 		fmt.Fprintf(&b, "This plan will likely span ~%d x 5-hour window(s) (%d lane(s) / %d per window).\n", windows, laneCount, pr.RunsPerWindow)
 	}
 
-	b.WriteString("\nDRY-RUN. Nothing authorized, nothing staged, nothing spent.\n")
+	// The dry-run trailer is only honest for an un-authorized plan preview --
+	// once `op start` has run, `op show`/`op report` render this SAME
+	// Operation record and must not claim nothing happened.
+	if c.Status == StatusDraft {
+		b.WriteString("\nDRY-RUN. Nothing authorized, nothing staged, nothing spent.\n")
+	}
 	return b.String()
+}
+
+// renderIntegration prints one stage's integrator evidence (Mission 850 P3,
+// `op status`/`op report`'s "per-lane gate verdicts with evidence"
+// requirement): the per-lane base/branch gate verdicts, the stacked
+// full-suite run(s), and the landed/conflicted lane lists.
+func renderIntegration(b *strings.Builder, integ *Integration) {
+	fmt.Fprintf(b, "  Integration: %s\n", integ.Status)
+	for _, v := range integ.LaneVerdicts {
+		mark := "FAIL"
+		if v.Eligible {
+			mark = "ok"
+		}
+		fmt.Fprintf(b, "    %-8s gate %-4s  base-failed=%-5t branch-passed=%-5t", v.LaneID, mark, v.BaseFailed, v.BranchPassed)
+		if v.Reason != "" {
+			fmt.Fprintf(b, "  (%s)", v.Reason)
+		}
+		b.WriteString("\n")
+	}
+	for _, sr := range integ.SuiteRuns {
+		status := "FAIL"
+		if sr.Passed {
+			status = "pass"
+		}
+		fmt.Fprintf(b, "    suite[%s] %s (%ds): %s\n", sr.Scope, status, sr.DurationS, sr.Command)
+	}
+	if len(integ.Landed) > 0 {
+		fmt.Fprintf(b, "    landed: %s\n", strings.Join(integ.Landed, ", "))
+	}
+	if len(integ.Conflicted) > 0 {
+		fmt.Fprintf(b, "    conflicted/unlanded: %s\n", strings.Join(integ.Conflicted, ", "))
+	}
+	for _, n := range integ.Notes {
+		fmt.Fprintf(b, "    note: %s\n", n)
+	}
+}
+
+func errSuffix(err string) string {
+	if err == "" {
+		return ""
+	}
+	return fmt.Sprintf(" [%s]", err)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func displayName(c *Operation) string {
