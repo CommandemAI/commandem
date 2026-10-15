@@ -96,6 +96,132 @@ questions:
    definition lives (global support-dir file vs a manifest table) is a P4
    design question, not yet decided.
 
+## P3 implementation record (2026-10-15, task t-b7732e5f)
+
+This section is the authoritative record the `op`-verb CLAUDE.md bullet and
+the `cmd/commandem/op*.go` / `internal/operationintegrate` code comments
+point back to (added per a coordinator audit finding #9 against the first
+P3 landing, 2026-10-15: those pointers were written before this section
+existed, a stale-pointer bug in its own right -- fixed here rather than by
+walking back every comment).
+
+**What shipped.** `op start --execute` is a single, synchronous, explicitly
+user-typed process (`cmd/commandem/op_execute.go`'s `opDispatchExecute`)
+that dispatches a ready stage's lanes (`op_dispatch.go`) through the SAME
+guarded `runAcrossProjects` core every `conduct`/`orchestrate` worker uses,
+then runs the integrator (`op_integrate.go` + `internal/operationintegrate`)
+over the finished stage before advancing -- the mechanization of "advancing
+stages as dependencies finish" from a single invocation, never a daemon.
+The integrator enforces the owner's gate-honesty condition (section
+"Owner decisions, resolved" item 2) per lane before stacking anything, then
+runs the project's full-suite command once over a scratch-worktree stack,
+and fast-forward merges the primary checkout's trunk (never pushes) only
+when every gate was honest, nothing conflicted, the suite passed, and
+`Operation.AutoIntegrate` (frozen at `op start` authorization; default
+auto, overridable via the global `op_auto_integrate` preference or a
+per-op `--manual`/`--auto-integrate` flag) is on. `op integrate [--execute]`
+is the manual escape valve out of `awaiting_review`. `op adjust` is a
+deliberately minimal `--drop-lane`/`--add-lane` on a still-pending
+lane/stage.
+
+**Honest, recorded scope reductions versus this document's fuller design**
+(none affect the guardrails a lane runs under):
+
+- Dispatch is UNSTAMPED -- no `internal/swarm` record per stage (section
+  2's "each stage, when dispatched, is literally one swarm" is not built;
+  `AuthorizedCaps`/roster/report reuse from swarm is therefore also absent).
+- Lanes run in THROWAWAY `internal/worktree` isolation (`runAcrossProjects`'
+  existing default), not the durable `internal/workbench` lanes section 6.2's
+  `WorktreeProvisioner` seam describes; that seam was never built.
+- The integrator has no single-rerun-of-a-flaky-leaf handling (section 7.2
+  step 5); a failing stacked suite blocks the whole batch outright on the
+  first run. Stacking uses sequential `git merge --no-ff` rather than
+  literal cherry-pick/rebase (section 7.2 step 3) -- same stop-on-conflict
+  semantics, simpler recovery.
+- The proactive per-account quota gate (section 5.3) and the native-build/
+  load resource-class semaphore (section 8.3) are not built. The REACTIVE
+  per-turn quota layer (section 5.2) every `conduct`/`orchestrate` worker
+  already has still applies unchanged -- it is the actual overspend backstop
+  either way, per this document's own section 5.4.
+- Cross-project "theater" grouping (owner decision 5) is unbuilt; `op plan`
+  has no `--theater` flag yet.
+
+**Audit findings against the first P3 landing (commit a1806aca, 2026-10-15)
+and their resolution**, each with a RED-before/GREEN-after test driving the
+production path (not a unit stub):
+
+1. **MUST, fixed.** `opApplyDispatchResults` promoted ANY lane with an empty
+   Branch straight to `LaneIntegrated`, with no check of the dispatch
+   outcome's `Err`/`Reason` at all -- a genuinely CRASHED lane (confirmed
+   with a fake claude that exits 1) was indistinguishable from an honest
+   no-op, the whole operation reported "finished", and a dependent stage
+   would dispatch on work that never ran. Fixed: a lane is promoted only on
+   a genuine completion reason (`sentinel`/`verified`/`until`) with
+   `Err==""` (`opIsCompletionReason`); anything else stays `LaneDispatched`,
+   and `opIntegrateStage` detects it as a crashed lane that short-circuits
+   the WHOLE stage straight to a failed `Integration` (no stacking/merge
+   even attempted), so `DeriveStageStatus` reports `degraded` and no
+   dependent stage ever becomes ready.
+   `TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent`.
+2. **Honesty, documented (not code-fixed).** `opsource.go`'s `opCandidates`
+   never populates `Candidate.Verify`, so every lane's gate falls back to
+   the project's `check_command` -- the SAME command the stacked suite also
+   runs. On a healthy trunk that command usually already passes, so the
+   per-lane non-vacuous check is practically always vacuous in real usage,
+   making auto-merge practically unreachable outside a fixture built to
+   make its own check fail until a specific file exists (exactly how this
+   feature's own tests exercise it). Stated plainly in CLAUDE.md's `op`
+   bullet rather than silently asserted as working; a roadmap follow-up
+   task (Mission 850, "source a per-Mission verify gate") tracks wiring a
+   project's `.commandem/gates/*.json` outcome-gate contract
+   (`internal/gatecontract`) as `Lane.Verify` -- judged NOT a small, clean
+   change for this task (needs a per-Mission gate-id convention and
+   confirmation the contract runs correctly from a scratch worktree), so
+   left as a task rather than attempted here.
+3. **Fixed.** The primary-checkout fast-forward merge fires that repo's
+   post-merge hook (`make install` / `./menubar/build.sh release install`
+   in this repo), and the integrator's OWN scratch-worktree stacking merges
+   fire that repo's post-commit hook too (memory capture unconditionally;
+   install is gated to the primary checkout's main branch only, so a
+   scratch commit does not also install -- see `scripts/git-hooks/
+   post-commit`'s allowlist). Both are now disclosed in `op start`'s
+   confirm prompt and in `op -h`/the `--execute` flag's own help text, and
+   the merge's hook output is relayed via `CombinedOutput` (mirroring
+   `internal/workbench.Land`'s own `mergeFF`, per CLAUDE.md's causal note
+   that git redirects a hook's stdout to the invoking process's stderr)
+   into `Integration.Notes` rather than silently dropped.
+   `TestIntegrateProjectRelaysPostMergeHookOutput`,
+   `TestOpHelpDisclosesInstallerHookBehavior`.
+4. **MUST, fixed.** `opStart`'s non-draft ("resume") branch never called
+   `resolveAutoIntegrate` at all, so `op start <id> --execute --manual` (or
+   `--auto-integrate`) on an already-authorized op silently had no effect.
+   Fixed per the audit's stated preference: `--manual` (the safe, narrowing
+   direction) is honored on resume and logged as an event; `--auto-integrate`
+   (widening) is refused outright on a non-draft op, since widening a merge
+   policy is an authorization-time decision only.
+   `TestOpStartResumeHonorsManualOverride`,
+   `TestOpStartResumeRefusesAutoIntegrateWidening`.
+5. **Fixed.** An empty `SuiteCommand` ran `sh -c ""`, which exits 0
+   trivially, so an unconfigured suite "passed" without any real check ever
+   running. Fixed: an empty/whitespace `SuiteCommand` is scored
+   `Passed: false` directly, no shell spawned.
+   `TestIntegrateProjectEmptySuiteCommandNeverAutoMerges`.
+6. **Named as a roadmap task, not fixed now.** The integrator's base
+   (unmodified-trunk) gate check runs directly in the project's primary
+   checkout rather than an isolated scratch trunk worktree, and a gate
+   command that fails to even START (`GateRun.Err` set) is currently
+   counted as `BaseFailed: true` (a non-vacuous RED) rather than flagged
+   ineligible -- an unrunnable command proves nothing. Tracked as a Mission
+   850 roadmap task.
+7. **Named as a roadmap task, not fixed now.** Two gaps: the scheduler's
+   in-loop `StopRequested`/pause/SIGINT checks have no dedicated test
+   driving a stop BETWEEN two stage dispatches (only before the first, and
+   only via `opStart`'s own pre-dispatch terminal-state guard, which the
+   current tests exercise); and `internal/verifyguard` (the
+   verifier-subversion detector `conduct`/`orchestrate` already apply to a
+   lane's own `--verify` turn) is not applied to the integrator's stacked
+   full-suite run. Tracked as a Mission 850 roadmap task.
+
 ## Causal chain
 
 - **Trigger.** The owner watched the 2026-10-14 coordinator session run group 1
