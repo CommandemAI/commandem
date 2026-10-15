@@ -94,6 +94,7 @@ export interface CommandemApiStatusV1 {
       }[]
     | null;
   refresh_ms: number;
+  review_total: number;
   stale?: boolean;
   stale_seconds?: number;
   ts: string;
