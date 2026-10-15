@@ -114,8 +114,8 @@ spend_evidence = ["Synthetic zero fixture only."]
 	experimentLifecycleE2EWrite(t, filepath.Join(root, "results.jsonl"),
 		"{\"run_id\":\"fixture-a\",\"unit\":\"u-a\",\"arm\":\"a\",\"model\":\"synthetic-model\",\"metric\":\"pass\",\"value\":1,\"status\":\"observed\",\"cost_usd\":0.125}\n"+
 			"{\"run_id\":\"fixture-b\",\"unit\":\"u-b\",\"arm\":\"b\",\"model\":\"synthetic-model\",\"metric\":\"pass\",\"value\":0,\"status\":\"observed\",\"cost_usd\":0.25}\n")
-	// A second registered project proves collection is cross-project even
-	// though the legacy statistical suite comes from the explicit manifest.
+	// Explicit list preserves the local Suite and only the local lifecycle
+	// rows. Separately, default global list must retain both registered sources.
 	remote := filepath.Join(c.home, "lifecycle-remote")
 	experimentLifecycleE2EWrite(t, filepath.Join(remote, "commandem.toml"), `name = "lifecycle-remote"
 [[experiment]]
@@ -125,8 +125,10 @@ status = "draft"
 billing_route = "local"
 cap_usd = 3
 `)
-	if out, stderr, code := c.runEnv(env, "add", remote); code != 0 {
-		t.Fatalf("register synthetic remote source: %d %s %s", code, out, stderr)
+	for _, source := range []string{root, remote} {
+		if out, stderr, code := c.runEnv(env, "add", source); code != 0 {
+			t.Fatalf("register synthetic source: %d %s %s", code, out, stderr)
+		}
 	}
 	stdout, stderr, code := c.runEnv(env, "experiment", "--list", "--manifest", manifest, "--json")
 	if code != 0 || stderr != "" {
@@ -141,7 +143,7 @@ cap_usd = 3
 	if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
 		t.Fatalf("list is not clean object JSON: %v\n%s", err, stdout)
 	}
-	if envelope.SchemaVersion != 1 || envelope.GeneratedAt == "" || envelope.Suites == nil || len(envelope.Suites) != 1 || envelope.Experiments == nil || len(envelope.Experiments) != 4 {
+	if envelope.SchemaVersion != 1 || envelope.GeneratedAt == "" || envelope.Suites == nil || len(envelope.Suites) != 1 || envelope.Experiments == nil || len(envelope.Experiments) != 3 {
 		t.Fatalf("flat legacy index/named ledger shape changed: %s", stdout)
 	}
 	var suite map[string]json.RawMessage
@@ -191,8 +193,33 @@ cap_usd = 3
 	if !ok || zero.CapUSD == nil || *zero.CapUSD != 0 || zero.SpendUSD == nil || *zero.SpendUSD != 0 {
 		t.Errorf("explicit zero became unknown: %+v", zero)
 	}
-	if remoteRow, ok := rows["lifecycle-remote::remote-study"]; !ok || remoteRow.Project != "lifecycle-remote" || remoteRow.CapUSD == nil || *remoteRow.CapUSD != 3 {
-		t.Errorf("registered cross-project lifecycle source missing: %+v", remoteRow)
+	if remoteRow, ok := rows["lifecycle-remote::remote-study"]; ok {
+		t.Errorf("explicit local manifest leaked a remote lifecycle row: %+v", remoteRow)
+	}
+	globalOut, globalErr, globalCode := ownerEyeE2ERun(c, env, "experiment", "--list", "--json")
+	var global struct {
+		Experiments []experimentLifecycleE2ERow `json:"experiments"`
+	}
+	if err := json.Unmarshal([]byte(globalOut), &global); globalCode != 0 || globalErr != "" || err != nil {
+		t.Fatalf("default global list failed: exit=%d err=%v stdout=%s stderr=%s", globalCode, err, globalOut, globalErr)
+	}
+	globalRows := map[string]experimentLifecycleE2ERow{}
+	for _, row := range global.Experiments {
+		if _, duplicate := globalRows[row.Ref]; duplicate {
+			t.Errorf("global list repeated a qualified identity: %s", row.Ref)
+		}
+		globalRows[row.Ref] = row
+	}
+	if len(global.Experiments) != 4 {
+		t.Errorf("global list must retain all four registered fixture declarations: %s", globalOut)
+	}
+	for _, ref := range []string{"lifecycle-local::legacy-stat", "lifecycle-local::unknown-study", "lifecycle-local::zero-study", "lifecycle-remote::remote-study"} {
+		if _, ok := globalRows[ref]; !ok {
+			t.Errorf("global lifecycle source missing: %s", ref)
+		}
+	}
+	if remoteRow, ok := globalRows["lifecycle-remote::remote-study"]; !ok || remoteRow.Project != "lifecycle-remote" || remoteRow.CapUSD == nil || *remoteRow.CapUSD != 3 {
+		t.Errorf("registered cross-project lifecycle source missing from global list: %+v", remoteRow)
 	}
 	codes := experimentLifecycleE2EFindings(unknown)
 	if !codes["paid_without_preregistration"] || !codes["paid_without_owner_approval"] {
