@@ -7580,26 +7580,41 @@ missions = [
   id = "m-3b5a01df"
   design = "docs/design-520-chat-local-file-links.md"
   title = "Open absolute local Markdown links from chat"
-  status = "done"
+  status = "now"
   note = "Trigger: the Phase 519 design link was visibly clickable in chat but did nothing even though the file existed. Evidence: Foundation parsed its absolute-path target without a URL scheme, and both transcript renderers delegated that invalid web-navigation intent to macOS. Route narrowly recognized local targets through the existing FileLinkOpen policy in both live and settled transcripts."
   campaign = "Reach native parity across every surface"
   issue = 0
 
   [[mission.task]]
+    id = "t-8539b36e"
     title = "Recognize absolute path and local file URL Markdown targets without capturing web or deep links"
     done = true
 
   [[mission.task]]
+    id = "t-8553df98"
     title = "Route live and settled transcript links through the existing file-opening preference"
     done = true
 
   [[mission.task]]
+    id = "t-05a87ab4"
     title = "Script the exact Mission 519 click route and install the verified release build"
     done = true
+
+  [[mission.task]]
+    id = "t-76382176"
+    title = "Reconcile four preserved local-link revisions against current scene/renderers and qualify exact handler path identity with literal-percent RED/GREEN; preserve historical acceptance and leave mounted SwiftUI/list OS activation explicitly unknown."
 
   [[mission.comment]]
     text = "DONE 2026-09-21. Trigger: the Phase 519 local design link rendered as clickable but did nothing. Evidence/mechanism: Foundation preserved the absolute target as a schemeless URL, then both the SwiftUI live tail and TextKit settled document delegated it to the system web opener. Change: a shared narrow router recognizes absolute schemeless paths and local file URLs, rejects relative/web/custom/remote-host targets, and hands accepted paths to the existing FileLinkOpen preference and containment policy. Verification: the focused suite passes 11/11 including a direct settled-document click of the exact Phase 519 link shape; the full menubar suite passes 1,441 tests with 31 intentional skips and zero failures; the 129-view snapshot harness passed inside that suite; release build v1.1.0-2228-g1a9f2c23 compiled, signed, and installed in /Applications. Confidence: high for both renderer paths and exact target parsing; the running pre-fix process must relaunch to load the installed binary."
     at = "2026-09-21T06:43:00Z"
+
+  [[mission.comment]]
+    text = "Owner-kept legacy4 review: accepted AppKit/settled routing and M711 scene architecture cover distinct earlier goals; no wholesale replay. Separate current localPath percent-decoding identity hypothesis requires actual pure production-handler/Markdown RED before any minimal fix. External-app/focus/LaunchServices activation prohibited; mounted SwiftUI/list activation remains UNKNOWN. Original three done tasks and old source/guidance are preserved."
+    at = "2026-10-15T10:03:39Z"
+
+  [[mission.comment]]
+    text = "Legacy4 bounded reconciliation qualified: unchanged handler7methods=4healthyPASS/3literalFAIL with88 exact path assertions, all44literal forms dispatched once; separate unchanged edge1method/8formsPASS. Mechanism: URL.path decoded before a second percent decode, retargeting literal %20/%2F/%25 and dot-text names. Minimal encoded-path accessor plus one decode gives matching8PASS/80diagnostics and affected26PASS/0FAIL/0SKIP. Native SwiftUI/list activation remains UNKNOWN; no old globalhandler or TextKit replay. Three original done tasks/source/guidance preserved. Ready pending normal hooks and coordinator integration; bounded t-76382176 stays pending."
+    at = "2026-10-15T10:33:38Z"
 
 [[mission]]
   id = "m-483ae1f7"
