@@ -320,6 +320,7 @@ func gatherOwnerEyeNotificationEvents(surfaces []ownerEyeSurface) []ownereye.Not
 type statusSummaryOwnerEye struct {
 	Attention         int      `json:"attention"`
 	AttentionProjects []string `json:"attention_projects"`
+	ReviewTotal       int      `json:"review_total"`
 }
 
 type statusWireOwnerEye struct {
@@ -343,6 +344,8 @@ type roadmapWireOwnerEye struct {
 func gatherOwnerEyeCountClaims(surfaces []ownerEyeSurface) []ownereye.CountClaim {
 	var claims []ownereye.CountClaim
 
+	var statusReviewTotal int
+	haveStatusReviewTotal := false
 	if raw := findSurface(surfaces, "status"); raw != nil {
 		var w statusWireOwnerEye
 		if json.Unmarshal(raw, &w) == nil {
@@ -350,6 +353,7 @@ func gatherOwnerEyeCountClaims(surfaces []ownerEyeSurface) []ownereye.CountClaim
 				Surface: "status", Field: "summary.attention",
 				Claimed: w.Summary.Attention, Actual: len(w.Summary.AttentionProjects),
 			})
+			statusReviewTotal, haveStatusReviewTotal = w.Summary.ReviewTotal, true
 		}
 	}
 
@@ -364,6 +368,25 @@ func gatherOwnerEyeCountClaims(surfaces []ownerEyeSurface) []ownereye.CountClaim
 				ownereye.CountClaim{Surface: "inbox", Field: "total_vs_items", Claimed: w.Total, Actual: len(w.Items)},
 				ownereye.CountClaim{Surface: "inbox", Field: "total_vs_by_kind", Claimed: w.Total, Actual: sumByKind},
 			)
+			// CROSS-surface claim (the bell-vs-inbox count-mismatch fix,
+			// mission "one number for needs you"): status --json's
+			// summary.review_total and inbox --json's total are computed by
+			// the SAME reviewQueueTotal/gatherInbox aggregation (48h cutoff,
+			// noPRs=true -- both self-execs above use --no-prs / the status
+			// verb's internal noPRs=true), from two INDEPENDENT subprocess
+			// invocations. They have no reason to diverge; if they do, one of
+			// the two call sites drifted (a cutoff, a kind filter, a noPRs
+			// flag) without the other being updated. This is the ONE claim
+			// in this file that joins two DIFFERENT surfaces rather than a
+			// surface's own self-reported total against its own list -- the
+			// same "count disagrees with the thing it's counting" class,
+			// just spanning a process boundary instead of a single payload.
+			if haveStatusReviewTotal {
+				claims = append(claims, ownereye.CountClaim{
+					Surface: "status", Field: "summary.review_total_vs_inbox.total",
+					Claimed: statusReviewTotal, Actual: w.Total,
+				})
+			}
 		}
 	}
 

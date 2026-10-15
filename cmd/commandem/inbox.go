@@ -372,6 +372,41 @@ func inboxByKind(items []inboxItem) map[string]int {
 	return byKind
 }
 
+// reviewQueueDefaultCutoff is the lookback window reviewQueueTotal shares
+// with cmdInbox's own default (--since unset): 48h.
+const reviewQueueDefaultCutoff = 48 * time.Hour
+
+// reviewQueueTotal is the ONE canonical Go-computed "review queue" count:
+// exactly what `commandem inbox --no-prs --json`'s top-level "total" would
+// report (same gatherInbox cutoff/kind/noPRs), callable in-process so a
+// surface that already pays for a snapshot/stream tick doesn't need a
+// second subprocess to agree with `commandem inbox`.
+//
+// noPRs is always true here, matching the existing cost tradeoff the
+// Swift background poll and doctor --owner-eye's self-exec both already
+// make (NotificationCenterStore.backgroundIncludesPRs, the "inbox"
+// ownerEyeSurface spec): a live-polled surface (status --json, the
+// `stream` snapshot event, /api/status) must stay cheap -- gh's PR
+// fan-out measured 7.5s on a 40-repo registry vs 0.04s without it (see
+// CommandemInbox.arguments's doc comment). `commandem inbox --json` (no
+// --no-prs) and /api/inbox stay the PR-inclusive, authoritative total for
+// when a client actually opens the review queue.
+//
+// This is deliberately narrower than the menubar notification bell's
+// count: the bell additionally folds in non-review project attention,
+// fleet runs, and update/denial sources, then filters by locally
+// dismissed/seen state and per-category preferences no Go process can see
+// (see NotificationCenterView.swift's doc comment and
+// NotificationCenterStore.count). review_total gives every Go-fed
+// surface (CLI status summary, the stream snapshot, /api/status) ONE
+// shared definition of "the actionable review queue size" so they can't
+// silently drift from `commandem inbox` by re-deriving the merge
+// differently -- see doctor_ownereye.go's review_total_vs_inbox_total
+// CountClaim, which asserts the two independently-computed numbers agree.
+func reviewQueueTotal(ctx context.Context) int {
+	return len(gatherInbox(ctx, time.Now().Add(-reviewQueueDefaultCutoff), "", true))
+}
+
 func inboxApprovals() []inboxItem {
 	entries, err := approvals.List()
 	if err != nil {
