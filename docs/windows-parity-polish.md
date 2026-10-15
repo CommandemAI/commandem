@@ -45,8 +45,20 @@ Generated payloads, service behavior and credential handling are unchanged.
 
 Actual receipts and verdicts are recorded in [the validation record](../windows/VALIDATION.md)
 and support `orchestration/evidence/codex-windows-polish-20261015/`.
-Native qualification is pending at the source checkpoint; portable formatting
-controls pass 35 cases, with the original and malformed-date failures retained.
+Checkpoint `508b747d` passes 254 fresh Windows VM tests, zero failures/skips.
+The ARM64 Debug product and both linked fixtures build with zero warnings/errors.
+All five matching native UI controls pass, including the available-history
+positive, actual tooltips and common pane origins. The fixed-clock refresh
+control passes the previously failing age checks without changing OS time.
+Portable formatting controls pass 35 cases; original failures remain retained.
+
+Root and independent reviewers individually view all eight fresh final PNGs;
+each decodes to three matching native pixel buffers. Dispatch makes exactly
+five synthetic actions, read scope makes zero and disables all six mutators.
+The gallery is `orchestration/screens/windows/2fc4938ec8944847979ab05cdf2da959/`.
+Source/runtime pins remain stable, owned tasks/processes are closed and the VM
+slot is released. These checks use a synthetic API, not a real server/provider.
+Actual testhost CPU identity is unmeasured; physical x64 acceptance stays open.
 
 ## Remaining parity, ranked by daily-use impact
 
