@@ -88,19 +88,18 @@ func sessionsPage(sessions ...map[string]any) []byte {
 // (design-agent-builder.md section 8); this test pins the contract M3 will
 // rely on.
 func TestManagedSurfaceRequiresActionEntersAttention(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(sessionsPage(map[string]any{
-			"id":     "sesn_needs_you",
-			"status": "idle",
-			"stop_reason": map[string]any{
-				"type": "requires_action",
-			},
+	srv := httptest.NewServer(managedLegacyFixtureHandler(t,
+		map[string]map[string]any{
+			"sesn_needs_you": {"type": "requires_action", "event_ids": []string{"sevt_tool_needs_you"}},
+		},
+		map[string]any{
+			"id":         "sesn_needs_you",
+			"status":     "idle",
 			"metadata":   map[string]string{"commandem_run_id": "7-abc"},
 			"created_at": time.Now().UTC().Format(time.RFC3339),
 			"updated_at": time.Now().UTC().Format(time.RFC3339),
-		}))
-	}))
+		},
+	))
 	defer srv.Close()
 	t.Setenv("COMMANDEM_TEST_MANAGED_KEY", "sk-ant-test")
 
@@ -218,14 +217,11 @@ func TestManagedSurfaceNoCredentialIsCheapNoop(t *testing.T) {
 // client-side filter is load-bearing.
 func TestManagedSurfaceFiltersToCommandemSessions(t *testing.T) {
 	now := time.Now().UTC().Format(time.RFC3339)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(sessionsPage(
-			map[string]any{"id": "sesn_ours", "status": "running", "metadata": map[string]string{"commandem_run_id": "1-a"}, "created_at": now, "updated_at": now},
-			map[string]any{"id": "sesn_foreign", "status": "running", "metadata": map[string]string{"owner": "someone-else"}, "created_at": now, "updated_at": now},
-			map[string]any{"id": "sesn_no_metadata", "status": "running", "created_at": now, "updated_at": now},
-		))
-	}))
+	srv := httptest.NewServer(managedLegacyFixtureHandler(t, nil,
+		map[string]any{"id": "sesn_ours", "status": "running", "metadata": map[string]string{"commandem_run_id": "1-a"}, "created_at": now, "updated_at": now},
+		map[string]any{"id": "sesn_foreign", "status": "running", "metadata": map[string]string{"owner": "someone-else"}, "created_at": now, "updated_at": now},
+		map[string]any{"id": "sesn_no_metadata", "status": "running", "created_at": now, "updated_at": now},
+	))
 	defer srv.Close()
 	t.Setenv("COMMANDEM_TEST_MANAGED_KEY", "sk-ant-test")
 
@@ -245,29 +241,28 @@ func TestManagedSurfaceFiltersToCommandemSessions(t *testing.T) {
 // doesn't recompute it).
 func TestManagedSurfaceReceiptsDeriveCostAndSkipInFlight(t *testing.T) {
 	now := time.Now().UTC().Format(time.RFC3339)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(sessionsPage(
-			map[string]any{
-				"id": "sesn_done", "status": "idle",
-				"stop_reason": map[string]any{"type": "end_turn"},
-				"metadata":    map[string]string{"commandem_run_id": "1-a", "commandem_project": "api", "commandem_task": "fix bug"},
-				"usage":       map[string]any{"list_cost": map[string]any{"amount": "187", "currency": "USD"}},
-				"created_at":  now, "updated_at": now,
-			},
-			map[string]any{
-				"id": "sesn_running", "status": "running",
-				"metadata":   map[string]string{"commandem_run_id": "2-b"},
-				"created_at": now, "updated_at": now,
-			},
-			map[string]any{
-				"id": "sesn_budget_failed", "status": "idle",
-				"stop_reason": map[string]any{"type": "budget_reached"},
-				"metadata":    map[string]string{"commandem_run_id": "3-c"},
-				"created_at":  now, "updated_at": now,
-			},
-		))
-	}))
+	srv := httptest.NewServer(managedLegacyFixtureHandler(t,
+		map[string]map[string]any{
+			"sesn_done":          {"type": "end_turn"},
+			"sesn_budget_failed": {"type": "budget_reached"},
+		},
+		map[string]any{
+			"id": "sesn_done", "status": "idle",
+			"metadata":   map[string]string{"commandem_run_id": "1-a", "commandem_project": "api", "commandem_task": "fix bug"},
+			"usage":      map[string]any{"list_cost": map[string]any{"amount": "187", "currency": "USD"}},
+			"created_at": now, "updated_at": now,
+		},
+		map[string]any{
+			"id": "sesn_running", "status": "running",
+			"metadata":   map[string]string{"commandem_run_id": "2-b"},
+			"created_at": now, "updated_at": now,
+		},
+		map[string]any{
+			"id": "sesn_budget_failed", "status": "idle",
+			"metadata":   map[string]string{"commandem_run_id": "3-c"},
+			"created_at": now, "updated_at": now,
+		},
+	))
 	defer srv.Close()
 	t.Setenv("COMMANDEM_TEST_MANAGED_KEY", "sk-ant-test")
 
