@@ -2304,6 +2304,28 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 - polaris: `gofmt` + `go vet` + the secret-scan gate (`commandem redact --check`) at commit; `go test ./...` at the pre-push stage
 - beacon: `ruff --fix` + `ruff-format`
 
+**Swift tests: focused at commit, full suite at the merge batch (owner
+decision 2026-10-15).** `swift-test-menubar` used to run the FULL menubar
+`swift test` (~3,300 tests, 10-20 min under load) on every commit touching
+`menubar/*.swift` -- far past a commit-hook budget, and exactly the kind of
+cost the stash-race note above already moved `go test ./...` off of. It now
+runs `scripts/git-hooks/swift-test-focused.sh`, which always does a full
+`swift build --build-tests` (a compile check -- catches a cross-module break
+even when no test exercises the broken path) plus a FOCUSED `swift test
+--filter` over: every changed test file's own XCTestCase classes; the test
+classes whose file name starts with a changed source file's "stem" (its base
+type name with one trailing generic suffix word -- View, Pane, Row, ... --
+stripped, e.g. `RoadmapView.swift` -> stem `Roadmap` -> every `Roadmap*Tests`
+class); and a small always-run smoke set (`WireVocabTests`,
+`StreamArgumentsTests`, `RenderStormGuardTests` -- the wire-vocabulary
+contract, the stream decode contract, and the hot-read render-discipline
+regression gate, 21 methods total). An empty selection never means zero
+tests: the smoke set runs alone and the hook says so explicitly.
+`COMMANDEM_FULL_SWIFT_TEST=1` is the named escape hatch back to the full
+suite at commit time. The full, unfiltered suite now lives at the MERGE
+BATCH instead: the integration lane runs `make swift-test-full` once before
+landing a batch of workbench commits, not on every individual commit.
+
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
 SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
 if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
