@@ -846,23 +846,10 @@ func (s *webServer) writeStatusResponse(w http.ResponseWriter, projects []projec
 
 // --- /api/project: read-only per-project detail drill-down ---
 
-type webCheckJSON struct {
-	Name string `json:"name"`
-	OK   bool   `json:"ok"`
-}
-
-type webProjectDetailJSON struct {
-	Name       string         `json:"name"`
-	WorkingDir string         `json:"working_dir"`
-	Bucket     string         `json:"bucket"`
-	Summary    string         `json:"summary"`
-	Suggest    string         `json:"suggest"`
-	GitBranch  string         `json:"git_branch,omitempty"`
-	GitDirty   bool           `json:"git_dirty"`
-	GitAhead   int            `json:"git_ahead"`
-	GitBehind  int            `json:"git_behind"`
-	Checks     []webCheckJSON `json:"checks"`
-}
+// webCheckJSON/webProjectDetailJSON are contract.ProjectCheck/
+// contract.ProjectDetail -- true relocations; see internal/contract/project.go.
+type webCheckJSON = contract.ProjectCheck
+type webProjectDetailJSON = contract.ProjectDetail
 
 func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
@@ -917,24 +904,9 @@ func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
 // view polls this; kill dispatch rides /api/dispatch behind
 // --allow-dispatch) ---
 
-type webRunJSON struct {
-	RunID   string `json:"run_id"`
-	Project string `json:"project"`
-	Task    string `json:"task"`
-	Phase   string `json:"phase"`
-	// Additive fields (never rename/remove: the iOS client decodes these).
-	Kind      string `json:"kind,omitempty"`       // conduct | orchestrate | autopilot | "" (enqueue/ask)
-	Account   string `json:"account,omitempty"`    // non-secret provider Profile attribution
-	Err       string `json:"err,omitempty"`        // terminal failure reason
-	OutTokens int64  `json:"out_tokens,omitempty"` // cumulative output tokens
-	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
-	Live      string `json:"live,omitempty"`       // one-line current activity; in-flight runs only
-	Node      string `json:"node,omitempty"`       // remote Outpost node this run came from (phase 3); empty = local
-	// SwarmID / SwarmWorker link a run to the swarm that launched it (S11),
-	// for local and node-hosted workers alike; absent on unstamped runs.
-	SwarmID     string `json:"swarm_id,omitempty"`
-	SwarmWorker string `json:"swarm_worker,omitempty"`
-}
+// webRunJSON is contract.RunRow -- a true relocation; see
+// internal/contract/queue.go.
+type webRunJSON = contract.RunRow
 
 type webQueueResponse struct {
 	Runs      []webRunJSON     `json:"runs"`
@@ -1079,49 +1051,56 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 
 // --- /api/roadmap: read-only cross-project roadmap rollup (P#13) ---
 
+// roadmapProjectToContract/roadmapMissionToContract mirror
+// internal/roadmap.RollupRow/MissionCard into contract.RoadmapProject/
+// RoadmapMission field-for-field (see internal/contract/roadmap.go's doc
+// comment for why these are mirrored rather than relocated: internal/
+// roadmap pulls in internal/registry, a real project-specific dependency
+// contract does not take). contract_roadmap_test.go's
+// TestRoadmapTypesMirrorRoadmapPackage is the structural drift guard.
+func roadmapProjectToContract(r roadmap.RollupRow) contract.RoadmapProject {
+	return contract.RoadmapProject{Project: r.Project, Now: r.Now, Done: r.Done, Total: r.Total}
+}
+
+func roadmapMissionToContract(m roadmap.MissionCard) contract.RoadmapMission {
+	return contract.RoadmapMission{
+		Project: m.Project, WorkingDir: m.WorkingDir, ID: m.ID, Index: m.Index,
+		Title: m.Title, Status: m.Status, Note: m.Note, Issue: m.Issue,
+		TasksDone: m.TasksDone, TasksTotal: m.TasksTotal, Due: m.Due,
+		Priority: m.Priority, Estimate: m.Estimate,
+		PlannedStart: m.PlannedStart, PlannedEnd: m.PlannedEnd,
+		DependsOn: m.DependsOn, DependencyIssues: m.DependencyIssues,
+		GateID: m.GateID, GateReadiness: m.GateReadiness,
+		LastComment: m.LastComment, LastCommentAt: m.LastCommentAt,
+		LocalCommentCount: m.LocalCommentCount,
+	}
+}
+
 func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 	rows, done, total, active := roadmap.Rollup()
-	if rows == nil {
-		rows = []roadmap.RollupRow{}
+	projects := make([]contract.RoadmapProject, 0, len(rows))
+	for _, r := range rows {
+		projects = append(projects, roadmapProjectToContract(r))
 	}
 	cards, campaigns := roadmap.BoardData() // durable targets for mobile drill-downs
-	if cards == nil {
-		cards = []roadmap.MissionCard{}
-	}
-	if campaigns == nil {
-		campaigns = []roadmap.CampaignCard{}
+	missions := make([]contract.RoadmapMission, 0, len(cards))
+	for _, c := range cards {
+		missions = append(missions, roadmapMissionToContract(c))
 	}
 	// Campaign drill-down needs stable identity and display metadata, not the
 	// host filesystem path carried by the desktop board card.
-	type mobileCampaign struct {
-		Project           string `json:"project"`
-		ID                string `json:"id,omitempty"`
-		Index             int    `json:"index"`
-		Title             string `json:"title"`
-		Status            string `json:"status"`
-		Why               string `json:"why,omitempty"`
-		Due               string `json:"due,omitempty"`
-		MissionsDone      int    `json:"missions_done,omitempty"`
-		MissionsTotal     int    `json:"missions_total,omitempty"`
-		LocalCommentCount int    `json:"local_comment_count,omitempty"`
-	}
-	mobileCampaigns := make([]mobileCampaign, 0, len(campaigns))
+	mobileCampaigns := make([]contract.RoadmapCampaign, 0, len(campaigns))
 	for _, campaign := range campaigns {
-		mobileCampaigns = append(mobileCampaigns, mobileCampaign{
+		mobileCampaigns = append(mobileCampaigns, contract.RoadmapCampaign{
 			Project: campaign.Project, ID: campaign.ID, Index: campaign.Index,
 			Title: campaign.Title, Status: campaign.Status, Why: campaign.Why, Due: campaign.Due,
 			MissionsDone: campaign.MissionsDone, MissionsTotal: campaign.MissionsTotal,
 			LocalCommentCount: campaign.LocalCommentCount,
 		})
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"projects":       rows,
-		"active":         active,
-		"missions_done":  done,
-		"missions_total": total,
-		"missions":       cards,
-		"campaigns":      mobileCampaigns,
+	writeJSON(w, contract.RoadmapResponse{
+		Projects: projects, Active: active, MissionsDone: done, MissionsTotal: total,
+		Missions: missions, Campaigns: mobileCampaigns,
 	})
 }
 
@@ -1190,10 +1169,9 @@ type webDispatchRequest struct {
 	Flags   map[string]string `json:"flags,omitempty"`
 }
 
-type webDispatchResponse struct {
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
-}
+// webDispatchResponse is contract.DispatchResponse -- a true relocation;
+// see internal/contract/dispatch.go.
+type webDispatchResponse = contract.DispatchResponse
 
 var webAllowedActions = map[string]bool{
 	"ack":    true,
