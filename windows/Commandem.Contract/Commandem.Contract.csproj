@@ -10,7 +10,7 @@
     more specific TFM (like the WinUI app's) can still reference. See
     docs/design-api-contract.md section 5's C# row and
     internal/contract/csharp.go's package doc comment for how
-    Generated/*.g.cs is produced -- do not add source files under
+    Generated/*.g.cs is produced. Do not add source files under
     Generated/ by hand; regenerate with
     `go run ./internal/contract/gen -lang csharp -out windows/Commandem.Contract/Generated`
     (or `make generate-contract-cs`) and commit the result.
@@ -25,8 +25,8 @@
     <AssemblyName>Commandem.Contract</AssemblyName>
     <!-- Generated/*.g.cs is committed (like contract/schema/*.v1.json),
          not dev-time-only npx output, so it is compiled like any other
-         source file via the SDK's default **/*.cs glob -- no explicit
-         <Compile Include> needed. -->
+         source file via the SDK's default **/*.cs glob: no explicit
+         Compile/Include entry needed. -->
   </PropertyGroup>
 
 </Project>
