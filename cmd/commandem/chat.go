@@ -301,7 +301,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
-			ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode,
+			ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 		}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
 			return agents.ChatViaAgent(providerCtx, ta, opts, input, output)
 		})
@@ -349,7 +349,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	}
 	err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
 		Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
-		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode,
+		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
 		return agents.Chat(providerCtx, opts, input, output)
 	})
