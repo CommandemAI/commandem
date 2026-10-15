@@ -2121,14 +2121,43 @@ final class BubbleLayoutManager: NSLayoutManager {
         clamped.reserveCapacity(rectCount)
         for i in 0..<rectCount {
             let fill = rectArray[i]
-            // Match each fill to the line it sits on by vertical overlap, then
-            // clamp horizontally to that line's glyphs.
-            guard let line = used.first(where: { $0.intersects(fill) })
-                    ?? used.min(by: { abs($0.midY - fill.midY) < abs($1.midY - fill.midY) })
-            else { continue }
-            let r = Self.clampFill(fill, toLineUsed: NSRect(x: line.minX, y: fill.minY,
-                                                            width: line.width, height: fill.height))
-            if !r.isEmpty { clamped.append(r) }
+            // THE BUG (owner report 2026-10-15: "when i select text it
+            // doesn't select text the way that would be expected" -- a
+            // multi-paragraph drag selection painted as ONE fixed-width
+            // block, wrapped lines spilling text past its right edge).
+            //
+            // `rectArray` is NOT one rect per visual line: for a multi-line
+            // selection AppKit merges every CONSECUTIVE fully-selected line
+            // into one tall "ribbon" rect (continuous highlighting instead
+            // of stacked stripes), and only a genuinely partial line (the
+            // selection's own first/last line) gets its own rect. Matching
+            // ONLY the first `used` line that intersects such a rect --
+            // this override's original logic, correct for the inline-code
+            // case it was built for, where a short run never spans more
+            // than one line -- and clamping the WHOLE ribbon to that one
+            // line's width collapses every other line's own measured width
+            // into it. A short first paragraph followed by a longer wrapped
+            // one reproduces exactly the reported shape: everything below
+            // the short line clamps to the short line's width until the
+            // selection's true last (unmerged) line.
+            //
+            // Fix: split each fill rect across EVERY line it intersects,
+            // clamping each resulting band to that line's own width within
+            // the vertical slice where the two overlap -- so a 5-line
+            // ribbon becomes 5 independently-clamped bands instead of 1.
+            let intersecting = used.filter { $0.intersects(fill) }
+            let lines = intersecting.isEmpty
+                ? used.min(by: { abs($0.midY - fill.midY) < abs($1.midY - fill.midY) }).map { [$0] } ?? []
+                : intersecting
+            for line in lines {
+                let bandMinY = max(fill.minY, line.minY)
+                let bandMaxY = min(fill.maxY, line.maxY)
+                guard bandMaxY > bandMinY else { continue }
+                let band = NSRect(x: fill.minX, y: bandMinY, width: fill.width, height: bandMaxY - bandMinY)
+                let r = Self.clampFill(band, toLineUsed: NSRect(x: line.minX, y: bandMinY,
+                                                                width: line.width, height: bandMaxY - bandMinY))
+                if !r.isEmpty { clamped.append(r) }
+            }
         }
         guard !clamped.isEmpty else { return }
         color.setFill()

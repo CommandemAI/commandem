@@ -3054,6 +3054,71 @@ enum Snapshot {
             }
         }
 
+        // SELECTION, not just paint (owner report 2026-10-15: "when i select
+        // text it doesn't 'normally' select text the way that would be
+        // expected" -- a screenshot showing a multi-paragraph drag selection
+        // painted as one fixed-width block, wrapped text spilling past the
+        // highlight's right edge). TranscriptSelectionHighlightProbeTests
+        // pins the fix numerically; this renders the SAME class of selection
+        // through the real production pipeline (TranscriptDoc.buildWithRanges,
+        // the same BubbleLayoutManager TranscriptDocView/AppKitTranscriptView
+        // ship) so a visual regression is eyeballable, not just measured.
+        // Goes around `shot()` -- that helper hosts a SwiftUI tree and has no
+        // hook to reach the mounted NSTextView to set a selection -- and
+        // builds the same real NSTextView/BubbleLayoutManager/NSTextContainer
+        // stack `TranscriptDocView.makeNSView` does, directly.
+        trace("34d-transcript-selection")
+        do {
+            let short = CommandemChat.ChatMessage(role: "assistant", text: "Thanks, happy to help.")
+            let longA = CommandemChat.ChatMessage(role: "assistant", text:
+                "The open-source release is still in preparation, and the repo isn't "
+                + "public yet. We're targeting a live product demo soon and will share "
+                + "the repository link once the release is ready.")
+            let style = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size("100"),
+                                            designName: "System", bubbleName: "Blue",
+                                            showSender: true, showStamp: false,
+                                            bubbleRadius: ChatAppearancePrefs.bubbleRadius,
+                                            agentName: "Codex")
+            let built = TranscriptDoc.buildWithRanges([short, longA], style: style,
+                                                       newMarker: nil, policy: nil)
+
+            let size = CGSize(width: 420, height: 220)
+            let storage = NSTextStorage()
+            let layout = BubbleLayoutManager()
+            layout.bubbleRadius = style.bubbleRadius
+            let container = NSTextContainer(size: NSSize(width: size.width, height: .greatestFiniteMagnitude))
+            container.widthTracksTextView = true
+            container.lineFragmentPadding = 0
+            storage.addLayoutManager(layout)
+            layout.addTextContainer(container)
+            storage.setAttributedString(built.text)
+
+            let tv = NSTextView(frame: NSRect(origin: .zero, size: size), textContainer: container)
+            tv.isEditable = false
+            tv.isSelectable = true
+            tv.drawsBackground = true
+            tv.backgroundColor = .windowBackgroundColor
+            tv.textContainerInset = NSSize(width: 0, height: 0)
+            tv.selectedTextAttributes = [.backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30)]
+            layout.ensureLayout(for: container)
+            // Select from the first message's text through partway into the
+            // second -- the exact shape the owner's screenshot shows (a short
+            // paragraph's selection extended down across a longer wrapped one).
+            tv.selectedRange = NSRange(location: 0, length: min(storage.length, 140))
+
+            let win = NSWindow(contentRect: CGRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = tv
+            win.setIsVisible(true)
+            win.makeFirstResponder(tv)
+            if let rep = tv.bitmapImageRepForCachingDisplay(in: tv.bounds) {
+                tv.cacheDisplay(in: tv.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: "\(dir)/34d-transcript-selection.png"))
+                }
+            }
+            win.orderOut(nil)
+        }
 
         // The FULL document chat renderer (stage 2, with the per-message
         // action link runs) -- the branch that shipped default-ON for four
