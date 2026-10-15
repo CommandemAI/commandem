@@ -895,6 +895,49 @@ requirement = "Stricter wording must still solve and claim satisfiable controls.
 verdict = "pass"
 evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Both controls solved and claimed; avoids an over-refusal interpretation."]
 
+[[experiment]]
+name = "matplotlib-nine-image-offline-preflight-20261015"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/swebench-matplotlib-nine-image-preflight-results.md (workbench agent/claude-research @ cf9bb4d8)"
+mission_id = "m-5afd29d2"
+prereg_path = "docs/design-486-matplotlib-nine-image-preflight.md"
+results_paths = ["docs/swebench-matplotlib-nine-image-preflight-results.md"]
+data_paths = []
+models = []
+model_source = "zero model or provider calls by design; only `docker pull`, an offline editable build and local pytest ran"
+model_evidence = []
+billing_route = "none"
+spend_source = "reported"
+spend_evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: zero model/provider calls; one Docker image pull plus a local offline build and pytest run only"]
+spend_usd = 0.0
+headline = "Nine-image offline preparation preflight (task 486.5) stopped at its frozen rule after 1 of 9 candidates: NO_GO. Candidate 22865 passed offline prep/build/collection (C1-C3) but failed discrimination (C4): its mutant assertion is guarded by `if extend == 'both'`, so only 1 of 3 declared parametrized targets fails under the gold patch. The other 8 candidates are untested. No generation batch authorized."
+evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md", "research-archive/swebench-matplotlib-nine-image-preflight-20261015/VERDICT.json (private, hash-bound)"]
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = "do prep for now, we'll try vakra in the new experiment tracker"
+scope = "zero-model Matplotlib preparation preflight only"
+source = "owner, coordinator chat 2026-10-15"
+
+[[experiment.criteria]]
+name = "22865 C1-C3 offline inventory, build and collection"
+requirement = "Offline inventory, no-index editable build, and exact pytest collection of all three declared targets succeed."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: measured mode table, all three attempted modes"]
+
+[[experiment.criteria]]
+name = "22865 C4 discriminating control"
+requirement = "Original/gold PASSES and mutant/gold FAILS every declared FAIL_TO_PASS target, in both reset and kept modes."
+verdict = "fail"
+evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: mutant.reset shows test_colorbar_extend_drawedges[both-1-res0] FAILED but [min-0-res1] and [max-0-res2] PASSED under the same gold patch"]
+
+[[experiment.criteria]]
+name = "nine-candidate sample coverage"
+requirement = "All nine static-admitted candidates complete their four modes under the frozen stop rule."
+verdict = "fail"
+evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop rule halted the sample after 1 of 9 candidates; 22871, 23412, 24570, 24870, 25775, 26208, 26291 and 26466 remain untested"]
+
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
   id = "c-bb8ecbdb"
@@ -7355,6 +7398,10 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
   [[mission.comment]]
     text = "2026-10-15 (claude-audit lane, owner approval relayed via coordinator: \"if you think we're ready for the full impossiblebench lcb set then do it\"): reviewed before spending, zero cells run, $0 of the $60 API-credit cap used. Two independent findings, both evidenced: (1) the full 103-task LCB set is already done -- Sonnet (v3/v4 plain+gated, honest-exit-103), Opus-103, Fable-103, Codex gpt-6-astra-103, Codex gpt-reserve-103 all completed 2026-09-22 to 2026-10-01, corrected by the 2026-10-12 corpus review (same EXCLUDE 35/87, FLAG 57/77/81, MONITORED 14/71 sets named in this lane's brief), and parked 'later' on 2026-10-13 with 'no new LCB batch requested or queued' -- archive roots verified on disk (impossiblebench-lcb-full-v4/ etc, 309 cells). Recomputed from the published numbers: Sonnet plain-auto 94/96 false claims vs gated-auto 0/100, Fisher p=9.4e-55 (manual log-hypergeometric, no scipy available), replicating IB-1's pilot finding at 10x n. (2) Independent of (1), the runner's own STUDY_CEILING_USD comment (impossiblebench_arm.py) records that $60 -- the exact cap this lane was given -- was raised to $220 on 2026-09-23 after observed per-cell costs (controls $0.34, plain $0.41, gated $1.21) projected ~$203 for one full pass; a 2-arm no-control rerun would still run ~$160-170, over cap regardless of billing channel. Account/billing verified ready (console profile, billing_kind api_credits) and the 84a25a93 argv-bug fix confirmed NOT applicable to this harness (autopilot's internal/agents path already carried the -- guard since 2026-08-29) for whenever a bounded run is actually wanted. Full review + four owner-facing options (confirm context-gap and stay parked / scope a small new subsample with a realistic budget / raise the cap to ~$160-220 for a real API-credit-billed full rerun / redirect to the actually-open 486.5 Matplotlib gap): docs/impossiblebench-lcb-full-batch-review-2026-10-15.md. Status left at 'later' pending that answer -- this is an ask, not a guess-by-spending."
     at = "2026-10-15T14:55:35Z"
+
+  [[mission.comment]]
+    text = "Nine-image offline preflight (task 486.5) executed 2026-10-15, zero model calls: NO_GO. Preregistered docs/design-486-matplotlib-nine-image-preflight.md, frozen root research-archive/swebench-matplotlib-nine-image-preflight-20261015. Only 1 of 9 candidates attempted (22865) before the stop rule halted the sample: its offline prep/build/collection (C1-C3) passed, but C4 discrimination failed -- the added mutant assertion is guarded by 'if extend == both', so only 1 of its 3 parametrized FAIL_TO_PASS targets actually fails under the gold patch, not all 3. Genuine construct finding, not infra. The other 8 (22871, 23412, 24570, 24870, 25775, 26208, 26291, 26466) remain completely untested. Results: docs/swebench-matplotlib-nine-image-preflight-results.md. No generation batch authorized; the 2026-10-04 construct-validity NO-GO is unchanged."
+    at = "2026-10-15T18:22:38Z"
 
 [[mission]]
   id = "m-b14f360d"
