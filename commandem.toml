@@ -19089,7 +19089,6 @@ missions = [
   [[mission.comment]]
     text = "Integration10 caught an authored fixture regression: SmartReply model/fallback witnesses still inspected argv after Claude one-shot input moved to stdin. Local unchanged candidate reproduces both exact content failures; only the receipt filename changed, with all assertions retained. Matching4PASS, receipt-omission contrast fails both model arms as intended, finalfixture restored exact. Requested broader E2E28PASS and focusedCLI66PASS, zeroFAIL/SKIP; native agent/chat transports unaffected. Original full integration failure remains recorded; coordinator grading/land pending. Audio planning checkpoint separate; no Audio execution or paid calls."
     at = "2026-10-15T14:00:47Z"
-# <<< commandem roadmap <<<
 
 [[mission]]
   id = "m-1bb2bf99"
@@ -19110,4 +19109,8 @@ missions = [
   [[mission.comment]]
     text = "Final frozen affected native selection29PASS/0FAIL/0SKIP, natural0; exact held-lease omission RED accepted Refresh and actual2 joined calls versus restored1. All4 semantic omission contrasts retained; body/thread and publication negatives retained. Private pixel path instrument negatives/compile correction disclosed separately. Playback prefix, shipped2snapshot+7playback tests, gestures and8reader fixtures byte-exact. Normal focused commit hook/coordinator full native integration remain pending; broad real-OS/action claims stay open."
     at = "2026-10-15T14:57:03Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 coordinator: landed on main via integrate11 (77531d85 + 803420b6, merge 89bd4e84). Full swift-test-full rerun 3442 tests / 0 failures in 535s at load ~22; the prior run's 17 unexpected failures came under load ~100 over 83 min and did not reproduce (load-induced, per-test log not kept for that run). Still open: the OS/AX claims, which Codex reports as unqualified, so the Mission stays now."
+    at = "2026-10-15T17:05:48Z"
 # <<< commandem roadmap <<<
