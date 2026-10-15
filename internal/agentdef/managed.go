@@ -64,6 +64,7 @@ func ImportManaged(data []byte, format Format) (Definition, error) {
 // expose routing, project scopes, local policy or other Commandem-only fields.
 // Unmodeled edits and unresolved permission translations return an error.
 // Server response fields are retained in provenance/raw but omitted on create.
+// Callers presenting a successful payload must also show ManagedExportWarnings.
 func ExportManaged(def Definition, format Format) ([]byte, error) {
 	if format != FormatJSON && format != FormatYAML {
 		return nil, fmt.Errorf("Managed export requires json or yaml, got %q", format)
@@ -168,6 +169,7 @@ var managedKnownCapabilities = []string{"bash", "read", "write", "edit", "glob",
 // only a fresh starting object and the D7 permission mapping ExportManaged
 // structurally cannot make (it only ever carries an imported, already-
 // resolved policy forward, or refuses the edit via ErrManagedPermissionPolicy).
+// Callers presenting a successful payload must also show ManagedExportWarnings.
 func OriginateManaged(def Definition) (map[string]any, error) {
 	if err := writableVersion(def); err != nil {
 		return nil, err
@@ -654,14 +656,18 @@ func managedPatchCapabilities(object map[string]any, current []string) error {
 }
 
 func managedPatchMCPServers(object map[string]any, current, previous []MCPServer) error {
+	current = managedMCPExportSelection(current)
+	if reflect.DeepEqual(current, previous) {
+		return nil
+	}
 	originals := map[string]MCPServer{}
 	for _, server := range previous {
 		originals[server.Name] = server
 	}
 	desired := map[string]MCPServer{}
 	for _, server := range current {
-		if server.Commandem || (server.Type != "" && server.Type != "url") || server.URL == "" {
-			return fmt.Errorf("MCP server %q requires a hosted endpoint or an explicit omission warning: %w", server.Name, ErrManagedUnsupportedEdit)
+		if (server.Type != "" && server.Type != "url") || server.URL == "" {
+			return fmt.Errorf("MCP server %q requires a supported hosted endpoint: %w", server.Name, ErrManagedUnsupportedEdit)
 		}
 		if _, duplicate := desired[server.Name]; duplicate {
 			return fmt.Errorf("duplicate MCP server name %q: %w", server.Name, ErrManagedUnsupportedEdit)

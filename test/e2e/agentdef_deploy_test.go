@@ -18,10 +18,9 @@ import (
 // applies, not ExportManaged's overlay) with an explicit model.id -- the
 // one field the shipped Blank template deliberately omits (it resolves via
 // routing.role instead, see TestAgentDeployRequiresModelID below) and the
-// shipped Deep researcher template cannot use for a clean happy-path test
-// either, since it declares a commandem stdio MCP server that
-// OriginateManaged (like ExportManaged) correctly refuses to export
-// (cmd-only, section 1.3).
+// shipped Deep researcher template also declares local commandem stdio MCP,
+// which Managed export omits with an explicit warning. This helper omits that
+// local-only declaration so unrelated deploy tests focus on request shape.
 func writeDeployableAgentDef(t *testing.T, projectDir, slug string, allow []string, mode string) {
 	t.Helper()
 	dir := filepath.Join(projectDir, ".commandem", "agents")
