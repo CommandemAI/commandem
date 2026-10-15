@@ -85,17 +85,11 @@ type Node struct {
 	// owner creates the environment in the Console; Commandem stores its id
 	// and does not manage environments in v1.
 	EnvironmentID string `json:"environment_id,omitempty"`
-	// AgentID is the Managed Agent this surface creates sessions against.
-	// INTERIM, and an M3 addition the design doc's section 5.2 draft did not
-	// name: `agents <project> --deploy <slug> --to <name>` (section 5.2) is
-	// what will eventually resolve a per-project agent id dynamically, but
-	// that verb lives in cmd/commandem/agentsdef.go, which unit A4 was
-	// writing concurrently with M3 and is out of this unit's scope (M3's
-	// task description: "--deploy... defer to after A4"). Until --deploy
-	// lands, a Managed surface needs SOME existing agent id to run sessions
-	// against (one created via the Console UI or a raw API call), so M3
-	// lets the owner register it directly at `fleet add` time instead of
-	// leaving the runner with nothing to POST.
+	// AgentID is the default Managed Agent this surface creates sessions
+	// against. Empty means deliberately undeployed: registration and agent
+	// deployment are allowed, but the runner refuses to create a session.
+	// fleet add --agent-id can link an existing agent; an explicit successful
+	// agents --deploy --execute links its returned agent id to this surface.
 	AgentID string `json:"agent_id,omitempty"`
 	// MaxBudgetUSD is this surface's default per-session spend cap in whole
 	// US dollars (M3 acceptance: "a REQUIRED budget... default from a
@@ -222,24 +216,17 @@ func NormalizeURL(raw string) (string, error) {
 	return raw, nil
 }
 
-// validateManagedNode checks the fields a Managed Agents surface needs
-// before any session can ever be created against it: a syntactically valid
-// CredentialRef (managedagents.ParseCredentialRef -- the SAME env-var/
-// "keychain:item" shape every other credential_ref in Commandem uses; this
-// only checks the REFERENCE's shape, never resolves or touches a secret),
-// a non-empty EnvironmentID, and a non-empty AgentID (the M3 interim stand-in
-// for a per-project `--deploy`-resolved agent; see AgentID's doc comment).
-// Failing fast here means `commandem fleet add` reports a clear error
-// instead of registering a surface the runner can only fail against later.
+// validateManagedNode checks registration prerequisites: a syntactically
+// valid credential reference, an environment id, and a nonnegative budget.
+// Registration may deliberately leave AgentID empty so the in-product deploy
+// path can create and link the first agent. The runner separately requires a
+// linked agent before it can create a session.
 func validateManagedNode(n Node) error {
 	if _, err := managedagents.ParseCredentialRef(n.CredentialRef, nil); err != nil {
 		return fmt.Errorf("managed-agents credential_ref: %w", err)
 	}
 	if strings.TrimSpace(n.EnvironmentID) == "" {
 		return errors.New("managed-agents surface needs --environment <environment_id> (the owner creates the environment in the Console; commandem stores only its id)")
-	}
-	if strings.TrimSpace(n.AgentID) == "" {
-		return errors.New("managed-agents surface needs --agent-id <id> (an existing Managed Agent id; `agents --deploy` will resolve this automatically once it lands)")
 	}
 	if n.MaxBudgetUSD < 0 {
 		return errors.New("managed-agents max-budget-usd cannot be negative")
@@ -249,8 +236,8 @@ func validateManagedNode(n Node) error {
 
 // Add registers (or replaces, by name) a node or Managed surface. Validation
 // branches on Kind: an Outpost node validates URL + token exactly as before;
-// a Managed surface (KindManaged) validates CredentialRef/EnvironmentID/
-// AgentID instead and never touches BaseURL/Token (it has no web API of its
+// a Managed surface (KindManaged) validates CredentialRef/EnvironmentID
+// instead and never touches BaseURL/Token (it has no web API of its
 // own -- internal/managedagents reaches Anthropic's API directly). Replace-
 // by-name makes re-adding to rotate a credential/URL/token idempotent.
 func Add(n Node) error {
@@ -258,6 +245,7 @@ func Add(n Node) error {
 		return err
 	}
 	if n.Kind == KindManaged {
+		n.AgentID = strings.TrimSpace(n.AgentID)
 		if err := validateManagedNode(n); err != nil {
 			return err
 		}
@@ -279,6 +267,11 @@ func Add(n Node) error {
 	if n.AddedAt.IsZero() {
 		n.AddedAt = time.Now().UTC()
 	}
+	release, err := store.Lock(Path())
+	if err != nil {
+		return err
+	}
+	defer release()
 	ns, err := load()
 	if err != nil {
 		return err
@@ -297,8 +290,49 @@ func Add(n Node) error {
 	return save(ns)
 }
 
+// LinkManagedAgent links a successful create response to an existing Managed
+// surface. Reloading the store here preserves other surfaces and the target's
+// current budget and registration timestamp. A removed or reconfigured target
+// must not receive a response created for an earlier surface configuration.
+// The existing save ceiling and atomic writer apply.
+func LinkManagedAgent(target Node, agentID string) error {
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return errors.New("managed-agents create response has no agent id; fleet registration is unchanged")
+	}
+	release, err := store.Lock(Path())
+	if err != nil {
+		return err
+	}
+	defer release()
+	ns, err := load()
+	if err != nil {
+		return err
+	}
+	for i := range ns.Nodes {
+		if ns.Nodes[i].Name != target.Name {
+			continue
+		}
+		current := ns.Nodes[i]
+		if !current.IsManaged() {
+			return fmt.Errorf("fleet surface %q is no longer a managed-agents surface", target.Name)
+		}
+		if current.CredentialRef != target.CredentialRef || current.EnvironmentID != target.EnvironmentID || current.AgentID != target.AgentID {
+			return fmt.Errorf("managed-agents fleet surface %q changed while the agent was being created; registration is unchanged", target.Name)
+		}
+		ns.Nodes[i].AgentID = agentID
+		return save(ns)
+	}
+	return fmt.Errorf("managed-agents fleet surface %q is no longer registered", target.Name)
+}
+
 // Remove unregisters a node by name; reports whether it existed.
 func Remove(name string) (bool, error) {
+	release, err := store.Lock(Path())
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	ns, err := load()
 	if err != nil {
 		return false, err

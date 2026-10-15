@@ -769,7 +769,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--edit` | Edit this existing agent's frontmatter/instructions in the given project. |
 | `--encoding` | With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference). |
 | `--engine` | With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override. |
-| `--execute` | With --deploy: actually create the agent on the registered Managed Agents fleet surface (default is a dry-run preview of the request). |
+| `--execute` | With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute). |
 | `--export` | Export this agent definition; requires --to managed-agents. |
 | `--force` | With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file. |
 | `--import` | Import a Managed Agents definition from this file (- for stdin) into the project. |
@@ -1039,7 +1039,7 @@ Register remote Outpost nodes or Managed Agents surfaces and see their agent run
 
 | flag | meaning |
 |---|---|
-| `--agent-id` | Default Managed Agent id this surface creates sessions against, until `agents --deploy` resolves one per project (fleet add --kind managed-agents). |
+| `--agent-id` | Existing Managed Agent id this surface creates sessions against; optional while undeployed. Explicit `agents --deploy --execute` links the returned id as this surface's default. |
 | `--credential-ref` | Managed Agents API key reference: an environment variable name, or keychain:<item> (fleet add --kind managed-agents). |
 | `--environment` | Managed Agents environment id sessions run in; the owner creates it in the Console (fleet add --kind managed-agents). |
 | `--json` | Emit machine-readable JSON (ls). |

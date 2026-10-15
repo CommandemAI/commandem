@@ -64,6 +64,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentdef"
 	"github.com/Scarcrux/commandem/internal/agentdef/compile"
 	agentdeftemplates "github.com/Scarcrux/commandem/internal/agentdef/templates"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -856,7 +857,15 @@ func cmdAgentsDeploy(cmd *cobra.Command, def agentdef.Definition) int {
 		fmt.Fprintf(os.Stderr, "commandem: create managed agent: %v\n", err)
 		return 1
 	}
-	fmt.Printf("commandem: created Managed Agents agent %q (id=%s, version=%d) on %q.\n", def.Name, agent.ID, agent.Version, n.Name)
+	if agent == nil || strings.TrimSpace(agent.ID) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: create managed agent response has no agent id; fleet registration is unchanged.")
+		return 1
+	}
+	if err := fleet.LinkManagedAgent(*n, agent.ID); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: created Managed Agents agent %q (id=%s), but could not link it to fleet surface %q: %v\n", def.Name, agent.ID, n.Name, err)
+		return 1
+	}
+	fmt.Printf("commandem: created Managed Agents agent %q (id=%s, version=%d) on %q and linked it as the surface's default agent.\n", def.Name, agent.ID, agent.Version, n.Name)
 	return 0
 }
 

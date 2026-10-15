@@ -925,15 +925,20 @@ corrections: follow reality, record it here).**
    confirmed mapping.
 
 - **Registration.** `commandem fleet add anthropic --kind managed-agents
-  --credential-ref keychain:anthropic-console` registers the surface.
-  This reuses the fleet registry. The credential is a *reference*
-  (resolved like `provider` profiles), never a key at rest in
-  `nodes.json`.
-- **Deploy.** `commandem agents <project> --deploy <slug> --to anthropic`
-  creates or updates the agent with optimistic `version` and records
-  `provenance.managed {agent_id, version}`. Creating an agent spends
-  nothing, but it is an outward write, so it confirms once unless
-  `--yes`.
+  --credential-ref <ref> --environment <environment_id>` registers a
+  deliberately undeployed surface; `--agent-id <id>` can link an existing
+  agent. This reuses the fleet registry. The credential is a *reference*
+  (resolved like `provider` profiles), never a key at rest in `nodes.json`.
+- **Deploy.** The current entry point is `commandem agents <project>
+  --export <slug> --to managed-agents --deploy`. It previews the create
+  request by default. With `--execute`, it creates the agent on the one
+  registered Managed surface and links the returned id as that surface's
+  default agent. It confirms the outward write once unless `--yes`.
+  Dry-run, refusal, failed creation, or a response without an id preserves
+  the registered surfaces. An undeployed surface cannot create a session;
+  the runner refuses before the session request. After successful creation,
+  a local link failure reports the created id for recovery rather than
+  claiming deployment completed.
 - **Stage.** `commandem enqueue anthropic:<project> "<task>" --agent-def
   <slug>` STAGES a run (phase `queued`), exactly like
   `enqueue <node>:<project>`. Nothing spends yet.

@@ -18369,6 +18369,10 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
     text = "M4 t-11ba2812 READY: eleven current-source omission/CLI negative leaves convicted old refusal; canonical local commandem stdio now omitted with stderr warning, hosted/opaque/source fields preserved. Matching race22 and complete agentdef race336 PASS. No live API or remote endpoint. Coordinator integration pending."
     at = "2026-10-15T18:27:46Z"
 
+  [[mission.comment]]
+    text = "M4 t-e4a6b060 READY: current-source undeployed-registration/unlinked-create/missing-ID negatives and held-lock Add/Remove writes reproduced. Explicit deployment links validated returned ID; stale/removed/future-schema and registry preservation controls pass. Matching race31/full fleet race27/nonbinding CLI+flags race44/help verify2 PASS; e2e compile-only0 tests. HTTP e2e/live recheck pending coordinator; no API/spend/full suite."
+    at = "2026-10-15T18:32:50Z"
+
 [[mission]]
   id = "m-e5f4c9f7"
   title = "Per-check acknowledge for known failing health checks"

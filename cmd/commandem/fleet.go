@@ -417,12 +417,16 @@ func fleetAddManaged(cmd *cobra.Command, args []string) int {
 	// Outpost path applies; a credential/network problem is reported but the
 	// registration stands (it may just need a fixed credential_ref).
 	registered, _ := fleet.FindNode(name)
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-	defer cancel()
-	if _, err := managedSurfaceFor(registered).Runs(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: warning: surface not reachable yet: %v\n", err)
+	if registered.AgentID == "" {
+		fmt.Println("commandem: surface is not deployed. Create and link its default agent with `commandem agents <project> --export <name> --to managed-agents --deploy --execute`, or link an existing agent with `fleet add --agent-id`. Sessions cannot start until an agent is linked.")
 	} else {
-		fmt.Println("commandem: surface is reachable. Its sessions will show in `commandem queue`.")
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		if _, err := managedSurfaceFor(registered).Runs(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: warning: surface not reachable yet: %v\n", err)
+		} else {
+			fmt.Println("commandem: surface is reachable. Its sessions will show in `commandem queue`.")
+		}
 	}
 	fmt.Printf("commandem: budget default is %s per session (override per surface with --max-budget-usd).\n", formatUSD(managedBudgetUSDFor(registered)))
 	return 0

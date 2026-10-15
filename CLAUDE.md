@@ -278,16 +278,16 @@ commandem fleet add <name> --kind managed-agents --credential-ref <env-var|keych
                               #   profiles use). The owner creates the
                               #   environment in the Console; commandem stores
                               #   only its id (v1 does not manage
-                              #   environments). --agent-id names an existing
-                              #   Managed Agent sessions run against -- an
-                              #   INTERIM stand-in: `agents <project> --export
-                              #   <name> --to managed-agents --deploy
-                              #   --execute` (M3b) can now PUBLISH a locally
-                              #   authored definition as a real Managed agent
-                              #   id, but linking the result back into THIS
-                              #   surface's --agent-id (one agent resolved
-                              #   per project, automatically, at session
-                              #   creation) is still a gap for a later unit.
+                              #   environments). --agent-id optionally links
+                              #   an existing Managed Agent. Omitting it
+                              #   registers an undeployed surface; session
+                              #   creation refuses until an agent is linked.
+                              #   `agents <project> --export <name> --to
+                              #   managed-agents --deploy --execute` creates
+                              #   the local definition on the one registered
+                              #   Managed surface and links the returned id
+                              #   as that surface's default. A local link
+                              #   failure reports the created id for recovery.
                               #   Folds into the
                               #   SAME queue/attention/activity/inbox merge
                               #   points Outpost nodes use, namespaced
@@ -1216,7 +1216,10 @@ section above or in `commandem <verb> -h`.
   (prints the exact request body, zero network); `--execute` sends it to
   the one registered `--kind managed-agents` fleet surface (refused as
   ambiguous with more than one registered) and confirms once unless
-  `--yes`. Refused for a definition with no `model.id` (one that resolves
+  `--yes`. Success is reported only after the returned id is linked as that
+  surface's default agent. A local link failure reports the created id and
+  returns failure; preview, refusal and failed creation preserve fleet
+  registration. Refused for a definition with no `model.id` (one that resolves
   through `routing.role` instead, e.g. the Blank template, has no model
   Managed can read) or one that already carries an imported Managed
   object (use plain `--export` for that). `--convert <name>

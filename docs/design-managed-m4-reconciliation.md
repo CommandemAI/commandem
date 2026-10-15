@@ -169,3 +169,45 @@ Matching race controls passed 22 nodes; the whole agentdef package then passed
 336 nodes under race, with no failures/skips. Independent source review found
 no blocker. The old refusal test was explicitly reconciled to D4 rather than
 quietly dropped. No HTTP/provider call or live endpoint was introduced.
+
+
+## Fix 5: undeployed registration and explicit returned-ID linking
+
+The existing-API baseline reproduced refusal to register an undeployed surface,
+successful create responses left unlinked, and a missing-ID response reported
+as success. Twelve healthy/refusal test nodes passed. Additional safety
+criteria for the new link path required preserving fresh budgets/other
+surfaces, refusing removed/reconfigured targets and honoring the write ceiling;
+these are new-link criteria, not a claim of an old link race.
+
+A real held nodes.json lock also convicted both existing Add/Remove writers:
+each completed successfully and changed bytes while held, then joined. All
+three treatment lock controls (including new LinkManagedAgent) observed no
+completion/write while held and joined after release. The finite observation
+window alone does not prove scheduler delivery or all possible interleavings.
+The source now uses the existing blocking store lock for load/mutate/save.
+Linking reloads and changes only AgentID, refusing stale surface identity.
+
+Registration permits a missing agent ID, but the unchanged runner guard still
+refuses before any session request. Explicit successful deploy validates a
+returned ID and links it as the surface default; remote-success/local-failure
+reports the created ID instead of claiming success. This is not per-project
+resolution, automatic updates or budget enforcement. The dated runner remedy
+was updated without changing that guard.
+
+Matching race controls passed 31 nodes; complete fleet race passed 27; explicit
+nonbinding command/flag controls passed 44. One overly broad command selector
+was caught during compilation and its owned process group stopped: zero tests
+ran, exit -15, retained as an invalid attempt. The corrected selector excludes
+loopback. make cli-docs succeeded; regenerated help_agents then verified with
+two passing nodes. The e2e package/real CLI compiled with zero selected tests;
+no e2e runtime acceptance is claimed.
+
+Deferred coordinator checks include TestManagedM4RegistrationE2EZeroToLinked,
+TestManagedM4RegistrationE2EFailedDeployPreservesBytes and the affected existing
+Managed/AgentDeploy/remote-inbox tests. New registration handler controls use
+real command handlers/flags with injected HTTP; the separate real-binary tests
+cover the complete CLI path. Two canonical guide passages now describe linking;
+unrelated dirty guidance preimages are preserved outside the committed guide.
+All fixes remain pending coordinator integration and any separately approved
+live API recheck. No full-suite, real API, session spend or native check ran.

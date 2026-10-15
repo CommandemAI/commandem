@@ -15,7 +15,7 @@ Flags:
       --edit string           Edit this existing agent's frontmatter/instructions in the given project.
       --encoding string       With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).
       --engine string         With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.
-      --execute               With --deploy: actually create the agent on the registered Managed Agents fleet surface (default is a dry-run preview of the request).
+      --execute               With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).
       --export string         Export this agent definition; requires --to managed-agents.
       --force                 With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.
   -h, --help                  help for agents
