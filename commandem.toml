@@ -19074,3 +19074,16 @@ missions = [
     text = "Integration10 caught an authored fixture regression: SmartReply model/fallback witnesses still inspected argv after Claude one-shot input moved to stdin. Local unchanged candidate reproduces both exact content failures; only the receipt filename changed, with all assertions retained. Matching4PASS, receipt-omission contrast fails both model arms as intended, finalfixture restored exact. Requested broader E2E28PASS and focusedCLI66PASS, zeroFAIL/SKIP; native agent/chat transports unaffected. Original full integration failure remains recorded; coordinator grading/land pending. Audio planning checkpoint separate; no Audio execution or paid calls."
     at = "2026-10-15T14:00:47Z"
 # <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-1bb2bf99"
+  design = "docs/design-audio-catalog-render-boundary.md"
+  title = "Keep Audio voice catalog enumeration outside Settings rendering"
+  status = "now"
+  note = "Owner-kept continuation of the preserved Audio draft. Current main still invokes the synchronous voice supplier during ordinary Audio body evaluation; the shipped snapshot zero-load guard already exists and must remain. First qualify a mounted production-section injected-supplier/main-thread negative without OS voice access, then minimal leased background catalog and truthful snapshots. Old private raw is unavailable, so historical claims remain ledger testimony. No playback, live voice scan, install or broad catalog acceptance."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-c6e46454"
+    title = "Qualify current production Audio body supplier delivery RED, then leased background enumeration, zero-load snapshots and truthful state rendering with preserved playback behavior."
+# <<< commandem roadmap <<<
