@@ -70,11 +70,14 @@ enum ChatTabClickLiveProbe {
     private static var pillFrames: [String: NSView] = [:]
     private static var actualMousePresses = 0
 
-    /// Registered by `ChatTabPill` itself (ChatTabStrip.swift), gated on
-    /// `enabled` -- a content-free geometry witness, same pattern as
+    /// Registered by `ChatTabChipView` itself (ChatTabBarAppKit.swift), gated
+    /// on `enabled` -- a content-free geometry witness, same pattern as
     /// `AutoScrollBottomProbe`/`ChatStylePresetButtonProbe`/
     /// `PreviewReturnCloseButtonProbe`. Never intercepts input or replaces
-    /// the pill's own action.
+    /// the chip's own action. (Before the AppKit drag port,
+    /// docs/design-tab-strip-appkit-drag.md, this registered a separate
+    /// `ChatTabPillFrameProbe` overlay; the chip is a real NSView now, so it
+    /// registers itself directly.)
     static func register(_ frame: NSView, paneKey: String, id: Int) {
         // Shared geometry witness: the chat-tab drag live probe (Mission
         // ???, docs/design-pane-tab-transfer.md's disclosed CGEventPost
@@ -228,15 +231,19 @@ enum ChatTabClickLiveProbe {
         return out
     }
 
-    /// A chat-tab pill carries `.draggable(...)` in production (the real
-    /// `pillView` always wires `onMove`), so its `.onTapGesture` sits under
-    /// the same native drag-tracking the strip's own mounted regression
-    /// test (ChatTabClickRoutingTests.mousePress) found needed a queued
-    /// mouse-up, not a plain down+up pair -- native tracking can consume the
-    /// up event synchronously before SwiftUI's gesture recognizer sees it.
-    /// Mirrors that proven helper exactly, against the IDENTICAL production
-    /// view type, rather than the simpler press() this file's AutoScrollLiveProbe/
-    /// PreviewReturnVerification siblings use for a plain SwiftUI `Button`.
+    /// A production chat-tab chip selects on `mouseDown` itself now (the
+    /// AppKit drag port, docs/design-tab-strip-appkit-drag.md -- no SwiftUI
+    /// gesture recognizer is involved anymore). Before that port, a chip was
+    /// a SwiftUI pill under `.draggable(...)`, whose `.onTapGesture` sat
+    /// under the same native drag-tracking the strip's own mounted
+    /// regression test (ChatTabClickRoutingTests.mousePress) found needed a
+    /// QUEUED mouse-up rather than a plain down+up pair -- native tracking
+    /// could consume the up event synchronously before SwiftUI's gesture
+    /// recognizer saw it. The queued-mouse-up technique is kept here anyway
+    /// (proven, and harmless against the new mechanism: a chip's close
+    /// button is a real `NSButton` with its own event tracking, so the same
+    /// caution still applies there) rather than simplified back to a plain
+    /// pair.
     private static func press(_ frame: NSView, window: NSWindow) throws {
         let point = frame.convert(NSPoint(x: frame.bounds.midX, y: frame.bounds.midY), to: nil)
         let timestamp = ProcessInfo.processInfo.systemUptime
@@ -294,26 +301,9 @@ enum ChatTabClickLiveProbe {
     }
 }
 
-/// A geometry witness attached only to a `ChatTabPill` under the isolated
-/// verification gate. It neither owns the pill's action nor handles events
-/// (`hitTest` returns nil), so it cannot change production tap routing.
-struct ChatTabPillFrameProbe: NSViewRepresentable {
-    let paneKey: String
-    let id: Int
-
-    final class FrameView: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-
-    func makeNSView(context: Context) -> FrameView {
-        let view = FrameView(frame: .zero)
-        ChatTabClickLiveProbe.register(view, paneKey: paneKey, id: id)
-        return view
-    }
-    func updateNSView(_ view: FrameView, context: Context) {
-        ChatTabClickLiveProbe.register(view, paneKey: paneKey, id: id)
-    }
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FrameView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 16, height: proposal.height ?? 16)
-    }
-}
+// ChatTabPillFrameProbe (the overlay geometry witness for the old SwiftUI
+// pill) is GONE as of the AppKit drag port
+// (docs/design-tab-strip-appkit-drag.md): `ChatTabChipView` is itself a
+// real NSView now, so it registers ITSELF via `ChatTabClickLiveProbe.register`
+// in its own init -- no separate overlay needed, and no indirection between
+// what the probe measures and what the user actually sees.
