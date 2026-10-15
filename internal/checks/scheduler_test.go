@@ -549,17 +549,33 @@ func TestSchedulerRun_TicksRepeatedlyUntilCancelled(t *testing.T) {
 
 	cfg := registry.ProjectConfig{Name: "P", WorkingDir: t.TempDir(), CheckCommand: "true"}
 	var callCount int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	lister := func() ([]registry.ProjectConfig, error) {
-		atomic.AddInt32(&callCount, 1)
+		// The ticker starts after the initial check completes. Cancel on
+		// observed repeat progress, not an estimate of initial-check latency.
+		if atomic.AddInt32(&callCount, 1) == 2 {
+			cancel()
+		}
 		return []registry.ProjectConfig{cfg}, nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx, lister) }()
-
-	time.Sleep(150 * time.Millisecond)
-	cancel()
+	joined := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		// Teardown still joins when the repeat watchdog fails; this does
+		// not give a missing repeat more time to satisfy the assertion.
+		select {
+		case <-joined:
+		case <-time.After(3 * time.Second):
+			t.Error("scheduler did not join during cancellation cleanup")
+		}
+	})
+	go func() {
+		defer close(joined)
+		done <- s.Run(ctx, lister)
+	}()
 
 	select {
 	case err := <-done:
@@ -567,9 +583,12 @@ func TestSchedulerRun_TicksRepeatedlyUntilCancelled(t *testing.T) {
 			t.Fatalf("Run returned error: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not return after ctx cancel")
+		t.Fatal("Run did not repeat and return after observed cancellation")
 	}
 
+	if err := ctx.Err(); err != context.Canceled {
+		t.Errorf("expected cancellation after repeated lister progress, got %v", err)
+	}
 	if atomic.LoadInt32(&callCount) < 2 {
 		t.Errorf("expected lister to be called at least twice (initial + ticker), got %d", callCount)
 	}

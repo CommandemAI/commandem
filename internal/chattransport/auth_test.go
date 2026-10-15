@@ -37,15 +37,64 @@ func TestWrongScopeDoesNotActivateSession(t *testing.T) {
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
-			f := newTransportFixture(t, Limits{}, idleSession)
+			f := newScopeTransportFixture(t)
 			descriptor := f.server.Descriptor()
 			mutate(&descriptor.Scope)
-			_, _, err := f.dialDescriptor(descriptor, AttachOptions{})
+			_, _, err := f.dialDescriptor(descriptor, AttachOptions{LookupProcess: f.model.lookup})
 			expectProblem(t, err, ErrScope)
 			if f.calls() != 0 || f.server.Status().Generation != 0 {
 				t.Fatal("wrong scope activated or acquired the session")
 			}
 		})
+	}
+}
+
+func TestScopeFixtureMatchingScopeActivatesSession(t *testing.T) {
+	f := newScopeTransportFixture(t)
+	client, info, err := f.dial(AttachOptions{LookupProcess: f.model.lookup})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !waitChannel(t, f.sessionStarted, "matching scope activated callback") {
+		t.FailNow()
+	}
+	f.synced(client, info)
+	if f.calls() != 1 || info.Generation != 1 || f.server.Status().Generation != 1 {
+		t.Fatal("matching scope did not acquire exactly one session generation")
+	}
+}
+
+func TestScopeFixtureLookupDeadlineStillFailsAuthentication(t *testing.T) {
+	f := newScopeTransportFixture(t)
+	descriptor := f.server.Descriptor()
+	descriptor.Scope.Home = "other"
+	type lookupReceipt struct {
+		pid     int
+		bounded bool
+	}
+	entered := make(chan lookupReceipt, 1)
+	returned := make(chan struct{})
+	_, _, err := f.dialDescriptor(descriptor, AttachOptions{LookupProcess: func(ctx context.Context, pid int) ProcessStatus {
+		_, bounded := ctx.Deadline()
+		entered <- lookupReceipt{pid: pid, bounded: bounded}
+		<-ctx.Done()
+		close(returned)
+		return ProcessStatus{State: ProcessUnknown}
+	}})
+	if !waitChannel(t, returned, "bounded client process lookup returned") {
+		t.FailNow()
+	}
+	select {
+	case seen := <-entered:
+		if seen.pid != descriptor.Proxy.PID || !seen.bounded {
+			t.Fatal("client process lookup did not receive its finite proxy identity treatment")
+		}
+	default:
+		t.Fatal("request refused before the intended client process lookup")
+	}
+	expectProblem(t, err, ErrAuth)
+	if f.calls() != 0 || f.server.Status().Generation != 0 {
+		t.Fatal("unverified proxy activated or acquired a session")
 	}
 }
 
