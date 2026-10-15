@@ -245,18 +245,26 @@ func TestOriginateManagedUnlinkedSkillRefused(t *testing.T) {
 	}
 }
 
-// TestOriginateManagedStdioMCPRefused pins that a definition's commandem
-// stdio MCP server (cmd-only per section 1.3's import/export map: "a hosted
-// agent cannot reach stdio") is refused on origination exactly as
-// ExportManaged already refuses it on an edit -- both paths reuse
-// managedPatchMCPServers, so this test also guards that reuse: changing
-// that shared helper's stdio handling cannot silently diverge between the
-// two callers.
-func TestOriginateManagedStdioMCPRefused(t *testing.T) {
+// TestOriginateManagedStdioMCPOmittedWithWarning follows D4's explicit
+// owner contract: local commandem stdio cannot be reached by a hosted agent,
+// so omit it with a warning while retaining the source definition. The former
+// refusal assertion contradicted the documented interim behavior.
+func TestOriginateManagedStdioMCPOmittedWithWarning(t *testing.T) {
 	def := originateBase()
 	def.MCPServers = []MCPServer{{Name: "commandem", Commandem: true, Tools: []string{"status"}}}
-	if _, err := OriginateManaged(def); err == nil {
-		t.Fatal("expected a commandem stdio MCP server to be refused")
+	object, err := OriginateManaged(def)
+	if err != nil {
+		t.Fatalf("D4 omission unexpectedly refused: %v", err)
+	}
+	if entries, _ := object["mcp_servers"].([]any); len(entries) != 0 {
+		t.Fatalf("unhosted commandem stdio remains in Managed payload: %#v", entries)
+	}
+	warnings := ManagedExportWarnings(def)
+	if len(warnings) != 1 || warnings[0].Field != "mcp_servers" || !strings.Contains(warnings[0].Message, "omitted") || !strings.Contains(warnings[0].Message, "stdio") {
+		t.Fatalf("omission has no explicit warning: %#v", warnings)
+	}
+	if len(def.MCPServers) != 1 || !def.MCPServers[0].Commandem || def.MCPServers[0].Tools[0] != "status" {
+		t.Fatal("omission edited the source definition")
 	}
 }
 

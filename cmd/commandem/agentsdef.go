@@ -772,6 +772,7 @@ func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
 		fmt.Fprintf(os.Stderr, "commandem: export %s: %v\n", slug, err)
 		return 1
 	}
+	printManagedExportWarnings(doc.Definition)
 	if output != "" {
 		if err := writeAgentDefFile(output, data); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", output, err)
@@ -827,6 +828,7 @@ func cmdAgentsDeploy(cmd *cobra.Command, def agentdef.Definition) int {
 		fmt.Fprintf(os.Stderr, "commandem: deploy %s: %v\n", def.Slug, err)
 		return 1
 	}
+	printManagedExportWarnings(def)
 	if !execute {
 		fmt.Printf("Would create a Managed Agents agent from %q (dry run; add --execute to send):\n", def.Slug)
 		os.Stdout.Write(preview)

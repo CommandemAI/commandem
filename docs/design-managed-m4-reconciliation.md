@@ -152,3 +152,20 @@ The baseline had four failing leaves; the complete focused agentdef package
 then passed 318 test nodes under race, zero failures/skips. Independent source
 review found no blocker. All model identifiers in these controls are opaque
 fixture data. No provider call, live deployment or role lookup ran.
+
+
+## Fix 4: D4 omission with a visible export warning
+
+Current-source controls produced eleven failing omission/CLI leaves while
+seven healthy/refusal nodes passed: local commandem stdio was refused rather
+than omitted. The candidate selects out only the canonical local declaration
+(commandem=true with no type or URL). Supplied hosted endpoints survive;
+explicit unsupported transports and missing hosted endpoints still refuse.
+Imported null, empty, absent and opaque fields remain untouched, and selection
+does not mutate the source definition. Warnings go to stderr on successful
+stdout/file export and deploy preview/execute; no diagnostic becomes API JSON.
+
+Matching race controls passed 22 nodes; the whole agentdef package then passed
+336 nodes under race, with no failures/skips. Independent source review found
+no blocker. The old refusal test was explicitly reconciled to D4 rather than
+quietly dropped. No HTTP/provider call or live endpoint was introduced.
