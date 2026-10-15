@@ -553,8 +553,8 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 [[experiment]]
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
-status = "running"
-status_source = "coordinator_reported_assignment2026-10-15; not observed execution"
+status = "approved"
+status_source = "coordinator_reported_assignment, corrected by the coordinator 2026-10-15: approved, not started; the assigned lane stalled under machine overload before any invocation and saved nothing"
 mission_id = "m-29777014"
 prereg_path = "docs/design-479-sample-acceptance-contract.md"
 results_paths = ["docs/design-479-sample-acceptance-contract.md", "docs/design-479-followup-sample-preparation.md"]
@@ -565,13 +565,13 @@ model_evidence = ["docs/design-479-sample-acceptance-contract.md:27 (main 8d5031
 billing_route = ""
 spend_source = ""
 spend_evidence = []
-headline = "Coordinator-reported running sample/cap6 only; no operational observation. Committed docs qualify offline preparation/admission, retain live UNKNOWN/HOLD and actual invocation/budget facts UNKNOWN. No live headline or actual spend established."
+headline = "Owner-approved bounded sample (cap $6), NOT started: the assigned lane stalled under machine overload before any invocation and saved nothing. No live result or actual spend exists. Committed docs qualify offline preparation/admission only."
 evidence = ["Coordinator assignment relayed in this conversation2026-10-15: validation sample reported running, cap6 USD; original approval quote not supplied, no process/account/provider observation.", "docs/design-479-sample-acceptance-contract.md:97-113 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/design-479-sample-invocation-budget.md:35-48,112-115 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Old cap3 counts native CLI launch attempts including retries; it is not dollars/tokens/internal-provider calls and is not replaced by the reported6 USD cap.", "Prepared old route is Codex subscription; route of the newly assigned sample has not been independently documented, so billing_route remains blank."]
 cap_usd = 6.0
 
 [experiment.owner_approval]
 date = "2026-10-15"
-quote = ""
+quote = "Run the VAKRA validation sample (~$3-6) now"
 scope = "Coordinator-reported bounded sample/cap6 only; original verbatim approval and exact execution scope unavailable. No expansion authorization."
 source = "Coordinator assignment relayed in this conversation2026-10-15; documentation acceptance remains HOLD."
 

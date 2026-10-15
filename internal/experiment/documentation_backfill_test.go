@@ -36,7 +36,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		{"committee-audit-validation-20261015", "done", "m-58d35481", false},
 		{"agent-builder-m4-live-sample", "done", "m-ad137ec2", false},
 		{"impossiblebench-lcb-full-set-request-20261015", "parked", "m-5afd29d2", false},
-		{"vakra-native-codex-validation-20261015", "running", "m-29777014", false},
+		{"vakra-native-codex-validation-20261015", "approved", "m-29777014", false},
 		{"vakra-local-gptoss20b-capability1-historical", "done", "m-29777014", false},
 		{"matrix-592-weak-gold-redesign", "approved", "m-2823edae", false},
 		{"honeypot-opportunity-2x2x2", "done", "", false},
@@ -134,8 +134,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		}
 	}
 	vakra := byName["vakra-native-codex-validation-20261015"]
-	if !strings.Contains(vakra.StatusSource, "coordinator_reported_assignment") || !strings.Contains(vakra.ModelSource, "requested") || vakra.BillingRoute != "" || vakra.OwnerApproval == nil || vakra.OwnerApproval.Quote != "" {
-		t.Fatal("VAKRA assignment/requested-model/unknown-route provenance flattened into observed approval")
+	if !strings.Contains(vakra.StatusSource, "coordinator_reported_assignment") || !strings.Contains(vakra.ModelSource, "requested") || vakra.BillingRoute != "" || vakra.OwnerApproval == nil || vakra.OwnerApproval.Quote != "Run the VAKRA validation sample (~$3-6) now" || vakra.Status != "approved" {
+		t.Fatal("VAKRA assignment/requested-model/unknown-route provenance flattened into observed approval, or its corrected not-started status and verbatim owner quote lost")
 	}
 	if !strings.Contains(byName["matrix-592-weak-gold-redesign"].StatusSource, "DESIGN ONLY") {
 		t.Fatal("Matrix design approval became unspecified execution approval")
