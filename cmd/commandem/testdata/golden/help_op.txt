@@ -1,22 +1,28 @@
-Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; P3 adds dispatch), ls (default, newest first), show, status (compact), report, pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (not yet -- P3).
+Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: drop or add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of "awaiting_review" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).
 
-Eligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = ["m-xxxxxxxx", ...]` table; `--tag` filters further. See docs/design-operation-runner.md.
+Eligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = ["m-xxxxxxxx", ...]` table; `--tag` filters further. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md.
 
 Usage:
-  commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust] ... [flags]
+  commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate] ... [flags]
 
 Flags:
-      --all                 op ls: list every operation.
-      --avg-cost float      op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). (default 0.5)
-      --budget float        op plan: operation-wide USD cap (0 = none).
-      --fanout int          op plan: per-stage concurrency recorded on the plan (dispatch, once it lands in P3, bounds to this). (default 3)
-  -h, --help                help for op
-      --json                Emit a named JSON object.
-      --md                  op report: render as Markdown (reserved; currently same as text).
-  -n, --n int               op ls: maximum operations to list (0 = all). (default 20)
-      --name string         op plan: override the proposed operation's display name.
-      --runs-per-week int   op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). (default 40)
-      --stage               op plan: persist the preview as a draft operation (still nothing authorized or spent).
-      --tag string          op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).
-      --window string       op plan: planning horizon label -- "week" (the current ISO week) or a free-form window like "2d". (default "week")
-      --yes                 op start: skip the confirm prompt.
+      --add-lane string           op adjust: add a lane ("<project>=<task>") to --stage-index, which must not have dispatched yet.
+      --all                       op ls: list every operation.
+      --auto-integrate op start   op start: force AUTO-MERGE for this operation even if the global op_auto_integrate preference is "manual" (frozen at authorization only -- refused on an already-authorized op; widening must happen at a fresh op start).
+      --avg-cost float            op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). (default 0.5)
+      --budget float              op plan: operation-wide USD cap (0 = none).
+      --drop-lane string          op adjust: mark a still-pending lane id skipped.
+      --execute make install      op start: authorize AND dispatch now, rather than only persisting the draft as scheduled. op integrate: actually run the integrator (default previews only). A landed stage fast-forward-merges in the project's PRIMARY checkout, which fires that repo's post-merge hook (e.g. make install); a stacking merge in the scratch worktree also fires post-commit memory capture.
+      --fanout int                op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling). (default 3)
+  -h, --help                      help for op
+      --json                      Emit a named JSON object.
+      --manual                    op start: force MANUAL review for this operation even if the global default is auto-merge. Frozen at authorization, but also honored when resuming an already-authorized op (--manual only ever narrows, the safe direction).
+      --md                        op report: render as Markdown (reserved; currently same as text).
+  -n, --n int                     op ls: maximum operations to list (0 = all). (default 20)
+      --name string               op plan: override the proposed operation's display name.
+      --runs-per-week int         op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). (default 40)
+      --stage                     op plan: persist the preview as a draft operation (still nothing authorized or spent).
+      --stage-index int           op adjust/integrate: target one stage by its 0-based index.
+      --tag string                op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).
+      --window string             op plan: planning horizon label -- "week" (the current ISO week) or a free-form window like "2d". (default "week")
+      --yes                       op start/integrate: skip the confirm prompt.
