@@ -25,7 +25,8 @@ The released C# emitter is integrated and regenerated from current schemas,
 including `review_total`; do not hand-edit generated payload records. Recorded
 fixtures under `../contract/fixtures/` are copied into the test output. The API
 adapter checks root member presence against embedded canonical schemas before
-generated decoding, preserving unknown fields and legal null collections. This
+generated decoding. It accepts and ignores additive unknown fields, retains
+known content and accepts legal null collections. This
 is envelope validation, not a complete recursive JSON Schema validator.
 
 `EnableMsixTooling=true` selects .NET-compatible MRT resource build tasks while
@@ -138,10 +139,15 @@ refresh limits and synthetic-shell composition boundary.
 Native build, HTTP/controller tests and window observation are separate claims.
 The P1 baseline passed **64 native Windows ARM64 tests**, including a GUID-owned
 Credential Locker round-trip, and Debug ARM64 built with zero warnings/errors.
-P2, including the native SDK bundling checkpoint `043666bc`, passes **194 native
-tests**, zero failures/skips, and Debug ARM64 builds with **zero warnings/errors**
+P2, including the native SDK bundling checkpoint `043666bc`, passed **194 native
+tests**, zero failures/skips, and Debug ARM64 built with **zero warnings/errors**
 on SDK 10.0.301 from the repository root. The target
 remains .NET 9; running from `windows/` selects SDK 9 through its `global.json`.
+The P3 suite passes **223 Windows VM tests**, zero failures/skips, on checkpoint
+`b0c8d069`. Its inputs are byte-identical on corrected product checkpoint
+`25e40711`; this is evidence reuse, not a test rerun. The corrected ARM64 Debug
+product and linked UI fixture both build with **zero warnings/errors**. The
+tests request ARM64, but actual testhost CPU identity was not measured separately.
 The native and UI gates are recorded in [VALIDATION.md](VALIDATION.md).
 Portable tests exclude the native Locker case and cannot establish that a window
 was seen. Private UI fixtures inject synthetic data into the same view source;
@@ -160,10 +166,20 @@ inspected. Read scope sends zero fake mutations and leaves all six mutation
 controls disabled. The dispatch chat image is scrolled to the completed answer;
 complete history is checked separately through UIA.
 
-Screenshots use an opaque theme background inside the private captured view and
-bounded pixel-buffer convergence after the selected Pivot item loads. The first
-transparent/transition snapshots remain recorded as failed capture evidence.
-Final PNGs are under support `orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
+The historical P2 screenshots use an opaque theme background inside the private
+captured view and bounded pixel-buffer convergence after the selected Pivot
+item loads. The first transparent/transition snapshots remain recorded as failed
+capture evidence. The qualified P2 PNGs are under support
+`orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
+The current P3 shell passes automatic-navigation, session selection/reset,
+four-message transcript, approvals, roadmap and stop/enqueue UI checks. Its
+dispatch flow makes exactly five fake mutations; read scope makes zero and
+disables all six action controls. All eight fresh **1164 x 903** screenshots
+are individually viewed by root and independent reviewers and verified against
+three matching native pixel buffers. The P3 gallery and source manifest are
+under support `orchestration/screens/windows/819eb199a16645879f955df32f75dd29/`.
+Retained private capture failures, their diagnoses and matching controls
+are recorded in [VALIDATION.md](VALIDATION.md); they require no product change.
 These checks use no saved connection, real server or provider. The separate
 [x64 release gate](../docs/windows-x64-release-gate.md) records cross-build and
 emulated-smoke qualification. Native physical x64 and configured real-server
