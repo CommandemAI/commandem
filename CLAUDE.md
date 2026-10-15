@@ -3125,12 +3125,17 @@ standard `brief` was held to):
   until the active turn completes. Noninteractive Codex retains fresh
   `codex exec --json` / `exec resume` children chained by session id;
   watched, gated Codex uses one `codex app-server --listen stdio://` child
-  PER TURN, with an open RPC stdin for approval replies. That path does
-  not yet route follow-ups to upstream `turn/steer`, which is present in
-  installed Codex 0.160's stable exported schema and current official docs.
-  See `docs/design-codex-steering-investigation.md` for the traced contracts,
-  observed timing and remaining live-measurement limits. Each agent CLI's
-  stream format is an EXTERNAL contract (re-verify on a CLI upgrade), like
+  PER TURN, with an open RPC stdin for approval replies and active steering.
+  It advertises `steer` and routes explicit, identified text corrections to
+  `turn/steer`; the desktop tags eligible manual busy-time sends. A matching
+  turn acknowledgement marks delivery, explicit rejection queues once for
+  the next turn, and uncertain delivery is held without automatic replay.
+  Plain old-client inputs and task-shaped sends retain FIFO queue semantics.
+  Watched Full autonomy also supports steering; Standard bypass, Plan and
+  unattended runs do not advertise it. See
+  `docs/design-codex-steering-investigation.md` for the fake-provider controls,
+  dated real-account sample and remaining comparative timing limits. Each
+  agent CLI's stream format is an EXTERNAL contract (re-verify on a CLI upgrade), like
   Claude's. Codex's exec/resume path was verified end to end at 0.135
   (full auto-approve via `-s danger-full-access`, the user's chosen posture).
   Gemini (0.44) now has an adapter too, with an honesty caveat:
