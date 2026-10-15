@@ -11526,6 +11526,10 @@ missions = [
     title = "Qualify shipped managed-WebDAV Comment reply/edit/react/resolve/delete through the real CLI, reviewed delivery/replay and typed Pull using an isolated HTTPS fixture; preserve tombstone and historical-outbox limits."
     done = true
 
+  [[mission.task]]
+    id = "t-c1a73034"
+    title = "Qualify retained recursive managed-directory watcher generation treatment on current main: delivered nested and directory-replacement RED controls, repeated normal/race delivery, finite registration bounds and retired/failed/final backend cleanup."
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -11621,6 +11625,14 @@ missions = [
   [[mission.comment]]
     text = "Bounded managed-WebDAV Comment real-CLI lifecycle qualified: criteria-first observer omission convicted exactly two body negatives; state-mode diagnostic named two empty 0644 advisory locks, followed by exact-class guard controls. Six conditional writes/six completed no-I/O replays, missing-parent zero-I/O refusal, tombstone GET-only refusal, current Pull2then0, identity/state/privacy evidence all passed. Final accepted878 Full-base unfiltered CLI/e2e ended naturally19:33:00Z:4923 PASS, six unchanged optional skips, zero failures, own35/all33 checks PASS. Resource guard stopped before canonical update on detached coordinator combo actor; after explicit owner cleanup/release and unchanged source/base, no full suite replay was justified. Previous race35/vet/build are retained historical evidence, normal mandatory hooks verify final checkout. Only this selected bounded task completes; current tombstone/title-empty/retained historical outbox limits and broad adapter/Nextcloud/live/concurrent objectives remain open. Normal DRYRUN hooks/land enforce final integration."
     at = "2026-10-13T19:42:33Z"
+
+  [[mission.comment]]
+    text = "Owner keep-all recovery: preserved exact three-file nested-watch draft f6114415 and rebased whole a04f9d1b in same workbench. Historical ledger records recursive-import RED/GREEN followed by real replacement misses; latest whole-generation treatment remains unqualified. Current-source overlay controls and repeated normal/race/resource witnesses are being prepared before qualification; broader Task2 stays open. No full-suite/provider/native or land claim."
+    at = "2026-10-15T08:33:20Z"
+
+  [[mission.comment]]
+    text = "Same-dependency generation qualification complete on fsnotify1.10.1: exact flatwatcher baseline still misses witnessed deep and directlywatched-kind replacement writes; identical3blackbox controls PASS on generation candidate. Predetermined group normal3/race3 plus replacementnormal10/race10 all148testeventsPASS. Complete focused LocalMarkdown family68normal+68racePASS; exact256admit/257refuse/overflowancestorrepair, retired/rejected/final backend API+channels and750ms outside/heldold silence guards pass. Resource512 bound is structural explicit registrations, notkernelFD/memory/Close guarantee; no liveeditor/provider claim. Final normal hooks/coordinator full integration pending; boundedt-c1a73034 and broadTask2 remain pending."
+    at = "2026-10-15T09:43:02Z"
 
 [[mission]]
   id = "m-1c5df524"
