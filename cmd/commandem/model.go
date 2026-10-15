@@ -566,24 +566,35 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		report["account"] = accountName
 	}
 	if agent == "claude" {
-		// Only these non-identifying fields are decoded. The native output
+		// Only these selected fields are decoded. The native output
 		// also carries the account email and organization id; they are never
-		// parsed, so they cannot reach the report.
+		// parsed, so they cannot reach the report. Organization display names
+		// pass the personal-name filter below before entering the report.
 		var status struct {
-			LoggedIn         bool   `json:"loggedIn"`
-			AuthMethod       string `json:"authMethod"`
-			APIKeySource     string `json:"apiKeySource"`
-			SubscriptionType string `json:"subscriptionType"`
-			OrgName          string `json:"orgName"`
+			LoggedIn         bool            `json:"loggedIn"`
+			AuthMethod       string          `json:"authMethod"`
+			APIKeySource     json.RawMessage `json:"apiKeySource"`
+			SubscriptionType string          `json:"subscriptionType"`
+			OrgName          json.RawMessage `json:"orgName"`
 		}
 		if json.Unmarshal(output, &status) != nil || !status.LoggedIn {
 			fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
 			return 1
 		}
+		// Optional metadata cannot disprove an otherwise valid authentication
+		// response. Decode each field independently so an unsupported shape
+		// neither invents billing evidence nor hides the other valid field.
+		var apiKeySource, orgName string
+		if err := json.Unmarshal(status.APIKeySource, &apiKeySource); err != nil {
+			apiKeySource = ""
+		}
+		if err := json.Unmarshal(status.OrgName, &orgName); err != nil {
+			orgName = ""
+		}
 		report["method"] = status.AuthMethod
 		report["plan"] = status.SubscriptionType
-		report["billing_kind"] = claudeBillingKind(status.SubscriptionType, status.APIKeySource)
-		if org := claudeShareableOrgName(status.OrgName); org != "" {
+		report["billing_kind"] = claudeBillingKind(status.SubscriptionType, apiKeySource)
+		if org := claudeShareableOrgName(orgName); org != "" {
 			report["org_name"] = org
 		}
 	}
