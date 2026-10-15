@@ -865,11 +865,18 @@ struct CommandemWindowView: View {
     // subscribing this expensive window body to EVERY defaults write --
     // a plain @State carries no such risk.
     @State private var expandedWorkbenchParents: Set<String> = []
+    // The on-demand secondary fetch (CommandemStream.streamArguments's doc
+    // comment): the stream no longer carries lane rows, so expanding a
+    // parent's chip -- or opening its row context menu's "Workbenches"
+    // submenu, see rowMenu -- fetches them here instead of merely revealing
+    // rows already in model.projects.
+    @State private var workbenchLaneCache = WorkbenchLaneCache()
     private func toggleWorkbenchExpansion(_ name: String) {
         if expandedWorkbenchParents.contains(name) {
             expandedWorkbenchParents.remove(name)
         } else {
             expandedWorkbenchParents.insert(name)
+            workbenchLaneCache.fetchIfNeeded(project: name, commandemPath: model.commandemPath)
         }
     }
 
@@ -2108,9 +2115,40 @@ struct CommandemWindowView: View {
         companionTomlExists = commandemManifestExists(inDir: p.workingDir)
     }
 
+    // workbenchLaneProject synthesizes a minimal CommandemProject for a
+    // selected lane that is NOT in model.projects -- true of every lane now
+    // that the stream excludes them by default (CommandemStream.
+    // streamArguments). Before that change, selecting a lane (its
+    // sidebar row, or an item in rowMenu's "Workbenches" submenu) opened
+    // its full detail pane because the lane WAS a model.projects entry;
+    // this keeps that working without re-widening the stream. Only the
+    // fields chat/files/diff actually key off (name, workingDir) plus the
+    // git summary `workbench ls` already reports are populated -- every
+    // merged-status field stays nil, same as any other source gap
+    // (CommandemProject's contract throughout: a field with no data from
+    // a source stays nil, never a crash). Recomputed from
+    // workbenchLaneCache on every call rather than written into
+    // model.projects, so it can never go stale across a stream tick (the
+    // cache is untouched by stream ticks) and never collides with the
+    // next snapshot's wholesale array replacement.
+    private func workbenchLaneProject(named name: String) -> CommandemProject? {
+        for (base, lanes) in workbenchLaneCache.lanes {
+            for lane in lanes where lane.projectName(base: base) == name {
+                return CommandemProject(
+                    name: name, workingDir: lane.dir, isPeriodic: nil, checkOK: nil,
+                    checkResults: nil, error: nil, runningPID: nil, lastCompletion: nil,
+                    git: GitStatus(branch: lane.branch, dirty: lane.dirty, ahead: lane.ahead,
+                                   behind: lane.behind, lastCommitTime: nil, lastCommitSubject: nil),
+                    gh: nil, agent: nil, claude: nil, vscodeOpen: nil, tags: nil, group: nil,
+                    bucket: nil, suggest: nil, links: nil)
+            }
+        }
+        return nil
+    }
+
     @ViewBuilder private var primaryPane: some View {
         if let name = selection,
-           let p = model.projects.first(where: { $0.name == name }) {
+           let p = model.projects.first(where: { $0.name == name }) ?? workbenchLaneProject(named: name) {
             // PaneRoot: the project value arrives LIVE via the box (see
             // PaneLiveValue.swift), so the IsolatedHost key no longer carries
             // volatile fields and a data tick re-evaluates instead of
@@ -4186,6 +4224,13 @@ struct CommandemWindowView: View {
                 let capped = Array(rows.prefix(visible))
                 ForEach(capped) { p in
                     projectRow(p)
+                    // Lanes no longer ride model.projects (see
+                    // CommandemStream.streamArguments), so an expanded
+                    // parent's children come from the on-demand
+                    // workbenchLaneCache instead of a SidebarTree reveal.
+                    if expandedWorkbenchParents.contains(p.name) {
+                        workbenchLaneRows(p)
+                    }
                 }
                 if capped.count < rows.count {
                     Button("Show all \(rows.count)") {
@@ -4196,6 +4241,27 @@ struct CommandemWindowView: View {
                     .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    // workbenchLaneRows renders one expanded parent's lane children,
+    // fetched on demand via workbenchLaneCache (toggleWorkbenchExpansion
+    // kicks the fetch off; this just reads whatever's cached). `.task(id:)`
+    // is a second, idempotent trigger -- fetchIfNeeded no-ops once cached
+    // -- so a lane list fetched while the window was in a different state
+    // (e.g. the compact rail) still loads if this view mounts first. Tapping
+    // a lane navigates to its own detail pane, same as a Workbenches submenu
+    // item.
+    @ViewBuilder
+    private func workbenchLaneRows(_ p: CommandemProject) -> some View {
+        let lanes = workbenchLaneCache.lanes[p.name] ?? []
+        ForEach(lanes) { lane in
+            WorkbenchLaneRow(name: lane.projectName(base: p.name), dirty: lane.dirty)
+                .equatable()
+                .tag(lane.projectName(base: p.name))
+        }
+        .task(id: p.name) {
+            workbenchLaneCache.fetchIfNeeded(project: p.name, commandemPath: model.commandemPath)
         }
     }
 
@@ -4659,13 +4725,40 @@ struct CommandemWindowView: View {
     private func rowMenu(_ p: CommandemProject) -> some View {
         // Hidden workbenches stay one right-click away: selecting one opens
         // its full detail pane (chat/files/diff in the worktree), exactly
-        // what its sidebar row used to be for.
-        let kids = SidebarTree.children(in: model.projects)[p.name] ?? []
-        if !kids.isEmpty {
+        // what its sidebar row used to be for. Lane rows no longer ride
+        // model.projects (CommandemStream.streamArguments), so this reads
+        // the same on-demand workbenchLaneCache the "N workbenches" chip
+        // uses rather than SidebarTree.children -- gated on the Go-
+        // authoritative count so a project with none never fires the
+        // fetch. The fetch is kicked off as a plain statement (not inside
+        // a Button/.task) so it fires every time the menu is BUILT, which
+        // is every right-click -- same as the previous SidebarTree.children
+        // call's own cost -- but mutates the cache from inside a Task, off
+        // the synchronous view-build pass.
+        let laneCount = cachedWorkbenchCounts[p.name] ?? 0
+        if laneCount > 0 {
+            // `let _ =` (not a bare statement): a @ViewBuilder body treats
+            // every expression STATEMENT as view content via buildExpression,
+            // and Task<Void, Never> doesn't conform to View. A `let`
+            // binding -- even to `_` -- is a declaration the builder passes
+            // through unchanged (the same escape hatch RenderWatch.tick
+            // uses throughout this file), which is also why this defers the
+            // actual mutation into the Task body rather than calling
+            // fetchIfNeeded synchronously here: mutating @Observable state
+            // mid-render is the thing to avoid, not the declaration syntax.
+            let _ = Task { @MainActor in
+                workbenchLaneCache.fetchIfNeeded(project: p.name, commandemPath: model.commandemPath)
+            }
+            let kids = workbenchLaneCache.lanes[p.name] ?? []
             Menu("Workbenches") {
-                ForEach(kids) { k in
-                    Button(k.name + ((k.git?.dirty == true) ? " (uncommitted)" : "")) {
-                        selection = k.name
+                if kids.isEmpty {
+                    Text("Loading…")
+                } else {
+                    ForEach(kids) { k in
+                        let name = k.projectName(base: p.name)
+                        Button(name + (k.dirty ? " (uncommitted)" : "")) {
+                            selection = name
+                        }
                     }
                 }
             }
