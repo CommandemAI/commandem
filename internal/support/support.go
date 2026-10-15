@@ -41,7 +41,7 @@ import (
 // docs, tests) already uses "/", so this also makes a Windows-collapsed
 // value consistent with every other one on disk.
 func CollapseHome(p string) string {
-	home, err := os.UserHomeDir()
+	home, err := currentHome()
 	if err != nil || home == "" {
 		return p
 	}
@@ -76,7 +76,7 @@ func ExpandHome(p string) string {
 	if p != "~" && !slashForm && !nativeForm {
 		return p
 	}
-	home, err := os.UserHomeDir()
+	home, err := currentHome()
 	if err != nil || home == "" {
 		return p
 	}
@@ -88,6 +88,23 @@ func ExpandHome(p string) string {
 		rest = filepath.FromSlash(rest)
 	}
 	return home + rest
+}
+
+// currentHome resolves the user's home directory the way CollapseHome/
+// ExpandHome need it: os.UserHomeDir(), EXCEPT under a Windows test binary
+// that has isolated HOME away from its own startup value (testHomeOverride,
+// testguard.go). Needed for the SAME reason resolveDir/LogDir need it:
+// os.UserHomeDir() reads USERPROFILE on Windows, never HOME, so without
+// this a Windows test's t.Setenv("HOME", t.TempDir()) is invisible here
+// too -- found when TestExpandHomeAcceptsStoredSlashForm itself failed on
+// a native Windows run despite isolating HOME, resolving through the REAL
+// home instead (2026-10-15). Production behavior (testing.Testing() false,
+// or HOME never touched) is identical to a bare os.UserHomeDir() call.
+func currentHome() (string, error) {
+	if h := testHomeOverride(); h != "" {
+		return h, nil
+	}
+	return os.UserHomeDir()
 }
 
 // dirName is the application-support base directory name. The product was
@@ -277,7 +294,14 @@ func InspectionPath(parts ...string) string {
 // an absolute /Library/Logs they can't create.
 func LogDir() string {
 	if h := homeOverride(); h != "" {
-		return filepath.Join(h, "logs")
+		// Match Dir()'s own treatment of the SAME override: Dir() returns
+		// it verbatim (no filepath.Join), so a "/data/commandem"-style
+		// override's separator style survives unchanged. filepath.Join
+		// here previously normalized to the host's native separator (a
+		// forward-slash override became "\data\commandem\logs" on
+		// Windows), inconsistent with Dir() for the identical input --
+		// found via a native Windows ARM64 run, 2026-10-15.
+		return h + "/logs"
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

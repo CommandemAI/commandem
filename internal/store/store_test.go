@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,13 +60,21 @@ func TestWriteAtomicCreatesFile(t *testing.T) {
 	if _, err := os.Stat(path + ".tmp"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf(".tmp still exists after successful write")
 	}
-	// Parent dir got created with the documented 0o755.
-	st, err := os.Stat(filepath.Dir(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if perm := st.Mode().Perm(); perm != 0o755 {
-		t.Errorf("parent perm = %v, want 0o755 (umask may affect; non-fatal)", perm)
+	// Parent dir got created with the documented 0o755. Windows has no
+	// POSIX permission-bit model (NTFS is ACL-based); Go's os.FileMode
+	// there synthesizes a permission value from the read-only attribute
+	// alone, never matching a requested 0o755 -- found via a native
+	// Windows ARM64 `go test` run, 2026-10-15. Skip just this assertion
+	// there; the content and tmp-cleanup checks above are still real and
+	// still run on every OS.
+	if runtime.GOOS != "windows" {
+		st, err := os.Stat(filepath.Dir(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := st.Mode().Perm(); perm != 0o755 {
+			t.Errorf("parent perm = %v, want 0o755 (umask may affect; non-fatal)", perm)
+		}
 	}
 }
 
