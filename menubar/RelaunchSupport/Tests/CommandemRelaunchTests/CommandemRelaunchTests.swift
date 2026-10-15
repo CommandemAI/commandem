@@ -40,6 +40,31 @@ final class CommandemRelaunchTests: XCTestCase {
         XCTAssertEqual(steps, ["spawn", "terminate"])
     }
 
+    /// `notify` is the caller's hook for a durable, self-describing log line
+    /// at each step (AppUpdateWatch writes these to update_watch.log so a
+    /// future stuck relaunch is visible there, not only in a hang sample).
+    /// It must fire exactly around the two real events -- never on a spawn
+    /// failure, and always "helper spawned" strictly before "terminate
+    /// requested" strictly before terminate() itself runs.
+    @MainActor
+    func testNotifyFiresAroundSpawnAndTerminateOnlyOnSuccess() throws {
+        let root = try fixture()
+        let bundle = root.appendingPathComponent("Fixture.app")
+        try makeBundle(bundle, executable: "Fixture", date: Date())
+
+        var failureNotes: [String] = []
+        XCTAssertFalse(CommandemRelaunch.launchThenTerminate(bundleURL: bundle,
+            launch: { _ in false }, terminate: {}, notify: { failureNotes.append($0) }))
+        XCTAssertEqual(failureNotes, [], "a failed spawn must not claim the helper spawned or terminate was requested")
+
+        var steps: [String] = []
+        XCTAssertTrue(CommandemRelaunch.launchThenTerminate(bundleURL: bundle,
+            launch: { _ in steps.append("spawn"); return true },
+            terminate: { steps.append("terminate") },
+            notify: { steps.append("notify: \($0)") }))
+        XCTAssertEqual(steps, ["spawn", "notify: helper spawned", "notify: terminate requested", "terminate"])
+    }
+
     private func fixture() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
