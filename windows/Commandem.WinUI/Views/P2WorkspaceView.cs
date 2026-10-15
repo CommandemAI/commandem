@@ -244,7 +244,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
             foreach (var session in s.Sessions)
             {
                 var row = Item(session, session.Title ?? "Untitled chat",
-                    session.Provider + " · " + (session.SourceProject ?? s.Project) + " · " + session.Messages + " messages");
+                    session.Provider + " · " + (session.SourceProject ?? s.Project) + " · " + Presentation.Count(session.Messages, "message"));
                 row.Padding = new Thickness(4, 2, 4, 2);
                 var labels = ((StackPanel)row.Content).Children.OfType<TextBlock>().ToArray();
                 labels[0].FontSize = 14; labels[1].FontSize = 12;
@@ -261,6 +261,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         newChat.IsEnabled = api is not null && !string.IsNullOrWhiteSpace(project.Text) && !s.IsLoadingSessions && !s.IsSending;
         sessions.IsEnabled = !s.IsSending;
         older.IsEnabled = s.CanLoadOlder;
+        older.Visibility = s.HasMore && s.NextBefore is not null ? Visibility.Visible : Visibility.Collapsed;
         send.IsEnabled = s.CanSend && !s.CanRetry;
         retry.IsEnabled = s.CanRetry && s.Access.CanMutate && !s.IsSending;
         stop.IsEnabled = s.IsSending;
@@ -335,7 +336,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         bool canDecide = selected is not null && s.Access.CanMutate && !s.PendingIds.Contains(selected.Id);
         allow.IsEnabled = deny.IsEnabled = canDecide;
         approvalPreview.Text = selected is null ? "Select a request to inspect it before deciding." : selected.Preview + (string.IsNullOrEmpty(selected.Diff) ? "" : "\n\n" + selected.Diff);
-        approvalNotice.Text = s.Error ?? (s.IsLoading ? "Loading approvals…" : s.Access.Reason ?? (s.Items.Count == 0 ? "No pending approvals." : s.Items.Count + " pending approvals."));
+        approvalNotice.Text = s.Error ?? (s.IsLoading ? "Loading approvals…" : s.Access.Reason ?? (s.Items.Count == 0 ? "No pending approvals." : Presentation.Count(s.Items.Count, "pending approval") + "."));
     }
 
     private void RenderRoadmap()
@@ -348,10 +349,10 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
             roadmapSignature = signature;
             missionList.Items.Clear();
             foreach (var m in missions ?? []) missionList.Items.Add(Item(m, m.Title,
-                m.Project + " · " + m.Status + (m.TasksTotal is > 0 ? " · " + m.TasksDone + "/" + m.TasksTotal + " tasks" : "")));
+                m.Project + " · " + m.Status + (m.TasksTotal is > 0 ? " · " + m.TasksDone + "/" + Presentation.Count(m.TasksTotal.GetValueOrDefault(), "task") : "")));
         }
         roadmapNotice.Text = s.Error ?? (s.IsLoading ? "Loading roadmap…" : s.Roadmap is null ? "No roadmap snapshot loaded."
-            : s.Roadmap.MissionsDone + "/" + s.Roadmap.MissionsTotal + " missions done. Read-only." + (s.IsStale ? " Previous snapshot may be stale." : ""));
+            : s.Roadmap.MissionsDone + "/" + Presentation.Count(s.Roadmap.MissionsTotal, "mission") + " done. Read-only." + (s.IsStale ? " Previous snapshot may be stale." : ""));
     }
 
     private void RenderActions()
