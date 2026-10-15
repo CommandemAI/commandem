@@ -101,6 +101,14 @@ Each refresh loop allows one callback at a time; the overview and workspace
 use separate loops. Refreshing chats preserves the selected conversation,
 draft and retry identity, and skips active sends and transcript loads.
 
+Headings and page content share one outer inset. Counts use singular wording
+for one, and unavailable older history is hidden. Needs you explains its
+preview-only read-only limitation beside Approve/Dismiss, including for
+dispatch-capable devices. Recent timestamps use relative words with an absolute
+time and UTC offset in their tooltip. Older/future times use that absolute
+format directly; invalid times say Time unavailable. Retained snapshot and
+inbox ages are recomputed when presented, including after failed refreshes.
+
 Chat renders separate selectable message cards with You/Agent speaker labels,
 paged history and streamed turns. System and tool messages retain their own
 labels; unknown roles use Message without changing the generated payload.
@@ -143,12 +151,16 @@ P2, including the native SDK bundling checkpoint `043666bc`, passed **194 native
 tests**, zero failures/skips, and Debug ARM64 built with **zero warnings/errors**
 on SDK 10.0.301 from the repository root. The target
 remains .NET 9; running from `windows/` selects SDK 9 through its `global.json`.
-The P3 suite passes **223 Windows VM tests**, zero failures/skips, on checkpoint
+The historical P3 suite passed **223 Windows VM tests**, zero failures/skips, on checkpoint
 `b0c8d069`. Its inputs are byte-identical on corrected product checkpoint
 `25e40711`; this is evidence reuse, not a test rerun. The corrected ARM64 Debug
 product and linked UI fixture both build with **zero warnings/errors**. The
 tests request ARM64, but actual testhost CPU identity was not measured separately.
 The native and UI gates are recorded in [VALIDATION.md](VALIDATION.md).
+The subsequent presentation-polish checkpoint `508b747d` passes **254 fresh
+Windows VM tests**, zero failures/skips, including 31 new formatter cases.
+Its ARM64 Debug product and both linked fixtures build with zero warnings/errors.
+This is a new native run, separate from the historical P3 evidence reuse.
 Portable tests exclude the native Locker case and cannot establish that a window
 was seen. Private UI fixtures inject synthetic data into the same view source;
 they do not contact a server or provider or read saved credentials.
@@ -171,13 +183,21 @@ captured view and bounded pixel-buffer convergence after the selected Pivot
 item loads. The first transparent/transition snapshots remain recorded as failed
 capture evidence. The qualified P2 PNGs are under support
 `orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
-The current P3 shell passes automatic-navigation, session selection/reset,
+The historical P3 shell passes automatic-navigation, session selection/reset,
 four-message transcript, approvals, roadmap and stop/enqueue UI checks. Its
 dispatch flow makes exactly five fake mutations; read scope makes zero and
 disables all six action controls. All eight fresh **1164 x 903** screenshots
 are individually viewed by root and independent reviewers and verified against
 three matching native pixel buffers. The P3 gallery and source manifest are
 under support `orchestration/screens/windows/819eb199a16645879f955df32f75dd29/`.
+The latest polish gallery is
+`orchestration/screens/windows/2fc4938ec8944847979ab05cdf2da959/`: all eight
+native images are individually viewed and matched to three equal native pixel
+buffers. Matching controls qualify all five owner-reported presentation fixes
+and failed-refresh age updates. Dispatch still makes five synthetic actions;
+read scope makes zero and disables all six action controls. See
+[the polish record](../docs/windows-parity-polish.md) for policies and the
+ranked remaining Android/web parity gaps.
 Retained private capture failures, their diagnoses and matching controls
 are recorded in [VALIDATION.md](VALIDATION.md); they require no product change.
 These checks use no saved connection, real server or provider. The separate
