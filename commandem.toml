@@ -17708,6 +17708,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-19d365a6"
     title = "P0 Inbox: collapse repeated owner-initiated kills into one line and rank them below blocked and review items (40 of 43 inbox items are kills at urgency 65)"
+    done = true
 
   [[mission.task]]
     id = "t-af2f6449"
@@ -17794,6 +17795,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-8a7dc90e"
     title = "Follow-up (toolfail2/877f660b chain): port the usage-failure-kind classification (ba2fd0fe/4e4791ae/671104b6) into replay.go's own FailureKind path, which still classifies independently of trace/sessiontrace/chat/owner-eye."
+    done = true
 
   [[mission.comment]]
     text = "Landed 2026-10-14 (167060a5, ee9c91c6, ea121a8c): workbench lanes hidden by default (--include-workbenches; status fan-out 26.3s->13.0s and 17.0s->9.1s on the real registry), stale-while-revalidate /api/status, stale fleet node demoted to one warning per hour plus a fleet rm hint. In flight: zero-time omission + agents.json archive + inbox kill collapse (ux-go-b), Swift lanes A/B, bug lane."
@@ -17806,6 +17808,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "integrate4 toolfail2 (ba2fd0fe, c7c6ea1d, 4e4791ae, 671104b6, f65e45c2, 5e8c81c9): added a usage failure kind and fixed exit/permission-precedence classification, continuing t-6eec24b6's failure_kind work past trace/sessiontrace into chat, owner-eye, and the policy-denial case; measured alarming count 166 -> 53 on the real corpus. t-03f8afd8 (chat-tab drag verification) is only PARTIALLY resolved: tabtest (e3d5ec27, 51f36439) shipped a live-HID verification harness and fixed+verified the click and Option+Tab cycling paths, but the real OS DRAG gesture check is BLOCKED pending the owner's Accessibility permission grant to the test runner -- left not-done, not toggled."
     at = "2026-10-14T22:47:58Z"
+
+  [[mission.comment]]
+    text = "claude-go-2 lane (2026-10-15): landed 4 commits in agent/claude-go-2 (workbench Commandem-claude-go-2). t-8a7dc90e: ported the toolfail2 usage-failure-kind classification (ba2fd0fe/4e4791ae/671104b6) into replay.go's own providertrace->replayEvent projection, which previously dropped FailureKind and collapsed every error to one 'failed' label (TestReplayDistinguishesOrdinaryFromRealFailureKind, red/green). t-19d365a6: verified collapseKilledItems/urgencyKilled=40 already shipped (Mission 800) and tested; fixed the staleness it left behind -- CLAUDE.md's inbox entry, the commandem_inbox MCP tool description + kind enum (missing blocked/conflict), cobracmd.go's --kind help, docs/cli-reference.md (regenerated via make cli-docs), and inbox.go's own stale module doc comment, all still describing the pre-Mission-800 ordering (TestMCPInboxDescriptionMatchesUrgencyTiers, red/green). Also shipped two unassigned-task fixes the coordinator handed this lane directly: a verify_failed agent-run lifecycle trigger event (internal/triggers, AgentRun.VerifyFailed, additive/omitempty) so a rule can react to a --verify gate failure specifically rather than any run_failed; and workbench land --rm no longer exits 1 when the registry entry is already absent after a successful land (registry.ErrNotRegistered sentinel, removeWorkbenchState treats it as success). Every fix has a RED-before/GREEN-after test, confirmed by reverting the production hunk and rerunning. Focused go test only (touched packages + test/e2e -run); go build ./... clean throughout. Not yet landed to main -- awaiting the coordinator's land."
+    at = "2026-10-15T08:05:18Z"
 
 [[mission]]
   id = "m-59b6972f"
