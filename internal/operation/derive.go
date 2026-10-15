@@ -34,6 +34,8 @@ func DeriveStageStatus(g *Stage) StageStatus {
 			return StageDone
 		case "partial", "failed", "conflict":
 			return StageDegraded
+		case "awaiting_review":
+			return StageAwaitingReview
 		case "running":
 			return StageIntegrating
 		}
@@ -151,7 +153,13 @@ func Derive(c *Operation, now time.Time) Status {
 		if gs != StageDone && gs != StageSkipped {
 			allDone = false
 		}
-		if gs == StageDegraded {
+		// StageAwaitingReview folds into the SAME operation-level StatusDegraded
+		// bucket as a real failure: both mean "the plan is not moving and needs
+		// you," which is the honest top-line summary even though the per-stage
+		// StageStatus (what `op status`/`op report` actually shows per stage)
+		// keeps the finer distinction between "something broke" and "a manual
+		// `op integrate` is owed."
+		if gs == StageDegraded || gs == StageAwaitingReview {
 			anyDegraded = true
 		}
 	}
