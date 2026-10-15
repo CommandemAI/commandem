@@ -18712,6 +18712,7 @@ missions = [
   [[mission.task]]
     id = "t-6bb76046"
     title = "Review archived: localmodels catalog/grade enrichments"
+
 [[mission]]
   id = "m-983a102b"
   design = "docs/design-codex-capacity-turn-admission.md"
@@ -18756,4 +18757,12 @@ missions = [
   [[mission.comment]]
     text = "Accepted capacity retry landed as 590949fa after coordinator grading and append-only roadmap reconciliation. The deterministic admission controls and expanded race, CLI, e2e, vet and build passed; the raw full-suite failure remains recorded with the clean-control-qualified inherited setgid and transient swarm fixture outcomes. This closes the bounded watched-Codex retry Mission and task only; live providers, other transports, omitted identities and arbitrary side-effect idempotence remain unqualified."
     at = "2026-10-15T07:15:56Z"
+
+[[mission]]
+  id = "m-32e2b6b5"
+  title = "Chat: Open a long reply as a document in its own tab"
+  status = "next"
+  note = "Trigger: owner, 2026-10-15 ('can you open that response in a new tab so i can view it without needing to deal with chat'), after a long multi-decision reply had to be hand-converted into an HTML page the coordinator opened in the browser. Evidence: owner-decisions questions were re-asked twice in chat because the answer scrolled away. Change: an 'Open as document' action on assistant messages over a length threshold (and on any reply with tables/options) that opens the message as a rendered, scrollable document tab in the pane (reusing the Files preview / TranscriptDoc rendering, with content caps), plus 'Open in browser' export. Options blocks stay actionable from the document (chips send back to the chat). Done = action visible on long replies, snapshot + live-snapshot verified, render-doctrine caps ported."
+  issue = 0
+  estimate = "M"
 # <<< commandem roadmap <<<
