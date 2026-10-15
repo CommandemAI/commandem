@@ -63,7 +63,18 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "e2e: mktemp:", err)
 		os.Exit(1)
 	}
-	binPath = filepath.Join(dir, "polaris")
+	// Windows requires a recognized executable extension on the literal
+	// path exec.Command is given -- "go build -o <path>" with an EXPLICIT
+	// path (unlike its default package-name-inferred output) does not
+	// auto-append ".exe" there, so every test's c.run (os/exec.Command on
+	// this exact binPath) failed with "executable file not found in
+	// %PATH%" even though the binary had built successfully. Found via a
+	// native Windows ARM64 `go test` run, 2026-10-15.
+	binName := "polaris"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	binPath = filepath.Join(dir, binName)
 	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/commandem/cmd/commandem")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
