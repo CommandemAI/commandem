@@ -19277,7 +19277,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-eced4d8a"
   title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
-  status = "next"
+  status = "now"
   note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -19338,6 +19338,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Final UI-delivery unit qualified on product043666bc: native194/194 zeroFAIL/SKIP and DebugARM64 zero warnings/errors, actual disconnected P1 UIA PASS. Both frozen old-view Selection/Reset REDs delivered; current Full passes matching regressions, transcript4fragments once, approvals/roadmap/stop/enqueue exact5fake mutations, readscope0/all6disabled. First8PNG visualFAIL retained (transparent canvas/stale Pivot transition); privatecapture-only opaque theme and bounded3equal actualbuffers qualified on2opposite pages before Full. ScrollPattern absence is a retained instrument failure; actualTextPattern visible-answer fallback succeeds. Final031b4d8PNGs all individually viewed/root+independent17checksPASS, allopaque and decodedBGRA matchnativebuffers; naturalexit0/pinsstable/census0/VMreleased. Both UI tasksdone. Mission movesnext for its pre-existing x64/realhardware release gate, now explicit checklist; no such acceptance or realserver/provider claim. No productview/globalanimation/installer/provider/fullGo/push/land. Evidence orchestration/evidence/codex-windows-ui-20261015/p2-capture/full-031b4d0e6ccf4d69be3801075dff77df/independent-final-full-grade.json; screenshots orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/."
     at = "2026-10-15T19:41:28Z"
+
+  [[mission.comment]]
+    text = "Owner-assigned t-727a80d4 VM-doable portion starts on wholemain e80e6e31: current project/validator hardcodeARM64. Preregistered current-source x64RID build before edits, matching actualAMD64 artifacts, defaultARM64 oppositecontrol, and owned-process architecture plus disconnected emulatedUIA smoke. Existingx64.NET9.0.17/AppSDKassets confirmed by staticPEinventory; noexecutionclaimyet and noinstallneeded. No UIpolish/provider/globalpolicy/config/vault actions; native physicalx64 remains open. Scope/criteria and install boundary at orchestration/evidence/codex-windows-x64-20261015/PREREGISTRATION.md."
+    at = "2026-10-15T19:54:08Z"
 
 [[mission]]
   id = "m-85b52648"
