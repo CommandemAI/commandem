@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -20,13 +21,15 @@ import (
 // bidirectional `claude` proxy backing the desktop window's Chat pane.
 // It owns NO chat logic (that all lives in internal/agents, behind the
 // same safety floor as `ask`/`approve`); it just resolves the project,
-// wires stdin/stdout, and translates signals into a clean shutdown.
+// wires the selected I/O boundary, and translates signals into a clean shutdown.
 //
-// Protocol: reads commandem user-turn lines ({"text":"..."}) on stdin,
+// Default stdio protocol: reads commandem user-turn lines ({"text":"..."}) on stdin,
 // emits ChatEvent NDJSON on stdout (hello -> session -> delta/message/
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `commandem stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
+	restorePipeSignals := protectChatTransportSignals(cmd)
+	defer restorePipeSignals()
 	// Lifecycle evidence is queued off the interaction path. Drain it only as
 	// this proxy process exits, after the chat has already reached a terminal
 	// event, so the final approval outcome and any queue-loss marker survive.
@@ -104,8 +107,9 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
-	// Ctrl-C / SIGTERM (the window quitting closes our stdin, which
-	// also ends the session) cancels the context so claude is torn
+	// Ctrl-C / SIGTERM cancels the provider context. In the default stdio
+	// mode, closing stdin also ends the session. Socket detach in opt-in
+	// transport mode keeps the provider input open. Cancellation tears Claude
 	// down and the single-flight quota lock is released promptly.
 	ctx, stop := signal.NotifyContext(context.Background(),
 		syscall.SIGINT, syscall.SIGTERM)
@@ -136,7 +140,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			agentName = "claude"
 		}
 	}
-	var agentHome string
+	agentName = chatTransportAccountAgent(cmd, agentName)
+	var agentHome, accountIdentityHome string
 	if agentaccount.Supports(agentName) {
 		account, err := agentaccount.Resolve(agentName, accountName)
 		if err != nil {
@@ -144,6 +149,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		accountName, agentHome = account.Name, account.RuntimeHome(agentName)
+		accountIdentityHome = account.Home
 	} else if accountName != "" && accountName != agentaccount.DefaultName {
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentName)
 		return 2
@@ -272,7 +278,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			}
 		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
-		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
+		opts := agents.ChatOpts{
 			Project:             cfg.Name,
 			WorkingDir:          cfg.WorkingDir,
 			AgentHome:           agentHome,
@@ -292,7 +298,13 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Incognito:           incognitoMode,
 			PrivacyMode:         privacyMode,
 			ContinuityHint:      continuityHint,
-		}, os.Stdin, os.Stdout)
+		}
+		err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
+			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
+			ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode,
+		}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+			return agents.ChatViaAgent(providerCtx, ta, opts, input, output)
+		})
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
 			return 1
@@ -300,7 +312,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	err := agents.Chat(ctx, agents.ChatOpts{
+	opts := agents.ChatOpts{
 		Project:    cfg.Name,
 		WorkingDir: cfg.WorkingDir,
 		AgentHome:  agentHome,
@@ -334,7 +346,13 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		HandoffFromSession:  handoffFromSession,
 		HandoffFromAgent:    handoffFromAgent,
 		ContinuityHint:      continuityHint,
-	}, os.Stdin, os.Stdout)
+	}
+	err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
+		Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
+		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode,
+	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
+		return agents.Chat(providerCtx, opts, input, output)
+	})
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on
 		// stdout for the window; stderr is for a human running it raw.
