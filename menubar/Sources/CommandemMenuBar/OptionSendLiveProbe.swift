@@ -80,6 +80,12 @@ enum OptionSendLiveProbe {
             let chat = ChatRegistry.shared.chat(for: projectName)
             chat.messages.append(CommandemChat.ChatMessage(
                 role: "assistant", text: "Pick:\n\n```options-multi\nAlpha\nBeta\n```\n"))
+            // FOLLOWED-BY-TEXT reproduction (owner report 2026-10-15): more
+            // messages arrived BELOW the options block before the owner
+            // interacted with it. Seed one now (before the window even
+            // loads) so the options message is never the newest message.
+            chat.messages.append(CommandemChat.ChatMessage(
+                role: "assistant", text: "A later message after the options block."))
             await settle(1.0)
 
             guard let window = mainWindow() else { throw Failure.blocked("No fixture document window.") }
@@ -110,6 +116,14 @@ enum OptionSendLiveProbe {
                     + "(optionIsChecked=\(checkboxOK) after a real click on its marker) -- the "
                     + "harness cannot be trusted to deliver a verdict on optionsend.")
             }
+
+            // A MORE message lands WHILE the owner is mid-interaction (the
+            // subagent-flood amplifier from bug 2): this appends AFTER the
+            // checkbox was ticked but BEFORE "Use N selected" is pressed --
+            // the exact window the owner's report describes.
+            chat.messages.append(CommandemChat.ChatMessage(
+                role: "assistant", text: "Yet another message, arriving mid-interaction."))
+            await settle(0.4)
 
             // Re-locate "Use N selected" in the REBUILT document (checking
             // the box triggers a Coordinator rebuild of the text storage).
