@@ -288,6 +288,9 @@
     "refresh_ms": {
       "type": "integer"
     },
+    "review_total": {
+      "type": "integer"
+    },
     "stale": {
       "type": "boolean"
     },
@@ -304,6 +307,7 @@
     "generated_at",
     "idle",
     "refresh_ms",
+    "review_total",
     "ts"
   ],
   "title": "commandem /api/status v1",
