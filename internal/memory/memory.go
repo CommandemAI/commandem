@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -183,6 +184,50 @@ type Scored struct {
 	Score float64 `json:"score"`
 }
 
+// Scope controls how far a recall reaches across the registered fleet (D10,
+// 2026-10-15 owner decision: "make fleet-wide recall a preference"). See
+// CLAUDE.md's "How commandem recall scope works" and
+// docs/retrieval-quality.md for the full precedence chain (an explicit
+// per-call override, e.g. `recall --scope`, beats an agent-definition's
+// declared project scope, which beats the recall_scope preference, which
+// defaults to ScopeFleet).
+type Scope string
+
+const (
+	// ScopeFleet searches every project's lessons -- today's only behavior
+	// before D10, and still the default (the cross-project moat).
+	ScopeFleet Scope = "fleet"
+	// ScopeProject restricts to exactly the caller's own project.
+	ScopeProject Scope = "project"
+	// ScopeProjectGeneral restricts to the caller's own project PLUS
+	// untagged ("general") lessons -- entries with no Project at all, never
+	// scoped to one repo. This generalizes the project-restricted MCP
+	// allowlist clamp (mcpClampRecallResults) that already applied this
+	// exact rule to a single agent surface before D10 named it a scope.
+	ScopeProjectGeneral Scope = "project+general"
+)
+
+// Scopes lists every valid Scope value, for validation and help text.
+func Scopes() []Scope { return []Scope{ScopeFleet, ScopeProject, ScopeProjectGeneral} }
+
+// ParseScope normalizes a raw scope string, defaulting empty to ScopeFleet --
+// the long-standing cross-project behavior, and still the documented default
+// after D10. An unrecognized value is an error rather than a silent
+// fallback, so a typo in settings.toml or `--scope` surfaces instead of
+// quietly narrowing or widening what an agent can recall.
+func ParseScope(raw string) (Scope, error) {
+	s := Scope(strings.ToLower(strings.TrimSpace(raw)))
+	if s == "" {
+		return ScopeFleet, nil
+	}
+	for _, v := range Scopes() {
+		if v == s {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("memory: invalid recall scope %q (want fleet, project, or project+general)", raw)
+}
+
 // Search ranks entries by relevance to query, optionally scoped to one project
 // ("" = every project, the cross-project case). Returns up to limit results,
 // highest score first; entries with zero term overlap are dropped.
@@ -191,13 +236,154 @@ func Search(query, project string, limit int) ([]Scored, error) {
 	if err != nil {
 		return nil, err
 	}
+	return searchPool(query, filterPoolByProject(all, project), limit)
+}
+
+// SearchScoped is Search generalized across a recall Scope -- the shared
+// primitive behind `commandem recall`, buildMemorySeed (autopilot --seed),
+// and the MCP recall tool, so the three documented scopes behave identically
+// everywhere recall runs (D10).
+//
+// callerProject is the CALLER's own project; it is ignored by ScopeFleet and
+// REQUIRED (by the caller, not enforced here) for ScopeProject/
+// ScopeProjectGeneral to mean anything -- a caller that can't determine its
+// own project should degrade to ScopeFleet itself rather than call this with
+// an empty callerProject under a narrower scope (see cmd/commandem's
+// resolveRecallScope, which does exactly that and explains why in its
+// Reason).
+//
+// excluded is the set of OTHER projects' lowercased names that opted out of
+// being recalled by anyone else (commandem.toml `[memory] share = false` --
+// internal/registry.MemorySharedOrDefault computes it). The caller's own
+// project is NEVER excluded by its own opt-out (opting out hides a project
+// from others, never from itself); an empty/nil excluded set is a no-op, so
+// existing Search callers are unaffected.
+func SearchScoped(query, callerProject string, scope Scope, excluded map[string]bool, limit int) ([]Scored, error) {
+	all, err := Active()
+	if err != nil {
+		return nil, err
+	}
+	var pool []Entry
+	switch scope {
+	case ScopeProject:
+		pool = filterPoolByProject(all, callerProject)
+	case ScopeProjectGeneral:
+		pool = filterPoolByProjectOrGeneral(all, callerProject)
+	default: // ScopeFleet, and any unrecognized value degrades to fleet-wide
+		pool = all
+	}
+	pool = excludeUnshared(pool, callerProject, excluded)
+	// Rank the FULL pool (limit 0) so sameProjectBoost can move a near-tied
+	// home-project result up before truncation -- otherwise an entry sitting
+	// just outside the caller's requested limit could never surface even
+	// though the boost would have put it ahead of a cross-project entry
+	// inside the limit.
+	results, err := searchPool(query, pool, 0)
+	if err != nil {
+		return nil, err
+	}
+	if callerProject != "" {
+		results = sameProjectBoost(results, callerProject)
+	}
+	if limit > 0 && len(results) > limit {
+		results = results[:limit]
+	}
+	return results, nil
+}
+
+// sameProjectBoostAmount is a modest, additive re-rank boost for a fleet-wide
+// or project+general result whose Project matches the caller's own project.
+//
+// MEASURED (D10 part 2, 2026-10-15): the main retrieval-quality corpus
+// (TestRetrievalQualityBaseline) has no caller-project dimension -- several
+// of its labelled "relevant" sets are deliberately cross-project, testing
+// the moat itself -- so it cannot answer "does fleet-wide ranking need a
+// same-project tiebreak". A separate, small, hand-labelled corpus built
+// specifically to isolate that question
+// (internal/ctxeval/same_project_boost_experiment_test.go) found: two
+// lessons on nearly the same topic in different projects, tied on term
+// relevance, resolved AGAINST the caller's own project 3/3 times without a
+// boost (a stable-sort insertion-order artifact adversarially exposed by
+// the fixture's deliberate ordering -- see that file's header for why the
+// ordering matters), and WITH this exact boost amount resolved correctly
+// 3/3 times. Sized smaller than a typical multi-term relevance gap (idf
+// weighting, see score()'s doc comment) so it breaks a near-tie toward
+// "home" without overriding a genuinely stronger cross-project match -- an
+// entry matching on several rare terms still outranks a same-project entry
+// matching on none. TestRetrievalQualityBaseline is unaffected by this
+// change: it calls the older, project-agnostic Search, not SearchScoped.
+const sameProjectBoostAmount = 0.75
+
+// sameProjectBoost re-sorts results so an entry from callerProject ranks
+// as if it scored sameProjectBoostAmount higher, breaking near-ties toward
+// "home" without disturbing the order among entries that are ALL from the
+// same project (ScopeProject's pool, for instance, gets a uniform addition
+// that a stable sort leaves unchanged relative to itself).
+func sameProjectBoost(results []Scored, callerProject string) []Scored {
+	out := make([]Scored, len(results))
+	copy(out, results)
+	for i := range out {
+		if strings.EqualFold(out[i].Project, callerProject) {
+			out[i].Score += sameProjectBoostAmount
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	return out
+}
+
+// filterPoolByProject is Search's project filter, extracted so SearchScoped
+// can reuse it for ScopeProject without duplicating the exact-match logic.
+func filterPoolByProject(all []Entry, project string) []Entry {
+	if project == "" {
+		return all
+	}
 	var pool []Entry
 	for _, e := range all {
-		if project != "" && !strings.EqualFold(e.Project, project) {
+		if strings.EqualFold(e.Project, project) {
+			pool = append(pool, e)
+		}
+	}
+	return pool
+}
+
+// filterPoolByProjectOrGeneral is ScopeProjectGeneral's filter: the caller's
+// own project plus every untagged ("general") lesson.
+func filterPoolByProjectOrGeneral(all []Entry, project string) []Entry {
+	var pool []Entry
+	for _, e := range all {
+		if e.Project == "" || strings.EqualFold(e.Project, project) {
+			pool = append(pool, e)
+		}
+	}
+	return pool
+}
+
+// excludeUnshared drops entries from any OTHER project (not callerProject)
+// that opted out of being recalled ([memory] share = false). callerProject is
+// never excluded by its own opt-out. A nil/empty excluded set, or an empty
+// callerProject (no caller identity could be determined -- e.g. a direct,
+// unscoped `commandem recall` run outside any registered project), is a
+// no-op: the exclusion is a project-to-project visibility rule, not an
+// owner-facing redaction, so it only ever applies once a caller identity is
+// known.
+func excludeUnshared(pool []Entry, callerProject string, excluded map[string]bool) []Entry {
+	if len(excluded) == 0 || callerProject == "" {
+		return pool
+	}
+	out := make([]Entry, 0, len(pool))
+	for _, e := range pool {
+		if e.Project != "" && excluded[strings.ToLower(e.Project)] && !strings.EqualFold(e.Project, callerProject) {
 			continue
 		}
-		pool = append(pool, e)
+		out = append(out, e)
 	}
+	return out
+}
+
+// searchPool is Search's ranking core (term-overlap or semantic), extracted
+// so SearchScoped can rank a differently-filtered pool without duplicating
+// the scoring logic.
+func searchPool(query string, pool []Entry, limit int) ([]Scored, error) {
 	now := time.Now()
 
 	// SEMANTIC mode: when embeddings are configured AND the query embeds, rank
@@ -214,9 +400,14 @@ func Search(query, project string, limit int) ([]Scored, error) {
 	if len(terms) == 0 {
 		return nil, nil
 	}
+	// idf is computed once per search, over THIS pool (not the whole store --
+	// a scoped pool under ScopeProject/ScopeProjectGeneral gets its own
+	// rarity weighting, which is the correct frame of reference for "rare
+	// within what I'm actually searching"). See score's doc comment for why.
+	idf := buildIDF(pool, terms)
 	var scored []Scored
 	for _, e := range pool {
-		if s := score(e, terms, now); s > 0 {
+		if s := score(e, terms, now, idf); s > 0 {
 			scored = append(scored, Scored{Entry: e, Score: s})
 		}
 	}
@@ -317,18 +508,38 @@ func Reindex(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// score is distinct-query-term overlap with a mild recency boost, so an
+// score is IDF-weighted query-term overlap with a mild recency boost, so an
 // equally-relevant recent lesson outranks a stale one (relevance stays
 // primary; recency is the tiebreaker).
-func score(e Entry, terms []string, now time.Time) float64 {
+//
+// MEASURED CHANGE (D10 part 2, 2026-10-15): term weighting used to be a raw
+// hit count (every matching term worth exactly 1), which let a COMMON,
+// non-discriminating token -- esp. a shared Entry.Kind label like "fix",
+// present on several entries regardless of topic -- count for as much as a
+// RARE, genuinely topical term. On the labelled retrieval-quality corpus
+// this measurably dragged an off-topic entry (matching only on "fix")
+// ahead of a truly relevant one (matching on the rare topical term
+// "deadlock") for one query. Weighting each hit by its inverse document
+// frequency within the searched pool (classic BM25-style idf, floored at
+// 0.1 so an only-moderately-common term still contributes something) fixes
+// that mechanism directly: precision@3 0.5333->0.5667, nDCG@3
+// 0.9226->0.9533, MRR unchanged at 1.0 (no query regressed) -- see
+// docs/retrieval-quality.md for the full before/after table and
+// internal/ctxeval's TestRetrievalQualityBaseline for the regression gate.
+// A companion recency-decay experiment (removing or steepening the
+// tiebreaker) was tried and NOT adopted: its apparent improvement on the
+// same corpus traced to a stable-sort TIE broken by fixture insertion order,
+// not a real ranking signal -- recorded as a null result, not silently
+// dropped (see docs/retrieval-quality.md).
+func score(e Entry, terms []string, now time.Time, idf map[string]float64) float64 {
 	hay := tokenSet(e.Text + " " + strings.Join(e.Tags, " ") + " " + e.Kind)
-	var hits float64
+	var weighted float64
 	for _, t := range terms {
 		if hay[t] {
-			hits++
+			weighted += idf[t]
 		}
 	}
-	if hits == 0 {
+	if weighted == 0 {
 		return 0
 	}
 	ageDays := now.Sub(e.CreatedAt).Hours() / 24
@@ -336,7 +547,46 @@ func score(e Entry, terms []string, now time.Time) float64 {
 	if recency < 0 {
 		recency = 0
 	}
-	return hits + recency
+	return weighted + recency
+}
+
+// buildIDF computes each query term's inverse document frequency over pool:
+// rarer terms (present in fewer entries) weight higher, so a term shared by
+// nearly every entry (e.g. a common Kind label) can no longer drag an
+// off-topic entry above a genuinely relevant one that matches on a rarer,
+// more topical term. Only the query's own terms are computed (not the whole
+// corpus vocabulary), keeping this O(|pool| * |terms|) per search -- cheap
+// at the scale a local memory.jsonl store actually reaches. Floored at 0.1
+// (never exactly 0 for a present term) so an only-moderately-common term
+// still contributes rather than vanishing on a small corpus.
+func buildIDF(pool []Entry, terms []string) map[string]float64 {
+	df := make(map[string]int, len(terms))
+	for _, t := range terms {
+		df[t] = 0
+	}
+	for _, e := range pool {
+		hay := tokenSet(e.Text + " " + strings.Join(e.Tags, " ") + " " + e.Kind)
+		for _, t := range terms {
+			if hay[t] {
+				df[t]++
+			}
+		}
+	}
+	n := float64(len(pool))
+	idf := make(map[string]float64, len(terms))
+	for _, t := range terms {
+		d := df[t]
+		if d == 0 {
+			idf[t] = 0
+			continue
+		}
+		v := math.Log(1 + n/float64(d))
+		if v < 0.1 {
+			v = 0.1
+		}
+		idf[t] = v
+	}
+	return idf
 }
 
 var stopwords = map[string]bool{

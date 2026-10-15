@@ -210,6 +210,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		RolesTasks:           tp.RolesTasks,
 		Forge:                tp.Forge,
 		Hooks:                tp.Hooks,
+		Memory:               tp.Memory,
 		Limits:               tp.Limits,
 		Privacy:              tp.Privacy,
 		ConfigPath:           mp,
@@ -862,6 +863,7 @@ func Register(c ProjectConfig) (string, error) {
 		Attention:            c.Attention,
 		Limits:               c.Limits,
 		Privacy:              c.Privacy,
+		Memory:               c.Memory,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {

@@ -559,6 +559,23 @@ commandem mcp --tools status,roadmap,board,recall,search,context --projects <slu
   agent definition says `projects = ["*"]`. The default is the agent's
   own project plus lessons with no project tag (owner decision D10).
 
+D10 was generalized fleet-wide 2026-10-15 (same owner decision number,
+widened scope): recall now has a NAMED `internal/memory.Scope` enum
+(`fleet`/`project`/`project+general`) shared by every surface
+(`commandem recall`, `buildMemorySeed`/`autopilot --seed`, and this MCP
+tool), a global `recall_scope` settings.toml preference (default `fleet`),
+and a per-project `[memory] share=false` visibility opt-out
+(`registry.MemorySharedOrDefault`, defaulting to unshared for a
+confidential/restricted `[privacy]` classification). The agent-definition
+`--projects` clamp described above remains this surface's OWN precedence
+layer (it is keyed on a project SET, which `internal/memory.SearchScoped`'s
+single-caller-project signature does not model) and is also where the
+share=false opt-out is enforced here -- `mcpClampRecallResults`'s doc
+comment explains why a separate filter would be dead code on this surface.
+See CLAUDE.md's "How commandem recall scope works" and
+`docs/retrieval-quality.md` for the full precedence chain and the measured
+retrieval-quality baseline.
+
 | Allowlist class | Tools |
 |---|---|
 | Default read-only set | status, projects (clamped), roadmap, board (read), recall, search, context, health, activity, repos, skills, tokens, stalled, inbox, saturate (never stages over MCP), measure (verdicts only) |
