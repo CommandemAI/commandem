@@ -69,6 +69,12 @@ Outside a project, a missing default manifest leaves the old arrays empty and
 labels that local statistical source unavailable. An explicitly invalid manifest
 still fails.
 
+An explicit `--list --manifest PATH` reads lifecycle rows only from that exact
+manifest, matching explicit `--show`. It retains the same local statistical
+Suite fields. A same-name registered project or linked worktree does not replace
+the selected file. Without `--manifest`, cross-project collection and repository
+alias handling stay in effect.
+
 `commandem experiment --show NAME --json` returns a named `experiment` object.
 A bare name must be unique across projects. `Project::name` selects the exact
 qualified reference and takes precedence over a colliding literal bare name.
@@ -116,6 +122,11 @@ source; a summary does not become an invented quote or authenticated signature.
 
 Findings never make metadata reads fail: missing paid-study preregistration or
 recorded approval, spend at least 80% of cap, and done without result references.
+Criterion findings name the criterion and its recorded verdict, including
+missing-evidence findings. Missing names use an explicitly unnamed position; a
+missing verdict is shown as not recorded. These labels do not alter the authored
+criterion or turn its finding into a read failure.
+
 Other incomplete/invalid metadata is disclosed. A result reference is not proof
 that its contents are valid. Known reported/estimated totals come from the
 recorded source; neither is an independently verified bill. The pure

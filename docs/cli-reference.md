@@ -1028,8 +1028,8 @@ Inspect the cross-project experiment lifecycle ledger or statistical results wit
 |---|---|
 | `--fleet` | Collect compatible same-name declarations across every registered project; refuse protocol conflicts. |
 | `--json` | Emit lifecycle metadata or statistical evidence as JSON. |
-| `--list` | List cross-project lifecycle status, spend/cap and next steps, retaining local statistical suites. |
-| `--manifest` | Local statistical manifest; with --show, preview only this metadata source. |
+| `--list` | List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites. |
+| `--manifest` | With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. |
 | `--name` | Report one declared statistical experiment. |
 | `--show` | Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source. |
 

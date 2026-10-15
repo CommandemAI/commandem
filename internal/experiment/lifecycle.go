@@ -265,11 +265,18 @@ func FindingsForLifecycle(root string, d Declaration) []LifecycleFinding {
 		add("unknown_execution_phase", "execution_phase", "Review the unrecognized explicit study intent.")
 	}
 	for i, c := range d.Criteria {
+		name, verdict := c.Name, c.Verdict
+		if strings.TrimSpace(name) == "" {
+			name = fmt.Sprintf("unnamed criterion %d", i+1)
+		}
+		if strings.TrimSpace(verdict) == "" {
+			verdict = "not recorded"
+		}
 		if c.Verdict != "pass" {
-			add("criterion_not_passed", fmt.Sprintf("criteria[%d]", i), "Review a criterion whose verdict is missing, negative or unqualified.")
+			add("criterion_not_passed", fmt.Sprintf("criteria[%d]", i), fmt.Sprintf("Review criterion %q with recorded verdict %q: it is missing, negative or unqualified.", name, verdict))
 		}
 		if !hasLifecycleText(c.Evidence) {
-			add("missing_criterion_evidence", fmt.Sprintf("criteria[%d]", i), "Cite evidence for the recorded criterion verdict.")
+			add("missing_criterion_evidence", fmt.Sprintf("criteria[%d]", i), fmt.Sprintf("Cite evidence for criterion %q with recorded verdict %q.", name, verdict))
 		}
 	}
 	return findings

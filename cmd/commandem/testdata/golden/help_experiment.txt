@@ -7,7 +7,7 @@ Flags:
       --fleet             Collect compatible same-name declarations across every registered project; refuse protocol conflicts.
   -h, --help              help for experiment
       --json              Emit lifecycle metadata or statistical evidence as JSON.
-      --list              List cross-project lifecycle status, spend/cap and next steps, retaining local statistical suites.
-      --manifest string   Local statistical manifest; with --show, preview only this metadata source. (default "commandem.toml")
+      --list              List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites.
+      --manifest string   With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. (default "commandem.toml")
       --name string       Report one declared statistical experiment.
       --show string       Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.

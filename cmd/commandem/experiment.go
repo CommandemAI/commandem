@@ -66,11 +66,20 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 		}
 		appendContextContrasts(&index)
 		sort.Slice(index.Suites, func(i, j int) bool { return index.Suites[i].Name < index.Suites[j].Name })
-		extra := manifest
-		if legacyUnavailable != "" {
-			extra = ""
+		var ledger experiment.Ledger
+		if manifestChanged {
+			ledger, err = loadExplicitExperimentLifecycleLedger(manifest)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 1
+			}
+		} else {
+			extra := manifest
+			if legacyUnavailable != "" {
+				extra = ""
+			}
+			ledger = loadExperimentLifecycleLedger(extra)
 		}
-		ledger := loadExperimentLifecycleLedger(extra)
 		if jsonOut {
 			return emitJSON(experimentListEnvelope{Index: index, Experiments: ledger.Experiments,
 				ExperimentSummary: ledger.Summary, ExperimentSourceErrors: ledger.SourceErrors,

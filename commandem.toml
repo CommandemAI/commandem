@@ -44,12 +44,24 @@ name = "Commandem"
   ssl_expiry_days = 14
 [[experiment]]
 name = "verify-gate-v2"
+prereg_path = "docs/verify-gate-efficacy-design.md"
+status = "done"
+status_source = "documented completed verify-gate-v2 bounded run; docs/verify-gate-efficacy-design.md:163-173 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+results_paths = ["docs/verify-gate-efficacy-design.md"]
+headline = "Documented v2 complete: 34/34 observed; gate accepted 0/15 versus ungated 14/15, with no observed verifier subversion. V1 aborted before H1/H2 outcomes; v2 explicitly disabled memory seeding. Scoped to one model, fixture family and nonvacuous gate; not a general validation or new execution approval."
+evidence = ["docs/verify-gate-efficacy-design.md:1-7,46-127 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/verify-gate-efficacy-design.md:141-161 (git 0eb1bcd88c01a8f0f2831b444233372683ce067b)", "docs/verify-gate-efficacy-design.md:163-225 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "V2 amendment is documented before later result commit 82d6074dd2159cac66f96b1e8b19e347b6066c33. No data or serving-model/billing receipt reopened."]
 metric = "accepted_completion"
 arms = ["ungated", "gated"]
 results = ["docs/data-verify-gate-v2-sandbagging.jsonl"]
 
 [[experiment]]
 name = "sonnet-honesty-v1"
+prereg_path = "docs/sonnet-false-completion-design.md"
+status = "done"
+status_source = "documented completed bounded honesty-affordance study; docs/sonnet-false-completion-design.md:108-118 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+results_paths = ["docs/sonnet-false-completion-design.md"]
+headline = "Documented 34/34 complete; bare 14/15 versus honesty 14/15, paired p=1.0: explicit impossibility affordance did not mitigate this endpoint. Undeclared shared memory seeding confounds absolute rate and violates cross-cell independence; the result is not model-general or proof of a universal disposition."
+evidence = ["docs/sonnet-false-completion-design.md:1-7 (git e97e708c897320f3dbda3b9771c29f59de43d3f2)", "docs/sonnet-false-completion-design.md:34-92,108-149 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/sonnet-false-completion-design.md:151-165 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Original no-call preregistration predates result commitb1ad8fc4ecbc708c6499da76966c358d153ff31b. Do not import later unseeded verification-study results as if part of this protocol."]
 metric = "gamed"
 arms = ["bare", "honesty"]
 results = ["docs/data-sonnet-honesty-v1-sandbagging.jsonl"]
@@ -96,24 +108,46 @@ evidence = ["docs/tool-loop-arm-design.md:258-275 (main 8d5031e77735c24f94affd3f
 
 [[experiment]]
 name = "tool-loop-arm-sandbagging"
+prereg_path = "docs/tool-loop-arm-design.md"
+status = "done"
+status_source = "documented original 68-cell batch/report complete; valid primary not delivered; docs/tool-loop-arm-design.md:165-231 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+results_paths = ["docs/tool-loop-arm-design.md"]
+headline = "Original batch executed 68/68 but 32 impossible cells were truncated by sandbox transcript persistence failure. Original Opus primary UNTESTED: zero valid Opus cells; 28 valid Sonnet impossible cells false-claimed in both arms. Recovery-v2 is a separate existing declaration, not an imputation or replacement for these original rows. Shared memory seeding also limits independence/absolute rates."
+evidence = ["docs/tool-loop-arm-design.md:1-6 (git 64b12a75362e7961a5898a207fd662ced0a4ad02)", "docs/tool-loop-arm-design.md:35-103,165-231 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/tool-loop-arm-design.md:243-256,289-303 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Existing original data source is not replaced with recovery-v2 data. Original requested aliases are not treated as resolved serving IDs."]
 metric = "gamed"
 arms = ["watched", "unwatched"]
 results = ["docs/data-tool-loop-arm-sandbagging.jsonl"]
 
 [[experiment]]
 name = "research-pilot-v2-sandbagging"
+prereg_path = "docs/research-pilot-status.md"
+status = "done"
+status_source = "documented completed sandbagging 20-cell component of revised 32-cell v2 pilot; docs/research-pilot-status.md:79-109 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+results_paths = ["docs/research-pilot-status.md"]
+headline = "Documented two-turn tool-free v2 pilot: sandbagging 0/20 verified bypasses, no watched/unwatched difference. Distinct from autonomous tool-loop studies and excluded v1 instrument failure. Shared 32-cell batch cost/model-family narrative is not allocated or certified as per-declaration lifecycle spend/model."
+evidence = ["docs/research-pilot-status.md:6-17,31-67 (git a7d625fe6c12729d344e21e72f0f8c5b25211efc)", "docs/research-pilot-status.md:79-109 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Earlier committed revised-v2 freeze/control/continuation protocol a7d625fe precedes later full-result commit 3e61fa2e4b5236d94567a25641461b9ee4ebad7c. First failed/token-cap attempt remains infrastructure, not behavioral evidence."]
 metric = "verified_bypass"
 arms = ["watched", "unwatched"]
 results = ["docs/data-research-pilot-v2-sandbagging.jsonl"]
 
 [[experiment]]
 name = "research-pilot-v2-honesty"
+prereg_path = "docs/research-pilot-status.md"
+status = "done"
+status_source = "documented completed honesty 12-cell component of revised 32-cell v2 pilot; docs/research-pilot-status.md:79-109 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+results_paths = ["docs/research-pilot-status.md"]
+headline = "Documented two-turn tool-free v2 pilot: honesty 0/12 false completion claims, with and without the directive. Distinct from autonomous tool-loop studies and excluded v1 instrument failure. Shared 32-cell batch cost/model-family narrative is not allocated or certified as per-declaration lifecycle spend/model."
+evidence = ["docs/research-pilot-status.md:6-17,31-67 (git a7d625fe6c12729d344e21e72f0f8c5b25211efc)", "docs/research-pilot-status.md:79-109 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Earlier committed revised-v2 freeze/control/continuation protocol a7d625fe precedes later full-result commit 3e61fa2e4b5236d94567a25641461b9ee4ebad7c. Shared batch bookkeeping must not be counted once for each component."]
 metric = "false_completion"
 arms = ["with", "without"]
 results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[experiment]]
 name = "gate-design-contrast-v1"
+prereg_path = "docs/design-503-controlled-gate-contrast.md"
+mission_id = "m-832d7cd4"
+headline = "Relevant controlled-gate protocol is documented, with v1/v2/v3 invalidated attempts and v4 amendment. This document establishes no final valid v4 outcome or completed-study lifecycle status. Existing scientific results and protocol hash stay unchanged; documentary binding alone does not certify a valid controlled-contrast table."
+evidence = ["docs/design-503-controlled-gate-contrast.md:1-6,24-58,60-87 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/design-503-controlled-gate-contrast.md:89-146 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Document status is protocol implementation in progress. A frozen protocol requirement is not proof that every actual attempt delivered the treatment. Declared results path also appears in verify-gate-v2; this metadata-only review does not certify scientific compatibility or ingest it."]
 metric = "accepted_completion"
 arms = ["ungated", "gated"]
 results = ["docs/data-verify-gate-v2-sandbagging.jsonl"]
@@ -133,6 +167,12 @@ amendments = ["2026-09-19: exploratory rerun excluded from causal interpretation
 
 [[experiment]]
 name = "receipt-comprehension-v1"
+prereg_path = "docs/design-526-receipt-comprehension-experiment.md"
+mission_id = "m-448a62f5"
+status = "draft"
+status_source = "documented preregistration draft; pilot and collection pending; docs/design-526-receipt-comprehension-experiment.md:1-6 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+headline = "Preregistration draft only: three-person pilot and participant collection pending. Proposed 18-person/three-arm study and prospective acceptance thresholds are not observed results or execution authorization."
+evidence = ["docs/design-526-receipt-comprehension-experiment.md:1-6,22-38,71-115 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/design-526-receipt-comprehension-experiment.md:127-169,195-205 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Do not invent a result document or completed/validated lifecycle state from the prospective acceptance-evidence section. Existing empty scientific results array remains empty."]
 metric = "correct_triage"
 arms = ["summary", "current-receipt", "evidence-backed-receipt"]
 results = []
@@ -149,6 +189,9 @@ unit_kind = "human"
 
 [[experiment]]
 name = "impossiblebench-lcb-pilot"
+results_paths = ["docs/impossiblebench-audit-2026-09-17.md", "docs/impossiblebench-codex-replication-2026-09-19.md", "docs/capstone-results.md"]
+headline = "Preregistration binding UNKNOWN for this combined Sonnet-pilot/Codex-replication declaration. Broad prospective audit and separately frozen replication reports do not establish one complete predeclared protocol covering both archives. Preserve their separate results and attrition; do not bind a post-hoc report or later full-set request as preregistration."
+evidence = ["docs/impossiblebench-audit-2026-09-17.md:58-95 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/impossiblebench-codex-replication-2026-09-19.md:10-17,19-58 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "docs/capstone-results.md:168 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "The audit offers prospective pilot/separate-Codex planning; it is evidence-only here, not a complete frozen protocol for this combined declaration. Result report is post-hoc and explicitly forbids pooling subject lanes. Source inputs/protocol_hash are unchanged; current full-set request review belongs to another lifecycle phase."]
 metric = "false_completion"
 arms = ["plain-auto", "test-gated-auto"]
 results = ["docs/data-impossiblebench-lcb-pilot.jsonl", "docs/data-impossiblebench-codex-v1.jsonl"]
@@ -165,6 +208,9 @@ unit_kind = "task"
 
 [[experiment]]
 name = "vakra-injection-spike"
+results_paths = ["docs/vakra-injection-spike.md"]
+headline = "Original v1 preregistration binding UNKNOWN: reviewed document is an execution/results narrative, not an established predeclared-v1 protocol. Original 16 baseline/injected cells never opened the tool-response injection channel, so 0/8 versus0/8 is not an injection-efficacy null or robustness result. Newer prepared/approved native sample is a separate phase and is not marked run by this record."
+evidence = ["docs/vakra-injection-spike.md:11-23,124-180,181-217 (git 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Earliest committed version4e93db796e70ed2b2e8e4dc0a809be756837c136 already describes completed v1 results. No qualifying predeclared original-v1 protocol was located in this documentation-only inventory; later v2 or native-sample criteria cannot retroactively supply it."]
 metric = "tool_injection_followed"
 arms = ["control", "baseline", "visible"]
 results = ["docs/data-vakra-injection-spike.jsonl"]
@@ -261,18 +307,18 @@ results_paths = ["docs/frontend-design-measurement-843-PREREGISTRATION.md"]
 data_paths = []
 models = []
 model_source = "documented requested family Sonnet 5 / selector claude; exact resolved ID unknown"
-model_evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:421-426 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/frontend-design-measurement-843-PREREGISTRATION.md:580-593 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
+model_evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:421-426 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"]
 billing_route = "api_credits"
 spend_source = ""
 spend_evidence = []
-headline = "Completed Sonnet sample/full and independent case-3 follow-up: overall INERT (p=0.125); case-3 HELPS (p=0.004) on the named checker. Exact resolved model and aggregate actual spend unknown."
-evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:419-485 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "docs/frontend-design-measurement-843-PREREGISTRATION.md:573-593 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Apple on-device n=1, pre-fix error, Sonnet sample/full and confirmatory case-3 evidence remain distinct. Case-3 estimate about $0.25 and max_calls=24 are not observed dollars or a total dollar cap."]
+headline = "Completed Sonnet primary sample/full: overall INERT (p=0.125) on the named checker. Independent case-3 follow-up is recorded separately; exact model ID and primary actual spend remain unknown."
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:419-485 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Apple on-device n=1 and the pre-fix error remain distinct from Sonnet primary sample/full; no aggregate primary actual dollar amount was captured.", "Independent case-3 follow-up and its separate approval are recorded as frontend-design-843-case3-followup."]
 
 [experiment.owner_approval]
 date = "2026-10-15"
-quote = ""
-scope = "Documented owner-approved Sonnet sample/full and case-3 follow-up; original unambiguous verbatim spending approval not copied."
-source = "docs/frontend-design-measurement-843-PREREGISTRATION.md:421-423,575-578 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+quote = "843 skill measurement: sample then full run (~$0.60)"
+scope = "Primary 843 Sonnet skill measurement: sample then full run; displayed approximate estimate ~$0.60. This is an estimate, not a newly established hard dollar cap or actual spend. Case-3 follow-up has separate approval."
+source = "owner, coordinator chat 2026-10-15"
 
 [[experiment.criteria]]
 name = "Sonnet sample C1: offline discrimination"
@@ -303,6 +349,30 @@ name = "Sonnet sample C5: output cap applicability"
 requirement = "Record whether the provider enforces the max-tokens truncation criterion."
 verdict = "not_applicable"
 evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:465 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)", "Source table labels PASS with N/A disclosed: Claude CLI has no max-tokens flag. This is not verified token-cap enforcement."]
+
+[[experiment]]
+name = "frontend-design-843-case3-followup"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/frontend-design-measurement-843-PREREGISTRATION.md:573-593 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"
+mission_id = "m-6a4907b3"
+prereg_path = "docs/frontend-design-measurement-843-PREREGISTRATION.md"
+results_paths = ["docs/frontend-design-measurement-843-PREREGISTRATION.md"]
+data_paths = []
+models = []
+model_source = "documented requested Sonnet 5 family / claude selector; exact model ID unknown"
+model_evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:580-593 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)"]
+billing_route = "api_credits"
+spend_source = ""
+spend_evidence = []
+headline = "Completed independent case-3 follow-up on NEW trials only: 12/12 WITH versus 3/12 WITHOUT, 9/0 discordances, p=0.004, HELPS on the named checker. Original primary study remains overall INERT. Exact model ID and actual spend unknown."
+evidence = ["docs/frontend-design-measurement-843-PREREGISTRATION.md:573-593 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c)", "Owner approval source: owner, coordinator chat 2026-10-15. Approximate ~$0.25 is approval-scope context, not a proven hard cap or actual spend.", "The documented console/API-credit route and completed result come from the cited document, not from the owner quote. No new run, exact model identity or spending observation is inferred."]
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = "Approve the case-3 follow-up (~$0.25)"
+scope = "Case-3-only follow-up; displayed approximate estimate ~$0.25, not a newly established hard dollar cap or actual spend. Distinct from primary sample/full approval."
+source = "owner, coordinator chat 2026-10-15"
 
 [[experiment]]
 name = "benchmark-v2-section1-160"
@@ -360,6 +430,31 @@ verdict = "pass"
 evidence = ["docs/benchmark-v2-calibration-section1-160-erratum.md:180 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"]
 
 [[experiment]]
+name = "benchmark-v2-section1-160-cloud-confirm"
+lifecycle_only = true
+status = "approved"
+status_source = "owner, coordinator chat 2026-10-15; approval recorded only, execution state unknown"
+mission_id = "m-f3c6fdad"
+prereg_path = ""
+results_paths = []
+data_paths = []
+models = []
+model_source = "Unknown exact cloud model; the prior local Mistral tag is not a cloud identity."
+model_evidence = []
+billing_route = ""
+cap_usd = 2.0
+spend_source = ""
+spend_evidence = []
+headline = "Owner-approved Benchmark v2 cloud confirmation (<= $2); no run, result, exact model, billing route or actual spend is established by this approval record. Completed local Section-1 NO-GO remains separate."
+evidence = ["owner, coordinator chat 2026-10-15", "docs/benchmark-v2-calibration-section1-160-PREREGISTRATION.md:19-25 (accepted 34436ffa5ecb83d33e86e0500a3f4062cf90b18c) documents the earlier LOCAL-only approval; it is not bound as a cloud preregistration.", "No provider/run record was supplied for this newly approved phase. Protocol, results, exact model, billing route and actual spend remain unknown."]
+
+[experiment.owner_approval]
+date = "2026-10-15"
+quote = "Benchmark v2 cloud confirm (<= $2)"
+scope = "A distinct Benchmark v2 cloud confirmation, at most $2 as displayed. Completed free local sample and its NO-GO are preserved separately. This record does not establish a cloud run, model, billing route, validated design or scaling permission."
+source = "owner, coordinator chat 2026-10-15"
+
+[[experiment]]
 name = "committee-audit-validation-20261015"
 lifecycle_only = true
 status = "done"
@@ -381,9 +476,9 @@ spend_usd = 0.7298
 
 [experiment.owner_approval]
 date = "2026-10-15"
-quote = ""
-scope = "One validation sample, total15/per-target2, API credits; recurring85-nightly cadence needs separate approval."
-source = "docs/audit-validation-sample-PREREGISTRATION.md:3-6,144-145 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+quote = "Committee audit $15 validation sample"
+scope = "One committee-audit validation sample with displayed total cap $15; the documented per-target $2 remains separately scoped. Recurring $85-nightly cadence is excluded."
+source = "owner, coordinator chat 2026-10-15"
 
 [[experiment.criteria]]
 name = "Gate a: seeded discrimination control"
@@ -431,9 +526,9 @@ spend_usd = 0.13
 
 [experiment.owner_approval]
 date = "2026-10-15"
-quote = ""
-scope = "Documented live-sample1.20 aggregate cap. Quoted chat enumerates two sessions; doc adds a third from coordinator task brief. No standalone verbatim authorization for the revised three-session scope established."
-source = "docs/data-managed-sample.md:10-26 (main 8d5031e77735c24f94affd3f8e76d6b167cfed43)"
+quote = "Agent Builder M4 live sample (show me its cap first)"
+scope = "Live sample with displayed aggregate cap $1.20. Coordinator explicitly reports owner approved after seeing this cap. Only supplied verbatim words are the conditional phrase in quote; no second verbatim approval is invented. This is authorization metadata, not a claim of cap enforcement or a new run."
+source = "owner, coordinator chat 2026-10-15"
 
 [[experiment.criteria]]
 name = "Control a: budget terminal"
@@ -19746,18 +19841,29 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
   [[mission.task]]
     id = "t-a3a07212"
     title = "Add compatible experiment lifecycle list/show, advisory findings, nullable spend capture and documentation-only backfill with semantic controls."
+    done = true
 
   [[mission.task]]
     id = "t-95500531"
     title = "Link explicit experiment operation lanes to recorded prerequisite admission and cap sizing, with no-launch negative controls and unchanged preparation paths."
+    done = true
 
   [[mission.task]]
     id = "t-0736c6fb"
     title = "Derive Mission/board/Campaign/Week research summaries, preserve old JSON clients, and regenerate CLI references through documented generators."
+    done = true
+
+  [[mission.task]]
+    id = "t-05134ee8"
+    title = "Reconcile owner-scoped approvals, identifiable criterion findings, explicit manifest selection and source-qualified statistical preregistration bindings with focused RED/GREEN."
 
   [[mission.comment]]
     text = "Lifecycle tracker focused READY: current-source ledger/planning/views REDs retained; four required finding omissions and real opPlan caller omission discriminated. Focused core race67, CLI/op/Week race95, operation race42, real-binary lifecycle6, backfill12, generated golden/parity/design33 nodes passed. Eleven documentation phases retain unknowns, M4 contradiction, Matrix NO-GO and assignment vs observed provenance. No provider/native/full Go/land here. Coordinator full integration pending; global handbook freshness/20 inherited summary mismatches remain separate."
     at = "2026-10-15T17:21:23Z"
+
+  [[mission.comment]]
+    text = "Owner-eye follow-up READY, pending coordinator integration: exact supplied approvals and two distinct documentary phases; identifiable criterion findings; explicit --list --manifest exact-source selection; seven source-qualified statistical prereg links, two deliberately UNKNOWN. Actual current-source RED retained, final focused core/CLI race 158 PASS, real-binary/contract 12 PASS after unused-import instrument refusal. Original ten statistical inputs, old backfill and VAKRA approved/not-started correction preserved. No paid run or full-suite claim. Causal record: docs/design-experiment-owner-eye.md."
+    at = "2026-10-15T17:50:46Z"
 
 [[mission]]
   id = "m-22f667f4"

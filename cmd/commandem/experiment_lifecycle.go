@@ -135,6 +135,25 @@ func lifecycleManifestProjectName(manifest string) (string, error) {
 	return filepath.Base(filepath.Dir(manifest)), nil
 }
 
+// An explicit --manifest selects this exact metadata source, just as explicit
+// show does. Global repository alias/collision policy must not replace it.
+func loadExplicitExperimentLifecycleLedger(manifest string) (experiment.Ledger, error) {
+	project, err := lifecycleManifestProjectName(manifest)
+	if err != nil {
+		return experiment.Ledger{}, err
+	}
+	rows, err := experiment.ReadLifecycle(manifest, project)
+	if err != nil {
+		return experiment.Ledger{}, err
+	}
+	return experiment.Ledger{
+		Experiments:       rows,
+		SourceErrors:      []experiment.FleetManifestError{},
+		RepositoryAliases: []experiment.FleetRepositoryAlias{},
+		Summary:           experiment.SummarizeLifecycle(rows),
+	}, nil
+}
+
 func experimentLifecycleShow(manifest string, explicit bool, selector string, asJSON bool) int {
 	var ledger experiment.Ledger
 	if explicit {
