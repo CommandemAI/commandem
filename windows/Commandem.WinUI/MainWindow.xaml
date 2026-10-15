@@ -2,6 +2,7 @@
     x:Class="Commandem.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Commandem.Windows"
     Title="Commandem">
     <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
     <Grid Padding="28" RowSpacing="18">
@@ -38,7 +39,7 @@
         </Grid.RowDefinitions>
         <StackPanel Spacing="8">
             <TextBlock Text="Commandem" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock Text="Your projects and review inbox" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="Your projects, chats and review workspace" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="12">
             <Expander x:Name="SetupPanel" Header="Server connection" IsExpanded="True" HorizontalAlignment="Stretch">
@@ -70,7 +71,7 @@
             </Grid>
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" Visibility="Collapsed" />
         </StackPanel>
-        <Pivot Grid.Row="2">
+        <Pivot x:Name="MainPages" Grid.Row="2" SelectionChanged="MainPages_SelectionChanged">
             <PivotItem Header="Status">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12" Padding="0,8,12,20">
@@ -101,6 +102,9 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+            </PivotItem>
+            <PivotItem x:Name="WorkspacePage" Header="Workspace">
+                <local:P2WorkspaceView x:Name="WorkspaceView" />
             </PivotItem>
         </Pivot>
     </Grid>
