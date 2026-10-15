@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
+  <ItemGroup Condition="Exists('../Commandem.Contract/Commandem.Contract.csproj')">
+    <ProjectReference Include="../Commandem.Contract/Commandem.Contract.csproj"/>
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('../Commandem.Contract/Commandem.Contract.csproj')">
+    <Compile Remove="CommandemApi.cs;Presentation.cs"/>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../contract/schema/status.v1.json" LogicalName="Commandem.Client.Schema.status.v1.json"/>
+    <EmbeddedResource Include="../../contract/schema/inbox.v1.json" LogicalName="Commandem.Client.Schema.inbox.v1.json"/>
+  </ItemGroup>
+</Project>
