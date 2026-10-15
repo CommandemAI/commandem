@@ -356,7 +356,7 @@ func TestStatusSummaryUsesCanonicalBucketsAndMuting(t *testing.T) {
 		{Name: "quiet"},
 	}
 
-	got := buildStatusSummaryJSON(projects, state, now, 0, true)
+	got := buildStatusSummaryJSON(projects, state, now, 0, true, 7)
 	if got.Attention != 2 || got.Active != 1 || got.Quiet != 1 {
 		t.Fatalf("summary counts = %+v, want attention=2 active=1 quiet=1", got)
 	}
@@ -365,6 +365,13 @@ func TestStatusSummaryUsesCanonicalBucketsAndMuting(t *testing.T) {
 	}
 	if got.MutedAcked != 1 || got.MutedSnoozed != 1 || !got.StateAvailable {
 		t.Fatalf("summary muting/state = %+v, want one each and available", got)
+	}
+	// ReviewTotal is a DIFFERENT count than Attention (see statusSummaryJSON's
+	// doc comment) -- the caller-supplied review-queue size passes through
+	// unmodified rather than being conflated with the project-attention count
+	// buildStatusSummaryJSON derives itself.
+	if got.ReviewTotal != 7 {
+		t.Fatalf("review total = %d, want 7 (passed through, not derived from attention)", got.ReviewTotal)
 	}
 }
 
@@ -404,7 +411,7 @@ func TestStatusSummaryInitializesFallbackStateMaps(t *testing.T) {
 	state := &State{}
 	got := buildStatusSummaryJSON(
 		[]project.Project{{Name: "broken", Error: "failed"}},
-		state, time.Now(), 0, false,
+		state, time.Now(), 0, false, 0,
 	)
 	if got.Attention != 1 || got.StateAvailable {
 		t.Fatalf("fallback summary = %+v, want one attention and unavailable state", got)

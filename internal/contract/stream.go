@@ -127,6 +127,14 @@ type StreamSnapshotEvent struct {
 	// internal/stream.Encoder.SnapshotStale.
 	Stale bool      `json:"stale,omitempty"`
 	AsOf  time.Time `json:"as_of,omitempty"`
+	// ReviewTotal is the canonical Go-computed "actionable review queue"
+	// count -- the SAME definition `commandem inbox --json`'s "total"
+	// reports (cmd/commandem's reviewQueueTotal). Only set by
+	// internal/stream.Encoder.SnapshotWithReview, so it is absent (not
+	// zero) on a snapshot emitted by an older code path; omitempty reflects
+	// that absence, not "zero pending review items" (which IS a real,
+	// present value of 0 when SnapshotWithReview was used).
+	ReviewTotal int `json:"review_total,omitempty"`
 }
 
 // StreamAttentionEnterEvent fires when a project enters the attention
