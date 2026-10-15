@@ -19,13 +19,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.commandem.android.data.ApiException
+import app.commandem.android.data.ChatEvent
+import app.commandem.android.data.ChatTurnState
 import app.commandem.android.data.CommandemApi
+import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.QueueDefaults
+import app.commandem.android.data.fold
+import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.ChatMessage
+import app.commandem.android.model.ChatSession
+import app.commandem.android.model.ChatSessionsResponse
 import app.commandem.android.model.InboxResponse
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
+import app.commandem.android.model.RoadmapResponse
 import app.commandem.android.model.StatusResponse
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
  * The network-aware wrapper per screen: owns the [LoadState] + the
@@ -37,12 +49,27 @@ import kotlinx.coroutines.launch
  * ProjectDetailScreen instrumented test) set fixed state directly instead
  * of needing a running server.
  *
- * Every [ApiException]/[Exception] message shown here is the server's own
- * ("dispatch is disabled...", the per-device scope-denied reason, a plain
- * network failure) -- this file never invents its own wording for *why*
- * something failed, only *that* it did.
+ * Actual HTTP rejections retain the server's message. Capability refusals
+ * describe the authenticated health response or its uncertainty locally;
+ * they never invent an HTTP 403 that the server did not return.
  */
 private fun Exception.userMessage(fallback: String): String = message?.takeIf { it.isNotBlank() } ?: fallback
+
+/** Screens begin with unknown authority. A failed probe never enables actions. */
+@Composable
+private fun rememberMutationAccess(api: CommandemApi): MutationAccess {
+    var access by remember(api) { mutableStateOf(MutationAccess.Unknown) }
+    LaunchedEffect(api) {
+        access = try {
+            api.mutationAccess()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            MutationAccess(reason = error.userMessage("Could not verify this device's permissions."))
+        }
+    }
+    return access
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +79,8 @@ fun HomeScreenHost(
     colorBlindSafe: Boolean = false,
     onOpenInbox: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    onOpenApprovals: () -> Unit = {},
+    onOpenRoadmap: () -> Unit = {},
     onProjectClick: (String) -> Unit = {},
 ) {
     var state by remember(api) { mutableStateOf<LoadState<StatusResponse>>(LoadState.Loading) }
@@ -75,6 +104,8 @@ fun HomeScreenHost(
             onProjectClick = onProjectClick,
             onOpenInbox = onOpenInbox,
             onOpenQueue = onOpenQueue,
+            onOpenApprovals = onOpenApprovals,
+            onOpenRoadmap = onOpenRoadmap,
         )
         is LoadState.Loading -> Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Commandem") }) }) { _ ->
             LoadingBox(Modifier.fillMaxSize())
@@ -113,9 +144,12 @@ fun InboxScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: ()
 
 @Composable
 fun QueueScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val access = rememberMutationAccess(api)
     var state by remember(api) { mutableStateOf<LoadState<QueueResponse>>(LoadState.Loading) }
     var limit by remember(api) { mutableIntStateOf(QueueDefaults.DEFAULT_LIMIT) }
     var loadingMore by remember(api) { mutableStateOf(false) }
+    var killingRunId by remember(api) { mutableStateOf<String?>(null) }
+    var killError by remember(api) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun load(requestedLimit: Int, isLoadMore: Boolean) {
@@ -141,12 +175,31 @@ fun QueueScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: ()
         limit < QueueDefaults.MAX_LIMIT
 
     QueueScreen(
+        mutationAccess = access,
         state = state,
         modifier = modifier,
         onBack = onBack,
         onLoadMore = { scope.launch { load(nextQueueLimit(limit), isLoadMore = true) } },
         canLoadMore = canLoadMore,
         loadingMore = loadingMore,
+        killingRunId = killingRunId,
+        killError = killError,
+        onKill = { runId ->
+            killError = null
+            killingRunId = runId
+            scope.launch {
+                try {
+                    api.dispatch(action = "kill", flags = mapOf("run" to runId))
+                    load(limit, isLoadMore = false)
+                } catch (e: ApiException) {
+                    killError = e.userMessage("Could not kill that run.")
+                } catch (e: Exception) {
+                    killError = e.userMessage("Could not kill that run.")
+                } finally {
+                    killingRunId = null
+                }
+            }
+        },
     )
 }
 
@@ -156,11 +209,14 @@ fun ProjectDetailScreenHost(
     projectName: String,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
 ) {
+    val access = rememberMutationAccess(api)
     var state by remember(api, projectName) { mutableStateOf<LoadState<ProjectDetail>>(LoadState.Loading) }
     var dispatching by remember(projectName) { mutableStateOf(false) }
     var dispatchError by remember(projectName) { mutableStateOf<String?>(null) }
     var dispatchSuccess by remember(projectName) { mutableStateOf<String?>(null) }
+    var enqueuing by remember(projectName) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(api, projectName) {
@@ -193,6 +249,7 @@ fun ProjectDetailScreenHost(
     }
 
     ProjectDetailScreen(
+        mutationAccess = access,
         state = state,
         modifier = modifier,
         onBack = onBack,
@@ -201,5 +258,234 @@ fun ProjectDetailScreenHost(
         dispatching = dispatching,
         dispatchError = dispatchError,
         dispatchSuccessMessage = dispatchSuccess,
+        onOpenChat = onOpenChat,
+        enqueuing = enqueuing,
+        onEnqueue = { task ->
+            enqueuing = true
+            dispatchError = null
+            dispatchSuccess = null
+            scope.launch {
+                try {
+                    api.dispatch(action = "enqueue", project = projectName, flags = mapOf("task" to task))
+                    dispatchSuccess = "Queued."
+                } catch (e: ApiException) {
+                    dispatchError = e.userMessage("Could not queue that task.")
+                } catch (e: Exception) {
+                    dispatchError = e.userMessage("Could not queue that task.")
+                } finally {
+                    enqueuing = false
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun ApprovalsScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val access = rememberMutationAccess(api)
+    var state by remember(api) { mutableStateOf<LoadState<ApprovalsResponse>>(LoadState.Loading) }
+    var decidingId by remember(api) { mutableStateOf<String?>(null) }
+    var decidingError by remember(api) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        state = try {
+            LoadState.Loaded(api.approvals())
+        } catch (e: ApiException) {
+            LoadState.Error(e.userMessage("Could not load approvals."))
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load approvals."))
+        }
+    }
+
+    LaunchedEffect(api) { load() }
+
+    ApprovalsScreen(
+        mutationAccess = access,
+        state = state,
+        modifier = modifier,
+        onBack = onBack,
+        decidingId = decidingId,
+        decidingError = decidingError,
+        onDecide = { id, decision ->
+            decidingError = null
+            decidingId = id
+            scope.launch {
+                try {
+                    api.approvalDecision(id = id, decision = decision)
+                    load()
+                } catch (e: ApiException) {
+                    decidingError = e.userMessage("Could not record that decision.")
+                } catch (e: Exception) {
+                    decidingError = e.userMessage("Could not record that decision.")
+                } finally {
+                    decidingId = null
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun RoadmapScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    var state by remember(api) { mutableStateOf<LoadState<RoadmapResponse>>(LoadState.Loading) }
+    LaunchedEffect(api) {
+        state = try {
+            LoadState.Loaded(api.roadmap())
+        } catch (e: ApiException) {
+            LoadState.Error(e.userMessage("Could not load the roadmap."))
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load the roadmap."))
+        }
+    }
+    RoadmapScreen(state = state, modifier = modifier, onBack = onBack)
+}
+
+@Composable
+fun ChatSessionsScreenHost(
+    api: CommandemApi,
+    projectName: String,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    onSessionClick: (ChatSession) -> Unit = {},
+    onNewChat: () -> Unit = {},
+) {
+    val access = rememberMutationAccess(api)
+    var state by remember(api, projectName) { mutableStateOf<LoadState<ChatSessionsResponse>>(LoadState.Loading) }
+    LaunchedEffect(api, projectName) {
+        state = LoadState.Loading
+        state = try {
+            LoadState.Loaded(api.sessions(projectName))
+        } catch (e: ApiException) {
+            LoadState.Error(e.userMessage("Could not load this project's chats."))
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load this project's chats."))
+        }
+    }
+    ChatSessionsScreen(
+        mutationAccess = access,
+        projectName = projectName,
+        state = state,
+        modifier = modifier,
+        onBack = onBack,
+        onSessionClick = onSessionClick,
+        onNewChat = onNewChat,
+    )
+}
+
+/**
+ * Owns a chat session's transcript + the live turn: loads history (when
+ * [sessionId] is non-null), streams a sent turn through
+ * [CommandemApi.sendChatTurn], and folds each [ChatEvent] via
+ * [app.commandem.android.data.fold] into the still-accumulating
+ * assistant reply shown while [sending]. [onSessionStarted] fires once
+ * with the SERVER-assigned session id the first time a new chat gets one
+ * (so the caller can update the back-stack / session list without this
+ * host needing navigation knowledge of its own).
+ */
+@Composable
+fun ChatScreenHost(
+    api: CommandemApi,
+    projectName: String,
+    sessionId: String?,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    onSessionStarted: (String) -> Unit = {},
+) {
+    val access = rememberMutationAccess(api)
+    var messages by remember(api, sessionId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var currentSessionId by remember(sessionId) { mutableStateOf(sessionId) }
+    var loadState by remember(sessionId) {
+        mutableStateOf<LoadState<Unit>>(if (sessionId != null) LoadState.Loading else LoadState.Loaded(Unit))
+    }
+    var draft by remember(sessionId) { mutableStateOf("") }
+    var sending by remember(sessionId) { mutableStateOf(false) }
+    var sendError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var streamingText by remember(sessionId) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(api, sessionId) {
+        if (sessionId == null) {
+            messages = emptyList()
+            loadState = LoadState.Loaded(Unit)
+            return@LaunchedEffect
+        }
+        loadState = LoadState.Loading
+        loadState = try {
+            val transcript = api.sessionMessages(projectName, sessionId)
+            messages = transcript.messages
+            LoadState.Loaded(Unit)
+        } catch (e: ApiException) {
+            LoadState.Error(e.userMessage("Could not load this chat."))
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load this chat."))
+        }
+    }
+
+    fun send(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || sending) return
+        if (!access.canMutate) {
+            sendError = access.reason ?: "This device cannot send messages."
+            return
+        }
+        messages = messages + ChatMessage(role = "user", text = trimmed, ts = Instant.now(), details = emptyList())
+        draft = ""
+        sendError = null
+        sending = true
+        streamingText = ""
+        val idempotencyKey = UUID.randomUUID().toString()
+        val resumeId = currentSessionId
+        scope.launch {
+            var turn = ChatTurnState()
+            try {
+                api.sendChatTurn(
+                    project = projectName,
+                    resume = resumeId ?: "",
+                    message = trimmed,
+                    idempotencyKey = idempotencyKey,
+                ) { event ->
+                    turn = turn.fold(event)
+                    streamingText = turn.assistantText
+                    val newSessionId = turn.sessionId
+                    if (newSessionId != null && newSessionId != currentSessionId) {
+                        currentSessionId = newSessionId
+                        if (resumeId == null) onSessionStarted(newSessionId)
+                    }
+                }
+            } catch (e: ApiException) {
+                turn = turn.copy(error = e.userMessage("Could not send that message."))
+            } catch (e: Exception) {
+                turn = turn.copy(error = e.userMessage("Could not send that message."))
+            }
+            sending = false
+            streamingText = null
+            if (turn.error != null) {
+                sendError = turn.error
+            } else if (turn.assistantText.isNotBlank()) {
+                messages = messages + ChatMessage(
+                    role = "assistant",
+                    text = turn.assistantText,
+                    ts = Instant.now(),
+                    details = emptyList(),
+                )
+            }
+        }
+    }
+
+    ChatScreen(
+        mutationAccess = access,
+        title = projectName,
+        messages = messages,
+        loadState = loadState,
+        draft = draft,
+        onDraftChange = { draft = it },
+        onSend = { send(draft) },
+        onOptionSelected = { option -> send(option) },
+        streamingAssistantText = streamingText,
+        sending = sending,
+        sendError = sendError,
+        modifier = modifier,
+        onBack = onBack,
     )
 }

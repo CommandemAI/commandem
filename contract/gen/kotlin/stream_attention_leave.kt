@@ -3,7 +3,7 @@
 // val json                 = Json { allowStructuredMapKeys = true }
 // val streamAttentionLeave = json.parse(StreamAttentionLeave.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_attention_leave
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -17,7 +17,7 @@ import kotlinx.serialization.encoding.*
  */
 @Serializable
 data class StreamAttentionLeave (
-    val event: String,
-    val project: String,
-    val ts: String
+    val event: String? = null,
+    val project: String? = null,
+    val ts: String? = null
 )

@@ -642,12 +642,12 @@ changelog-all:
 # command-line-tools layout documented in android/README.md.
 ANDROID_JAVA_HOME ?= $(shell brew --prefix openjdk@21 2>/dev/null)/libexec/openjdk.jdk/Contents/Home
 ANDROID_SDK_ROOT ?= /opt/homebrew/share/android-commandlinetools
-android-test:
+android-test: generate-contract-kotlin
 	cd android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" ANDROID_HOME="$(ANDROID_SDK_ROOT)" \
-		./gradlew testDebugUnitTest --no-daemon
+		nice -n 10 ./gradlew testDebugUnitTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
 	@if "$(ANDROID_SDK_ROOT)/platform-tools/adb" devices 2>/dev/null | grep -qE '\tdevice$$'; then \
 		cd android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" ANDROID_HOME="$(ANDROID_SDK_ROOT)" \
-			./gradlew connectedDebugAndroidTest --no-daemon; \
+			nice -n 10 ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process; \
 	else \
 		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
 	fi
@@ -661,8 +661,8 @@ android-test:
 # internal/contract/gen, the Go schema generator, is its own `package main`
 # invoked by `go generate`/`contract-schema` below and is likewise never
 # imported by cmd/commandem). Output lands in the gitignored contract/gen/
-# tree -- regenerable, not committed, the same "generated, never hand-
-# edited" posture as contract/schema/*.json itself.
+# tree -- regenerable and not committed. The schema files ARE committed;
+# both are generated from internal/contract, never hand-edited.
 #
 # Each npx call pins an exact version so a fresh machine reproduces the
 # same generator without a global install (`--yes` auto-confirms the
@@ -683,11 +683,8 @@ CONTRACT_GEN_DIR := contract/gen
 generate-contract-schema:
 	go generate ./internal/contract/...
 
-# TypeScript interfaces for the React web client (Mission 805). Not yet a
-# consumer with its own package.json (web/ doesn't exist in this tree
-# yet -- see docs/design-api-contract.md section 5's TypeScript row), so
-# this stays a top-level Make target rather than an `npm run generate`
-# inside web/; move/alias it there once web/package.json exists.
+# TypeScript interfaces consumed by web/src/api/types.ts. Regenerate these
+# before web's TypeScript check after a contract change.
 generate-contract-ts:
 	@mkdir -p $(CONTRACT_GEN_DIR)/typescript
 	@for f in $(CONTRACT_SCHEMA_DIR)/*.v1.json; do \
@@ -701,32 +698,27 @@ generate-contract-ts:
 	done
 	@echo "commandem: wrote $(CONTRACT_GEN_DIR)/typescript/*.ts"
 
-# Kotlin (kotlinx.serialization) data classes for Android (Mission
-# m-de50a0d6, P0 landed in a parallel lane: android/app, package
-# app.commandem.android). Package name below is a placeholder
-# (app.commandem.contract) -- a sibling namespace under the same root, not
-# yet the Android module's own package -- because wiring this generator
-# INTO android/ (editing its Gradle source set, picking the exact
-# generated-sources path) is real follow-up work for whoever owns that
-# module next, not applied here (this slice generates into the neutral
-# contract/gen/kotlin/ tree and stops there, per the Mission 830 task 3
-# instruction). See the Android follow-up note below for the concrete path.
+# Kotlin (kotlinx.serialization) data classes consumed directly by Android's
+# additional source set. Per-payload packages avoid collisions between
+# quicktype's independently named nested classes (e.g. session/list items).
+# Optional client properties preserve tolerant reads from older servers;
+# this does not relax the canonical schema or server validation. Adapters
+# supply presentation defaults; missing capability fields deny mutation.
 generate-contract-kotlin:
 	@mkdir -p $(CONTRACT_GEN_DIR)/kotlin
+	@rm -f $(CONTRACT_GEN_DIR)/kotlin/*.kt
 	@for f in $(CONTRACT_SCHEMA_DIR)/*.v1.json; do \
 		name=$$(basename "$$f" .v1.json); \
 		echo "commandem: generating Kotlin for $$name"; \
 		npx --yes quicktype@23.0.170 "$$f" \
 			--src-lang schema --lang kotlin --framework kotlinx \
-			--package app.commandem.contract \
+			--package app.commandem.android.contract.$$name \
+			--all-properties-optional \
 			-o $(CONTRACT_GEN_DIR)/kotlin/$$name.kt \
 			|| { echo "commandem: quicktype failed for $$name (npx/network unavailable? see docs/design-api-contract.md section 5)" >&2; exit 1; }; \
 	done
 	@echo "commandem: wrote $(CONTRACT_GEN_DIR)/kotlin/*.kt"
-	@echo "commandem: Android follow-up (not applied here -- see docs/design-api-contract.md):"
-	@echo "  android/app/src/main/kotlin/app/commandem/android/ already hand-decodes /api/status"
-	@echo "  (StatusDecoder.kt); point a generated-sources dir at $(CONTRACT_GEN_DIR)/kotlin/ (or copy"
-	@echo "  these files in) and set --package to app.commandem.android.contract to match it."
+	@echo "commandem: Android source set consumes app.commandem.android.contract.<payload>"
 
 # C# records for the WinUI 3 client (Mission m-eced4d8a), windows/
 # Commandem.Contract/Generated/. Unlike the TS/Kotlin targets above, this

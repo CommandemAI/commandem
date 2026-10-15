@@ -13,12 +13,9 @@ import java.time.Instant
  * policy of its own (CLAUDE.md: "the shell renders the grouping rather
  * than re-deriving it").
  *
- * This is a DOMAIN type, deliberately decoupled from the wire JSON shape
- * (see data/WireTypes.kt). That split is the "one small interface that
- * generated types can replace" boundary docs/design-client-architecture.md
- * calls for: once the versioned API contract generates real Kotlin types,
- * only the data layer needs to change -- every screen keeps reading this
- * shape.
+ * This is a presentation type, deliberately decoupled from the canonical
+ * generated wire records. The data layer converts timestamps and buckets;
+ * screens keep using these domain values instead of duplicating payloads.
  */
 data class Project(
     val name: String,
@@ -49,6 +46,7 @@ data class StatusResponse(
     // same contract as ios/Sources/Models.swift's parseRFC3339.
     val fetchedAt: Instant?,
     val refreshMs: Long?,
+    val reviewTotal: Int = 0,
 )
 
 /**

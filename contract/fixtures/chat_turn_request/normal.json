@@ -1,0 +1,10 @@
+{
+  "project": "Commandem",
+  "agent": "claude",
+  "resume": "sess_8f3a21",
+  "message": "What does the queue look like right now?",
+  "mode": "default",
+  "model": "sonnet",
+  "effort": "medium",
+  "idempotency_key": "a3f9c1d2-4e5b-4a6c-8d7e-9f0a1b2c3d4e"
+}

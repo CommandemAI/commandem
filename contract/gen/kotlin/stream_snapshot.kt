@@ -3,7 +3,7 @@
 // val json           = Json { allowStructuredMapKeys = true }
 // val streamSnapshot = json.parse(StreamSnapshot.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_snapshot
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -20,7 +20,7 @@ data class StreamSnapshot (
     @SerialName("as_of")
     val asOf: String? = null,
 
-    val event: String,
+    val event: String? = null,
 
     @SerialName("fleet_attention")
     val fleetAttention: List<FleetAttention>? = null,
@@ -35,17 +35,17 @@ data class StreamSnapshot (
     val smartGroups: List<SmartGroup>? = null,
 
     val stale: Boolean? = null,
-    val ts: String
+    val ts: String? = null
 )
 
 @Serializable
 data class FleetAttention (
     val err: String? = null,
-    val node: String,
-    val phase: String,
-    val project: String,
-    val reason: String,
-    val run: String,
+    val node: String? = null,
+    val phase: String? = null,
+    val project: String? = null,
+    val reason: String? = null,
+    val run: String? = null,
     val task: String? = null
 )
 
@@ -72,7 +72,7 @@ data class Project (
     @SerialName("board_unread")
     val boardUnread: Long? = null,
 
-    val bucket: String,
+    val bucket: String? = null,
 
     @SerialName("check_ok")
     val checkOk: Boolean? = null,
@@ -86,7 +86,7 @@ data class Project (
     @SerialName("dir_missing")
     val dirMissing: Boolean? = null,
 
-    val error: String,
+    val error: String? = null,
     val gh: Gh? = null,
     val git: Git? = null,
     val group: String? = null,
@@ -101,7 +101,7 @@ data class Project (
     val iconImage: String? = null,
 
     @SerialName("is_periodic")
-    val isPeriodic: Boolean,
+    val isPeriodic: Boolean? = null,
 
     @SerialName("last_action")
     val lastAction: String? = null,
@@ -113,7 +113,7 @@ data class Project (
     val lastActionTime: String? = null,
 
     @SerialName("last_completion")
-    val lastCompletion: String,
+    val lastCompletion: String? = null,
 
     val links: Links? = null,
 
@@ -122,7 +122,7 @@ data class Project (
 
     val monitor: Monitor? = null,
     val monogram: String? = null,
-    val name: String,
+    val name: String? = null,
 
     @SerialName("pending_approvals")
     val pendingApprovals: Long? = null,
@@ -134,7 +134,7 @@ data class Project (
     val progressTotal: Long? = null,
 
     @SerialName("running_elapsed")
-    val runningElapsed: String,
+    val runningElapsed: String? = null,
 
     @SerialName("running_pid")
     val runningPID: Long? = null,
@@ -170,27 +170,27 @@ data class Project (
     val workbenchOf: String? = null,
 
     @SerialName("working_dir")
-    val workingDir: String
+    val workingDir: String? = null
 )
 
 @Serializable
 data class Action (
-    val kind: String,
+    val kind: String? = null,
     val label: String? = null,
     val ref: String? = null
 )
 
 @Serializable
 data class Agent (
-    val phase: String,
+    val phase: String? = null,
 
     @SerialName("run_id")
     val runID: String? = null,
 
-    val task: String,
+    val task: String? = null,
 
     @SerialName("updated_at")
-    val updatedAt: String
+    val updatedAt: String? = null
 )
 
 @Serializable
@@ -209,14 +209,14 @@ data class AttentionRules (
 data class CheckResult (
     val acknowledged: Boolean? = null,
     val msg: String? = null,
-    val name: String,
-    val ok: Boolean
+    val name: String? = null,
+    val ok: Boolean? = null
 )
 
 @Serializable
 data class Claude (
     @SerialName("last_activity")
-    val lastActivity: String,
+    val lastActivity: String? = null,
 
     @SerialName("last_assistant_tail")
     val lastAssistantTail: String? = null,
@@ -234,7 +234,7 @@ data class Claude (
     val ownedSession: String? = null,
 
     @SerialName("session_count")
-    val sessionCount: Long,
+    val sessionCount: Long? = null,
 
     @SerialName("standing_goal")
     val standingGoal: String? = null,
@@ -266,30 +266,30 @@ data class Codescan (
 @Serializable
 data class Gh (
     @SerialName("awaiting_my_review")
-    val awaitingMyReview: Long,
+    val awaitingMyReview: Long? = null,
 
     @SerialName("fetched_at")
-    val fetchedAt: String,
+    val fetchedAt: String? = null,
 
     @SerialName("my_open_prs")
-    val myOpenPrs: Long,
+    val myOpenPrs: Long? = null,
 
     @SerialName("open_prs")
-    val openPrs: Long
+    val openPrs: Long? = null
 )
 
 @Serializable
 data class Git (
-    val ahead: Long,
-    val behind: Long,
-    val branch: String,
-    val dirty: Boolean,
+    val ahead: Long? = null,
+    val behind: Long? = null,
+    val branch: String? = null,
+    val dirty: Boolean? = null,
 
     @SerialName("dirty_file_count")
     val dirtyFileCount: Long? = null,
 
     @SerialName("fetched_at")
-    val fetchedAt: String,
+    val fetchedAt: String? = null,
 
     @SerialName("last_commit_subject")
     val lastCommitSubject: String? = null,
@@ -308,7 +308,7 @@ data class Links (
     @SerialName("last_checked")
     val lastChecked: String? = null,
 
-    val ok: Boolean
+    val ok: Boolean? = null
 )
 
 @Serializable
@@ -322,26 +322,26 @@ data class Monitor (
     @SerialName("latency_ms")
     val latencyMS: Long? = null,
 
-    val status: String,
-    val url: String
+    val status: String? = null,
+    val url: String? = null
 )
 
 @Serializable
 data class TokenBudget (
-    val limit: Long,
+    val limit: Long? = null,
 
     @SerialName("measured_at")
-    val measuredAt: String,
+    val measuredAt: String? = null,
 
-    val partial: Boolean,
-    val percent: Long,
-    val scope: String,
+    val partial: Boolean? = null,
+    val percent: Long? = null,
+    val scope: String? = null,
 
     @SerialName("unreported_runs")
     val unreportedRuns: Long? = null,
 
-    val used: Long,
-    val window: String
+    val used: Long? = null,
+    val window: String? = null
 )
 
 @Serializable
@@ -364,7 +364,7 @@ data class Vuln (
 
 @Serializable
 data class SmartGroup (
-    val expr: String,
+    val expr: String? = null,
     val matches: List<String>? = null,
-    val name: String
+    val name: String? = null
 )

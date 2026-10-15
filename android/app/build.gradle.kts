@@ -9,6 +9,23 @@ android {
     namespace = "app.commandem.android"
     compileSdk = 35
 
+    // Phase 2 (Mission m-de50a0d6): compile the generated API-contract
+    // Kotlin types (`make generate-contract-kotlin`, docs/design-api-
+    // contract.md section 5) straight out of the repo-root contract/gen/
+    // kotlin/ tree instead of copying files into this module. One source
+    // of truth, regenerate-in-place: `go generate ./internal/contract/...`
+    // then `make generate-contract-kotlin` after any wire-shape change,
+    // same as `android-test`'s own generate-contract-kotlin prerequisite.
+    // The directory is gitignored (contract/gen/) and ABSENT on a fresh
+    // checkout until generated once -- this fails the Kotlin compile with
+    // "unresolved reference" under app.commandem.android.contract.*
+    // rather than silently building against stale or missing types.
+    sourceSets {
+        getByName("main") {
+            kotlin.srcDir("../../contract/gen/kotlin")
+        }
+    }
+
     defaultConfig {
         applicationId = "app.commandem.android"
         // minSdk 26: the same floor the Go core's Kotlin-adjacent contract

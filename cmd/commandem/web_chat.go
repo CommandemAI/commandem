@@ -637,16 +637,7 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 	return webChatSnapshot{Messages: out}, nil
 }
 
-type webChatProviderOption struct {
-	ID             string              `json:"id"`
-	Label          string              `json:"label"`
-	Models         []string            `json:"models"`
-	Efforts        []string            `json:"efforts"`
-	EffortsByModel map[string][]string `json:"efforts_by_model,omitempty"`
-	DefaultModel   string              `json:"default_model"`
-	DefaultEffort  string              `json:"default_effort"`
-	IsDefault      bool                `json:"is_default,omitempty"`
-}
+type webChatProviderOption = contract.ChatProviderOption
 
 func menubarChatDefault(kind, provider string) string {
 	key := "commandem.defaultChat" + kind
@@ -764,7 +755,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 			IsDefault: id == defaultProvider,
 		}
 	}
-	writeJSON(w, map[string]any{"providers": []webChatProviderOption{
+	writeJSON(w, contract.ChatOptionsResponse{Providers: []webChatProviderOption{
 		option("claude", "Claude", withDefault(claudeModelNames), withDefault(claudeEffortNames), claudeEffortsByModel),
 		option("codex", "Codex", withDefault(codexCatalog.Models), []string{"default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}, codexCatalog.Efforts),
 		option("gemini", "Gemini", []string{"default"}, []string{"default"}, nil),
@@ -805,13 +796,7 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"approvals are disabled; start the server with --allow-dispatch"}`, http.StatusForbidden)
 		return
 	}
-	var d struct {
-		ID       string `json:"id"`
-		Decision string `json:"decision"`
-		Reason   string `json:"reason,omitempty"`
-		Scope    string `json:"scope,omitempty"`
-		Source   string `json:"source,omitempty"`
-	}
+	var d contract.ApprovalDecisionRequest
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
 		return
@@ -858,7 +843,7 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	fmt.Fprintf(os.Stderr, "commandem: web approval decision delivered decision=%s\n", d.Decision)
-	writeJSON(w, map[string]any{"ok": true, "id": e.ID, "decision": d.Decision})
+	writeJSON(w, contract.ApprovalDecisionResponse{OK: true, ID: e.ID, Decision: d.Decision})
 }
 
 // readTranscriptMessages parses a Claude session .jsonl into user/assistant
@@ -1212,32 +1197,7 @@ func extractText(raw json.RawMessage) string {
 
 // --- POST /api/chat: resume a session + send one turn, stream NDJSON ---
 
-type webChatRequest struct {
-	Project        string `json:"project"`
-	Agent          string `json:"agent"`
-	Resume         string `json:"resume"` // session id to continue; "" starts fresh
-	Message        string `json:"message"`
-	Mode           string `json:"mode"`  // "" -> default
-	Model          string `json:"model"` // "" -> claude default
-	Effort         string `json:"effort"`
-	IdempotencyKey string `json:"idempotency_key"`
-	// Approve opts THIS turn into interactive tool-approval so the phone can
-	// Allow/Deny a `confirm` event (mobile STEERING, not just converse). It
-	// requires idempotency_key (the decision channel key) and default mode.
-	// Off (the legacy default) is the exact prior read+converse behavior.
-	Approve bool `json:"approve,omitempty"`
-	// Steering keeps this request open through explicitly submitted corrections.
-	// Legacy clients retain the original single-turn lifecycle.
-	Steering bool `json:"steering,omitempty"`
-	// PrivacyAck is an explicit human acknowledgement for a reviewable Data
-	// Use Gate result. The server never infers it from tool approval.
-	PrivacyAck bool `json:"privacy_ack,omitempty"`
-	// Incognito requests the provider-aware no-retention adapter. Unsupported
-	// providers return a stream error rather than silently retaining history.
-	Incognito bool `json:"incognito,omitempty"`
-	// PrivacyMode is additive; older mobile clients keep standard behavior.
-	PrivacyMode string `json:"privacy_mode,omitempty"`
-}
+type webChatRequest = contract.ChatTurnRequest
 
 // chatDecisionReg routes a phone's Allow/Deny for a running /api/chat turn back
 // into that turn's stdin (agents.Chat reads decisionLines off `in`, so no core
@@ -1595,10 +1555,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, map[string]any{
-		"token": token, "name": finalName, "scope": scope,
-		"allow_dispatch": s.cfg.AllowDispatch,
-	})
+	writeJSON(w, contract.PairResponse{Token: token, Name: finalName, Scope: scope, AllowDispatch: s.cfg.AllowDispatch})
 }
 
 // --- GET /api/pair/devices: read-only paired-device roster -----------------

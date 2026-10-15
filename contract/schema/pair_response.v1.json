@@ -1,0 +1,27 @@
+{
+  "$id": "https://commandem.app/contract/pair_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Successful one-time code exchange for a revocable per-device token, scope, and server dispatch ceiling. Generated from internal/contract.PairResponse; do not hand-edit.",
+  "properties": {
+    "allow_dispatch": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "token": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "allow_dispatch",
+    "name",
+    "scope",
+    "token"
+  ],
+  "title": "commandem POST /api/pair response v1",
+  "type": "object"
+}

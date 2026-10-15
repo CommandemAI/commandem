@@ -18466,13 +18466,17 @@ missions = [
 [[mission]]
   id = "m-de50a0d6"
   title = "Android: Native Kotlin + Jetpack Compose client at iOS parity"
-  status = "next"
+  status = "now"
   note = "Trigger: owner, 2026-10-14: 'we could do native android? i have an android device and the app is fairly simple' and the native-per-platform architecture (docs/design-client-architecture.md). Evidence: iOS is 34 files, ~9.5k lines; Android tooling is not installed (no JDK 17+, no Android SDK). Scope: P0 toolchain (owner-approved install), project skeleton, QR pairing, status; P1 needs-you inbox + approvals, chat with option chips; P2 fleet queue + kill, roadmap, push (FCM or self-hosted UnifiedPush/ntfy, payload = deep-link id only), widgets. Built against the versioned contract's generated Kotlin types. Acceptance per phase: emulator UI tests plus a run on the owner's device; conformance suite passes. Depends: the API contract Mission; owner approval to install JDK + Android SDK."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 2
   estimate = "XL"
   depends_on = ["Commandem@m-c221ae73"]
+
+  [[mission.task]]
+    id = "t-d4d95bd5"
+    title = "Reconcile parked Android P2 with canonical generated contracts and fail-closed calling-device mutation scope"
 
   [[mission.comment]]
     text = "P0 landed 2026-10-14 (1cb30d55): android/ Kotlin + Compose skeleton, fixture-driven status screen, tolerant decoder (10 unit tests, unknown-field tolerance seen red), instrumented Compose test on an arm64 emulator, make android-test, README for USB install. Debug APK 9.3 MB."
@@ -18481,6 +18485,18 @@ missions = [
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): the earlier 'superseded by Mission 799' flag on this comment was wrong -- the owner explicitly approved native Android (Kotlin + Compose) on 2026-10-14, AFTER 799's note, approving the JDK + Android SDK install; docs/design-client-architecture.md and the CLAUDE.md scope bullet both say Kotlin + Compose on Android, with the web client standing in only until native ships. Trigger: the owner decision. Evidence: docs/design-client-architecture.md. An Android P1 lane (claude-831-android) is building this Mission right now. depends_on Commandem@m-c221ae73 (Mission 830) stands. Not added to the [op] eligibility table for the first dry-run -- not because it's blocked, but because it already has an active dedicated lane and doesn't need the op planner to dispatch it."
     at = "2026-10-14T19:35:42Z"
+
+  [[mission.comment]]
+    text = "Fresh Codex lane resumed the owner-approved parked Android P2 reconciliation after Windows/Matrix checkpoints. Parked agent/claude-android 2271b490 remains untouched; only its committed android subtree is imported into codex-windows. Current-source RED first: actual approval handler succeeds with {ok,id,decision}, contradicting the dispatch registry description; Android mutations currently lack calling-device scope checks. Reuse canonical shared payload IDs, add six Android-only payloads, regenerate all languages, preserve existing 95 JVM assertions, qualify real HTTP denial/positive controls and emulator UI. Focused gates only; product integration and physical-device acceptance remain pending. Parked task provenance t-34ad8290,t-c5439ceb,t-c379146c,t-ed7b5386,t-3c82a2d3 and push/widgets t-daa5a669,t-f80778d6 is retained in this record; parked done claims are not treated as current integration evidence."
+    at = "2026-10-15T14:21:31Z"
+
+  [[mission.comment]]
+    text = "Android reconciliation now has a qualified local result: 156 JVM cases and nine instrumented Compose cases passed without skips. Canonical six added payloads preserve main shared IDs, paging and review_total; actual approval response matches {ok,id,decision}. Scope baseline reproduced 36 unauthorized POST failures with eight permitted/403 opposites, and four disabled-control UI failures with two positive screens. Nullable-response review added four bad-pair failures/one exact opaque positive and ten malformed approval receipt failures/two exact allow-deny positives before guards. An added error-text replacement regressed an existing exact403 test in the first matching run; it was removed, old assertion retained, final run passed. Web62/typecheck, Go contract95/relevant handlers77/actual pair-options5, schema/C# drift and portable C# build passed. UI image retrieval is being qualified separately because AGP default APK cleanup deletes screenshots; no image inspection claim yet. Integration/full-suite and physical-device acceptance remain pending, so this task and broad Mission stay open. No live providers or production install."
+    at = "2026-10-15T14:44:46Z"
+
+  [[mission.comment]]
+    text = "Final visual/artifact qualification complete: unchanged-source UI-only rerun again passed all nine tests with temporary APK retention; all nine freshly captured 1080x2400 PNG hashes were verified and all images inspected by three independent lanes (plus root spot-checks), with no material visible defects. Initial default-cleanup retrieval failure remains recorded; it was not counted as screenshot inspection. The owned commandem-test APKs were uninstalled and emulator shutdown requested after extraction. Local source unit is ready for coordinator review; full-suite/integration and physical-device acceptance remain open. Protected evidence: orchestration/evidence/codex-android-reconcile-20261015. No provider spend or production install/land/push."
+    at = "2026-10-15T14:47:46Z"
 
 [[mission]]
   id = "m-eced4d8a"
