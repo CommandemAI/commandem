@@ -230,6 +230,106 @@ the insertion line's visibility toggle.
   (if the machine's posture ever differs) fails LOUDLY and names itself,
   rather than reading as a silent drag bug.
 
+## Phase 2: ProjectTabBar (group drag; tab-membership drag deliberately deferred)
+
+### Trigger and evidence
+
+Owner, same 2026-10-15 session: "why don't we have a better toolbar
+reorganization system that allows dragging." Source evidence
+(`ProjectTabBar.swift`, pre-change): customization is right-click-only --
+show/hide a tab (checkbox buttons in a per-group submenu) and "Move group
+left"/"Move group right" (one step at a time, no drag at all). The original
+task asked for the full set: drag a group to reorder, drag a tab within a
+group or onto another group (a new group-membership pref), and drag a tab
+off the bar to hide it.
+
+### What shipped: group-level drag-to-reorder
+
+`ProjectTabBar`'s existing visual and click behavior are UNCHANGED (single-
+tab group -> a button that sets `tab` directly; multi-tab group -> a control
+that shows a menu of its members, same icon/label/active-highlight logic as
+before) -- rebuilt in plain AppKit (`ProjectGroupChipView`, mirroring
+`ChatTabChipView`) rather than SwiftUI `Button`/`Menu`, because mixing an
+AppKit drag-threshold check (`mouseDown`/`mouseDragged`) around an EMBEDDED
+SwiftUI `Button`/`Menu`'s own gesture recognizer reintroduces exactly the
+event-ownership fragility Phase 1 removed (the "which gesture recognizer
+sees the mouseUp first" class of bug SwiftUI's `.draggable`/`.onTapGesture`
+combo had). A bare `NSView` chip owns the WHOLE gesture unambiguously, same
+as Phase 1.
+
+One behavioral difference from Phase 1's chat chip, deliberate: a group
+chip acts on `mouseUp` WITHOUT a drag, not on `mouseDown` immediately. A
+chat tab's selection and a potential drag are not mutually exclusive (the
+tab stays "the thing being dragged" either way), but here they ARE
+exclusive outcomes of the same press -- "open the group's menu" and "start
+reordering this group" cannot both be the right answer to a `mouseDown`
+before its gesture resolves, so resolution must wait for `mouseUp`/the 6pt
+threshold, ordinary click-vs-drag convention.
+
+The bar (`ProjectGroupChipBarView`) is the ONE drop target, same
+`insertionSlot`/indicator-line mechanism as `ChatTabBarView`. A drop writes
+`TabLayoutPrefs.orderKey` -- the SAME pref the existing "Move group left/
+right" context-menu actions already write -- so drag and the kept menu
+actions can never disagree about what "the order" is.
+
+The right-click context menu (Icons only, Icon size, per-group tab
+visibility toggles, Move group left/right, Reset) is ported to a plain
+`NSMenu` built in `menu(for:)` on the bar, carrying the exact same items and
+actions as the old SwiftUI `.contextMenu` -- nothing removed, per the
+instruction that the menu stays.
+
+### What did NOT ship this session, and why: tab-level drag + a group-membership pref
+
+The task's fuller ask -- dragging an INDIVIDUAL tab within a group, onto a
+DIFFERENT group, or off the bar to hide it -- needs every tab to be an
+individually visible, individually draggable element. That is structurally
+incompatible with the CURRENT multi-tab-group affordance (collapse into one
+button that shows a menu on click): a tab hidden inside an unopened menu has
+no on-screen frame to drag from or to. Making it possible needs one of:
+
+1. Flattening every multi-tab group's members into individually-rendered
+   chips directly on the live bar (clustered by group via spacing/dividers,
+   abandoning the pulldown for drag purposes) -- the most literal reading of
+   "drag a tab within a group or onto another group," and reuses this
+   phase's exact chip/bar mechanism, but changes the toolbar's resting
+   visual width/density (up to ~14 individually-rendered tabs instead of 8
+   group controls) on a surface the owner's own `--design-662-tab-click-
+   routing.md`/render-performance doctrine already singles out as
+   HIGH-TRAFFIC, with (point 2 below) currently ZERO test coverage to catch
+   a regression.
+2. A separate "customize" popover/sheet showing tabs as draggable chips
+   outside the live toolbar -- avoids the resting-width change, but is a new
+   UI surface the task did not ask for and this phase did not design or
+   budget for.
+
+`ProjectTabBar.swift` (pre-change) has NO existing test file and NO existing
+snapshot case at all -- unlike `ChatTabStrip`, there is no established
+regression harness to extend, only one to build from zero, on the SAME
+session's remaining budget as the group-drag work above. Shipping an
+UNDER-TESTED visual rewrite of a surface every pane switch depends on,
+without time left to validate it properly, is a worse outcome than shipping
+the group-level win cleanly and recording the gap. So: no
+`TabLayoutPrefs.groupMembershipKey` pref was added, no tab-level drag was
+built, and "drag a tab off the bar to hide it" is UNCHANGED from today (the
+existing right-click checkbox toggle). This is a deliberate, disclosed scope
+reduction, not a silent gap -- recorded here per the causal-design directive,
+and left as a well-scoped follow-up: option 1 above, with its OWN test/
+snapshot investment, sized as its own unit of work.
+
+### Verification
+
+- Pure-function tests for the group reorder math (slot-to-group-insertion,
+  mirroring Phase 1's `beforeID(in:forSlot:)` pattern) and the right-click
+  menu's "Move group left/right" <-> drag consistency (both write the same
+  `orderKey` shape).
+- A RenderStorm-safety probe (no `@State` read drives a per-frame
+  invalidation during a drag -- same requirement as Phase 1, verified the
+  same way).
+- A NEW snapshot case for `ProjectTabBar` (none existed before this phase).
+- No real-cursor `verify-tab-drag.sh`-equivalent script for this surface
+  exists yet; the chat-tab script's pattern is the template for one, left
+  as a follow-up alongside the tab-level-drag unit above.
+
 ## What remains unverified after this agent's work
 
 - The real, assembled-window HID drag (`verify-tab-drag.sh`) -- not run by

@@ -4260,6 +4260,20 @@ enum Snapshot {
             ChatTabStrip(items: agentLabeledItems, selected: 0,
                          onSelect: { _ in }, onClose: { _ in }, onAdd: {})
         }
+        // 59d: the project detail toolbar (Phase 2 of
+        // docs/design-tab-strip-appkit-drag.md) -- group-level drag-to-
+        // reorder, AppKit-hosted, no existing snapshot case before this
+        // phase. Chat is active (single-tab group, bordered+tinted); a
+        // multi-tab group (Activity) shows its active member's name per the
+        // kept "active member's label, not the group's" rule.
+        trace("59d-project-tab-bar")
+        shot("59d-project-tab-bar", into: dir, size: CGSize(width: 640, height: 40)) {
+            ProjectTabBar(chat: CommandemChat(), tab: .constant(.chat))
+        }
+        trace("59e-project-tab-bar-active-in-group")
+        shot("59e-project-tab-bar-active-in-group", into: dir, size: CGSize(width: 640, height: 40)) {
+            ProjectTabBar(chat: CommandemChat(), tab: .constant(.log))
+        }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,

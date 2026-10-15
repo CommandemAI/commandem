@@ -55,30 +55,21 @@ struct ProjectTabBar: View {
     var chat: CommandemChat
     @Binding var tab: ProjectDetailView.Tab
 
-    @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
-    @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
-    // Icons-only tabs (owner 2026-08-28): the strip grew to 8 groups (Chat/Code/
-    // Terminal/Activity/Insights/Actions/Roadmap/Board) and overflows in a narrow
-    // pane -- especially the companion (second) pane, where the tab menu became
-    // hard to reach. Dropping the labels reclaims the space; each icon keeps a
-    // hover tooltip so nothing is lost. Toggled here (right-click the strip) and
-    // in Settings -> Layout.
-    @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
-    // Tab icon size (owner 2026-08-28): small|medium|large, applied to the tab
-    // glyphs via .imageScale. Smaller also helps the strip fit more tabs.
-    @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
+    // The @AppStorage reads (hidden tabs, group order, icons-only, icon
+    // size) now live on `ProjectGroupBarHost`, which owns the AppKit host --
+    // this struct is a thin pass-through (mirrors ChatTabStrip's own split
+    // with ChatTabBarHost in Phase 1). TabLayoutPrefs' hiddenKey/orderKey
+    // keys, and the "commandem.tabBarIconsOnly"/"commandem.tabIconSize"
+    // keys, are UNCHANGED -- no migration, same persisted prefs.
 
-    private var tabImageScale: Image.Scale {
-        switch tabIconSizeRaw {
-        case "small": return .small
-        case "large": return .large
-        default: return .medium
-        }
-    }
+    typealias Tab = ProjectDetailView.Tab
 
-    private typealias Tab = ProjectDetailView.Tab
-
-    private struct Group {
+    /// Non-private (was `private struct Group`) and `groups` is now `static`
+    /// (was a per-instance `let` of the same literal): the AppKit drag host
+    /// (ProjectTabBarAppKit.swift, docs/design-tab-strip-appkit-drag.md's
+    /// Phase 2) needs both to build its own group chips and right-click
+    /// menu content without re-declaring the group table a second time.
+    struct Group {
         let title: String
         let icon: String
         let tabs: [Tab]
@@ -86,7 +77,7 @@ struct ProjectTabBar: View {
 
     // Logical groups. Single-tab groups render as plain buttons; multi-tab
     // groups as pull-down menus.
-    private let groups: [Group] = [
+    static let groups: [Group] = [
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
         Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
@@ -108,156 +99,21 @@ struct ProjectTabBar: View {
               tabs: [.board]),
     ]
 
-    // The rendered layout: saved order applied, hidden tabs filtered, empty
-    // groups dropped. If customization would hide EVERYTHING, the default
-    // layout renders instead -- an empty tab bar is never a valid state.
-    private var visibleGroups: [Group] {
-        let hidden = Set(TabLayoutPrefs.list(hiddenRaw))
-        let filtered = TabLayoutPrefs.ordered(groups, titles: { $0.title }, orderRaw: orderRaw)
-            .compactMap { g -> Group? in
-                let tabs = g.tabs.filter { !hidden.contains($0.rawValue) }
-                return tabs.isEmpty ? nil : Group(title: g.title, icon: g.icon, tabs: tabs)
-            }
-        return filtered.isEmpty ? groups : filtered
-    }
-
+    // body now DELEGATES to the AppKit-hosted bar
+    // (ProjectTabBarAppKit.swift, docs/design-tab-strip-appkit-drag.md's
+    // Phase 2): group-level drag-to-reorder, Pathem-style, the same
+    // mechanism Phase 1 built for the chat-tab strip. The pure layout/
+    // layout-mutation logic (visibleGroups/toggleHidden/moveGroup) moved to
+    // `TabLayoutPrefs` (below) so the AppKit host and ProjectTabBar's own
+    // tests share the IDENTICAL decisions -- one path, not two, the same
+    // discipline `ChatTabStrip.moveAction`/`dropInsertionPoint` already
+    // follow. groupView/tabLabel (the old SwiftUI Button/Menu rendering)
+    // are GONE: rebuilding them in AppKit, rather than hosting them inside
+    // an AppKit drag-threshold wrapper, avoids the exact "which gesture
+    // recognizer sees the mouseUp first" fragility class Phase 1 removed
+    // from the chat strip (see the design doc).
     var body: some View {
-        let vis = visibleGroups
-        // OVERFLOW HANDLING (owner 2026-08-28): the strip grew past what a narrow
-        // pane can show. A horizontal ScrollView means it NEVER hard-clips -- when
-        // the tabs don't fit, the strip scrolls instead of pushing tabs off/under
-        // the edge. Fits-in-place when there's room (no visible scrollbar), and
-        // icons-only + a smaller icon size keep it fitting in the common case.
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(vis.enumerated()), id: \.offset) { _, g in
-                    groupView(g)
-                }
-            }
-        }
-        // Right-click the strip to customize it, VS Code style: show/hide
-        // any tab, reorder groups, reset. A hidden tab stays reachable via
-        // Quick Open and the configurable tab shortcuts; layout is display.
-        .contextMenu {
-            Toggle("Icons only", isOn: $tabBarIconsOnly)
-            // Button rows + menuCheck, NOT a Picker: a Picker inside eager menu
-            // content is an AppKit pop-up adaptor re-synced (with per-item AX
-            // label resolution) on every menu build (the 2026-08-08 tray freeze).
-            Menu("Icon size") {
-                ForEach([("Small", "small"), ("Medium", "medium"), ("Large", "large")], id: \.1) { label, tag in
-                    Button { tabIconSizeRaw = tag } label: {
-                        menuCheck(label, selected: tabIconSizeRaw == tag)
-                    }
-                }
-            }
-            Divider()
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
-                Menu(g.title) {
-                    ForEach(g.tabs, id: \.self) { t in
-                        Button {
-                            toggleHidden(t)
-                        } label: {
-                            if !Set(TabLayoutPrefs.list(hiddenRaw)).contains(t.rawValue) {
-                                menuCheck(t.displayName, selected: true)
-                            } else {
-                                Text(t.displayName)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Move group left") { moveGroup(g.title, by: -1) }
-                    Button("Move group right") { moveGroup(g.title, by: 1) }
-                }
-            }
-            Divider()
-            Button("Reset tab layout") {
-                hiddenRaw = ""
-                orderRaw = ""
-            }
-        }
-    }
-
-    private func toggleHidden(_ t: Tab) {
-        var hidden = Set(TabLayoutPrefs.list(hiddenRaw))
-        if hidden.contains(t.rawValue) {
-            hidden.remove(t.rawValue)
-        } else {
-            // Never allow hiding the last visible tab.
-            let visibleCount = Tab.allCases.count - hidden.count
-            guard visibleCount > 1 else { return }
-            hidden.insert(t.rawValue)
-        }
-        hiddenRaw = hidden.sorted().joined(separator: "\n")
-    }
-
-    private func moveGroup(_ title: String, by delta: Int) {
-        var order = TabLayoutPrefs.list(orderRaw)
-        if order.isEmpty { order = groups.map(\.title) }
-        guard let idx = order.firstIndex(of: title) else {
-            order.append(title)
-            return moveGroup(title, by: delta)
-        }
-        let to = idx + delta
-        guard to >= 0, to < order.count else { return }
-        order.swapAt(idx, to)
-        orderRaw = order.joined(separator: "\n")
-    }
-
-    @ViewBuilder
-    private func groupView(_ g: Group) -> some View {
-        let active = g.tabs.contains(tab)
-        if g.tabs.count == 1 {
-            let t = g.tabs[0]
-            Button { tab = t } label: {
-                HStack(spacing: 0) {
-                    Label(t.displayName, systemImage: g.icon)
-                        .imageScale(tabImageScale)
-                        .tabLabel(iconsOnly: tabBarIconsOnly)
-                    if t == .chat { ChatTabLiveDot(chat: chat) }
-                }
-                .fontWeight(active ? .semibold : .regular)
-            }
-            .buttonStyle(.bordered)
-            .tint(active ? .accentColor : nil)
-            .fixedSize()
-            .help(t.displayName) // names the icon on hover (esp. in icons-only mode)
-        } else {
-            Menu {
-                ForEach(g.tabs, id: \.self) { t in
-                    Button { tab = t } label: {
-                        // A checkmark marks the active member inside the menu.
-                        if tab == t {
-                            menuCheck(t.displayName, selected: true)
-                        } else {
-                            Text(t.displayName)
-                        }
-                    }
-                }
-            } label: {
-                // When a member is active, the menu shows ITS name (so the
-                // toolbar reflects the current view), else the group name.
-                Label(active ? tab.displayName : g.title, systemImage: g.icon)
-                    .fontWeight(active ? .semibold : .regular)
-                    .imageScale(tabImageScale)
-                    .tabLabel(iconsOnly: tabBarIconsOnly)
-                    .help(active ? tab.displayName : g.title)
-            }
-            // DO NOT restore `.menuStyle(.button)` + `.buttonStyle(.bordered)`
-            // here. A custom ButtonStyle on a `.button`-styled Menu makes SwiftUI
-            // rebuild the ENTIRE menu item list on every layout pass, and because
-            // both the label and the items are Label(systemImage:), each rebuild
-            // re-resolves every SF-Symbol's localized accessibility description
-            // (AXSwiftUIDescriptionForSymbolName -> CoreFoundation string tables).
-            // That pegged the main thread at ~100% CPU -- AMPLIFIED because this
-            // tab bar renders once PER open chat pane, so 3 pinned panes = 3
-            // concurrent storms (root-caused from a live `sample`). Exact same
-            // bug + fix as the "/" composer menu; `.borderlessButton` never
-            // storms. Border parity with the single-tab buttons is traded away
-            // deliberately -- a flat menu button beats a frozen app.
-            .menuStyle(.borderlessButton)
-            .tint(active ? .accentColor : nil)
-            .fixedSize()
-        }
+        ProjectGroupBarHost(chat: chat, tab: $tab)
     }
 
     // (buttonTitle is gone: it read chat.busy/streaming/thinking in THIS
@@ -270,6 +126,89 @@ struct ProjectTabBar: View {
 
 }
 
+extension TabLayoutPrefs {
+    /// The rendered layout: saved order applied, hidden tabs filtered, empty
+    /// groups dropped. If customization would hide EVERYTHING, the default
+    /// layout renders instead -- an empty tab bar is never a valid state.
+    /// PURE (moved out of ProjectTabBar's body, Phase 2): the AppKit host
+    /// and any test share this exact decision, never a reimplementation.
+    static func visibleGroups(_ groups: [ProjectTabBar.Group], hiddenRaw: String,
+                               orderRaw: String) -> [ProjectTabBar.Group] {
+        let hidden = Set(list(hiddenRaw))
+        let filtered = ordered(groups, titles: { $0.title }, orderRaw: orderRaw)
+            .compactMap { g -> ProjectTabBar.Group? in
+                let tabs = g.tabs.filter { !hidden.contains($0.rawValue) }
+                return tabs.isEmpty ? nil : ProjectTabBar.Group(title: g.title, icon: g.icon, tabs: tabs)
+            }
+        return filtered.isEmpty ? groups : filtered
+    }
+
+    /// Toggle one tab's hidden membership, refusing to hide the last visible
+    /// tab across ALL groups. Pure: returns the NEW raw string rather than
+    /// mutating a binding, so a menu action, the Reset button, and a test
+    /// all call the identical function.
+    static func togglingHidden(_ t: ProjectTabBar.Tab, in hiddenRaw: String) -> String {
+        var hidden = Set(list(hiddenRaw))
+        if hidden.contains(t.rawValue) {
+            hidden.remove(t.rawValue)
+        } else {
+            let visibleCount = ProjectTabBar.Tab.allCases.count - hidden.count
+            guard visibleCount > 1 else { return hiddenRaw }
+            hidden.insert(t.rawValue)
+        }
+        return hidden.sorted().joined(separator: "\n")
+    }
+
+    /// Move a group one step left/right in the saved order (the kept
+    /// right-click menu actions), seeding the order from `groups`' own
+    /// default the first time it's used. Pure, returns the new raw string.
+    static func movingGroup(_ title: String, by delta: Int, in orderRaw: String,
+                             groups: [ProjectTabBar.Group]) -> String {
+        var order = list(orderRaw)
+        if order.isEmpty { order = groups.map(\.title) }
+        guard let idx = order.firstIndex(of: title) else {
+            return movingGroup(title, by: delta, in: (order + [title]).joined(separator: "\n"), groups: groups)
+        }
+        let to = idx + delta
+        guard to >= 0, to < order.count else { return orderRaw }
+        order.swapAt(idx, to)
+        return order.joined(separator: "\n")
+    }
+
+    /// Reorders the FULL saved group order (seeded from `groups`' default
+    /// order the first time it's used) by moving `title` to sit immediately
+    /// before `beforeTitle` (nil = move to the end) -- the drop-target
+    /// semantics `ProjectGroupChipBarView`'s AppKit drop handler computes.
+    /// Always returns a COMPLETE explicit order, matching the existing
+    /// full-snapshot-not-a-diff convention `orderKey` already uses, so drag
+    /// and the kept "Move group left/right" menu actions can never disagree
+    /// about what "the order" currently is.
+    ///
+    /// `beforeTitle == title` is refused as a no-op BEFORE removal
+    /// (`ChatTabState.reordering`'s own guard, ported): dropping a group
+    /// onto its own position removes it first, so searching for its own
+    /// title AFTER removal always fails and falls through to "append" --
+    /// silently flinging it to the end on what should be a no-op. Caught by
+    /// `testReorderingGroupOntoItselfIsANoOp` reproducing exactly that
+    /// failure before this guard was added.
+    static func reorderingGroup(_ title: String, before beforeTitle: String?, in orderRaw: String,
+                                 groups: [ProjectTabBar.Group]) -> String {
+        guard beforeTitle != title else { return orderRaw }
+        var order = list(orderRaw)
+        if order.isEmpty { order = groups.map(\.title) }
+        guard let from = order.firstIndex(of: title) else { return orderRaw }
+        order.remove(at: from)
+        let to: Int
+        if let beforeTitle, let idx = order.firstIndex(of: beforeTitle) {
+            to = idx
+        } else {
+            to = order.count
+        }
+        order.insert(title, at: to)
+        return order.joined(separator: "\n")
+    }
+}
+
 // The ONLY view allowed to read the hot chat properties for the tab strip
 // (StreamingTail discipline): a token flush invalidates this two-character
 // leaf, never the strip that hosts three popup-adaptor menus. busy flips at
@@ -280,18 +219,6 @@ struct ChatTabLiveDot: View {
     var body: some View {
         if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
             Text(" •")
-        }
-    }
-}
-
-private extension View {
-    /// Icons-only vs title+icon, chosen at runtime. A conditional `.labelStyle`
-    /// needs @ViewBuilder branching because the two styles are different types.
-    @ViewBuilder func tabLabel(iconsOnly: Bool) -> some View {
-        if iconsOnly {
-            labelStyle(.iconOnly)
-        } else {
-            labelStyle(.titleAndIcon)
         }
     }
 }
