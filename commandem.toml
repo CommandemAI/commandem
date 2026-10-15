@@ -17299,6 +17299,10 @@ missions = [
     text = "Task t-dada7908 done: ran the $15 validation sample (owner-approved 2026-10-15), console API-credit account, within cap (real spend $0.7298/$15, from each claude -p call's own cost-state transcript record -- no estimate). Targets: integrate4/integrate5 commit ranges (truncated by the claude provider's stale 200K-token ContextTokens() ceiling to 37.7%/41.1% of their full diffs), 2 real single-commit fixes, and a discrimination control (a known, later-fixed zero-time JSON leak). Mixed verdict, not a clean go: real $/audit ($0.10-0.19) is well under cap and the panel found genuine code-verified defects (incl. one concrete mcp add --bundle/--agent bug and 3 cross-model-confirmed cache-correctness issues in brand-new code) -- but the control was NOT caught by either Sonnet 5 or Opus 5 (root-caused to a unified diff's limited context never reaching the sibling warning comment a human fixer saw), one multi-commit target timed out on first attempt (3min cliQueryTimeout, succeeded on retry), the other was blocked outright by the privacy gate on new Android credential-handling code (a false-positive secret match, not bypassed), and the SAME 200K-token truncation caused one high-confidence (88/100) SHOWN-by-default false positive on real material (proven via exact byte offsets, not inferred). Full details, every finding's real/false-positive verdict, and 10 candidate roadmap follow-ups: docs/audit-validation-sample-PREREGISTRATION.md + docs/audit-validation-sample-RESULTS.md. Recommendation for task t-4fe56712 (owner sign-off on the $85 nightly cadence): conditional go, gated on fixing the ContextTokens() constant + the CLI timeout + treating a privacy-gate block as a disclosed cadence outcome -- not a blocker on cost or on finding real defects, both of which came back favorably."
     at = "2026-10-15T09:40:10Z"
 
+  [[mission.comment]]
+    text = "2026-10-15 owner decision: do NOT schedule the $85 nightly audit cadence (task t-4fe56712 declined); the owner runs audits by hand ('commandem audit <pat> --judges claude --execute'). The $15 validation sample finished at $0.73 (docs/audit-validation-sample-RESULTS.md); its 3 tool issues + the mcp --bundle bug landed in aad4ea40."
+    at = "2026-10-15T14:37:58Z"
+
 [[mission]]
   id = "m-0bb6359d"
   title = "A2A routing: attribute workbench sends to their base project"
@@ -19017,7 +19021,7 @@ missions = [
   note = "Owner decision D10 (2026-10-15): fleet-wide recall default is now internal/memory.Scope (fleet|project|project+general), precedence CLI --scope > agent-definition --projects (MCP) > recall_scope pref (default fleet); commandem.toml [memory] share=false opts a project out of OTHER projects' recall (privacy-sensitive classification defaults false); self-describing scope/reason on every result. Part 2 measured: adopted IDF term weighting (precision@3 0.5333->0.5667, nDCG@3 0.9226->0.9533, MRR unchanged) and a same-project boost (0/3->3/3 on a dedicated adversarial corpus); tried-and-rejected a recency-decay change (traced to a stable-sort insertion-order artifact, recorded as a null result); dedupe + query-expansion flagged as needing infra not built yet. Real-store latency measurement (2196 entries/167 projects) caught + fixed a double registry.Load() in cmdRecall. See docs/retrieval-quality.md, CLAUDE.md 'How commandem recall scope works'."
   campaign = "Prove the cross-project moat"
   issue = 0
-# <<< commandem roadmap <<<
+
 [[mission]]
   id = "m-fcee5dd0"
   design = "docs/design-audit-validation-tools.md"
