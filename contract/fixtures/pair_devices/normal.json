@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "devices": [
+    {
+      "name": "Example phone",
+      "created": "2026-10-10T09:00:00Z",
+      "last_seen": "2026-10-14T12:00:00Z",
+      "scope": "read"
+    },
+    {
+      "name": "Fixture workstation",
+      "created": "2026-09-01T09:00:00Z",
+      "scope": "dispatch"
+    }
+  ]
+}

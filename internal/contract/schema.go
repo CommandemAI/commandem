@@ -122,7 +122,7 @@ func Payloads() []PayloadSpec {
 		{
 			ID:          "dispatch",
 			Title:       "commandem /api/dispatch v1",
-			Description: "Body of POST /api/dispatch, /api/inbox/decision, and /api/approvals/decision. Generated from internal/contract.DispatchResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Description: "Body of POST /api/dispatch and /api/inbox/decision. Approval decisions have their own approval_decision_response contract. Generated from internal/contract.DispatchResponse by `go generate ./internal/contract/...`; do not hand-edit.",
 			Type:        reflect.TypeOf(DispatchResponse{}),
 		},
 		{
@@ -148,6 +148,42 @@ func Payloads() []PayloadSpec {
 			Title:       "commandem /api/roadmap v1",
 			Description: "Body of GET /api/roadmap: the cross-project roadmap rollup + board data. Generated from internal/contract.RoadmapResponse by `go generate ./internal/contract/...`; do not hand-edit.",
 			Type:        reflect.TypeOf(RoadmapResponse{}),
+		},
+		{
+			ID:          "approval_decision_request",
+			Title:       "commandem POST /api/approvals/decision request v1",
+			Description: "Request body for an approval decision; owning gate socket and nonce remain server-only. Generated from internal/contract.ApprovalDecisionRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(ApprovalDecisionRequest{}),
+		},
+		{
+			ID:          "approval_decision_response",
+			Title:       "commandem POST /api/approvals/decision response v1",
+			Description: "Successful approval decision response: ok, id, and decision. Rejected requests retain their HTTP error response. Generated from internal/contract.ApprovalDecisionResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(ApprovalDecisionResponse{}),
+		},
+		{
+			ID:          "chat_options",
+			Title:       "commandem GET /api/chat/options v1",
+			Description: "Discovered provider/model/effort catalog for the chat composer. Generated from internal/contract.ChatOptionsResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatOptionsResponse{}),
+		},
+		{
+			ID:          "chat_turn_request",
+			Title:       "commandem POST /api/chat request v1",
+			Description: "One chat turn request, retaining privacy and steering options; the response is streamed ChatEvent NDJSON. Generated from internal/contract.ChatTurnRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatTurnRequest{}),
+		},
+		{
+			ID:          "dispatch_request",
+			Title:       "commandem POST /api/dispatch request v1",
+			Description: "Argv-backed dispatch action request with optional string flags. Generated from internal/contract.DispatchRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(DispatchRequest{}),
+		},
+		{
+			ID:          "pair_response",
+			Title:       "commandem POST /api/pair response v1",
+			Description: "Successful one-time code exchange for a revocable per-device token, scope, and server dispatch ceiling. Generated from internal/contract.PairResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(PairResponse{}),
 		},
 	}
 }

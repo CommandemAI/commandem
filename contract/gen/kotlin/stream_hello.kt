@@ -3,7 +3,7 @@
 // val json        = Json { allowStructuredMapKeys = true }
 // val streamHello = json.parse(StreamHello.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_hello
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -16,10 +16,10 @@ import kotlinx.serialization.encoding.*
  */
 @Serializable
 data class StreamHello (
-    val event: String,
+    val event: String? = null,
 
     @SerialName("schema_version")
-    val schemaVersion: Long,
+    val schemaVersion: Long? = null,
 
-    val ts: String
+    val ts: String? = null
 )

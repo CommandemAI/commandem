@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +68,8 @@ fun StatusScreen(
     onProjectClick: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    onOpenApprovals: () -> Unit = {},
+    onOpenRoadmap: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -73,6 +77,18 @@ fun StatusScreen(
             TopAppBar(
                 title = { Text("Commandem") },
                 actions = {
+                    IconButton(onClick = onOpenApprovals) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "Open approvals",
+                        )
+                    }
+                    IconButton(onClick = onOpenRoadmap) {
+                        Icon(
+                            imageVector = Icons.Filled.DateRange,
+                            contentDescription = "Open roadmap",
+                        )
+                    }
                     IconButton(onClick = onOpenInbox) {
                         Icon(
                             imageVector = Icons.Filled.Notifications,

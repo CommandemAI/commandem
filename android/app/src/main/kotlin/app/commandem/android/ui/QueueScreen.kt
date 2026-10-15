@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.QueueDefaults
 import app.commandem.android.model.QueueResponse
 import app.commandem.android.model.Run
@@ -41,6 +43,11 @@ import app.commandem.android.model.Run
  * though [QueueResponse.runs] itself may be capped -- the footer shows
  * both so a "227 runs (50 shown)" count is honest rather than implying
  * the capped slice is everything.
+ *
+ * [onKill] is the emergency brake for an in-flight run (dispatch
+ * `kill --run <id>`, [isKillablePhase]): "Promptless destructive verbs are
+ * deliberate" per CLAUDE.md's CLI conventions -- `kill` never asks for
+ * confirmation here either, the same as the CLI.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +58,10 @@ fun QueueScreen(
     onLoadMore: () -> Unit = {},
     canLoadMore: Boolean = false,
     loadingMore: Boolean = false,
+    onKill: (String) -> Unit = {},
+    killingRunId: String? = null,
+    killError: String? = null,
+    mutationAccess: MutationAccess = MutationAccess.Unknown,
 ) {
     Scaffold(
         modifier = modifier,
@@ -78,7 +89,35 @@ fun QueueScreen(
                     modifier = Modifier.padding(padding).fillMaxSize().testTag("queue.list"),
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
-                    items(runs, key = { it.runId }) { run -> RunRow(run) }
+                    if (!mutationAccess.canMutate && mutationAccess.reason != null) {
+                        item(key = "mutation-access") {
+                            Text(
+                                text = mutationAccess.reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .testTag("queue.accessReason"),
+                            )
+                        }
+                    }
+                    if (killError != null) {
+                        item(key = "kill-error") {
+                            Text(
+                                text = killError,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .testTag("queue.killError"),
+                            )
+                        }
+                    }
+                    items(runs, key = { it.runId }) { run ->
+                        RunRow(
+                            run = run,
+                            onKill = { onKill(run.runId) },
+                            killing = killingRunId == run.runId,
+                            canKill = mutationAccess.canMutate,
+                        )
+                    }
                     if (canLoadMore) {
                         item(key = "load-more") {
                             Row(
@@ -110,7 +149,7 @@ fun QueueScreen(
 }
 
 @Composable
-private fun RunRow(run: Run) {
+private fun RunRow(run: Run, onKill: () -> Unit = {}, killing: Boolean = false, canKill: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -155,7 +194,30 @@ private fun RunRow(run: Run) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (isKillablePhase(run.phase)) {
+            Row(modifier = Modifier.padding(top = 4.dp)) {
+                if (killing) {
+                    CircularProgressIndicator(modifier = Modifier.testTag("queue.killing.${run.runId}"))
+                } else {
+                    OutlinedButton(onClick = onKill, enabled = canKill, modifier = Modifier.testTag("queue.kill.${run.runId}")) {
+                        Text("Kill")
+                    }
+                }
+            }
+        }
     }
+}
+
+/**
+ * Mirrors `isTerminalRunPhase` (cmd/commandem/web.go) inverted: a run not
+ * yet done/failed/killed (nor the legacy ask/approve-mode "executed") can
+ * still be stopped. "awaiting-approval"/"awaiting_context_review" are
+ * included -- a run can sit there for a while and the brake should still
+ * reach it.
+ */
+internal fun isKillablePhase(phase: String): Boolean = when (phase) {
+    "done", "failed", "killed", "executed" -> false
+    else -> true
 }
 
 @Composable

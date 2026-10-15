@@ -3,7 +3,7 @@
 // val json            = Json { allowStructuredMapKeys = true }
 // val streamApprovals = json.parse(StreamApprovals.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.stream_approvals
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -17,9 +17,9 @@ import kotlinx.serialization.encoding.*
  */
 @Serializable
 data class StreamApprovals (
-    val event: String,
+    val event: String? = null,
     val items: List<Item>? = null,
-    val ts: String
+    val ts: String? = null
 )
 
 @Serializable
@@ -31,32 +31,32 @@ data class Item (
     val argvHash: String? = null,
 
     @SerialName("created_at")
-    val createdAt: String,
+    val createdAt: String? = null,
 
     val diff: String? = null,
 
     @SerialName("expires_at")
     val expiresAt: String? = null,
 
-    val id: String,
+    val id: String? = null,
     val incognito: Boolean? = null,
     val kind: String? = null,
     val nonce: String? = null,
 
     @SerialName("owner_pid")
-    val ownerPID: Long,
+    val ownerPID: Long? = null,
 
     val pattern: String? = null,
-    val preview: String,
+    val preview: String? = null,
 
     @SerialName("proc_started")
     val procStarted: String? = null,
 
-    val project: String,
+    val project: String? = null,
 
     @SerialName("run_id")
     val runID: String? = null,
 
-    val socket: String,
-    val tool: String
+    val socket: String? = null,
+    val tool: String? = null
 )

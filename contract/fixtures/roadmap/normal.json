@@ -1,0 +1,41 @@
+{
+  "projects": [
+    {
+      "project": "Commandem",
+      "now": "Android Phase 2",
+      "missions_done": 12,
+      "missions_total": 20
+    },
+    {
+      "project": "beacon",
+      "missions_done": 4,
+      "missions_total": 4
+    }
+  ],
+  "active": 1,
+  "missions_done": 16,
+  "missions_total": 24,
+  "missions": [
+    {
+      "project": "Commandem",
+      "working_dir": "/workspace/commandem",
+      "id": "m-de50a0d6",
+      "index": 42,
+      "title": "Android: Native Kotlin + Jetpack Compose client at iOS parity",
+      "status": "now",
+      "tasks_done": 3,
+      "tasks_total": 8
+    }
+  ],
+  "campaigns": [
+    {
+      "project": "Commandem",
+      "id": "C5",
+      "index": 5,
+      "title": "Versioned API contract + generated clients",
+      "status": "now",
+      "missions_done": 2,
+      "missions_total": 6
+    }
+  ]
+}

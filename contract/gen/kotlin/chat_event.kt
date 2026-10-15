@@ -3,7 +3,7 @@
 // val json      = Json { allowStructuredMapKeys = true }
 // val chatEvent = json.parse(ChatEvent.serializer(), jsonString)
 
-package app.commandem.contract
+package app.commandem.android.contract.chat_event
 
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -41,7 +41,7 @@ data class ChatEvent (
     @SerialName("elevated_note")
     val elevatedNote: String? = null,
 
-    val event: String,
+    val event: String? = null,
 
     @SerialName("failure_kind")
     val failureKind: String? = null,
@@ -137,7 +137,7 @@ data class ChatEvent (
     val toolInput: String? = null,
 
     val transient: Boolean? = null,
-    val ts: String,
+    val ts: String? = null,
 
     @SerialName("turn_id")
     val turnID: String? = null,
@@ -151,13 +151,13 @@ data class ChatEvent (
 
 @Serializable
 data class Image (
-    val id: String,
+    val id: String? = null,
 
     @SerialName("media_type")
-    val mediaType: String,
+    val mediaType: String? = null,
 
-    val path: String,
+    val path: String? = null,
 
     @SerialName("size_bytes")
-    val sizeBytes: Long
+    val sizeBytes: Long? = null
 )
