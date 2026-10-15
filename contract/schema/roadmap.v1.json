@@ -1,0 +1,191 @@
+{
+  "$id": "https://commandem.app/contract/roadmap.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/roadmap: the cross-project roadmap rollup + board data. Generated from internal/contract.RoadmapResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "active": {
+      "type": "integer"
+    },
+    "campaigns": {
+      "items": {
+        "properties": {
+          "due": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "local_comment_count": {
+            "type": "integer"
+          },
+          "missions_done": {
+            "type": "integer"
+          },
+          "missions_total": {
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "project",
+          "status",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "missions": {
+      "items": {
+        "properties": {
+          "dependency_issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "depends_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "due": {
+            "type": "string"
+          },
+          "estimate": {
+            "type": "string"
+          },
+          "gate_id": {
+            "type": "string"
+          },
+          "gate_readiness": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "issue": {
+            "type": "integer"
+          },
+          "last_comment": {
+            "type": "string"
+          },
+          "last_comment_at": {
+            "type": "string"
+          },
+          "local_comment_count": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "planned_end": {
+            "type": "string"
+          },
+          "planned_start": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tasks_done": {
+            "type": "integer"
+          },
+          "tasks_total": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "working_dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "project",
+          "status",
+          "title",
+          "working_dir"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "missions_done": {
+      "type": "integer"
+    },
+    "missions_total": {
+      "type": "integer"
+    },
+    "projects": {
+      "items": {
+        "properties": {
+          "missions_done": {
+            "type": "integer"
+          },
+          "missions_total": {
+            "type": "integer"
+          },
+          "now": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "missions_done",
+          "missions_total",
+          "project"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "active",
+    "campaigns",
+    "missions",
+    "missions_done",
+    "missions_total",
+    "projects"
+  ],
+  "title": "commandem /api/roadmap v1",
+  "type": "object"
+}

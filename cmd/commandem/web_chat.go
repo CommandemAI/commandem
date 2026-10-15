@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
@@ -31,7 +32,6 @@ import (
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/support"
-	"github.com/Scarcrux/commandem/internal/wiretime"
 	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
@@ -89,23 +89,11 @@ func (s *webServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"project": p.Name, "provider": provider, "sessions": sessions})
 }
 
-type webChatSession struct {
-	ID           string     `json:"id"`
-	Provider     string     `json:"provider"`
-	Title        string     `json:"title,omitempty"`
-	LastActivity *time.Time `json:"last_activity,omitempty"`
-	Messages     int        `json:"messages"`
-	// SourceProject/WorkbenchAgent are additive and present ONLY when this
-	// session actually lives under a workbench LANE's own working dir
-	// rather than the requested (base) project's. A lane is still a
-	// normally-registered project (just hidden from the Chat/Status lists),
-	// so the phone must pass SourceProject -- not the base project name --
-	// to /api/session and /api/chat to read or continue it; WorkbenchAgent
-	// (the lane's dash-suffix, e.g. "codex") is what the small lane label
-	// in the session row shows.
-	SourceProject  string `json:"source_project,omitempty"`
-	WorkbenchAgent string `json:"workbench_agent,omitempty"`
-}
+// webChatSession is contract.ChatSession: a true relocation (not a mirror
+// -- the type is pure data with no dependency contract wouldn't already
+// have), see internal/contract/chat_rest.go's doc comment. Field docs live
+// there now.
+type webChatSession = contract.ChatSession
 
 // workbenchLaneRef names one registered workbench lane folded under base.
 type workbenchLaneRef struct {
@@ -351,35 +339,12 @@ func mergeWebChatSessions(groups ...[]webChatSession) []webChatSession {
 
 // --- GET /api/session: one session's messages (read-only transcript) ---
 
-type webChatMessage struct {
-	Role    string          `json:"role"` // user | assistant
-	Text    string          `json:"text"`
-	TS      time.Time       `json:"ts,omitempty"`
-	Details []webChatDetail `json:"details,omitempty"`
-}
-
-// MarshalJSON omits TS when zero -- the struct tag already said
-// `,omitempty`, which never fires for a plain time.Time field.
-func (m webChatMessage) MarshalJSON() ([]byte, error) {
-	type wire webChatMessage
-	return json.Marshal(struct {
-		wire
-		TS *time.Time `json:"ts,omitempty"`
-	}{
-		wire: wire(m),
-		TS:   wiretime.Ptr(m.TS),
-	})
-}
-
-type webChatDetail struct {
-	Kind          string `json:"kind"` // thinking | tool
-	CorrelationID string `json:"correlationID,omitempty"`
-	Title         string `json:"title"`
-	Text          string `json:"text"`
-	Output        string `json:"output,omitempty"`
-	FilePath      string `json:"filePath,omitempty"`
-	Failed        bool   `json:"failed"`
-}
+// webChatMessage/webChatDetail are contract.ChatMessage/contract.ChatDetail
+// -- true relocations (see internal/contract/chat_rest.go). The MarshalJSON
+// override that omits a zero TS now lives on contract.ChatMessage itself
+// (Go forbids defining a new method on an alias to an external type).
+type webChatMessage = contract.ChatMessage
+type webChatDetail = contract.ChatDetail
 
 type webChatSnapshot struct {
 	Messages []webChatMessage
@@ -408,17 +373,7 @@ func visibleWebHistoryText(role, text string) (string, bool) {
 // byte-for-byte for an old client that sends no paging params; has_more/
 // next_before/truncated are additive (contract resilience: an old iOS build
 // ignores unknown keys, a new one decodes them as optional).
-type webSessionMessagesResponse struct {
-	Project    string           `json:"project"`
-	Provider   string           `json:"provider"`
-	ID         string           `json:"id"`
-	Model      string           `json:"model"`
-	Effort     string           `json:"effort"`
-	Messages   []webChatMessage `json:"messages"`
-	HasMore    bool             `json:"has_more"`
-	NextBefore *int             `json:"next_before,omitempty"`
-	Truncated  bool             `json:"truncated,omitempty"`
-}
+type webSessionMessagesResponse = contract.SessionMessagesResponse
 
 func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request) {
 	p, code := resolveProject(r.URL.Query().Get("project"))
@@ -821,17 +776,9 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 // webApproval is the paired-device projection of the shared approval registry.
 // Socket, nonce, owner PID, and process start time remain server-only; the
 // phone receives only what it needs to make and explain a decision.
-type webApproval struct {
-	ID        string    `json:"id"`
-	Project   string    `json:"project"`
-	Tool      string    `json:"tool"`
-	Preview   string    `json:"preview"`
-	Diff      string    `json:"diff,omitempty"`
-	Pattern   string    `json:"pattern,omitempty"`
-	Kind      string    `json:"kind,omitempty"`
-	RunID     string    `json:"run_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-}
+// webApproval is contract.Approval -- a true relocation; see
+// internal/contract/approvals.go.
+type webApproval = contract.Approval
 
 func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 	entries, err := approvals.List()
@@ -846,7 +793,7 @@ func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 			Diff: e.Diff, Pattern: e.Pattern, Kind: e.Kind, RunID: e.RunID, CreatedAt: e.CreatedAt,
 		})
 	}
-	writeJSON(w, map[string]any{"approvals": items, "count": len(items)})
+	writeJSON(w, contract.ApprovalsResponse{Approvals: items, Count: len(items)})
 }
 
 // handleApprovalDecision answers any live approval in the shared registry,
@@ -1518,16 +1465,40 @@ func writeJSON(w http.ResponseWriter, v any) {
 // chat composer + dispatch buttons client-side). `now` lets the client detect
 // clock skew when rendering snapshot ages.
 func (s *webServer) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{
-		"ok":             true,
-		"app":            "commandem",
-		"version":        resolveVersion(),
-		"allow_dispatch": s.cfg.AllowDispatch,
-		"now":            time.Now().UTC().Format(time.RFC3339),
+	writeJSON(w, contract.HealthResponse{
+		OK:            true,
+		App:           "commandem",
+		Version:       resolveVersion(),
+		AllowDispatch: s.cfg.AllowDispatch,
+		Now:           time.Now().UTC().Format(time.RFC3339),
 		// Claude auth health so the phone can show "agent runs unavailable" (no
 		// token) or "renew your token soon" (aging) instead of silent failures.
-		"claude_auth": claudeAuthStatus(time.Now()),
+		ClaudeAuth: claudeAuthStatus(time.Now()),
+		// DeviceScope: this CALLER's own effective dispatch power, so a
+		// client (the web/Android dashboard) can proactively disable
+		// mutating controls instead of discovering a 403 per-button --
+		// the same scope deviceScopeBlocksMutation already gates on, just
+		// disclosed up front (see devices.go's Device.Scope doc comment).
+		DeviceScope: s.callerDeviceScope(r),
 	})
+}
+
+// callerDeviceScope reports the EFFECTIVE dispatch scope of the credential
+// that authenticated r: "dispatch" for the static --token-file bearer
+// (which predates per-device scoping and always had full power, matching
+// deviceScopeBlocksMutation's own carve-out), else the paired device's
+// scope normalized through deviceEffectiveScope. An unrecognized token
+// (should be unreachable here -- the caller already passed the auth gate)
+// conservatively reports "read".
+func (s *webServer) callerDeviceScope(r *http.Request) string {
+	if bearerAuth(r, s.cfg.Token) {
+		return deviceScopeDispatch
+	}
+	scope, ok := s.devices.scopeFor(bearerToken(r))
+	if !ok {
+		return deviceScopeRead
+	}
+	return deviceEffectiveScope(scope)
 }
 
 const (
@@ -1647,18 +1618,9 @@ func (s *webServer) handlePairDevices(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	ls, _ := loadLastSeen() // best-effort, same as pairList
-	type pairedDevice struct {
-		Name     string `json:"name"`
-		Created  string `json:"created"`
-		LastSeen string `json:"last_seen,omitempty"`
-		Scope    string `json:"scope"`
-	}
-	out := struct {
-		SchemaVersion int            `json:"schema_version"`
-		Devices       []pairedDevice `json:"devices"`
-	}{SchemaVersion: 1, Devices: []pairedDevice{}}
+	out := contract.PairDevicesResponse{SchemaVersion: 1, Devices: []contract.PairedDevice{}}
 	for _, d := range ds.Devices {
-		e := pairedDevice{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339), Scope: deviceEffectiveScope(d.Scope)}
+		e := contract.PairedDevice{Name: d.Name, Created: d.Created.UTC().Format(time.RFC3339), Scope: deviceEffectiveScope(d.Scope)}
 		seen := d.LastSeen
 		if ls != nil {
 			if t, ok := ls.Seen[d.Name]; ok {

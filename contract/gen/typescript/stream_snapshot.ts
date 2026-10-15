@@ -34,6 +34,7 @@ export interface CommandemStreamSnapshotEventV1 {
           updated_at: string;
           [k: string]: unknown;
         };
+        agent_activity?: string;
         agent_cli?: string;
         attention_rules?: {
           max_uncommitted_files?: number;
@@ -64,6 +65,17 @@ export interface CommandemStreamSnapshotEventV1 {
           standing_goal?: string;
           waiting_input?: boolean;
           waiting_since?: string;
+          [k: string]: unknown;
+        };
+        codescan?: {
+          critical?: number;
+          high?: number;
+          low?: number;
+          medium?: number;
+          scanned_at?: string;
+          skip_reason?: string;
+          skipped?: boolean;
+          total?: number;
           [k: string]: unknown;
         };
         dir_missing?: boolean;
@@ -149,6 +161,8 @@ export interface CommandemStreamSnapshotEventV1 {
           unknown?: number;
           [k: string]: unknown;
         };
+        workbench_count?: number;
+        workbench_of?: string;
         working_dir: string;
         [k: string]: unknown;
       }[]

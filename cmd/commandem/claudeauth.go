@@ -19,19 +19,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/contract"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // claudeAuthHealth is the phone- and startup-visible summary. It rides /api/health.
-type claudeAuthHealth struct {
-	Configured bool   `json:"configured"`
-	Kind       string `json:"kind"`           // "oauth" | "api_key" | "none"
-	AgeDays    int    `json:"age_days"`       // days since first seen (oauth only)
-	Stale      bool   `json:"stale"`          // past the renewal threshold
-	Threshold  int    `json:"threshold_days"` // when we start warning
-}
+// claudeAuthHealth is contract.ClaudeAuthHealth -- a true relocation; see
+// internal/contract/health.go.
+type claudeAuthHealth = contract.ClaudeAuthHealth
 
 // tokenAgeThresholdDays is when the "renew soon" warning trips. Default 330
 // (~11 months, ahead of the ~1-year expiry); override with

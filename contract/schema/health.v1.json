@@ -1,0 +1,63 @@
+{
+  "$id": "https://commandem.app/contract/health.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/health: the authenticated capability probe. Generated from internal/contract.HealthResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "allow_dispatch": {
+      "type": "boolean"
+    },
+    "app": {
+      "type": "string"
+    },
+    "claude_auth": {
+      "properties": {
+        "age_days": {
+          "type": "integer"
+        },
+        "configured": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "threshold_days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "age_days",
+        "configured",
+        "kind",
+        "stale",
+        "threshold_days"
+      ],
+      "type": "object"
+    },
+    "device_scope": {
+      "type": "string"
+    },
+    "now": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "allow_dispatch",
+    "app",
+    "claude_auth",
+    "device_scope",
+    "now",
+    "ok",
+    "version"
+  ],
+  "title": "commandem /api/health v1",
+  "type": "object"
+}

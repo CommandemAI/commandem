@@ -1,0 +1,62 @@
+// AUTO-GENERATED from contract/schema/roadmap.v1.json by `make generate-contract-ts`. Do not hand-edit.
+
+/**
+ * Body of GET /api/roadmap: the cross-project roadmap rollup + board data. Generated from internal/contract.RoadmapResponse by `go generate ./internal/contract/...`; do not hand-edit.
+ */
+export interface CommandemApiRoadmapV1 {
+  active: number;
+  campaigns:
+    | {
+        due?: string;
+        id?: string;
+        index: number;
+        local_comment_count?: number;
+        missions_done?: number;
+        missions_total?: number;
+        project: string;
+        status: string;
+        title: string;
+        why?: string;
+        [k: string]: unknown;
+      }[]
+    | null;
+  missions:
+    | {
+        dependency_issues?: string[];
+        depends_on?: string[];
+        due?: string;
+        estimate?: string;
+        gate_id?: string;
+        gate_readiness?: string;
+        id?: string;
+        index: number;
+        issue?: number;
+        last_comment?: string;
+        last_comment_at?: string;
+        local_comment_count?: number;
+        note?: string;
+        planned_end?: string;
+        planned_start?: string;
+        priority?: number;
+        project: string;
+        status: string;
+        tasks_done?: number;
+        tasks_total?: number;
+        title: string;
+        working_dir: string;
+        [k: string]: unknown;
+      }[]
+    | null;
+  missions_done: number;
+  missions_total: number;
+  projects:
+    | {
+        missions_done: number;
+        missions_total: number;
+        now?: string;
+        project: string;
+        [k: string]: unknown;
+      }[]
+    | null;
+  [k: string]: unknown;
+}

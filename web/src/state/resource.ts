@@ -90,7 +90,15 @@ export class PolledResource<T> {
 }
 
 export function useResource<T>(resource: PolledResource<T>): ResourceState<T> {
-  return useSyncExternalStore(resource.stateSignal.subscribe, resource.stateSignal.get);
+  // The third (server-snapshot) argument is identical to the client one --
+  // this app has no server-rendering path, but react-dom/server's
+  // renderToStaticMarkup (used by this project's screen unit tests, e.g.
+  // RoadmapScreen.test.tsx) requires SOME value here or it throws
+  // "Missing getServerSnapshot" and falls back to an empty render,
+  // defeating a fixture-seeded static-render test. Passing the same
+  // getter is correct either way: the resource's current snapshot IS the
+  // right answer in both environments.
+  return useSyncExternalStore(resource.stateSignal.subscribe, resource.stateSignal.get, resource.stateSignal.get);
 }
 
 /** Starts a resource's poller on mount, stops it on unmount -- the React

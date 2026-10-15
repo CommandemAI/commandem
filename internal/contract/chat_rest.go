@@ -1,0 +1,97 @@
+package contract
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/wiretime"
+)
+
+// This file covers the REST (request/response, as opposed to chat.go's
+// streamed ChatEvent) half of the chat surface: GET /api/sessions and
+// GET /api/session (cmd/commandem/web_chat.go). Both are RELOCATED
+// verbatim from their prior cmd/commandem-local definitions (webChatSession,
+// webChatMessage, webChatDetail, webSessionMessagesResponse) -- they are
+// pure data with no dependency on a heavier internal package, so (unlike
+// ChatEvent, which stays a mirror of agents.ChatEvent) these are true
+// relocations: cmd/commandem now type-aliases its old names onto these,
+// so existing code and tests are unaffected and JSON output is
+// byte-identical. See docs/design-web-client.md section "Use the versioned
+// API contract types" and docs/design-api-contract.md section 2.
+
+// ChatSession is one entry in a project's chat session list (one real
+// Claude/Codex/Gemini/local transcript). Relocated verbatim from
+// cmd/commandem/web_chat.go's webChatSession.
+type ChatSession struct {
+	ID           string     `json:"id"`
+	Provider     string     `json:"provider"`
+	Title        string     `json:"title,omitempty"`
+	LastActivity *time.Time `json:"last_activity,omitempty"`
+	Messages     int        `json:"messages"`
+	// SourceProject/WorkbenchAgent are additive and present ONLY when this
+	// session actually lives under a workbench LANE's own working dir
+	// rather than the requested (base) project's -- see webChatSession's
+	// original doc comment for the full rationale.
+	SourceProject  string `json:"source_project,omitempty"`
+	WorkbenchAgent string `json:"workbench_agent,omitempty"`
+}
+
+// SessionsResponse is the body of GET /api/sessions.
+type SessionsResponse struct {
+	Project  string        `json:"project"`
+	Provider string        `json:"provider"`
+	Sessions []ChatSession `json:"sessions"`
+}
+
+// ChatDetail is one collapsible thinking/tool detail attached to a
+// ChatMessage. Relocated verbatim from webChatDetail.
+type ChatDetail struct {
+	Kind          string `json:"kind"` // thinking | tool
+	CorrelationID string `json:"correlationID,omitempty"`
+	Title         string `json:"title"`
+	Text          string `json:"text"`
+	Output        string `json:"output,omitempty"`
+	FilePath      string `json:"filePath,omitempty"`
+	Failed        bool   `json:"failed"`
+}
+
+// ChatMessage is one user/assistant turn in a session's transcript.
+// Relocated verbatim from webChatMessage, INCLUDING its custom MarshalJSON
+// below -- Go forbids defining a new method on a type alias to an external
+// package's type (see contract.InboxItem's identical note), so the
+// omitempty-for-a-zero-time.Time override has to live here, where the real
+// type is now declared, for cmd/commandem's `type webChatMessage =
+// contract.ChatMessage` alias to keep its original wire behavior.
+type ChatMessage struct {
+	Role    string       `json:"role"` // user | assistant
+	Text    string       `json:"text"`
+	TS      time.Time    `json:"ts,omitempty"`
+	Details []ChatDetail `json:"details,omitempty"`
+}
+
+// MarshalJSON omits TS when zero -- the struct tag already says
+// `,omitempty`, which never fires for a plain time.Time field.
+func (m ChatMessage) MarshalJSON() ([]byte, error) {
+	type wire ChatMessage
+	return json.Marshal(struct {
+		wire
+		TS *time.Time `json:"ts,omitempty"`
+	}{
+		wire: wire(m),
+		TS:   wiretime.Ptr(m.TS),
+	})
+}
+
+// SessionMessagesResponse is the body of GET /api/session. Relocated
+// verbatim from webSessionMessagesResponse.
+type SessionMessagesResponse struct {
+	Project    string        `json:"project"`
+	Provider   string        `json:"provider"`
+	ID         string        `json:"id"`
+	Model      string        `json:"model"`
+	Effort     string        `json:"effort"`
+	Messages   []ChatMessage `json:"messages"`
+	HasMore    bool          `json:"has_more"`
+	NextBefore *int          `json:"next_before,omitempty"`
+	Truncated  bool          `json:"truncated,omitempty"`
+}

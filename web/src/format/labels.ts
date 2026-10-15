@@ -82,15 +82,22 @@ export function formatInboxKind(kind: string): string {
  * from `kind` -- never from the raw `action` field (a literal CLI argv
  * string like "approve --run <id>", not meant for display). Returns null
  * when the item has no actionable decision in this client (review/killed/
- * run items are read-only here; open the project or the PR instead). */
+ * run items are read-only here; open the project or the PR instead).
+ *
+ * "plan" and "approval" are both decidable, but through TWO DIFFERENT
+ * endpoints server-side (POST /api/inbox/decision only accepts kind=plan;
+ * a tool approval must go through POST /api/approvals/decision instead,
+ * with "allow"/"deny" rather than "approve"/"deny") -- see InboxScreen's
+ * handleDecision, which dispatches on `item.kind` the same way this
+ * function does. */
 export function formatInboxPrimaryAction(item: InboxItem): string | null {
   if (item.kind === "plan") return "Approve";
-  if (item.kind === "approval") return "Review in chat";
+  if (item.kind === "approval") return "Allow";
   return null;
 }
 
 export function formatInboxSecondaryAction(item: InboxItem): string | null {
-  if (item.kind === "plan") return "Deny";
+  if (item.kind === "plan" || item.kind === "approval") return "Deny";
   return null;
 }
 
