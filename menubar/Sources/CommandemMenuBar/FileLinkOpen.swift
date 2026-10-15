@@ -62,7 +62,9 @@ enum FileLinkOpen {
         if scheme == "file", let host = url.host, !host.isEmpty, host != "localhost" {
             return nil
         }
-        let decoded = url.path.removingPercentEncoding ?? url.path
+        // URL.path is already decoded; start from the encoded path so literal
+        // percent-escape text in a filename is decoded exactly once.
+        let decoded = url.path(percentEncoded: true).removingPercentEncoding ?? url.path
         guard decoded.hasPrefix("/"), !decoded.hasPrefix("//") else { return nil }
         return URL(fileURLWithPath: decoded).standardizedFileURL.path
     }
