@@ -153,7 +153,7 @@ enum AnnounceReceiptStore {
                       || ($0 >= 97 && $0 <= 122) || [45, 46, 58, 64, 95].contains($0)
               }) else { return false }
         if !value.contains("@"), validToken(value, maxBytes: maxLaneBytes) { return true }
-        let provider = "[a-z][a-z0-9_:-]*"
+        let provider = "(?:[a-z][a-z0-9_:-]*|api:[A-Za-z0-9][A-Za-z0-9_.-]*)"
         let uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
         let pattern = value.contains("@") ? "^" + provider + "@" + uuid + "$" : "^" + provider + "$"
         return value.range(of: pattern, options: .regularExpression) != nil

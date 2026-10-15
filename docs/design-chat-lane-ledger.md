@@ -345,3 +345,95 @@ process-local locking, best-effort bootstrap/removal, and the API-profile
 address grammar limitation above remain explicit limits. The additional
 first-spawn missing-ledger control and normal commit hooks are reported in the
 private READY receipt; no full-suite pass is inferred from the focused run.
+
+
+## Owner's-eye follow-up: criteria before grammar treatment (2026-10-15)
+
+Trigger: coordinator observed both Codex rows as unknown immediately after an
+owner relaunch, while Claude was busy. Root's subsequent read-only installed
+`announce --lanes --json` observed both Codex rows busy and Claude idle. These
+are separate snapshots, not a continuously observed transition sequence.
+
+Source audit19042e6f finds no convicted Codex lifecycle defect: a new
+ChatLaneLifecycle deliberately has no completed/observed turn; ready/session/
+history are not turn-start evidence. A submitted UI turn sets busy; both watched
+app-server and exec normalize terminal events into the shared result handler;
+serialized confirmations feed the same approval projection. The earlier unknown
+snapshot is consistent with no observed transition yet; its exact timing/cause
+is UNKNOWN. Do not mark a fresh lane idle merely from process existence or
+session restoration. Existing Go Codex-wire tests and Swift normalized-handler
+ledger tests cover separate boundaries, not one vendor-wire-to-disk oracle.
+
+Frozen grammar criteria: (G1) legitimate mixed-case/dotted API profile addresses
+must survive the real observational reader/CLI byte-for-byte; (G2) bare and exact
+addresses round-trip through both Go and Swift receipt validation; (G3) malformed
+addresses, uppercase UUIDs, non-API dotted providers and receipt-ID/path rules
+remain rejected; (G4) exact recipient/exact sender exclusion and missing-live
+no-draft behavior remain unchanged. Tests must fail semantically on current
+validators before their API-specific grammar union. No new profile lookup,
+permission decision, address assignment or cleanup authority is introduced.
+Profile names remain case-sensitive in their provider store; do not normalize
+the observation to hide invalid grammar. Existing announce routing case-folding
+is a distinct, unchanged behavior, not proof that two case-distinct API profiles
+are separately addressable; qualify that identity issue separately before any
+routing semantic change.
+
+### PROPOSAL ONLY: stable addresses across relaunch
+
+Retain current instance UUID addressing in this unit. A later opt-in design may
+derive a UUID from a versioned, domain-separated digest of the existing opaque
+provider session ID plus canonical provider/profile identity and a persisted
+pane discriminator. A session alone is insufficient: two panes can intentionally
+share it. Use a stable project identity rather than a mutable filesystem path;
+if such an identity or pane key is unavailable, retain the current random UUID.
+The output stays provider@UUID, not a raw session ID. A digest is not permission
+to persist private session identity: incognito/strict stay ephemeral and exclude
+this proposal. No credential/account secret participates.
+
+Late session arrival must not silently redirect an address already advertised;
+propose a persisted binding established at a reviewed boundary. A fork/session
+replacement creates a new binding and leaves the old destination expired, never
+an automatic alias to a different conversation. Avoid a background polling or
+per-token write path; state transitions are the only writer triggers. A stable
+address still says nothing about current liveness or delivery.
+
+Required future RED/GREEN: same session+pane relaunch stable; two panes sharing a
+session distinct; profile/project isolation (case-sensitive suffix preserved);
+fork refuses old-address retarget; absent/provisional session falls back without
+claiming stability; incognito/strict leave no stable binding; no raw session in
+address/logs; stale/duplicate destination refuses safely. Owner approval and
+independent routing/migration/privacy qualification precede implementation.
+Nothing here changes address generation or resolution.
+
+
+### Owner's-eye qualification results
+
+The current Go validators failed three parent controls: API profile spellings
+were rejected by address validation, bare API receipt routing identity was
+rejected, and the actual read-only CLI replaced a valid stored address with
+null plus a warning. The current Swift receipt control compiled and failed
+one method with eight expected assertions (four legitimate spellings rejected
+and missing replay receipts). These are semantic source negatives.
+
+The minimal treatment adds the API-profile suffix grammar as an alternative to
+the existing legacy provider grammar, reuses it for Go receipt validation, and
+mirrors it in Swift receipt validation. It preserves stored spelling, UUID rules,
+receipt filename/bounds restrictions, exact-destination/draft guards, provider
+lookup and existing routing comparisons. No lifecycle production change was
+made. The known case-folded routing limitation remains the separate task above.
+
+Final focused Swift selection:38 methods PASS/0FAIL/0SKIP, including actual
+private receipt persistence, routing/no-fallback opposites, and a new healthy
+Codex hello/resume-session/history/ready control that stays unknown before any
+observed turn, then records busy and idle with exactly two transition writes.
+That control uses the normalized desktop event boundary; it is not a joined
+raw-vendor-to-ledger end-to-end claim. Existing actual Go Codex exec-map and
+fake-app-server approval/registry controls also pass (no real provider).
+
+Focused Go race selection: 109 test nodes PASS/0FAIL; existing Codex fixture selection:
+7 nodes PASS/0FAIL. Counts include parent tests. Source and fixture evidence
+support the initial-unknown contract and the grammar repair; the earlier live
+snapshot's exact timing remains unobserved. Full native/Go suites, installed
+product behavior after this candidate, real API profile delivery and stable
+addresses across relaunch are not certified here. Normal focused commit hooks
+and coordinator integration are recorded in the private READY receipt.

@@ -20017,10 +20017,16 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-be4d20c0"
     title = "Qualify the additive Swift lane writer on real chat transitions with off-main coalesced persistence, streamed-turn write bound, legacy compatibility and stale-close/privacy controls."
+    done = true
 
   [[mission.task]]
     id = "t-ad028f45"
     title = "Qualify the source-observed mixed-case/dotted API-profile lane-address grammar mismatch before changing routing; preserve case-sensitive profile identity."
+    done = true
+
+  [[mission.task]]
+    id = "t-90e8d343"
+    title = "Qualify case-only API profile switches against announce routing's existing case-folded matching before changing delivery identity; inventory/receipt grammar repair does not certify case-distinct routing."
 
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
@@ -20033,6 +20039,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Swift writer READY for integration: original codec 4 healthy/3 semantic RED ->7PASS; candidate cleanup2+inflight1 RED repaired; child/future-field seam6RED+5healthy -> repaired. Final focused Swift70PASS plus restored first-spawn/vocab12PASS; Go reader/vocab race PASS; actual shared-vocab mutation rejected by both languages. Real96-delta busy/result probe exactly2 transition writes after bootstrap, all callbacks off-main. No owner app/provider/spend/install/push or full suite; coordinator full native acceptance pending. Exact spawn mapping source-reviewed; generic state preview and ephemeral-session omission."
     at = "2026-10-15T19:40:43Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner-eye: coordinatorreportedCodexunknown afterrelaunch; lateractualreadonlysnapshotbothCodexbusy/Claudeidle. Sourceaudit findsfreshprojection deliberatelyunknown untilobservedlocalturn; app-server/exec normalizecompletion/approvals intoexistingwriter, no convictedlifecyclefix. Exactprior snapshot timingunknown, adjacentvendorwire/Swiftfixture layersnotjoined. Validmixedcase/dottedAPIprofile metadata currentlyfailsreader/CLI andGo/Swiftreceipt validators: actualGo semanticREDqualified, nativecounterpartcompiling. NarrowAPI-specificgrammar union only; no routingnormalization or addressgenerationchange. Stable-session-derivedaddress remainsdesignproposal."
+    at = "2026-10-15T21:44:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner-eye qualification: no Codex lifecycle defect convicted; initialunknown intentionaluntilobservedturn, laterbothbusyread. Newprivate hello/session/history/ready opposite staysunknown thenbusy->idle exactly2writes. Current Go3parentsemanticRED +Swift1method8expectedassertions ->API-specificvalidatorunionGREEN; finalSwift38/0, Go race109/0 andCodexexec/fakeapproval7/0. Writeracceptedon19042percoordinator. Case-sensitiveprofilemetadata retained; preexistingcasefoldannouncementrouting remainsseparatetask. Stable-session-derivedaddressproposalonly; noaddressgeneration/cleanup/writerbehaviorchange. No realprovider/spend/app/fullsuite/land."
+    at = "2026-10-15T21:49:04Z"
 
 [[mission]]
   id = "m-e1dbf086"
