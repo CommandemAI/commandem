@@ -1005,7 +1005,7 @@ func subcommands() []*cobra.Command {
 				fs.String("kind", "", "Surface kind for fleet add: empty/\"node\" for an Outpost node (default), \"managed-agents\" for Anthropic's hosted Managed Agents API.")
 				fs.String("credential-ref", "", "Managed Agents API key reference: an environment variable name, or keychain:<item> (fleet add --kind managed-agents).")
 				fs.String("environment", "", "Managed Agents environment id sessions run in; the owner creates it in the Console (fleet add --kind managed-agents).")
-				fs.String("agent-id", "", "Default Managed Agent id this surface creates sessions against, until `agents --deploy` resolves one per project (fleet add --kind managed-agents).")
+				fs.String("agent-id", "", "Existing Managed Agent id this surface creates sessions against; optional while undeployed. Explicit `agents --deploy --execute` links the returned id as this surface's default.")
 				fs.Float64("max-budget-usd", 0, "Default per-session spend cap in US dollars for a Managed Agents surface (fleet add --kind managed-agents; 0 = commandem's conservative default, currently $2).")
 			}, cmdFleet),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
@@ -1285,7 +1285,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yaml", false, "With --export: emit YAML instead of JSON.")
 				fs.String("output", "", "With --export: write to this file instead of stdout.")
 				fs.Bool("deploy", false, "With --export --to managed-agents: originate a fresh Managed Agents create-agent request from this LOCAL definition (never an imported one) instead of printing the export; dry-run preview unless --execute.")
-				fs.Bool("execute", false, "With --deploy: actually create the agent on the registered Managed Agents fleet surface (default is a dry-run preview of the request).")
+				fs.Bool("execute", false, "With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).")
 				fs.Bool("yes", false, "With --deploy --execute: skip the confirmation prompt.")
 				fs.String("convert", "", "Convert this agent definition to a different encoding; requires --to.")
 				fs.String("encoding", "", "With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).")

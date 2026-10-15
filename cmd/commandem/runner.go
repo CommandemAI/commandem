@@ -436,7 +436,7 @@ func runnerExecuteManaged(ctx context.Context, store *agents.Store, run *agents.
 		return fail(fmt.Sprintf("fleet surface %q is not a managed-agents surface", run.Node))
 	}
 	if n.AgentID == "" {
-		return fail("managed-agents surface has no agent_id configured (`commandem fleet add --agent-id`, until `agents --deploy` lands)")
+		return fail("managed-agents surface has no agent_id configured (link an existing agent with `commandem fleet add --agent-id`, or create and link one with `agents --deploy --execute`)")
 	}
 	if n.EnvironmentID == "" {
 		return fail("managed-agents surface has no environment_id configured")
