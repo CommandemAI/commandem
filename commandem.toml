@@ -19699,6 +19699,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-25d92e3a"
     title = "Add tests for the op scheduler's in-loop brakes (StopRequested/pause/SIGINT checked between stage dispatches, not just before the first one) and apply internal/verifyguard (the verifier-subversion detector conduct/orchestrate already use) to the integrator's stacked full-suite run, not just the lane's own dispatch turn (audit finding #7, 2026-10-15)."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
@@ -19719,6 +19720,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded Mission gates qualified on base213a625e: frozen reviewed/preflighted existing outcome contracts, typed scratch-trunk/lane evidence, explicit vacuous_gate review-only fallback, schema/drift admission and no-op dependency refusal. Current-source semantic RED -> matching GREEN; stacked-suite commit and staged/unstaged tracked-source discriminators RED -> guarded, untracked outputs remain healthy. Final race: gatecontract/operation146 nodes, integrator34, CLI TestOp89; compiled CLI E2E4, golden/help30, vet/build0; no fail/skip in these focused runs. Initial new unregistered-admission regression repaired with strict bound/catalog opposites; ID-less legacy fixture was invalid and corrected without policy change. See docs/design-op-mission-gates.md. t-398619d6/t-1e488ce5 locally qualified; t-25d92e3a in-loop brakes/verifyguard remains pending. READY for coordinator full integration; no provider/native/land/install/push/spend."
     at = "2026-10-15T22:12:49Z"
+
+  [[mission.comment]]
+    text = "Bounded t-25d92e3a locally qualified on accepted 6a413c14: committed-stack guard current-main RED4 severe wrong merges plus healthy opposite -> matching GREEN, canonical Scan/Severe policy with schema4 typed bounded receipts; actual suite pass retained, severe/unknown requires review. Existing four between-stage brakes already PASS, private condition-removal variants convict coverage; owned SIGINT/SIGTERM delivery/context acknowledgment PASS, invalid first path-alias fixture retained. Public status visibility RED -> named notes GREEN; actual old schema3 CLI refuses schema4 execute/write and preserves receipt bytes. Final affected core race153, CLI/gate/golden/help race137, compiled op E2E4 nodes PASS/0FAIL/0SKIP; focused vet/build0. Counts include parents/subtests. Normal hooks and READY pending coordinator integration; broad Mission remains now. No full suite/Swift/owner app/provider/land/install/push/spend. See docs/design-op-brakes-verifyguard.md for criteria, negatives and limits."
+    at = "2026-10-15T22:49:53Z"
 
 [[mission]]
   id = "m-9a41596e"

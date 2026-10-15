@@ -147,37 +147,46 @@ lane/stage.
   has no `--theater` flag yet.
 
 **Audit findings against the first P3 landing (commit a1806aca, 2026-10-15)
-and their resolution**, each with a RED-before/GREEN-after test driving the
-production path (not a unit stub):
+and their resolution.** The named controls drive the production paths. Later
+follow-ups retain their own qualification and limits; coverage of a brake
+that already worked is distinguished from a behavior fix, with a deliberately
+broken private variant used to calibrate the control where required.
 
 1. **MUST, fixed.** `opApplyDispatchResults` promoted ANY lane with an empty
    Branch straight to `LaneIntegrated`, with no check of the dispatch
    outcome's `Err`/`Reason` at all -- a genuinely CRASHED lane (confirmed
    with a fake claude that exits 1) was indistinguishable from an honest
    no-op, the whole operation reported "finished", and a dependent stage
-   would dispatch on work that never ran. Fixed: a lane is promoted only on
-   a genuine completion reason (`sentinel`/`verified`/`until`) with
-   `Err==""` (`opIsCompletionReason`); anything else stays `LaneDispatched`,
-   and `opIntegrateStage` detects it as a crashed lane that short-circuits
-   the WHOLE stage straight to a failed `Integration` (no stacking/merge
-   even attempted), so `DeriveStageStatus` reports `degraded` and no
-   dependent stage ever becomes ready.
-   `TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent`.
-2. **Honesty, documented (not code-fixed).** `opsource.go`'s `opCandidates`
-   never populates `Candidate.Verify`, so every lane's gate falls back to
-   the project's `check_command` -- the SAME command the stacked suite also
-   runs. On a healthy trunk that command usually already passes, so the
-   per-lane non-vacuous check is practically always vacuous in real usage,
-   making auto-merge practically unreachable outside a fixture built to
-   make its own check fail until a specific file exists (exactly how this
-   feature's own tests exercise it). Stated plainly in CLAUDE.md's `op`
-   bullet rather than silently asserted as working; a roadmap follow-up
-   task (Mission 850, "source a per-Mission verify gate") tracks wiring a
-   project's `.commandem/gates/*.json` outcome-gate contract
-   (`internal/gatecontract`) as `Lane.Verify` -- judged NOT a small, clean
-   change for this task (needs a per-Mission gate-id convention and
-   confirmation the contract runs correctly from a scratch worktree), so
-   left as a task rather than attempted here.
+   would dispatch on work that never ran. The first fix required a genuine
+   completion reason (`sentinel`/`verified`/`until`) with `Err==""`
+   (`opIsCompletionReason`) before treating an empty branch as a clean
+   no-op. The Mission-gate follow-up now keeps even a clean no-branch
+   completion `LaneDispatched` until its outcome evidence is checked; a
+   sentinel alone cannot advance a child. An errored or non-completion
+   no-branch outcome still makes `opIntegrateStage` short-circuit the WHOLE
+   stage to failed `Integration` (no stacking/merge attempted), so it derives
+   `degraded` and no dependent stage becomes ready.
+   `TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent`,
+   `TestOpMissionGateNoOpNeverAdvances`.
+2. **Fixed by the Mission-outcome-gate follow-up.** The original
+   `opCandidates` never populated `Candidate.Verify`, so the same project
+   `check_command` stood in for both Mission proof and the full suite; a
+   healthy trunk therefore made that fallback vacuous. The planner now
+   freezes a unique exact MissionRef attachment, then the durable Mission-ID
+   convention, from the existing `.commandem/gates/*.json` contract as
+   `Candidate.GateContract` / `Lane.GateContract`. It preserves authored
+   semantics and revision; start, dispatch/resume and integration refresh
+   the binding and preflight readiness. Explicit legacy `Verify` commands
+   remain supported. Actual temporary Git/Cobra fixtures show a healthy
+   repository suite plus behavioral RED on trunk / GREEN on a changed lane
+   reaching auto-integration. A missing Mission gate instead emits
+   `vacuous_gate`, remains review-only, and cannot advance a child. The old
+   "auto-merge practically unreachable" caveat is superseded by this
+   evidence, without claiming live-provider or unattended qualification.
+   See `docs/design-op-mission-gates.md` for the causal chain, controls and
+   limits; `TestOpMissionGateAutoIntegrationUsesOutcome`,
+   `TestOpMissionGateMissingIsReviewOnly`.
+
 3. **Fixed.** The primary-checkout fast-forward merge fires that repo's
    post-merge hook (`make install` / `./menubar/build.sh release install`
    in this repo), and the integrator's OWN scratch-worktree stacking merges
@@ -206,21 +215,39 @@ production path (not a unit stub):
    running. Fixed: an empty/whitespace `SuiteCommand` is scored
    `Passed: false` directly, no shell spawned.
    `TestIntegrateProjectEmptySuiteCommandNeverAutoMerges`.
-6. **Named as a roadmap task, not fixed now.** The integrator's base
-   (unmodified-trunk) gate check runs directly in the project's primary
-   checkout rather than an isolated scratch trunk worktree, and a gate
-   command that fails to even START (`GateRun.Err` set) is currently
-   counted as `BaseFailed: true` (a non-vacuous RED) rather than flagged
-   ineligible -- an unrunnable command proves nothing. Tracked as a Mission
-   850 roadmap task.
-7. **Named as a roadmap task, not fixed now.** Two gaps: the scheduler's
-   in-loop `StopRequested`/pause/SIGINT checks have no dedicated test
-   driving a stop BETWEEN two stage dispatches (only before the first, and
-   only via `opStart`'s own pre-dispatch terminal-state guard, which the
-   current tests exercise); and `internal/verifyguard` (the
-   verifier-subversion detector `conduct`/`orchestrate` already apply to a
-   lane's own `--verify` turn) is not applied to the integrator's stacked
-   full-suite run. Tracked as a Mission 850 roadmap task.
+6. **Fixed by the isolated Mission-gate follow-up.** Baseline and lane
+   checks now execute in separate detached scratch checkouts pinned to
+   unchanged trunk and the candidate commit, including the legacy explicit
+   `Verify` path. Only a typed behavioral `REJECTED` baseline qualifies as
+   RED; infrastructure/start failures, timeouts, tamper, vacuity and
+   inconclusive/manual outcomes do not. Primary-checkout marker controls
+   and structured-result fixtures cover this change. The stack suite must
+   preserve its pinned commit/ref and tracked worktree/index; integration
+   merges the checked hash, while ordinary untracked build output remains
+   allowed. See `docs/design-op-mission-gates.md`,
+   `TestMissionGateLegacyChecksNeverExecuteInPrimary`,
+   `TestMissionGateExceptionalOutcomesNeverCountAsBehavioralRed`, and the
+   stack-commit/branch/tracked-source mutation controls.
+
+7. **Locally qualified bounded follow-up; full integration pending.** The
+   scheduler already reloads and checks operation pause/stop/kill, the
+   machine-wide sentinel and signal cancellation before a stage dispatch.
+   Existing tests covered pre-start refusal and pure derivation, not a
+   deterministically delivered brake between a successfully integrated
+   parent and its dependent child. The follow-up qualifies those controls,
+   calibrating an already-passing brake against a private broken variant
+   rather than inventing a product regression. It also applies the existing
+   Go-focused `verifyguard.Scan` / `Severe` policy to the stacked suite's
+   committed changes, with accurate added/modified/deleted provenance and
+   visible bounded evidence while retaining the raw suite pass. Four severe
+   committed-change controls went RED on main and GREEN after treatment;
+   owned signal controls and calibrated brake opposites also passed. Final
+   affected core and CLI race checks, compiled op E2E, vet and build passed.
+   No new signature policy or all-language
+   verifier guarantee is claimed. It does not add SIGINT persistence,
+   operation-midturn stop polling, cross-process dispatch serialization,
+   or unattended scheduling. See `docs/design-op-brakes-verifyguard.md`
+   for criteria, exact delivery evidence, qualification and remaining limits.
 
 ## Causal chain
 

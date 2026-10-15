@@ -300,6 +300,17 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
 	}
 	suitePassed := stackedAny && suiteRun != nil && suiteRun.Passed && suiteRun.Err == ""
+	if suitePassed {
+		// Preserve the observed shell pass. The canonical source guard is
+		// separate evidence and can refuse merge without falsifying that exit.
+		evidence, blocked := inspectStackVerifier(ctx, repoDir, trunkHead, stackHead)
+		integ.SuiteRuns[len(integ.SuiteRuns)-1].VerifyGuard = evidence
+		if blocked {
+			integ.Status = "awaiting_review"
+			integ.Notes = append(integ.Notes, stackVerifierRefusal(evidence))
+			return &Result{Integration: integ, Conflicted: conflicted}, nil
+		}
+	}
 	eligibleToMerge := allEligible && len(conflicted) == 0 && suitePassed
 
 	switch {
