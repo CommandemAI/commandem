@@ -170,8 +170,85 @@ button { font: inherit; color: inherit; }
 }
 .muted { color: var(--cmd-fg-dim); font-size: 0.75rem; }
 .working-dir { margin-top: 16px; word-break: break-all; }
+.banner-error { background: rgba(239,71,111,0.14); color: var(--cmd-status-bad); }
+.view-toggle { display: flex; gap: 6px; margin-bottom: 12px; }
+.qactions { margin-top: 6px; }
+
+/* ---- Chat ---- */
+.screen-chat-transcript { display: flex; flex-direction: column; height: calc(100vh - 56px); height: calc(100dvh - 56px); }
+.chat-transcript-project { font-weight: 700; font-size: 1rem; }
+.chat-project-row, .chat-session-row {
+  display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
+  border-radius: var(--cmd-radius); background: var(--cmd-surface); border: 1px solid var(--cmd-border);
+  color: var(--cmd-fg); cursor: pointer; font-size: 0.9rem;
+}
+.chat-session-title { display: block; font-weight: 600; }
+.chat-session-meta { display: block; color: var(--cmd-fg-dim); font-size: 0.75rem; margin-top: 2px; }
+.chat-new-session { width: 100%; margin-bottom: 12px; }
+.chat-transcript { flex: 1; overflow-y: auto; padding: 8px 0; }
+.chat-bubble {
+  padding: 10px 12px; border-radius: var(--cmd-radius); margin-bottom: 10px; max-width: 92%;
+  background: var(--cmd-surface); border: 1px solid var(--cmd-border);
+}
+.chat-bubble p { margin-bottom: 6px; }
+.chat-bubble p:last-child { margin-bottom: 0; }
+.chat-bubble-user { margin-left: auto; background: var(--cmd-input-bg); }
+.chat-bubble-role { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cmd-fg-dim); margin-bottom: 4px; }
+.chat-show-full { margin-top: 6px; }
+.chat-details { margin-top: 8px; }
+.chat-detail { font-size: 0.78rem; border-top: 1px solid var(--cmd-border); padding-top: 6px; margin-top: 6px; }
+.chat-detail summary { cursor: pointer; color: var(--cmd-fg-dim); }
+.chat-detail-failed summary { color: var(--cmd-status-bad); }
+.chat-detail-path { color: var(--cmd-fg-dim); font-size: 0.72rem; margin-top: 4px; }
+.chat-typing { color: var(--cmd-fg-dim); padding: 4px 12px; }
+.chat-retry { margin-left: 8px; }
+.chat-compose { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--cmd-border); }
+.chat-compose textarea {
+  flex: 1; min-height: 44px; max-height: 140px; resize: vertical; padding: 10px 12px;
+  border-radius: 8px; border: 1px solid var(--cmd-border); background: var(--cmd-input-bg);
+  color: var(--cmd-fg); font: inherit;
+}
+
+/* ---- Markdown (rendered inside a chat bubble) ---- */
+.md-code { background: var(--cmd-input-bg); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 0.8rem; margin: 6px 0; }
+.chat-bubble code { background: var(--cmd-input-bg); border-radius: 4px; padding: 1px 4px; font-size: 0.88em; }
+.chat-bubble blockquote { border-left: 3px solid var(--cmd-border); padding-left: 10px; color: var(--cmd-fg-dim); margin: 6px 0; }
+.chat-bubble ul, .chat-bubble ol { margin: 6px 0 6px 20px; }
+.chat-bubble h1, .chat-bubble h2, .chat-bubble h3, .chat-bubble h4, .chat-bubble h5, .chat-bubble h6 { margin: 8px 0 4px; }
+.chat-bubble a { color: var(--cmd-accent); }
+
+/* ---- Option chips ---- */
+.option-chips { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.option-chip {
+  text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--cmd-accent);
+  background: rgba(58,134,255,0.1); color: var(--cmd-fg); cursor: pointer; font-size: 0.85rem;
+}
+.option-chip:active { background: rgba(58,134,255,0.25); }
+.option-checkbox { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 0.85rem; }
+.option-use-selected { margin-top: 4px; }
+
+/* ---- Roadmap ---- */
+.roadmap-summary { margin-bottom: 10px; }
+.roadmap-project-row, .roadmap-card {
+  padding: 10px 12px; border-radius: var(--cmd-radius); background: var(--cmd-surface);
+  border: 1px solid var(--cmd-border); margin-bottom: 8px;
+}
+.roadmap-project-row { display: flex; flex-direction: column; gap: 2px; }
+.roadmap-project-name { font-weight: 600; }
+.roadmap-now { color: var(--cmd-status-warn); font-size: 0.8rem; }
+.roadmap-board { display: flex; flex-direction: column; gap: 8px; }
+.roadmap-card-project { font-size: 0.7rem; text-transform: uppercase; color: var(--cmd-fg-dim); }
+.roadmap-card-title { font-weight: 600; font-size: 0.88rem; margin: 2px 0; }
+.roadmap-card-due { color: var(--cmd-status-warn); font-size: 0.75rem; }
+
+/* ---- Settings ---- */
+.settings-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; gap: 8px; }
+.settings-device-name { font-weight: 600; }
+.settings-unpair { margin-top: 8px; }
 
 @media (min-width: 768px) {
   .app-main { max-width: none; }
   .screen { margin: 0; }
+  .roadmap-board { flex-direction: row; align-items: flex-start; }
+  .roadmap-column { flex: 1; min-width: 0; }
 }

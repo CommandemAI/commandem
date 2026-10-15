@@ -1,9 +1,18 @@
 import React from "react";
 import type { Receipt, RunRow } from "../api/types";
 import { formatAge, formatReceiptStats, formatRunPhase, formatRunTask } from "../format/labels";
+import { ActionButton } from "./ActionButton";
 
-export function RunQueueRow(props: { run: RunRow }): React.ReactElement {
-  const { run } = props;
+const TERMINAL_PHASES = new Set(["done", "failed", "killed"]);
+
+export function RunQueueRow(props: {
+  run: RunRow;
+  onKill?: () => void;
+  killDisabled?: boolean;
+  killDisabledReason?: string;
+}): React.ReactElement {
+  const { run, onKill, killDisabled, killDisabledReason } = props;
+  const killable = !!onKill && !TERMINAL_PHASES.has(run.phase);
   return (
     <div className="qrun">
       <span className="qphase">{formatRunPhase(run.phase)}</span>
@@ -11,6 +20,17 @@ export function RunQueueRow(props: { run: RunRow }): React.ReactElement {
       <span className="qtask">{formatRunTask(run)}</span>
       {run.live && <div className="qlive">{run.live}</div>}
       {run.err && <div className="qerr">{run.err}</div>}
+      {killable && (
+        <div className="qactions">
+          <ActionButton
+            label="Stop"
+            variant="danger"
+            disabled={killDisabled}
+            disabledReason={killDisabledReason}
+            onClick={() => onKill?.()}
+          />
+        </div>
+      )}
     </div>
   );
 }

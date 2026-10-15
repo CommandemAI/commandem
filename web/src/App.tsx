@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, loadStoredToken } from "./api/client";
-import type { InboxResponse, ProjectDetail, QueueResponse, StatusResponse } from "./api/types";
+import type { HealthResponse, InboxResponse, ProjectDetail, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
 import { NavTabs } from "./components/NavTabs";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
 import { PolledResource } from "./state/resource";
@@ -8,19 +8,23 @@ import { installRouter, navigate, routeSignal } from "./state/router";
 import { toastSignal } from "./state/toast";
 import { useIsWide } from "./state/useIsWide";
 import { AuthScreen } from "./screens/AuthScreen";
+import { ChatScreen } from "./screens/ChatScreen";
 import { InboxScreen } from "./screens/InboxScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
+import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
 import { StatusScreen } from "./screens/StatusScreen";
 
 // Poll cadences. Status/Inbox are the "glance from my phone" surfaces, so
-// they poll briskly; Queue is opened deliberately (the Fleet tab) and polls
-// a bit slower since a run's phase doesn't need sub-5s resolution on a
-// phone screen the user is actively looking at, not driving automation from.
+// they poll briskly; Queue/Roadmap/Health are opened deliberately (or run
+// in the background for a banner) and poll slower since none needs
+// sub-5s resolution on a phone screen.
 const STATUS_INTERVAL_MS = 5000;
 const INBOX_INTERVAL_MS = 8000;
 const QUEUE_INTERVAL_MS = 8000;
 const PROJECT_DETAIL_INTERVAL_MS = 10000;
+const HEALTH_INTERVAL_MS = 15000;
 
 function useRoute() {
   const [route, setRoute] = useState(routeSignal.get());
@@ -51,7 +55,15 @@ export function App(): React.ReactElement {
     return <AuthScreen onAuthenticated={setToken} />;
   }
 
-  return <AuthenticatedApp token={token} route={route} isWide={isWide} toast={toast} />;
+  return (
+    <AuthenticatedApp
+      token={token}
+      route={route}
+      isWide={isWide}
+      toast={toast}
+      onSignOut={() => setToken("")}
+    />
+  );
 }
 
 function AuthenticatedApp(props: {
@@ -59,8 +71,9 @@ function AuthenticatedApp(props: {
   route: ReturnType<typeof routeSignal.get>;
   isWide: boolean;
   toast: string | null;
+  onSignOut: () => void;
 }): React.ReactElement {
-  const { token, route, isWide, toast } = props;
+  const { token, route, isWide, toast, onSignOut } = props;
   const api = useMemo(() => new ApiClient(token), [token]);
   const cached = useMemo(() => loadCachedSnapshot(), []);
 
@@ -73,8 +86,9 @@ function AuthenticatedApp(props: {
       }),
     [api, cached],
   );
-  // Status drives the landing screen, so it polls regardless of which tab
-  // is open (the single always-on poller the design doc specifies).
+  // Status drives the landing screen AND the Chat project picker, so it
+  // polls regardless of which tab is open (the single always-on poller
+  // the design doc specifies).
   useEffect(() => {
     statusResource.start();
     return () => statusResource.stop();
@@ -99,6 +113,30 @@ function AuthenticatedApp(props: {
     [api, queueLimitSignal],
   );
 
+  const roadmapResource = useMemo(() => createRoadmapResource(api), [api]);
+
+  // Health (and this device's own dispatch scope) is cheap and every
+  // dispatch-capable screen needs it, so -- like status -- it polls in the
+  // background regardless of the active tab, rather than each screen
+  // re-deriving "am I allowed to act" from a failed POST.
+  const healthResource = useMemo(
+    () => new PolledResource<HealthResponse>(() => api.getHealth(), { intervalMs: HEALTH_INTERVAL_MS }),
+    [api],
+  );
+  useEffect(() => {
+    healthResource.start();
+    return () => healthResource.stop();
+  }, [healthResource]);
+  const [deviceScope, setDeviceScope] = useState("dispatch");
+  useEffect(
+    () =>
+      healthResource.stateSignal.subscribe(() => {
+        const scope = healthResource.stateSignal.get().data?.device_scope;
+        if (scope) setDeviceScope(scope);
+      }),
+    [healthResource],
+  );
+
   const projectName = route.screen === "project" ? route.name : null;
   const projectResource = useMemo(() => {
     if (!projectName) return null;
@@ -106,6 +144,22 @@ function AuthenticatedApp(props: {
       intervalMs: PROJECT_DETAIL_INTERVAL_MS,
     });
   }, [api, projectName]);
+
+  // The Chat project picker needs the flat project list; derived from the
+  // SAME status resource everything else already polls (no new fetch).
+  // A plain useMemo only recomputes on resource IDENTITY change, so this
+  // subscribes directly to pick up each new status snapshot as it lands.
+  function flattenProjects(data: StatusResponse | null): ProjectRow[] {
+    if (!data) return [];
+    return [...(data.attention ?? []), ...(data.active ?? []), ...(data.idle ?? [])];
+  }
+  const [projects, setProjects] = useState<ProjectRow[]>(() =>
+    flattenProjects(statusResource.stateSignal.get().data),
+  );
+  useEffect(
+    () => statusResource.stateSignal.subscribe(() => setProjects(flattenProjects(statusResource.stateSignal.get().data))),
+    [statusResource],
+  );
 
   return (
     <div className={`app-shell${isWide ? " app-shell-wide" : ""}`}>
@@ -120,11 +174,16 @@ function AuthenticatedApp(props: {
           {route.screen === "status" && <StatusScreen api={api} resource={statusResource} />}
           {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} />}
           {route.screen === "queue" && (
-            <QueueScreen api={api} resource={queueResource} limitSignal={queueLimitSignal} />
+            <QueueScreen api={api} resource={queueResource} limitSignal={queueLimitSignal} deviceScope={deviceScope} />
           )}
           {route.screen === "project" && projectResource && (
             <ProjectDetailScreen api={api} name={route.name} resource={projectResource} />
           )}
+          {route.screen === "chat" && (
+            <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} />
+          )}
+          {route.screen === "roadmap" && <RoadmapScreen resource={roadmapResource} />}
+          {route.screen === "settings" && <SettingsScreen api={api} onSignOut={onSignOut} />}
         </main>
       </div>
       {!isWide && <NavTabs current={route} wide={false} />}

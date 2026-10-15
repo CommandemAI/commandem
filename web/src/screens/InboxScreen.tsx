@@ -29,7 +29,15 @@ export function InboxScreen(props: {
 
   async function handleDecision(item: InboxItem, decision: "approve" | "deny") {
     try {
-      const resp = await api.inboxDecision(item.kind, item.ref, decision);
+      // Two different server endpoints, same UI gesture: a "plan" item
+      // goes through /api/inbox/decision (approve/deny vocabulary); a
+      // tool "approval" item goes through /api/approvals/decision
+      // (allow/deny vocabulary) -- see formatInboxPrimaryAction's doc
+      // comment for why these can't share one call.
+      const resp =
+        item.kind === "approval"
+          ? await api.approvalDecision(item.ref, decision === "approve" ? "allow" : "deny")
+          : await api.inboxDecision(item.kind, item.ref, decision);
       if (resp.ok) {
         showToast(decision === "approve" ? "Approved" : "Denied");
         resource.refreshNow();

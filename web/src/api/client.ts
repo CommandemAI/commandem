@@ -160,6 +160,30 @@ export class ApiClient {
     return this.request<PairDevicesResponse>("/api/pair/devices");
   }
 
+  /** The VAPID public key for Web Push subscription (Settings' notification
+   * toggle). Not a named contract payload (it's a single opaque string, not
+   * worth a schema) -- `{key: string}` is the handler's real, stable shape. */
+  getPushKey(): Promise<{ key: string }> {
+    return this.request<{ key: string }>("/api/push/key");
+  }
+
+  /** `sub` is a browser `PushSubscription.toJSON()` object (endpoint +
+   * keys.p256dh/auth) -- passed through verbatim to the server, which
+   * decodes it as webpush-go's own Subscription shape. */
+  pushSubscribe(sub: unknown): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>("/api/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(sub),
+    });
+  }
+
+  pushUnsubscribe(endpoint: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>("/api/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    });
+  }
+
   /** Self-revoke THIS device's paired token (exempt from the dispatch-scope
    * gate server-side -- revoking only ever reduces privilege). */
   unpairCurrent(): Promise<void> {
