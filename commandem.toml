@@ -18474,7 +18474,15 @@ unit_kind = "task"
     id = "t-b7732e5f"
     title = "P3: actual dispatch of a started op plus the integrator (auto-merge on a non-vacuous gate, manual pref); ends in an owner review on a real week before any unattended run."
 
+  [[mission.task]]
+    id = "t-34453b15"
+    title = "P4 (optional, after P3): Theaters -- a named cross-project group of Campaigns (owner decision 5, 2026-10-15); op plan --theater <name> scopes candidates; composes with [op] eligibility and --tag; not a workspace replacement."
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-15 owner decision 5: THEATER = a named cross-project group of Campaigns; an op can plan per theater (Theater -> Campaign -> Mission; op = the executed run). Recorded in docs/design-operation-runner.md 'Owner decisions, resolved'. Optional layer after P3; existing roadmaps unchanged."
+    at = "2026-10-15T05:13:39Z"
 # <<< commandem roadmap <<<
