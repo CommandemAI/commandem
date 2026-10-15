@@ -18691,6 +18691,18 @@ missions = [
     id = "t-34453b15"
     title = "P4 (optional, after P3): Theaters -- a named cross-project group of Campaigns (owner decision 5, 2026-10-15); op plan --theater <name> scopes candidates; composes with [op] eligibility and --tag; not a workspace replacement."
 
+  [[mission.task]]
+    id = "t-398619d6"
+    title = "Source a per-Mission verify gate for op auto-merge (audit finding #2, 2026-10-15): Candidate.Verify is never populated, so every lane's gate falls back to the project's check_command -- the SAME command the stacked full suite runs -- making the per-lane non-vacuous-gate check practically unreachable on a healthy trunk. Investigate wiring a project's .commandem/gates/*.json outcome-gate contract (internal/gatecontract) as Lane.Verify, e.g. via a 'commandem gate validate <id> <project>' shell invocation; needs a per-Mission gate-id convention and confirmation the contract runs correctly from a scratch/stacking worktree, not just the registered project path."
+
+  [[mission.task]]
+    id = "t-1e488ce5"
+    title = "Run the integrator's base (unmodified-trunk) gate in a scratch TRUNK worktree, not the primary checkout, and treat a gate command that fails to even START (GateRun.Err set) as ineligible rather than counting it as a non-vacuous RED (audit finding #6, 2026-10-15 -- internal/operationintegrate's laneVerdict currently runs the base check directly in repoDir and treats any exec error as BaseFailed=true, which is wrong: an unrunnable gate command tells you nothing, and running it in the primary checkout at all, even read-only by convention, is unenforced isolation)."
+
+  [[mission.task]]
+    id = "t-25d92e3a"
+    title = "Add tests for the op scheduler's in-loop brakes (StopRequested/pause/SIGINT checked between stage dispatches, not just before the first one) and apply internal/verifyguard (the verifier-subversion detector conduct/orchestrate already use) to the integrator's stacked full-suite run, not just the lane's own dispatch turn (audit finding #7, 2026-10-15)."
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
@@ -18834,6 +18846,7 @@ missions = [
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:12:00Z"
+
 [[mission]]
   id = "m-0b530a4f"
   design = "docs/design-flake2-swarm-progress.md"

@@ -768,7 +768,26 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   cherry-pick/rebase; and the proactive per-account quota gate (section 5)
   and the native-build/load resource-class semaphore (section 8.3) are not
   built -- the REACTIVE per-turn quota layer every `conduct`/`orchestrate`
-  worker already has still applies unchanged. Five owner decisions
+  worker already has still applies unchanged. HONESTY CAVEAT (audit finding
+  #2, 2026-10-15, stated plainly rather than faked): `opsource.go`'s
+  `opCandidates` never populates `Candidate.Verify`, so every Lane's own
+  gate falls back to the project's `check_command` -- the SAME command the
+  stacked full-suite step also runs. On a healthy trunk a project's own
+  `check_command` usually already passes, which makes the per-lane
+  "must-fail-on-unchanged-trunk" check VACUOUS in practice, so **auto-merge
+  is practically unreachable today** outside a fixture repo built to make
+  its own check fail until a specific file exists (exactly how this
+  feature's own tests exercise it). What ships is the MECHANISM and its
+  safety floor, correctly gated against exactly the evidence it is given;
+  getting auto-merge to actually fire on a real project needs a
+  Mission-SPECIFIC verify gate, not the whole repo's health check, which
+  this phase does not yet source (a Mission's own `.commandem/gates/*.json`
+  outcome-gate contract, already shipped for a different purpose, is the
+  likely source -- tracked as a roadmap follow-up task rather than
+  retrofitted here, since reducing a structured gate contract to one shell
+  command is more than a small, clean change). Until a project declares one,
+  every landed-but-vacuous stage honestly reports `awaiting_review`, never a
+  silent "it worked." Five owner decisions
   (2026-10-14) shape the whole surface: AUTO-MERGE-with-a-manual-override
   integration gate (realized in P3 as above), the `op` noun itself (plain
   terms, no military jargon -- "campaign" collided with the existing roadmap
