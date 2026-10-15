@@ -211,3 +211,21 @@ cover the complete CLI path. Two canonical guide passages now describe linking;
 unrelated dirty guidance preimages are preserved outside the committed guide.
 All fixes remain pending coordinator integration and any separately approved
 live API recheck. No full-suite, real API, session spend or native check ran.
+
+
+## Test-only final coverage
+
+Independent review identified two untested error/execute paths, with no
+production defect inferred. Added transport-only controls deliver both HTTP
+503 and a transport failure after a successful resource GET, requiring nil
+state plus an error. A complete newRootCmd.Execute deploy control now observes
+one fake create, clean hosted-only request JSON, one stderr omission warning,
+unchanged source bytes and the returned-ID link. All four nodes passed under
+race. A missing test import was caught in source review and corrected before
+compilation; no compile failure or new mechanism RED is claimed. These are
+coverage additions to existing candidate behavior, with no production change.
+
+All commits use normal local hooks; root performs no land/install/push. The
+coordinator must still run the named loopback/e2e tests and integration gates.
+Passing injected controls do not certify live API response shape, actual
+confirmation, budget enforcement or real-OS behavior.

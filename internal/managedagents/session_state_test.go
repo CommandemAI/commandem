@@ -95,3 +95,55 @@ func TestManagedM4StateEvidenceBounds(t *testing.T) {
 		})
 	}
 }
+
+// Coverage follow-up for an existing error contract. No production change or
+// pre-fix RED is expected: unavailable event evidence returns no usable state.
+func TestManagedM4StateEventFetchFailureReturnsNoState(t *testing.T) {
+	for _, transportError := range []bool{false, true} {
+		name := "http-unavailable"
+		if transportError {
+			name = "transport-unavailable"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_M4_STATE_TEST_KEY", "synthetic-state-coverage-fixture")
+			client := NewClient(EnvCredential("COMMANDEM_M4_STATE_TEST_KEY"))
+			client.BaseURL = "https://managed-m4.invalid"
+			resourceCalls, eventCalls := 0, 0
+			client.HTTPClient = &http.Client{Transport: m4StateTransport(func(r *http.Request) (*http.Response, error) {
+				recorder := httptest.NewRecorder()
+				recorder.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET /v1/sessions/sesn_unavailable":
+					resourceCalls++
+					json.NewEncoder(recorder).Encode(map[string]any{
+						"id": "sesn_unavailable", "status": "idle",
+						"usage": map[string]any{"list_cost": map[string]any{"amount": "7", "currency": "USD"}},
+					})
+				case "GET /v1/sessions/sesn_unavailable/events":
+					eventCalls++
+					if r.URL.Query().Get("order") != "desc" || r.URL.Query().Get("limit") != "2" || len(r.URL.Query()["types[]"]) != 4 {
+						t.Errorf("unexpected lifecycle query: %s", r.URL.RawQuery)
+					}
+					if transportError {
+						return nil, context.DeadlineExceeded
+					}
+					recorder.WriteHeader(http.StatusServiceUnavailable)
+					json.NewEncoder(recorder).Encode(map[string]any{
+						"type": "error", "error": map[string]any{"type": "api_error", "message": "synthetic lifecycle evidence unavailable"},
+					})
+				default:
+					t.Errorf("unexpected fixture request: %s %s", r.Method, r.URL.Path)
+					recorder.WriteHeader(http.StatusNotFound)
+				}
+				return recorder.Result(), nil
+			})}
+			state, err := client.GetSessionState(context.Background(), "sesn_unavailable")
+			if resourceCalls != 1 || eventCalls != 1 {
+				t.Errorf("failure treatment not delivered exactly once after resource GET: resource=%d events=%d", resourceCalls, eventCalls)
+			}
+			if err == nil || state != nil {
+				t.Fatalf("unavailable lifecycle evidence returned usable state: state=%+v err=%v", state, err)
+			}
+		})
+	}
+}
