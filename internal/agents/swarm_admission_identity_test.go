@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -26,7 +27,9 @@ func swarmIdentityEnvironment(t *testing.T) {
 
 func swarmIdentityAcquire(t *testing.T, provider, dir, account string, unattended bool) (func(), error, []ChatEvent) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// Fixture safety ceiling: real identity queries plus twelve production grace
+	// waits may exceed five seconds. Exact busy/holder assertions still decide PASS.
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	var events []ChatEvent
 	release, err := acquireAgentTurnSlot(ctx, provider, ChatOpts{
@@ -207,3 +210,139 @@ func TestSwarmAdmissionIdentityGlobalOne(t *testing.T) {
 // held through the verdict; existing release matches PID+directory together.
 // The cleanup's empty ledger therefore proves collective fixture drain only,
 // not independent same-process holder retirement or real provider behavior.
+
+// This controlled third acquisition uses the same cap, held identities and
+// typed-busy oracle as ExplicitProjectTwo. The original five-second baseline
+// failed on delivered deadline cancellation. A sufficient fixture ceiling must
+// now reach exact busy; cancellation still fails that unchanged oracle.
+func TestSwarmAdmissionIdentityDelayedRealPSProjectTwo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("local identity-delay wrapper requires Unix ps and sleep")
+	}
+	swarmIdentityEnvironment(t)
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "2")
+	dir := t.TempDir()
+	swarmIdentityRequireAdmitted(t, "codex", dir, "fixture-one", true)
+	swarmIdentityRequireAdmitted(t, "gemini", dir, "fixture-two", true)
+	want := []string{"unattended:codex:fixture-one", "unattended:gemini:fixture-two"}
+	swarmIdentityRequireHolders(t, dir, want...)
+	before := swarmAdmissionHolders(t)
+	if len(before) != 2 || t.Failed() {
+		t.Fatal("instrument_invalid: original two-holder identity snapshot did not qualify")
+	}
+	sameHolder := func(a, b holder) bool {
+		return a.PID == b.PID && a.Key == b.Key && a.Project == b.Project &&
+			a.Task == b.Task && a.ProcStarted == b.ProcStarted && a.StartedAt.Equal(b.StartedAt)
+	}
+
+	home := os.Getenv("COMMANDEM_SWARM_FIXTURE_HOME")
+	if home == "" {
+		t.Fatal("instrument_invalid: owned identity fixture root missing")
+	}
+	const queryDelay = 150 * time.Millisecond
+	delay := swarmFixtureInstallPSDelay(t, home, queryDelay)
+	delay.Calibrate(t)
+	grace := swarmAdmissionObserveGrace(t)
+
+	// Setup/calibration and holder validation precede arming. No later ledger
+	// observation or cleanup may inflate the acquisition's frozen query counts.
+	delay.Arm(t)
+	began := time.Now()
+	release, err, events := swarmIdentityAcquire(t, "codex", dir, "fixture-three", true)
+	elapsed := time.Since(began)
+	waits := int(grace.waits.Load())
+	emitted := int(grace.emitted.Load())
+	delay.Disarm(t)
+	begins, ends := delay.Counts(t)
+	observed := 0
+	for {
+		select {
+		case <-grace.progress:
+			observed++
+		default:
+			goto progressDrained
+		}
+	}
+progressDrained:
+	cancelled := errors.Is(err, context.DeadlineExceeded)
+	var busy *ErrBusy
+	typedBusy := errors.As(err, &busy)
+	t.Logf("identity_delay_verdict query_begins=%d query_ends=%d completed_waits=%d emitted=%d observed=%d elapsed_us=%d deadline_cancelled=%t typed_busy=%t release_present=%t",
+		begins, ends, waits, emitted, observed, elapsed.Microseconds(), cancelled, typedBusy, release != nil)
+	if begins == 0 || begins != ends {
+		t.Fatal("instrument_invalid: identity delay delivery missing or unfinished")
+	}
+	swarmAdmissionRequireGrace(t, grace, observed, waits)
+	if t.Failed() {
+		t.Fatal("instrument_invalid: actual wait/progress delivery did not qualify")
+	}
+	minimum := time.Duration(ends)*queryDelay + time.Duration(waits)*150*time.Millisecond
+	if elapsed < minimum {
+		t.Fatal("instrument_invalid: acquisition elapsed below delivered delay and real-wait lower bound")
+	}
+
+	// Keep a real forbidden admission a semantic failure, not a timing PASS.
+	// The ordinary acquisition helper registered any returned release already.
+	if release != nil {
+		entries := swarmAdmissionHolders(t)
+		if err != nil || len(events) != 0 || begins != 3 || ends != 3 || waits != 0 || emitted != 0 || observed != 0 ||
+			len(entries) != 3 || !sameHolder(entries[0], before[0]) || !sameHolder(entries[1], before[1]) {
+			t.Fatal("instrument_invalid: forbidden-admission counter did not deliver three queries, zero waits and intact original holders")
+		}
+		third := entries[2]
+		if third.PID != os.Getpid() || third.Key != dir || third.Project != "swarm-admission-identity-fixture" ||
+			third.Task != "unattended:codex:fixture-three" || third.ProcStarted != before[0].ProcStarted ||
+			third.StartedAt.IsZero() || third.StartedAt.Before(began) {
+			t.Fatal("instrument_invalid: forbidden-admission counter lacks exact actual third-holder identity")
+		}
+		swarmAdmissionNoProvider(t, home)
+		if t.Failed() {
+			t.Fatal("instrument_invalid: forbidden-admission counter crossed provider boundary")
+		}
+		t.Log("identity_forbidden_admission held_count=3 original_tuples_match=true third_tuple_valid=true third_release_present=true provider_called=false")
+		swarmIdentityRequireBusy(t, "codex", "fixture-three", release, err, events, false, 2, want...)
+		return
+	}
+	if cancelled {
+		// Cancellation may stop the retry chain at different attempts. Count
+		// only completed requests/waits, never pretend all 26 queries ran.
+		if waits > 11 || begins != 2*(waits+1) {
+			t.Fatal("instrument_invalid: cancelled identity query/wait relation changed")
+		}
+		if len(events) != 1 || events[0].Event != "notice" ||
+			events[0].Text != "Waiting for the previous project chat turn to release its slot…" {
+			t.Fatal("instrument_invalid: cancellation lost the ordinary project retry notice")
+		}
+		if got := ClassifyQuotaError("codex", "fixture-three", err); got != err {
+			t.Fatal("instrument_invalid: fixture cancellation became provider quota")
+		}
+	} else if !typedBusy {
+		t.Fatal("instrument_invalid: delayed acquisition returned neither deadline cancellation nor typed busy")
+	} else if begins != 26 || waits != 12 {
+		t.Fatal("instrument_invalid: full delayed refusal did not deliver 26 queries and 12 real waits")
+	}
+
+	// These independent checks occur before the unchanged busy oracle, so its
+	// baseline Fatal cannot hide holder loss, third admission or provider use.
+	after := swarmAdmissionHolders(t)
+	if len(after) != 2 || !sameHolder(after[0], before[0]) || !sameHolder(after[1], before[1]) {
+		t.Fatal("instrument_invalid: delayed refusal or cancellation changed original full holder tuples")
+	}
+	if typedBusy {
+		if !busy.Since.Equal(before[0].StartedAt) || len(busy.Active) != 2 {
+			t.Fatal("instrument_invalid: matching busy result lost original oldest or active timestamps")
+		}
+		for i, entry := range busy.Active {
+			if entry.Task != before[i].Task || entry.PID != before[i].PID || !entry.Since.Equal(before[i].StartedAt) {
+				t.Fatal("instrument_invalid: matching busy active identity differs from original holder snapshot")
+			}
+		}
+	}
+	t.Log("identity_original_holders held_count=2 original_tuples_match=true")
+	swarmIdentityRequireHolders(t, dir, want...)
+	swarmAdmissionNoProvider(t, home)
+	if t.Failed() {
+		t.Fatal("instrument_invalid: held identities or provider boundary changed")
+	}
+	swarmIdentityRequireBusy(t, "codex", "fixture-three", release, err, events, false, 2, want...)
+}
