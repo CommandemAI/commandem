@@ -5144,10 +5144,11 @@ enum SidebarRowTextColor {
 // click could land. The delay here fixes the "fires too eagerly" half (a
 // pointer merely passing over the row toward the chip no longer reveals
 // the icons at all); the reflow itself is fixed separately by
-// `ProjectRow.actionsArea`, which keeps the icons' reserved width
-// constant regardless of visibility. Hiding has NO delay -- the pointer
-// leaving the row must still feel instant, so only the SHOW direction is
-// debounced.
+// `ProjectRow.actionsOverlay`, a trailing `.overlay()` the icons float in
+// rather than a layout sibling -- an overlay never contributes to its
+// base view's measured size, so showing/hiding it can't move anything.
+// Hiding has NO delay -- the pointer leaving the row must still feel
+// instant, so only the SHOW direction is debounced.
 enum HoverIntent {
     static let delay: TimeInterval = 0.4
 
@@ -5225,14 +5226,25 @@ struct ProjectRow: View, Equatable {
     var onToggleWorkbenches: (() -> Void)? = nil
     // `hovering` tracks the raw pointer-in-row signal; `showActions` is the
     // debounced (HoverIntent.delay) value that actually drives the quick
-    // actions' opacity -- see HoverIntent's doc comment for the 2026-10-15
-    // trigger. Neither participates in layout: actionsArea(visible:) below
-    // reserves its width unconditionally, so toggling either never reflows
-    // the row. `showActions` is not `private`: it gains a memberwise-init
-    // parameter this way, which ProjectRowHoverReflowTests uses to render
-    // the row already in its "actions visible" state without simulating a
-    // real NSEvent mouse hover.
-    @State private var hovering = false
+    // actions' visibility -- see HoverIntent's doc comment for the
+    // 2026-10-15 trigger. Neither participates in layout: actionsOverlay
+    // below is an `.overlay()`, which SwiftUI never lets contribute to its
+    // base view's own measured size, so toggling either can NEVER reflow
+    // the row (round 2 of the fix -- round 1 reserved trailing WIDTH for
+    // the icons, which was layout-safe but made them invisible on exactly
+    // the owner's crowded rows; an overlay needs no reservation at all).
+    // Neither is `private`: both gain a memberwise-init parameter this
+    // way, which ProjectRowHoverReflowTests uses to render the row already
+    // in its "actions visible" state without simulating a real NSEvent
+    // mouse hover. BOTH must be seeded together to stick: `.task(id:
+    // hovering)` below runs once on first mount regardless of any seeded
+    // `showActions`, and its `else` branch (taken when `hovering` is the
+    // default `false`) would otherwise immediately reset a seeded
+    // `showActions: true` back to `false` before a test ever observes it
+    // (caught by `testWorkbenchChipFrameIsIdenticalWithOverlayShownOrHidden`
+    // initially failing for exactly this reason -- the button could never
+    // be found because `showActions` never stayed true long enough to host).
+    @State var hovering = false
     @State var showActions = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -5342,9 +5354,16 @@ struct ProjectRow: View, Equatable {
                 }
             }
             Spacer()
-            actionsArea(visible: showActions)
         }
         .contentShape(Rectangle())
+        // Quick actions render as a TRAILING OVERLAY, never a flow sibling
+        // (round 2 of the 2026-10-15 fix -- see actionsOverlay's doc
+        // comment for why round 1's reserved-width approach was replaced).
+        // An `.overlay()` is never consulted when SwiftUI measures the base
+        // HStack's own size, so this line can never change the row's width
+        // or push the leading content -- including the "N workbenches"
+        // chip -- regardless of whether the overlay is shown or hidden.
+        .overlay(alignment: .bottomTrailing) { actionsOverlay(visible: showActions) }
         .help(rowTooltip)
         .onHover { h in
             withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h }
@@ -5367,50 +5386,71 @@ struct ProjectRow: View, Equatable {
         .accessibilityHint(detail.isEmpty ? "" : detail)
     }
 
-    // The quick-action icons (Open/Ack/Snooze). Extracted to its own
-    // function, taking `visible` explicitly, so the "reserved space, never
-    // reflow" fix is independently testable (ProjectRowHoverReflowTests):
-    // visibility is purely `.opacity`/`.allowsHitTesting`, so this view's
-    // INTRINSIC WIDTH is identical whether `visible` is true or false --
-    // unlike the old `if hovering && hasActions { HStack {...} }`, which
-    // added/removed the HStack from the tree and shifted every sibling
-    // (including the "N workbenches" chip) left the instant the pointer
-    // entered the row. Whenever `hasActions` is true the HStack is ALWAYS
-    // part of the layout, so Spacer()'s computed width -- and therefore the
-    // leading content's available width -- never changes with hover state.
-    // Not `private`: ProjectRowHoverReflowTests (a separate file, reached
-    // via @testable import) hosts this directly to measure its intrinsic
-    // width at visible: true vs false.
+    // The quick-action icons (Open/Ack/Snooze), as a small floating capsule
+    // -- NOT a reserved-width sibling. ROUND 2 of the 2026-10-15 fix: round
+    // 1 (`actionsArea`, since removed) kept the icons permanently in the
+    // HStack's layout flow at opacity 0/1, which genuinely never reflowed
+    // the row, but the coordinator caught a real regression in that
+    // approach -- on the owner's OWN crowded rows (Commandem: a 1,060
+    // board-unread badge + a 51-count workbench chip; similarly Pathem,
+    // Cardem) the reserved trailing width left no room for the icons to
+    // ever actually be visible, so the feature silently stopped working
+    // exactly where the owner needed it. An `.overlay()` sidesteps the
+    // width budget entirely: SwiftUI's layout contract never lets overlay
+    // content influence its base view's measured size (documented
+    // behavior, not a workaround), so the icons can float ON TOP without
+    // the base row ever needing to make room for them -- which is what
+    // makes `visible` safe to gate with a plain `if`, unlike a flow
+    // sibling. ProjectRowHoverReflowTests.
+    // testWorkbenchChipFrameIsIdenticalWithOverlayShownOrHidden pins this
+    // with a real AX-frame measurement of the "N workbenches" button, not
+    // just trust in the SwiftUI contract.
+    //
+    // POSITIONING: `.bottomTrailing` on the whole row anchors the capsule
+    // under the SECOND (detail) line, at the row's true trailing edge --
+    // never the top line, where the workbench chip and board-unread badge
+    // live. Gated on `!detail.isEmpty` on purpose: a row with no detail
+    // text has only ONE line (the top line), so there is no safe second
+    // line to anchor under -- showing the capsule there would put it right
+    // back on top of the chip it must never cover. A detail-less row is
+    // real (recencyText/lastActionLine can both return ""), so this isn't
+    // theoretical; the trade-off is a rare row loses the hover-icons
+    // shortcut and keeps the right-click menu (rowMenu) as its one path to
+    // the same actions, which is the safe direction for a "must never
+    // cover" requirement to fail in.
     @ViewBuilder
-    func actionsArea(visible: Bool) -> some View {
-        if hasActions {
+    func actionsOverlay(visible: Bool) -> some View {
+        if hasActions, visible, !detail.isEmpty {
             HStack(spacing: 1) {
-                if let onOpen { actionButton("terminal", "Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: name)))", onOpen) }
-                if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
-                if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
+                if let onOpen { hoverActionButton("terminal", "Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: name)))", onOpen) }
+                if let onAck { hoverActionButton("checkmark.circle", "Dismiss from attention", onAck) }
+                if let onSnooze { hoverActionButton("moon.zzz", "Snooze 24h", onSnooze) }
             }
-            .opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
-            .animation(Motion.animation(.easeInOut(duration: 0.15)), value: visible)
+            .padding(.horizontal, 3)
+            // Opaque (not merely translucent) so the capsule fully occludes
+            // whatever detail text it sits over, matching the pill treatment
+            // CommandemWindow's undo-banner/toast overlay already uses
+            // (.background(.regularMaterial, in: Capsule()) + a hairline
+            // border) rather than inventing a new floating-chip style.
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.25), lineWidth: 0.5))
+            .padding(.trailing, 2).padding(.bottom, 1)
+            .transition(.opacity)
         }
     }
 
-    private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        // Density-scaled glyph + a padded hit frame (the bare .subheadline
-        // Images had glyph-bounds targets). Read directly, not via
-        // @AppStorage: `actionsArea` rebuilds this on every body eval
-        // regardless of visibility (it's always in the tree now, see
-        // actionsArea's doc comment), so the value is fresh by construction
-        // -- and the row's Equatable == stays untouched (no new compared
-        // field, no hot read while idle). Width scales; height is capped at
-        // 20 so a Large accessory can't grow a single-line row on hover (a
-        // hover must never jiggle layout).
+    private func hoverActionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        // Deliberately SMALLER than the row's other glyphs (a "small
+        // trailing capsule", per the fix's own framing) -- it floats over
+        // live content, so a compact footprint minimizes how much of the
+        // detail line it occludes. Read directly, not via @AppStorage: this
+        // only builds while `actionsOverlay`'s `if` is true, and the row's
+        // Equatable == stays untouched regardless (no new compared field).
         let d = ControlDensityPrefs.current
         return Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: ControlDensityPrefs.scaled(13, for: d)))
-                .frame(width: ControlDensityPrefs.scaled(24, for: d), height: 20)
+                .font(.system(size: ControlDensityPrefs.scaled(10, for: d)))
+                .frame(width: ControlDensityPrefs.scaled(18, for: d), height: 16)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)

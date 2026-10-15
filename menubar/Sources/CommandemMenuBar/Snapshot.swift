@@ -1565,23 +1565,35 @@ enum Snapshot {
         }
 
         trace("07e-sidebar-row-hover")
-        shot("07e-sidebar-row-hover", into: dir, size: CGSize(width: 264, height: 160)) {
+        shot("07e-sidebar-row-hover", into: dir, size: CGSize(width: 264, height: 180)) {
             // 2026-10-15 owner report ("Screenshot 2026-10-15 at
             // 3.26.03 AM.png"): the quick-action reveal used to reflow the
             // row (ProjectRow's old `if hovering && hasActions { HStack
             // {...} }`), shoving the "N workbenches" chip left out from
             // under the pointer the instant you tried to click it; the
             // same crowded row is also where the owner asked for the
-            // group/tag chip to move somewhere less cramped. Both rows
-            // below carry IDENTICAL fixture data (group, board-unread
-            // badge, workbench chip) -- one idle, one with showActions:
-            // true to simulate the hover reveal (this harness renders
-            // off-screen with no real NSEvent stream, see
-            // ProjectRowHoverReflowTests for the measured width-invariance
+            // group/tag chip to move somewhere less cramped. ROUND 2
+            // (coordinator review): round 1's fix (reserved trailing
+            // width, opacity-toggled) never reflowed either, but on
+            // exactly THIS crowded fixture (a wide board-unread badge +
+            // a 2-digit workbench chip) it left no room for the icons to
+            // ever actually render -- so round 2 floats them as a trailing
+            // `.overlay()` under the detail line instead (ProjectRow.
+            // actionsOverlay). Both rows below carry IDENTICAL fixture
+            // data (group, a wide board-unread badge, workbench chip) --
+            // one idle, one with BOTH `hovering` and `showActions: true`
+            // seeded (both must be seeded together, or `.task(id:
+            // hovering)` immediately resets a seeded `showActions` back to
+            // false on mount -- see ProjectRowHoverReflowTests' hostRow
+            // doc comment) to simulate the hover reveal (this harness
+            // renders off-screen with no real NSEvent stream; see
+            // ProjectRowHoverReflowTests for the measured pixel-identity
             // pin). Eyeball that: the group chip is gone from both top
-            // lines (it now lives in the row's .help() tooltip only), and
-            // the workbench "51" chip sits at the exact same x position in
-            // both rows.
+            // lines (it now lives in the row's .help() tooltip only), the
+            // workbench "51" chip sits at the exact same position in both
+            // rows, and the hovering row shows a small floating capsule
+            // (Open/Ack/Snooze) low over the detail line -- never over the
+            // chip or the badge.
             let fixtureAvatar = ProjectAvatar(CommandemProject(
                 name: "Commandem", workingDir: "/tmp/commandem", isPeriodic: true,
                 checkOK: true, checkResults: nil, error: nil, runningPID: nil,
@@ -1590,17 +1602,17 @@ enum Snapshot {
                 suggest: nil, links: nil))
             return List {
                 Section("Idle (no hover)") {
-                    ProjectRow(name: "Commandem", detail: "agent run was killed - review...",
-                               dotColor: .orange, group: "aws-fleet", boardUnread: 2,
+                    ProjectRow(name: "Commandem", detail: "agent run was killed - review the partial diff",
+                               dotColor: .orange, group: "aws-fleet", boardUnread: 1060,
                                workbenchCount: 51, avatar: fixtureAvatar,
                                onOpen: {}, onAck: {}, onSnooze: {}, onToggleWorkbenches: {})
                 }
                 Section("Hovering") {
-                    ProjectRow(name: "Commandem", detail: "agent run was killed - review...",
-                               dotColor: .orange, group: "aws-fleet", boardUnread: 2,
+                    ProjectRow(name: "Commandem", detail: "agent run was killed - review the partial diff",
+                               dotColor: .orange, group: "aws-fleet", boardUnread: 1060,
                                workbenchCount: 51, avatar: fixtureAvatar,
                                onOpen: {}, onAck: {}, onSnooze: {}, onToggleWorkbenches: {},
-                               showActions: true)
+                               hovering: true, showActions: true)
                 }
             }
             .listStyle(.sidebar)
