@@ -417,14 +417,14 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "commandem_inbox",
-			Description: "The UNIFIED review inbox: ONE urgency-ranked, fleet-wide list of everything that needs YOU, normalizing four surfaces into one stream sorted by the same rules as the attention view -- pending tool approvals (100) > agent plans awaiting approve (70) > killed runs (65) > PRs awaiting review (60) > failed runs (50) > worktree runs finished OK (45). Answers \"across every repo and agent, what needs me, in order\". Equivalent to `commandem inbox --json`.",
+			Description: "The UNIFIED review inbox: ONE urgency-ranked, fleet-wide list of everything that needs YOU, normalizing review surfaces into one stream sorted by inbox's OWN urgency tiers -- pending tool approvals (100) > agent plans awaiting approve (70) > blocked runs (68) > PRs awaiting review (60) > roadmap/GitHub sync conflicts (55) > failed runs (50) > worktree runs finished OK (45) > killed runs (40, collapsed to one row per project: a count plus the newest). Killed sits lowest on purpose -- every kill is owner-initiated, so repeats are an FYI, not a pending decision. Answers \"across every repo and agent, what needs me, in order\". Equivalent to `commandem inbox --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"kind": map[string]any{
 						"type":        "string",
-						"description": "Filter to one kind: approval | plan | killed | review | run.",
-						"enum":        []string{"approval", "plan", "killed", "review", "run"},
+						"description": "Filter to one kind: approval | plan | blocked | killed | review | run | conflict.",
+						"enum":        []string{"approval", "plan", "blocked", "killed", "review", "run", "conflict"},
 					},
 					"no_prs": map[string]any{
 						"type":        "boolean",
@@ -1433,7 +1433,7 @@ func mcpToolInbox(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 	_ = json.Unmarshal(rawArgs, &args) // all optional
 	kind := strings.ToLower(strings.TrimSpace(args.Kind))
 	if kind != "" && !inboxKinds[kind] {
-		return mcpErrorResult("kind must be one of: approval, plan, blocked, killed, review, run")
+		return mcpErrorResult("kind must be one of: approval, plan, blocked, killed, review, run, conflict")
 	}
 	cutoff := time.Now().Add(-48 * time.Hour)
 	if strings.TrimSpace(args.Since) != "" {
