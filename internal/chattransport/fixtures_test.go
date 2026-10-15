@@ -106,6 +106,21 @@ func (m *ownerModel) forceNext(pid int) {
 
 func newTransportFixture(t *testing.T, limits Limits, session func(context.Context, io.Reader, io.Writer) error, useKernelDefaults ...bool) *transportFixture {
 	t.Helper()
+	return newTransportFixtureWithProxyLookup(t, limits, session, DefaultProcessLookup, useKernelDefaults...)
+}
+
+// Scope tests isolate process-birth scheduling from the server's scope guard.
+// Socket credentials still use the real kernel PID/UID; callers must explicitly
+// supply the matching modeled client lookup. Other fixtures retain ps defaults.
+func newScopeTransportFixture(t *testing.T) *transportFixture {
+	t.Helper()
+	return newTransportFixtureWithProxyLookup(t, Limits{}, idleSession, func(context.Context, int) ProcessStatus {
+		return ProcessStatus{State: ProcessAlive, Birth: "modeled-scope-proxy-birth"}
+	})
+}
+
+func newTransportFixtureWithProxyLookup(t *testing.T, limits Limits, session func(context.Context, io.Reader, io.Writer) error, proxyLookup func(context.Context, int) ProcessStatus, useKernelDefaults ...bool) *transportFixture {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("default protected transport identity is currently Darwin only")
 	}
@@ -122,13 +137,12 @@ func newTransportFixture(t *testing.T, limits Limits, session func(context.Conte
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	f := &transportFixture{t: t, model: newOwnerModel(), ctx: ctx,
 		sessionStarted: make(chan struct{}), sessionExited: make(chan struct{})}
-	// Capture the real proxy birth before applying a short synthetic owner
-	// timeout. Client-side authentication still uses actual kernel/ps defaults.
-	f.model.proxyStatus = DefaultProcessLookup(ctx, os.Getpid())
+	// Existing callers capture real birth before applying synthetic owner bounds.
+	f.model.proxyStatus = proxyLookup(ctx, os.Getpid())
 	if f.model.proxyStatus.State != ProcessAlive {
 		cancel()
 		_ = os.RemoveAll(dir)
-		t.Fatal("fixture cannot establish its real process birth")
+		t.Fatal("fixture cannot establish its proxy process birth")
 	}
 	config := Config{Directory: dir,
 		Scope:  Scope{Namespace: "fixture", Project: "project", Tab: "tab", Provider: "fixture", Account: "account", Home: "private-fixture-home", Privacy: "standard"},
