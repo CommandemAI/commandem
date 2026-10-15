@@ -1,0 +1,107 @@
+<Window
+    x:Class="Commandem.Windows.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Commandem">
+    <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
+    <Grid Padding="28" RowSpacing="18">
+        <Grid.Resources>
+            <DataTemplate x:Key="ProjectTemplate">
+                <Border Padding="16" Margin="0,0,0,8" CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="InboxTemplate">
+                <Border Padding="16" Margin="0,0,0,8" CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Project}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="{Binding Kind}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding When}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Spacing="8">
+            <TextBlock Text="Commandem" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Your projects and review inbox" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="12">
+            <Expander x:Name="SetupPanel" Header="Server connection" IsExpanded="True" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="12" HorizontalAlignment="Stretch">
+                    <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-server:8080" />
+                    <PasswordBox x:Name="TokenBox" Header="Device token" PasswordRevealMode="Hidden" />
+                    <TextBlock x:Name="CredentialMessage" Text="The token is stored in Windows Credential Locker. It is never saved in the connection settings file." TextWrapping="Wrap" />
+                    <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP on a trusted network" />
+                    <TextBlock Text="HTTP exposes your device token and server data to the network. Use HTTPS when possible." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="SaveButton" Content="Save and connect" Click="SaveConnection_Click" />
+                        <Button x:Name="ForgetButton" Content="Forget connection" Click="ForgetConnection_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+            <InfoBar x:Name="ConnectionError" IsOpen="False" IsClosable="True" Severity="Error" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="ConnectionState" Text="Disconnected — add a server connection to load your projects." TextWrapping="Wrap" />
+                    <TextBlock x:Name="ReadOnlyMessage" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" IsEnabled="False" />
+                <Button x:Name="CancelButton" Grid.Column="2" Content="Cancel refresh" Click="Cancel_Click" Visibility="Collapsed" />
+            </Grid>
+            <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" Visibility="Collapsed" />
+        </StackPanel>
+        <Pivot Grid.Row="2">
+            <PivotItem Header="Status">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12" Padding="0,8,12,20">
+                        <InfoBar x:Name="StatusError" IsOpen="False" IsClosable="False" Severity="Warning" />
+                        <TextBlock x:Name="SnapshotState" Text="No status snapshot loaded." TextWrapping="Wrap" />
+                        <TextBlock x:Name="AttentionHeading" Text="Needs attention (0)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="AttentionEmpty" Text="No snapshot loaded." />
+                        <ItemsControl x:Name="AttentionItems" ItemTemplate="{StaticResource ProjectTemplate}" />
+                        <TextBlock x:Name="ActiveHeading" Text="Active (0)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="ActiveEmpty" Text="No snapshot loaded." />
+                        <ItemsControl x:Name="ActiveItems" ItemTemplate="{StaticResource ProjectTemplate}" />
+                        <TextBlock x:Name="IdleHeading" Text="Idle (0)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="IdleEmpty" Text="No snapshot loaded." />
+                        <ItemsControl x:Name="IdleItems" ItemTemplate="{StaticResource ProjectTemplate}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="Inbox">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12" Padding="0,8,12,20">
+                        <InfoBar x:Name="InboxError" IsOpen="False" IsClosable="False" Severity="Warning" />
+                        <TextBlock x:Name="InboxState" Text="No inbox loaded." TextWrapping="Wrap" />
+                        <TextBlock x:Name="InboxEmpty" Text="Connect to see items that need review." TextWrapping="Wrap" />
+                        <ItemsControl x:Name="InboxItems" ItemTemplate="{StaticResource InboxTemplate}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button Content="Approve" IsEnabled="False" />
+                            <Button Content="Dismiss" IsEnabled="False" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+        </Pivot>
+    </Grid>
+</Window>

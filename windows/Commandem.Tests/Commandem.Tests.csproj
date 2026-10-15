@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net9.0-windows10.0.19041.0</TargetFramework><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0"/>
+    <PackageReference Include="xunit" Version="2.9.2"/>
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2"><PrivateAssets>all</PrivateAssets></PackageReference>
+    <ProjectReference Include="../Commandem.Client/Commandem.Client.csproj"/>
+    <Compile Include="../Commandem.WinUI/Locker.cs" Link="Locker.cs"/>
+    <None Include="../../contract/fixtures/**/*.json" Link="Fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('../Commandem.Contract/Commandem.Contract.csproj')">
+    <Compile Remove="ContractFixtureTests.cs"/>
+  </ItemGroup>
+  <Target Name="DisclosePendingContract" BeforeTargets="BeforeBuild" Condition="!Exists('../Commandem.Contract/Commandem.Contract.csproj')">
+    <Message Importance="high" Text="CONTRACT PENDING: generated-model fixture tests are NOT compiled. This is model-independent validation only; WinUI app build remains pending."/>
+  </Target>
+</Project>
