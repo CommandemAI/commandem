@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeManagedAPI is a minimal, stateful double of the Managed Agents API
@@ -23,12 +25,14 @@ import (
 // archive" (kill), and "exactly one confirmation POST" (M3c approve) against
 // REAL commandem subprocess behavior, not mocked Go calls.
 type fakeManagedAPI struct {
-	mu        sync.Mutex
-	sessions  map[string]map[string]any
-	nextID    int
-	requests  int // all requests, including reads
-	postCount int // every POST /v1/sessions (session creation)
-	callOrder []string
+	mu            sync.Mutex
+	sessions      map[string]map[string]any
+	sessionEvents map[string][]map[string]any
+	nextEvent     int
+	nextID        int
+	requests      int // all requests, including reads
+	postCount     int // every POST /v1/sessions (session creation)
+	callOrder     []string
 	// M3c additions below: tool-confirmation answering (GET one session,
 	// POST .../events carrying user.tool_confirmation) and agent creation
 	// (POST /v1/agents, the `agents --deploy --execute` path).
@@ -40,7 +44,104 @@ type fakeManagedAPI struct {
 }
 
 func newFakeManagedAPI() *fakeManagedAPI {
-	return &fakeManagedAPI{sessions: map[string]map[string]any{}}
+	return &fakeManagedAPI{
+		sessions:      map[string]map[string]any{},
+		sessionEvents: map[string][]map[string]any{},
+	}
+}
+
+// resourceLocked snapshots resource fields while f.mu is held. Stop reasons
+// belong only to lifecycle events, never list/GET resource responses.
+func (f *fakeManagedAPI) resourceLocked(id string) (map[string]any, bool) {
+	source, ok := f.sessions[id]
+	if !ok {
+		return nil, false
+	}
+	result := make(map[string]any, len(source))
+	for key, value := range source {
+		if key != "stop_reason" {
+			result[key] = value
+		}
+	}
+	return result, true
+}
+
+// appendEventLocked appends a chronological, immutable fixture event. It
+// copies the request so server IDs/timestamps never alter captured POSTs.
+func (f *fakeManagedAPI) appendEventLocked(id string, source map[string]any) {
+	event := make(map[string]any, len(source)+2)
+	for key, value := range source {
+		event[key] = value
+	}
+	f.nextEvent++
+	if event["id"] == nil {
+		event["id"] = fmt.Sprintf("sevt_fixture_%d", f.nextEvent)
+	}
+	event["processed_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	f.sessionEvents[id] = append(f.sessionEvents[id], event)
+}
+
+// eventPage applies the documented list filters and order before pagination.
+// Returning a lifecycle resource's page for every GET would hide wire drift.
+func (f *fakeManagedAPI) eventPage(w http.ResponseWriter, r *http.Request, id string) {
+	f.mu.Lock()
+	_, exists := f.sessions[id]
+	history := append([]map[string]any(nil), f.sessionEvents[id]...)
+	f.mu.Unlock()
+	if !exists {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if r.URL.Query().Get("beta") != "true" {
+		http.Error(w, "events require beta=true", http.StatusBadRequest)
+		return
+	}
+	types := r.URL.Query()["types[]"]
+	data := []map[string]any{}
+	for _, event := range history {
+		include := len(types) == 0
+		for _, kind := range types {
+			include = include || event["type"] == kind
+		}
+		if include {
+			data = append(data, event)
+		}
+	}
+	order := r.URL.Query().Get("order")
+	if order != "" && order != "asc" && order != "desc" {
+		http.Error(w, "invalid event order", http.StatusBadRequest)
+		return
+	}
+	if order == "desc" {
+		for left, right := 0, len(data)-1; left < right; left, right = left+1, right-1 {
+			data[left], data[right] = data[right], data[left]
+		}
+	}
+	start := 0
+	if page := r.URL.Query().Get("page"); page != "" {
+		var err error
+		start, err = strconv.Atoi(strings.TrimPrefix(page, "fixture-"))
+		if !strings.HasPrefix(page, "fixture-") || err != nil || start < 0 || start > len(data) {
+			http.Error(w, "invalid event page", http.StatusBadRequest)
+			return
+		}
+	}
+	end := len(data)
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			http.Error(w, "invalid event limit", http.StatusBadRequest)
+			return
+		}
+		if limit < end-start {
+			end = start + limit
+		}
+	}
+	var next any
+	if end < len(data) {
+		next = fmt.Sprintf("fixture-%d", end)
+	}
+	f.writeJSON(w, map[string]any{"data": data[start:end], "next_page": next})
 }
 
 func (f *fakeManagedAPI) writeJSON(w http.ResponseWriter, v any) {
@@ -56,8 +157,9 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 		case http.MethodGet:
 			f.mu.Lock()
 			data := make([]map[string]any, 0, len(f.sessions))
-			for _, s := range f.sessions {
-				data = append(data, s)
+			for id := range f.sessions {
+				resource, _ := f.resourceLocked(id)
+				data = append(data, resource)
 			}
 			f.mu.Unlock()
 			f.writeJSON(w, map[string]any{"data": data, "next_page": nil})
@@ -77,8 +179,10 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 				"budget":         body["budget"],
 			}
 			f.sessions[id] = sess
+			f.appendEventLocked(id, map[string]any{"type": "session.status_running"})
+			resource, _ := f.resourceLocked(id)
 			f.mu.Unlock()
-			f.writeJSON(w, sess)
+			f.writeJSON(w, resource)
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
@@ -88,14 +192,13 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 		parts := strings.SplitN(rest, "/", 2)
 		id := parts[0]
 		if len(parts) == 1 {
-			// Plain GET /v1/sessions/{id} -- GetSession, the M3c approve path's
-			// read of the session's current status/stop_reason.event_ids.
+			// Plain resource GET carries status/metadata/usage but no stop_reason.
 			if r.Method != http.MethodGet {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
 			f.mu.Lock()
-			sess, ok := f.sessions[id]
+			sess, ok := f.resourceLocked(id)
 			f.mu.Unlock()
 			if !ok {
 				w.WriteHeader(http.StatusNotFound)
@@ -107,6 +210,10 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 		action := parts[1]
 		switch action {
 		case "events":
+			if r.Method == http.MethodGet {
+				f.eventPage(w, r, id)
+				return
+			}
 			if r.Method != http.MethodPost {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
@@ -117,10 +224,16 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
 			f.eventsPostCount++
+			resumed := false
 			for _, ev := range body.Events {
+				f.appendEventLocked(id, ev)
 				switch ev["type"] {
 				case "user.interrupt":
 					f.callOrder = append(f.callOrder, "interrupt:"+id)
+					if s, ok := f.sessions[id]; ok {
+						s["status"] = "idle"
+						f.appendEventLocked(id, map[string]any{"type": "session.status_idle", "stop_reason": map[string]any{"type": "end_turn"}})
+					}
 				case "user.tool_confirmation":
 					f.callOrder = append(f.callOrder, "confirm:"+id)
 					f.confirmEvents = append(f.confirmEvents, ev)
@@ -133,17 +246,25 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 					// to prove the inbox item clears after `approve`.
 					if s, ok := f.sessions[id]; ok {
 						s["status"] = "running"
-						delete(s, "stop_reason")
+						resumed = true
 					}
 				}
+			}
+			if resumed {
+				f.appendEventLocked(id, map[string]any{"type": "session.status_running"})
 			}
 			f.mu.Unlock()
 			f.writeJSON(w, map[string]any{})
 		case "archive":
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
 			f.mu.Lock()
 			f.callOrder = append(f.callOrder, "archive:"+id)
 			if s, ok := f.sessions[id]; ok {
 				s["status"] = "terminated"
+				f.appendEventLocked(id, map[string]any{"type": "session.status_terminated"})
 			}
 			f.mu.Unlock()
 			f.writeJSON(w, map[string]any{"id": id, "status": "terminated"})
@@ -186,13 +307,33 @@ func (f *fakeManagedAPI) server(t *testing.T) *httptest.Server {
 func (f *fakeManagedAPI) setRequiresAction(id string, eventIDs []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.setIdleLocked(id, "requires_action", eventIDs)
+}
+
+// setIdleLocked requires f.mu. Tests that seed resources directly can retain
+// their existing lock and attach the lifecycle evidence separately.
+func (f *fakeManagedAPI) setIdleLocked(id, stop string, eventIDs []string) {
 	s, ok := f.sessions[id]
 	if !ok {
 		s = map[string]any{"id": id}
 		f.sessions[id] = s
 	}
 	s["status"] = "idle"
-	s["stop_reason"] = map[string]any{"type": "requires_action", "event_ids": eventIDs}
+	delete(s, "stop_reason")
+	for index, eventID := range eventIDs {
+		kind := "agent.tool_use"
+		if index%2 == 1 {
+			kind = "agent.mcp_tool_use"
+		}
+		f.appendEventLocked(id, map[string]any{
+			"id": eventID, "type": kind, "name": "fixture_tool",
+			"input": map[string]any{}, "evaluated_permission": "ask",
+		})
+	}
+	f.appendEventLocked(id, map[string]any{
+		"type":        "session.status_idle",
+		"stop_reason": map[string]any{"type": stop, "event_ids": append([]string(nil), eventIDs...)},
+	})
 }
 
 func (f *fakeManagedAPI) snapshot() (postCount int, order []string, lastCreated map[string]any) {
