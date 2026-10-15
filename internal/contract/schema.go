@@ -95,6 +95,12 @@ func Payloads() []PayloadSpec {
 		},
 		// --- web client P2 additions (docs/design-web-client.md) ---------
 		{
+			ID:          "project",
+			Title:       "commandem /api/project v1",
+			Description: "Body of GET /api/project: one project's git/check detail. Generated from internal/contract.ProjectDetail by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(ProjectDetail{}),
+		},
+		{
 			ID:          "chat_sessions",
 			Title:       "commandem /api/sessions v1",
 			Description: "Body of GET /api/sessions: one project's chat session list. Generated from internal/contract.SessionsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
