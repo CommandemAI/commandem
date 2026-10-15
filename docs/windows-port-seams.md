@@ -198,21 +198,23 @@ same ad-hoc way `e2e_test.go` did before fix #7 (`[]string{"HOME=" + ...,
 finds them. NOT migrated to `baseEnv` in this pass (bounded scope); they
 likely need the same fix to pass natively on Windows.
 
-**One OPEN, NOT root-caused finding:** `TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers`
-is genuinely flaky on native Windows (observed ~1/3 runs, reproduced even
-running the single test in isolation, repeated): `rename
-settings.toml.tmp -> settings.toml: Access is denied.` The locking logic
-(`withPrefsLock`, an exclusive flock on a `.lck` sentinel around the whole
-read-modify-write cycle) was inspected and appears correct -- all
-concurrent `SavePreferences` callers should serialize through it. Neither
-`internal/store`'s `WriteAtomic` nor `prefs.go`'s inline tmp+rename has any
-Windows-specific retry wrapper around `os.Rename`, and Windows (unlike
-POSIX) can transiently refuse to rename over a destination another handle
-has open -- a known class of flake for atomic-rename patterns on Windows,
-often triggered by antivirus/Defender briefly opening a freshly-written
-file. This was NOT fixed here, per the project's "fix only what the
-evidence convicts" directive: the mechanism is a well-evidenced hypothesis,
-not a conviction. The needed next instrument is a Windows-specific
-retry-on-`ERROR_ACCESS_DENIED`/`ERROR_SHARING_VIOLATION` wrapper around
-`os.Rename`, most naturally added to `internal/store`'s shared primitive
-(and mirrored in `prefs.go`'s inline path) rather than guessed at here.
+**Native rename follow-up (qualified after the original Phase A report):**
+`TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers` originally
+failed intermittently on native Windows with `Access is denied` replacing
+`settings.toml`. The completed [native diagnosis](windows-prefs-rename-diagnosis.md)
+now distinguishes the fixture from production replacement semantics.
+
+An actual owned Go reader held over the destination caused Windows errno 5;
+the original bytes and valid candidate remained intact. Closing that exact
+handle allowed the same save. A delete-sharing reader also blocked classic
+replacement, refuting the prediction that its share flag alone would cure it.
+No trace identifies antivirus or any particular foreign holder in the original
+failures, so those remain unverified attributions.
+
+The stale-snapshot control now finishes all 20 outer reads before releasing
+writes. It deterministically exercises its intended lost-update limitation
+without overlapping its own readers with replacement. Matching native runs
+passed 20/20, each still detecting 19/20 lost updates; the unchanged locked
+mutation control passed 20/20. Production reader/writer replacement remains
+unqualified. A retry wrapper is a proposed treatment, not an instrument or a
+validated fix; none was added to `prefs.go` or `internal/store`.
