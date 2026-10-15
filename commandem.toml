@@ -17348,9 +17348,21 @@ missions = [
     id = "t-613e681d"
     title = "OWNER: decide D1-D8 (doc section 7): verb name, Keychain convention, attention vs banner, capacity fallback, Keychain ACL, tccutil offer, canary default, default-account home"
 
+  [[mission.task]]
+    id = "t-86fc0a8d"
+    title = "Reconcile retained billing draft with shipped Q1; qualify independent malformed optional billing/organization metadata without changing API-key precedence, private organization filtering or core authentication refusal."
+
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
     at = "2026-10-13T19:53:35Z"
+
+  [[mission.comment]]
+    text = "Retained draft m-378db517/t-6ae636df preserved at b86edd07; its historical missing-feature RED predates accepted Q1 and its subscription-first/unfiltered-organization policy is superseded. Current source optional-field admission hypothesis is being qualified using exact fake Claude deliveries only; Q1 remains done. No provider spend or full-suite claim."
+    at = "2026-10-15T08:22:27Z"
+
+  [[mission.comment]]
+    text = "Billing reconciliation t-86fc0a8d: accepted Q1 already ships API-first billing and personal-org filtering, retained unchanged. Current-source pinned fake-Claude controls convicted optional metadata type errors falsely refusing valid auth: 13 unit+16 actual-CLI leaves RED; matching treatment 62 unit/93 E2E nodes PASS, 0FAIL/0SKIP, both routes and strict core refusals preserved. Independent optional decoding only; original draft preserved b86edd07. Focused evidence only, full suite owned by integrate6; ready for normal integration, task pending until accepted. No spend/live schema or account certification."
+    at = "2026-10-15T08:25:59Z"
 
 [[mission]]
   id = "m-ad137ec2"
