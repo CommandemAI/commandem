@@ -60,7 +60,9 @@ import (
 // refuses to rewrite a record stamped higher (a newer commandem wrote it), so
 // a downgrade can never strip fields it does not know -- the same ceiling
 // swarm's store already enforces (CLAUDE.md's "contract resilience").
-const CurrentSchemaVersion = 3
+// Schema 3 froze executable Mission bindings. Schema 4 preserves verifier-
+// guard receipts and lets schema-3 execution/write ceilings refuse a downgrade.
+const CurrentSchemaVersion = 4
 
 // Write-side bounds. A malformed or runaway planner proposal must never write
 // an unbounded record; MaxStages/MaxLanesTotal are hard ceilings checked at
@@ -196,12 +198,13 @@ type Proc = swarm.Proc
 // integration batch: the first full run, plus at most one single-rerun of a
 // flaky leaf (see docs/design-operation-runner.md section 7.2).
 type SuiteRun struct {
-	Scope     string    `json:"scope"` // "full" | "rerun:<leaf>"
-	Command   string    `json:"command"`
-	Passed    bool      `json:"passed"`
-	DurationS int       `json:"duration_s"`
-	Output    string    `json:"output,omitempty"` // bounded/redacted tail
-	At        time.Time `json:"at"`
+	Scope       string                 `json:"scope"` // "full" | "rerun:<leaf>"
+	Command     string                 `json:"command"`
+	Passed      bool                   `json:"passed"` // actual suite outcome; guard evidence is separate
+	DurationS   int                    `json:"duration_s"`
+	Output      string                 `json:"output,omitempty"` // bounded/redacted tail
+	At          time.Time              `json:"at"`
+	VerifyGuard *VerifierGuardEvidence `json:"verify_guard,omitempty"` // nil = legacy/not observed
 }
 
 // LaneVerdict is one lane's GATE-HONESTY evidence, recorded by the
@@ -446,6 +449,7 @@ func (c *Operation) Bound() {
 			}
 			for si := range g.Integration.SuiteRuns {
 				g.Integration.SuiteRuns[si].Output = truncate(g.Integration.SuiteRuns[si].Output, MaxSuiteOutputBytes)
+				g.Integration.SuiteRuns[si].VerifyGuard = BoundVerifierGuard(g.Integration.SuiteRuns[si].VerifyGuard)
 			}
 			for vi := range g.Integration.LaneVerdicts {
 				g.Integration.LaneVerdicts[vi].BaseOutput = truncate(g.Integration.LaneVerdicts[vi].BaseOutput, MaxSuiteOutputBytes)

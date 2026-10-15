@@ -33,6 +33,13 @@ import (
 // finishes on its own turn-boundary kill check (the same discipline
 // orchestrate/conduct already hold).
 func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings []operation.PlanWarning) int {
+	return opDispatchExecuteWithSignalContext(cmd, o, studyWarnings, signal.NotifyContext)
+}
+
+// opDispatchExecuteWithSignalContext exposes only signal-context construction
+// to owned-subprocess tests. Production delegates with signal.NotifyContext;
+// scheduler policy and signal persistence remain unchanged.
+func opDispatchExecuteWithSignalContext(cmd *cobra.Command, o *operation.Operation, studyWarnings []operation.PlanWarning, contextFactory func(context.Context, ...os.Signal) (context.Context, context.CancelFunc)) int {
 	if err := operation.CheckExecutable(o); err != nil {
 		return opError(cmd, err)
 	}
@@ -46,7 +53,7 @@ func opDispatchExecute(cmd *cobra.Command, o *operation.Operation, studyWarnings
 		opPrintExperimentAdvisories(cmd.ErrOrStderr(), studyWarnings)
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := contextFactory(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	for {

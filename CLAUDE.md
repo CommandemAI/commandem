@@ -791,11 +791,25 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   A no-change completion still needs verification and cannot advance a child.
   The stacked suite must preserve its pinned commit/branch and tracked
   source/index (untracked build outputs are allowed); integration merges that
-  checked hash. Operation schema 3 freezes the additive bindings;
-  current execution refuses future schemas before provider/gate/merge effects
-  (an older binary cannot acquire this execution guard retroactively). See
-  docs/design-op-mission-gates.md for focused evidence and limits. In-loop
-  brake/verifyguard integration remains a separate open follow-up. Five owner decisions
+  checked hash. Schema 3 froze executable Mission bindings; schema 4 preserves
+  separate bounded stacked-suite verifier-guard receipts. After a raw suite
+  pass, the existing Go-focused Scan/Severe policy inspects committed trunk-to-
+  stack source. Severe signals or inspection errors require review while the
+  actual suite pass remains intact; ordinary added coverage/NaN stays advisory.
+  Named reasons appear in status/report. This scanner is not a complete
+  verifier security boundary. Schema-3 binaries with the shipped ceiling refuse
+  schema-4 execution/writes; current execution likewise refuses future schemas
+  before provider/gate/merge effects. Older pre-Unit2 binaries cannot acquire
+  that protection retroactively. See docs/design-op-mission-gates.md and
+  docs/design-op-brakes-verifyguard.md for measured fixture evidence and limits.
+  Auto-merge is reachable with a reviewed/preflighted Mission outcome gate
+  rejected on unchanged trunk and passed on its changed lane, an admitted
+  stack and a passing suite; missing/vacuous evidence remains review-only.
+  Existing between-stage pause/stop/kill checks and owned-process SIGINT/SIGTERM
+  are now qualified; no new signal persistence, operation-midturn polling,
+  atomic cross-process admission or unattended execution path is added.
+  Unstamped stages, throwaway lanes, proactive quota/resource admission and
+  flaky-leaf reruns retain the deferred scope stated above. Five owner decisions
   (2026-10-14) shape the whole surface: AUTO-MERGE-with-a-manual-override
   integration gate (realized in P3 as above), the `op` noun itself (plain
   terms, no military jargon -- "campaign" collided with the existing roadmap
