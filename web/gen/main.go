@@ -163,14 +163,26 @@ func runTests(outDir string) error {
 		return fmt.Errorf("no *.test.ts files found under %s/src", webDir)
 	}
 	result := api.Build(api.BuildOptions{
-		EntryPoints:     testFiles,
-		Outdir:          outDir,
-		Bundle:          true,
-		Write:           true,
-		AbsWorkingDir:   webDir,
-		Platform:        api.PlatformNode,
-		Format:          api.FormatESModule,
-		Target:          api.ESNext,
+		EntryPoints:   testFiles,
+		Outdir:        outDir,
+		Bundle:        true,
+		Write:         true,
+		AbsWorkingDir: webDir,
+		Platform:      api.PlatformNode,
+		Format:        api.FormatESModule,
+		Target:        api.ESNext,
+		// react-dom/server's CJS build (needed by Markdown.test.tsx's
+		// renderToStaticMarkup, which asserts the XSS-safety property --
+		// see its own doc comment) does a runtime `require("util")`
+		// esbuild cannot statically resolve when BUNDLED into an ESM
+		// output, throwing "Dynamic require of util is not supported" the
+		// instant the test file is loaded. External here (test build
+		// ONLY; the production build in `run` above still bundles react
+		// for the browser, which has no node_modules to resolve from)
+		// leaves the import as a real ESM import Node resolves from
+		// web/node_modules at `node --test` time, same as any other real
+		// npm dependency a Node test imports.
+		External:        []string{"react", "react-dom", "react-dom/*"},
 		JSX:             api.JSXAutomatic,
 		JSXImportSource: "react",
 		LogLevel:        api.LogLevelWarning,
@@ -181,15 +193,25 @@ func runTests(outDir string) error {
 	return nil
 }
 
+// testSuffixes covers plain TS test files AND .test.tsx -- added for the
+// Markdown renderer's test (the first test file that needs JSX to build
+// React elements directly, rather than asserting on string output).
+var testSuffixes = []string{".test.ts", ".test.tsx"}
+
 func findTestFiles(srcDir string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(srcDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() && filepath.Ext(path) == ".ts" && len(path) > len(".test.ts") &&
-			path[len(path)-len(".test.ts"):] == ".test.ts" {
-			files = append(files, path)
+		if d.IsDir() {
+			return nil
+		}
+		for _, suffix := range testSuffixes {
+			if len(path) > len(suffix) && path[len(path)-len(suffix):] == suffix {
+				files = append(files, path)
+				return nil
+			}
 		}
 		return nil
 	})
