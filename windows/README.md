@@ -7,11 +7,15 @@ server. It does not embed or start the Go service.
 ## Prerequisites and contract dependency
 
 Use the existing Windows 11 ARM64 VM with .NET SDK **9.0.315** or **10.0.301**, Visual Studio
-Build Tools 2022 with C# and C++ ARM64 tools, Windows SDK **26100**, and Windows
-App Runtime **1.6**. `global.json` selects the .NET 9 SDK; the WinUI project
-references Windows App SDK **1.6.250602001** and targets `win-arm64`. The runtime
-is a machine prerequisite because this preview is framework-dependent. The
-validation script installs no SDK, runtime, application, or tool; package
+Build Tools 2022 with C# and C++ ARM64 tools, and Windows SDK **26100**.
+`global.json` selects the .NET 9 SDK; the WinUI project references Windows App
+SDK **1.6.250602001** and targets `win-arm64`. `WindowsAppSDKSelfContained=true`
+copies the native App SDK beside the executable, so distribute the entire
+output directory. This setting does **not** bundle .NET: the ARM64 .NET 9
+runtime remains a prerequisite. App SDK security and servicing updates require
+updating the app's NuGet version and redistributing its bundled files. See the
+[Microsoft deployment guide](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/self-contained-deploy/deploy-self-contained-apps).
+The validation script installs no SDK, runtime, application, or tool; package
 restore uses the project references. Ask the coordinator before any VM install.
 
 The client consumes `Commandem.Contract/Commandem.Contract.csproj`, with emitted
@@ -77,9 +81,8 @@ retained. Known credential deletion failures keep the configuration for retry.
 
 The native adapter uses Microsoft's
 [Credential Locker APIs](https://learn.microsoft.com/en-us/windows/apps/develop/security/credential-locker).
-The unpackaged app uses the supported
-[Windows App SDK auto-initializer](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time)
-through `WindowsPackageType=None`.
+The unpackaged app uses the App SDK's automatic registration-free WinRT
+initialization through `WindowsPackageType=None` and native SDK bundling.
 
 ## Workspace
 
@@ -117,17 +120,31 @@ Inbox mutation and local Go-service lifecycle controls remain outside this slice
 Native build, HTTP/controller tests and window observation are separate claims.
 The P1 baseline passed **64 native Windows ARM64 tests**, including a GUID-owned
 Credential Locker round-trip, and Debug ARM64 built with zero warnings/errors.
-P2 passes **194 native tests**, zero failures/skips, and Debug ARM64 builds with
-**zero warnings/errors** on SDK 10.0.301 from the repository root. The target
+P2, including the native SDK bundling checkpoint `043666bc`, passes **194 native
+tests**, zero failures/skips, and Debug ARM64 builds with **zero warnings/errors**
+on SDK 10.0.301 from the repository root. The target
 remains .NET 9; running from `windows/` selects SDK 9 through its `global.json`.
 The native and UI gates are recorded in [VALIDATION.md](VALIDATION.md).
 Portable tests exclude the native Locker case and cannot establish that a window
 was seen. Private UI fixtures inject synthetic data into the same view source;
 they do not contact a server or provider or read saved credentials.
 
-**UI remains unobserved.** The same-user interactive scheduled-task route starts
-the app and the private fixture in Session 2, but neither delivers a matching UIA
-window by the bounded deadline. The fixture produces no `OnLaunched` receipt or
-screenshots. This does not establish an app rendering failure or a requirement
-for console sign-in. Both UI tasks remain open; native tests and compilation
-are the qualified part of this unit.
+The startup diagnosis reproduced the original build's runtime prerequisite
+dialog, then qualified a private same-source fixture with native SDK bundling:
+it reached the loaded view, exposed the expected UIA controls and closed
+normally. This uses the existing logged-in Session 2 without an additional
+manual console sign-in or runtime installer. The actual SDK-bundled product also passes same-session UIA checks
+for visible disconnected setup, all three status buckets and read-only inbox,
+then closes normally. P2 passes native selection/reset regression controls and
+the scripted chat, approvals, roadmap and stop/enqueue flows. Eight synthetic
+view-only PNGs, covering dispatch and read scope, are captured and individually
+inspected. Read scope sends zero fake mutations and leaves all six mutation
+controls disabled. The dispatch chat image is scrolled to the completed answer;
+complete history is checked separately through UIA.
+
+Screenshots use an opaque theme background inside the private captured view and
+bounded pixel-buffer convergence after the selected Pivot item loads. The first
+transparent/transition snapshots remain recorded as failed capture evidence.
+Final PNGs are under support `orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
+These checks use no saved connection, real server or provider. Windows x64
+builds, physical hardware and configured real-server UI remain unqualified.

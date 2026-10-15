@@ -94,9 +94,9 @@ ARM64 Debug build succeeds with **zero warnings and zero errors**, native exit
 selected from the existing App SDK NuGet package; no machine software was
 installed. UI observation is graded separately below.
 
-## UI observation limit and cleanup
+## Initial UI observation limit and cleanup
 
-The app window has **not been observed**. The SSH host is in Session 0; a
+At this initial stage, the app window had **not been observed**. The SSH host is in Session 0; a
 preregistered observer correctly reports `SessionZero=true`, `Unobserved=true`
 and no app PID there. Same-user interactive scheduled tasks were then used to
 try the same event-driven UIA observer. Both a PowerShell host and a separately
@@ -117,7 +117,7 @@ Private source-pinned logs, native RED/GREEN TRX, build receipts, observer
 controls and handoff are retained under support
 `orchestration/evidence/codex-windows-20261015/`.
 
-## Independent current-main qualification
+## P1 qualification on main 8d5031e7
 
 The P1 client was isolated as a single unit on main `8d5031e7`, retaining all
 25 current generated C# payload files. Candidate `48d775e3` passed a fresh
@@ -142,7 +142,7 @@ child. The specific missing privilege was not identified. No positive observer
 or product launch followed. All owned native handles closed; process,
 compiler and task census was zero, and all 40 app/observer runtime artifact
 hashes remained unchanged. This is a delivery limit, not an app rendering
-failure. The UI remains **unobserved**, with no claim of visual acceptance.
+failure. At that canary checkpoint the UI remained **unobserved**, with no claim of visual acceptance.
 Canary criteria, raw receipts and grading are retained under support
 `orchestration/evidence/codex-winui-p1-20261015/ui-delivery/`.
 
@@ -197,7 +197,7 @@ cases pass **24/24**, including the original 22. The final merged portable gate
 passes **193/193**, zero failures or skips, with an exact case inventory and
 unchanged source/test pins. Native Locker remains explicitly excluded.
 
-## Session-bound P1 observation follow-up
+## Initial session-bound P1 observation follow-up
 
 A same-user Task Scheduler `InteractiveToken` task using `RunEx` with an explicit
 session ID successfully runs a nonce-bound delivery canary in interactive
@@ -240,7 +240,7 @@ TRX and independent grader are under support
 `orchestration/evidence/codex-windows-p2-20261015/native/` and
 `orchestration/evidence/codex-windows-p2-20261015/grading/native194.final.grade.json`.
 
-## P2 UI gate remains open
+## Initial P2 UI gate
 
 A separate private WinUI fixture links the exact P2 view and real client/contract
 projects, injecting only synthetic generated payloads. It never constructs
@@ -256,20 +256,176 @@ in same-user Session 2 on `WinSta0/Default`, using the qualified Task Scheduler
 before the bounded deadline. The host writes no state journals, so there is
 also no `OnLaunched` evidence or target-window placement receipt. The owned
 fixture requires forced cleanup after a close request. Exact task/process
-cleanup completes; the final census is empty and all 47 fixture runtime and
-114 product source hashes remain unchanged.
+cleanup completes; the final census is empty and all 47 fixture input/runtime artifacts
+and 114 product source hashes remain unchanged.
 
-**UI is unobserved.** Selection/reset baseline scenarios and the final happy/read
+At this checkpoint, **UI was unobserved**. Selection/reset baseline scenarios and the final happy/read
 interaction cases never run; they are neither RED nor GREEN. No PNG is captured
 and none of the planned eight screenshots is claimed. No app rendering failure
-or console sign-in requirement is established. A useful next discriminating
-control is a launch from an owner-confirmed interactive console, recording
-actual window/entry evidence before diagnosing the app. That control has not
-run. Both `t-38c44240` and `t-291f869e` remain pending.
+or console sign-in requirement was established. Both `t-38c44240` and
+`t-291f869e` remained pending; the next investigation below uses an automated
+positive control in the same interactive session.
 
 Private source, failed/corrected build receipts and the actual delivery failure
 are retained under support
 `orchestration/evidence/codex-windows-p2-20261015/fixturehost/`. No real saved
-configuration, credential, server or provider is used. Final repository edits
-after checkpoint `8144715` only record documentation and roadmap evidence; the
-native-qualified C# and XAML bytes are unchanged.
+configuration, credential, server or provider is used. For that prior
+qualification, final repository edits after checkpoint `8144715` only record
+documentation and roadmap evidence; the native-qualified C# and XAML bytes are unchanged.
+
+## Runtime dependency diagnosis and app-local A/B
+
+The same-user Task Scheduler `InteractiveToken`/`RunEx` observer route passes
+a known-GUI positive control with in-box `winver.exe`: exact owned PID/birth,
+Session 2, `WinSta0/Default`, a visible native window and its UIA Window all
+agree. A nonexistent-PID negative control also passes. No license or owner
+text is read. Notepad is deliberately avoided because its existing LocalState
+could restore private tabs. The route requires an already logged-in interactive
+user; no additional manual console sign-in was needed in the existing Session 2.
+
+Generic exact-owned HWND-to-UIA discovery then sees the original product's
+startup dialog: it requires Windows App Runtime 1.6, MSIX version at least
+6000.519.329.0. The earlier exact-title UI observer excluded this dialog; its
+deadline was not proof that no native window existed. Neither installer button
+is pressed. The process remains alive until exact bounded forced cleanup; this
+is not a spontaneous process crash. Narrow Application-event queries are empty.
+
+A private plain .NET ARM64 helper invokes the exact restored native
+`MddBootstrapInitialize2`, with the product's major/minor, empty version tag,
+minimum version and options `None`. Its actual HRESULT is **0x80670016**,
+`STATEREPOSITORY_E_DEPENDENCY_NOT_RESOLVED`; the owned helper exits naturally
+with the diagnostic refusal code. A bad-hash negative control makes no API
+call. Current-user metadata contains the matching Framework but no qualifying
+1.6 DDLM. The pinned [1.6.9 bootstrap source](https://github.com/microsoft/WindowsAppSDK/blob/v1.6.9/dev/WindowsAppRuntime_BootstrapDLL/MddBootstrap.cpp)
+uses lifetime-manager resolution for requested 1.6 even on Windows 11. This
+supports an unresolved DDLM prerequisite; it does not identify which internal
+candidate-search branch ran. An earlier inference from a floating source branch
+is explicitly retracted in the private evidence.
+
+A preregistered private A/B keeps the linked production view, client, contract,
+SDK version, manifest and observer route identical. The framework-dependent
+baseline reproduces the runtime prompt and records no constructed/loaded-view
+journal. The only treatment property is `WindowsAppSDKSelfContained=true`,
+with isolated build output. Its Debug ARM64 build exits 0 with zero warnings
+and errors. The actual treatment reaches bound `constructed` then `view_loaded`
+journals, exposes the exact nonce/PID window and expected P2 UIA controls, and
+closes naturally with exit 0. Source/runtime pins and task/process cleanup pass.
+No-prompt alone would not satisfy the acceptance criterion.
+
+Checkpoint `043666bc` applies that single executable deployment setting. Its
+fresh native Windows ARM64 gate passes **194/194**, zero failures/skips, and
+the matching Debug ARM64 build exits 0 with **zero warnings and errors**.
+The exact committed source is checked before/after; the first preflight
+incorrectly used live, subsequently edited documentation hashes and refuses
+before either dotnet command. That failed instrument is retained; deriving
+the expected hashes from the immutable Git checkpoint fixes only the binder.
+
+Native SDK files now ship beside the app using supported registration-free activation;
+no machine runtime installer or package registration is required by this UI
+slice. **.NET 9 remains a separate prerequisite.** Bundled SDK servicing follows
+the app's pinned NuGet version and redistribution. The A/B proves private
+linked-view delivery; product P1 and complete P2 qualification follow below.
+
+Preregistration, actual dialog/API receipts, pinned source correction, A/B
+output and before/after inventories are retained under support
+`orchestration/evidence/codex-windows-ui-20261015/`. No saved configuration,
+credential, server or provider is accessed and no machine software is installed.
+
+## Current-product P1 UI observation
+
+The SDK-bundled product at `043666bc` passes the actual same-user Session 2
+observer. Exact owned native HWND-to-UIA discovery finds the expected Commandem
+window. The visible setup inputs include the URL field and protected password
+field, HTTP consent is off, refresh is disabled, and Save/Forget are enabled.
+Only control metadata is read; the password's value is never requested.
+
+The observer collapses setup locally and verifies visible Needs attention (0),
+Active (0), Idle (0) and the empty snapshot message. It selects Inbox and sees
+the visible empty state with Approve/Dismiss disabled. The observer exits 0;
+the owned product closes naturally with exit 0 and no forced cleanup. A separate
+Session 0 negative exits with its expected unobserved code and launches no app.
+All 114 source and 264 product/5 observer runtime hashes are unchanged; settings
+remain absent and final owned task/process/compiler counts are zero.
+
+This qualifies the disconnected product setup/status/inbox UI, alongside the
+native generated-contract/HTTP tests. It does not claim a configured connection,
+real-server UI or provider execution. Actual receipts and pinned observer source
+are under support `orchestration/evidence/codex-windows-ui-20261015/` in
+`p1-current-f080c8aa3092417b97d339c2503079e1/` and `p1-product-observer/`.
+
+## P2 native view controls
+
+The frozen pre-fix view is built separately with the same bundled SDK and
+fixture as the current view. Its selection control delivers two session-list
+reads but only one transcript read after New chat and same-row reselection:
+an actual native selection RED. The reset control first observes nonempty
+sessions, transcript, approvals and roadmap, then replaces the connection.
+With no fresh reads, the transcript clears but the three lists remain: an
+actual native reset RED. Each owned host closes naturally with exit 0; the
+probe's expected semantic failure remains nonzero, with no screenshot claim.
+
+The first selection attempt is retained as an instrument failure: after the
+provider menu closes, the next UIA control lookup is absent before any API
+read. A bounded event-driven readiness check for that same control permits
+the matching attempt to reach the unchanged semantic assertion. This does
+not establish the internal cause of the transient UIA omission.
+
+The current-view Full run passes those same selection/reset controls, including
+all four cleared surfaces before any new read. Actual chat rendering contains
+the two prior messages, the new prompt and completed answer exactly once.
+Allow/deny, roadmap and confirmed stop/enqueue deliver the exact five synthetic
+mutation calls. Switching to read scope still permits reads while all six
+mutation controls remain disabled and mutation calls stay zero. These are fake
+API/view interactions; production HTTP authorization is covered separately.
+
+The first eight native PNGs are retained but fail visual acceptance: substantial
+transparent canvas hides black labels in the viewer, and some captures show the
+previous Pivot tab's underline and largely absent content. Readiness from UIA
+realization plus two rendering frames was insufficient for those snapshots.
+No product layout defect is inferred. Functional GREEN is not substituted for
+readable screenshots; a separate capture-only repair follows below.
+
+Sources, preregistration, negative receipts and per-criterion grading are under
+support `orchestration/evidence/codex-windows-ui-20261015/p2-functional/`.
+
+## Capture repair and final eight-image qualification
+
+The private fixture paints its captured root with the actual opaque application
+theme brush. It binds the selected Pivot item and generation to its loaded
+event, then samples actual rendered BGRA buffers on rendering events. Three
+consecutive identical full buffers and dimensions are required, within 30
+samples and ten seconds, with the page and fixture unchanged throughout.
+The loaded event alone does not establish animation completion. No global
+animation setting, product view source or saved image is changed.
+
+Before the full run, a fresh opposite-page sample captures read-only Approvals
+and Roadmap. Both have correct selected-tab indicators, readable distinct
+content and completely opaque pixels. Their decoded PNG buffers match the
+last three native render-buffer hashes. Independent metadata and visual checks
+pass; the sample takes nine and eleven render observations respectively.
+
+A later Full attempt is preserved as an instrument failure before any PNG:
+the native transcript exposes no ScrollPattern. The observer instead uses its
+actual TextPattern range to scroll to the bottom and verifies the completed
+answer through visible ranges. No scroll percentage is invented. The final
+chat image shows that answer; its first history line is normally clipped above
+the scrolled viewport, while UIA separately verifies all four messages/fragments
+exactly once. Capture code and the already qualified two-page sample stay
+unchanged during this observer correction.
+
+Final Full nonce `031b4d0e6ccf4d69be3801075dff77df` passes the unchanged semantic
+controls, five exact dispatch fake mutations and zero read-scope mutations.
+It produces exactly eight fresh **1132 x 867** view-only native PNGs: chat,
+approvals, roadmap and actions in both modes. Each is individually inspected;
+the intended page, synthetic content, scope reasons and disabled read actions
+are readable. The observer/controller and owned fixture exit naturally with 0,
+without timeout or forced cleanup. Source/runtime hashes are unchanged and
+final owned task, process and compiler counts are zero; the VM slot is released.
+
+Durable PNGs and their manifest are under support
+`orchestration/screens/windows/031b4d0e6ccf4d69be3801075dff77df/`.
+Actual receipts, preregistration, convergence records and retained failures are
+under `orchestration/evidence/codex-windows-ui-20261015/p2-capture/`.
+These qualify a synthetic linked production view, not real-server/provider
+execution, production desktop pixels, x64 builds or physical hardware. No
+saved connection or credential is read and no machine software is installed.
