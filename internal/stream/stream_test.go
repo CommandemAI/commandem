@@ -375,3 +375,39 @@ func TestSnapshotFleetAdditive(t *testing.T) {
 		t.Errorf("second snapshot must OMIT fleet_attention when empty: %v", without)
 	}
 }
+
+// TestSnapshotWithReviewAdditive pins the bell-vs-inbox count-mismatch fix's
+// wire contract: review_total rides the snapshot event ONLY when the caller
+// used SnapshotWithReview (never SnapshotFull/Fleet/Offline, which predate
+// it), and it is present even when the count is a real zero -- unlike
+// fleet_attention/smart_groups, a zero review queue is a meaningful answer,
+// not an "absent" sentinel, so it must not be omitted the way an empty list
+// is.
+func TestSnapshotWithReviewAdditive(t *testing.T) {
+	var buf bytes.Buffer
+	enc := NewEncoder(&buf)
+	enc.SnapshotWithReview([]any{}, false, nil, nil, 0)
+	enc.SnapshotFull([]any{}, false, nil, nil) // predates review_total -> must omit the key
+
+	lines := bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n"))
+	if len(lines) != 2 {
+		t.Fatalf("want 2 events, got %d", len(lines))
+	}
+	var withReview, without map[string]any
+	if err := json.Unmarshal(lines[0], &withReview); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(lines[1], &without); err != nil {
+		t.Fatal(err)
+	}
+	got, present := withReview["review_total"]
+	if !present {
+		t.Fatalf("SnapshotWithReview must carry review_total even when 0: %v", withReview)
+	}
+	if n, ok := got.(float64); !ok || n != 0 {
+		t.Errorf("review_total = %v, want 0 (present, not omitted)", got)
+	}
+	if _, present := without["review_total"]; present {
+		t.Errorf("SnapshotFull must OMIT review_total (it predates the field): %v", without)
+	}
+}
