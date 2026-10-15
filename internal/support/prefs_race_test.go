@@ -56,6 +56,9 @@ func missingRolesKeys(final Preferences, workers int) []string {
 // see TestMutatePreferencesConcurrentWritesSurvive for the pattern that
 // actually fixes this (and that every real call site now uses instead of
 // calling SavePreferences directly from a Load-mutate-Save sequence).
+// Finish every outer read before releasing the saves: this guarantees stale
+// snapshots and avoids testing Windows open-destination rename denial instead
+// of lost updates. The separate Windows held-reader test covers that denial.
 func TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if err := SavePreferences(Preferences{DefaultMode: "plan"}); err != nil {
@@ -64,12 +67,17 @@ func TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers(t *testing.T) 
 
 	const workers = 20
 	var wg sync.WaitGroup
+	var loaded sync.WaitGroup
+	loaded.Add(workers)
+	saveReady := make(chan struct{})
 	errs := make([]error, workers)
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()
 			cur, err := LoadPreferences() // the vulnerable OUTER, unlocked read
+			loaded.Done()                 // signal errors too, so the release cannot deadlock
+			<-saveReady
 			if err != nil {
 				errs[n] = fmt.Errorf("load: %w", err)
 				return
@@ -81,6 +89,8 @@ func TestSavePreferencesAloneDoesNotSurviveConcurrentStaleCallers(t *testing.T) 
 			errs[n] = SavePreferences(cur)
 		}(i)
 	}
+	loaded.Wait()
+	close(saveReady)
 	wg.Wait()
 	for i, err := range errs {
 		if err != nil {

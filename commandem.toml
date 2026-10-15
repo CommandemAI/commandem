@@ -19096,6 +19096,11 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
     id = "t-38c44240"
     title = "Qualify native WinUI ARM64 P1 setup, status and read-only inbox against generated contracts"
 
+  [[mission.task]]
+    id = "t-c13a08f0"
+    title = "Qualify the Windows stale-snapshot fixture against owned-reader rename controls without production retries"
+    done = true
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
     at = "2026-10-14T19:27:41Z"
@@ -19111,6 +19116,10 @@ evidence = ["docs/loop-framing-2x2-design.md:375-382 (main 8d5031e77735c24f94aff
   [[mission.comment]]
     text = "Independent P1 unit on main 8d5031e7 passed fresh native Windows ARM64 xUnit 64/64, zero failures/skips and exact case identities; owned synthetic Locker case passed. Matching WinUI Debug build has zero warnings/errors. Historical six semantic REDs and fixes remain retained. The script-policy refusal occurred before tests; inline commands passed without policy changes. One Session 2 delivery canary verified identity/birth but CreateProcessAsUserW returned 1314 before child creation; Session 0 no-app control passed. UI remains UNOBSERVED, with no rendering verdict; all handles closed, census zero and 40 runtime hashes unchanged. Task stays pending integration and UI qualification. Ready unit includes only Windows client/tests/docs plus this mission; prefs and Matrix remain separate. Evidence: orchestration/evidence/codex-windows-resume-20261015 and codex-winui-p1-20261015/ui-delivery."
     at = "2026-10-15T17:12:24Z"
+
+  [[mission.comment]]
+    text = "Test-only prefs follow-up qualified on current main d7171583. Fresh native baseline: 9/20 passes, 8 settings-rename AccessDenied failures, 3 separate outer-load sharing failures. The original all-failures-rename criterion is FAIL and retained; only 8 count as fresh rename RED. Owned-reader controls prove errno5 with original/candidate preservation and close-then-save success, including refutation of delete-sharing alone. Planned read barrier gives native 120/120 nodes PASS (diagnostic80, stale20, unchanged mutation20), every stale run still loses19/20 updates; Darwin40/40 PASS. Both phases source/binary pinned; Go1.27.1 compiled on Mac for Windows ARM64, executed natively; census0. Production readers/writers, retries and AV/foreign-holder attribution are NOT qualified. Independent unit touches tests and diagnosis only. UI task t-38c44240 remains open. Prior unlanded t-c462b8bb retained only as provenance. Evidence: orchestration/evidence/codex-windows-rename-resume-20261015."
+    at = "2026-10-15T17:26:38Z"
 
 [[mission]]
   id = "m-85b52648"
