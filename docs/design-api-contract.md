@@ -570,3 +570,60 @@ generate` (move it once `web/package.json` exists), and the Kotlin
 target writes a documented, NOT-applied follow-up note naming where
 Android's generated-sources path should point once that module exists --
 `android/` is deliberately untouched by this unit.
+
+
+## Tracked TypeScript/Kotlin client drift gate (2026-10-16)
+
+Trigger: `TestContractSchemasInSync` covers Go-to-schema drift, and the C#
+emitter has its own check; neither proves that the committed TypeScript or
+Kotlin client files still match their schemas and pinned generators. Current
+readiness found24 schemas,18 indexed TypeScript artifacts and9 indexed Kotlin
+artifacts. Extra outputs are ignored, not a new tracking policy. The existing
+section5 and Deliverable3 text above records its earlier nine-payload state;
+web and Android consumers now exist.
+
+The bounded developer gate will run the existing pinned Makefile generators
+offline into private output, then compare exact bytes only for git-indexed
+`contract/gen/typescript/*.ts` and `contract/gen/kotlin/*.kt`. Missing schema,
+indexed file or generated output, an empty inventory and failed/unavailable
+generators are failures, never empty success. It never updates baselines.
+Go install/test does not acquire a Node dependency; this is an explicit
+developer acceptance target.
+
+Criteria written first in the private readiness packet:
+
+| Criterion | Evidence / state |
+| --- | --- |
+| G1 offline real generation | PASS on two corrected launcher runs,33.277s/33.293s. The first launcher failed before output (duplicate npm config and ambient Go toolchain lookup); retained INVALID and corrected only the private launcher. |
+| G2 deterministic exact bytes | PASS across two independent output roots for all27 tracked artifacts; no normalization. Only this host/cache is qualified: exact top-level tool versions are pinned, transitive npm dependencies are not repository-lockfile-pinned. |
+| G3 bounded indexed scope | PASS. Eleven standalone controls plus actual `make check-contract-clients` pass for all27 indexed artifacts in40.178s. Missing/empty/generator-failure controls refuse; extra ignored output is irrelevant. All tracked client/schema bytes remain unchanged. |
+| G4 actual schema discrimination | PASS after correcting a separately retained harness error. Healthy private status schema passes, actual generators both emit qualification_probe and the same comparator reports exactly2 changed artifacts, then exact schema restoration passes. No canonical schema/baseline change. |
+
+This gate does not certify client compilation, full schema membership or
+consumer decoder conformance. Those remain separate Mission830 objectives.
+
+
+Run `make check-contract-clients` explicitly with Python3, POSIX make/process
+groups and the two pinned npm generators already cached. The gate supplies
+private HOME/config/output and npm/Go offline settings; it never downloads
+tools or updates tracked files. `python3 scripts/check_contract_clients.py
+--timeout 180` exposes the positive finite generator deadline (180s default).
+Exit0 means exact match;1 means drift/missing inputs or outputs;2 means
+incomplete checking, including unavailable tools and an empty inventory.
+
+The first actual schema-discrimination run remains INVALID: all three
+underlying generation/comparison outcomes were correct, but the harness
+required raw `.git/index` bytes to remain identical. A separate private probe
+convicted the existing Makefile `git describe --dirty` evaluation: it refreshes
+cached index metadata while mode/blob/stage/path records remain identical.
+The prospective correction compares those exact semantic records plus all
+fixture input bytes, retains raw-index differences diagnostically, and leaves
+the product checker unchanged. The corrected full three-phase sample passes.
+It does not retroactively regrade the invalid run.
+
+Existing `internal/contract` checks also pass95 test nodes,zero failures/skips.
+No Go/schema/C#/Swift/Android/web consumer source was changed. The independent
+source review is CLEAR. Full private logs, both readiness roots, all invalid
+launchers, actual mutation outputs and child closures are retained in
+`orchestration/codex-830-client-drift-20261016`. Normal hooks and immediate
+workbench integration follow this qualification.
