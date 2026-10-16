@@ -425,6 +425,18 @@ public sealed partial class MainWindow : Window
     }
     private void Cancel_Click(object sender, RoutedEventArgs args) => refresh?.Cancel();
 
+    private void OpenProjectChat_Click(object sender, RoutedEventArgs args)
+    {
+        if (closed || CurrentSection != "Status" || api is not ICommandemP2Api ||
+            sender is not Button { DataContext: ProjectCard card } || string.IsNullOrWhiteSpace(card.Name)) return;
+        // A queued callback from a removed/old-connection card has no authority.
+        bool current = new[] { AttentionItems, ActiveItems, IdleItems }
+            .Any(items => items.ItemsSource is IEnumerable<ProjectCard> rows && rows.Any(row => ReferenceEquals(row, card)));
+        if (!current) return;
+        WorkspaceView.SelectProject(card.Name);
+        RootNavigation.SelectedItem = NavChat;
+    }
+
     private async Task RefreshAsync(CancellationToken cancellationToken)
     {
         if (api is null || refresh is not null || closed || !IsOverview) return;
