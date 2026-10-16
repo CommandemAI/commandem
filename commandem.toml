@@ -19319,7 +19319,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-eced4d8a"
   title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
-  status = "next"
+  status = "now"
   note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -19354,6 +19354,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-22281744"
     title = "Qualify Windows count grammar, pane insets, history visibility and relative-time tooltips"
     done = true
+
+  [[mission.task]]
+    id = "t-a1819960"
+    title = "Qualify editable assistant choice chips and rich replies on Windows"
 
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
@@ -19414,6 +19418,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner-eye polish qualified on508b747, base integratedP3 aa887337. Actual baseline reproduces five defects; matching native candidate controls pass count grammar, zero-pixel pane origins, unavailable history hidden with available-cursor positive, nearby truthful preview-only inbox reason, and relative labels with bound absolute tooltips. Portable35 passes after existingAPI2RED and malformed-date3RED; an unshipped cached-age draft fails4 fixed-clock refresh controls before matching7/5/5/7GREEN. Fresh254 Windows tests pass0fail/skip, ARM64 product and both fixtures build0warnings/errors; actual testhost CPU remains unmeasured. Sample3 independently viewed/native-buffer matched before Full2fc4938e dispatch exact5 and read6d59f3ba0/all6disabled. All8 final PNGs actually viewed by root and independent reviewers and matched to native BGRA; gallery orchestration/screens/windows/2fc4938ec8944847979ab05cdf2da959/. Final119source/264product/264normal/264clock pins stable, settings absent, tasks/processes0 and VM released. Failed adapter/gate-schema instruments retained; no server/provider/install/land/push. t-22281744 done, mission next; physicalx64 t-727a80d4 remains pending. Ranked remaining Android/web gaps documented without implementation. Evidence orchestration/evidence/codex-windows-polish-20261015/."
     at = "2026-10-15T23:34:01Z"
+
+  [[mission.comment]]
+    text = "Owner assigned the first ranked parity unit after polish landed as58221f5e+58aa5aeb. Existing Windows displays raw options fences and ignores generated reply details. One shared text parser will provide single/multi choices staged into an editable draft, never automatic Send, plus bounded native rich text and collapsed details. Existing payloads only. Immutable58 baseline REDs and healthy controls precede treatment; focused portable/native tests, zero-warning ARM64 builds and fresh graded screenshots required. Pairing/device management follows separately; physical x64 stays open. Preregistration orchestration/evidence/codex-windows-replies-20261015/PREREGISTRATION.md."
+    at = "2026-10-15T23:41:15Z"
 
 [[mission]]
   id = "m-85b52648"

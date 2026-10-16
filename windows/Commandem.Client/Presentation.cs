@@ -8,7 +8,13 @@ namespace Commandem.Windows.Client;
 // Presentation-only rows. Wire types come exclusively from the contract emitter.
 public sealed record ProjectCard(string Name, string Summary, string Reason);
 public sealed record InboxCard(string Title, string Project, string Detail, string Kind, string When, string? WhenAbsolute = null);
-public sealed record ChatMessageCard(string Speaker, string Text, bool IsUser);
+public sealed record ChatMessageCard(string Speaker, string Text, bool IsUser)
+{
+    public bool IsAssistant { get; init; }
+    public ReplyOptions? Options { get; init; }
+    public ChatMessage? Source { get; init; }
+    public IReadOnlyList<ChatDetail> Details { get; init; } = [];
+}
 public sealed record TimeLabel(string Text, string? Absolute);
 
 public static class Presentation
@@ -29,16 +35,27 @@ public static class Presentation
         count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? singular : plural ?? singular + "s");
     public static IReadOnlyList<ChatMessageCard> ChatMessages(ChatState state)
     {
-        var rows = state.Messages.Select(message => new ChatMessageCard(message.Role switch
-        {
-            "user" => "You", "assistant" => "Agent", "system" => "System", "tool" => "Tool", _ => "Message"
-        }, message.Text ?? "", message.Role == "user")).ToList();
+        var rows = state.Messages.Select(message => MessageCard(message.Role, message.Text ?? "", message, message.Details)).ToList();
         if (!state.Completed && state.AttemptKey is not null)
         {
-            rows.Add(new("You", state.Draft, true));
-            if (state.AssistantText.Length != 0) rows.Add(new("Agent", state.AssistantText, false));
+            rows.Add(MessageCard("user", state.Draft));
+            if (state.AssistantText.Length != 0 || state.AssistantDetails.Count != 0)
+                rows.Add(MessageCard("assistant", state.AssistantText, details: state.AssistantDetails));
         }
         return rows;
+    }
+
+    private static ChatMessageCard MessageCard(string role, string text, ChatMessage? source = null,
+        IReadOnlyList<ChatDetail>? details = null)
+    {
+        var options = role == "assistant" ? ReplyFormatting.ParseOptions(text) : null;
+        return new(role switch
+        {
+            "user" => "You", "assistant" => "Agent", "system" => "System", "tool" => "Tool", _ => "Message"
+        }, options is null ? text : ReplyFormatting.StripOptions(text, options), role == "user")
+        {
+            IsAssistant = role == "assistant", Options = options, Source = source, Details = details?.ToArray() ?? []
+        };
     }
     public static string Time(object? value) => Timestamp(value).Text;
 

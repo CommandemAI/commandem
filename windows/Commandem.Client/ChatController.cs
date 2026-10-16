@@ -48,7 +48,7 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             SessionProject = string.IsNullOrWhiteSpace(session.SourceProject) ? state.Project : session.SourceProject,
             SessionId = session.Id, Messages = [], HasMore = false, NextBefore = null,
             IsLoadingTranscript = true, IsLoadingSessions = false, IsSending = false, Draft = "", AttemptKey = null,
-            AssistantText = "", Completed = false, CanRetry = false, Confirmation = null, Error = null, Notice = null
+            AssistantText = "", AssistantDetails = [], Completed = false, CanRetry = false, Confirmation = null, Error = null, Notice = null
         });
         if (scope.Api is null) { Update(scope.Generation, s => s with { IsLoadingTranscript = false }); return; }
         using var linked = Link(scope, cancellation);
@@ -156,6 +156,30 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
         }
     }
 
+    // A choice is a local draft edit. Validate the exact generated message
+    // reference, not its row index: older paging can prepend different rows.
+    // Retired context/message callbacks must never replace a new draft.
+    public bool TryUseReplyOptions(long generation, ChatMessage source, IReadOnlyList<int> indices)
+    {
+        RequestScope scope;
+        try { scope = Capture(); }
+        catch (ObjectDisposedException) { return false; }
+        lock (Sync)
+        {
+            var snapshot = Snapshot;
+            var state = snapshot.Value;
+            if (scope.Api is null || snapshot.Generation != generation || scope.Generation != generation ||
+                state.IsSending || state.IsLoadingTranscript || state.IsLoadingSessions || state.CanRetry ||
+                state.Confirmation is not null || source.Role != "assistant" ||
+                !state.Messages.Any(message => ReferenceEquals(message, source))) return false;
+            var options = ReplyFormatting.ParseOptions(source.Text ?? "");
+            string? text = options?.Join(indices);
+            if (text is null) return false;
+            SetDraft(text);
+            return true;
+        }
+    }
+
     public Task SendAsync(string mode = "", string model = "", string effort = "", CancellationToken cancellation = default)
     {
         var scope = Capture();
@@ -208,7 +232,7 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             lastRequestGeneration = scope.Generation;
             Update(scope.Generation, s => s with
             {
-                IsSending = true, AssistantText = "", AttemptKey = request.IdempotencyKey,
+                IsSending = true, AssistantText = "", AssistantDetails = [], AttemptKey = request.IdempotencyKey,
                 CanRetry = false, Completed = false, Confirmation = null, Error = null, Notice = null
             });
         }
@@ -249,18 +273,47 @@ public sealed class ChatController(ICommandemP2Api? api = null) : P2Controller<C
             "delta" => state with { AssistantText = state.AssistantText + (item.Text ?? "") },
             "message" when item.Role == "assistant" => state with { AssistantText = item.Text ?? state.AssistantText },
             "assistant" => state with { AssistantText = item.Text ?? state.AssistantText },
+            "thinking" or "tool" or "tool_result" => state with { AssistantDetails = FoldDetails(state.AssistantDetails, item) },
             // Only a completed logical turn enters history. An uncertain
             // attempt retains its draft/key and cannot duplicate these rows
             // when its explicit retry eventually supplies the terminal result.
             "result" => state with
             {
                 Messages = [.. state.Messages, new ChatMessage { Role = "user", Text = userMessage },
-                    new ChatMessage { Role = "assistant", Text = state.AssistantText }],
+                    new ChatMessage { Role = "assistant", Text = state.AssistantText, Details = state.AssistantDetails.ToList() }],
                 Completed = true, Draft = "", CanRetry = false
             },
             "error" => state with { Error = string.IsNullOrWhiteSpace(item.Message) ? "The chat ended with an error." : item.Message, CanRetry = false },
             "confirm" => state with { Confirmation = item, CanRetry = false, Notice = "This turn requires confirmation. Use a client that supports its confirmation channel." },
             _ => state
         };
+    }
+
+    private static IReadOnlyList<ChatDetail> FoldDetails(IReadOnlyList<ChatDetail> current, ChatEvent item)
+    {
+        var details = current.ToList();
+        if (item.Event == "thinking")
+        {
+            if (details.LastOrDefault() is { Kind: "thinking" } prior)
+                details[^1] = prior with { Text = prior.Text + (item.Text ?? "") };
+            else details.Add(new() { Kind = "thinking", Title = "Thinking", Text = item.Text ?? "" });
+            return details;
+        }
+        int match = !string.IsNullOrWhiteSpace(item.ToolId)
+            ? details.FindIndex(detail => detail.Kind == "tool" && detail.CorrelationID == item.ToolId)
+            : item.Event == "tool_result" ? details.FindLastIndex(detail => detail.Kind == "tool" &&
+                string.IsNullOrEmpty(detail.CorrelationID) && detail.Output is null) : -1;
+        var tool = match >= 0 ? details[match] : new ChatDetail
+        {
+            Kind = "tool", CorrelationID = item.ToolId, Title = item.Tool ?? "Tool call"
+        };
+        tool = item.Event == "tool_result"
+            ? tool with { Output = item.Text ?? item.Message ?? "", Failed = tool.Failed || item.ToolError == true,
+                FilePath = item.FilePath ?? tool.FilePath }
+            : tool with { Title = item.Tool ?? tool.Title, Text = item.ToolInput ?? item.Text ?? tool.Text,
+                FilePath = item.FilePath ?? tool.FilePath };
+        if (match >= 0) details[match] = tool;
+        else details.Add(tool);
+        return details;
     }
 }

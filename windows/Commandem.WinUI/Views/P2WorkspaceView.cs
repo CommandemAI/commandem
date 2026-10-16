@@ -22,7 +22,11 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly ActiveRefreshLoop refreshLoop;
     private WorkspacePage selectedPage;
     private readonly Dictionary<WorkspacePage, FrameworkElement> screens = [];
-    private readonly List<(ListViewItem Item, Border Frame, TextBlock Role, TextBlock Body)> messageRows = [];
+    private sealed record MessageRow(ListViewItem Item, Border Frame, TextBlock Role, ChatReplyView Body)
+    {
+        public ChatMessage? Source { get; set; }
+    }
+    private readonly List<MessageRow> messageRows = [];
     private long connectionGeneration;
     private ICommandemP2Api? api;
     private ContentDialog? pendingDialog;
@@ -235,7 +239,8 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
 
     private void RenderChat()
     {
-        var s = chat.Snapshot.Value;
+        var snapshot = chat.Snapshot;
+        var s = snapshot.Value;
         string signature = string.Join("\n", s.Sessions.Select(x => x.Id + "|" + x.Provider + "|" + x.SourceProject + "|" + x.Title + "|" + x.Messages));
         if (signature != sessionsSignature)
         {
@@ -267,7 +272,8 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         stop.IsEnabled = s.IsSending;
         draft.IsEnabled = api is not null && !s.IsSending;
         if (draft.Text != s.Draft) draft.Text = s.Draft;
-        RenderMessages(Presentation.ChatMessages(s));
+        RenderMessages(Presentation.ChatMessages(s), snapshot.Generation,
+            api is not null && !s.IsSending && !s.IsLoadingTranscript && !s.IsLoadingSessions && !s.CanRetry && s.Confirmation is null);
         chatNotice.Text = s.Error ?? s.SessionError ?? s.Notice ?? (s.Confirmation is not null
             ? "The server is waiting for confirmation. The message has not completed."
             : s.IsSending ? "Receiving the reply. Stopping reception does not confirm whether server execution stopped."
@@ -278,22 +284,34 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         if (s.CanRetry) chatNotice.Text += " Retry sends the same message again. It may run again if the server no longer remembers the first attempt.";
     }
 
-    private void RenderMessages(IReadOnlyList<ChatMessageCard> cards)
+    private bool StageReplyOptions(long generation, ChatMessage source, IReadOnlyList<int> indices)
     {
-        while (messageRows.Count > cards.Count)
-        {
-            transcript.Items.RemoveAt(messageRows.Count - 1);
-            messageRows.RemoveAt(messageRows.Count - 1);
-        }
+        if (disposed || !chat.TryUseReplyOptions(generation, source, indices)) return false;
+        // Choice selection edits only the local composer. The existing Send
+        // button remains the sole path to a permission-checked chat request.
+        RenderAll();
+        draft.Focus(FocusState.Programmatic);
+        return true;
+    }
+
+    private void RenderMessages(IReadOnlyList<ChatMessageCard> cards, long generation, bool canUseChoices)
+    {
+        var next = new List<MessageRow>();
+        var used = new HashSet<MessageRow>();
         for (int index = 0; index < cards.Count; index++)
         {
             var card = cards[index];
-            if (index == messageRows.Count)
+            // Older paging prepends rows. Preserve the actual native controls
+            // for an unchanged generated message, including local selections
+            // and expansion state, rather than transferring state by index.
+            var row = card.Source is not null
+                ? messageRows.FirstOrDefault(candidate => !used.Contains(candidate) && ReferenceEquals(candidate.Source, card.Source))
+                : index < messageRows.Count && messageRows[index].Source is null && !used.Contains(messageRows[index]) ? messageRows[index] : null;
+            if (row is null)
             {
                 var role = Text("", "P2MessageRole" + index);
                 role.FontSize = 12;
-                var body = Text("", "P2MessageBody" + index);
-                body.IsTextSelectionEnabled = true;
+                var body = new ChatReplyView(StageReplyOptions);
                 var frame = new Border
                 {
                     Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 2, 0, 6),
@@ -301,18 +319,29 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
                     Child = new StackPanel { Spacing = 5, Children = { role, body } }
                 };
                 var item = new ListViewItem { Content = frame, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
-                AutomationProperties.SetAutomationId(item, "P2Message" + index);
-                transcript.Items.Add(item);
-                messageRows.Add((item, frame, role, body));
+                row = new MessageRow(item, frame, role, body);
             }
-            var row = messageRows[index];
+            row.Source = card.Source;
+            used.Add(row);
+            next.Add(row);
+            int previousIndex = transcript.Items.IndexOf(row.Item);
+            if (previousIndex != index)
+            {
+                if (previousIndex >= 0) transcript.Items.RemoveAt(previousIndex);
+                transcript.Items.Insert(index, row.Item);
+            }
+            AutomationProperties.SetAutomationId(row.Item, "P2Message" + index);
+            AutomationProperties.SetAutomationId(row.Role, "P2MessageRole" + index);
             row.Role.Text = card.Speaker;
-            if (row.Body.Text != card.Text) row.Body.Text = card.Text;
+            row.Body.Update(card, generation, index, canUseChoices);
             row.Frame.HorizontalAlignment = card.IsUser ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             string brush = card.IsUser ? "ControlFillColorSecondaryBrush" : "CardBackgroundFillColorDefaultBrush";
             if (Application.Current.Resources.TryGetValue(brush, out var background)) row.Frame.Background = background as Brush;
             AutomationProperties.SetName(row.Item, card.Speaker + " message");
         }
+        while (transcript.Items.Count > cards.Count) transcript.Items.RemoveAt(transcript.Items.Count - 1);
+        messageRows.Clear();
+        messageRows.AddRange(next);
     }
 
     private void RenderApprovals()
