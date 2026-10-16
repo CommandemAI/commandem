@@ -23,6 +23,8 @@ public sealed partial class MainWindow : Window
     private bool unpairDialogOpen;
     private bool collapseSetupAfterAdoption;
     private long renderedConnectionRevision = -1;
+    private long connectionActionVersion;
+    private string previousSection = "Status";
     private bool closed;
     private bool statusLoaded;
     private bool inboxLoaded;
@@ -103,6 +105,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            connectionActionVersion++;
             unpairDialog?.Hide();
             overviewRefresh?.Dispose();
             deviceRefresh?.Dispose();
@@ -190,6 +193,7 @@ public sealed partial class MainWindow : Window
 
     private void CancelConnection_Click(object sender, RoutedEventArgs args)
     {
+        connectionActionVersion++;
         connectionOwner?.CancelPending();
         ClearSecretFields();
         if (!closed) ActivateSection();
@@ -233,17 +237,20 @@ public sealed partial class MainWindow : Window
 
     private async Task RunConnectionAction(Func<Task> action)
     {
+        long version = ++connectionActionVersion;
+        ClearSecretFields();
         deviceRefresh?.Stop();
         try { await action(); }
         catch (Exception)
         {
-            if (!closed) ShowConnectionError("The connection request could not be completed. No remote or local cleanup success is being claimed.");
+            if (!closed && version == connectionActionVersion)
+                ShowConnectionError("The connection request could not be completed. No remote or local cleanup success is being claimed.");
         }
         finally
         {
-            ClearSecretFields();
-            if (!closed)
+            if (!closed && version == connectionActionVersion)
             {
+                ClearSecretFields();
                 if (connectionOwner is not null) RenderConnection(connectionOwner.Snapshot);
                 ActivateSection();
             }
@@ -362,7 +369,21 @@ public sealed partial class MainWindow : Window
     private bool IsOverview => CurrentSection is "Status" or "NeedsYou";
 
     private void Refresh_Click(object sender, RoutedEventArgs args) => overviewRefresh?.Restart();
-    private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) => ActivateSection();
+    private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        string next = CurrentSection;
+        bool leavingConnection = previousSection == "Connection" && next != "Connection";
+        previousSection = next;
+        if (leavingConnection)
+        {
+            connectionActionVersion++;
+            ClearSecretFields();
+            // Leaving setup retires only its pending pairing attempt. An
+            // in-flight self-revoke must still process a confirmed receipt.
+            if (connectionOwner?.Snapshot.Operation == "pair") connectionOwner.CancelPending();
+        }
+        ActivateSection();
+    }
 
     private void ActivateSection()
     {

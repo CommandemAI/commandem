@@ -842,5 +842,15 @@ are under support `orchestration/evidence/codex-windows-replies-20261015/`.
 Task `t-a1819960` is complete for this synthetic native client qualification.
 No configured real-server/provider session, network-traffic measurement,
 installer, physical x64 or performance result is claimed. Physical release task
-`t-727a80d4` remains open. Pairing/device management is next; project discovery,
-run history and roadmap rollups remain deferred.
+`t-727a80d4` remains open. At that checkpoint, pairing/device management was
+next; project discovery, run history and roadmap rollups were deferred.
+
+## Pairing and device-management qualification
+
+The subsequent unit is task `t-8704cddf` under the same stable mission. Its
+causal controls, focused and native results, instrument failures, screenshots
+and remaining limits are recorded in
+[Windows pairing and devices](../docs/windows-pairing.md). Historical counts
+above remain attached to their original checkpoints; they are not a result for
+this unit. Source-bound raw receipts live under support
+`orchestration/evidence/codex-windows-pairing-20261016/`.
