@@ -369,6 +369,134 @@ private extension UInt8 {
     }
 }
 
+struct ImportedArchiveSearchMatch: Decodable, Equatable, Sendable {
+    let index: Int
+    let archiveID: String
+    let ownershipOperationID: String
+    let platform: String
+    let parser: ImportedArchiveParser
+    let kind: String
+    let representation: String?
+    let fidelity: [ImportedArchiveFidelity]
+
+    enum CodingKeys: String, CodingKey {
+        case index, platform, parser, kind, representation, fidelity
+        case archiveID = "archive_id"
+        case ownershipOperationID = "ownership_operation_id"
+    }
+}
+
+struct ImportedArchiveSearchSummary: Decodable, Equatable, Sendable {
+    let totalItems: Int
+    let searchedItems: Int
+    let skippedAbsent: Int
+    let skippedUnverified: Int
+    let matchedItems: Int
+    enum CodingKeys: String, CodingKey {
+        case totalItems = "total_items", searchedItems = "searched_items"
+        case skippedAbsent = "skipped_absent", skippedUnverified = "skipped_unverified"
+        case matchedItems = "matched_items"
+    }
+}
+
+struct ImportedArchiveSearch: Decodable, Equatable, Sendable {
+    let operationID: String
+    let matches: [ImportedArchiveSearchMatch]
+    let summary: ImportedArchiveSearchSummary
+    enum CodingKeys: String, CodingKey {
+        case operationID = "operation_id", matches, summary
+    }
+
+    static func decode(_ data: Data, inspection: ImportedArchiveInspection) throws -> Self {
+        // Require the complete projected envelope and refuse extra body/query
+        // fields. JSONDecoder owns typed required-value admission afterwards.
+        guard let text = String(data: data, encoding: .utf8), !data.isEmpty,
+              data.count <= ImportedArchiveBrowserTransport.stdoutLimit else { throw ImportedArchiveAdmission.invalid }
+        // Reuse the unchanged pure byte scanner: Foundation must not collapse
+        // duplicate keys, surrogate errors or fractional numeric observations.
+        _ = try SavedDeliveryJSON(text, limit: ImportedArchiveBrowserTransport.stdoutLimit)
+        guard
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == ["format", "schema_version", "mode", "search"],
+              let search = object["search"] as? [String: Any],
+              Set(search.keys) == ["operation_id", "matches", "summary"],
+              let summary = search["summary"] as? [String: Any],
+              Set(summary.keys) == ["total_items", "searched_items", "skipped_absent", "skipped_unverified", "matched_items"],
+              let matches = search["matches"] as? [[String: Any]], matches.count <= 256 else {
+            throw ImportedArchiveAdmission.invalid
+        }
+        for match in matches {
+            var keys: Set<String> = ["index", "archive_id", "ownership_operation_id", "platform", "parser", "kind", "fidelity"]
+            if match["kind"] as? String == "conversation" { keys.insert("representation") }
+            guard Set(match.keys) == keys, let parser = match["parser"] as? [String: Any],
+                  Set(parser.keys) == ["id", "version"],
+                  let fidelity = match["fidelity"] as? [[String: Any]],
+                  fidelity.allSatisfy({ Set($0.keys) == ["field", "grade", "losses"] }) else {
+                throw ImportedArchiveAdmission.invalid
+            }
+        }
+        let envelope: Envelope = try ImportedArchiveAdmission.decode(data)
+        let result = envelope.search
+        let counts = result.summary
+        guard envelope.format == "commandem.external-archive-search", envelope.schemaVersion == 1,
+              envelope.mode == "read_only", result.operationID == inspection.operationID,
+              ImportedArchiveAdmission.hash(result.operationID),
+              counts.totalItems == inspection.items.count, (1...256).contains(counts.totalItems),
+              [counts.searchedItems, counts.skippedAbsent, counts.skippedUnverified, counts.matchedItems]
+                .allSatisfy({ (0...counts.totalItems).contains($0) }),
+              counts.searchedItems + counts.skippedAbsent + counts.skippedUnverified == counts.totalItems,
+              counts.matchedItems == result.matches.count, counts.matchedItems <= counts.searchedItems else {
+            throw ImportedArchiveAdmission.invalid
+        }
+        var previous = -1
+        for match in result.matches {
+            guard match.index > previous, (0..<counts.totalItems).contains(match.index),
+                  let item = inspection.items.first(where: { $0.index == match.index }), item.canRead,
+                  // A1 locator-join omission must admit a wrong archive/owner
+                  // after healthy calibration and fail its whole-result gate.
+                  match.archiveID == item.archiveID, match.ownershipOperationID == item.ownershipOperationID,
+                  ImportedArchiveAdmission.hash(match.archiveID), ImportedArchiveAdmission.hash(match.ownershipOperationID),
+                  [match.platform, match.parser.id, match.parser.version].allSatisfy(ImportedArchiveAdmission.identifier) else {
+                throw ImportedArchiveAdmission.invalid
+            }
+            let required: Set<String>
+            switch match.kind {
+            case "conversation":
+                guard ["document", "turns"].contains(match.representation ?? "") else { throw ImportedArchiveAdmission.invalid }
+                required = ["role", "order", "text", "timestamps", "source_ids", "attachments", "tool_history"]
+            case "rule":
+                guard match.representation == nil else { throw ImportedArchiveAdmission.invalid }
+                required = ["text", "scope", "activation"]
+            default: throw ImportedArchiveAdmission.invalid
+            }
+            guard let grades = ImportedArchiveAdmission.fidelity(match.fidelity, required: required),
+                  ["preserved", "partial"].contains(grades["text"] ?? "") else { throw ImportedArchiveAdmission.invalid }
+            if match.kind == "conversation" {
+                guard grades["tool_history"] != "preserved" else { throw ImportedArchiveAdmission.invalid }
+                if match.representation == "document" {
+                    guard ["role", "order", "timestamps", "source_ids", "attachments", "tool_history"]
+                        .allSatisfy({ ["missing", "unknown"].contains(grades[$0] ?? "") }) else { throw ImportedArchiveAdmission.invalid }
+                } else if !["role", "order"].allSatisfy({ ["preserved", "partial"].contains(grades[$0] ?? "") }) {
+                    throw ImportedArchiveAdmission.invalid
+                }
+            }
+            previous = match.index
+        }
+        return result
+    }
+
+    private struct Envelope: Decodable {
+        let format: String
+        let schemaVersion: Int
+        let mode: String
+        let search: ImportedArchiveSearch
+        enum CodingKeys: String, CodingKey {
+            case format, mode, search
+            case schemaVersion = "schema_version"
+        }
+    }
+}
+
 @MainActor
 final class ImportedArchiveBrowserModel: ObservableObject {
     static let invalidSelection = "Choose an existing absolute archive directory and a lowercase operation ID from an import receipt."
@@ -376,6 +504,8 @@ final class ImportedArchiveBrowserModel: ObservableObject {
     static let readFailure = "The imported archive could not be read. Retry the explicit selection."
     static let contractFailure = "The imported archive response is invalid or incompatible. No imported content was retained."
     static let ownershipFailure = "This item is not currently verified as importer-owned. Inspect the operation again before reading."
+    static let invalidQuery = "Enter literal text of 1 to 512 UTF-8 bytes without null characters after inspecting this operation."
+    static let searchFailure = "Search could not be loaded. Reload the operation, then retry Search."
 
     @Published private(set) var archiveRoot = ""
     @Published private(set) var operationID = ""
@@ -384,6 +514,8 @@ final class ImportedArchiveBrowserModel: ObservableObject {
     @Published private(set) var item: ImportedArchiveItemRead?
     @Published private(set) var error: String?
     @Published private(set) var loading = false
+    @Published private(set) var searchQuery = ""
+    @Published private(set) var searchResult: ImportedArchiveSearch?
     let commandemPath: String
     private let runner: ImportedArchiveBrowserRunner
     private var generation: UInt64 = 0
@@ -398,7 +530,7 @@ final class ImportedArchiveBrowserModel: ObservableObject {
 
     func setSelection(root: String, operationID: String) {
         guard !archiveRoot.utf8.elementsEqual(root.utf8) || self.operationID != operationID else { return }
-        invalidate()
+        invalidate(clearQuery: true)
         archiveRoot = root
         self.operationID = operationID
     }
@@ -411,7 +543,59 @@ final class ImportedArchiveBrowserModel: ObservableObject {
         item = nil
         loading = false
         error = nil
-        selectedIndex = inspection?.items.contains(where: { $0.index == index }) == true ? index : nil
+        selectedIndex = visibleItems.contains(where: { $0.index == index }) ? index : nil
+    }
+
+    var visibleItems: [ImportedArchiveInspectionItem] {
+        guard let inspection else { return [] }
+        guard let searchResult else { return inspection.items }
+        let indices = Set(searchResult.matches.map(\.index))
+        return inspection.items.filter { indices.contains($0.index) }
+    }
+
+    func setSearchQuery(_ query: String) {
+        guard !searchQuery.utf8.elementsEqual(query.utf8) else { return }
+        generation &+= 1
+        pending?.cancel()
+        pending = nil
+        loading = false
+        searchQuery = query
+        searchResult = nil
+        selectedIndex = nil
+        item = nil
+        error = nil
+    }
+
+    func clearSearch() { setSearchQuery("") }
+
+    func searchOperation() async {
+        generation &+= 1
+        pending?.cancel()
+        pending = nil
+        searchResult = nil
+        selectedIndex = nil
+        item = nil
+        loading = false
+        error = nil
+        let root = archiveRoot
+        let operation = operationID
+        let query = searchQuery
+        let token = generation
+        guard admitSelection() else { return }
+        guard let inspection, inspection.operationID == operation,
+              Self.validQuery(query) else { error = Self.invalidQuery; return }
+        loading = true
+        let response = await execute(["import", "--search-archive", root, "--operation-id", operation,
+                                      "--query", query, "--json"])
+        // A3 generation/query omission target. A held old result must not be
+        // published after changing literal query bytes or any selection.
+        guard generation == token, archiveRoot.utf8.elementsEqual(root.utf8), operationID == operation,
+              searchQuery.utf8.elementsEqual(query.utf8) else { return }
+        pending = nil
+        loading = false
+        guard !Task.isCancelled, response.ok else { fail(Self.searchFailure); return }
+        do { searchResult = try ImportedArchiveSearch.decode(response.output, inspection: inspection) }
+        catch { fail(Self.contractFailure) }
     }
 
     func inspect() async {
@@ -464,7 +648,7 @@ final class ImportedArchiveBrowserModel: ObservableObject {
         } catch { fail(Self.contractFailure) }
     }
 
-    func cancel() { invalidate() }
+    func cancel() { invalidate(clearQuery: true) }
 
     private func execute(_ arguments: [String]) async -> ImportedArchiveBrowserTransport.Result {
         let runner = self.runner
@@ -473,7 +657,7 @@ final class ImportedArchiveBrowserModel: ObservableObject {
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    private func invalidate() {
+    private func invalidate(clearQuery: Bool = false) {
         generation &+= 1
         pending?.cancel()
         pending = nil
@@ -482,6 +666,8 @@ final class ImportedArchiveBrowserModel: ObservableObject {
         item = nil
         error = nil
         loading = false
+        searchResult = nil
+        if clearQuery { searchQuery = "" }
     }
 
     private func fail(_ message: String) {
@@ -490,6 +676,7 @@ final class ImportedArchiveBrowserModel: ObservableObject {
         item = nil
         error = message
         loading = false
+        searchResult = nil
     }
 
     private func admitSelection() -> Bool {
@@ -507,5 +694,10 @@ final class ImportedArchiveBrowserModel: ObservableObject {
               !root.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
               (root as NSString).standardizingPath == root else { return false }
         return true
+    }
+
+    static func validQuery(_ query: String) -> Bool {
+        // Core API callers can search NUL, but POSIX argv cannot carry it.
+        (1...512).contains(query.utf8.count) && !query.utf8.contains(0)
     }
 }
