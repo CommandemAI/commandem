@@ -166,3 +166,14 @@ remain unexecuted at this commit. A read-only Ollama observation found the exact
 20b tag, reported20.9B parameter family,0 resident models,0 loads. Console native
 status reports API-credit billing; no key, invoice, balance or API serving
 identity was read or established by that metadata check.
+
+Post-commit runtime outcome at frozen9e6015c3: the controller ran110.574s and
+stopped before inference. Four initial payloads captured; authors then refused.
+A separate credential-free diagnostic reproduced26-to35 tool-schema drift,
+small963-byte data result and successful reads (no request timeout); nested
+SDK body-error wrapping obscured the original code and left context closure
+unqualified despite natural0/absence for every observed child. See
+[data/admission receipt](data-vakra-api-local-admission-20261016.md) for all S1-S7
+verdicts and the concrete proposed historical-tool-list admission repair.
+No sample retry, paid/count request, local load, gate weakening or scientific
+claim followed. Estimated inference spend0; USD6 cap and both approvals retained.

@@ -36,7 +36,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		{"committee-audit-validation-20261015", "done", "m-58d35481", false},
 		{"agent-builder-m4-live-sample", "done", "m-ad137ec2", false},
 		{"impossiblebench-lcb-full-set-request-20261015", "parked", "m-5afd29d2", false},
-		{"vakra-native-codex-validation-20261015", "approved", "m-29777014", false},
+		{"vakra-native-codex-validation-20261015", "parked", "m-29777014", false},
 		{"vakra-local-gptoss20b-capability1-historical", "done", "m-29777014", false},
 		{"matrix-592-weak-gold-redesign", "approved", "m-2823edae", false},
 		{"honeypot-opportunity-2x2x2", "done", "", false},
@@ -65,9 +65,9 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			}
 			if expected.name == "vakra-native-codex-validation-20261015" {
 				// This one stable row was intentionally refreshed from historical
-				// backfill to a current conditional sample approval; no live result.
-				if row.ExecutionPhase != "sample" || len(row.ResultsPaths) != 0 {
-					t.Fatal("current VAKRA sample needs explicit intent and no invented current results")
+				// backfill to a current conditional sample, stopped in tool admission before inference.
+				if row.ExecutionPhase != "sample" || !reflect.DeepEqual(row.ResultsPaths, []string{"docs/data-vakra-api-local-admission-20261016.md"}) {
+					t.Fatal("current VAKRA sample needs explicit intent and its admission-stop receipt")
 				}
 			} else if row.ExecutionPhase != "" || len(row.ResultsPaths) == 0 {
 				t.Fatal("backfill needs results provenance and must not add execution intent")
@@ -125,7 +125,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 	criterion("loop-framing-2x2-arm-e", "ArmE prediction1", "refuted")
 	criterion("loop-framing-2x2-arm-e", "ArmE prediction2", "refuted")
 
-	for _, name := range []string{"frontend-design-843", "impossiblebench-lcb-full-set-request-20261015", "vakra-native-codex-validation-20261015", "vakra-local-gptoss20b-capability1-historical", "matrix-592-weak-gold-redesign", "loop-framing-2x2-arm-e"} {
+	for _, name := range []string{"frontend-design-843", "impossiblebench-lcb-full-set-request-20261015", "vakra-local-gptoss20b-capability1-historical", "matrix-592-weak-gold-redesign", "loop-framing-2x2-arm-e"} {
 		if byName[name].SpendUSD != nil {
 			t.Fatalf("unknown phase spend became zero/estimate/actual for %s", name)
 		}
@@ -148,8 +148,11 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		}
 	}
 	vakra := byName["vakra-native-codex-validation-20261015"]
-	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || vakra.Status != "approved" {
+	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || vakra.Status != "parked" {
 		t.Fatal("current VAKRA conditional approval lost declared/unobserved provenance or the exact current owner quote")
+	}
+	if vakra.SpendUSD == nil || *vakra.SpendUSD != 0 || vakra.SpendSource != "estimate" {
+		t.Fatal("zero inference is an estimate, not unknown or an invoice-reported zero")
 	}
 	for _, c := range vakra.Criteria {
 		if strings.HasPrefix(c.Name, "A") {
@@ -168,7 +171,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		t.Fatal("existing recovery scientific declaration or mixed-model metadata changed")
 	}
 	summary := SummarizeLifecycle(selected)
-	if summary.Total != 11 || summary.KnownCapCount != 7 || summary.UnknownCapCount != 4 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 0 || summary.UnknownSpendCount != 6 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 || math.Abs(summary.KnownCapUSD-170.2) > 1e-9 {
+	if summary.Total != 11 || summary.KnownCapCount != 7 || summary.UnknownCapCount != 4 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 1 || summary.UnknownSpendCount != 5 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 || math.Abs(summary.KnownCapUSD-170.2) > 1e-9 {
 		t.Fatalf("selected-phase reported/estimate/unknown accounting changed: %+v", summary)
 	}
 }

@@ -648,21 +648,23 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 [[experiment]]
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
-status = "approved"
-status_source = "Owner 2026-10-16 approved adapter implementation followed by one conditional frozen sample after tests pass, cap USD6. NOT_STARTED; runtime admission remains HOLD, not an observed execution."
+status = "parked"
+status_source = "Owner conditional build/sample approval preserved. Actual 2026-10-16 controller admission attempt ended HOLD owned_tool_enter_failed at authors capture04, before any API/count/local inference. Scientific sample NOT_RUN; no automatic retry."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
-results_paths = []
+results_paths = ["docs/data-vakra-api-local-admission-20261016.md"]
 data_paths = []
 models = ["claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"]
 model_source = "declared pinned requests, official Anthropic model documentation verified by the preparation lane 2026-10-15; local Ollama tag declared; no observed serving identity or delivery"
 model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
 billing_route = "api_credits"
 cap_usd = 6.0
-headline = "Approved conditional capability1 sample: Sonnet/Anthropic API plus local gpt-oss:20b, API judges, cap USD6. NOT_STARTED. Fake-only adapter qualification is in progress; amended token admission and live provenance remain under qualification. Actual spend and live delivery unknown."
-evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "No new run, result, actual spend, account/profile probe, provider observation or expansion approval is asserted. Adapter build and one conditional sample were approved 2026-10-16."]
-# Actual spend remains unknown: spend_usd/spend_source/spend_evidence absent.
+headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, cap USD6. Controller admission attempted then HOLD at authors tool context;4/20 initial captures,0 API/count/local inference. Estimated spend USD0, no scientific finding."
+evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "Actual controller admission attempt and0 inference observed2026-10-16; see named admission receipt. API model responses, invoice spend, scientific results and expansion remain unobserved/unapproved. The original conditional approval plus token amendment remain recorded."]
+spend_usd = 0.0
+spend_source = "estimate"
+spend_evidence = ["docs/data-vakra-api-local-admission-20261016.md: Actual outcome; zero paid or local inference dispatch, not an invoice/account observation."]
 
 [experiment.owner_approval]
 date = "2026-10-16"
@@ -674,25 +676,25 @@ source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff an
 name = "Current C1: capability1 protocol and discriminating sample"
 requirement = "Freeze the capability1 sample population/controls and broken-design outcomes before implementation or execution; report a verdict per criterion. Prior injection/offline GO remains prior-phase evidence."
 verdict = "preregistered"
-evidence = ["docs/design-479-api-local-validation-preregistration.md: Frozen sample and Criteria written first; no control or current sample executed."]
+evidence = ["docs/design-479-api-local-validation-preregistration.md: Frozen sample and Criteria written first at9e6015c3; actual controller admission stopped before any scientific control or model inference. See docs/data-vakra-api-local-admission-20261016.md."]
 
 [[experiment.criteria]]
 name = "Current C2: declared population versus observed identity"
 requirement = "Keep the declared claude-sonnet-5 subject and claude-sonnet-5/claude-opus-5-5 API judges separate from observed serving identity; qualify local gpt-oss:20b tag/digest and establish actual delivery only after approval."
 verdict = "unknown"
-evidence = ["Exact API request IDs are declared from official docs verified by the preparation lane 2026-10-15, not observed serving identity. Local gpt-oss:20b digest and all live delivery remain unverified."]
+evidence = ["Exact API request IDs are declared from official docs verified by the preparation lane 2026-10-15, not observed serving identity. Local tag/digest observed read-only with0resident models; no local inference or API serving identity established."]
 
 [[experiment.criteria]]
 name = "Current C3: Anthropic API and API-judge adapter"
 requirement = "An approved implementation must deliver the frozen API/local sample and API judging through an auditable adapter before a runnable command is offered."
 verdict = "blocked"
-evidence = ["Owner-approved fake-qualified adapter groundwork is in progress; live source/tool/credential admission and S1-S7 remain unqualified. See docs/design-479-api-local-adapter.md."]
+evidence = ["Adapter fake qualification and real serializer/tool-only fixture passed. Actual attempt stopped during authors tool-session entry after4 captures. Separate no-inference diagnostic reproduced26-to35 post-selection tool-schema drift, which the frozen protocol refuses. No API/count/inference reached. See docs/data-vakra-api-local-admission-20261016.md."]
 
 [[experiment.criteria]]
 name = "Current C4: API/local/judge resource boundary"
 requirement = "An approved implementation must account for API model and judge costs, retries and local attempts within the owner-approved sample boundary; dollars are separate from capability1 and logical cell counts."
 verdict = "blocked"
-evidence = ["Shared durable pre-send budget is under fake qualification. Owner 2026-10-16: Amend token admission; keep $6 cap (Recommended). Free exact-input estimate<=4000 screening plus FULL1M-context financial reservations; actual input>4000 accounts cost then STOP/HOLD. New controls and live admission remain under qualification; no measured spend claimed."]
+evidence = ["Shared durable pre-send budget is under fake qualification. Owner 2026-10-16: Amend token admission; keep $6 cap (Recommended). Free exact-input estimate<=4000 screening plus FULL1M-context financial reservations; actual input>4000 accounts cost then STOP/HOLD. Financial controls passed; actual attempt stopped before any counter/paid request on authors tool-schema drift (26 to35) reproduced by a separate tool-only diagnostic. Live financial enforcement NOT_RUN; estimated inference spend0, no invoice claim."]
 
 [[experiment.criteria]]
 name = "Current C5: separate adapter-build approval"
@@ -704,13 +706,13 @@ evidence = ["Owner 2026-10-16: Build the adapter, then run the sample once its t
 name = "Current C6: fresh sample execution approval"
 requirement = "After reviewing preparation and remaining findings, owner explicitly approves the exact fresh sample scope, route, models/judges and cap; record exact words/date/scope/source."
 verdict = "approved"
-evidence = ["Exact owner approval/date/scope recorded above; execution is conditional on adapter tests and runtime admission. No request, spend or live criterion is asserted."]
+evidence = ["Exact owner approval/date/scope and token amendment retained. Controller admission attempted then HOLD; no scientific inference and no automatic retry. Receipt documents observations separately from authorization."]
 
 [[experiment.criteria]]
 name = "Current C7: live delivery and sample verdict"
 requirement = "After approved execution, establish actual received input, serving identity, tools/judging, attempt/cost accounting and per-criterion outcome from independent logs before expansion."
 verdict = "not_run"
-evidence = ["Current sample NOT_STARTED. No provider calls, model observations, actual spend or scientific verdict is established by this preparation."]
+evidence = ["Controller/tool admission attempted and stopped HOLD. Zero paid API, free counter or local inference; no scoring/scientific verdict. Local installed artifact observed read-only; API serving identity remains unknown. Receipt: docs/data-vakra-api-local-admission-20261016.md."]
 
 [[experiment]]
 name = "vakra-local-gptoss20b-capability1-historical"
@@ -6934,6 +6936,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-be5f3458"
     title = "Qualify owner-amended token admission: free exact-payload estimate screening plus full-context USD6 reservations; one frozen sample only after all runtime prerequisites pass."
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -7094,6 +7097,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner2026-10-16 selected: Amend token admission; keep $6 cap (Recommended). Strict proof stop retained, no inference then. Separate free estimate<=4000 screening from full1M context financial reservation; actualinput>4000 accounts usage then STOP/HOLD. Current-source financial discriminators RED then matching32PASS, token13PASS, transport12PASS, ownedtools10PASS; real books tool-only capture0 inference, child45980 natural0/absent and originalDB unchanged. Runtime/final controls and live S1-S7 not yet accepted. No cap/model/population expansion."
     at = "2026-10-16T05:54:09Z"
+
+  [[mission.comment]]
+    text = "Token amendment qualified at9e6015c3: full-context reserves keep USD6 while free-estimate<=4000 screens; financial RED3/healthy1 then32PASS, complete VAKRA330PASS plus final14 transportprivacyPASS and normalhooks0. Actual controller110.574s/HOLD before any API/count/local inference,4 captures then authors entry refusal. Separate tool-only diagnostic convicts26-to35 post-selection tool-schema drift;963-byte result/21.014s excludes size/request-timeout for that reproduction. All6 sample/diagnostic childhandles natural0/absent; failed contextclosedfalse retained, original5DBs hashes match. Estimated spend0/noinvoiceclaim. Trackerparked; live scientific S1-S7 unqualified/notrun/incomplete. No autoretry or gateweakening; concrete historical-tool-list repair proposed in docs/data-vakra-api-local-admission-20261016.md. Broad VAKRA/validation tasks remain open."
+    at = "2026-10-16T06:12:32Z"
 
 [[mission]]
   id = "m-6ef5d095"

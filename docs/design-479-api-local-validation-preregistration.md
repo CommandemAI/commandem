@@ -13,6 +13,14 @@ for this phase. Capability 4 injection remains parked. This is the sole current
 sample preregistration, replacing the prior Codex packet as the current intent
 without rewriting that packet or its results.
 
+## Post-attempt status (2026-10-16)
+
+The criteria below were frozen at `9e6015c3` before the actual attempt. The
+controller subsequently stopped in authors tool-context admission after4/20
+captures, before any counter/API/local inference. See [the admission record](data-vakra-api-local-admission-20261016.md).
+This status note does not retroactively change the frozen criteria or authorize
+another run. Earlier NOT_STARTED/NOT_RUN statements describe their dated phase.
+
 ## Trigger, evidence, mechanism and claim
 
 The owner wants to try VAKRA through the experiment tracker; the coordinator

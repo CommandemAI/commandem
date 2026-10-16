@@ -34,8 +34,8 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if matches != 1 {
 		t.Fatalf("stable VAKRA declaration count=%d; want1", matches)
 	}
-	if sample.Status != "approved" {
-		t.Errorf("status=%q; want approved conditional sample, not running", sample.Status)
+	if sample.Status != "parked" {
+		t.Errorf("status=%q; want parked after actual admission stop, not running", sample.Status)
 	}
 	if !sample.LifecycleOnly || sample.MissionID != "m-29777014" || sample.ExecutionPhase != "sample" {
 		t.Error("current declaration lacks exact Mission/sample intent")
@@ -46,8 +46,8 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if !reflect.DeepEqual(sample.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(sample.ModelSource, "declared pinned requests") || !strings.Contains(sample.ModelSource, "no observed serving identity") {
 		t.Error("exact declared API/local requests must stay distinct from observed serving identity; historical Codex model is not current")
 	}
-	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD != nil || len(sample.ResultsPaths) != 0 || len(sample.Results) != 0 {
-		t.Error("current cap must remain6, actual spend unknown, and prior docs must not masquerade as current results")
+	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD == nil || *sample.SpendUSD != 0 || sample.SpendSource != "estimate" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-api-local-admission-20261016.md"}) || len(sample.Results) != 0 {
+		t.Error("current cap must remain6, zero-inference estimate must be explicit, and only the actual admission receipt may be current results")
 	}
 	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || sample.OwnerApproval.Date != "2026-10-16" {
 		t.Error("exact current owner approval/date must be recorded separately from historical evidence")
