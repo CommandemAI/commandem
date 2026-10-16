@@ -19360,6 +19360,26 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify editable assistant choice chips and rich replies on Windows"
     done = true
 
+  [[mission.task]]
+    id = "t-f6e456c1"
+    title = "Integrate the qualified Windows assistant choices and rich replies unit (ready head 5b35f953)"
+
+  [[mission.task]]
+    id = "t-8704cddf"
+    title = "Pair Windows with a one-time code, list devices with scopes, and revoke this device"
+
+  [[mission.task]]
+    id = "t-00c24cae"
+    title = "Qualify Windows project discovery and selection parity with Android and web"
+
+  [[mission.task]]
+    id = "t-106a678c"
+    title = "Qualify Windows run history and detail parity with Android and web"
+
+  [[mission.task]]
+    id = "t-96e003a1"
+    title = "Qualify Windows roadmap rollup parity with Android and web"
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
     at = "2026-10-14T19:27:41Z"
@@ -19427,6 +19447,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Editable assistant choices/rich replies qualified on a5681933, base58aa5aeb. Actual baseline2 API RED+6healthy and5 native missing-feature REDs precede treatment; unshipped image/code/decision and retired-checkbox regressions have matching RED/GREEN controls. Shared parser stages editable single/multi/source-order duplicate choices with zero auto-send; immutable message/epoch checks reject stale context; native allowlist/folds/generated live details use existing payloads. Fresh Windows330 tests (254+76) and ARM64 product/fixtures zero-warning builds PASS; portable98 (76+22). Dispatch506b10 retains normal5+explicit edited Send1+reset0; read d7f8 six images has epochs0+0/all6mutatorsdisabled. All16 originals root+independent viewed and decoded to last3 equal native buffers; gallery orchestration/screens/windows/replies-20261016-final16/. Failed detail-visibility observers retained; actual native completed/fullclip/three-render-frame relay qualified collapsed/both-expanded-partial/completed/collapse/reset controls before fresh31-stepSample66c and read gate. Exact prior timeout cause/performance/testhostCPU unknown. Observational host changes only privateDLL/PDB; other262 artifacts and production inputs unchanged; per-unit originaldispatch/newread bindings explicit. Final21cd clean123source/264product/both264fixtures/privatepins, settingsabsent/tasks/processes/compilers0, VMreleased. No real server/provider/install/land/push; physicalx64 t-727a80d4 open. Pairing/device management next. Evidence orchestration/evidence/codex-windows-replies-20261015/."
     at = "2026-10-16T05:28:39Z"
+
+  [[mission.comment]]
+    text = "Owner approved queuing the Windows follow-ups on 2026-10-16. Execute as separate units in this order: (1) coordinator integrates the qualified assistant replies unit, ordered commits 185bcf24, edbd092b, a5681933, 5b35f953; (2) one-time-code pairing, device roster/scope and exact-bearer self-revoke; (3) project discovery/selection parity; (4) run history/detail parity; (5) roadmap rollup parity. Rebase the same durable workbench onto integrated main between units. Pairing source inventories, fourteen focused test cases and eight-screen native plan are prepared under orchestration/evidence/codex-windows-pairing-20261016, not executed qualification. Later parity units begin with current Android/web comparison and evidence of the actual gap. Generated payloads only; focused tests, zero-warning ARM64 build and graded synthetic UI evidence remain required for product changes. The independent physical x64 release gate t-727a80d4 remains open and must not be marked satisfied by ARM64 emulation. This is queue authorization, not an implementation or release-completion claim."
+    at = "2026-10-16T07:00:23Z"
 
 [[mission]]
   id = "m-85b52648"
