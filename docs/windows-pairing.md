@@ -81,6 +81,44 @@ navigation controls, all Windows tests, zero-warning ARM64 Debug build, syntheti
 UI screenshots and strict cleanup remain required before READY. Code-absence or
 compile failures are not labelled as reproduced shipped bugs.
 
+The focused portable HTTP run passes 126 cases: 40 pairing, 48 device-management
+and 38 retained API cases, with zero failures or skips. Actual draft counterexamples
+covered secret-bearing metadata, oversized ambiguous success and network-error
+disclosure; matching corrections pass. The connection run passes 37 cases,
+including 12 new owner-lifecycle cases and all 25 connection cases. Its draft
+failed three controls for canceled delivery of confirmed revocation and missing
+static-token guidance; the matching 32-case run and final 37-case run pass.
+Both groups have independent raw-result and source reviews. These are portable
+managed tests, not Windows, Credential Locker or UI results.
+
+The unchanged draft's product and linked synthetic fixture each build Debug
+ARM64 with zero warnings or errors. The first native-control attempt failed in
+the private launcher's wrapper binding before app launch. A diagnostic attempt
+passed the exact process binding, then failed while compiling the external UI
+observer, before the semantic controls. Both failures and cleanup receipts are
+retained. The first binding failure's cause remains unknown; neither attempt
+is a product RED or evidence that the UI passed. The observer's local-name
+collision was reproduced with the same compiler references and corrected.
+Subsequent input-readiness and owner-state-publication corrections are retained
+as private fixture changes, with their own failures and source bindings.
+
+The qualified guardless native run then reproduced all three declared
+counterexamples: leaving setup allowed one late save and client activation;
+canceling and navigating away let the old completed handler erase newly entered
+code/token fields; canceling without navigation erased them too. Both canceled
+attempts saved nothing, and the healthy opposite paired, saved and activated
+exactly once. Actual handler completion was observed before field comparison.
+The product guards now cancel pairing on leaving setup and version display
+actions so retired completions cannot clear or restart a newer form. Matching
+native GREEN, the final Windows suite/build and visual qualification are pending.
+
+A separate initial local Forget failed when its fixture-owned settings parent
+had never been created. A direct filesystem control reproduces the absent-parent
+failure and created-parent success; the original exception was not captured.
+Creating the fixture's owned parent establishes the healthy scenario prerequisite.
+It does not repair or certify user-facing Forget on a never-created settings
+directory. That narrow follow-up remains open as `t-73fe5146`.
+
 Durable protocol and receipts:
 `orchestration/evidence/codex-windows-pairing-20261016/` in the support directory.
 No live server/provider, real credential, install or physical-x64 result is

@@ -19405,6 +19405,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-96e003a1"
     title = "Qualify Windows roadmap rollup parity with Android and web"
 
+  [[mission.task]]
+    id = "t-73fe5146"
+    title = "Qualify local Forget when no connection settings directory exists"
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
     at = "2026-10-14T19:27:41Z"
@@ -19480,6 +19484,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner explicitly delegated continued integration/coordination to the Codex lanes while the Claude coordinator is offline until Tuesday afternoon. Qualified replies and approved queue normally landed at actual main52569220; primary and workbench clean/equal, Windows source/schema/fixtures byte-identical to qualified evidence. Integration task complete. Starting t-8704cddf pairing/device management in the same workbench: generated responses, no-bearer code exchange without automatic retry, read-capable exact-bearer self-revoke, protected storage and stale/partial-outcome controls. Source partitions: API/transport, connection lifecycle, native shell; root owns integration/native evidence. Preregistered controls and screenshots at orchestration/evidence/codex-windows-pairing-20261016. Physical x64 remains open; later queued parity units remain pending. No push, app restart or live-provider work authorized for this lane."
     at = "2026-10-16T07:06:10Z"
+
+  [[mission.comment]]
+    text = "Pairing native preflight e132 exposed a separate initial owned Forget failure before any Pair submission: LocalCleanupPending and generic removal error on a fresh no-save fixture. Exact exception was not captured; ConnectionStore.Forget File.Delete after absent-parent ReadAddress is a source-supported mechanism, not yet a distinguishing unit conviction. Preserve this as a narrow follow-up rather than hide it with the healthy fixture parent prerequisite. Pairing navigation/late-finally acceptance remains pending; no product RED or successful native suite is claimed. Durable record: orchestration/evidence/codex-windows-pairing-20261016/RESIDUAL_EMPTY_SETTINGS_FORGET_FINDING.json. Existing approved parity queue and physical x64 gate remain open."
+    at = "2026-10-16T08:07:13Z"
 
 [[mission]]
   id = "m-85b52648"
