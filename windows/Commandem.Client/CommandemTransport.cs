@@ -51,6 +51,30 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
         catch (JsonException) { throw new InvalidDataException("The server response does not match the API contract."); }
     }
 
+    // The one fixed authority-reducing mutation, available to read devices.
+    internal async Task DeleteCurrentDeviceAsync(CancellationToken cancellation)
+    {
+        const string route = "api/pair/current";
+        ValidateRoute(HttpMethod.Delete, route);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(timeout ?? TimeSpan.FromSeconds(20));
+        using var request = Request(HttpMethod.Delete, route, null, "application/json");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        byte[] bytes = await ReadBoundedAsync(response, deadline.Token);
+        if (response.StatusCode != HttpStatusCode.OK) throw Error(response.StatusCode, bytes);
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("ok", out var ok) || ok.ValueKind != JsonValueKind.True ||
+                !root.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(name.GetString()))
+                throw new InvalidDataException("The server did not confirm this device was revoked.");
+        }
+        catch (JsonException) { throw new InvalidDataException("The server did not confirm this device was revoked."); }
+    }
+
     internal async IAsyncEnumerable<ChatEvent> PostChatAsync(ChatTurnRequest payload, [EnumeratorCancellation] CancellationToken cancellation = default)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -125,12 +149,13 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
         string path = at < 0 ? route : route[..at];
         string[] allowed = path switch
         {
-            "api/status" or "api/inbox" or "api/health" or "api/approvals" or "api/roadmap" when method == HttpMethod.Get => [],
+            "api/status" or "api/inbox" or "api/health" or "api/approvals" or "api/roadmap" or "api/pair/devices" when method == HttpMethod.Get => [],
             "api/queue" when method == HttpMethod.Get => ["limit"],
             "api/project" when method == HttpMethod.Get => ["name"],
             "api/sessions" when method == HttpMethod.Get => ["project", "provider"],
             "api/session" when method == HttpMethod.Get => ["project", "provider", "id", "before", "limit"],
             "api/chat/options" when method == HttpMethod.Get => ["project"],
+            "api/pair/current" when method == HttpMethod.Delete => [],
             "api/dispatch" or "api/approvals/decision" or "api/chat" when method == HttpMethod.Post => [],
             _ => throw new ArgumentException("The request route is not available to this client.")
         };
@@ -145,7 +170,7 @@ public sealed class CommandemTransport(HttpClient http, Connection connection, T
         }
     }
 
-    private static async Task<byte[]> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellation)
+    internal static async Task<byte[]> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellation)
     {
         if (response.Content.Headers.ContentLength > MaxResponseBytes)
             throw new InvalidDataException("The server response exceeds the Windows client's 8 MiB limit.");

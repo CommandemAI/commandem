@@ -7,6 +7,22 @@
     <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
     <Grid Padding="24" RowSpacing="14" AutomationProperties.AutomationId="WindowsShell">
         <Grid.Resources>
+            <DataTemplate x:Key="NavigationLabelTemplate">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="136" />
+            </DataTemplate>
+            <DataTemplate x:Key="DeviceTemplate">
+                <Border Padding="16" Margin="0,0,0,8" CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Permission}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding LastSeen}" ToolTipService.ToolTip="{Binding LastSeenAbsolute}"
+                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding Created}" ToolTipService.ToolTip="{Binding CreatedAbsolute}"
+                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
             <DataTemplate x:Key="ProjectTemplate">
                 <Border Padding="16" Margin="0,0,0,8" CornerRadius="8"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -43,19 +59,6 @@
             <TextBlock Text="Your projects, conversations and next actions" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="12">
-            <Expander x:Name="SetupPanel" Header="Server connection" IsExpanded="True" HorizontalAlignment="Stretch">
-                <StackPanel Spacing="12" HorizontalAlignment="Stretch">
-                    <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-server:8080" />
-                    <PasswordBox x:Name="TokenBox" Header="Device token" PasswordRevealMode="Hidden" />
-                    <TextBlock x:Name="CredentialMessage" Text="Windows stores your token securely. It is never saved in the connection settings file." TextWrapping="Wrap" />
-                    <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP on a trusted network" />
-                    <TextBlock Text="HTTP exposes your device token and server data to the network. Use HTTPS when possible." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <Button x:Name="SaveButton" Content="Save and connect" Click="SaveConnection_Click" />
-                        <Button x:Name="ForgetButton" Content="Forget connection" Click="ForgetConnection_Click" />
-                    </StackPanel>
-                </StackPanel>
-            </Expander>
             <InfoBar x:Name="ConnectionError" IsOpen="False" IsClosable="True" Severity="Error" />
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
@@ -86,6 +89,9 @@
                 <NavigationViewItem Content="Approvals" Tag="Approvals" AutomationProperties.AutomationId="NavApprovals" />
                 <NavigationViewItem Content="Roadmap" Tag="Roadmap" AutomationProperties.AutomationId="NavRoadmap" />
                 <NavigationViewItem Content="Runs and tasks" Tag="Actions" AutomationProperties.AutomationId="NavRuns" />
+                <NavigationViewItem x:Name="NavConnection" Content="Connection and devices" Tag="Connection"
+                                    ContentTemplate="{StaticResource NavigationLabelTemplate}"
+                                    AutomationProperties.Name="Connection and devices" AutomationProperties.AutomationId="NavConnection" />
             </NavigationView.MenuItems>
             <Grid x:Name="PaneContent" Padding="56,0,12,0" AutomationProperties.AutomationId="PaneContent">
                 <ScrollViewer x:Name="StatusPage" VerticalScrollBarVisibility="Auto">
@@ -116,6 +122,67 @@
                             <Button Content="Approve" IsEnabled="False" />
                             <Button Content="Dismiss" IsEnabled="False" />
                         </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer x:Name="ConnectionPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"
+                              AutomationProperties.AutomationId="ConnectionPage">
+                    <StackPanel Spacing="16" Padding="0,8,12,20">
+                        <TextBlock x:Name="CurrentServer" Text="No connection is configured." TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="CurrentServer" />
+                        <Expander x:Name="SetupPanel" Header="Pair this device" IsExpanded="True" HorizontalAlignment="Stretch"
+                                  AutomationProperties.AutomationId="PairSetup">
+                            <StackPanel Spacing="12" HorizontalAlignment="Stretch">
+                                <TextBlock Text="Create a one-time code with commandem pair on your server computer. That code determines this device's permissions."
+                                           TextWrapping="Wrap" />
+                                <TextBox x:Name="ServerBox" Header="Server URL" PlaceholderText="https://your-server:8080"
+                                         AutomationProperties.AutomationId="PairServer" />
+                                <CheckBox x:Name="HttpConsent" Content="Allow unencrypted HTTP on a trusted network"
+                                          AutomationProperties.AutomationId="PairHttpConsent" />
+                                <TextBlock Text="HTTP exposes the pairing code, device token and server data to the network. Use HTTPS when possible."
+                                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <PasswordBox x:Name="PairCodeBox" Header="Pairing code" PasswordRevealMode="Hidden"
+                                             AutomationProperties.AutomationId="PairCode" />
+                                <TextBox x:Name="DeviceNameBox" Header="Device name" Text="Windows desktop" MaxLength="120"
+                                         AutomationProperties.AutomationId="PairDeviceName" />
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <Button x:Name="PairButton" Content="Pair this device" Click="PairConnection_Click"
+                                            AutomationProperties.AutomationId="PairSubmit" />
+                                    <Button x:Name="CancelConnectionButton" Content="Cancel request" Click="CancelConnection_Click"
+                                            Visibility="Collapsed" AutomationProperties.AutomationId="PairCancel" />
+                                </StackPanel>
+                                <Expander x:Name="ManualTokenPanel" Header="Use a device token" IsExpanded="False" HorizontalAlignment="Stretch"
+                                          AutomationProperties.AutomationId="ManualTokenSetup">
+                                    <StackPanel Spacing="12">
+                                        <PasswordBox x:Name="TokenBox" Header="Device token" PasswordRevealMode="Hidden"
+                                                     AutomationProperties.AutomationId="ManualDeviceToken" />
+                                        <Button x:Name="SaveButton" Content="Save and connect" Click="SaveConnection_Click"
+                                                AutomationProperties.AutomationId="ManualConnect" />
+                                    </StackPanel>
+                                </Expander>
+                                <TextBlock x:Name="CredentialMessage" Text="Windows stores the device token securely. It is never saved in the connection settings file."
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Expander>
+                        <TextBlock Text="This device's permissions" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="DevicePermissionMessage" Text="Connect to check this device's permissions." TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="DevicePermission" />
+                        <TextBlock x:Name="DispatchCeilingMessage" TextWrapping="Wrap" Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="DispatchCeiling" />
+                        <StackPanel Spacing="8">
+                            <Button x:Name="UnpairButton" Content="Unpair this device" Click="UnpairConnection_Click" IsEnabled="False"
+                                    AutomationProperties.AutomationId="UnpairDevice" />
+                            <TextBlock Text="Unpairing revokes this connection's paired token on the server. A read-only device can also unpair itself."
+                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Button x:Name="ForgetButton" Content="Forget connection on this computer" Click="ForgetConnection_Click"
+                                    AutomationProperties.AutomationId="ForgetLocalConnection" />
+                            <TextBlock Text="Forgetting removes the saved connection here. It does not revoke the token on the server."
+                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="Paired devices" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="DeviceListState" Text="Connect to see paired devices." TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="DeviceListState" />
+                        <ItemsControl x:Name="DeviceItems" ItemTemplate="{StaticResource DeviceTemplate}"
+                                      AutomationProperties.AutomationId="PairedDevices" />
                     </StackPanel>
                 </ScrollViewer>
                 <local:P2WorkspaceView x:Name="WorkspaceView" Visibility="Collapsed" />

@@ -40,15 +40,15 @@ public sealed class CommandemApi(HttpClient http, Connection connection, TimeSpa
     private readonly CommandemTransport transport = new(http, connection, timeout, chatTimeout);
     private static readonly Dictionary<string, Action<JsonElement>> Envelopes = new(StringComparer.Ordinal)
     {
-        ["status"] = RequiredEnvelopeMembers("Commandem.Client.Schema.status.v1.json"),
-        ["inbox"] = RequiredEnvelopeMembers("Commandem.Client.Schema.inbox.v1.json"),
-        ["queue"] = RequiredEnvelopeMembers("Commandem.Client.Schema.queue.v1.json"),
-        ["project"] = RequiredEnvelopeMembers("Commandem.Client.Schema.project.v1.json"),
-        ["chat_sessions"] = RequiredEnvelopeMembers("Commandem.Client.Schema.chat_sessions.v1.json"),
-        ["chat_session_messages"] = RequiredEnvelopeMembers("Commandem.Client.Schema.chat_session_messages.v1.json"),
-        ["chat_options"] = RequiredEnvelopeMembers("Commandem.Client.Schema.chat_options.v1.json"),
-        ["approvals"] = RequiredEnvelopeMembers("Commandem.Client.Schema.approvals.v1.json"),
-        ["roadmap"] = RequiredEnvelopeMembers("Commandem.Client.Schema.roadmap.v1.json")
+        ["status"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.status.v1.json"),
+        ["inbox"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.inbox.v1.json"),
+        ["queue"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.queue.v1.json"),
+        ["project"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.project.v1.json"),
+        ["chat_sessions"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.chat_sessions.v1.json"),
+        ["chat_session_messages"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.chat_session_messages.v1.json"),
+        ["chat_options"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.chat_options.v1.json"),
+        ["approvals"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.approvals.v1.json"),
+        ["roadmap"] = ContractEnvelope.RequiredMembers("Commandem.Client.Schema.roadmap.v1.json")
     };
 
     public Task<StatusResponse> GetStatusAsync(CancellationToken cancellation = default) =>
@@ -133,36 +133,4 @@ public sealed class CommandemApi(HttpClient http, Connection connection, TimeSpa
         return query.Length == 0 ? path : path + "?" + query;
     }
 
-    // Generated DTO defaults cannot distinguish a missing required member from
-    // its legitimate zero value. Read the canonical schema's root required list
-    // rather than maintaining another list. This is an envelope presence check;
-    // generated decoding still owns wire types, and legal nulls/unknown fields
-    // remain supported. It does not claim recursive JSON Schema validation.
-    private static Action<JsonElement> RequiredEnvelopeMembers(string resourceName)
-    {
-        using var stream = typeof(CommandemApi).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidDataException("The Windows client API contract schema is unavailable.");
-        using var schema = JsonDocument.Parse(stream);
-        if (schema.RootElement.ValueKind != JsonValueKind.Object ||
-            !schema.RootElement.TryGetProperty("required", out var required) ||
-            required.ValueKind != JsonValueKind.Array || required.GetArrayLength() == 0)
-            throw new InvalidDataException("The Windows client API contract schema has no required envelope members.");
-
-        var names = new List<string>();
-        foreach (var member in required.EnumerateArray())
-        {
-            if (member.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(member.GetString()))
-                throw new InvalidDataException("The Windows client API contract schema has an invalid required member.");
-            names.Add(member.GetString()!);
-        }
-        // Copy only names out of the owned document. No JsonElement from a
-        // disposed schema document escapes into the validator callback.
-        string[] requiredNames = names.ToArray();
-        return payload =>
-        {
-            foreach (string name in requiredNames)
-                if (!payload.TryGetProperty(name, out _))
-                    throw new InvalidDataException("The server response is missing required API member '" + name + "'.");
-        };
-    }
 }

@@ -19343,7 +19343,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-eced4d8a"
   title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
-  status = "next"
+  status = "now"
   note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -19387,6 +19387,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-f6e456c1"
     title = "Integrate the qualified Windows assistant choices and rich replies unit (ready head 5b35f953)"
+    done = true
 
   [[mission.task]]
     id = "t-8704cddf"
@@ -19475,6 +19476,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner approved queuing the Windows follow-ups on 2026-10-16. Execute as separate units in this order: (1) coordinator integrates the qualified assistant replies unit, ordered commits 185bcf24, edbd092b, a5681933, 5b35f953; (2) one-time-code pairing, device roster/scope and exact-bearer self-revoke; (3) project discovery/selection parity; (4) run history/detail parity; (5) roadmap rollup parity. Rebase the same durable workbench onto integrated main between units. Pairing source inventories, fourteen focused test cases and eight-screen native plan are prepared under orchestration/evidence/codex-windows-pairing-20261016, not executed qualification. Later parity units begin with current Android/web comparison and evidence of the actual gap. Generated payloads only; focused tests, zero-warning ARM64 build and graded synthetic UI evidence remain required for product changes. The independent physical x64 release gate t-727a80d4 remains open and must not be marked satisfied by ARM64 emulation. This is queue authorization, not an implementation or release-completion claim."
     at = "2026-10-16T07:00:23Z"
+
+  [[mission.comment]]
+    text = "Owner explicitly delegated continued integration/coordination to the Codex lanes while the Claude coordinator is offline until Tuesday afternoon. Qualified replies and approved queue normally landed at actual main52569220; primary and workbench clean/equal, Windows source/schema/fixtures byte-identical to qualified evidence. Integration task complete. Starting t-8704cddf pairing/device management in the same workbench: generated responses, no-bearer code exchange without automatic retry, read-capable exact-bearer self-revoke, protected storage and stale/partial-outcome controls. Source partitions: API/transport, connection lifecycle, native shell; root owns integration/native evidence. Preregistered controls and screenshots at orchestration/evidence/codex-windows-pairing-20261016. Physical x64 remains open; later queued parity units remain pending. No push, app restart or live-provider work authorized for this lane."
+    at = "2026-10-16T07:06:10Z"
 
 [[mission]]
   id = "m-85b52648"
