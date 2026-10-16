@@ -66,7 +66,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			if expected.name == "vakra-native-codex-validation-20261015" {
 				// This one stable row was intentionally refreshed from historical
 				// backfill to a current conditional sample, stopped in tool admission before inference.
-				if row.ExecutionPhase != "sample" || !reflect.DeepEqual(row.ResultsPaths, []string{"docs/data-vakra-api-local-admission-20261016.md"}) {
+				if row.ExecutionPhase != "sample" || !reflect.DeepEqual(row.ResultsPaths, []string{"docs/data-vakra-original-tool-retry-20261016.md"}) {
 					t.Fatal("current VAKRA sample needs explicit intent and its admission-stop receipt")
 				}
 			} else if row.ExecutionPhase != "" || len(row.ResultsPaths) == 0 {

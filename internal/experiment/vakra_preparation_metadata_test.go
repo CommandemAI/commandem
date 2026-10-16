@@ -46,7 +46,7 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if !reflect.DeepEqual(sample.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(sample.ModelSource, "declared pinned requests") || !strings.Contains(sample.ModelSource, "no observed serving identity") {
 		t.Error("exact declared API/local requests must stay distinct from observed serving identity; historical Codex model is not current")
 	}
-	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD == nil || *sample.SpendUSD != 0 || sample.SpendSource != "estimate" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-api-local-admission-20261016.md"}) || len(sample.Results) != 0 {
+	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD == nil || *sample.SpendUSD != 0 || sample.SpendSource != "estimate" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-original-tool-retry-20261016.md"}) || len(sample.Results) != 0 {
 		t.Error("current cap must remain6, zero-inference estimate must be explicit, and only the actual admission receipt may be current results")
 	}
 	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || sample.OwnerApproval.Date != "2026-10-16" {

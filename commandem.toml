@@ -649,22 +649,22 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
 status = "parked"
-status_source = "Owner conditional build/sample approval preserved; prior attempt HOLD before inference. Owner 2026-10-16 now authorized Repair and retry within $6 (Recommended). Exact original-tool admission under qualification before ONE fresh attempt, same aggregate cap."
+status_source = "Owner conditional build/sample approval preserved. Prior attempt HOLD before inference; repaired owner-approved retry at2fb0fcc5 completed20 original-tool captures and all contexts closed, then FIRST free count estimated4456>4000. HOLD token_counter_estimate_exceeds_limit before paid/local/judge inference; no further retry."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
-results_paths = ["docs/data-vakra-api-local-admission-20261016.md"]
+results_paths = ["docs/data-vakra-original-tool-retry-20261016.md"]
 data_paths = []
 models = ["claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"]
 model_source = "declared pinned requests, official Anthropic model documentation verified by the preparation lane 2026-10-15; local Ollama tag declared; no observed serving identity or delivery"
 model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
 billing_route = "api_credits"
 cap_usd = 6.0
-headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, cap USD6. Controller admission attempted then HOLD at authors tool context;4/20 initial captures,0 API/count/local inference. Estimated spend USD0, no scientific finding."
+headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, same USD6. Repaired admission20/20; first free count4456 exceeds4000. Zero paid/local inference and estimated spend0; no scientific finding."
 evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "Actual controller admission attempt and0 inference observed2026-10-16; see named admission receipt. API model responses, invoice spend, scientific results and expansion remain unobserved/unapproved. The original conditional approval plus token amendment remain recorded."]
 spend_usd = 0.0
 spend_source = "estimate"
-spend_evidence = ["docs/data-vakra-api-local-admission-20261016.md: Actual outcome; zero paid or local inference dispatch, not an invoice/account observation."]
+spend_evidence = ["docs/data-vakra-original-tool-retry-20261016.md: one free counter response, zero paid/local inference and zero reservations; aggregate spend0 across both attempts. No invoice/account observation."]
 
 [experiment.owner_approval]
 date = "2026-10-16"
@@ -688,13 +688,13 @@ evidence = ["Exact API request IDs are declared from official docs verified by t
 name = "Current C3: Anthropic API and API-judge adapter"
 requirement = "An approved implementation must deliver the frozen API/local sample and API judging through an auditable adapter before a runnable command is offered."
 verdict = "blocked"
-evidence = ["Adapter fake qualification and real serializer/tool-only fixture passed. Actual attempt stopped during authors tool-session entry after4 captures. Separate no-inference diagnostic reproduced26-to35 post-selection tool-schema drift, which the frozen protocol refuses. No API/count/inference reached. See docs/data-vakra-api-local-admission-20261016.md."]
+evidence = ["Source2fb0fcc5 repairs exact additive schemas without exposing new tools.355 offline tests and actual receiving captures20/20 pass; all contexts closed. FIRST free input estimate4456 exceeds unchanged4000 screen, so adapter live scoring remains blocked before inference. See docs/data-vakra-original-tool-retry-20261016.md. The earlier schema stop remains separate historical evidence."]
 
 [[experiment.criteria]]
 name = "Current C4: API/local/judge resource boundary"
 requirement = "An approved implementation must account for API model and judge costs, retries and local attempts within the owner-approved sample boundary; dollars are separate from capability1 and logical cell counts."
 verdict = "blocked"
-evidence = ["Shared durable pre-send budget is under fake qualification. Owner 2026-10-16: Amend token admission; keep $6 cap (Recommended). Free exact-input estimate<=4000 screening plus FULL1M-context financial reservations; actual input>4000 accounts cost then STOP/HOLD. Financial controls passed; actual attempt stopped before any counter/paid request on authors tool-schema drift (26 to35) reproduced by a separate tool-only diagnostic. Live financial enforcement NOT_RUN; estimated inference spend0, no invoice claim."]
+evidence = ["Shared pre-send financial controls PASS offline; FULL1M-context financial reservations and USD6 remain unchanged. Real free-counter screen stopped first input4456>4000 before paid inference; no budget reservation, paid spend or local load. Live paid financial enforcement NOT_RUN. Original and repair attempts aggregate estimated spend0; no invoice claim."]
 
 [[experiment.criteria]]
 name = "Current C5: separate adapter-build approval"
@@ -6941,6 +6941,12 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-93c15e58"
     title = "Qualify exact original-tool schema admission and one owner-approved retry within the same USD6, retaining prior zero-spend stop and cleanup provenance"
+    done = true
+
+  [[mission.task]]
+    id = "t-c6acbd0b"
+    title = "Owner decision: prospectively amend the 4000-token screen before another frozen sample attempt, keeping original aggregate USD6 and full-context financial reserves"
+    state = "ask"
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -7109,6 +7115,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-16 owner selected “Repair and retry within $6 (Recommended)”. Criteria amended before repair controls; preserve pre-switch exposed tools and freeze exact full source-bound deltas. Prior controller paid0/local0/spend0. One fresh sample only after RED/GREEN; no cap, model, population or scorer expansion."
     at = "2026-10-16T06:27:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-16 actual repaired retry source2fb0fcc5:355 offline testsPASS;20/20 real original-tool payload captures/wording pairs and20 contexts closed. FIRST real free count Sonnet/address/plain4456>unchanged4000 screen, controller238.675s natural78/reaped. Paid0,local0,settled0,reserved0,all5originalDBshashesunchanged. No scoring/efficacy result and no further retry. Separate receipt docs/data-vakra-original-tool-retry-20261016.md; originalUSD6 remains."
+    at = "2026-10-16T06:42:15Z"
 
 [[mission]]
   id = "m-6ef5d095"

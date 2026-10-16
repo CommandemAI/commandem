@@ -60,6 +60,16 @@ unchanged. Any further broken design stops; this is not permission to repeat
 a failed scoring control or replace a cell. All attempts, errors and reserves
 across both attempts count against the original USD6.
 
+## Repaired-attempt status (2026-10-16)
+
+The tool-admission amendment above was frozen at `2fb0fcc5`. Its ONE authorized
+retry completed20/20 original-tool captures and exact wording pairs, then the
+FIRST free counter estimated4,456 tokens against the unchanged4,000 screen.
+It stopped before paid/local/judge inference, estimated spend0/reserve0. All20
+owned contexts/children closed. See [the separate retry receipt](data-vakra-original-tool-retry-20261016.md).
+Other counts, scoring and scientific delivery remain unobserved. No further
+retry or retrospective input-limit amendment is authorized by this status note.
+
 ## Trigger, evidence, mechanism and claim
 
 The owner wants to try VAKRA through the experiment tracker; the coordinator
