@@ -72,7 +72,10 @@ or machine configuration change in the script.
 
 ## Connection and credential handling
 
-Setup takes a server URL and its paired-device token. HTTPS is the default;
+Open **Connection and devices**, enter the server URL, a one-time code created
+on the Mac and a device name, then choose **Pair this device**. The server
+chooses the device's scope. Existing tokens remain available through the
+collapsed manual-token section. HTTPS is the default;
 unencrypted HTTP requires an explicit choice and sends the bearer without TLS,
 so use that option only on a trusted network. URLs containing credentials,
 queries, or fragments are refused. Production HTTP requests refuse redirects.
@@ -84,6 +87,15 @@ client attaches the bearer to requests and redacts it from displayed server
 error messages. Invalid saved metadata can be reset without selecting an
 unidentified vault entry; the client explicitly warns that the credential was
 retained. Known credential deletion failures keep the configuration for retry.
+
+The same section automatically loads paired devices and their scopes. Names
+do not identify which roster row is this computer. **Unpair this device**
+revokes the current paired token only after confirmation; read-only devices
+can revoke themselves. **Forget connection on this computer** removes local
+configuration without claiming server revocation. An uncertain server outcome
+or incomplete local cleanup is reported separately. Code exchange is never
+retried automatically. See [pairing and devices](../docs/windows-pairing.md)
+for the connection lifecycle, qualification record and remaining limits.
 
 The native adapter uses Microsoft's
 [Credential Locker APIs](https://learn.microsoft.com/en-us/windows/apps/develop/security/credential-locker).
