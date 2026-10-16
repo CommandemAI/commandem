@@ -1,5 +1,5 @@
 ---
-status: implementing
+status: implemented
 mission_id: m-23b76060
 ---
 
@@ -422,7 +422,7 @@ selection change was made.
 | A3 | PASS. The receiving probe actually holds the second search until after query editing. Removing only the post-await generation/root/op/query guard publishes stale evidence and produces one intended failure. Restoration rejects the late result. |
 | A4 | PASS. The new14-control class and unchanged20 browser/eight transport controls pass together. Search/edit/Clear never implicitly selects or reads an item; explicit selection then Read remains required. |
 | A5 | PASS. The mounted production binding/actions yield actual menu rosters4→1→4; all three menus end and the same-foreground/prohibited/inactive/keyless assertions pass. Removing only the view filter yields4→4→4 and two intended failures. The restored synthetic initial PNG was inspected: query, Search/Clear, summary, picker and one bounded inert document are visible. |
-| A6 | PENDING final unfiltered Swift terminal, final snapshot filename guard, normal hooks and integration. The affected suite and focused Go gates below already pass. |
+| A6 | PASS. Final unfiltered Swift3534 executed/43 explicit skips/0 failures; normal source commit hooks and immediate land exit0. The expected search-PNG guard, independent reviews, protected source hashes and focused Go gates qualify this bounded task only. |
 
 All three production omission runs compiled, ended naturally with exit1,
 had zero unexpected failures, and restored exact production source before
@@ -489,3 +489,22 @@ reaped without a timeout or foreign signal. Normal commit/hooks and immediate
 integration are the only remaining A6 steps; their actual receipts will be
 recorded after landing. No full Go, installed-app interaction, real vendor
 export, Cursor preview/Apply or pilot acceptance is claimed.
+
+
+### Normal source integration and bounded task closure
+
+Source `e6d2566f309c0cae06b0ff9044964bd3e2e323a7` passed normal commit hooks (including focused Swift and
+Snapshot tests), then normal workbench land exited0 with main and the durable
+bench equal. No DRYRUN, skip-hooks, push or app restart was used. Canonical
+post-merge install/queue behavior remains the ordinary integration path;
+installed-app interaction is not an acceptance claim. Only task
+`t-b4b25250` is closed in this record. Mission752 and its original preview/
+Apply consent, actual export qualification, pilot and handoff tasks stay open.
+
+The three pre-existing guidance drafts and all three protected browser
+transport/test files retain their exact start hashes; the old search draft
+remains unchanged. Private raw logs, captured source revisions, actual menu
+closure facts, criterion omissions, restored/final tests and normal receipts
+are retained under the orchestration packet
+`codex-752-archive-search-20261016`. The earlier failed instruments and first
+full failed run remain visible alongside the successful results.
