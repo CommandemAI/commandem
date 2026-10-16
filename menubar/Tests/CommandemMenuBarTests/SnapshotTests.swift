@@ -196,6 +196,7 @@ final class SnapshotTests: XCTestCase {
             "59d-matrix-bridge-review.png",
             "63-imported-archive.png",
             "63-imported-archive-search.png",
+            "64-cursor-preview-review.png",
         ]
         for name in expected {
             let path = (dir as NSString).appendingPathComponent(name)

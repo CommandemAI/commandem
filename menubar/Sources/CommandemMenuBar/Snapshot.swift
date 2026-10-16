@@ -4326,6 +4326,60 @@ enum Snapshot {
                     searchQuery: .constant("source-labelled"), searchResult: search, search: {}, clearSearch: {})
             }
         }
+        // Value-only Cursor review fixture: original rule-first selection,
+        // grouped proposal indices, explicit conflict and categorical losses.
+        // No review model, source read, process, account or provider is created.
+        if let reviewed = cursorImportReviewSnapshotFixture() {
+            trace("64-cursor-preview-review")
+            shot("64-cursor-preview-review", into: dir, size: CGSize(width: 820, height: 720)) {
+                CursorImportReviewContent(selection: reviewed.capturedSelection, reviewedPreview: reviewed,
+                    loading: false, error: nil, connected: true, change: { _ in }, acknowledge: { _ in },
+                    chooseSourceRoot: {}, chooseArchiveRoot: {}, chooseFiles: {}, preview: {}, close: {})
+            }
+        }
+    }
+
+    private static func cursorImportReviewSnapshotFixture() -> CursorImportReviewedPreview? {
+        let selection = CursorImportReviewSelection(
+            sourceRoot: "/fixture/cursor-selected-source", archiveRoot: "/fixture/private-archive",
+            ownerID: "fixture-source-owner", workspaceID: "fixture-workspace", projectID: "fixture-project",
+            reviewedAssociation: true, sources: [
+                CursorImportReviewSource(kind: "project_rule", path: ".cursor/rules/project.mdc"),
+                CursorImportReviewSource(kind: "chat_markdown", path: "exports/conversation.md")
+            ], privacyContext: .unknown)
+        let request = CursorImportReviewRequest(format: "commandem.cursor-import-preview-request", schemaVersion: 1,
+            sourceRoot: selection.sourceRoot, archiveRoot: selection.archiveRoot,
+            ownerID: selection.ownerID, workspaceID: selection.workspaceID, projectID: selection.projectID,
+            reviewed: true, sources: selection.sources)
+        let chatLosses = ["attachments", "order", "role", "source_ids", "timestamps", "tool_history"].map {
+            CursorImportReviewLoss(field: $0, grade: "unknown", code: "unverified", count: 1)
+        }
+        let ruleLosses = [CursorImportReviewLoss(field: "activation", grade: "partial", code: "unsupported", count: 1)]
+        let chatID = String(repeating: "a", count: 64)
+        let ruleID = String(repeating: "c", count: 64)
+        let projectHash = String(repeating: "d", count: 64)
+        let envelope = CursorImportReviewEnvelope(format: "commandem.cursor-import-preview", schemaVersion: 1,
+            mode: "read_only", reviewDigest: String(repeating: "b", count: 64),
+            qualification: CursorImportReviewQualification(chatSchema: "unqualified_opaque_markdown", ruleActivation: "inactive"),
+            preview: CursorImportReviewPreview(items: [
+                CursorImportReviewItem(index: 0, kind: "conversation", archiveID: chatID,
+                    destination: "imports/external-archive/v1/\(projectHash)/\(chatID).json",
+                    contentSHA256: String(repeating: "e", count: 64), disposition: "conflict",
+                    conflict: "foreign_destination", losses: chatLosses),
+                CursorImportReviewItem(index: 1, kind: "rule", archiveID: ruleID,
+                    destination: "imports/external-archive/v1/\(projectHash)/\(ruleID).json",
+                    contentSHA256: String(repeating: "f", count: 64), disposition: "create",
+                    conflict: nil, losses: ruleLosses)
+            ], summary: CursorImportReviewSummary(items: 2, creates: 1, alreadyPresent: 0, duplicates: 0,
+                conflicts: 1, sources: 2, sourceBytes: 512,
+                losses: (chatLosses + ruleLosses).sorted { $0.field < $1.field })))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let requestBytes = try? encoder.encode(request),
+              let envelopeBytes = try? encoder.encode(envelope),
+              let admitted = try? CursorImportReviewEnvelope.decode(envelopeBytes, selection: selection) else { return nil }
+        return CursorImportReviewedPreview(capturedSelection: selection, request: request,
+                                          requestBytes: requestBytes, envelope: admitted)
     }
 
     private static func planningSyncFixture() -> PlanningSyncSnapshot? {
