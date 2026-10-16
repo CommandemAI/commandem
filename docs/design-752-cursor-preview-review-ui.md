@@ -1,5 +1,5 @@
 ---
-status: implementing
+status: implemented
 mission_id: m-23b76060
 ---
 
@@ -225,3 +225,19 @@ pins remained unchanged, and the waited child was reaped without timeout.
 The working Xcode was selected in this child environment only; no global
 Xcode or installed-app change is implied. Normal source hooks/land and the
 bounded task closure follow this terminal.
+
+
+### Normal source land and bounded task closure
+
+Source `390a6160af7295c9d2b610ea9c45f1a4d6e40693` passed normal commit hooks, including focused Swift and Snapshot controls, then normal workbench land exited0. Main and the durable bench were equal at source integration; no DRYRUN, hook bypass, push or restart was used. This record closes only `t-a397142c`; the original Mission752 desktop Apply/setup consent, real Cursor export/pilot, handoff and rollback work remains open.
+
+The old eleven-path Cursor draft remains exact. Nine protected browser/search/transport/guidance paths retain their start hashes. Source and test pins match the full unfiltered suite. Private raw negatives, immutable current-CLI producer, mounted delivery/pixels, epoch omission/restoration and normal receipts are retained in orchestration/codex-752-cursor-preview-20261016. File-panel delivery, OS external-app activation and installed-app UI are not qualified. The default Xcode queued app build previously failed on Metal; passing child-only Xcode tests do not establish installed-app freshness.
+
+| Criterion | Final bounded verdict |
+| --- | --- |
+| P1 | PASS for mounted fields, declaration acknowledgement, exact Preview argv/stdin and refusal controls. File-panel delivery remains outside coverage. |
+| P2 | PASS for actual current-CLI grouped proposals and synthetic adversarial alias/count/loss cases; six before-stage controls yielded27 intended assertions. No real export fidelity claim. |
+| P3 | PASS: actual held ABA completion fails when only epoch admission is omitted, then restored source passes. |
+| P4 | PASS: actual mounted document, initial/scrolled inspected pixels, inert/escaping/bounds controls. No installed-app interaction. |
+| P5 | PASS for owned child transport controls and four private actual-CLI fixtures; source/archive fingerprints unchanged. No Apply/setup/import mutation. |
+| P6 | PASS for affected81, full3573/43explicit skips/0FAIL, focused Go, normal source hooks/land and protected pins. Installed-app freshness remains unqualified. |
