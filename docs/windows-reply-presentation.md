@@ -4,7 +4,10 @@ Mission `m-eced4d8a`, task `t-a1819960`, follows the owner's ranked parity
 review after presentation polish. Integrated baseline `58aa5aeb` shows raw
 assistant choice fences and does not project generated tool details. Existing
 API controls reproduce both losses before treatment; six healthy cases pass.
-Native UI qualification remains pending at this source preparation stage.
+Product checkpoint `a5681933` passes 330 fresh Windows tests and zero-warning
+ARM64 Debug builds. The final 16 synthetic native screenshots are individually
+viewed and matched to native pixel buffers; the qualified dispatch and read
+runs retain their own actual fixture/observer bindings.
 
 ## Editable choices from message text
 
@@ -54,3 +57,33 @@ graded screenshots are recorded under support
 [the validation record](../windows/VALIDATION.md). Physical x64 acceptance
 remains separate and open. Pairing/device management is the next independent
 unit; project discovery, run history and roadmap rollups are deferred.
+
+## Qualification and limits
+
+Portable qualification passes 98 cases (76 new repository cases and 22 private
+witnesses). Fresh native qualification passes all prior 254 plus the 76 new
+cases, including the owned synthetic Credential Locker round-trip, with zero
+failures or skips. Product and linked fixtures build with zero warnings/errors.
+Actual testhost CPU identity was not separately captured despite requesting ARM64.
+
+Dispatch `506bdfb7` makes the prior five fake workflow mutations plus one edited,
+explicitly sent reply. Read `d7f8bd1d` makes zero across both retained API epochs
+and disables all six mutators while allowing local draft edits. Both retain
+matching source identity/reset controls. The accepted gallery is support
+`orchestration/screens/windows/replies-20261016-final16/`, with per-image hashes
+and each run's actual source/runtime manifest. Failed and sample captures are
+excluded.
+
+The read run uses a qualified private native observation relay to wait for
+completed detail presentation before one user scroll. It changes only the
+fixture DLL/PDB, with the remaining 262 fixture artifacts and all production
+source/runtime inputs unchanged. The original dispatch result is retained
+under its original fixture. Native refusal/positive/collapse/reset controls,
+failed visibility attempts and precise reuse limits are recorded in VALIDATION.
+No historical timeout-cause or timing-performance conclusion follows.
+
+Final closure verifies clean product source, both fixture inventories, absent
+settings and zero owned processes/tasks/compilers, then releases the VM. These
+are supplied-API synthetic checks; configured real-server/provider behavior and
+physical x64 release acceptance remain separate. Pairing/device management is
+next; no implementation of that unit is included here.

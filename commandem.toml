@@ -19319,7 +19319,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-eced4d8a"
   title = "Windows: Native WinUI 3 client, built in the owner's Windows 11 ARM VM"
-  status = "now"
+  status = "next"
   note = "Trigger: owner chose WinUI 3 over Tauri (2026-10-14) and asked to make the Windows 11 ARM VM in VMware Fusion agent-buildable. Scope: VM access over SSH with a dedicated key (owner enables OpenSSH; VM is encrypted so the owner starts it), winget-installed Visual Studio Build Tools + Windows App SDK + .NET SDK (listed to the owner before install); P0 shell + pairing + status + needs-you; later chat, fleet, notifications; bundles the cross-compiled Go core; UI tests via Appium Windows driver/WinAppDriver; ARM64 native and x64 builds, with one real x64 hardware check before release. Acceptance: an agent builds and UI-tests the app in the VM from the Mac; conformance suite passes. Depends: the API contract Mission; Mission 586 core groundwork (ConPTY + Job Objects, service and notification bridges)."
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -19358,6 +19358,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-a1819960"
     title = "Qualify editable assistant choice chips and rich replies on Windows"
+    done = true
 
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
@@ -19422,6 +19423,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner assigned the first ranked parity unit after polish landed as58221f5e+58aa5aeb. Existing Windows displays raw options fences and ignores generated reply details. One shared text parser will provide single/multi choices staged into an editable draft, never automatic Send, plus bounded native rich text and collapsed details. Existing payloads only. Immutable58 baseline REDs and healthy controls precede treatment; focused portable/native tests, zero-warning ARM64 builds and fresh graded screenshots required. Pairing/device management follows separately; physical x64 stays open. Preregistration orchestration/evidence/codex-windows-replies-20261015/PREREGISTRATION.md."
     at = "2026-10-15T23:41:15Z"
+
+  [[mission.comment]]
+    text = "Editable assistant choices/rich replies qualified on a5681933, base58aa5aeb. Actual baseline2 API RED+6healthy and5 native missing-feature REDs precede treatment; unshipped image/code/decision and retired-checkbox regressions have matching RED/GREEN controls. Shared parser stages editable single/multi/source-order duplicate choices with zero auto-send; immutable message/epoch checks reject stale context; native allowlist/folds/generated live details use existing payloads. Fresh Windows330 tests (254+76) and ARM64 product/fixtures zero-warning builds PASS; portable98 (76+22). Dispatch506b10 retains normal5+explicit edited Send1+reset0; read d7f8 six images has epochs0+0/all6mutatorsdisabled. All16 originals root+independent viewed and decoded to last3 equal native buffers; gallery orchestration/screens/windows/replies-20261016-final16/. Failed detail-visibility observers retained; actual native completed/fullclip/three-render-frame relay qualified collapsed/both-expanded-partial/completed/collapse/reset controls before fresh31-stepSample66c and read gate. Exact prior timeout cause/performance/testhostCPU unknown. Observational host changes only privateDLL/PDB; other262 artifacts and production inputs unchanged; per-unit originaldispatch/newread bindings explicit. Final21cd clean123source/264product/both264fixtures/privatepins, settingsabsent/tasks/processes/compilers0, VMreleased. No real server/provider/install/land/push; physicalx64 t-727a80d4 open. Pairing/device management next. Evidence orchestration/evidence/codex-windows-replies-20261015/."
+    at = "2026-10-16T05:28:39Z"
 
 [[mission]]
   id = "m-85b52648"

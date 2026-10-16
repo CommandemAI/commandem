@@ -112,6 +112,18 @@ inbox ages are recomputed when presented, including after failed refreshes.
 Chat renders separate selectable message cards with You/Agent speaker labels,
 paged history and streamed turns. System and tool messages retain their own
 labels; unknown roles use Message without changing the generated payload.
+Assistant `options` and `options-multi` fences render as choices. Clicking a
+choice fills an editable draft; multi-selection uses an explicit Use selected
+action. Neither action sends automatically. Duplicate labels retain their
+source positions, and stale message/context callbacks cannot replace a new
+draft. Read-only devices can edit locally while Send remains disabled.
+
+Assistant replies support native headings, lists, quotes, emphasis, literal
+code and explicit HTTP(S) links. Thinking/tool sections start collapsed and
+retain literal output, path and failure state. Long replies have an explicit
+expansion control. This is a Markdown subset; HTML and images are not executed.
+See [the reply behavior record](../docs/windows-reply-presentation.md).
+
 Approvals supports decisions, Roadmap is read-only, and Runs and tasks supports
 confirmed stop requests and adding tasks to the queue.
 Session reads and resumed turns use the session's source project, including
@@ -161,6 +173,12 @@ The subsequent presentation-polish checkpoint `508b747d` passes **254 fresh
 Windows VM tests**, zero failures/skips, including 31 new formatter cases.
 Its ARM64 Debug product and both linked fixtures build with zero warnings/errors.
 This is a new native run, separate from the historical P3 evidence reuse.
+The assistant-reply checkpoint `a5681933` passes **330 fresh Windows tests**,
+zero failures/skips: all prior 254 plus 76 new cases. Product and linked fixture
+ARM64 Debug builds have zero warnings/errors. Its private presentation observer
+is separately built and qualified; only the fixture DLL/PDB change, with
+production inputs and the other 262 fixture artifacts unchanged. Requested
+ARM64 still does not establish actual testhost CPU identity.
 Portable tests exclude the native Locker case and cannot establish that a window
 was seen. Private UI fixtures inject synthetic data into the same view source;
 they do not contact a server or provider or read saved credentials.
@@ -190,7 +208,7 @@ disables all six action controls. All eight fresh **1164 x 903** screenshots
 are individually viewed by root and independent reviewers and verified against
 three matching native pixel buffers. The P3 gallery and source manifest are
 under support `orchestration/screens/windows/819eb199a16645879f955df32f75dd29/`.
-The latest polish gallery is
+The earlier polish gallery is
 `orchestration/screens/windows/2fc4938ec8944847979ab05cdf2da959/`: all eight
 native images are individually viewed and matched to three equal native pixel
 buffers. Matching controls qualify all five owner-reported presentation fixes
@@ -198,6 +216,17 @@ and failed-refresh age updates. Dispatch still makes five synthetic actions;
 read scope makes zero and disables all six action controls. See
 [the polish record](../docs/windows-parity-polish.md) for policies and the
 ranked remaining Android/web parity gaps.
+The reply gallery is
+`orchestration/screens/windows/replies-20261016-final16/`: exactly 16 accepted
+originals (ten dispatch and six read), individually viewed and decoded against
+three equal native buffers. Dispatch makes five existing fake actions plus one
+explicitly sent edited reply; selecting or expanding alone sends nothing. Read
+scope makes zero mutations across both API epochs and leaves all six mutators
+disabled while choices can edit a local draft. Each run retains its own actual
+fixture/observer pins; the old dispatch is reused without claiming a rerun on
+the new observational host. All failed and sample images remain outside this
+gallery. Pairing/device management is the next separate unit.
+
 Retained private capture failures, their diagnoses and matching controls
 are recorded in [VALIDATION.md](VALIDATION.md); they require no product change.
 These checks use no saved connection, real server or provider. The separate
