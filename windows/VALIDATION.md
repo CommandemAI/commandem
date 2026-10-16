@@ -739,3 +739,108 @@ No real server/provider, saved credential read, installer, physical x64 device
 or timing-performance result is claimed. Physical release task `t-727a80d4`
 stays open. [The polish record](../docs/windows-parity-polish.md) ranks remaining
 Android/web parity gaps without implementing them.
+
+## Assistant choices and richer replies
+
+Mission `m-eced4d8a`, task `t-a1819960`, is qualified on product checkpoint
+`a5681933`. **330 fresh Windows tests** pass with zero failures/skips: all prior
+254 plus 76 new cases, including the owned synthetic Locker round-trip. ARM64
+Debug product and linked fixtures build with zero warnings/errors. Apphost PE
+values are ARM64; actual testhost CPU was not separately measured. Portable
+qualification passes 98 cases (76 new repository cases plus 22 private witnesses)
+and makes no native UI/Locker claim.
+
+Final dispatch `506bdfb7` and read `d7f8bd1d` qualify the supplied-API workflows.
+Dispatch retains the prior five mutations, then one edited reply sent only by
+explicit Send; its separate response-gated reset epoch adds zero (5 + 1 + 0).
+Read retains two zero-mutation API epochs, all six disabled mutators and its
+server reason while local choices/draft edits remain available. Actual controls
+qualify source-reference/epoch identity through prepend, refresh and reset,
+source-order duplicate multi labels, literal user/code/empty opposites, native
+rich styles, collapsed/expanded generated details, long-body expansion and
+completed live tool details without a duplicate reply.
+
+Exactly **16 original 1164 x 903 PNGs** are individually viewed by root and the
+independent UI reviewer. Each opaque PNG decodes exactly to its last three equal
+native BGRA buffers, with selected reference, loaded state and generation stable.
+The durable gallery contains only accepted six standard dispatch/two standard
+read images plus single/multi/detail/long feature images in each mode:
+`orchestration/screens/windows/replies-20261016-final16/`.
+
+The trigger is the owner's Android/web parity review. Immutable integrated
+baseline `58aa5aeb` actually fails two existing-API witnesses: recognized
+assistant fences remain in display text and completed live tool details are
+lost; six healthy witnesses pass. Matching native baseline receives six history
+cases and lacks five expected features (single/multi choices, native rich text,
+generated detail expanders and long-body folding), while user/code/empty
+opposites remain literal. The treatment shares one parser, stages editable
+choices without auto-send and renders a native allowlist over existing generated
+payloads. No wire fields or production dependencies change. See
+[the behavior record](../docs/windows-reply-presentation.md).
+
+Preserved unshipped drafts first fail image-literal, truncated-code and
+unconsumed-decision-fence controls (2, 2 and 4 failures), then pass their matching
+controls. A real native component separately delivers a retired checkbox event
+after view rebinding: before the guard it contaminates the current selection;
+after the guard it is ignored while current selection works. This convicts an
+unshipped component regression, not ordinary reachability in shipped baseline
+58, whose workspace normally replaces a row for a new source. The FontWeights
+namespace compile failure and private fixture list/bundle preparation failures
+are retained as instrument/compilation failures, never semantic REDs.
+
+Failed samples `48238c87` and `968ddc85` expose detail viewport visibility.
+A diagnostic shows the exact native fields can be scrolled into view. A later
+target-scroll diagnostic is noncausal because its fields are already visible
+before each action. A detail-only final predicate read is separately validated
+by seven true/false/no-signal/exact-evidence controls; successful sample `b6616bc6`
+does not use that fallback. Read `6d9c9190` still refuses visibility. A known-offset
+control `50334d99` qualifies one real bottom TextRange scroll, but sample `db3fbb0e`
+then passes and read `93f760fa` still refuses. The latter records incomplete
+glyph bounds (output 4 pixels, path offscreen) after the action despite expanded
+peers and a TextPattern. These are retained negatives; no failed partial PNG
+enters the final gallery, and peer availability is not accepted as readiness.
+
+The installed SDK 1.6.250602001 template is hashed (`fc92fb42`) and inspected.
+Its expanded state makes content visible before its state storyboard completes;
+visual-state notification alone does not establish that completion. A private
+observation relay therefore captures actual storyboard completions and requires
+current source/epoch/live template parts, interpreted full local clip geometry,
+zero transform and three distinct real Rendering frames matching within 0.01 DIP.
+Unsupported/absent expected clips refuse. Cached readiness permanently invalidates
+on later collapse; reset removes handlers. It changes no product, animation,
+focus or scroll property. The external test still performs one real bottom scroll
+and the unchanged all-five-field/finite-text visibility check with its 20-second
+bound. Local presentation readiness does not claim instantaneous viewport scroll
+completion or a timing benchmark.
+
+Actual native controls `b828e364` discriminate the old peer condition: both peers
+are expanded/current/visible, yet the second storyboard is active, has no captured
+completion and its local content does not fit; readiness refuses. Both recorded
+TranslateY values are zero, so no measured nonzero progression is claimed. Later,
+both captured completions plus interpreted InsetClip containment and three real
+frames pass. Initial collapsed, same-reference collapse-after-ready and reset
+controls refuse; callbacks unsubscribe. Fresh sample `66c059e6` passes 31 steps,
+the detached-element negative and three root/independent visual/native-buffer
+grades before a new source-bound gate admits the final read run. Exact historical
+timeout animation/layout/provider cause remains unknown.
+
+The observational fixture has a fresh zero-warning ARM64 build; only its private
+DLL/PDB differ, and its other 262 artifacts and all production inputs match the
+qualified original. Dispatch retains its original App/probe/fixture binding;
+read uses the new one. Their per-unit manifests disclose both maps, with no
+same-binary or dispatch-rerun claim. The native 330 result and product build are
+direct original runs, not repeated for this private observation-only change.
+
+Final read-only closure `21cd46b1` verifies clean `a5681933`, 123 source files,
+264 product artifacts, both 264-file fixtures, four effective eight-file private
+source maps and both actual UI launch inventories. Settings stay absent;
+owned tasks/processes/compilers are zero, no cleanup signals are sent and the VM
+slot is released. Subsequent repository edits are documentation and this mission's
+record only. Evidence, preregistration, negative receipts and independent grades
+are under support `orchestration/evidence/codex-windows-replies-20261015/`.
+
+Task `t-a1819960` is complete for this synthetic native client qualification.
+No configured real-server/provider session, network-traffic measurement,
+installer, physical x64 or performance result is claimed. Physical release task
+`t-727a80d4` remains open. Pairing/device management is next; project discovery,
+run history and roadmap rollups remain deferred.
