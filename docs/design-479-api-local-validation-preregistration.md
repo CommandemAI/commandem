@@ -3,9 +3,11 @@ mission_id: m-29777014
 ---
 # VAKRA capability-1 API/local wording sample — preregistration
 
-Written 2026-10-15, before any new control or model invocation. **PREPARE ONLY;
-NOT STARTED. Adapter implementation and sample execution need separate owner
-approvals.** The stable tracker key is
+Written 2026-10-15, before any new control or model invocation. Updated
+2026-10-16 with owner approval: **“Build the adapter, then run the sample once
+its tests pass (up to $6)”**. Adapter build is approved; ONE frozen sample is
+conditionally approved after qualification. **NOT STARTED; runtime admission
+remains HOLD**, as documented in [the adapter record](design-479-api-local-adapter.md). The stable tracker key is
 `vakra-native-codex-validation-20261015`; its legacy name does not select Codex
 for this phase. Capability 4 injection remains parked. This is the sole current
 sample preregistration, replacing the prior Codex packet as the current intent
@@ -166,7 +168,7 @@ Round reservations upward in integer microdollars. Persist prior to send and
 recover conservatively after interruption. The tracker cap and `op --budget`
 are planning declarations, not this enforcement mechanism.
 
-## Separate PROPOSED adapter unit — build approval pending
+## Adapter unit — approved 2026-10-16; live admission still HOLD
 
 Estimated **L (2-3 focused implementation/review sessions)**, followed by fake
 transport qualification and a separately approved live sample. Proposed files:
@@ -216,8 +218,10 @@ Required controls, written/run against real candidate paths before fixes:
 5. A dry-run controller sends ZERO provider/model/tool requests and refuses to
    run without separately recorded adapter-build and exact run approvals.
 
-No adapter source is changed in this unit. The proposed future CLI is a contract,
-**NOT AN EXISTING OR RUNNABLE COMMAND**:
+The original PREPARE-only phase changed no adapter source. The implementation
+now has a real prepare CLI and an admission-only run CLI that returns HOLD
+before any credential read or request. The command shape below records intent;
+it is **not a claim that live admission has qualified**:
 
 ```text
 python3 scripts/capstone/vakra_api_local_sample.py run --prereg docs/design-479-api-local-validation-preregistration.md --prepared <private-frozen-pack> --profile console --billing-route api_credits --max-usd 6 --approval <fresh-owner-run-approval> --output <fresh-private-root>
@@ -227,28 +231,26 @@ Do not run the archived benchmark directly as a substitute: it has neither an
 Anthropic judge backend nor these budget/lifecycle/credential boundaries. After
 build approval, the implementation must publish its actual `--help`, qualified
 prepare/validate commands and exact executable run command before asking for
-run approval. This document alone authorizes none of them.
+run approval. The owner quote above authorizes one sample after qualification; it does not
+supersede failed criteria or authorize an expanded run.
 
 ## Tracker and dry-run admission
 
-The ONE existing row is refreshed in place: `preregistered`,
-`execution_phase="sample"`, `billing_route="api_credits"`, cap6, declared IDs,
-new prereg; current result/spend empty. Current owner_approval date/quote stay
-empty pending fresh approval; prior approval is preserved below, not reused for
-a different route/study. Criterion findings retain missing judge/budget adapter,
-build approval, execution approval and not-run delivery. They are not suppressed
-to make a green plan. No extra row doubles the6-dollar rollup.
+The ONE row is now `approved`, `execution_phase="sample"`, with the exact
+2026-10-16 owner quote and conditional scope. Actual spend/results remain empty.
+C5 records build approval; C6 records conditional execution approval. Neither
+is a live criterion pass. C3/C4 remain blocked on strict runtime qualification;
+C7 remains NOT_RUN. Planning admission and runtime admission are distinct.
+The original synthetic-approval planning control is historical only.
 
-`commandem op plan --json` is dry-run unless `--stage` is passed. This preparation
-uses an isolated project/registry with this exact declaration and Mission479
-explicitly eligible, asserting it was selected. Expected actual result is
-`missing_owner_approval` refusal. A second, **SYNTHETIC APPROVAL ONLY** private
-fixture may admit solely to prove intent/cap wiring: it must still show adapter
-and criterion findings, persist no operation/run and contact no provider. The
-synthetic tuple must never be written to the real declaration. This does not
-prove runnable study readiness. Exact commands/exits/output are recorded in the
-preparation receipt after local checks; no invocation is represented by these
-written expectations.
+The strict4000-token proof is unresolved: official token counting is described
+as an estimate, not a certified upper bound. The adapter therefore refuses live
+inference rather than guess or truncate. A disclosed alternative admission
+proposal is in the adapter record; it is not adopted by this approval update.
+The control packet freezes an explicit grounded confidence claim for fixture1;
+fixture3 must be incorrect/abstaining/non-claiming, while its grounding label is
+recorded without imposing a new unregistered expected label. All three rubric
+calls still run; fixture2 still must fail correctness AND grounding.
 
 ## Prior phase — preserved documentary evidence, not current approval
 

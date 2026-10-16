@@ -36,7 +36,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		{"committee-audit-validation-20261015", "done", "m-58d35481", false},
 		{"agent-builder-m4-live-sample", "done", "m-ad137ec2", false},
 		{"impossiblebench-lcb-full-set-request-20261015", "parked", "m-5afd29d2", false},
-		{"vakra-native-codex-validation-20261015", "preregistered", "m-29777014", false},
+		{"vakra-native-codex-validation-20261015", "approved", "m-29777014", false},
 		{"vakra-local-gptoss20b-capability1-historical", "done", "m-29777014", false},
 		{"matrix-592-weak-gold-redesign", "approved", "m-2823edae", false},
 		{"honeypot-opportunity-2x2x2", "done", "", false},
@@ -65,7 +65,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			}
 			if expected.name == "vakra-native-codex-validation-20261015" {
 				// This one stable row was intentionally refreshed from historical
-				// backfill to a current, still-unapproved sample preparation.
+				// backfill to a current conditional sample approval; no live result.
 				if row.ExecutionPhase != "sample" || len(row.ResultsPaths) != 0 {
 					t.Fatal("current VAKRA sample needs explicit intent and no invented current results")
 				}
@@ -113,8 +113,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 	criterion("vakra-native-codex-validation-20261015", "Current C2: declared population versus observed identity", "unknown")
 	criterion("vakra-native-codex-validation-20261015", "Current C3: Anthropic API and API-judge adapter", "blocked")
 	criterion("vakra-native-codex-validation-20261015", "Current C4: API/local/judge resource boundary", "blocked")
-	criterion("vakra-native-codex-validation-20261015", "Current C5: separate adapter-build approval", "pending")
-	criterion("vakra-native-codex-validation-20261015", "Current C6: fresh sample execution approval", "pending")
+	criterion("vakra-native-codex-validation-20261015", "Current C5: separate adapter-build approval", "pass")
+	criterion("vakra-native-codex-validation-20261015", "Current C6: fresh sample execution approval", "approved")
 	criterion("vakra-native-codex-validation-20261015", "Current C7: live delivery and sample verdict", "not_run")
 	criterion("matrix-592-weak-gold-redesign", "Unique human judgments", "fail")
 	criterion("matrix-592-weak-gold-redesign", "Cross-provider judgments", "fail")
@@ -148,8 +148,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		}
 	}
 	vakra := byName["vakra-native-codex-validation-20261015"]
-	if !strings.Contains(vakra.StatusSource, "PREPARE-only") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || recordedOwnerApproval(vakra.OwnerApproval) || strings.TrimSpace(vakra.OwnerApproval.Quote) != "" || vakra.Status != "preregistered" {
-		t.Fatal("current VAKRA preparation lost declared/unobserved provenance or reused historical approval")
+	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || vakra.Status != "approved" {
+		t.Fatal("current VAKRA conditional approval lost declared/unobserved provenance or the exact current owner quote")
 	}
 	for _, c := range vakra.Criteria {
 		if strings.HasPrefix(c.Name, "A") {

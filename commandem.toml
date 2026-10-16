@@ -648,8 +648,8 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 [[experiment]]
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
-status = "preregistered"
-status_source = "PREPARE-only phase refresh requested 2026-10-15. Proposed capability1 API/local validation sample NOT_STARTED. Fresh adapter-build approval and sample execution approval are separately pending. Prior approved/not-started correction is preserved verbatim in the preregistration's Prior phase section."
+status = "approved"
+status_source = "Owner 2026-10-16 approved adapter implementation followed by one conditional frozen sample after tests pass, cap USD6. NOT_STARTED; runtime admission remains HOLD, not an observed execution."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
@@ -660,15 +660,15 @@ model_source = "declared pinned requests, official Anthropic model documentation
 model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
 billing_route = "api_credits"
 cap_usd = 6.0
-headline = "PREPARE ONLY. Proposed capability1 Sonnet/Anthropic-API plus local gpt-oss:20b sample with API judges, cap USD6. NOT_STARTED. Anthropic/API-judge and budget adapter gaps block a runtime command. Fresh adapter-build and execution approvals pending separately. Prior offline/synthetic GO is not a new sample verdict. Actual spend, live serving identities, delivery and attempts unknown."
-evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "No new run, result, actual spend, account/profile probe, provider observation, adapter build approval or expansion approval is asserted."]
+headline = "Approved conditional capability1 sample: Sonnet/Anthropic API plus local gpt-oss:20b, API judges, cap USD6. NOT_STARTED. Fake-only adapter qualification is in progress; strict input-bound and live provenance findings remain explicit. Actual spend and live delivery unknown."
+evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "No new run, result, actual spend, account/profile probe, provider observation or expansion approval is asserted. Adapter build and one conditional sample were approved 2026-10-16."]
 # Actual spend remains unknown: spend_usd/spend_source/spend_evidence absent.
 
 [experiment.owner_approval]
-date = ""
-quote = ""
-scope = "PENDING fresh owner execution approval for this exact API/local capability1 sample, API judges and USD6 cap. PREPARE-only planning does not grant approval. Adapter implementation requires separate owner approval."
-source = "Current PREPARE-only request; historical approval is archived in the preregistration Prior phase section and is not current execution authorization."
+date = "2026-10-16"
+quote = "Build the adapter, then run the sample once its tests pass (up to $6)"
+scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run."
+source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff and current conversation."
 
 [[experiment.criteria]]
 name = "Current C1: capability1 protocol and discriminating sample"
@@ -686,25 +686,25 @@ evidence = ["Exact API request IDs are declared from official docs verified by t
 name = "Current C3: Anthropic API and API-judge adapter"
 requirement = "An approved implementation must deliver the frozen API/local sample and API judging through an auditable adapter before a runnable command is offered."
 verdict = "blocked"
-evidence = ["Required Anthropic/API-judge adapter is absent. No adapter build is authorized by PREPARE-only planning."]
+evidence = ["Owner-approved fake-qualified adapter groundwork is in progress; live source/tool/credential admission and S1-S7 remain unqualified. See docs/design-479-api-local-adapter.md."]
 
 [[experiment.criteria]]
 name = "Current C4: API/local/judge resource boundary"
 requirement = "An approved implementation must account for API model and judge costs, retries and local attempts within the owner-approved sample boundary; dollars are separate from capability1 and logical cell counts."
 verdict = "blocked"
-evidence = ["Prior native-Codex launch cap does not enforce the USD6 API/local/judge budget; the applicable budget adapter remains a gap."]
+evidence = ["Shared durable pre-send budget is under fake qualification. Strict source-qualified4000-token input bound remains unresolved; live qualifier returns HOLD before any request. No reported spend or live enforcement claim."]
 
 [[experiment.criteria]]
 name = "Current C5: separate adapter-build approval"
 requirement = "Owner explicitly approves the concrete adapter implementation proposal before production code is built."
-verdict = "pending"
-evidence = ["No production code/build approval supplied; this unit is documentation/declaration preparation only."]
+verdict = "pass"
+evidence = ["Owner 2026-10-16: Build the adapter, then run the sample once its tests pass (up to $6). Build approval is distinct from any measured runtime verdict."]
 
 [[experiment.criteria]]
 name = "Current C6: fresh sample execution approval"
 requirement = "After reviewing preparation and remaining findings, owner explicitly approves the exact fresh sample scope, route, models/judges and cap; record exact words/date/scope/source."
-verdict = "pending"
-evidence = ["Current owner_approval is intentionally incomplete. The prior quote is preserved only as historical evidence."]
+verdict = "approved"
+evidence = ["Exact owner approval/date/scope recorded above; execution is conditional on adapter tests and runtime admission. No request, spend or live criterion is asserted."]
 
 [[experiment.criteria]]
 name = "Current C7: live delivery and sample verdict"
@@ -6926,6 +6926,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Preregister the capability1 Sonnet API/local20b validation sample in the tracker; preserve prior Codex evidence and expose adapter, budget and separate approval gaps (PREPARE ONLY)."
     done = true
 
+  [[mission.task]]
+    id = "t-8f664fb2"
+    title = "Qualify the owner-approved Anthropic/API-credit judge and shared USD6 pre-send budget adapter with fake receiving controls; keep live sample HOLD until strict runtime prerequisites qualify"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -7077,6 +7082,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-15 bounded preparation READY: cap1 prereg20subjects+3scoring fixtures, declared Sonnet5 API/local20b and Sonnet5+Opus5.5 API judges, estimated3.81024USD allocation within6USD cap. Semantic metadata RED then116package nodes PASS;41focused CLI/op nodes+designID PASS. Real isolated opplan refuses missing_owner_approval; synthetic-only approval opposite binds exact sample/cap and preserves7readiness findings; no stage/provider. Anthropic judge/budget adapter build and exact run approval remain separately pending; all live scientific criteria NOT_RUN. Prior Codex approval/A1-A7 archived literally; other rows/frozen sources preserved."
     at = "2026-10-15T20:03:50Z"
+
+  [[mission.comment]]
+    text = "Owner 2026-10-16 approved adapter then one sample after tests (up to USD6). Actual archive receiving over-budget RED and timeout-to-zero RED retained; shared durable budget, strict judge, metered factories and local guard qualified with fakes. Composed138 judge/10API/10local synthetic sends; actual books tool-only startup/copy/schema/owned-child closure qualified after two retained INCONCLUSIVE startup attempts. No paid inference, live20b load or S1-S7 result. Runtime remains HOLD at strict4000-input proof; token counter is documented as an estimate. Source/credential/full-controller live admission remains explicit. docs/design-479-api-local-adapter.md."
+    at = "2026-10-16T05:09:18Z"
 
 [[mission]]
   id = "m-6ef5d095"

@@ -136,17 +136,17 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 
 	t.Run("vakra-current-preparation-keeps-prior-approval-and-verdicts-separate", func(t *testing.T) {
 		row := byName["vakra-native-codex-validation-20261015"]
-		if row.Status != "preregistered" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "PREPARE-only") || !strings.Contains(row.StatusSource, "NOT_STARTED") {
-			t.Fatal("current VAKRA sample must remain explicit preparation, not historical approval or observed execution")
+		if row.Status != "approved" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "conditional") || !strings.Contains(row.StatusSource, "NOT_STARTED") {
+			t.Fatal("current VAKRA sample must retain conditional approval without claiming observed execution")
 		}
-		if row.OwnerApproval == nil || recordedOwnerApproval(row.OwnerApproval) || strings.TrimSpace(row.OwnerApproval.Date) != "" || strings.TrimSpace(row.OwnerApproval.Quote) != "" {
-			t.Fatal("fresh VAKRA execution approval must remain incomplete; historical approval cannot authorize this phase")
+		if row.OwnerApproval == nil || !recordedOwnerApproval(row.OwnerApproval) || row.OwnerApproval.Date != "2026-10-16" || row.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" {
+			t.Fatal("fresh VAKRA approval must keep its exact quote/date; historical approval remains separate")
 		}
 		if row.SpendUSD != nil || row.CapUSD == nil || *row.CapUSD != 6 || row.BillingRoute != "api_credits" || !reflect.DeepEqual(row.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(row.ModelSource, "declared") || !strings.Contains(row.ModelSource, "no observed serving identity") {
 			t.Error("current VAKRA declaration lost its single cap, API/local request pins or unobserved-delivery qualification")
 		}
-		if err := CheckStudyPrerequisites(root, row.Declaration, "sample"); err == nil || !strings.Contains(err.Error(), "missing_owner_approval") || strings.Contains(err.Error(), "missing_preregistration") {
-			t.Errorf("contained preregistration must qualify while fresh execution still refuses missing_owner_approval: %v", err)
+		if err := CheckStudyPrerequisites(root, row.Declaration, "sample"); err != nil {
+			t.Errorf("conditional approval must admit planning while runtime qualification stays separate: %v", err)
 		}
 
 		prior := vakraPriorPhaseDeclaration(t, root)

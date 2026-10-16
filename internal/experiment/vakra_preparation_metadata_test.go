@@ -34,8 +34,8 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if matches != 1 {
 		t.Fatalf("stable VAKRA declaration count=%d; want1", matches)
 	}
-	if sample.Status != "preregistered" {
-		t.Errorf("status=%q; want preregistered preparation, not historical approval", sample.Status)
+	if sample.Status != "approved" {
+		t.Errorf("status=%q; want approved conditional sample, not running", sample.Status)
 	}
 	if !sample.LifecycleOnly || sample.MissionID != "m-29777014" || sample.ExecutionPhase != "sample" {
 		t.Error("current declaration lacks exact Mission/sample intent")
@@ -49,18 +49,18 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD != nil || len(sample.ResultsPaths) != 0 || len(sample.Results) != 0 {
 		t.Error("current cap must remain6, actual spend unknown, and prior docs must not masquerade as current results")
 	}
-	if sample.OwnerApproval != nil && (strings.TrimSpace(sample.OwnerApproval.Quote) != "" || strings.TrimSpace(sample.OwnerApproval.Date) != "") {
-		t.Error("current execution approval must remain incomplete; prior literal tuple belongs in historical evidence")
+	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || sample.OwnerApproval.Date != "2026-10-16" {
+		t.Error("exact current owner approval/date must be recorded separately from historical evidence")
 	}
-	if !strings.Contains(sample.StatusSource, "PREPARE-only") || !strings.Contains(sample.Headline, "capability1") || !strings.Contains(sample.Headline, "API judges") {
-		t.Error("current preparation-only scope/model/judge boundary missing")
+	if !strings.Contains(sample.StatusSource, "conditional") || !strings.Contains(sample.Headline, "capability1") || !strings.Contains(sample.Headline, "API judges") {
+		t.Error("current conditional scope/model/judge boundary missing")
 	}
 	required := map[string]string{
 		"Current C2: declared population versus observed identity": "unknown",
 		"Current C3: Anthropic API and API-judge adapter":          "blocked",
 		"Current C4: API/local/judge resource boundary":            "blocked",
-		"Current C5: separate adapter-build approval":              "pending",
-		"Current C6: fresh sample execution approval":              "pending",
+		"Current C5: separate adapter-build approval":              "pass",
+		"Current C6: fresh sample execution approval":              "approved",
 		"Current C7: live delivery and sample verdict":             "not_run",
 	}
 	for _, criterion := range sample.Criteria {
@@ -78,7 +78,7 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 		t.Errorf("current unresolved findings were omitted: %v", required)
 	}
 	refusal := CheckStudyPrerequisites(filepath.Dir(manifest), sample.Declaration, "sample")
-	if refusal == nil || !strings.Contains(refusal.Error(), "missing_owner_approval") {
-		t.Errorf("actual PREPARE-only execution admission must refuse missing_owner_approval; got %v", refusal)
+	if refusal != nil {
+		t.Errorf("recorded approval should admit planning; runtime criteria remain separate: %v", refusal)
 	}
 }
