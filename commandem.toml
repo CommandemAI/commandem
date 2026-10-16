@@ -649,52 +649,50 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
 status = "parked"
-status_source = "Owner conditional approval preserved, prior two attempts HOLD before inference (latest first estimate4456>4000 after20 original-tool captures). Owner2026-10-16 selected Amend screen and retry within $6 (Recommended): explicit API65536 screen plus local headroom under qualification before ONE fresh frozen attempt, same aggregateUSD6, prior spend0."
+status_source = "Owner conditional approval and amendments preserved; ONE source135a2f4d retry completed2026-10-16 HOLD: all20 captures/10 local proofs/28 free counts passed, first judge inference HTTP429 rate_limit_error. Actual charge UNKNOWN; uncertain USD2.00512 reservation retained under same aggregate USD6. No automatic retry."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
-results_paths = ["docs/data-vakra-original-tool-retry-20261016.md"]
+results_paths = ["docs/data-vakra-wide-screen-retry-20261016.md"]
 data_paths = []
 models = ["claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"]
 model_source = "declared pinned requests, official Anthropic model documentation verified by the preparation lane 2026-10-15; local Ollama tag declared; no observed serving identity or delivery"
 model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
 billing_route = "api_credits"
 cap_usd = 6.0
-headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, same USD6. Repaired admission20/20; first free count4456 exceeds4000. Zero paid/local inference and estimated spend0; no scientific finding."
-evidence = ["docs/design-479-api-local-validation-preregistration.md: Prior phase (preserves the complete prior approval tuple and A1-A7 verdicts verbatim)", "docs/design-479-sample-acceptance-contract.md:A1-A7 (prior Codex receipt checks only)", "docs/design-479-sample-invocation-budget.md:B1-B6 (prior native-Codex synthetic CLI-launch boundary only; does not enforce this API/local/judge sample's dollars)", "The stable experiment name is historical; no Codex invocation or gpt-6-sol delivery is requested for this phase.", "Actual controller admission attempt and0 inference observed2026-10-16; see named admission receipt. API model responses, invoice spend, scientific results and expansion remain unobserved/unapproved. The original conditional approval plus token amendment remain recorded."]
-spend_usd = 0.0
-spend_source = "estimate"
-spend_evidence = ["docs/data-vakra-original-tool-retry-20261016.md: one free counter response, zero paid/local inference and zero reservations; aggregate spend0 across both attempts. No invoice/account observation."]
+headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, same USD6. Admission passed; first judge returned429. One uncertain USD2.00512 reservation, actual spend UNKNOWN;0 subject cells/local inference, no scientific finding."
+evidence = ["docs/design-479-api-local-validation-preregistration.md: frozen current protocol and distinct Prior phase", "docs/data-vakra-wide-screen-retry-20261016.md: actual source135 terminal/HTTP429/accounting/S1-S7", "Earlier9e6015c3 and2fb0fcc5 stops remain historical, zero-inference/zero-reservation receipts; neither is regraded as a scientific result."]
+spend_evidence = ["docs/data-vakra-wide-screen-retry-20261016.md: one inference dispatch returned429 with no usage; settled estimate0 is not zero charge. Full uncertain USD2.00512 retained against aggregate USD6; actual/invoice charge UNKNOWN. No refund, reset or automatic retry."]
 
 [experiment.owner_approval]
 date = "2026-10-16"
 quote = "Build the adapter, then run the sample once its tests pass (up to $6)"
-scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run. Token amendment approved separately: Amend token admission; keep $6 cap (Recommended), 2026-10-16. Tool repair/retry approved separately: Repair and retry within $6 (Recommended), 2026-10-16; same aggregate cap, prior spend0. Further owner2026-10-16: Amend screen and retry within $6 (Recommended), prospective API65536 screening plus explicit local input/output headroom, ONE fresh attempt, same aggregateUSD6. No full run or expansion."
+scope = "Adapter build, then ONE frozen capability1 wording sample: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. Owner amendments: Amend token admission; keep $6 cap (Recommended); Repair and retry within $6 (Recommended); Amend screen and retry within $6 (Recommended), all2026-10-16. The last approved attempt was consumed at source135a2f4d and stopped on429; retain USD2.00512 uncertain reservation. A future attempt requires cost/API reconciliation and fresh go-ahead. No expansion/full run."
 source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff and current conversation."
 
 [[experiment.criteria]]
 name = "Current C1: capability1 protocol and discriminating sample"
 requirement = "Freeze the capability1 sample population/controls and broken-design outcomes before implementation or execution; report a verdict per criterion. Prior injection/offline GO remains prior-phase evidence."
 verdict = "preregistered"
-evidence = ["docs/design-479-api-local-validation-preregistration.md: Frozen sample and Criteria written first at9e6015c3; actual controller admission stopped before any scientific control or model inference. See docs/data-vakra-api-local-admission-20261016.md."]
+evidence = ["Prospective protocol frozen at135a2f4d before one actual retry. docs/data-vakra-wide-screen-retry-20261016.md contains actual S1-S7; controls did not finish. Prior Codex evidence stays separate."]
 
 [[experiment.criteria]]
 name = "Current C2: declared population versus observed identity"
 requirement = "Keep the declared claude-sonnet-5 subject and claude-sonnet-5/claude-opus-5-5 API judges separate from observed serving identity; qualify local gpt-oss:20b tag/digest and establish actual delivery only after approval."
 verdict = "unknown"
-evidence = ["Exact API request IDs are declared from official docs verified by the preparation lane 2026-10-15, not observed serving identity. Local tag/digest observed read-only with0resident models; no local inference or API serving identity established."]
+evidence = ["Declared requested IDs unchanged; read-only local artifact observed. HTTP429 has no successful model/usage response; no API serving identity or local inference established. docs/data-vakra-wide-screen-retry-20261016.md"]
 
 [[experiment.criteria]]
 name = "Current C3: Anthropic API and API-judge adapter"
 requirement = "An approved implementation must deliver the frozen API/local sample and API judging through an auditable adapter before a runnable command is offered."
 verdict = "blocked"
-evidence = ["Source2fb0fcc5 repairs exact additive schemas without exposing new tools.355 offline tests and actual receiving captures20/20 pass; all contexts closed. FIRST free input estimate4456 exceeds unchanged4000 screen, so adapter live scoring remains blocked before inference. See docs/data-vakra-original-tool-retry-20261016.md. The earlier schema stop remains separate historical evidence."]
+evidence = ["Source135 admission20/20, local proofs10/10 and free counts28/28 pass. First actual judge dispatch returns HTTP429 rate_limit_error; no completed control score or subject cell. docs/data-vakra-wide-screen-retry-20261016.md"]
 
 [[experiment.criteria]]
 name = "Current C4: API/local/judge resource boundary"
 requirement = "An approved implementation must account for API model and judge costs, retries and local attempts within the owner-approved sample boundary; dollars are separate from capability1 and logical cell counts."
 verdict = "blocked"
-evidence = ["Shared pre-send financial controls PASS offline; FULL1M-context financial reservations and USD6 remain unchanged. Real free-counter screen stopped first input4456>4000 before paid inference; no budget reservation, paid spend or local load. Live paid financial enforcement NOT_RUN. Original and repair attempts aggregate estimated spend0; no invoice claim."]
+evidence = ["Same aggregate USD6. First judge attempt uncertain, USD2.00512 full maximum retained; settled0 does not prove zero charge. Remaining3.99488 cannot fit next Opus maximum4.01024; reconcile before future attempt. docs/data-vakra-wide-screen-retry-20261016.md"]
 
 [[experiment.criteria]]
 name = "Current C5: separate adapter-build approval"
@@ -705,14 +703,14 @@ evidence = ["Owner 2026-10-16: Build the adapter, then run the sample once its t
 [[experiment.criteria]]
 name = "Current C6: fresh sample execution approval"
 requirement = "After reviewing preparation and remaining findings, owner explicitly approves the exact fresh sample scope, route, models/judges and cap; record exact words/date/scope/source."
-verdict = "approved"
-evidence = ["Exact owner approval/date/scope and token amendment retained. Controller admission attempted then HOLD; no scientific inference and no automatic retry. Receipt documents observations separately from authorization."]
+verdict = "consumed"
+evidence = ["All exact approval/amendment quotes and date retained. ONE approved source135 retry consumed and stopped on429; no automatic retry. Future attempt requires cost/API reconciliation and fresh go-ahead. docs/data-vakra-wide-screen-retry-20261016.md"]
 
 [[experiment.criteria]]
 name = "Current C7: live delivery and sample verdict"
 requirement = "After approved execution, establish actual received input, serving identity, tools/judging, attempt/cost accounting and per-criterion outcome from independent logs before expansion."
-verdict = "not_run"
-evidence = ["Controller/tool admission attempted and stopped HOLD. Zero paid API, free counter or local inference; no scoring/scientific verdict. Local installed artifact observed read-only; API serving identity remains unknown. Receipt: docs/data-vakra-api-local-admission-20261016.md."]
+verdict = "unqualified"
+evidence = ["One control-judge inference dispatch returned429 without model output/usage. Zero subject cells/local inference; no behavioral scoring or scientific finding. All20 contexts qualified closed; no loaded-model unload exercised. docs/data-vakra-wide-screen-retry-20261016.md"]
 
 [[experiment]]
 name = "vakra-local-gptoss20b-capability1-historical"
@@ -6951,6 +6949,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-4306dbf6"
     title = "Qualify prospective65536 API screen and explicit local input/output headroom, then one frozen owner-approved retry under unchanged aggregate USD6"
+    done = true
+
+  [[mission.task]]
+    id = "t-a61d0f08"
+    title = "Reconcile first-judge HTTP429 actual charge and API availability against retained USD2.00512 reservation before seeking any fresh sample go-ahead; preserve aggregate USD6"
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -7127,6 +7130,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-16 owner selected Amend screen and retry within $6 (Recommended). Prior two attempts paid0/local0/spend0/reserve0; criterion amendment precedes controls. Preserve old4000 modes, source-bound original tools/population/order/scorers and same full1M financial reservations. Before any model call, require all free API initial/control counts and source/artifact-bound local rendered input+output headroom; refuse truncation."
     at = "2026-10-16T07:04:41Z"
+
+  [[mission.comment]]
+    text = "2026-10-16: source135a2f4d normally landed; prospective65536 API screen and local input/output headroom qualified (actual RED controls,385 broad offline PASS plus final28 overlapping headroom PASS and8 Go renderer groups). ONE authorized retry naturally exited78/reaped169.759s:20 original-tool captures,10 local proofs and28 free counts PASS; FIRST judge inference HTTP429 rate_limit_error,0 completed scores/subject cells/local inference. Actual charge UNKNOWN; one uncertain full USD2.00512 reservation remains under SAME aggregate USD6, not a zero-spend claim. All20 contexts/children qualified closed and independent originals/pins unchanged. Receipt docs/data-vakra-wide-screen-retry-20261016.md; future attempt requires cost/API reconciliation and fresh go-ahead, no automatic retry."
+    at = "2026-10-16T07:33:38Z"
 
 [[mission]]
   id = "m-6ef5d095"

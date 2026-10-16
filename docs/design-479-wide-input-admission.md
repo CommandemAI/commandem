@@ -78,3 +78,14 @@ S1–S7 remain unqualified until the ONE actual retry is terminal.
 
 Private criteria/receipts: `orchestration/codex-vakra-wide-screen-20261016` under
 the Commandem support root. Third-party inputs/answers/weights remain private.
+
+## Recorded terminal — 2026-10-16 wide-screen retry
+
+The ONE owner-approved source135a2f4d retry passed20 receiving captures,10 local
+headroom proofs and28 free counts, then stopped on its first judge inference:
+HTTP429 `rate_limit_error`, no model output/usage or subject cells. Actual charge
+is UNKNOWN; full uncertain USD2.00512 remains held against the same aggregate
+USD6. No automatic retry or reservation reset. All20 contexts qualified closed;
+local inference/unload was not exercised. See [the terminal receipt](data-vakra-wide-screen-retry-20261016.md)
+for actual S1-S7 and the reconciliation required before any fresh attempt. This
+appendix records the outcome; it does not alter the frozen criteria or old runs.

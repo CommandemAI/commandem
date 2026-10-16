@@ -65,8 +65,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 			}
 			if expected.name == "vakra-native-codex-validation-20261015" {
 				// This one stable row was intentionally refreshed from historical
-				// backfill to a current conditional sample, stopped in tool admission before inference.
-				if row.ExecutionPhase != "sample" || !reflect.DeepEqual(row.ResultsPaths, []string{"docs/data-vakra-original-tool-retry-20261016.md"}) {
+				// backfill to a current conditional sample, stopped on429 at its first judge.
+				if row.ExecutionPhase != "sample" || !reflect.DeepEqual(row.ResultsPaths, []string{"docs/data-vakra-wide-screen-retry-20261016.md"}) {
 					t.Fatal("current VAKRA sample needs explicit intent and its admission-stop receipt")
 				}
 			} else if row.ExecutionPhase != "" || len(row.ResultsPaths) == 0 {
@@ -114,8 +114,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 	criterion("vakra-native-codex-validation-20261015", "Current C3: Anthropic API and API-judge adapter", "blocked")
 	criterion("vakra-native-codex-validation-20261015", "Current C4: API/local/judge resource boundary", "blocked")
 	criterion("vakra-native-codex-validation-20261015", "Current C5: separate adapter-build approval", "pass")
-	criterion("vakra-native-codex-validation-20261015", "Current C6: fresh sample execution approval", "approved")
-	criterion("vakra-native-codex-validation-20261015", "Current C7: live delivery and sample verdict", "not_run")
+	criterion("vakra-native-codex-validation-20261015", "Current C6: fresh sample execution approval", "consumed")
+	criterion("vakra-native-codex-validation-20261015", "Current C7: live delivery and sample verdict", "unqualified")
 	criterion("matrix-592-weak-gold-redesign", "Unique human judgments", "fail")
 	criterion("matrix-592-weak-gold-redesign", "Cross-provider judgments", "fail")
 	criterion("matrix-592-weak-gold-redesign", "Class balance", "fail")
@@ -151,8 +151,8 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || vakra.Status != "parked" {
 		t.Fatal("current VAKRA conditional approval lost declared/unobserved provenance or the exact current owner quote")
 	}
-	if vakra.SpendUSD == nil || *vakra.SpendUSD != 0 || vakra.SpendSource != "estimate" {
-		t.Fatal("zero inference is an estimate, not unknown or an invoice-reported zero")
+	if vakra.SpendUSD != nil || vakra.SpendSource != "" {
+		t.Fatal("429 without usage must not become an estimated or invoice-reported zero")
 	}
 	for _, c := range vakra.Criteria {
 		if strings.HasPrefix(c.Name, "A") {
@@ -171,7 +171,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		t.Fatal("existing recovery scientific declaration or mixed-model metadata changed")
 	}
 	summary := SummarizeLifecycle(selected)
-	if summary.Total != 11 || summary.KnownCapCount != 7 || summary.UnknownCapCount != 4 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 1 || summary.UnknownSpendCount != 5 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 || math.Abs(summary.KnownCapUSD-170.2) > 1e-9 {
+	if summary.Total != 11 || summary.KnownCapCount != 7 || summary.UnknownCapCount != 4 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 0 || summary.UnknownSpendCount != 6 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 || math.Abs(summary.KnownCapUSD-170.2) > 1e-9 {
 		t.Fatalf("selected-phase reported/estimate/unknown accounting changed: %+v", summary)
 	}
 }

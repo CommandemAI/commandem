@@ -137,12 +137,12 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 	t.Run("vakra-current-preparation-keeps-prior-approval-and-verdicts-separate", func(t *testing.T) {
 		row := byName["vakra-native-codex-validation-20261015"]
 		if row.Status != "parked" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "conditional") || !strings.Contains(row.StatusSource, "HOLD") {
-			t.Fatal("current VAKRA sample must retain conditional approval and the actual tool-admission stop")
+			t.Fatal("current VAKRA sample must retain conditional approval and the actual judge rate-limit stop")
 		}
 		if row.OwnerApproval == nil || !recordedOwnerApproval(row.OwnerApproval) || row.OwnerApproval.Date != "2026-10-16" || row.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" {
 			t.Fatal("fresh VAKRA approval must keep its exact quote/date; historical approval remains separate")
 		}
-		if row.SpendUSD == nil || *row.SpendUSD != 0 || row.SpendSource != "estimate" || row.CapUSD == nil || *row.CapUSD != 6 || row.BillingRoute != "api_credits" || !reflect.DeepEqual(row.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(row.ModelSource, "declared") || !strings.Contains(row.ModelSource, "no observed serving identity") {
+		if row.SpendUSD != nil || row.SpendSource != "" || row.CapUSD == nil || *row.CapUSD != 6 || row.BillingRoute != "api_credits" || !reflect.DeepEqual(row.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(row.ModelSource, "declared") || !strings.Contains(row.ModelSource, "no observed serving identity") {
 			t.Error("current VAKRA declaration lost its single cap, API/local request pins or unobserved-delivery qualification")
 		}
 		if err := CheckStudyPrerequisites(root, row.Declaration, "sample"); err != nil {
@@ -198,7 +198,7 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 			t.Fatalf("separate approval phases missing: selected=%d want13", len(selected))
 		}
 		summary := SummarizeLifecycle(selected)
-		if summary.Total != 13 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 1 || summary.UnknownSpendCount != 7 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 {
+		if summary.Total != 13 || summary.ReportedSpendCount != 5 || summary.EstimatedSpendCount != 0 || summary.UnknownSpendCount != 8 || math.Abs(summary.ReportedSpendUSD-29.1098) > 1e-9 {
 			t.Fatalf("approval phase split invented or duplicated actual spend: %+v", summary)
 		}
 	})

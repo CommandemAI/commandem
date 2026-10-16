@@ -46,8 +46,8 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if !reflect.DeepEqual(sample.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(sample.ModelSource, "declared pinned requests") || !strings.Contains(sample.ModelSource, "no observed serving identity") {
 		t.Error("exact declared API/local requests must stay distinct from observed serving identity; historical Codex model is not current")
 	}
-	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD == nil || *sample.SpendUSD != 0 || sample.SpendSource != "estimate" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-original-tool-retry-20261016.md"}) || len(sample.Results) != 0 {
-		t.Error("current cap must remain6, zero-inference estimate must be explicit, and only the actual admission receipt may be current results")
+	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD != nil || sample.SpendSource != "" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-wide-screen-retry-20261016.md"}) || len(sample.Results) != 0 {
+		t.Error("current cap must remain6, unresolved charge must stay unknown, and only the actual admission receipt may be current results")
 	}
 	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || sample.OwnerApproval.Date != "2026-10-16" {
 		t.Error("exact current owner approval/date must be recorded separately from historical evidence")
@@ -60,8 +60,8 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 		"Current C3: Anthropic API and API-judge adapter":          "blocked",
 		"Current C4: API/local/judge resource boundary":            "blocked",
 		"Current C5: separate adapter-build approval":              "pass",
-		"Current C6: fresh sample execution approval":              "approved",
-		"Current C7: live delivery and sample verdict":             "not_run",
+		"Current C6: fresh sample execution approval":              "consumed",
+		"Current C7: live delivery and sample verdict":             "unqualified",
 	}
 	for _, criterion := range sample.Criteria {
 		if want, found := required[criterion.Name]; found {
