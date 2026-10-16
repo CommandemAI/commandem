@@ -854,3 +854,10 @@ and remaining limits are recorded in
 above remain attached to their original checkpoints; they are not a result for
 this unit. Source-bound raw receipts live under support
 `orchestration/evidence/codex-windows-pairing-20261016/`.
+
+## Project discovery qualification
+
+The next separate unit is `t-00c24cae`. Its declared controls, current gate status
+and limits are recorded in [Windows project discovery](../docs/windows-project-discovery.md).
+Historical counts above do not qualify the new picker; source-bound receipts are
+under support `orchestration/evidence/codex-windows-projects-20261016/`.

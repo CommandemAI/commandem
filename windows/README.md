@@ -237,7 +237,15 @@ scope makes zero mutations across both API epochs and leaves all six mutators
 disabled while choices can edit a local draft. Each run retains its own actual
 fixture/observer pins; the old dispatch is reused without claiming a rerun on
 the new observational host. All failed and sample images remain outside this
-gallery. Pairing/device management is the next separate unit.
+gallery. Pairing/device management subsequently qualified in
+[Windows pairing and devices](../docs/windows-pairing.md).
+
+Chat now offers a filterable project picker populated from the server's status
+buckets; Status cards also offer **Open chat**. **Change project** reopens the
+picker. Filtering or refreshing the catalog keeps the current conversation and
+draft; only an explicit different selection changes context. The implementation
+and its current qualification state are recorded in
+[Windows project discovery](../docs/windows-project-discovery.md).
 
 Retained private capture failures, their diagnoses and matching controls
 are recorded in [VALIDATION.md](VALIDATION.md); they require no product change.
