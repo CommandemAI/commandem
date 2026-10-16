@@ -17,6 +17,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly ChatController chat = new();
     private readonly ApprovalsController approvals = new();
     private readonly RoadmapController roadmap = new();
+    private readonly ProjectCatalogController catalog = new();
     private readonly object renderSync = new();
     private bool renderQueued, rendering, disposed, actionBusy, active;
     private readonly ActiveRefreshLoop refreshLoop;
@@ -33,11 +34,19 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private CancellationTokenSource lifetime = new();
     private MutationAccess actionAccess = MutationAccess.Unknown;
     private string? sessionsSignature, approvalsSignature, roadmapSignature;
+    private IReadOnlyList<ProjectCatalogRow> renderedProjects = [];
+    private long renderedCatalogGeneration = -1;
 
     private readonly TextBox project = Input("Project", "P2Project");
+    private readonly Button changeProject = Button("Change project", "P2ChangeProject");
+    private readonly TextBox projectFilter = Input("Filter projects", "P2ProjectFilter");
+    private readonly ListView projectChoices = List("P2ProjectChoices", 180);
+    private readonly TextBlock projectState = Text("Connect to discover projects.", "P2ProjectState");
+    private readonly TextBlock missingProject = Text("", "P2ProjectMissing");
+    private readonly Expander projectPicker = new() { Header = "Choose a project", IsExpanded = true, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox provider = new() { Header = "Chat provider", Width = 160 };
     private readonly ContentControl pages = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    private readonly StackPanel context = new() { Orientation = Orientation.Horizontal, Spacing = 10 };
+    private readonly StackPanel context = new() { Spacing = 8 };
     private readonly TextBlock notice = Text("Connect a server to load your workspace.", "P2Notice");
     private readonly ListView sessions = List("P2Sessions", 96);
     private readonly ListView transcript = new() { SelectionMode = ListViewSelectionMode.None, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -74,8 +83,15 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         AutomationProperties.SetName(transcript, "Messages");
         foreach (string name in new[] { "claude", "codex", "gemini" }) provider.Items.Add(name);
         provider.SelectedIndex = 0;
-        project.PlaceholderText = "Choose a project by name";
+        project.PlaceholderText = "Choose a project below";
+        project.IsReadOnly = true;
         project.Width = 300;
+        AutomationProperties.SetAutomationId(projectPicker, "P2ProjectPicker");
+        AutomationProperties.SetName(projectChoices, "Projects: choose one to open its chats");
+        projectChoices.SelectionMode = ListViewSelectionMode.None;
+        projectChoices.IsItemClickEnabled = true;
+        projectPicker.Content = new StackPanel { Spacing = 6, Children = { projectFilter, projectState, projectChoices } };
+        missingProject.Visibility = Visibility.Collapsed;
         draft.AcceptsReturn = true;
         draft.TextWrapping = TextWrapping.Wrap;
         draft.MinHeight = 64;
@@ -85,7 +101,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         task.MinHeight = 64;
         task.MaxHeight = 96;
         sessions.MaxHeight = approvalList.MaxHeight = missionList.MaxHeight = runs.MaxHeight = double.PositiveInfinity;
-        context.Children.Add(project); context.Children.Add(provider);
+        context.Children.Add(Row(project, provider, changeProject));
+        context.Children.Add(missingProject);
+        context.Children.Add(projectPicker);
 
         // Chat's transcript owns its scroll area; a surrounding ScrollViewer
         // would measure it unbounded and push the reply/composer out of view.
@@ -113,10 +131,16 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         pages.Content = screens[WorkspacePage.Chat];
 
         chat.Changed += _ => QueueRender();
+        catalog.Changed += _ => QueueRender();
         approvals.Changed += _ => QueueRender();
         roadmap.Changed += _ => QueueRender();
-        project.TextChanged += (_, _) => ContextChanged();
         provider.SelectionChanged += (_, _) => ContextChanged();
+        projectFilter.TextChanged += (_, _) => { if (!rendering && !disposed) catalog.SetFilter(projectFilter.Text); };
+        changeProject.Click += (_, _) => { projectPicker.IsExpanded = true; projectFilter.Focus(FocusState.Programmatic); };
+        projectChoices.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is ListViewItem item) SelectCatalogProject(item);
+        };
         draft.TextChanged += (_, _) => { if (!rendering && !disposed) chat.SetDraft(draft.Text); };
         sessions.SelectionChanged += async (_, _) =>
         {
@@ -126,7 +150,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         approvalList.SelectionChanged += (_, _) => RenderApprovals();
         runs.SelectionChanged += (_, _) => RenderActions();
         task.TextChanged += (_, _) => RenderActions();
-        newChat.Click += async (_, _) => await Safe(() => chat.LoadSessionsAsync(project.Text.Trim(), Provider, lifetime.Token));
+        newChat.Click += async (_, _) => await Safe(() => chat.LoadSessionsAsync(project.Text, Provider, lifetime.Token));
         older.Click += async (_, _) => await Safe(() => chat.LoadOlderAsync(lifetime.Token));
         send.Click += async (_, _) => await Safe(() => chat.SendAsync(cancellation: lifetime.Token));
         stop.Click += (_, _) => chat.CancelReceiving();
@@ -139,10 +163,34 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     }
 
     private string Provider => provider.SelectedItem as string ?? "claude";
+    private sealed record ProjectChoice(string Name, long Generation, ICommandemP2Api? Api);
+
+    private void SelectCatalogProject(ListViewItem item)
+    {
+        if (!disposed && item.Tag is ProjectChoice choice &&
+            choice.Generation == catalog.Snapshot.Generation && ReferenceEquals(choice.Api, api) &&
+            projectChoices.Items.Contains(item)) SelectProject(choice.Name);
+    }
+
+    // Called only by explicit catalog invocation or the current Status card.
+    // Discovery reads and filter edits never change the conversation context.
+    public void SelectProject(string name)
+    {
+        if (disposed || api is null || string.IsNullOrWhiteSpace(name)) return;
+        if (!string.Equals(project.Text, name, StringComparison.Ordinal))
+        {
+            project.Text = name;
+            chat.SetContext(name, Provider);
+            if (active && selectedPage == WorkspacePage.Chat) refreshLoop.Restart();
+        }
+        projectPicker.IsExpanded = false;
+        RenderAll();
+    }
+
     private void ContextChanged()
     {
         if (rendering || disposed) return;
-        chat.SetContext(project.Text.Trim(), Provider);
+        chat.SetContext(project.Text, Provider);
         RenderAll();
         if (active && selectedPage == WorkspacePage.Chat && api is not null)
             refreshLoop.Restart(TimeSpan.FromMilliseconds(350));
@@ -168,7 +216,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         if (disposed || active == value) return;
         active = value;
         if (value && api is not null) refreshLoop.Restart();
-        else { refreshLoop.Stop(); chat.CancelReceiving(); }
+        else { refreshLoop.Stop(); catalog.CancelRefresh(); chat.CancelReceiving(); }
     }
 
     private async Task RefreshActivePageAsync(CancellationToken cancellation)
@@ -177,13 +225,19 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellation);
         switch (selectedPage)
         {
-            case WorkspacePage.Chat: await chat.RefreshSessionsAsync(linked.Token); break;
+            case WorkspacePage.Chat:
+                await catalog.RefreshAsync(linked.Token);
+                if (!linked.IsCancellationRequested) await chat.RefreshSessionsAsync(linked.Token);
+                break;
             case WorkspacePage.Approvals:
                 if (!approvals.Snapshot.Value.IsLoading && approvals.Snapshot.Value.PendingIds.Count == 0)
                     await approvals.RefreshAsync(linked.Token);
                 break;
             case WorkspacePage.Roadmap: await roadmap.RefreshAsync(linked.Token); break;
-            case WorkspacePage.Actions: await RefreshActions(linked.Token); break;
+            case WorkspacePage.Actions:
+                await catalog.RefreshAsync(linked.Token);
+                if (!linked.IsCancellationRequested) await RefreshActions(linked.Token);
+                break;
         }
     }
 
@@ -197,12 +251,16 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         lifetime = new();
         previous.Cancel(); previous.Dispose();
         api = client;
+        project.Text = "";
+        projectFilter.Text = "";
+        projectPicker.IsExpanded = true;
         actionAccess = MutationAccess.Unknown;
         actionBusy = false;
         runs.Items.Clear();
         actionNotice.Text = "Check permissions before sending actions.";
         chat.SetConnection(client);
-        chat.SetContext(project.Text.Trim(), Provider);
+        chat.SetContext(project.Text, Provider);
+        catalog.SetConnection(client);
         approvals.SetConnection(client);
         roadmap.SetConnection(client);
         sessionsSignature = approvalsSignature = roadmapSignature = null;
@@ -233,8 +291,42 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     {
         if (disposed) return;
         rendering = true;
-        try { RenderChat(); RenderApprovals(); RenderRoadmap(); RenderActions(); }
+        try { RenderCatalog(); RenderChat(); RenderApprovals(); RenderRoadmap(); RenderActions(); }
         finally { rendering = false; }
+    }
+
+    private void RenderCatalog()
+    {
+        var snapshot = catalog.Snapshot;
+        var state = snapshot.Value;
+        if (snapshot.Generation != renderedCatalogGeneration || !state.Visible.SequenceEqual(renderedProjects))
+        {
+            renderedCatalogGeneration = snapshot.Generation;
+            renderedProjects = state.Visible.ToArray();
+            projectChoices.Items.Clear();
+            foreach (var row in state.Visible)
+            {
+                string bucket = row.Bucket switch { "attention" => "Needs attention", "active" => "Active", "idle" => "Idle", _ => "Project" };
+                var item = Item(new ProjectChoice(row.Name, snapshot.Generation, api), row.Name,
+                    bucket + (string.IsNullOrWhiteSpace(row.Summary) ? "" : " · " + row.Summary));
+                AutomationProperties.SetName(item, "Open chat for " + row.Name);
+                projectChoices.Items.Add(item);
+            }
+        }
+        projectFilter.IsEnabled = api is not null;
+        changeProject.IsEnabled = api is not null;
+        if (projectFilter.Text != state.Filter) projectFilter.Text = state.Filter;
+        projectState.Text = api is null ? "Connect to discover projects."
+            : state.IsLoading ? (state.HasLoaded ? "Refreshing projects. Showing the previous list." : "Loading projects…")
+            : state.Error is not null ? state.Error + (state.HasLoaded ? " Showing the previous list; it may be stale." : " No project list has been loaded.")
+            : !state.HasLoaded ? "No project list loaded yet."
+            : (state.All.Count == 0 ? "The server returned no projects."
+                : state.Visible.Count == 0 ? "No projects match your filter."
+                : Presentation.Count(state.Visible.Count, "project") + (state.Filter.Length == 0 ? "." : state.Visible.Count == 1 ? " matches your filter." : " match your filter.")) +
+                (state.IsStale ? " The server reports this list may be stale." : "");
+        missingProject.Visibility = state.HasLoaded && project.Text.Length != 0 &&
+            !state.All.Any(row => string.Equals(row.Name, project.Text, StringComparison.Ordinal)) ? Visibility.Visible : Visibility.Collapsed;
+        missingProject.Text = "The selected project is absent from the latest list. Your conversation and draft are kept; choose another project explicitly to switch.";
     }
 
     private void RenderChat()
@@ -442,7 +534,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private async Task Enqueue()
     {
         if (!enqueue.IsEnabled) return;
-        string target = project.Text.Trim(), content = task.Text;
+        string target = project.Text, content = task.Text;
         await Action(async (client, token) => { await client.EnqueueAsync(target, content, token); return "Task added to the queue. It has not started."; });
     }
 
@@ -507,7 +599,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         disposed = true; connectionGeneration++;
         refreshLoop.Dispose();
         lifetime.Cancel(); lifetime.Dispose();
-        chat.Dispose(); approvals.Dispose(); roadmap.Dispose();
+        chat.Dispose(); catalog.Dispose(); approvals.Dispose(); roadmap.Dispose();
         GC.SuppressFinalize(this);
     }
 }

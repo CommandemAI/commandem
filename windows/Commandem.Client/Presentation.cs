@@ -6,7 +6,10 @@ using System.Text.RegularExpressions;
 namespace Commandem.Windows.Client;
 
 // Presentation-only rows. Wire types come exclusively from the contract emitter.
-public sealed record ProjectCard(string Name, string Summary, string Reason);
+public sealed record ProjectCard(string Name, string Summary, string Reason)
+{
+    public string OpenChatLabel => "Open chat for " + Name;
+}
 public sealed record InboxCard(string Title, string Project, string Detail, string Kind, string When, string? WhenAbsolute = null);
 public sealed record ChatMessageCard(string Speaker, string Text, bool IsUser)
 {

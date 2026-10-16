@@ -30,6 +30,8 @@
                         <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Button Content="Open chat" Click="OpenProjectChat_Click" Tag="{Binding Name}"
+                                AutomationProperties.AutomationId="StatusOpenChat" AutomationProperties.Name="{Binding OpenChatLabel}" />
                     </StackPanel>
                 </Border>
             </DataTemplate>
@@ -85,7 +87,7 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="NavStatus" Content="Status" Tag="Status" AutomationProperties.AutomationId="NavStatus" />
                 <NavigationViewItem Content="Needs you" Tag="NeedsYou" AutomationProperties.AutomationId="NavNeedsYou" />
-                <NavigationViewItem Content="Chat" Tag="Chat" AutomationProperties.AutomationId="NavChat" />
+                <NavigationViewItem x:Name="NavChat" Content="Chat" Tag="Chat" AutomationProperties.AutomationId="NavChat" />
                 <NavigationViewItem Content="Approvals" Tag="Approvals" AutomationProperties.AutomationId="NavApprovals" />
                 <NavigationViewItem Content="Roadmap" Tag="Roadmap" AutomationProperties.AutomationId="NavRoadmap" />
                 <NavigationViewItem Content="Runs and tasks" Tag="Actions" AutomationProperties.AutomationId="NavRuns" />
