@@ -19310,9 +19310,22 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Suggestion strings embed CLI commands (Android P0 rendered 'commandem approve catalyst-ui'); the contract needs plain-language suggestion_text + a structured action {kind, ref, label} per item (contract-ext lane in progress)"
     done = true
 
+  [[mission.task]]
+    id = "t-50058387"
+    title = "Qualify explicit offline drift gate for indexed TypeScript/Kotlin generated clients: exact bytes, incomplete-run refusal, real private-schema mutation RED and restoration; no baseline refresh or consumer-conformance claim"
+    done = true
+
   [[mission.comment]]
     text = "integrate4 contract-ext slice 2 (1596511c, f23c8c90, 4f4861c8): shipped docs/design-api-contract.md (JSON Schema 2020-12, per-language codegen plan) plus the Go-only Deliverable 2/3 slice -- internal/contract now covers status/inbox AND stream (hello/snapshot/attention_enter/leave/error/approvals) + chat_event schemas, a drift-gated generator+conformance suite, and the structured suggestion_text + {kind,ref,label} action field this task asked for (closing the Android P0 raw-CLI-string regression). TS/Kotlin dev-codegen make targets verified end to end. Mission scope is larger than this slice (Swift/CommandemKit + C# generated clients, full Android/Windows/web conformance), so the Mission itself stays 'now', not done."
     at = "2026-10-14T22:48:25Z"
+
+  [[mission.comment]]
+    text = "Bounded drift-gate continuation: current Go/schema+C# checks do not compare indexed TS/Kotlin clients. Criteria written before private generation; two corrected offline actual-generator runs produced identical bytes for all18TS+9Kotlin indexed artifacts, no source drift. First launcher failed before output and remains INVALID. Add an explicit dev-only exact-byte gate with empty/missing/failure refusal and private real-schema mutation RED/restoration; no Go install Node dependency, no baseline refresh or consumer conformance claim."
+    at = "2026-10-16T09:42:34Z"
+
+  [[mission.comment]]
+    text = "Bounded dev-only TS/Kotlin drift instrument qualified:11 controls PASS; actual make gate27indexed artifacts PASS40.178s; two readiness roots identical. Real private schema mutation emitted both TS/Kotlin members, common comparator exact2RED then restorationGREEN. Initial raw-index cache guard INVALID retained; separate git-describe probe convicted harmless cache refresh, corrected semantic-index/input guards PASS. Existing contract95nodesPASS/0skip. No schemas/clients refreshed, no runtime Node dependency; full consumer conformance/Mission remainsOPEN. Normal hooks/land follow."
+    at = "2026-10-16T09:49:00Z"
 
 [[mission]]
   id = "m-de50a0d6"

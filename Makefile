@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -660,9 +660,9 @@ android-test: generate-contract-kotlin
 # never touches npx/node (verify with `go list -deps ./cmd/commandem` --
 # internal/contract/gen, the Go schema generator, is its own `package main`
 # invoked by `go generate`/`contract-schema` below and is likewise never
-# imported by cmd/commandem). Output lands in the gitignored contract/gen/
-# tree -- regenerable and not committed. The schema files ARE committed;
-# both are generated from internal/contract, never hand-edited.
+# imported by cmd/commandem). Output lands in contract/gen/: a tracked
+# TS/Kotlin subset is freshness-checked by check-contract-clients; extra
+# outputs stay ignored. The schemas ARE committed. Never hand-edit either.
 #
 # Each npx call pins an exact version so a fresh machine reproduces the
 # same generator without a global install (`--yes` auto-confirms the
@@ -737,4 +737,9 @@ generate-contract-cs:
 # Swift codegen (internal/contract/gen -lang swift) is a separate Go-only
 # emitter per docs/design-api-contract.md section 5 and ships with the
 # Shared Swift Package (CommandemKit) unit, not here.
+# Explicit dev-only gate: cached Node generators are required; never a Go
+# build/install prerequisite. Regenerate privately and compare indexed bytes.
+check-contract-clients:
+	@python3 scripts/check_contract_clients.py
+
 generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
