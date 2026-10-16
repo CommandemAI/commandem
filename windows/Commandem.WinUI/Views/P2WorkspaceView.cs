@@ -137,10 +137,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         provider.SelectionChanged += (_, _) => ContextChanged();
         projectFilter.TextChanged += (_, _) => { if (!rendering && !disposed) catalog.SetFilter(projectFilter.Text); };
         changeProject.Click += (_, _) => { projectPicker.IsExpanded = true; projectFilter.Focus(FocusState.Programmatic); };
-        projectChoices.ItemClick += (_, args) =>
-        {
-            if (args.ClickedItem is ListViewItem item) SelectCatalogProject(item);
-        };
+        projectChoices.ItemClick += (_, args) => SelectClickedCatalogProject(args.ClickedItem);
         draft.TextChanged += (_, _) => { if (!rendering && !disposed) chat.SetDraft(draft.Text); };
         sessions.SelectionChanged += async (_, _) =>
         {
@@ -164,6 +161,19 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
 
     private string Provider => provider.SelectedItem as string ?? "claude";
     private sealed record ProjectChoice(string Name, long Generation, ICommandemP2Api? Api);
+
+    private void SelectClickedCatalogProject(object? clickedItem)
+    {
+        if (disposed || clickedItem is null) return;
+        ListViewItem? matched = null;
+        foreach (var item in projectChoices.Items.OfType<ListViewItem>())
+        {
+            if (!ReferenceEquals(item, clickedItem) && !ReferenceEquals(item.Content, clickedItem)) continue;
+            if (matched is not null) return;
+            matched = item;
+        }
+        if (matched is not null) SelectCatalogProject(matched);
+    }
 
     private void SelectCatalogProject(ListViewItem item)
     {

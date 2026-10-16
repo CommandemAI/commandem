@@ -71,3 +71,41 @@ remain queued after this unit.
 Preregistered criteria and durable receipts are in
 `orchestration/evidence/codex-windows-projects-20261016/` in the support directory.
 No live service/provider or physical x64 result is claimed.
+
+
+## Receiver continuation: exact clicked-content routing
+
+The same durable bench adopted whole mainc5dcb457 after the sender's explicit
+source/VM handoff, retaining all132 qualified Windows inputs. A transient Git
+index-lock refusal changed no source; the lock disappeared naturally before
+a normal retry. No lock was removed.
+
+Before treatment, a newly bound observation-only fixture records the SAME
+actual named-row ItemClick: StackPanel payload, exactly one current container
+whose Content is reference-equal to it, no container-reference match, current
+membership, generation2/current API, loaded/visible/enabled. The unchanged
+product still leaves selection empty/chat generation4 and times out. Source
+inspection identifies the ListViewItem-only type gate as the cause.
+
+The initial diagnostic report remains INVALID: it additionally expected the
+SSH/PowerShell carrier to return80. The actual inner wrapper reports80 and
+host naturally exits0; marker controls deliver requested0 as0 but requested80
+as carrier1. Direct/nested variants also return1, so no narrower layer cause
+is claimed. Independent source/raw review confirms the exact-reference fact
+and the written R1-R6 evidence; that does not promote the original report to
+PASS or qualify the feature. Strict resource closure passes and explicitly
+retains the semantic false report, zero owned census/tasks, source/runtime
+pins and absent settings. No UI retry was used to rewrite that outcome.
+
+The narrow candidate resolves only a unique current ListViewItem by exact
+container or Content reference, then calls the byte-unchanged existing
+membership/generation/API selector. Null/foreign/ambiguous objects refuse;
+names and indexes never resolve identities. This is a candidate, not accepted
+UI behavior. The new private control will retain actual first-click Content,
+let existing refreshes retire it, switch to a distinct Active project, invoke
+the exact routing callback and require unchanged full conversation state.
+The distinct-project baseline prevents same-name no-reset from hiding a bad
+admission. Existing actual current-row and Status positives, stale-row and
+old-API controls remain. Native460/builds, complete NativeGreen, Sample2,
+Full5/original pixel review and normal integration remain pending for the
+changed product. No task is closed or installed-app claim made here.
