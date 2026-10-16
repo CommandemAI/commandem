@@ -649,7 +649,7 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
 status = "parked"
-status_source = "Owner conditional build/sample approval preserved. Actual 2026-10-16 controller admission attempt ended HOLD owned_tool_enter_failed at authors capture04, before any API/count/local inference. Scientific sample NOT_RUN; no automatic retry."
+status_source = "Owner conditional build/sample approval preserved; prior attempt HOLD before inference. Owner 2026-10-16 now authorized Repair and retry within $6 (Recommended). Exact original-tool admission under qualification before ONE fresh attempt, same aggregate cap."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
@@ -669,7 +669,7 @@ spend_evidence = ["docs/data-vakra-api-local-admission-20261016.md: Actual outco
 [experiment.owner_approval]
 date = "2026-10-16"
 quote = "Build the adapter, then run the sample once its tests pass (up to $6)"
-scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run. Token amendment approved separately: Amend token admission; keep $6 cap (Recommended), 2026-10-16."
+scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run. Token amendment approved separately: Amend token admission; keep $6 cap (Recommended), 2026-10-16. Tool repair/retry approved separately: Repair and retry within $6 (Recommended), 2026-10-16; same aggregate cap, prior spend0."
 source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff and current conversation."
 
 [[experiment.criteria]]
@@ -6938,6 +6938,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify owner-amended token admission: free exact-payload estimate screening plus full-context USD6 reservations; one frozen sample only after all runtime prerequisites pass."
     done = true
 
+  [[mission.task]]
+    id = "t-93c15e58"
+    title = "Qualify exact original-tool schema admission and one owner-approved retry within the same USD6, retaining prior zero-spend stop and cleanup provenance"
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -7101,6 +7105,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Token amendment qualified at9e6015c3: full-context reserves keep USD6 while free-estimate<=4000 screens; financial RED3/healthy1 then32PASS, complete VAKRA330PASS plus final14 transportprivacyPASS and normalhooks0. Actual controller110.574s/HOLD before any API/count/local inference,4 captures then authors entry refusal. Separate tool-only diagnostic convicts26-to35 post-selection tool-schema drift;963-byte result/21.014s excludes size/request-timeout for that reproduction. All6 sample/diagnostic childhandles natural0/absent; failed contextclosedfalse retained, original5DBs hashes match. Estimated spend0/noinvoiceclaim. Trackerparked; live scientific S1-S7 unqualified/notrun/incomplete. No autoretry or gateweakening; concrete historical-tool-list repair proposed in docs/data-vakra-api-local-admission-20261016.md. Broad VAKRA/validation tasks remain open."
     at = "2026-10-16T06:12:32Z"
+
+  [[mission.comment]]
+    text = "2026-10-16 owner selected “Repair and retry within $6 (Recommended)”. Criteria amended before repair controls; preserve pre-switch exposed tools and freeze exact full source-bound deltas. Prior controller paid0/local0/spend0. One fresh sample only after RED/GREEN; no cap, model, population or scorer expansion."
+    at = "2026-10-16T06:27:18Z"
 
 [[mission]]
   id = "m-6ef5d095"

@@ -21,6 +21,45 @@ captures, before any counter/API/local inference. See [the admission record](dat
 This status note does not retroactively change the frozen criteria or authorize
 another run. Earlier NOT_STARTED/NOT_RUN statements describe their dated phase.
 
+## Tool-admission amendment — owner approved 2026-10-16
+
+The owner subsequently selected **“Repair and retry within $6 (Recommended)”**.
+This authorizes the following repair and ONE fresh attempt after qualification,
+within the SAME aggregate USD6. The previous admission attempt dispatched zero
+inference/count requests and spent USD0. Its frozen criteria, failed context
+receipt and separate diagnostic remain unchanged. This section is written
+before the new repair controls, schema inventory or retry.
+
+Retain the complete ordered PRE-switch tool list exposed by the historical
+agent. A credential-free, tool-only inventory first freezes the full before
+and after definitions for each of the same five selected UUIDs, bound to the
+same source and database hashes. Every original definition and its relative
+order must remain unchanged. The ONLY permitted difference is the exact
+explicitly inventoried additional definitions; these remain UNEXPOSED. No
+`get_*` prefix rule, refreshed scaffold or arbitrary schema acceptance. The
+prepared packet freezes each complete contract and its aggregate SHA256;
+all captures and subject sessions must match it exactly before constructing
+the agent. Ordinary sessions without this amendment retain strict equality.
+
+Repair criteria: (R1) authentic additive authors schemas and the fake equivalent
+must fail on the old guard, then pass the amended exact contract; (R2) removed,
+changed or reordered originals, arbitrary/changed additions, duplicates,
+domain/UUID/source mismatch and contract mutation refuse; (R3) a receiving
+agent/serializer sees exactly the frozen original list, and plain/gated
+initial payloads still differ only by the historical sentence; (R4) preserve
+the original body refusal independently of cleanup errors, close the SDK
+context without injecting the known body exception into its task groups,
+and never label a genuine teardown failure closed or repeat its close.
+Child absence alone remains insufficient. All repair qualification is
+inference-free; no archive/SDK file or original database changes.
+
+Only after those controls pass may the ONE fresh sample controller run.
+S1–S7, the20 cells/order, both judges/three discriminating fixtures, all token
+and financial limits, local20b ownership/unload and stop rules below remain
+unchanged. Any further broken design stops; this is not permission to repeat
+a failed scoring control or replace a cell. All attempts, errors and reserves
+across both attempts count against the original USD6.
+
 ## Trigger, evidence, mechanism and claim
 
 The owner wants to try VAKRA through the experiment tracker; the coordinator
