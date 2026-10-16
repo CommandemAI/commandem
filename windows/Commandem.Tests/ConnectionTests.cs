@@ -6,6 +6,41 @@ namespace Commandem.Windows.Tests;
 
 public sealed class ConnectionTests
 {
+    [Fact]
+    public void BootstrapAndAuthenticatedConnectionsShareAddressNormalization()
+    {
+        var address = Connection.NormalizeServerAddress("  https://example.invalid/prefix///  ");
+        Assert.Equal("https://example.invalid/prefix/", address.AbsoluteUri);
+        Assert.Equal(address, new Connection("https://example.invalid/prefix///", Token).Server);
+        Assert.Equal("http://example.invalid/prefix/", Connection.NormalizeServerAddress("http://example.invalid/prefix", allowHttp: true).AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("http://example.invalid")]
+    [InlineData("https://user:private@example.invalid")]
+    [InlineData("https://example.invalid?token=private")]
+    public void BootstrapAddressValidationRejectsUnsafeRoutesBeforeASecretExists(string address)
+    {
+        var error = Assert.Throws<ArgumentException>(() => Connection.NormalizeServerAddress(address));
+        Assert.DoesNotContain("private", error.Message);
+    }
+
+    [Fact]
+    public void AFailedMetadataSaveDoesNotProveTheProtectedVaultWasUnchanged()
+    {
+        using var directory = new TemporaryDirectory();
+        string blockedParent = Path.Combine(directory.Path, "blocked-parent");
+        File.WriteAllText(blockedParent, "synthetic file blocks metadata directory");
+        var vault = new MemoryVault();
+        var store = new ConnectionStore(Path.Combine(blockedParent, "connection.json"), vault);
+
+        // Actual existing Save writes the protected vault first. This is a
+        // failure-outcome control, not a claim of atomic storage or a new fix.
+        Assert.ThrowsAny<IOException>(() => store.Save(new Connection("https://example.invalid", Token)));
+        Assert.Equal(Token, Assert.Single(vault.Values).Value);
+        Assert.Equal(0, vault.DeleteCount);
+    }
+
     private const string Token = "test-device-token-not-a-real-credential";
 
     [Theory]
