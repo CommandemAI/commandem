@@ -7,7 +7,7 @@ Written 2026-10-15, before any new control or model invocation. Updated
 2026-10-16 with owner approval: **“Build the adapter, then run the sample once
 its tests pass (up to $6)”**. Adapter build is approved; ONE frozen sample is
 conditionally approved after qualification. **NOT STARTED; runtime admission
-remains HOLD**, as documented in [the adapter record](design-479-api-local-adapter.md). The stable tracker key is
+remains under qualification**, as documented in [the adapter record](design-479-api-local-adapter.md). The stable tracker key is
 `vakra-native-codex-validation-20261015`; its legacy name does not select Codex
 for this phase. Capability 4 injection remains parked. This is the sole current
 sample preregistration, replacing the prior Codex packet as the current intent
@@ -135,43 +135,77 @@ means STOP/HOLD (BROKEN_DESIGN for a discriminatory/design failure); retain the
 negative and repair/re-preregister before a new run. A financially safe partial
 sample is still incomplete, not validated.
 
-## Proposed bounds and estimated spend — not enforcement today
+## Amended token admission — owner approved 2026-10-16
 
-One aggregate **USD6** ceiling, including every paid subject/judge/control/retry
-attempt. Local inference has no API dollar charge but counts toward its separate
-request/resource ceiling. Proposed maximums: 10 API subject cells x6 requests =60;
-10 local cells x6 =60; (20 outputs +3 controls) x2 judges x3 calls =138 judge
-requests: 198 paid plus60 local =258 inference attempts. No extra retries beyond those shared ceilings. Bound API subject input
-at4000 tokens/output1024, judge input4000/output512, local output1024 and context
-at most65536, subject-call timeout60s, judge timeout60s, whole sample2h. Token
-bounds include system/tools/history/reasoning as applicable; refuse/truncate
-nothing silently when a task exceeds them. This is a deliberately bounded
-instrument, not a promise every VAKRA item fits. No hours are consumed today.
+The owner selected **“Amend token admission; keep $6 cap (Recommended)”**.
+This changes input admission only. The original build/ONE-sample approval,
+20 cells, three controls, fixed order, models, route and aggregate USD6 remain.
+The earlier strict pre-send proof was an honest HOLD: the provider documents
+its token counter as an estimate, not a proof. No inference was attempted under
+that policy. The amended policy separates screening from financial safety:
 
-At the pinned published rates, allocation maximum is USD1.0944 for60 Sonnet
-subject calls plus USD0.90528 Sonnet and USD1.81056 Opus judging = **USD3.81024**
-(about USD3.81; not measured spend). USD2.18976 remains under the6-dollar cap.
-A future run quote should be **up to USD6**, with USD3.81 allocation estimate and
-local time separately disclosed. Prices, exact token bounds and availability
-must be requalified before approval; unknown accounting cannot justify a call.
-No cache discounts, free tier or subscription quota are assumed. All rates live
-in one proposed adapter table, with source/date; unknown models are refused.
+1. Count the exact complete serialized input (system, tools and messages) via
+   the free Anthropic Messages `count_tokens` endpoint. Require an estimate of
+   at most4,000 before any inference. Bind both the count input and FULL inference
+   body (including output limit, global region and standard-only tier) by SHA256.
+   Freeze all20 initial subject payloads from actual archive serializers without
+   inference; preflight the10 API initial payloads plus all18 control-rubric
+   payloads before the first paid call. Local input is bound by its65,536 context.
+2. Reserve a FULL1,000,000-input-token model context plus the role's maximum
+   output before every paid call. This deliberately double-counts the output
+   allocation relative to a shared context, so the reservation is conservative.
+   Never reserve using the4,000 estimate. Use global, standard-only inference,
+   no caching/server tools/fast mode, no discounts or account balance assumptions.
+3. Settle only validated actual usage. If actual input exceeds4,000 but is within
+   the financial bound, retain/account its cost, mark `protocol_input_breach`,
+   and STOP/HOLD without scoring the output or sending another paid call.
+   Unknown usage/identity/price, transport errors or interruption retain the full
+   reservation and stop. Usage beyond1M is an unknown financial breach, not a
+   refund. No retries or resume of a stopped run.
 
-Before EACH request, atomically reserve its conservative maximum cost and
-refuse if **reported spend + unresolved/in-flight reservations + next-call
-max-cost > USD6**. Settled reservations become reported spend only with validated
-usage; failed/unknown calls retain their maximum and stop further paid dispatch.
-Disable SDK auto-retries; explicitly metered retry consumes another request
-reservation. Token-count metadata needed to prove a bound is itself accounted
-for before any billable request; inability to prove the bound means refusal.
-Round reservations upward in integer microdollars. Persist prior to send and
-recover conservatively after interruption. The tracker cap and `op --budget`
-are planning declarations, not this enforcement mechanism.
+Official docs rechecked **2026-10-16**: [Sonnet5](https://platform.claude.com/docs/en/models/sonnet-5/overview),
+[Opus5.5](https://platform.claude.com/docs/en/models/opus-5-5/overview),
+[context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows),
+[pricing](https://platform.claude.com/docs/en/about-claude/pricing),
+[token counting](https://platform.claude.com/docs/en/build-with-claude/token-counting),
+and [Messages contract](https://platform.claude.com/docs/en/api/messages/create).
+Both pinned API models have a1M context and standard pricing across it. Output,
+including thinking, counts within `max_tokens`. The counter is free with its own
+rate limit and remains an estimate. Explicit `inference_geo="global"` and
+`service_tier="standard_only"` prevent inheriting a differently priced workspace
+region/capacity choice. Returned neutral metadata is validated; unpriced features
+stop the run.
+
+Exact per-call reservations in integer microdollars are **2,010,240** for a
+Sonnet subject (1M input +1,024 output), **2,005,120** for a Sonnet judge
+(1M +512), and **4,010,240** for an Opus judge (1M +512). Before EACH send:
+settled spend + unresolved reserves + next maximum must be <=6,000,000.
+A subsequent Opus call cannot fit once previously settled spend exceeds
+USD1.98976, so this safe policy may stop the fixed sample incomplete. Never raise
+the cap, reorder, substitute or retry to make completion fit.
+
+Inference stops at2h; cleanup may use a separately bounded120s grace for only
+20b unload and residency observation, never another inference.
+
+At the4,000-input planning assumption, the unchanged allocation estimate is
+USD3.81024 (60 Sonnet subject requests +138 judge requests). It is an estimate,
+not an entitlement or safety proof. Whole sample2h, each request60s, subjects
+at most6 requests/cell, API198/local60 inference calls total, output1,024 for
+subjects/512 for judges. Free count requests have a separate ceiling198, no
+retries, exact-body caching only; metadata calls cannot bypass inference counts.
+Usage-derived dollar totals are labeled **estimate** (published rates applied
+to reported tokens); account invoice/balance remains unknown.
+
+Every amendment control precedes live use: current strict-mode financial REDs,
+full-context exact/one-micro-under admission, estimate3,999/actual4,001 settled
+STOP, uncertain/restart HOLD, malformed/charged/wrong-route counters, exact-body
+cache binding and a composed fake pipeline. No truncation, guessed padding or
+user-authored token certificate authorizes a live send.
 
 ## Adapter unit — approved 2026-10-16; live admission still HOLD
 
 Estimated **L (2-3 focused implementation/review sessions)**, followed by fake
-transport qualification and a separately approved live sample. Proposed files:
+transport qualification and the conditionally approved frozen live sample. Proposed files:
 
 - Private archive `research-archive/vakra/repo/evaluator/judge.py`: Anthropic
   factory branch beside rits/groq, same prompt/parser functions, explicit model

@@ -118,3 +118,51 @@ Live readiness also requires secure binding to the authorized console API key,
 frozen installed local digest/ownership, and source-bound tool-resource assembly.
 A literal profile/billing declaration alone is not authentication. Until those
 boundaries qualify, this unit is adapter groundwork, not a runnable live study.
+
+## Owner-approved token amendment, 2026-10-16
+
+Trigger: strict4,000 pre-send proof stopped the implementation before inference;
+the official counter offers an estimate. Owner: “Amend token admission; keep $6
+cap (Recommended)”. Mechanism: a screening estimate cannot safely price a call
+as though its actual input were proved. Change: source-bound free exact-input
+count<=4,000 plus a separate1M-input/role-output financial reservation, with
+actual input>4,000 financially settled then protocol STOP. The single shared
+USD6 ceiling, frozen sample and original conditional run approval are unchanged.
+See the sole preregistration for exact reservations, pricing sources and limits.
+
+Earlier strict-mode HOLD and fake-only79-test qualification remain valid historical
+evidence; they do not establish amended runtime or live S1-S7. New qualification
+receipts live in `orchestration/codex-vakra-token-amendment-20261016`. Claims will
+be updated only after actual controls and execution/stop evidence.
+
+Runtime qualification scope: source-bound ordinary tool error strings remain
+the archived agent's recoverable input, not typed transport failures. The guard
+stops typed MCP error/timeout/schema failures; it does not promise to classify
+every historical error string. Scoring evidence must independently join each
+actual ToolMessage to the session's name, argument digest and first text result,
+and require a non-get_data actor tool. No GT tool fallback is allowed.
+
+Retaining fresh DB stages for20 captures plus20 live cells can use about6.16GB
+(total five-source database inventory769,724,416 bytes, copied four times per
+phase); source and per-copy digest/space checks remain mandatory.
+
+Amendment qualification (2026-10-16): the old strict boundary produced three
+intended financial-reservation failures with one healthy actual-usage control.
+Dual-mode budget32, token admission13, transport14, owned-child10 and bridge12
+focused tests pass (these counts overlap the composed suite). The complete
+VAKRA test discovery passes330 tests in the corrected private Python3.11 test
+environment, including the new controller and both amended and legacy composed
+pipelines. An earlier broader run failed10 assertions/14 errors because generated
+fixture shebangs used an interpreter path containing a space; a copied private
+interpreter with the same archive packages removed that setup failure. That
+failed run remains retained, not regraded as a pass. A later credential-echo
+control adds metadata-only refusal; its14 transport checks pass.
+
+Actual tool-only qualification: one books initial payload was captured through
+the actual archive serializer and real owned MCP child,0 inference; child45980
+returned0 and was independently absent, and the original database hash matched.
+This validates that bounded instance only. Native model inference and S1-S7
+remain unexecuted at this commit. A read-only Ollama observation found the exact
+20b tag, reported20.9B parameter family,0 resident models,0 loads. Console native
+status reports API-credit billing; no key, invoice, balance or API serving
+identity was read or established by that metadata check.
