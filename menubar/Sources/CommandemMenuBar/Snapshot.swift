@@ -4316,6 +4316,16 @@ enum Snapshot {
                     chooseRoot: {}, inspect: {}, read: {}, select: { _ in }, close: {})
             }
         }
+        if let (inspection, item, search) = ImportedArchiveBrowserFixture.search() {
+            trace("63-imported-archive-search")
+            shot("63-imported-archive-search", into: dir, size: CGSize(width: 760, height: 640)) {
+                ImportedArchiveBrowserContent(root: .constant("/fixture/private-archive"),
+                    operationID: .constant(item.operationID), inspection: inspection,
+                    selectedIndex: 0, item: item, loading: false, error: nil, connected: true,
+                    chooseRoot: {}, inspect: {}, read: {}, select: { _ in }, close: {},
+                    searchQuery: .constant("source-labelled"), searchResult: search, search: {}, clearSearch: {})
+            }
+        }
     }
 
     private static func planningSyncFixture() -> PlanningSyncSnapshot? {

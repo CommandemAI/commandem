@@ -146,6 +146,24 @@ enum ImportedArchiveBrowserFixture {
                 index: 0, archiveID: archive, ownershipOperationID: operation) else { return nil }
         return (inspected, item)
     }
+
+    static func search() -> (ImportedArchiveInspection, ImportedArchiveItemRead, ImportedArchiveSearch)? {
+        guard let (inspection, item) = document(), let conversation = item.record.conversation else { return nil }
+        let envelope: [String: Any] = [
+            "format": "commandem.external-archive-search", "schema_version": 1, "mode": "read_only",
+            "search": ["operation_id": inspection.operationID,
+                "summary": ["total_items": 1, "searched_items": 1, "skipped_absent": 0,
+                            "skipped_unverified": 0, "matched_items": 1],
+                "matches": [["index": 0, "archive_id": item.record.id,
+                    "ownership_operation_id": item.ownershipOperationID, "platform": item.record.origin.platform,
+                    "parser": ["id": item.record.parser.id, "version": item.record.parser.version],
+                    "kind": "conversation", "representation": conversation.representation,
+                    "fidelity": conversation.fidelity.map { ["field": $0.field, "grade": $0.grade, "losses": $0.losses] }]]],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: envelope),
+              let search = try? ImportedArchiveSearch.decode(data, inspection: inspection) else { return nil }
+        return (inspection, item, search)
+    }
 }
 
 struct ImportedArchiveBrowserContent: View {
@@ -162,6 +180,19 @@ struct ImportedArchiveBrowserContent: View {
     let read: () -> Void
     let select: (Int) -> Void
     let close: () -> Void
+    var searchQuery: Binding<String> = .constant("")
+    var searchResult: ImportedArchiveSearch? = nil
+    var search: () -> Void = {}
+    var clearSearch: () -> Void = {}
+
+    private var visibleItems: [ImportedArchiveInspectionItem] {
+        guard let inspection else { return [] }
+        guard let searchResult else { return inspection.items }
+        let matches = Set(searchResult.matches.map(\.index))
+        // A5 filter omission control must expose a nonmatching item after a
+        // mounted Search action, while the admitted matching item stays usable.
+        return inspection.items.filter { matches.contains($0.index) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -179,20 +210,39 @@ struct ImportedArchiveBrowserContent: View {
                 .textFieldStyle(.roundedBorder).font(.caption.monospaced())
                 .accessibilityIdentifier("imported-archive.operation")
             HStack {
-                Button(inspection == nil ? "Inspect operation" : "Reload operation", action: inspect)
+                TextField("Literal text in this operation", text: searchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("imported-archive.query")
+                Button("Search operation", action: search)
+                    .disabled(loading || !connected || inspection == nil || !ImportedArchiveBrowserModel.validQuery(searchQuery.wrappedValue))
+                    .accessibilityIdentifier("imported-archive.search")
+                Button("Clear search", action: clearSearch)
+                    .disabled(searchQuery.wrappedValue.isEmpty && searchResult == nil)
+                    .accessibilityIdentifier("imported-archive.clear-search")
+            }
+            Text("Literal and case-sensitive. Searches only this operation; up to 512 UTF-8 bytes. No snippets or automatic reading.")
+                .font(.caption2).foregroundStyle(.secondary)
+            if let searchResult {
+                let counts = searchResult.summary
+                Text("Search observed \(counts.searchedItems) owned item\(counts.searchedItems == 1 ? "" : "s"): \(counts.matchedItems) match\(counts.matchedItems == 1 ? "" : "es"). Skipped \(counts.skippedAbsent) absent and \(counts.skippedUnverified) unverified. Inspection listed \(counts.totalItems) item\(counts.totalItems == 1 ? "" : "s").")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("imported-archive.search-summary")
+            }
+            HStack {
+                Button(error != nil ? "Retry operation load" : inspection == nil ? "Inspect operation" : "Reload operation", action: inspect)
                     .disabled(loading || !connected)
                     .accessibilityIdentifier("imported-archive.inspect")
-                if let inspection {
+                if inspection != nil {
                     Picker("Item", selection: Binding(get: { selectedIndex ?? -1 }, set: select)) {
                         Text("Choose an item").tag(-1)
-                        ForEach(inspection.items, id: \.index) { value in
+                        ForEach(visibleItems, id: \.index) { value in
                             Text("\(value.index): \(value.archiveID.prefix(12)) · \(value.state)")
                                 .tag(value.index)
                         }
                     }
                     .accessibilityIdentifier("imported-archive.item")
                     Button("Read selected item", action: read)
-                        .disabled(loading || !inspection.items.contains(where: { $0.index == selectedIndex && $0.canRead }))
+                        .disabled(loading || !visibleItems.contains(where: { $0.index == selectedIndex && $0.canRead }))
                         .accessibilityIdentifier("imported-archive.read")
                 }
                 if loading { ProgressView().controlSize(.small) }
@@ -211,9 +261,9 @@ struct ImportedArchiveBrowserContent: View {
                         .accessibilityIdentifier("imported-archive.bounded")
                 }
             } else {
-                Text(connected
-                    ? "Inspect an operation, choose a currently owned item, then explicitly read it. Absent or unverified files cannot be read here."
-                    : "A connected Commandem CLI is required. No archive has been read.")
+                Text(!connected ? "A connected Commandem CLI is required. No archive has been read."
+                    : searchResult?.matches.isEmpty == true ? "No matching owned items in this search. Clear or change the literal query."
+                    : "Inspect an operation, optionally search, choose a currently owned item, then explicitly read it. Absent or unverified files cannot be read here.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
@@ -252,7 +302,10 @@ struct ImportedArchiveBrowserSheet: View {
             connected: !model.commandemPath.isEmpty,
             chooseRoot: chooseRoot, inspect: { Task { await model.inspect() } },
             read: { Task { await model.read() } }, select: model.selectItem,
-            close: { model.cancel(); close() })
+            close: { model.cancel(); close() },
+            searchQuery: Binding(get: { model.searchQuery }, set: model.setSearchQuery),
+            searchResult: model.searchResult,
+            search: { Task { await model.searchOperation() } }, clearSearch: model.clearSearch)
             .onDisappear { model.cancel() }
     }
 
