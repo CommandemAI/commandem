@@ -121,8 +121,14 @@ public static class ReplyFormatting
                         string.Join("\n", lines.Skip(index).Select(value => value.Text))));
                     break;
                 }
+                // A recognized decision fence that survived StripOptions is
+                // empty or belongs to a later decision. Keep the whole fence
+                // literal, rather than hiding an empty block or later choice.
+                bool literalDecision = marker == '`' && length == 3 && info is "options" or "options-multi";
+                int first = literalDecision ? index : index + 1;
+                int count = literalDecision ? close - index + 1 : close - index - 1;
                 result.Add(new(ReplyBlockKind.Code,
-                    string.Join("\n", lines.Skip(index + 1).Take(close - index - 1).Select(value => value.Text)),
+                    string.Join("\n", lines.Skip(first).Take(count).Select(value => value.Text)),
                     Language: info));
                 index = close + 1;
                 continue;
