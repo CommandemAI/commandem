@@ -18,6 +18,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly ApprovalsController approvals = new();
     private readonly RoadmapController roadmap = new();
     private readonly ProjectCatalogController catalog = new();
+    private readonly RunHistoryController history = new();
     private readonly object renderSync = new();
     private bool renderQueued, rendering, disposed, actionBusy, active;
     private readonly ActiveRefreshLoop refreshLoop;
@@ -33,9 +34,16 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private ContentDialog? pendingDialog;
     private CancellationTokenSource lifetime = new();
     private MutationAccess actionAccess = MutationAccess.Unknown;
+    private string? stopTargetNotice;
     private string? sessionsSignature, approvalsSignature, roadmapSignature;
     private IReadOnlyList<ProjectCatalogRow> renderedProjects = [];
     private long renderedCatalogGeneration = -1;
+    private QueueResponse? renderedRunQueue;
+    private long renderedRunGeneration = -1;
+    private string? renderedRunFilter;
+    private bool renderingHistory;
+    private sealed record RunChoice(RunRow Run, long Generation, ICommandemP2Api? Api);
+    private sealed record ReceiptChoice(ReceiptSummary Receipt, long Generation, ICommandemP2Api? Api);
 
     private readonly TextBox project = Input("Project", "P2Project");
     private readonly Button changeProject = Button("Change project", "P2ChangeProject");
@@ -65,6 +73,15 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly ListView missionList = List("P2Missions", 430);
     private readonly TextBlock roadmapNotice = Text("No roadmap snapshot loaded.", "P2RoadmapNotice");
     private readonly ListView runs = List("P2Runs", 220);
+    private readonly ListView receipts = List("P2Receipts", 120);
+    private readonly TextBox runFilter = Input("Filter returned runs", "P2RunFilter");
+    private readonly TextBlock runNotice = Text("No run snapshot loaded.", "P2RunNotice");
+    private readonly TextBlock runCounts = Text("", "P2RunCounts");
+    private readonly TextBlock runReadiness = Text("Readiness not reported.", "P2RunReadiness");
+    private readonly TextBlock receiptNotice = Text("No receipt snapshot loaded.", "P2ReceiptNotice");
+    private readonly TextBlock runSelectionNotice = Text("Select a run or an independent receipt to inspect its snapshot.", "P2RunSelectionNotice");
+    private readonly TextBox runDetail = Output("Selected snapshot · read-only", "P2RunDetail", 150);
+    private readonly Button loadMoreRuns = Button("Load more finished runs", "P2RunsLoadMore");
     private readonly TextBox task = Input("Task description", "P2Task");
     private readonly TextBlock actionNotice = Text("Check permissions before sending actions.", "P2ActionNotice");
     private readonly Button kill = Button("Stop selected run", "P2Kill");
@@ -100,7 +117,15 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         task.TextWrapping = TextWrapping.Wrap;
         task.MinHeight = 64;
         task.MaxHeight = 96;
-        sessions.MaxHeight = approvalList.MaxHeight = missionList.MaxHeight = runs.MaxHeight = double.PositiveInfinity;
+        sessions.MaxHeight = approvalList.MaxHeight = missionList.MaxHeight = runs.MaxHeight = receipts.MaxHeight = double.PositiveInfinity;
+        runs.MinHeight = 90;
+        receipts.MinHeight = 60;
+        AutomationProperties.SetName(runs, "Returned runs");
+        AutomationProperties.SetName(receipts, "Independent recent receipts");
+        runDetail.Height = double.NaN;
+        runDetail.MinHeight = 120;
+        runDetail.VerticalAlignment = VerticalAlignment.Stretch;
+        runDetail.VerticalContentAlignment = VerticalAlignment.Top;
         context.Children.Add(Row(project, provider, changeProject));
         context.Children.Add(missingProject);
         context.Children.Add(projectPicker);
@@ -118,8 +143,35 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         screens[WorkspacePage.Approvals] = Screen("P2ApprovalsPage", 1,
             approvalNotice, approvalList, approvalPreview, Row(allow, deny));
         screens[WorkspacePage.Roadmap] = Screen("P2RoadmapPage", 1, roadmapNotice, missionList);
-        screens[WorkspacePage.Actions] = Screen("P2ActionsPage", 1, actionNotice, runs, kill,
-            Text("Adding a task to the queue does not start it.", "P2EnqueueExplanation"), task, enqueue);
+        // Each list and the read-only detail owns a bounded scroll region.
+        // Direct Runs navigation must not depend on first collapsing Chat UI.
+        var runList = Screen("P2RunListPanel", 1, Text("Returned runs", "P2RunListHeading"), runs);
+        var receiptList = Screen("P2ReceiptListPanel", 1, receiptNotice, receipts);
+        var historyLists = new Grid { RowSpacing = 8, MinHeight = 180 };
+        historyLists.RowDefinitions.Add(new() { Height = new GridLength(2, GridUnitType.Star) });
+        historyLists.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+        historyLists.Children.Add(runList);
+        Grid.SetRow(receiptList, 1); historyLists.Children.Add(receiptList);
+        var detail = Screen("P2RunDetailPanel", 1, runSelectionNotice, runDetail);
+        var historyColumns = new Grid { ColumnSpacing = 12, MinHeight = 200 };
+        historyColumns.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
+        historyColumns.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) });
+        historyColumns.Children.Add(historyLists);
+        Grid.SetColumn(detail, 1); historyColumns.Children.Add(detail);
+        var paging = new Grid { ColumnSpacing = 10 };
+        paging.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        paging.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        paging.Children.Add(loadMoreRuns);
+        Grid.SetColumn(runCounts, 1); paging.Children.Add(runCounts);
+        var staging = new Grid { ColumnSpacing = 10 };
+        staging.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        staging.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        staging.Children.Add(task);
+        enqueue.VerticalAlignment = VerticalAlignment.Bottom;
+        Grid.SetColumn(enqueue, 1); staging.Children.Add(enqueue);
+        screens[WorkspacePage.Actions] = Screen("P2ActionsPage", 4,
+            runNotice, runReadiness, runFilter, paging, historyColumns,
+            actionNotice, kill, Text("Adding a task to the queue does not start it.", "P2EnqueueExplanation"), staging);
         var root = new Grid { RowSpacing = 10 };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -134,6 +186,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         catalog.Changed += _ => QueueRender();
         approvals.Changed += _ => QueueRender();
         roadmap.Changed += _ => QueueRender();
+        history.Changed += _ => QueueRender();
         provider.SelectionChanged += (_, _) => ContextChanged();
         projectFilter.TextChanged += (_, _) => { if (!rendering && !disposed) catalog.SetFilter(projectFilter.Text); };
         changeProject.Click += (_, _) => { projectPicker.IsExpanded = true; projectFilter.Focus(FocusState.Programmatic); };
@@ -145,7 +198,14 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
                 await Safe(() => chat.SelectSessionAsync(selected, lifetime.Token));
         };
         approvalList.SelectionChanged += (_, _) => RenderApprovals();
-        runs.SelectionChanged += (_, _) => RenderActions();
+        runs.SelectionChanged += (_, _) => SelectRunSnapshot();
+        receipts.SelectionChanged += (_, _) => SelectReceiptSnapshot();
+        runFilter.TextChanged += (_, _) => { if (!rendering && !renderingHistory && !disposed) history.SetFilter(runFilter.Text); };
+        loadMoreRuns.Click += async (_, _) =>
+        {
+            if (!disposed && active && selectedPage == WorkspacePage.Actions && loadMoreRuns.IsEnabled)
+                await Safe(() => history.LoadMoreAsync(lifetime.Token));
+        };
         task.TextChanged += (_, _) => RenderActions();
         newChat.Click += async (_, _) => await Safe(() => chat.LoadSessionsAsync(project.Text, Provider, lifetime.Token));
         older.Click += async (_, _) => await Safe(() => chat.LoadOlderAsync(lifetime.Token));
@@ -214,8 +274,11 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         selectedPage = page;
         pages.Content = screen;
         context.Visibility = page is WorkspacePage.Chat or WorkspacePage.Actions ? Visibility.Visible : Visibility.Collapsed;
+        if (page == WorkspacePage.Actions) projectPicker.IsExpanded = false;
+        else if (page == WorkspacePage.Chat && string.IsNullOrWhiteSpace(project.Text)) projectPicker.IsExpanded = true;
         if (changed)
         {
+            if (page != WorkspacePage.Actions) history.CancelRefresh();
             chat.CancelReceiving();
             if (active && api is not null) refreshLoop.Restart();
         }
@@ -226,7 +289,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         if (disposed || active == value) return;
         active = value;
         if (value && api is not null) refreshLoop.Restart();
-        else { refreshLoop.Stop(); catalog.CancelRefresh(); chat.CancelReceiving(); }
+        else { refreshLoop.Stop(); catalog.CancelRefresh(); history.CancelRefresh(); chat.CancelReceiving(); }
     }
 
     private async Task RefreshActivePageAsync(CancellationToken cancellation)
@@ -263,8 +326,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         api = client;
         project.Text = "";
         projectFilter.Text = "";
-        projectPicker.IsExpanded = true;
+        projectPicker.IsExpanded = selectedPage != WorkspacePage.Actions;
         actionAccess = MutationAccess.Unknown;
+        stopTargetNotice = null;
         actionBusy = false;
         runs.Items.Clear();
         actionNotice.Text = "Check permissions before sending actions.";
@@ -273,6 +337,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         catalog.SetConnection(client);
         approvals.SetConnection(client);
         roadmap.SetConnection(client);
+        history.SetConnection(client);
+        runFilter.Text = "";
+        renderedRunQueue = null; renderedRunGeneration = -1; renderedRunFilter = null;
         sessionsSignature = approvalsSignature = roadmapSignature = null;
         notice.Text = client is null ? "Connect a server to load your workspace." : "Updates automatically while this screen is open.";
         RenderAll();
@@ -489,9 +556,145 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private void RenderActions()
     {
         if (disposed) return;
-        kill.IsEnabled = pendingDialog is null && !actionBusy && actionAccess.CanMutate && runs.SelectedItem is ListViewItem { Tag: RunRow };
+        var snapshot = history.Snapshot;
+        var state = snapshot.Value;
+        renderingHistory = true;
+        try
+        {
+            if (snapshot.Generation != renderedRunGeneration || !ReferenceEquals(state.Queue, renderedRunQueue) ||
+                !string.Equals(state.Filter, renderedRunFilter, StringComparison.Ordinal))
+            {
+                renderedRunGeneration = snapshot.Generation; renderedRunQueue = state.Queue; renderedRunFilter = state.Filter;
+                runs.Items.Clear(); receipts.Items.Clear();
+                foreach (var run in state.VisibleRuns)
+                {
+                    var item = Item(new RunChoice(run, snapshot.Generation, api),
+                        SnapshotText(run.Project) + " · " + RunPhase(run.Phase),
+                        "Run ID: " + SnapshotText(run.RunId) + "\n" + SnapshotText(run.Task) +
+                        (string.IsNullOrWhiteSpace(run.Live) ? "" : "\nActivity: " + run.Live) +
+                        (string.IsNullOrWhiteSpace(run.Err) ? "" : "\nError summary: " + run.Err));
+                    AutomationProperties.SetName(item, "Run " + SnapshotText(run.RunId));
+                    runs.Items.Add(item);
+                }
+                foreach (var receipt in state.Queue?.Receipts ?? [])
+                {
+                    var item = Item(new ReceiptChoice(receipt, snapshot.Generation, api),
+                        SnapshotText(receipt.Project) + " · " + SnapshotText(receipt.Reason),
+                        "Independent receipt · " + Presentation.Time(receipt.FinishedAt) +
+                        (string.IsNullOrWhiteSpace(receipt.Branch) ? "" : " · " + receipt.Branch));
+                    AutomationProperties.SetName(item, "Receipt snapshot for " + SnapshotText(receipt.Project));
+                    receipts.Items.Add(item);
+                }
+            }
+            var selectedRuns = runs.Items.OfType<ListViewItem>().Where(item =>
+                item.Tag is RunChoice choice && ReferenceEquals(choice.Run, state.SelectedRun)).ToArray();
+            var selectedReceipts = receipts.Items.OfType<ListViewItem>().Where(item =>
+                item.Tag is ReceiptChoice choice && ReferenceEquals(choice.Receipt, state.SelectedReceipt)).ToArray();
+            runs.SelectedItem = selectedRuns.Length == 1 ? selectedRuns[0] : null;
+            receipts.SelectedItem = selectedReceipts.Length == 1 ? selectedReceipts[0] : null;
+        }
+        finally { renderingHistory = false; }
+        var returnedRuns = state.Queue?.Runs;
+        string readState = !state.HasLoaded ? state.IsLoading ? "Loading runs…" : "No run snapshot loaded."
+            : returnedRuns is null ? "The server did not supply a run list. An empty history is not confirmed."
+            : returnedRuns.Count == 0 ? "No returned runs in this snapshot."
+            : Presentation.Count(returnedRuns.Count, "run") + " returned.";
+        if (!string.IsNullOrWhiteSpace(state.Filter) && state.Queue?.Runs is { } returned)
+            readState += state.VisibleRuns.Count == 0 ? " No returned runs match this filter."
+                : " Filter shows " + state.VisibleRuns.Count + " of " + returned.Count + " returned runs.";
+        runNotice.Text = readState + (state.IsLoading && state.HasLoaded ? " Refreshing…" : "") +
+            (state.IsStale ? " Retained snapshot may be stale." : "") + (state.Error is null ? "" : " " + state.Error);
+        runCounts.Text = RunCounts(state);
+        var readiness = state.Queue?.Readiness;
+        runReadiness.Text = readiness is null ? "Readiness not reported." : "Readiness: " + SnapshotText(readiness.Status) +
+            (string.IsNullOrWhiteSpace(readiness.Provider) ? "" : " · " + readiness.Provider) +
+            (string.IsNullOrWhiteSpace(readiness.Reason) ? "" : " · " + readiness.Reason) +
+            (string.IsNullOrWhiteSpace(readiness.ObservedAt) ? "" : " · Observed " + Presentation.Time(readiness.ObservedAt));
+        receiptNotice.Text = !state.HasLoaded ? "Independent recent receipts: not loaded."
+            : state.Queue?.Receipts is null ? "Independent recent receipts: list not supplied."
+            : state.Queue.Receipts.Count == 0 ? "No recent receipts in this snapshot."
+            : "Independent recent receipts · " + Presentation.Count(state.Queue.Receipts.Count, "receipt") + " (latest server batch, at most 15).";
+        loadMoreRuns.Visibility = state.CanLoadMore ? Visibility.Visible : Visibility.Collapsed;
+        loadMoreRuns.IsEnabled = active && selectedPage == WorkspacePage.Actions && api is not null && state.CanLoadMore;
+        runSelectionNotice.Text = state.SelectionNotice ?? (state.SelectedRun is not null ? "Selected run snapshot · server-capped summaries, not full logs."
+            : state.SelectedReceipt is not null ? "Independent receipt snapshot · no run ID or run association supplied."
+            : "Select a run or an independent receipt to inspect its snapshot.");
+        string selectedDetail = state.SelectedRun is not null ? RunSnapshot(state.SelectedRun)
+            : state.SelectedReceipt is not null ? ReceiptSnapshot(state.SelectedReceipt) : "No snapshot selected.";
+        if (!string.Equals(runDetail.Text, selectedDetail, StringComparison.Ordinal)) runDetail.Text = selectedDetail;
+        kill.IsEnabled = pendingDialog is null && !actionBusy && !state.IsLoading && actionAccess.CanMutate && CurrentRunSelection() is { } selected && RunHistoryController.CanStopRun(selected);
         enqueue.IsEnabled = !actionBusy && actionAccess.CanMutate && !string.IsNullOrWhiteSpace(project.Text) && !string.IsNullOrWhiteSpace(task.Text);
     }
+
+    private void SelectRunSnapshot()
+    {
+        if (disposed || rendering || renderingHistory || !active || selectedPage != WorkspacePage.Actions ||
+            runs.SelectedItem is not ListViewItem { Tag: RunChoice choice } item ||
+            !runs.Items.OfType<ListViewItem>().Any(current => ReferenceEquals(current, item))) return;
+        if (history.SelectRun(choice.Run, choice.Generation, choice.Api))
+        {
+            stopTargetNotice = null;
+            actionNotice.Text = actionAccess.Reason ?? "Select a run to stop, or stage a task. Every action checks permissions again.";
+            RenderActions();
+        }
+    }
+
+    private void SelectReceiptSnapshot()
+    {
+        if (disposed || rendering || renderingHistory || !active || selectedPage != WorkspacePage.Actions ||
+            receipts.SelectedItem is not ListViewItem { Tag: ReceiptChoice choice } item ||
+            !receipts.Items.OfType<ListViewItem>().Any(current => ReferenceEquals(current, item))) return;
+        if (history.SelectReceipt(choice.Receipt, choice.Generation, choice.Api)) RenderActions();
+    }
+
+    private RunRow? CurrentRunSelection()
+    {
+        if (disposed || !active || selectedPage != WorkspacePage.Actions || api is null ||
+            runs.SelectedItem is not ListViewItem { Tag: RunChoice choice } item ||
+            !runs.Items.OfType<ListViewItem>().Any(current => ReferenceEquals(current, item))) return null;
+        var snapshot = history.Snapshot;
+        var current = snapshot.Value.Queue?.Runs;
+        return choice.Generation == snapshot.Generation && ReferenceEquals(choice.Api, api) &&
+            ReferenceEquals(choice.Run, snapshot.Value.SelectedRun) && current is not null &&
+            current.Count(run => string.Equals(run.RunId, choice.Run.RunId, StringComparison.Ordinal)) == 1 &&
+            current.Any(run => ReferenceEquals(run, choice.Run)) ? choice.Run : null;
+    }
+
+    private static string RunCounts(RunHistoryState state)
+    {
+        string count = state.Queue?.Runs is { } returned ? Presentation.Count(returned.Count, "run") + " returned" : "Returned run count unavailable";
+        count += state.Queue?.Total is { } total && total >= 0 ? " of " + total.ToString(System.Globalization.CultureInfo.InvariantCulture) + " total" : "; total not reported";
+        if (state.Queue?.Counts is { } phases && phases.Count != 0)
+            count += " · " + string.Join(" · ", phases.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => RunPhase(pair.Key) + ": " + pair.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        count += state.LoadedLimit is { } loaded ? " · Finished-run limit loaded: " + loaded : " · No history page loaded";
+        if (state.LoadedLimit != state.Limit) count += " · Requested limit: " + state.Limit;
+        if (state.Limit >= 500) count += " · History is bounded at 500 finished runs; other returned phases are not capped here.";
+        return count;
+    }
+
+    private static string RunPhase(string? phase) => phase switch
+    {
+        "queued" => "Queued", "planning" => "Planning", "planned" => "Planned", "awaiting-approval" => "Awaiting your approval",
+        "awaiting_context_review" => "Awaiting context review", "executing" or "running" => "Running", "waiting_quota" => "Waiting on quota",
+        "executed" => "Finished a turn", "done" => "Finished", "failed" => "Failed", "killed" => "Stopped", _ => SnapshotText(phase)
+    };
+    private static string SnapshotText(string? value) => string.IsNullOrWhiteSpace(value) ? "Not reported" : value;
+    private static string RunSnapshot(RunRow run) => BoundSnapshot(
+        "Run ID: " + SnapshotText(run.RunId) + "\nProject: " + SnapshotText(run.Project) + "\nPhase: " + RunPhase(run.Phase) + " (" + SnapshotText(run.Phase) + ")" +
+        "\nTask summary (server capped): " + SnapshotText(run.Task) + "\nActivity: " + SnapshotText(run.Live) +
+        "\nError summary (server capped): " + SnapshotText(run.Err) + "\nKind: " + SnapshotText(run.Kind) +
+        "\nAccount: " + SnapshotText(run.Account) + "\nStarted: " + Presentation.Time(run.StartedAt) +
+        "\nOutput tokens: " + (run.OutTokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Not reported") +
+        "\nNode: " + SnapshotText(run.Node) + "\nSwarm: " + SnapshotText(run.SwarmId) + "\nWorker: " + SnapshotText(run.SwarmWorker));
+    private static string ReceiptSnapshot(ReceiptSummary receipt) => BoundSnapshot(
+        "Independent receipt. The server supplies no run ID; this is not joined to a run.\nProject: " + SnapshotText(receipt.Project) +
+        "\nTask: " + SnapshotText(receipt.Task) + "\nKind: " + SnapshotText(receipt.Kind) + "\nReason: " + SnapshotText(receipt.Reason) +
+        "\nTurns: " + (receipt.Turns?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Not reported") +
+        "\nCost USD: " + (receipt.CostUsd is { } cost && double.IsFinite(cost) ? cost.ToString("G", System.Globalization.CultureInfo.InvariantCulture) : "Not reported") +
+        "\nDuration seconds: " + (receipt.DurationS?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Not reported") +
+        "\nBranch: " + SnapshotText(receipt.Branch) + "\nDiff summary: " + SnapshotText(receipt.DiffStat) +
+        "\nFinished: " + Presentation.Time(receipt.FinishedAt) + "\nGrade: " + SnapshotText(receipt.Graded));
+    private static string BoundSnapshot(string text) => text.Length <= 12000 ? text : text[..12000] + "\nSnapshot display shortened at 12,000 characters.";
 
     private async Task Decide(string decision)
     {
@@ -508,26 +711,34 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         actionBusy = true; actionAccess = MutationAccess.Unknown; RenderActions();
         try
         {
-            var permissions = client.GetMutationAccessAsync(token);
-            var queue = client.GetQueueAsync(cancellation: token);
+            var permissions = ReadActionAccessAsync(client, token);
+            var queue = history.RefreshAsync(token);
             await Task.WhenAll(permissions, queue);
             token.ThrowIfCancellationRequested();
             if (disposed || generation != connectionGeneration) return;
             actionAccess = await permissions;
-            runs.Items.Clear();
-            foreach (var run in (await queue).Runs ?? [])
-                if (!string.IsNullOrWhiteSpace(run.RunId) && run.Phase is not ("done" or "failed" or "killed" or "executed"))
-                    runs.Items.Add(Item(run, run.Task, run.Project + " · " + run.Phase));
-            actionNotice.Text = actionAccess.Reason ?? "Select a run to stop, or stage a task. Every action checks permissions again.";
+            actionNotice.Text = actionAccess.Reason ?? stopTargetNotice ?? "Select a run to stop, or stage a task. Every action checks permissions again.";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { if (!disposed && generation == connectionGeneration) { actionAccess = MutationAccess.Unknown; actionNotice.Text = Error(error); } }
         finally { if (!disposed && generation == connectionGeneration) { actionBusy = false; RenderActions(); } }
     }
 
+    private static async Task<MutationAccess> ReadActionAccessAsync(ICommandemP2Api client, CancellationToken token)
+    {
+        try { return await client.GetMutationAccessAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { return new(false, "Device permissions could not be checked. Actions remain unavailable."); }
+    }
+
     private async Task KillSelected()
     {
-        if (pendingDialog is not null || runs.SelectedItem is not ListViewItem { Tag: RunRow selected } || !kill.IsEnabled) return;
+        var selected = CurrentRunSelection();
+        if (pendingDialog is not null || selected is null || !kill.IsEnabled || !RunHistoryController.CanStopRun(selected)) return;
+        stopTargetNotice = null;
+        actionNotice.Text = actionAccess.Reason ?? "Select a run to stop, or stage a task. Every action checks permissions again.";
+        long selectedGeneration = history.Snapshot.Generation;
+        var selectedApi = api;
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Stop this run?", Content = selected.Project + "\n" + selected.Task,
             PrimaryButtonText = "Stop run", CloseButtonText = "Keep running", DefaultButton = ContentDialogButton.Close };
         long generation = connectionGeneration;
@@ -535,7 +746,17 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         RenderActions();
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || disposed || generation != connectionGeneration) return;
+            // Close/cancel makes no refusal claim. A primary confirmation whose
+            // target retired needs an explicit explanation, never a dispatch.
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || disposed) return;
+            if (generation != connectionGeneration || selectedGeneration != history.Snapshot.Generation ||
+                !ReferenceEquals(selectedApi, api) || !ReferenceEquals(selected, CurrentRunSelection()) ||
+                !RunHistoryController.CanStopRun(selected))
+            {
+                stopTargetNotice = "The run snapshot or connection changed while confirmation was open. No stop request was sent. Select a current run and confirm again.";
+                actionNotice.Text = stopTargetNotice;
+                return;
+            }
             await Action(async (client, token) => { await client.KillRunAsync(selected.RunId, token); return "Server acknowledged the stop request. The run list will update automatically."; });
         }
         finally { pendingDialog = null; if (!disposed) RenderActions(); }
@@ -544,6 +765,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private async Task Enqueue()
     {
         if (!enqueue.IsEnabled) return;
+        stopTargetNotice = null;
         string target = project.Text, content = task.Text;
         await Action(async (client, token) => { await client.EnqueueAsync(target, content, token); return "Task added to the queue. It has not started."; });
     }
@@ -609,7 +831,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         disposed = true; connectionGeneration++;
         refreshLoop.Dispose();
         lifetime.Cancel(); lifetime.Dispose();
-        chat.Dispose(); catalog.Dispose(); approvals.Dispose(); roadmap.Dispose();
+        chat.Dispose(); catalog.Dispose(); approvals.Dispose(); roadmap.Dispose(); history.Dispose();
         GC.SuppressFinalize(this);
     }
 }
