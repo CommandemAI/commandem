@@ -95,7 +95,7 @@ internal sealed class ChatReplyView : UserControl
                     if (block.Kind == ReplyBlockKind.Heading)
                     {
                         paragraph.FontSize = Math.Max(16, 27 - Math.Clamp(block.Level, 1, 6) * 2);
-                        paragraph.FontWeight = FontWeights.SemiBold;
+                        paragraph.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                     }
                     else if (block.Kind == ReplyBlockKind.Quote) paragraph.FontStyle = FontStyle.Italic;
                     if (block.Kind == ReplyBlockKind.UnorderedItem) paragraph.Inlines.Add(new Run { Text = "• " });

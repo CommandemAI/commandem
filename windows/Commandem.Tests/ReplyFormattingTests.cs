@@ -65,6 +65,45 @@ public sealed class ReplyFormattingTests
         Assert.StartsWith("````markdown\n```options\nLiteral\n```\n````", ReplyFormatting.StripOptions(raw));
     }
 
+    [Theory]
+    [InlineData("options")]
+    [InlineData("options-multi")]
+    public void EmptyDecisionFencesRemainVisibleAtTheRenderBoundary(string info)
+    {
+        string fence = "```" + info + "\n\n```";
+        string raw = "Before\n" + fence + "\nAfter";
+        Assert.Null(ReplyFormatting.ParseOptions(raw));
+        var blocks = ReplyFormatting.ParseBlocks(ReplyFormatting.StripOptions(raw));
+        Assert.Equal(fence, Assert.Single(blocks, block => block.Kind == ReplyBlockKind.Code).Text);
+        Assert.Empty(ActiveInlineNodes(ReplyFormatting.StripOptions(raw)));
+    }
+
+    [Theory]
+    [InlineData("options")]
+    [InlineData("options-multi")]
+    public void LaterUnconsumedDecisionFencesRetainTheirFullLiteralMarkers(string info)
+    {
+        string fence = "```" + info + "\nLater\n```";
+        string raw = "Before\n```options\nFirst\n```\nBetween\n" + fence + "\nAfter";
+        var first = Assert.IsType<ReplyOptions>(ReplyFormatting.ParseOptions(raw));
+        Assert.Equal(new[] { "First" }, first.Options);
+        string stripped = ReplyFormatting.StripOptions(raw, first);
+        Assert.Equal(fence, Assert.Single(ReplyFormatting.ParseBlocks(stripped), block => block.Kind == ReplyBlockKind.Code).Text);
+        Assert.Empty(ActiveInlineNodes(stripped));
+    }
+
+    [Theory]
+    [InlineData("csharp")]
+    [InlineData("text")]
+    public void OrdinaryCodeRetainsItsBodyWhileHidingGenericFenceDelimiters(string language)
+    {
+        const string body = "[literal](https://example.invalid/code) **literal**";
+        string raw = "```" + language + "\n" + body + "\n```";
+        var code = Assert.Single(ReplyFormatting.ParseBlocks(raw));
+        Assert.Equal(ReplyBlockKind.Code, code.Kind); Assert.Equal(body, code.Text); Assert.Equal(language, code.Language);
+        Assert.Empty(ActiveInlineNodes(raw));
+    }
+
     [Fact]
     public void MultiSelectionOrdersBySourceAndRetainsDuplicateLabels()
     {
