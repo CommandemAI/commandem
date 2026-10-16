@@ -125,6 +125,7 @@ public sealed record ChatState
     public string Draft { get; init; } = "";
     public string? AttemptKey { get; init; }
     public string AssistantText { get; init; } = "";
+    public IReadOnlyList<ChatDetail> AssistantDetails { get; init; } = [];
     public bool IsSending { get; init; }
     public bool CanRetry { get; init; }
     public bool Completed { get; init; }
