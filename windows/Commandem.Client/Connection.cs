@@ -11,17 +11,23 @@ public sealed class Connection
 
     public Connection(string server, string token, bool allowHttp = false)
     {
+        Server = NormalizeServerAddress(server, allowHttp);
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 4096 || token.Any(char.IsWhiteSpace))
+            throw new ArgumentException("Enter a nonempty device token without whitespace (maximum 4096 characters).");
+        Token = token;
+        AllowHttp = allowHttp;
+    }
+
+    // Pairing validates an address before it has any bearer to construct.
+    public static Uri NormalizeServerAddress(string server, bool allowHttp = false)
+    {
         if (string.IsNullOrWhiteSpace(server) || !Uri.TryCreate(server.Trim(), UriKind.Absolute, out var uri) ||
             uri.Scheme is not ("https" or "http") || uri.Host.Length == 0 ||
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
             throw new ArgumentException("Enter a server URL without credentials, query or fragment.");
         if (uri.Scheme == "http" && !allowHttp)
             throw new ArgumentException("Use HTTPS, or explicitly allow unencrypted HTTP on a trusted network.");
-        if (string.IsNullOrWhiteSpace(token) || token.Length > 4096 || token.Any(char.IsWhiteSpace))
-            throw new ArgumentException("Enter a nonempty device token without whitespace (maximum 4096 characters).");
-        Server = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
-        Token = token;
-        AllowHttp = allowHttp;
+        return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 
     public override string ToString() => "Commandem connection (credential protected)";
@@ -34,6 +40,13 @@ public interface ITokenVault
     void Delete(string resource);
 }
 
+public interface IConnectionPersistence
+{
+    Connection? Load();
+    void Save(Connection connection);
+    void Forget();
+}
+
 // This reports a completed local reset with unresolved credential identity.
 // No parser exception or supplied address is attached as an inner exception.
 public sealed class SettingsResetException : IOException
@@ -42,7 +55,7 @@ public sealed class SettingsResetException : IOException
 }
 
 // Only the server address and explicit HTTP choice enter the settings file.
-public sealed class ConnectionStore(string path, ITokenVault vault)
+public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectionPersistence
 {
     private sealed record SavedConnection(string ServerUrl, bool AllowHttp);
     private static string Resource(Uri server) => "Commandem.Windows/" +

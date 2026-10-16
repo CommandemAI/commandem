@@ -9,13 +9,20 @@ namespace Commandem.Windows;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly ConnectionStore? store;
+    private readonly IConnectionPersistence? store;
     private readonly ICommandemP2Api? suppliedApi;
+    private readonly IPairingApi? pairingApi;
+    private readonly IDisposable? ownedPairingApi;
+    private readonly ConnectionController? connectionOwner;
     private readonly TimeProvider clock;
     private ActiveRefreshLoop? overviewRefresh;
-    private HttpClient? http;
+    private ActiveRefreshLoop? deviceRefresh;
     private ICommandemApi? api;
     private CancellationTokenSource? refresh;
+    private ContentDialog? unpairDialog;
+    private bool unpairDialogOpen;
+    private bool collapseSetupAfterAdoption;
+    private long renderedConnectionRevision = -1;
     private bool closed;
     private bool statusLoaded;
     private bool inboxLoaded;
@@ -27,22 +34,52 @@ public sealed partial class MainWindow : Window
     private string snapshotPrefix = "";
     private string inboxPrefix = "";
 
-    public MainWindow() : this(CreateConnectionStore(), null) { }
+    public MainWindow() : this(CreateConnectionStore(), new PairingApi(), CreateConnectedClients, null, null, true) { }
 
-    // Hosts may supply an already configured client. This shares the production
-    // shell without opening local settings or creating a credential vault.
+    // Existing read/workspace fixtures have no settings or credential store.
     internal MainWindow(ICommandemP2Api client, TimeProvider? clock = null)
-        : this(null, client ?? throw new ArgumentNullException(nameof(client)), clock) { }
+        : this(null, null, null, client ?? throw new ArgumentNullException(nameof(client)), clock) { }
+
+    // Pairing fixtures supply every dependency, including the factory used after
+    // a successful save. This path never falls back to the production vault or HTTP.
+    internal MainWindow(IConnectionPersistence store, IPairingApi pairing,
+        Func<Connection, ConnectionLease> createClients, TimeProvider? clock = null)
+        : this(store ?? throw new ArgumentNullException(nameof(store)),
+            pairing ?? throw new ArgumentNullException(nameof(pairing)),
+            createClients ?? throw new ArgumentNullException(nameof(createClients)), null, clock) { }
 
     private static ConnectionStore CreateConnectionStore() => new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Commandem", "connection.json"), new Locker());
 
-    private MainWindow(ConnectionStore? connectionStore, ICommandemP2Api? client, TimeProvider? clock = null)
+    private static ConnectionLease CreateConnectedClients(Connection connection)
+    {
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        {
+            Timeout = TimeSpan.FromSeconds(45)
+        };
+        try
+        {
+            return new(new CommandemApi(client, connection), new DeviceManagementApi(client, connection), client);
+        }
+        catch { client.Dispose(); throw; }
+    }
+
+    private MainWindow(IConnectionPersistence? connectionStore, IPairingApi? pairing,
+        Func<Connection, ConnectionLease>? createClients, ICommandemP2Api? client,
+        TimeProvider? clock = null, bool ownsPairing = false)
     {
         store = connectionStore;
         suppliedApi = client;
+        pairingApi = pairing;
+        ownedPairingApi = ownsPairing ? pairing as IDisposable : null;
         this.clock = clock ?? TimeProvider.System;
         InitializeComponent();
+        if (store is not null)
+        {
+            connectionOwner = new ConnectionController(store,
+                createClients ?? throw new ArgumentNullException(nameof(createClients)), UseClients, DeliverAsync);
+            connectionOwner.Changed += ConnectionChanged;
+        }
         ReadOnlyMessage.Text = "Needs you is read-only. Chat and run actions follow this device's permissions.";
         overviewRefresh = new(RefreshAsync, error =>
         {
@@ -51,124 +88,274 @@ public sealed partial class MainWindow : Window
             ConnectionError.IsOpen = true;
             ConnectionState.Text = "Refresh failed. Automatic refresh will try again.";
         });
+        deviceRefresh = new(cancellation => connectionOwner?.RefreshDevicesAsync(cancellation) ?? Task.CompletedTask,
+            _ =>
+            {
+                if (!closed && CurrentSection == "Connection")
+                    DeviceListState.Text = "Device information could not be refreshed. Automatic refresh will try again.";
+            });
         RootNavigation.SelectedItem = NavStatus;
         if (store is null) SetupPanel.Visibility = Visibility.Collapsed;
+        ServerBox.TextChanged += (_, _) => SetBusy(refresh is not null);
+        PairCodeBox.PasswordChanged += (_, _) => SetBusy(refresh is not null);
+        TokenBox.PasswordChanged += (_, _) => SetBusy(refresh is not null);
         SetBusy(false);
         Closed += (_, _) =>
         {
             closed = true;
+            unpairDialog?.Hide();
             overviewRefresh?.Dispose();
+            deviceRefresh?.Dispose();
             refresh?.Cancel();
+            if (connectionOwner is not null)
+            {
+                connectionOwner.Changed -= ConnectionChanged;
+                connectionOwner.Dispose();
+            }
             WorkspaceView.Dispose();
-            http?.Dispose();
-            TokenBox.Password = "";
+            ownedPairingApi?.Dispose();
+            ClearSecretFields();
         };
-        // Root.Loaded runs after XAML is attached; a connection failure leaves setup usable.
         ((FrameworkElement)Content).Loaded += OnLoaded;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs args)
+    private Task DeliverAsync(Action action)
     {
-        ((FrameworkElement)Content).Loaded -= OnLoaded;
-        try
+        if (DispatcherQueue.HasThreadAccess)
         {
-            if (suppliedApi is not null)
-            {
-                api = suppliedApi;
-                WorkspaceView.SetConnection(suppliedApi);
-                ConnectionState.Text = "Connected. Data refreshes while you use a section.";
-                ActivateSection();
-                return;
-            }
-            var saved = store?.Load();
-            if (saved is null) return;
-            UseConnection(saved);
-            ServerBox.Text = saved.Server.AbsoluteUri;
-            HttpConsent.IsChecked = saved.AllowHttp;
-            CredentialMessage.Text = "Windows has a saved device token. Enter a new token to replace the connection.";
-            SetupPanel.IsExpanded = false;
-            ActivateSection();
+            action();
+            return Task.CompletedTask;
         }
-        catch
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(() =>
         {
-            ShowConnectionError("The saved connection could not be read from Windows settings or Credential Locker. Enter a server URL and token to reconnect.");
-        }
+            try { action(); completion.TrySetResult(); }
+            catch (Exception error) { completion.TrySetException(error); }
+        })) completion.TrySetException(new OperationCanceledException("The window is no longer available."));
+        return completion.Task;
     }
 
-    private void SaveConnection_Click(object sender, RoutedEventArgs args)
+    private async void OnLoaded(object sender, RoutedEventArgs args)
     {
-        if (store is null || refresh is not null) return;
-        try
+        ((FrameworkElement)Content).Loaded -= OnLoaded;
+        if (suppliedApi is not null)
         {
-            var next = new Connection(ServerBox.Text, TokenBox.Password, HttpConsent.IsChecked == true);
-            store.Save(next);
-            UseConnection(next);
-            ClearData();
+            api = suppliedApi;
+            WorkspaceView.SetConnection(suppliedApi);
+            ConnectionState.Text = "Connected. Data refreshes while you use a section.";
+            ActivateSection();
+            return;
+        }
+        if (connectionOwner is null) return;
+        await RunConnectionAction(() => connectionOwner.LoadAsync());
+        if (closed) return;
+        var snapshot = connectionOwner.Snapshot;
+        if (snapshot.IsConnected)
+        {
+            ServerBox.Text = snapshot.ServerAddress ?? "";
+            HttpConsent.IsChecked = Uri.TryCreate(snapshot.ServerAddress, UriKind.Absolute, out var server) && server.Scheme == "http";
             SetupPanel.IsExpanded = false;
-            ConnectionError.IsOpen = false;
-            CredentialMessage.Text = "Windows has a saved device token. Enter a new token to replace the connection.";
         }
-        catch (ArgumentException error)
-        {
-            ShowConnectionError(error.Message);
-            return;
-        }
-        catch
-        {
-            ShowConnectionError("The connection could not be saved securely. Check that Windows Credential Locker and local app settings are available.");
-            return;
-        }
-        finally
-        {
-            // Never repopulate this field with the protected saved credential.
-            TokenBox.Password = "";
-        }
+        else RootNavigation.SelectedItem = NavConnection;
         ActivateSection();
     }
 
-    private void UseConnection(Connection next)
+    private async void PairConnection_Click(object sender, RoutedEventArgs args)
     {
-        http?.Dispose();
-        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(45) };
-        api = new CommandemApi(http, next);
-        WorkspaceView.SetConnection((ICommandemP2Api)api);
-        RefreshButton.IsEnabled = true;
-        ConnectionState.Text = "Connection saved. Loading your data…";
+        if (connectionOwner is null || pairingApi is null || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
+        string code = PairCodeBox.Password;
+        PairCodeBox.Password = "";
+        await RunConnectionAction(() => connectionOwner.PairAsync(pairingApi, ServerBox.Text, code,
+            DeviceNameBox.Text, HttpConsent.IsChecked == true));
     }
 
-    private void ForgetConnection_Click(object sender, RoutedEventArgs args)
+    private async void SaveConnection_Click(object sender, RoutedEventArgs args)
     {
-        if (store is null || refresh is not null) return;
-        string? resetWarning = null;
-        try { store.Forget(); }
-        catch (SettingsResetException reset)
+        if (connectionOwner is null || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
+        try
         {
-            // Local settings are gone, but an unidentified credential remains.
-            // Disconnect locally while preserving that explicit partial outcome.
-            resetWarning = reset.Message;
+            var next = new Connection(ServerBox.Text, TokenBox.Password, HttpConsent.IsChecked == true);
+            TokenBox.Password = "";
+            await RunConnectionAction(() => connectionOwner.SaveAsync(next));
         }
-        catch
+        catch (ArgumentException error) { ShowConnectionError(error.Message); }
+        finally { ClearSecretFields(); }
+    }
+
+    private async void ForgetConnection_Click(object sender, RoutedEventArgs args)
+    {
+        if (connectionOwner is null || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
+        await RunConnectionAction(() => connectionOwner.ForgetAsync());
+    }
+
+    private void CancelConnection_Click(object sender, RoutedEventArgs args)
+    {
+        connectionOwner?.CancelPending();
+        ClearSecretFields();
+        if (!closed) ActivateSection();
+    }
+
+    private async void UnpairConnection_Click(object sender, RoutedEventArgs args)
+    {
+        if (connectionOwner is null || !connectionOwner.Snapshot.IsConnected || connectionOwner.Snapshot.IsBusy || unpairDialogOpen) return;
+        deviceRefresh?.Stop();
+        long epoch = connectionOwner.Snapshot.Epoch;
+        unpairDialogOpen = true;
+        SetBusy(refresh is not null);
+        var dialog = unpairDialog = new ContentDialog
         {
-            ShowConnectionError("Removal could not be completed in Windows settings or Credential Locker. Credential removal is unresolved; the current connection remains configured for retry.");
-            return;
+            XamlRoot = ((FrameworkElement)Content).XamlRoot,
+            Title = "Unpair this device?",
+            Content = "This revokes this connection's paired token on the server. You will need a new pairing code to connect again. Other devices are not affected.",
+            PrimaryButtonText = "Unpair this device",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "UnpairConfirmation");
+        try
+        {
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.Primary && !closed &&
+                connectionOwner.Snapshot.Epoch == epoch && connectionOwner.Snapshot.IsConnected && !connectionOwner.Snapshot.IsBusy)
+                await RunConnectionAction(() => connectionOwner.RevokeAsync());
         }
+        catch (Exception)
+        {
+            if (!closed) ShowConnectionError("The unpair request could not be completed. Remote revocation has not been confirmed.");
+        }
+        finally
+        {
+            unpairDialog = null;
+            unpairDialogOpen = false;
+            if (!closed) ActivateSection();
+        }
+    }
+
+    private async Task RunConnectionAction(Func<Task> action)
+    {
+        deviceRefresh?.Stop();
+        try { await action(); }
+        catch (Exception)
+        {
+            if (!closed) ShowConnectionError("The connection request could not be completed. No remote or local cleanup success is being claimed.");
+        }
+        finally
+        {
+            ClearSecretFields();
+            if (!closed)
+            {
+                if (connectionOwner is not null) RenderConnection(connectionOwner.Snapshot);
+                ActivateSection();
+            }
+        }
+    }
+
+    private void UseClients(ConnectionLease? lease)
+    {
         overviewRefresh?.Stop();
-        http?.Dispose();
-        http = null;
-        api = null;
+        deviceRefresh?.Stop();
+        refresh?.Cancel();
         WorkspaceView.SetConnection(null);
-        TokenBox.Password = "";
-        ServerBox.Text = "";
-        HttpConsent.IsChecked = false;
-        CredentialMessage.Text = resetWarning is null
-            ? "No connection is configured. Credentials not identified by this connection were not changed."
-            : "The unidentified saved credential remains in Windows Credential Locker.";
-        ConnectionError.IsOpen = false;
-        SetupPanel.IsExpanded = true;
-        RefreshButton.IsEnabled = false;
-        ConnectionState.Text = "Disconnected — add a server connection to load your projects.";
+        api = null;
+        collapseSetupAfterAdoption = false;
         ClearData();
-        if (resetWarning is not null) ShowConnectionError(resetWarning);
+        if (lease is not null)
+        {
+            api = lease.Workspace;
+            WorkspaceView.SetConnection(lease.Workspace);
+            collapseSetupAfterAdoption = true;
+        }
+    }
+
+    private void ConnectionChanged(ConnectionSnapshot snapshot)
+    {
+        if (closed) return;
+        if (DispatcherQueue.HasThreadAccess) RenderConnection(snapshot);
+        else DispatcherQueue.TryEnqueue(() => { if (!closed) RenderConnection(snapshot); });
+    }
+
+    private void RenderConnection(ConnectionSnapshot snapshot)
+    {
+        if (snapshot.Revision < renderedConnectionRevision) return;
+        renderedConnectionRevision = snapshot.Revision;
+        CurrentServer.Text = snapshot.IsConnected ? "Connected to " + snapshot.ServerAddress : "No active connection.";
+        if (snapshot.IsConnected && snapshot.Health is { } health)
+        {
+            DevicePermissionMessage.Text = health.DeviceScope switch
+            {
+                "read" => "Read-only. This device can view status and conversations, but cannot approve, send messages or stop runs.",
+                "dispatch" => "This device has permission to approve, send messages and stop runs when the server enables actions.",
+                _ => "This device's permissions have not been verified. Actions remain unavailable."
+            };
+            DispatchCeilingMessage.Text = !health.AllowDispatch
+                ? "Actions are off on the server. No device can send actions until the server enables them."
+                : !health.Ok ? "The server has not confirmed that actions are currently available." : "";
+        }
+        else
+        {
+            DevicePermissionMessage.Text = snapshot.IsConnected
+                ? "Current device permissions have not been checked. Actions remain unavailable until verified."
+                : "Connect to check this device's permissions.";
+            DispatchCeilingMessage.Text = "";
+        }
+        DispatchCeilingMessage.Visibility = DispatchCeilingMessage.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var devices = snapshot.IsConnected ? snapshot.Devices?.Devices : null;
+        var now = clock.GetUtcNow();
+        DeviceItems.ItemsSource = (devices ?? []).Select(device =>
+        {
+            var lastSeen = Presentation.Timestamp(device.LastSeen, now);
+            var created = Presentation.Timestamp(device.Created, now);
+            return new DevicePresentationRow(string.IsNullOrWhiteSpace(device.Name) ? "Unnamed device" : device.Name,
+                device.Scope switch
+                {
+                    "read" => "Read-only",
+                    "dispatch" => "Can approve, send messages and stop runs",
+                    _ => "Permissions not recognized"
+                },
+                string.IsNullOrWhiteSpace(device.LastSeen) ? "Last seen: not available" : "Last seen: " + lastSeen.Text,
+                lastSeen.Absolute, "Paired: " + created.Text, created.Absolute);
+        }).ToArray();
+        DeviceListState.Text = !snapshot.IsConnected ? "Connect to see paired devices."
+            : devices is null ? "Paired devices have not been loaded."
+            : devices.Count == 0 ? "No paired devices reported."
+            : Presentation.Count(devices.Count, "paired device");
+        if (snapshot.Error is not null && devices is not null) DeviceListState.Text += " The previous list may be stale.";
+        ForgetButton.Content = snapshot.LocalCleanupPending ? "Retry local credential cleanup" : "Forget connection on this computer";
+        if (snapshot.RemoteRevocationConfirmed)
+            CredentialMessage.Text = snapshot.LocalCleanupPending
+                ? "Server access was revoked. The saved local credential could not be removed; retry local cleanup."
+                : "Server access was revoked and the saved local connection was removed.";
+        else if (snapshot.PersistenceUncertain)
+            CredentialMessage.Text = "Secure local persistence could not be confirmed. Review the message before retrying.";
+        else CredentialMessage.Text = snapshot.IsConnected
+            ? "Windows has a saved device token. A new pairing code or token replaces this connection."
+            : "Windows stores the device token securely. It is never saved in the connection settings file.";
+        if (snapshot.Error is not null)
+        {
+            ConnectionError.Message = snapshot.Error;
+            ConnectionError.IsOpen = true;
+        }
+        else ConnectionError.IsOpen = false;
+        if (CurrentSection == "Connection")
+            ConnectionState.Text = snapshot.Notice ?? (snapshot.IsConnected
+                ? "Connected. Device information refreshes automatically while this section is open."
+                : "Pair this device to connect to your server.");
+        if (!snapshot.IsConnected) SetupPanel.IsExpanded = true;
+        else if (collapseSetupAfterAdoption)
+        {
+            collapseSetupAfterAdoption = false;
+            ServerBox.Text = snapshot.ServerAddress ?? "";
+            HttpConsent.IsChecked = Uri.TryCreate(snapshot.ServerAddress, UriKind.Absolute, out var server) && server.Scheme == "http";
+            SetupPanel.IsExpanded = false;
+            ManualTokenPanel.IsExpanded = false;
+        }
+        SetBusy(refresh is not null);
+    }
+
+    private void ClearSecretFields()
+    {
+        PairCodeBox.Password = "";
+        TokenBox.Password = "";
     }
 
     private string CurrentSection => (RootNavigation.SelectedItem as NavigationViewItem)?.Tag as string ?? "Status";
@@ -183,13 +370,15 @@ public sealed partial class MainWindow : Window
         if (overviewRefresh is null || closed) return;
         string section = CurrentSection;
         bool overview = IsOverview;
+        bool devices = section == "Connection";
         RootNavigation.Header = (RootNavigation.SelectedItem as NavigationViewItem)?.Content ?? "Status";
         StatusPage.Visibility = section == "Status" ? Visibility.Visible : Visibility.Collapsed;
         NeedsYouPage.Visibility = section == "NeedsYou" ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceView.Visibility = overview ? Visibility.Collapsed : Visibility.Visible;
+        ConnectionPage.Visibility = devices ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceView.Visibility = overview || devices ? Visibility.Collapsed : Visibility.Visible;
         if (section == "Status") PresentStatus();
         if (section == "NeedsYou") PresentInbox();
-        if (!overview)
+        if (!overview && !devices)
         {
             overviewRefresh.Stop();
             WorkspaceView.ShowPage(section switch
@@ -200,9 +389,16 @@ public sealed partial class MainWindow : Window
                 _ => WorkspacePage.Chat
             });
         }
-        WorkspaceView.SetActive(!overview && api is not null);
+        WorkspaceView.SetActive(!overview && !devices && api is not null);
         if (overview && api is not null) overviewRefresh.Restart();
         else overviewRefresh.Stop();
+        if (devices && connectionOwner is not null)
+        {
+            RenderConnection(connectionOwner.Snapshot);
+            if (api is not null && !connectionOwner.Snapshot.IsBusy && !unpairDialogOpen) deviceRefresh?.Restart();
+            else deviceRefresh?.Stop();
+        }
+        else deviceRefresh?.Stop();
         RefreshButton.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
         SetBusy(refresh is not null);
     }
@@ -366,11 +562,21 @@ public sealed partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        SaveButton.IsEnabled = store is not null && !busy;
-        ForgetButton.IsEnabled = store is not null && !busy;
-        ServerBox.IsEnabled = store is not null && !busy;
-        TokenBox.IsEnabled = store is not null && !busy;
-        HttpConsent.IsEnabled = store is not null && !busy;
+        bool connectionBusy = connectionOwner?.Snapshot.IsBusy == true;
+        bool editable = store is not null && !busy && !connectionBusy && !unpairDialogOpen;
+        bool hasServer = !string.IsNullOrWhiteSpace(ServerBox.Text);
+        PairButton.IsEnabled = editable && hasServer && PairCodeBox.Password.Length != 0;
+        SaveButton.IsEnabled = editable && hasServer && TokenBox.Password.Length != 0;
+        ForgetButton.IsEnabled = editable;
+        UnpairButton.IsEnabled = editable && connectionOwner?.Snapshot.IsConnected == true;
+        ServerBox.IsEnabled = editable;
+        PairCodeBox.IsEnabled = editable;
+        DeviceNameBox.IsEnabled = editable;
+        TokenBox.IsEnabled = editable;
+        HttpConsent.IsEnabled = editable;
+        bool canCancelPair = connectionBusy && connectionOwner?.Snapshot.Operation == "pair";
+        CancelConnectionButton.Visibility = canCancelPair ? Visibility.Visible : Visibility.Collapsed;
+        CancelConnectionButton.IsEnabled = canCancelPair && !unpairDialogOpen;
         RefreshButton.IsEnabled = !busy && api is not null && IsOverview;
         CancelButton.Visibility = busy && IsOverview ? Visibility.Visible : Visibility.Collapsed;
         LoadingBar.Visibility = busy && IsOverview ? Visibility.Visible : Visibility.Collapsed;
@@ -381,6 +587,7 @@ public sealed partial class MainWindow : Window
         ConnectionError.Message = message;
         ConnectionError.IsOpen = true;
         SetupPanel.IsExpanded = true;
+        if (store is not null) RootNavigation.SelectedItem = NavConnection;
     }
 
     private void ClearData()
@@ -410,3 +617,7 @@ public sealed partial class MainWindow : Window
         StatusError.IsOpen = InboxError.IsOpen = false;
     }
 }
+
+// Native presentation rows, never an alternative wire payload.
+public sealed record DevicePresentationRow(string Name, string Permission, string LastSeen,
+    string? LastSeenAbsolute, string Created, string? CreatedAbsolute);
