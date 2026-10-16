@@ -74,17 +74,18 @@ cleanup does not resend DELETE with a revoked bearer.
 
 ## Qualification status
 
-This source checkpoint is a draft until native qualification completes. The
-focused HTTP tests include real fake-transport request/body/cancellation controls
-and unshipped-draft RED/GREEN privacy boundaries. Controller lifecycle and native
-navigation controls, all Windows tests, zero-warning ARM64 Debug build, synthetic
-UI screenshots and strict cleanup remain required before READY. Code-absence or
-compile failures are not labelled as reproduced shipped bugs.
+Source checkpoint `37ac0f6c` is qualified against the owned synthetic transport
+and native Windows fixture. All 439 Windows tests passed, with zero failures or
+skips. Product and fixture Debug win-arm64 builds each completed with zero
+warnings and errors. The suite retains every case from the prior 435-case run
+and adds four distinguishing action-outcome controls. Requested RID and ARM64
+apphost identity do not establish testhost CPU architecture; that was not captured.
+Code-absence and compile failures are not labelled as reproduced shipped bugs.
 
 The focused portable HTTP run passes 126 cases: 40 pairing, 48 device-management
 and 38 retained API cases, with zero failures or skips. Actual draft counterexamples
 covered secret-bearing metadata, oversized ambiguous success and network-error
-disclosure; matching corrections pass. The connection run passes 37 cases,
+disclosure; matching corrections pass. The initial connection run passed 37 cases,
 including 12 new owner-lifecycle cases and all 25 connection cases. Its draft
 failed three controls for canceled delivery of confirmed revocation and missing
 static-token guidance; the matching 32-case run and final 37-case run pass.
@@ -125,8 +126,42 @@ on the unchanged candidate: 39 passed and two failed. The correction retains
 failed/canceled explicit action messages across background reads. Transient read
 errors still clear after a healthy read, and a fresh explicit connection action
 clears the old outcome. Matching and final focused runs pass all 41 cases,
-including the original 37. The corrected native gate is 439 cases; its fresh
-build, matching UI controls, sample and full gallery remain pending.
+including the original 37. The corrected candidate then passed all 439 native
+cases, matching native navigation/cancellation controls and a fresh three-image
+sample. Only after root and independent original-image reviews and decoded PNG
+checks passed was the fresh full eight-image run admitted. It passed 71 native
+steps. Both reviewers viewed all eight originals; their PNG hashes and decoded
+opaque BGRA match the final three equal native capture buffer hashes. The failed
+revoke retains its error through revision 54, background refresh 55, refreshed
+state 57 and the settled capture: one DELETE, no acknowledgement, still connected.
+Confirmed revocation with failed local removal remains disconnected and visibly
+offers local cleanup only. Actual Cancel sends no DELETE; each confirmed action
+sends one. Default Cancel was measured; Enter-key behavior was not exercised.
+
+Strict closure passed: source 130 files, product and compiled fixture 264 each,
+32 private-file comparisons and three 267-file UI runtime maps all match their
+qualified bindings. No fixture/compiler/testhost processes or owned scheduled
+tasks remain. The VM slot is released. Real settings remained absent by
+existence-only checks; no cleanup signals were needed.
+
+The preregistered criteria are graded separately:
+
+| Criterion | Verdict and evidence |
+| --- | --- |
+| 1. Fixed-origin bootstrap, one attempt | PASS: 40 pairing cases witness method, path, string fields, no bearer and cancellation; refusal never retries. |
+| 2. Admission and redaction | PASS: canonical required-member/scalar checks and adversarial secret-echo/oversize controls, with actual draft RED then GREEN. |
+| 3. Protected persistence | PASS within the owned graph: metadata/privacy controls, one unique synthetic native Credential Locker resource, and disconnected partial-save screenshot. |
+| 4. Current-operation ownership | PASS: delayed real-controller controls and all three native navigation/cancellation RED/GREEN cases retain the healthy opposite. |
+| 5. Automatic roster and authority | PASS: generated read/dispatch/unknown scope controls, bounded sequential reads and native roster captures; names confer no identity. |
+| 6. Confirmed self-revoke only | PASS: 48 device API cases, read-scope route, actual safe-default Cancel and confirmed DELETE controls; uncertain outcome remains visible after refresh. |
+| 7. Disconnect and local cleanup | PASS: confirmed receipt retires the exact old client; canceled/stale completion controls and cleanup-failure screenshot distinguish local retry from remote revocation. |
+| 8. Native acceptance | PASS for the synthetic ARM64 client gate: 439 tests, zero-warning builds, sample before Full8, every original viewed, exact bindings and quiet closure. |
+
+Portable counts are overlapping focused views of the native suite, not extra
+native tests. Controller-author audits cover mechanical/raw comparisons; root
+and the UI reviewer independently graded product semantics and original images.
+The decoded-pixel algorithm is reused from the prior qualified gallery, with
+separate executions, rather than independently authored implementations.
 
 A separate initial local Forget failed when its fixture-owned settings parent
 had never been created. A direct filesystem control reproduces the absent-parent
@@ -135,7 +170,17 @@ Creating the fixture's owned parent establishes the healthy scenario prerequisit
 It does not repair or certify user-facing Forget on a never-created settings
 directory. That narrow follow-up remains open as `t-73fe5146`.
 
-Durable protocol and receipts:
+Durable protocol and receipts are under
 `orchestration/evidence/codex-windows-pairing-20261016/` in the support directory.
+`OUTCOME_SAMPLE_GATE.json` binds the admitted full run; final root and independent
+`OUTCOME` grades retain the failed attempts and the grader's corrected scope
+check. The accepted original PNG gallery and manifest are under
+`orchestration/screens/windows/pairing-20261016-37ac0f6c/`.
+
+The roster viewport shows the first complete row and part of the next, not all
+three records or tooltips. Captures exclude OS title/nonce chrome; separate UIA
+identity binding supplies that check. Zero network/provider/real-vault fields
+are source-construction sentinels, not packet, kernel or vault measurements.
 No live server/provider, real credential, install or physical-x64 result is
-claimed. The physical x64 release gate remains open.
+claimed. The physical x64 release gate remains open. Project discovery, run
+history and roadmap rollups remain separate queued units in that order.

@@ -19392,6 +19392,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-8704cddf"
     title = "Pair Windows with a one-time code, list devices with scopes, and revoke this device"
+    done = true
 
   [[mission.task]]
     id = "t-00c24cae"
@@ -19488,6 +19489,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Pairing native preflight e132 exposed a separate initial owned Forget failure before any Pair submission: LocalCleanupPending and generic removal error on a fresh no-save fixture. Exact exception was not captured; ConnectionStore.Forget File.Delete after absent-parent ReadAddress is a source-supported mechanism, not yet a distinguishing unit conviction. Preserve this as a narrow follow-up rather than hide it with the healthy fixture parent prerequisite. Pairing navigation/late-finally acceptance remains pending; no product RED or successful native suite is claimed. Durable record: orchestration/evidence/codex-windows-pairing-20261016/RESIDUAL_EMPTY_SETTINGS_FORGET_FINDING.json. Existing approved parity queue and physical x64 gate remain open."
     at = "2026-10-16T08:07:13Z"
+
+  [[mission.comment]]
+    text = "Pairing/devices qualified at source 37ac0f6c: 126 focused HTTP and 41 controller cases; actual draft privacy, ownership, navigation and outcome RED/GREEN. Native 439/439, no failures/skips; ARM64 product and fixture Debug builds have zero warnings/errors. First Full exposed background refresh hiding an uncertain revoke; direct controls failed 2 of 41, then passed after retaining action messages. Fresh Sample3 admitted Full8: 71 native steps, all eight originals independently viewed, PNG/native BGRA bindings exact. Unconfirmed revoke stays connected with its warning after refresh; confirmed revoke with local cleanup failure stays disconnected and offers local retry only. Strict closure: source130/product264/fixture264/private32 and three runtime267 maps stable, no processes/tasks, VM released. Evidence: orchestration/evidence/codex-windows-pairing-20261016/; gallery: orchestration/screens/windows/pairing-20261016-37ac0f6c/. Synthetic only, testhost CPU unknown. Physical x64 t-727a80d4 and absent-settings Forget t-73fe5146 stay open. Next: project discovery, run history, roadmap rollups. Owner authorized normal integration while coordinator offline; no push, install, restart or provider action."
+    at = "2026-10-16T09:01:20Z"
 
 [[mission]]
   id = "m-85b52648"
