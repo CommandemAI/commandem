@@ -235,6 +235,7 @@ struct SettingsWindowView: View {
     @State private var showFileEditor = false
     @State private var showingImportFolder = false
     @State private var showingImportedArchive = false
+    @State private var showingCursorReview = false
     @State private var desktopConnected = false
     @State private var desktopBusy = false
     @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
@@ -820,6 +821,9 @@ struct SettingsWindowView: View {
                 Button("Read an imported archive…") { showingImportedArchive = true }
                 Text("Inspect an explicitly selected import operation and read its verified external content. No native resume or rule activation.")
                     .font(.caption).foregroundStyle(.secondary)
+                Button("Preview selected Cursor files…") { showingCursorReview = true }
+                Text("Review explicitly selected Markdown and inactive rules without importing, creating an archive or scanning a profile.")
+                    .font(.caption).foregroundStyle(.secondary)
                 if pinnedList.isEmpty && hiddenList.isEmpty {
                     Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -957,6 +961,10 @@ struct SettingsWindowView: View {
         .sheet(isPresented: $showingImportedArchive) {
             ImportedArchiveBrowserSheet(commandemPath: model.commandemPath,
                                         close: { showingImportedArchive = false })
+        }
+        .sheet(isPresented: $showingCursorReview) {
+            CursorImportReviewSheet(commandemPath: model.commandemPath,
+                                    close: { showingCursorReview = false })
         }
         .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showDirectivesEditor) { DirectivesEditorSheet(commandemPath: model.commandemPath) }
