@@ -97,6 +97,93 @@ public sealed class ConnectionControllerTests
     }
 
     [Fact]
+    public async Task SuccessfulRefreshUpdatesDevicesWithoutHidingAnUnconfirmedRevoke()
+    {
+        using var rig = new Rig(); await rig.Owner.SaveAsync(First()); var old = rig.Active!;
+        old.Revoke = _ => throw new IOException(FirstToken);
+        await rig.Owner.RevokeAsync();
+        string outcome = Assert.IsType<string>(rig.Owner.Snapshot.Error);
+        var health = new HealthResponse { Ok=true, DeviceScope="read", Version="after-revoke" };
+        var devices = new PairDevicesResponse { SchemaVersion=1, Devices=[] };
+        old.Health = _ => Task.FromResult(health); old.Devices = _ => Task.FromResult(devices);
+        var refreshed = new List<ConnectionSnapshot>(); rig.Owner.Changed += refreshed.Add;
+
+        await rig.Owner.RefreshDevicesAsync();
+
+        Assert.Equal(outcome, rig.Owner.Snapshot.Error);
+        Assert.All(refreshed, state => Assert.Equal(outcome, state.Error));
+        Assert.Same(health, rig.Owner.Snapshot.Health); Assert.Same(devices, rig.Owner.Snapshot.Devices);
+        Assert.Same(old, rig.Active); Assert.True(rig.Owner.Snapshot.IsConnected);
+        Assert.False(rig.Owner.Snapshot.RemoteRevocationConfirmed);
+        Assert.Equal(1, old.Revokes); Assert.Equal(0, rig.Store.Forgets); Assert.Equal(1, rig.Store.Saves);
+        Assert.DoesNotContain(FirstToken, outcome);
+
+        old.Health = _ => throw new IOException(FirstToken);
+        await rig.Owner.RefreshDevicesAsync();
+        Assert.StartsWith(outcome, rig.Owner.Snapshot.Error!);
+        Assert.Contains("may be stale", rig.Owner.Snapshot.Error!);
+        Assert.DoesNotContain(FirstToken, rig.Owner.Snapshot.Error!);
+        old.Health = _ => Task.FromResult(health);
+        await rig.Owner.RefreshDevicesAsync();
+        Assert.Equal(outcome, rig.Owner.Snapshot.Error);
+    }
+
+    [Fact]
+    public async Task SuccessfulReadClearsAnEarlierTransientReadError()
+    {
+        using var rig = new Rig(); await rig.Owner.SaveAsync(First()); var old = rig.Active!;
+        old.Health = _ => throw new IOException(FirstToken);
+        await rig.Owner.RefreshDevicesAsync();
+        Assert.NotNull(rig.Owner.Snapshot.Error); Assert.DoesNotContain(FirstToken, rig.Owner.Snapshot.Error!);
+        var healthy = new HealthResponse { Ok=true, DeviceScope="read", Version="recovered" };
+        old.Health = _ => Task.FromResult(healthy);
+
+        await rig.Owner.RefreshDevicesAsync();
+
+        Assert.Null(rig.Owner.Snapshot.Error); Assert.Same(healthy, rig.Owner.Snapshot.Health);
+        Assert.Contains("refreshed", rig.Owner.Snapshot.Notice!);
+        Assert.Same(old, rig.Active); Assert.True(rig.Owner.Snapshot.IsConnected);
+    }
+
+    [Fact]
+    public async Task SuccessfulRefreshKeepsACanceledActionsUnknownServerOutcome()
+    {
+        using var rig = new Rig(); await rig.Owner.SaveAsync(First()); var old = rig.Active!;
+        var response = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        old.Revoke = _ => response.Task;
+        var pending = rig.Owner.RevokeAsync(); rig.Owner.CancelPending();
+        string outcome = Assert.IsType<string>(rig.Owner.Snapshot.Notice);
+        try
+        {
+            await rig.Owner.RefreshDevicesAsync();
+            Assert.Equal(outcome, rig.Owner.Snapshot.Notice); Assert.Null(rig.Owner.Snapshot.Error);
+            Assert.Same(old, rig.Active); Assert.False(rig.Owner.Snapshot.RemoteRevocationConfirmed);
+            Assert.NotNull(rig.Owner.Snapshot.Health); Assert.NotNull(rig.Owner.Snapshot.Devices);
+        }
+        finally
+        {
+            response.SetException(new IOException(FirstToken)); await pending;
+        }
+        Assert.Equal(0, rig.Store.Forgets); Assert.Equal(1, old.Revokes);
+    }
+
+    [Fact]
+    public async Task NewExplicitConnectionActionClearsThePriorFailedActionOutcome()
+    {
+        using var rig = new Rig(); await rig.Owner.SaveAsync(First()); var old = rig.Active!;
+        old.Revoke = _ => throw new IOException(FirstToken);
+        await rig.Owner.RevokeAsync(); Assert.NotNull(rig.Owner.Snapshot.Error);
+        var updates = new List<ConnectionSnapshot>(); rig.Owner.Changed += updates.Add;
+
+        await rig.Owner.SaveAsync(Second());
+
+        Assert.All(updates, state => Assert.Null(state.Error));
+        Assert.Null(rig.Owner.Snapshot.Error); Assert.True(rig.Owner.Snapshot.IsConnected);
+        Assert.Equal(SecondToken, rig.Store.Value!.Token); Assert.True(old.Disposed);
+        Assert.False(rig.Owner.Snapshot.RemoteRevocationConfirmed);
+    }
+
+    [Fact]
     public async Task CanceledQueuedPairCannotSaveOrActivateAfterManualReplacement()
     {
         using var rig = new Rig(); await rig.Owner.SaveAsync(First());
@@ -194,10 +281,12 @@ public sealed class ConnectionControllerTests
     {
         public bool Disposed; public int Revokes;
         public Func<CancellationToken, Task> Revoke = _ => Task.CompletedTask;
+        public Func<CancellationToken, Task<HealthResponse>> Health = _ => Task.FromResult(new HealthResponse { Ok=true, DeviceScope="read" });
+        public Func<CancellationToken, Task<PairDevicesResponse>> Devices = _ => Task.FromResult(new PairDevicesResponse { SchemaVersion=1, Devices=[] });
         public void Dispose() => Disposed = true;
         public Task RevokeCurrentAsync(CancellationToken cancellation = default) { Revokes++; return Revoke(cancellation); }
-        public Task<HealthResponse> GetHealthAsync(CancellationToken cancellation = default) => Task.FromResult(new HealthResponse { Ok=true, DeviceScope="read" });
-        public Task<PairDevicesResponse> GetDevicesAsync(CancellationToken cancellation = default) => Task.FromResult(new PairDevicesResponse { SchemaVersion=1, Devices=[] });
+        public Task<HealthResponse> GetHealthAsync(CancellationToken cancellation = default) => Health(cancellation);
+        public Task<PairDevicesResponse> GetDevicesAsync(CancellationToken cancellation = default) => Devices(cancellation);
         public Task<StatusResponse> GetStatusAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
         public Task<InboxResponse> GetInboxAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
         public Task<MutationAccess> GetMutationAccessAsync(CancellationToken cancellation = default) => throw new NotSupportedException();

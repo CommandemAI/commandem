@@ -110,7 +110,23 @@ attempts saved nothing, and the healthy opposite paired, saved and activated
 exactly once. Actual handler completion was observed before field comparison.
 The product guards now cancel pairing on leaving setup and version display
 actions so retired completions cannot clear or restart a newer form. Matching
-native GREEN, the final Windows suite/build and visual qualification are pending.
+native GREEN and 435 Windows cases passed, with zero failures or skips and
+zero-warning ARM64 app/fixture builds. A three-image sample passed separate
+original-image reviews and decoded-PNG/native-buffer checks before Full.
+
+That first Full run found a further draft defect: an unsuccessful self-revoke
+published its uncertainty, then automatic device refresh cleared the error and
+replaced it with a refresh notice. The app stayed connected and did not claim
+revocation succeeded, but hid the failed action's outcome. Five partial images
+are retained as diagnostic evidence and excluded from the accepted gallery.
+
+Direct controller controls reproduced both lost error and canceled-action notice
+on the unchanged candidate: 39 passed and two failed. The correction retains
+failed/canceled explicit action messages across background reads. Transient read
+errors still clear after a healthy read, and a fresh explicit connection action
+clears the old outcome. Matching and final focused runs pass all 41 cases,
+including the original 37. The corrected native gate is 439 cases; its fresh
+build, matching UI controls, sample and full gallery remain pending.
 
 A separate initial local Forget failed when its fixture-owned settings parent
 had never been created. A direct filesystem control reproduces the absent-parent

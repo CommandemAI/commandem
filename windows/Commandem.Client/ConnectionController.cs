@@ -49,6 +49,7 @@ public sealed class ConnectionController : IDisposable
     private Connection? connection;
     private ConnectionLease? clients;
     private Attempt? current;
+    private string? actionNotice, actionError;
     private long nextAttempt;
     private bool disposed;
 
@@ -87,8 +88,9 @@ public sealed class ConnectionController : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             if (current is not null) throw new InvalidOperationException("Wait for the current connection request, or cancel it first.");
             if (requireConnection && (connection is null || clients is null)) throw new InvalidOperationException("Connect this device before requesting its server settings.");
+            if (operation != "refresh") { actionNotice = null; actionError = null; }
             attempt = current = new(++nextAttempt, snapshot.Epoch, connection, clients, operation, cancellation);
-            Set(snapshot with { IsBusy = true, Operation = operation, Error = null, Notice = null });
+            Set(snapshot with { IsBusy = true, Operation = operation, Error = actionError, Notice = actionNotice });
         }
         Publish();
         return attempt;
@@ -97,9 +99,18 @@ public sealed class ConnectionController : IDisposable
     private bool Owns(Attempt attempt) => !disposed && ReferenceEquals(current, attempt) &&
         snapshot.Epoch == attempt.Epoch && ReferenceEquals(connection, attempt.Expected) && ReferenceEquals(clients, attempt.Clients);
     private bool CommitAllowed(Attempt attempt) => Owns(attempt) && !attempt.Cancellation.IsCancellationRequested;
-    private void End(Attempt attempt)
+    // Refreshes may replace transient read errors, but cannot erase an explicit
+    // failed/canceled action's outcome. A fresh action resets that provenance.
+    private void RetainActionOutcome(Attempt attempt, bool canceled = false)
+    {
+        if (attempt.Operation == "refresh") return;
+        actionError = snapshot.Error;
+        actionNotice = canceled || actionError is not null ? snapshot.Notice : null;
+    }
+    private void End(Attempt attempt, bool canceled = false)
     {
         if (!ReferenceEquals(current, attempt)) return;
+        RetainActionOutcome(attempt, canceled);
         current = null;
         Set(snapshot with { IsBusy = false, Operation = null });
     }
@@ -107,7 +118,7 @@ public sealed class ConnectionController : IDisposable
     {
         if (!Owns(attempt)) return;
         Set(snapshot with { Notice = "Canceled locally. The server outcome is not confirmed." });
-        End(attempt);
+        End(attempt, canceled: true);
     }
 
     // UI effects and storage are synchronous inside this rechecked boundary.
@@ -132,16 +143,22 @@ public sealed class ConnectionController : IDisposable
             lock (sync)
             {
                 if (!Owns(attempt)) return;
-                Set(snapshot with { Error = "The connection update could not be delivered. No new connection was activated." });
+                Set(snapshot with { Error = FailureMessage(attempt, "The connection update could not be delivered. No new connection was activated.") });
                 End(attempt);
             }
             Publish();
         }
     }
 
+    private string FailureMessage(Attempt attempt, string reason) =>
+        attempt.Operation == "refresh" && actionError is not null ? actionError + " " + reason : reason;
+
     private async Task Fail(Attempt attempt, string reason)
     {
-        await Deliver(attempt, () => { Set(snapshot with { Error = reason }); End(attempt); });
+        await Deliver(attempt, () =>
+        {
+            Set(snapshot with { Error = FailureMessage(attempt, reason) }); End(attempt);
+        });
     }
 
     private void Retire()
@@ -323,7 +340,9 @@ public sealed class ConnectionController : IDisposable
             await Task.WhenAll(health, devices).ConfigureAwait(false);
             await Deliver(attempt, () =>
             {
-                Set(snapshot with { Health = health.Result, Devices = devices.Result, Scope = health.Result.DeviceScope, AllowDispatch = health.Result.AllowDispatch, Notice = "Device permissions and paired devices refreshed." });
+                Set(snapshot with { Health = health.Result, Devices = devices.Result, Scope = health.Result.DeviceScope,
+                    AllowDispatch = health.Result.AllowDispatch, Error = actionError,
+                    Notice = actionNotice ?? "Device permissions and paired devices refreshed." });
                 End(attempt);
             });
         }
@@ -340,6 +359,7 @@ public sealed class ConnectionController : IDisposable
             if (disposed || current is null) return;
             previous = current; current = null;
             Set(snapshot with { IsBusy = false, Operation = null, Notice = "Canceled locally. The server outcome is not confirmed." });
+            RetainActionOutcome(previous, canceled: true);
         }
         try { previous.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         Publish();
