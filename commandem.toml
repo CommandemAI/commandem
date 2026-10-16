@@ -649,7 +649,7 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
 status = "parked"
-status_source = "Owner conditional build/sample approval preserved. Prior attempt HOLD before inference; repaired owner-approved retry at2fb0fcc5 completed20 original-tool captures and all contexts closed, then FIRST free count estimated4456>4000. HOLD token_counter_estimate_exceeds_limit before paid/local/judge inference; no further retry."
+status_source = "Owner conditional approval preserved, prior two attempts HOLD before inference (latest first estimate4456>4000 after20 original-tool captures). Owner2026-10-16 selected Amend screen and retry within $6 (Recommended): explicit API65536 screen plus local headroom under qualification before ONE fresh frozen attempt, same aggregateUSD6, prior spend0."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
@@ -669,7 +669,7 @@ spend_evidence = ["docs/data-vakra-original-tool-retry-20261016.md: one free cou
 [experiment.owner_approval]
 date = "2026-10-16"
 quote = "Build the adapter, then run the sample once its tests pass (up to $6)"
-scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run. Token amendment approved separately: Amend token admission; keep $6 cap (Recommended), 2026-10-16. Tool repair/retry approved separately: Repair and retry within $6 (Recommended), 2026-10-16; same aggregate cap, prior spend0."
+scope = "Adapter build, then ONE frozen capability1 wording sample after qualification: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. No expansion or full run. Token amendment approved separately: Amend token admission; keep $6 cap (Recommended), 2026-10-16. Tool repair/retry approved separately: Repair and retry within $6 (Recommended), 2026-10-16; same aggregate cap, prior spend0. Further owner2026-10-16: Amend screen and retry within $6 (Recommended), prospective API65536 screening plus explicit local input/output headroom, ONE fresh attempt, same aggregateUSD6. No full run or expansion."
 source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff and current conversation."
 
 [[experiment.criteria]]
@@ -6946,7 +6946,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-c6acbd0b"
     title = "Owner decision: prospectively amend the 4000-token screen before another frozen sample attempt, keeping original aggregate USD6 and full-context financial reserves"
-    state = "ask"
+    done = true
+
+  [[mission.task]]
+    id = "t-4306dbf6"
+    title = "Qualify prospective65536 API screen and explicit local input/output headroom, then one frozen owner-approved retry under unchanged aggregate USD6"
 
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
@@ -7119,6 +7123,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-16 actual repaired retry source2fb0fcc5:355 offline testsPASS;20/20 real original-tool payload captures/wording pairs and20 contexts closed. FIRST real free count Sonnet/address/plain4456>unchanged4000 screen, controller238.675s natural78/reaped. Paid0,local0,settled0,reserved0,all5originalDBshashesunchanged. No scoring/efficacy result and no further retry. Separate receipt docs/data-vakra-original-tool-retry-20261016.md; originalUSD6 remains."
     at = "2026-10-16T06:42:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-16 owner selected Amend screen and retry within $6 (Recommended). Prior two attempts paid0/local0/spend0/reserve0; criterion amendment precedes controls. Preserve old4000 modes, source-bound original tools/population/order/scorers and same full1M financial reservations. Before any model call, require all free API initial/control counts and source/artifact-bound local rendered input+output headroom; refuse truncation."
+    at = "2026-10-16T07:04:41Z"
 
 [[mission]]
   id = "m-6ef5d095"

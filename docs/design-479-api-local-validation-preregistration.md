@@ -70,6 +70,55 @@ owned contexts/children closed. See [the separate retry receipt](data-vakra-orig
 Other counts, scoring and scientific delivery remain unobserved. No further
 retry or retrospective input-limit amendment is authorized by this status note.
 
+## Prospective input-screen amendment — approved 2026-10-16
+
+Owner selected **“Amend screen and retry within $6 (Recommended)”** after the
+first free count measured an estimate4,456 against the4,000 screen. This
+authorizes an explicit **65,536-token API estimated-input screen** and ONE
+fresh frozen attempt after qualification. Earlier attempts/counters remain
+separate; both attempts dispatched0 paid/local inference and spent0. Aggregate
+USD6 is unchanged, not reset. The prior frozen4,000 modes remain available for
+their historical packets; a new named mode/approval tuple selects this policy.
+
+Before EVERY paid API request: free-count exact system/tools/messages input,
+require estimate<=65,536, and separately reserve the same FULL1M-input-context
+plus maximum output dollars. Validated actual input>65,536 is financially
+settled, then STOP/HOLD without scoring/reuse. Unknown usage keeps its maximum
+reservation and stops. Role output limits, model IDs, standard/global pricing,
+call ceilings, controls and original-tool contracts do not change. Neither the
+estimate nor a larger screen is a financial safety certificate.
+
+Before ANY model call, all10 frozen API initial inputs and18 scoring controls
+must pass free counts; all10 actual local initial inputs must separately have
+source/artifact-bound headroom for their rendered input PLUS1,024 output within
+the local65,536 TOTAL context. Recheck later local histories before each send.
+No chars/4 guess, implicit truncation, larger model, pull or server startup.
+Unknown local headroom means HOLD before judging. Exact counting or a proven
+conservative upper bound must include template/tools/special tokens, with its
+method and limits retained as evidence.
+
+Local method/trust scope, fixed before live use: compute a conservative UTF8-byte
+bound from the pinned template and the corresponding public Ollama formatter,
+including tool conversion, collation and Harmony names. Verify the installed
+GGUF's byte-BPE basis and absent automatic BOS/EOS/PAD. Pin the actual listener
+and binary, model manifest, config, template and tokenizer metadata. The native
+binary reports a dirty build: compiler/source equivalence and its exact live
+render are UNOBSERVED. This bound explicitly trusts the pinned runtime's
+documented formatter/tokenizer/API semantics; it is not a measured exact token
+count or a claim of source-equivalent compilation. Changed/unknown proof inputs
+refuse. Actual wire requests disable truncation/context shifting, and returned
+prompt-token counts must not exceed the bound or leave insufficient reserved
+output headroom; otherwise STOP before scoring or another inference. No extra
+debug-render/model-loading probe is part of this frozen population.
+
+Qualification precedes live use: current4,456 refusal retained; explicit new
+mode admits4,456/65,536 and refuses65,537; actual65,537 settles then HOLD;
+unchanged full-context financial exact/one-under/unknown-cost controls pass.
+Local exact-bound/one-over, tools/history/template drift and wrong artifact
+controls must demonstrate refusal before inference. No sample scaling, cell
+replacement, judge retry-until-pass or cap increase. A failed live criterion
+still stops this ONE attempt; it does not authorize another retry.
+
 ## Trigger, evidence, mechanism and claim
 
 The owner wants to try VAKRA through the experiment tracker; the coordinator
