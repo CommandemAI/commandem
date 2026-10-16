@@ -175,6 +175,8 @@ internal sealed class ChatReplyView : UserControl
         choices.Children.Add(label);
         long epoch = generation;
         ChatMessage? source = rendered.Source;
+        bool IsCurrentChoice(Control control) => choicesEnabled && epoch == generation &&
+            ReferenceEquals(source, rendered?.Source) && choiceControls.Contains(control);
         for (int optionIndex = 0; optionIndex < options.Options.Count; optionIndex++)
         {
             int selectedIndex = optionIndex;
@@ -183,8 +185,8 @@ internal sealed class ChatReplyView : UserControl
             {
                 var check = new CheckBox { Content = caption, HorizontalAlignment = HorizontalAlignment.Stretch };
                 Identify(check, "Choice" + optionIndex);
-                check.Checked += (_, _) => { selected.Add(selectedIndex); UpdateUseSelected(); };
-                check.Unchecked += (_, _) => { selected.Remove(selectedIndex); UpdateUseSelected(); };
+                check.Checked += (_, _) => { if (IsCurrentChoice(check)) { selected.Add(selectedIndex); UpdateUseSelected(); } };
+                check.Unchecked += (_, _) => { if (IsCurrentChoice(check)) { selected.Remove(selectedIndex); UpdateUseSelected(); } };
                 choices.Children.Add(check); choiceControls.Add(check);
             }
             else
