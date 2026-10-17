@@ -290,7 +290,7 @@ func gitTrackedFiles(root string) ([]string, bool) {
 	}
 	files := make([]string, 0, 256)
 	for _, raw := range strings.Split(string(out), "\x00") {
-		rel := filepath.ToSlash(strings.TrimSpace(raw))
+		rel := filepath.ToSlash(raw)
 		if rel == "" || rel == "." {
 			continue
 		}
@@ -380,7 +380,7 @@ func addFinding(result *ScanResult, finding Finding) {
 }
 
 func safeRelative(raw string) (string, error) {
-	clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(raw)))
+	clean := filepath.ToSlash(filepath.Clean(raw))
 	if clean == "." {
 		return clean, nil
 	}
