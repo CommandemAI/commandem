@@ -16607,7 +16607,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-a7d858c5"
   title = "Post-commit hook never installs unreviewed autopilot output"
-  status = "now"
+  status = "done"
   note = "Trigger: 2026-10-09 a Codex autopilot --worktree run's own commit (a470eae5, branch polaris/autopilot-Commandem-20261009-111433-759b) fired the post-commit hook, which ran make install and replaced ~/go/bin/commandem -- the binary the app execs for every verb -- with unreviewed code; the next reviewed land was then refused by the monotonic guard until a manual make install. Mechanism: the hook's only guard is monotonicity (never regress), with no notion of unreviewed branches. Change: polaris/autopilot-* and polaris/orch-* commits skip install and say why; agent/* workbench and trunk commits install as before. Effect: TestPostCommitSkipsInstallOnUnreviewedAutopilotBranches runs the real hook in dry-run in throwaway repos; with the guard removed exactly the two autopilot/orch cases fail and both controls still install. Not claimed: other hook paths (pre-push) unchanged; autopilot's own memory capture of the prompt-dump commit message is unaffected."
   issue = 0
 
@@ -16619,6 +16619,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-3024648c"
     title = "Validate git patch-id producer cleanup on consumer failure"
+    done = true
 
   [[mission.task]]
     id = "t-845c33aa"
@@ -16636,6 +16637,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner-requested cleanup: 30 normal no-force removals verified (26 clean landed benches plus four privately backed-up obsolete drafts). Approximately 21.68 GiB is the clean-directory size sum, not measured APFS space. Active Root25 evidence and 18 unresolved or pending dirty benches preserved; no untested draft committed. Evidence and retirement limits: docs/workbench-cleanup-20261013.md. This is a bounded cleanup pass; broader Mission734 stays open."
     at = "2026-10-14T01:01:36Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 returned-Codex batch: t-3024648c qualified on unchanged source with actual consumer4096bytes/exit23 and producer watchdog cleanup; minimal parent-reader Close before Wait now produces EPIPE while retaining consumer error. Frozen normal/race controls, real-Git metadata/dedup and normal commit hooks pass in source6293a616. All listed Mission tasks now qualified. No production timeout, kill/retry, install or end-user hang-cause claim. Causal record: docs/design-734-git-patchid-producer.md."
+    at = "2026-10-17T21:26:18Z"
 
 [[mission]]
   id = "m-ef2d9eea"
@@ -18247,7 +18252,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-29151c24"
   design = "docs/design-accounts-wizard.md"
   title = "Accounts & permissions onboarding wizard"
-  status = "next"
+  status = "now"
   note = "Trigger: owner requests 2026-10-13 (verbatim): 'i would like you to do a wizard on planning for adding various types of external accounts. i think that's a crucial onboarding step that needs more attention' + scope addition 'the wizard process should include permissions as well.. chatgpt's desktop client has a very fancy wizard process where it can drag the a button representing the app with its path to the proper accessibility screen ... then confirm that it's been pasted, added and enabled'. Evidence: (1) spending $300 Anthropic API credits had no in-app path -- login argv hard-coded to 'auth login' (internal/actions/actions.go:355), owner hand-ran CLAUDE_CONFIG_DIR=... claude auth login --console and read raw auth status to verify billing/org; (2) Codex 'at capacity' across two profiles is unclassified (no marker in internal/agents/quotaerror.go); (3) after today's Developer ID re-sign (Mission 694) the Accessibility/ScreenCapture/ListenEvent TCC rows are CN-pinned to the old Apple Development identity = stale, and System Events was never granted AX (718/738); (4) account/credential state is split across six surfaces (account status, clis, doctor --deps, usage --fleet, authalert, Dependencies pane) that disagree and never feed attention. Design: one Go-computed, free-probe, secret-free inventory (commandem setup --json/--check, internal/setupstate) that the interactive walk and a Settings pane render; Swift-side TCC detection (per-process fact) written to permissions_report.json for Go; a pure PermissionState machine with stale-grant detection via system TCC.db csreq vs SecCodeCopySelf; ChatGPT-style deep link + floating panel + draggable .app tile + bounded live polling + relaunch offer. Absorbs Mission 664 (drag-to-grant). Builds on claude-acctquick (--console, billing_kind/org_name; not landed) and claude-apicredits (unattended_claude_account, credit ledger; Mission 773). Open owner decisions D1-D8 in the doc section 7. Planning only in this phase; no product code."
   issue = 0
   estimate = "L"
@@ -18274,6 +18279,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-7cc15edc"
     title = "G1 (codex): per-profile status completeness in internal/agentaccount/status.go -- codex billing_kind from 'Logged in using ChatGPT|API key', gemini selectedAuthType from profile settings.json, drop raw detail leak; red-first TestCodexStatusBillingKind/TestGeminiStatusFromSettings/TestLegacyStatusNoRawDetail"
+    done = true
 
   [[mission.task]]
     id = "t-369156af"
@@ -18348,6 +18354,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-86fc0a8d"
     title = "Reconcile retained billing draft with shipped Q1; qualify independent malformed optional billing/organization metadata without changing API-key precedence, private organization filtering or core authentication refusal."
 
+  [[mission.task]]
+    id = "t-e28439b3"
+    title = "G8 bounded foundation: qualify typed permission-evidence freshness and catalog policy with read-only metadata handling; actual Swift report schema/writer/vocabulary/CLI parity remain unqualified and G8 stays open."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
     at = "2026-10-13T19:53:35Z"
@@ -18359,6 +18370,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Billing reconciliation t-86fc0a8d: accepted Q1 already ships API-first billing and personal-org filtering, retained unchanged. Current-source pinned fake-Claude controls convicted optional metadata type errors falsely refusing valid auth: 13 unit+16 actual-CLI leaves RED; matching treatment 62 unit/93 E2E nodes PASS, 0FAIL/0SKIP, both routes and strict core refusals preserved. Independent optional decoding only; original draft preserved b86edd07. Focused evidence only, full suite owned by integrate6; ready for normal integration, task pending until accepted. No spend/live schema or account certification."
     at = "2026-10-15T08:25:59Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 G1 sourceabc39ecb: actual unchanged CLI/E2E controls reproduced absent Codex billing and raw legacy JSON disclosure; matching helper48normal/48race, CLI90 and real-binary fake E2E21 pass, normal hooks pass. Known Codex literals classify subscription/API credits without echoing key suffixes; legacy Claude JSON uses existing strict safe projection; selected Gemini plain-JSON settings report configuration only with authentication/billing unknown. Current+legacy selectors and unsafe/conflicting inputs are tested. JSONC/merged settings remain explicitly unknown, nullable status degrades to unconfirmed in old Swift, no live account/provider call or charge made. docs/design-777-profile-status.md records measured limits and the generated-reference instrument negatives."
+    at = "2026-10-17T21:26:19Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded G8 childt-e28439b3 source47060f3d: typed permission evidence freshness/identity and source-owned catalog policy qualified by compiled omission negatives and exact-source45normal/45race PASS plus normal hooks. No filesystem report format, Swift writer, vocabulary/CLI/OS grant binding is invented; parent G8t-ba7c7be8 remains OPEN. FDA not_needed and Input Monitoring test_only are policy, not permission detection. Causal record: docs/design-777-permissions-reader.md."
+    at = "2026-10-17T21:26:20Z"
 
 [[mission]]
   id = "m-ad137ec2"
