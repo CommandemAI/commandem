@@ -1,0 +1,362 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+/// Actual mounted reader geometry, with controls for navigation and follow.
+/// Markers end in X so MARKERID1X cannot match MARKERID10X.
+@MainActor
+final class AppKitTranscriptScrollAnchorTests: XCTestCase {
+    private typealias Message = CommandemChat.ChatMessage
+
+    private func messages(_ count: Int, start: Int = 0) -> [Message] {
+        (start..<(start + count)).map { i in
+            Message(role: i.isMultiple(of: 2) ? "user" : "assistant",
+                    text: "MARKERID\(i)X " + String(repeating: "Ordinary reader fixture body text. ", count: 8))
+        }
+    }
+
+    private func identity(project: String = "reader-fixture", provider: String = "claude",
+                          selection: SessionPick = .fresh, reload: Int = 0,
+                          pane: String = "") -> ChatTranscriptPresentationIdentity {
+        .init(project: project, provider: provider, selection: selection, reloadNonce: reload, paneKey: pane)
+    }
+
+    private func view(_ messages: [Message], identity: ChatTranscriptPresentationIdentity? = nil,
+                      base: Int = 60, latest: Int = 0, find: UUID? = nil,
+                      actions: ChatRowActions? = nil) -> AppKitTranscriptView {
+        AppKitTranscriptView(messages: messages, presentationIdentity: identity,
+                             fontSizeName: "100", fontDesignName: "System", newMarker: nil,
+                             actions: actions, windowBase: base, findScrollTarget: find,
+                             scrollToLatestToken: latest)
+    }
+
+    private func withMode(_ mode: ChatAutoScrollMode, _ body: () throws -> Void) rethrows {
+        let previous = UserDefaults.standard.string(forKey: ChatAutoScrollPrefs.key)
+        UserDefaults.standard.set(mode.rawValue, forKey: ChatAutoScrollPrefs.key)
+        TranscriptDoc.clearOptionChecks()
+        defer {
+            TranscriptDoc.clearOptionChecks()
+            if let previous { UserDefaults.standard.set(previous, forKey: ChatAutoScrollPrefs.key) }
+            else { UserDefaults.standard.removeObject(forKey: ChatAutoScrollPrefs.key) }
+        }
+        try body()
+    }
+
+    private func settle(_ hosting: NSHostingView<AppKitTranscriptView>) {
+        hosting.layoutSubtreeIfNeeded()
+        // Production first-paint/follow is a main-queue hop plus a 0.18s glide.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        hosting.layoutSubtreeIfNeeded()
+    }
+
+    private func mount(_ view: AppKitTranscriptView)
+        throws -> (NSWindow, NSHostingView<AppKitTranscriptView>, NSScrollView, NSTextView) {
+        let hosting = NSHostingView(rootView: view)
+        hosting.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        settle(hosting)
+        func find(_ root: NSView) -> NSScrollView? {
+            if let scroll = root as? NSScrollView { return scroll }
+            for subview in root.subviews { if let scroll = find(subview) { return scroll } }
+            return nil
+        }
+        let scroll = try XCTUnwrap(find(hosting), "Actual native transcript must mount.")
+        let text = try XCTUnwrap(scroll.documentView as? NSTextView)
+        return (window, hosting, scroll, text)
+    }
+
+    private func rect(_ text: NSTextView, _ index: Int) -> CGRect? {
+        guard let storage = text.textStorage, let layout = text.layoutManager,
+              let container = text.textContainer else { return nil }
+        layout.ensureLayout(for: container)
+        let range = (storage.string as NSString).range(of: "MARKERID\(index)X")
+        guard range.location != NSNotFound else { return nil }
+        var result = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range,
+                                                                         actualCharacterRange: nil),
+                                         in: container)
+        result.origin.x += text.textContainerOrigin.x
+        result.origin.y += text.textContainerOrigin.y
+        return result
+    }
+
+    private func scroll(_ scroll: NSScrollView, to y: CGFloat) {
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private func middle(_ scroll: NSScrollView) {
+        self.scroll(scroll, to: (scroll.documentView!.bounds.height - scroll.contentView.bounds.height) * 0.45)
+        XCTAssertGreaterThan(scroll.contentView.bounds.minY, 400, "Stay outside automatic paging threshold.")
+        XCTAssertGreaterThan(distanceFromBottom(scroll), 24, "Treatment requires a scrolled-up reader.")
+    }
+
+    private func distanceFromBottom(_ scroll: NSScrollView) -> CGFloat {
+        scroll.documentView!.bounds.height - scroll.contentView.bounds.maxY
+    }
+
+    private func anchor(_ scroll: NSScrollView, _ text: NSTextView, count: Int) throws -> Int {
+        try XCTUnwrap((0..<count).first { i in
+            guard let row = rect(text, i) else { return false }
+            return row.minY >= scroll.contentView.bounds.minY + 4 && row.maxY < scroll.contentView.bounds.maxY
+        }, "A text marker must actually be visible in the viewport.")
+    }
+
+    private func persist(_ label: String, _ data: [String: Any]) throws {
+        print("SCROLLED_READER \(label) \(data)")
+        guard let path = ProcessInfo.processInfo.environment["COMMANDEM_READER_ANCHOR_EVIDENCE"] else { return }
+        let url = URL(fileURLWithPath: path).appendingPathComponent(label + ".json")
+        try JSONSerialization.data(withJSONObject: data, options: [.prettyPrinted, .sortedKeys])
+            .write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    func testAppendPreservesTheVisibleReaderAndPaintedFloor() throws {
+        try withMode(.atBottomOnly) {
+            let original = messages(220)
+            let (window, hosting, scroll, text) = try mount(view(original))
+            defer { window.contentView = nil }
+            XCTAssertNil(rect(text, 0), "Hidden history must remain, or suffix eviction is not exercised.")
+            middle(scroll)
+            let marker = try anchor(scroll, text, count: 220)
+            let firstPainted = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
+            let originBefore = scroll.contentView.bounds.minY
+            let yBefore = try XCTUnwrap(rect(text, marker)).minY
+            hosting.rootView = view(original + messages(3, start: 220))
+            settle(hosting)
+            let yAfter = try XCTUnwrap(rect(text, marker)).minY
+            let originAfter = scroll.contentView.bounds.minY
+            try persist("append", ["marker": marker, "first_painted": firstPainted,
+                                   "floor_retained": rect(text, firstPainted) != nil,
+                                   "origin_before": originBefore, "origin_after": originAfter,
+                                   "marker_y_before": yBefore, "marker_y_after": yAfter,
+                                   "offset_before": yBefore - originBefore, "offset_after": yAfter - originAfter])
+            XCTAssertNotNil(rect(text, firstPainted), "An append must retain the exact painted floor while reading above latest.")
+            XCTAssertEqual(yAfter - originAfter, yBefore - originBefore, accuracy: 3)
+        }
+    }
+
+    func testRealFoldClickAboveTheViewportPreservesTheReader() throws {
+        try withMode(.atBottomOnly) {
+            let long = Message(role: "assistant", text: "MARKERID0X " +
+                               String(repeating: "Long folded body content beyond the fold threshold. ", count: 400))
+            let original = [long] + messages(60, start: 1)
+            let actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                                         copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                                         toggleTool: { _ in }, openFile: { _ in })
+            let (window, hosting, scroll, text) = try mount(view(original, base: 61, actions: actions))
+            defer { window.contentView = nil }
+            let nextY = try XCTUnwrap(rect(text, 1)).minY
+            self.scroll(scroll, to: nextY + 50)
+            let marker = try anchor(scroll, text, count: 61)
+            let originBefore = scroll.contentView.bounds.minY
+            let yBefore = try XCTUnwrap(rect(text, marker)).minY
+            var fold: (URL, Int)?
+            text.textStorage?.enumerateAttribute(.link, in: NSRange(location: 0, length: text.textStorage!.length)) { value, range, stop in
+                guard let url = value as? URL, let hit = TranscriptDoc.parseLink(url),
+                      hit.action == "fold", hit.id == long.id else { return }
+                fold = (url, range.location)
+                stop.pointee = true
+            }
+            let link = try XCTUnwrap(fold, "A real rendered fold link is required.")
+            XCTAssertEqual(text.delegate?.textView?(text, clickedOnLink: link.0, at: link.1), true)
+            settle(hosting)
+            let yAfter = try XCTUnwrap(rect(text, marker)).minY
+            let originAfter = scroll.contentView.bounds.minY
+            try persist("fold", ["marker": marker, "origin_before": originBefore, "origin_after": originAfter,
+                                 "marker_y_before": yBefore, "marker_y_after": yAfter,
+                                 "offset_before": yBefore - originBefore, "offset_after": yAfter - originAfter])
+            XCTAssertGreaterThan(yAfter - yBefore, 100, "The click must actually expand geometry above the reader.")
+            XCTAssertEqual(yAfter - originAfter, yBefore - originBefore, accuracy: 3)
+        }
+    }
+
+    func testAtBottomOnlyStillFollowsFromBottom() throws {
+        try withMode(.atBottomOnly) {
+            let original = messages(40)
+            let (window, hosting, scroll, _) = try mount(view(original))
+            defer { window.contentView = nil }
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+            hosting.rootView = view(original + messages(3, start: 40))
+            settle(hosting)
+            try persist("bottom-follow", ["distance": distanceFromBottom(scroll)])
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+        }
+    }
+
+    func testAlwaysFollowsFromAboveButNeverHoldsActivity() throws {
+        for mode in [ChatAutoScrollMode.always, .never] {
+            try withMode(mode) {
+                let original = messages(40)
+                let (window, hosting, scroll, text) = try mount(view(original))
+                defer { window.contentView = nil }
+                XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24, "First paint opens latest in every mode.")
+                middle(scroll)
+                let marker = try anchor(scroll, text, count: 40)
+                let before = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
+                hosting.rootView = view(original + messages(3, start: 40))
+                settle(hosting)
+                let after = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
+                try persist("policy-\(mode.rawValue)", ["distance": distanceFromBottom(scroll), "offset_before": before, "offset_after": after])
+                if mode == .always { XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24) }
+                else { XCTAssertEqual(after, before, accuracy: 3); XCTAssertGreaterThan(distanceFromBottom(scroll), 24) }
+            }
+        }
+    }
+
+    func testExplicitPresentationChangesReleaseTheOldFloorAndOpenLatest() throws {
+        let destinations = [identity(project: "other-project"), identity(provider: "codex"),
+                            identity(selection: .resume("synthetic-other-session")), identity(reload: 1), identity(pane: "other-tab")]
+        for (index, destination) in destinations.enumerated() {
+            try withMode(.never) {
+                let original = messages(220)
+                let (window, hosting, scroll, text) = try mount(view(original, identity: identity()))
+                defer { window.contentView = nil }
+                middle(scroll)
+                let oldFloor = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
+                let grown = original + messages(80, start: 220)
+                hosting.rootView = view(grown, identity: identity())
+                settle(hosting)
+                let option = TranscriptDoc.registerCopyPayload("Synthetic pending option")
+                TranscriptDoc.toggleOption(option)
+                hosting.rootView = view(grown, identity: destination)
+                settle(hosting)
+                XCTAssertTrue(text.enclosingScrollView === scroll, "Reuse the native view across presentation navigation.")
+                try persist("presentation-\(index)", ["old_floor": oldFloor, "old_floor_visible": rect(text, oldFloor) != nil,
+                                                       "distance": distanceFromBottom(scroll), "latest_painted": rect(text, 299) != nil])
+                XCTAssertNil(rect(text, oldFloor), "The old presentation's pinned history must not leak.")
+                XCTAssertNotNil(rect(text, 299))
+                XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24, "Navigation wins even under Never with pending options.")
+            }
+        }
+    }
+
+    func testLatestReleasesOldFloorAndFollowingStillWorks() throws {
+        try withMode(.atBottomOnly) {
+            let original = messages(220)
+            let (window, hosting, scroll, text) = try mount(view(original))
+            defer { window.contentView = nil }
+            middle(scroll)
+            let oldFloor = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
+            let grown = original + messages(80, start: 220)
+            hosting.rootView = view(grown)
+            settle(hosting)
+            hosting.rootView = view(grown, latest: 1)
+            settle(hosting)
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+            hosting.rootView = view(grown + messages(3, start: 300), latest: 1)
+            settle(hosting)
+            try persist("latest", ["old_floor_painted": rect(text, oldFloor) != nil, "distance": distanceFromBottom(scroll)])
+            XCTAssertNil(rect(text, oldFloor), "Returning to latest releases retained history on the next activity.")
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+        }
+    }
+
+    func testFindWinsOverAlwaysOnTheSameActivityUpdate() throws {
+        try withMode(.always) {
+            let original = messages(220)
+            let target = 195
+            for requested in [false, true] {
+                let (window, hosting, scroll, text) = try mount(view(original))
+                defer { window.contentView = nil }
+                let initial = try XCTUnwrap(rect(text, target))
+                XCTAssertLessThan(initial.maxY, scroll.contentView.bounds.minY,
+                                  "Find must target a row genuinely outside the initial reader viewport.")
+                hosting.rootView = view(original + messages(3, start: 220),
+                                        find: requested ? original[target].id : nil)
+                settle(hosting)
+                let offset = try XCTUnwrap(rect(text, target)).minY - scroll.contentView.bounds.minY
+                // Observe the actual requested message range, including its
+                // heading, rather than assuming the body marker starts it.
+                let coordinator = try XCTUnwrap(text.delegate as? AppKitTranscriptView.Coordinator)
+                let range = try XCTUnwrap(coordinator.ranges[original[target].id])
+                let layout = try XCTUnwrap(text.layoutManager)
+                let container = try XCTUnwrap(text.textContainer)
+                let heading = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range,
+                                                                                  actualCharacterRange: nil),
+                                                  in: container)
+                let expectedOrigin = max(0, heading.minY - 40)
+                try persist("find-\(requested ? "requested" : "omitted")",
+                            ["marker": target, "initially_outside": true, "offset": offset,
+                             "heading_y": heading.minY, "origin": scroll.contentView.bounds.minY,
+                             "expected_find_origin": expectedOrigin, "distance": distanceFromBottom(scroll)])
+                if requested {
+                    XCTAssertEqual(scroll.contentView.bounds.minY, expectedOrigin, accuracy: 3)
+                    XCTAssertGreaterThanOrEqual(offset, 0)
+                    XCTAssertLessThan(offset, scroll.contentView.bounds.height / 2)
+                    XCTAssertGreaterThan(distanceFromBottom(scroll), 24)
+                } else {
+                    // Counterfactual: omitting find must fail the requested
+                    // arm's visibility/origin assertions, through real follow.
+                    XCTAssertLessThan(offset, 0)
+                    XCTAssertGreaterThan(abs(scroll.contentView.bounds.minY - expectedOrigin), scroll.contentView.bounds.height)
+                    XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+                }
+            }
+        }
+    }
+
+    func testPendingOptionHoldsActivityAtBottom() throws {
+        try withMode(.always) {
+            let original = messages(40)
+            let (window, hosting, scroll, text) = try mount(view(original))
+            defer { window.contentView = nil }
+            let before = try XCTUnwrap(rect(text, 39)).minY - scroll.contentView.bounds.minY
+            let option = TranscriptDoc.registerCopyPayload("Synthetic pending option")
+            TranscriptDoc.toggleOption(option)
+            hosting.rootView = view(original + messages(3, start: 40))
+            settle(hosting)
+            let after = try XCTUnwrap(rect(text, 39)).minY - scroll.contentView.bounds.minY
+            try persist("pending-option", ["offset_before": before, "offset_after": after, "distance": distanceFromBottom(scroll)])
+            XCTAssertEqual(after, before, accuracy: 3)
+            XCTAssertGreaterThan(distanceFromBottom(scroll), 24)
+        }
+    }
+
+    func testRealPagingWidensHistoryWithoutMovingTheIntendedReader() throws {
+        try withMode(.atBottomOnly) {
+            let (window, hosting, scroll, text) = try mount(view(messages(220)))
+            defer { window.contentView = nil }
+            let first = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
+            let heightBefore = text.bounds.height
+            let intendedOrigin: CGFloat = 300
+            let marker = try XCTUnwrap((first..<220).first { i in
+                guard let row = rect(text, i) else { return false }
+                return row.minY >= intendedOrigin + 4 && row.maxY < intendedOrigin + scroll.contentView.bounds.height
+            })
+            let before = try XCTUnwrap(rect(text, marker)).minY - intendedOrigin
+            self.scroll(scroll, to: intendedOrigin)
+            settle(hosting)
+            let after = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
+            let newFirst = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
+            try persist("paging", ["first_before": first, "first_after": newFirst, "height_before": heightBefore,
+                                   "height_after": text.bounds.height, "offset_before": before, "offset_after": after])
+            XCTAssertLessThan(newFirst, first, "The real bounds notification must load an older page.")
+            XCTAssertGreaterThan(text.bounds.height, heightBefore)
+            XCTAssertEqual(after, before, accuracy: 3)
+        }
+    }
+
+    func testTrimAndReplacementRemainBoundedThenNavigationOpensLatest() throws {
+        try withMode(.atBottomOnly) {
+            let original = messages(220)
+            let (window, hosting, scroll, text) = try mount(view(original, identity: identity()))
+            defer { window.contentView = nil }
+            middle(scroll)
+            hosting.rootView = view(Array(original.suffix(12)), identity: identity())
+            settle(hosting)
+            XCTAssertNotNil(rect(text, 219))
+            XCTAssertGreaterThanOrEqual(scroll.contentView.bounds.minY, 0)
+            let replacement = messages(8, start: 500)
+            hosting.rootView = view(replacement, identity: identity(project: "replacement"))
+            settle(hosting)
+            try persist("replacement", ["old_latest_painted": rect(text, 219) != nil,
+                                         "new_latest_painted": rect(text, 507) != nil, "distance": distanceFromBottom(scroll)])
+            XCTAssertNil(rect(text, 219))
+            XCTAssertNotNil(rect(text, 507))
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+        }
+    }
+}
