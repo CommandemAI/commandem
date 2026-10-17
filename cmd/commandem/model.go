@@ -542,6 +542,8 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 	defer cancel()
 	var command *exec.Cmd
 	switch agent {
+	case "gemini":
+		return emitJSON(agentaccount.GeminiStatus(profileHome).Report(agent, accountName))
 	case "codex":
 		command = codexbin.CommandAt(ctx, profileHome, "login", "status")
 	case "claude":
@@ -553,13 +555,16 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
 		command.Env = claudebin.CleanEnvAt(profileHome)
 	default:
-		fmt.Fprintln(os.Stderr, "Account check supports claude and codex; use the Antigravity model check for its connection.")
+		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in and local gemini configuration; use the Antigravity model check for its connection.")
 		return 2
 	}
 	output, err := command.CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s sign-in could not be confirmed. Complete native sign-in in Terminal, then retry.\n", agent)
 		return 1
+	}
+	if agent == "codex" {
+		return emitJSON(agentaccount.CodexStatus(output).Report(agent, accountName))
 	}
 	report := map[string]any{"agent": agent, "logged_in": true}
 	if accountName != "" {

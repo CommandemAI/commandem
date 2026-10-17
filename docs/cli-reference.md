@@ -631,6 +631,9 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--no-seed` | Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal. |
 | `--privacy-ack` | Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs). |
 | `--resume` | Resume a session ID owned by the selected agent. |
+| `--transport` | Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). |
+| `--transport-dir` | With --transport unix-v1: private session directory for the socket and descriptor.json (the transport writes no disk transcript). |
+| `--transport-tab` | With --transport unix-v1: stable opaque tab identity, required for authenticated session scope. |
 | `--workbench` | Run this chat in the selected agent's isolated workbench. |
 
 ### `commandem check [flags] <pattern>`
@@ -1132,7 +1135,7 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 |---|---|
 | `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages. |
-| `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials. |
+| `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified). |
 | `--clear` | Stop using a local model. |
 | `--conformance` | Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates. |
 | `--embedded` | With --sign-in: run native login in the current terminal instead of opening Terminal.app. |
