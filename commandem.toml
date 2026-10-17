@@ -17482,6 +17482,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-1bbe89ed"
     title = "Pass full local gates; keep experimental/unknown claims until an explicitly budgeted live sample earns them."
 
+  [[mission.comment]]
+    text = "2026-10-17 local qualification materially advanced (not native-agent readiness): signed ARM64 Grok1.0.62 exact bytes; four isolated help/version exits0; sandbox controls discriminate deny vs healthy; one credential-free network-denied initialize returned protocol1, grok.com auth and advertised load/list/resume/close. No auth/session/prompt/provider call. Startup wrote fresh GROK_HOME state; EOF required exact-owned TERM/join. Dedicated adapter absent and all current tasks remain open. See docs/design-grok-build-local-qualification.md and private orchestration/evidence/codex-grok-qualification-20261017. Next: delivered offline fake-ACP conformance before activation or separately budgeted live smoke."
+    at = "2026-10-17T12:28:27Z"
+
 [[mission]]
   id = "m-4384d1e9"
   design = "docs/design-agent-portability.md"
