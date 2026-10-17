@@ -153,17 +153,23 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 	for _, raw := range policy.SensitivePatterns {
 		patterns = append(patterns, regexp.MustCompile(raw)) // policy validation precedes scanning
 	}
+	// Public counters describe text admitted to detection. Physical reads also
+	// consume the budget when binary content or an I/O error excludes that text.
+	filesRead := 0
+	var bytesRead int64
 	for _, rel := range files {
-		if result.FilesScanned >= opts.MaxFiles || result.BytesScanned >= opts.MaxBytes {
+		if filesRead >= opts.MaxFiles || bytesRead >= opts.MaxBytes {
 			result.Truncated = true
 			break
 		}
-		remaining := opts.MaxBytes - result.BytesScanned
+		remaining := opts.MaxBytes - bytesRead
 		file, err := openScanFile(confined, rel)
 		if err != nil {
 			continue
 		}
+		filesRead++
 		data, readErr := io.ReadAll(io.LimitReader(file, remaining+1))
+		bytesRead += int64(len(data))
 		_ = file.Close()
 		if readErr != nil {
 			continue
