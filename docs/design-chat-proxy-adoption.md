@@ -37,7 +37,7 @@ This doc records the current app/proxy IPC, the delivered conservative
 cleanup, an isolated reconnect transport prerequisite, and the remaining
 CLI/Swift adoption work. The delivered `50d239013` transport package was
 initially unimported and unwired. The current source adds an opt-in CLI bridge;
-its focused qualification and pending integration gates are recorded below.
+its focused and complete CLI/E2E qualification are recorded below.
 Local CLI controls do not make the app's chats survive a restart; desktop
 adoption is not implemented.
 
@@ -127,8 +127,8 @@ The app holds `inPipe.fileHandleForWriting` (as `self.stdin`) and reads
 task. On the Go side, `cmdChat` (cmd/commandem/chat.go) wires
 `os.Stdin`/`os.Stdout` straight into `agents.Chat(ctx, opts, in, out)`
 (internal/agents/chat.go:1498) -- `in io.Reader, out io.Writer`, already
-transport-agnostic at that boundary, but the only caller that exists
-today is the stdio one. The wire protocol itself (one JSON object of
+transport-agnostic at that boundary. Ordinary app launches still use stdio;
+the opt-in CLI bridge now supplies the authenticated kernel streams. The wire protocol itself (one JSON object of
 `{"text":"..."}` per line in, `ChatEvent` NDJSON per line out) is
 transport-agnostic by design; the pipes are not.
 
@@ -669,14 +669,46 @@ exit or actual SIGPIPE. Real exit-seven, other-signal, unjoined and spoofed
 signal-text controls refuse; unix-v1 still requires a clean exit. The repair
 sample passes five parents and eleven nodes, and the final exact discriminator
 check passes two parents and six nodes, without failures or skips. These
-targeted results do not replace the pending repeated complete acceptance run.
+targeted results preceded the repeated complete acceptance run below.
 
 Private criteria, source overlays, raw JSON logs, exit receipts and the
 retained failed diagnostic fixture are under
 `orchestration/evidence/codex-chat-adoption-20261017/` in the support directory.
-Normal commit hooks, broad CLI/E2E/build checks and landing remain separate
-pending gates. The CLI bridge task stays pending until normal integration;
-Mission 768 stays `now` and true app adoption remains open. Swift bootstrap,
+The final qualification source `70328dd8` normally rebased all three bridge
+commits onto whole accepted main `3ea07927`, including provider ownership,
+privacy traversal and native routing work. All thirteen bridge source/test/doc
+pins stayed identical across these adoptions; only the roadmap incorporated
+independently landed records. Complete root checks then passed naturally on
+that frozen source:
+
+- Complete CLI: 4,562 passing nodes, zero failures or skips.
+- Complete E2E: 1,335 passing nodes, zero failures and six existing optional
+  skips: `TestRouteDeterministic`, `TestSiteDocsBrowser`,
+  `TestSiteDocs637LocalStarterSearch`, `TestSiteLaunchBrowser`,
+  `TestSitePolishBrowser` and `TestSiteReferenceOfflineBrowser`.
+- Bridge race selection: 45 passing nodes, zero failures or skips.
+- `go vet ./...` and `go build ./...`: exit zero.
+
+Complete kernel race qualification is an explicit reuse: 42 parent tests and
+71 passing nodes, zero failures or skips, from combined-source `9b4ce75b`.
+All sixteen tracked kernel files and the complete package tree are byte-exact
+at the final source; receipt and raw-output hashes are pinned. It was not
+silently rerun or claimed to cover changed code. Complete checks used the
+cached Go 1.27.2 executable, local toolchain, no dependency downloads,
+`nice -n 10`, `GOMAXPROCS=2`, `-p=2`, and a fresh isolated HOME/support/TMP
+environment. `root-gates-v2/TERMINAL.json` retains the complete verdict and
+source checks; the initial failed `root-gates/` run remains separate.
+
+The initial complete CLI attempt remains a failed acceptance attempt:
+4,547 passing nodes, one failed own stdio assertion and one skipped import
+control. Its test-only repair changed no bridge product bytes. The final
+complete CLI run has no skipped import control. Normal hooks passed on the
+prior coherent qualification commit; this documentation/roadmap record
+proceeds through normal hooks and coordinator landing. No install or restart is
+part of this qualification.
+
+The bounded opt-in CLI prerequisite `t-7781b41d` is qualified and marked done.
+Mission 768 stays `now`; true app adoption `t-5158b9d9` remains open. Swift bootstrap,
 durable checkpoint/outbox before ACK, authenticated lease-to-ledger protection
 and provider-specific continuity remain required. No install, live provider,
 paid request, app restart or end-user survival is claimed.
