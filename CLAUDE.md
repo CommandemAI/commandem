@@ -129,6 +129,8 @@ commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
+commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
+commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not implemented
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
 commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
 commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME

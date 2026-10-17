@@ -61,7 +61,13 @@ func Env(bin string) []string { return EnvAt(bin, "") }
 // internal/stashguard's `git` wrapper ahead of PATH (every codex spawn
 // shares this one definition), best-effort and a no-op when the guard is
 // disabled or has nothing to wrap.
-func EnvAt(bin, home string) []string {
+func EnvAt(bin, home string) []string { return profileEnvAt(bin, home, true) }
+
+// StatusEnvAt preserves profile selection and executable resolution without
+// writing stashguard helpers. Only fixed-argv read-only status calls use it.
+func StatusEnvAt(bin, home string) []string { return profileEnvAt(bin, home, false) }
+
+func profileEnvAt(bin, home string, guard bool) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	env := []string{}
@@ -72,7 +78,9 @@ func EnvAt(bin, home string) []string {
 		env = append(env, kv)
 	}
 	env = append(env, "PATH="+strings.Join(d, string(os.PathListSeparator))+string(os.PathListSeparator)+os.Getenv("PATH"))
-	env = stashguard.PrependPATH(env)
+	if guard {
+		env = stashguard.PrependPATH(env)
+	}
 	if home != "" {
 		env = append(env, "CODEX_HOME="+home)
 	}

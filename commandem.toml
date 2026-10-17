@@ -18363,6 +18363,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "G8 bounded foundation: qualify typed permission-evidence freshness and catalog policy with read-only metadata handling; actual Swift report schema/writer/vocabulary/CLI parity remain unqualified and G8 stays open."
     done = true
 
+  [[mission.task]]
+    id = "t-566e47a8"
+    title = "Bounded agent-profile setup inventory: qualify read-only setup --json/--check/--only agents, shared safe status policy, bounded free fake probes and exact-profile last-use evidence; complete wizard/cache/infra/permissions binding remain open."
+
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
     at = "2026-10-13T19:53:35Z"
@@ -18542,6 +18546,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-32a36c94"
     title = "SEVERE BUG (found during M4 live sample, 2026-10-15, confirmed on 3 real sessions): GET /v1/sessions/{id} (managedagents.Client.GetSession) NEVER returns a top-level stop_reason field on the real API, even though stop_reason is present on the session's own events (session.status_idle). Confirmed for all three outcomes: end_turn (a genuinely successful session), budget_reached, and requires_action. Consequences, all reproduced live: (1) managedPhase's status/stop_reason table is DEAD for every idle session via GetSession -- every one falls into the 'idle + StopReason==nil -> Failed, managedReasonUnexpectedIdle' fallback, so a SUCCESSFULLY COMPLETED session (end_turn, well under budget) is reported by commandem queue/inbox as phase=failed with a misleading reason. (2) approveManagedSession (commandem approve --run <surface>:<session> [--deny]) ALWAYS refuses with 'session is not awaiting a tool confirmation (status=idle stop_reason=none)', even when the session IS genuinely parked at requires_action -- reproduced: a forced-tool-use session showed real pending event_ids in its own events stream, but approve --deny still failed outright. This makes the entire M3c approve-a-managed-session mechanism non-operational against the real API today; commandem kill --run (Interrupt+Archive) still works since it doesn't depend on stop_reason, and is the only way to clear a stuck requires_action session right now. Likely fix: GetSession must either read the session's own latest terminal event (ListEvents, last session.status_idle) to backfill stop_reason client-side, or this is a genuine API contract gap requiring Anthropic clarification -- re-verify against current docs/an Anthropic support channel before assuming client-side-only fix. SECONDARY finding, same sessions: the /bin/zsh.05-budget control session's real spend (session.usage.list_cost) was /bin/zsh.10 -- 2x its configured max_list_cost -- showing Managed Agents budget enforcement is reactive (checked after a turn's cost lands) not preventive; a single expensive turn can overshoot a tight budget. Disclose this in the --max-budget-usd help text/docs (a tight budget is not a hard ceiling on worst-case spend). See docs/data-managed-sample.md sections 3.2/3.3/6 for full event-level evidence."
+
+  [[mission.task]]
+    id = "t-df39301a"
+    title = "Bounded D6 runtime: qualify opt-in --include-owned CLI listing/create/cancel plus durable one-attempt delivery through existing notify watcher; preserve legacy default JSON and keep native reminder-panel/inbox parity open."
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."

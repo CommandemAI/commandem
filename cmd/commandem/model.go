@@ -566,44 +566,12 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 	if agent == "codex" {
 		return emitJSON(agentaccount.CodexStatus(output).Report(agent, accountName))
 	}
-	report := map[string]any{"agent": agent, "logged_in": true}
-	if accountName != "" {
-		report["account"] = accountName
+	status, ok := agentaccount.ClaudeStatus(output)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
+		return 1
 	}
-	if agent == "claude" {
-		// Only these selected fields are decoded. The native output
-		// also carries the account email and organization id; they are never
-		// parsed, so they cannot reach the report. Organization display names
-		// pass the personal-name filter below before entering the report.
-		var status struct {
-			LoggedIn         bool            `json:"loggedIn"`
-			AuthMethod       string          `json:"authMethod"`
-			APIKeySource     json.RawMessage `json:"apiKeySource"`
-			SubscriptionType string          `json:"subscriptionType"`
-			OrgName          json.RawMessage `json:"orgName"`
-		}
-		if json.Unmarshal(output, &status) != nil || !status.LoggedIn {
-			fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
-			return 1
-		}
-		// Optional metadata cannot disprove an otherwise valid authentication
-		// response. Decode each field independently so an unsupported shape
-		// neither invents billing evidence nor hides the other valid field.
-		var apiKeySource, orgName string
-		if err := json.Unmarshal(status.APIKeySource, &apiKeySource); err != nil {
-			apiKeySource = ""
-		}
-		if err := json.Unmarshal(status.OrgName, &orgName); err != nil {
-			orgName = ""
-		}
-		report["method"] = status.AuthMethod
-		report["plan"] = status.SubscriptionType
-		report["billing_kind"] = claudeBillingKind(status.SubscriptionType, apiKeySource)
-		if org := claudeShareableOrgName(orgName); org != "" {
-			report["org_name"] = org
-		}
-	}
-	return emitJSON(report)
+	return emitJSON(status.Report(accountName))
 }
 
 // claudeBillingKind says which Anthropic meter a signed-in Claude profile
@@ -612,16 +580,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 // the "/login managed key" a `claude auth login --console` sign-in mints).
 // Anything else is reported as unknown rather than guessed.
 func claudeBillingKind(subscriptionType, apiKeySource string) string {
-	// A real key source wins over a plan: Claude Code bills an approved API
-	// key ahead of the subscription, so a subscribed profile that also has a
-	// key spends Console credits, not the plan.
-	if source := strings.TrimSpace(apiKeySource); source != "" && !strings.EqualFold(source, "none") {
-		return "api_credits"
-	}
-	if strings.TrimSpace(subscriptionType) != "" {
-		return "subscription"
-	}
-	return "unknown"
+	return agentaccount.ClaudeBillingKind(subscriptionType, apiKeySource)
 }
 
 // claudeShareableOrgName returns the organization name only when it cannot
@@ -629,13 +588,5 @@ func claudeBillingKind(subscriptionType, apiKeySource string) string {
 // owner ("<email>'s Organization", "<Name>'s Individual Org"), so those
 // shapes, and anything containing an email address, are dropped.
 func claudeShareableOrgName(name string) string {
-	name = strings.TrimSpace(name)
-	if strings.Contains(name, "@") {
-		return ""
-	}
-	lower := strings.ToLower(strings.ReplaceAll(name, "’", "'"))
-	if strings.HasSuffix(lower, "'s organization") || strings.HasSuffix(lower, "'s individual org") {
-		return ""
-	}
-	return name
+	return agentaccount.ClaudeShareableOrgName(name)
 }
