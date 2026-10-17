@@ -4290,7 +4290,7 @@ enum Snapshot {
         // does -- internal/theme/builtins.go). Compare each PNG directly
         // against the mockup file.
         let toolbarStyleItems: [ChatTabStrip.Item] = [
-            .init(id: 0, title: "Claude · main", agent: "claude", busy: false),
+            .init(id: 0, title: "\(ChatAgentPrefs.label("claude")) · main", agent: "claude", busy: false),
             .init(id: 1, title: "Codex · review", agent: "codex", busy: true),
             .init(id: 2, title: "Notes.md", agent: "", busy: false, filePath: "Notes.md"),
         ]
