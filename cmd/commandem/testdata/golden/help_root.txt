@@ -194,7 +194,8 @@ Self-management:
   focus                  Start a focus session on a project (default 25m Pomodoro).
   man                    Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.
   prefs                  Get or set global commandem preferences (e.g. default_mode).
-  reminders              List upcoming commandem reminders (snoozes, focus); --disable <id> cancels one.
+  reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
+  setup                  Read-only agent-profile inventory. Other setup kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
   version                Print the build-stamped version; --check notifies if newer.
