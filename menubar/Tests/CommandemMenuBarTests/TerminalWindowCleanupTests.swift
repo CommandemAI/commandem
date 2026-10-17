@@ -1,0 +1,63 @@
+import Foundation
+import XCTest
+@testable import CommandemMenuBar
+
+final class TerminalWindowCleanupTests: XCTestCase {
+    private func launches(environment: [String: String]) -> [Process] {
+        var submitted: [Process] = []
+        closeCommandemTerminalWindows(environment: environment) { submitted.append($0) }
+        return submitted
+    }
+
+    func testCanonicalSnapshotDoesNotSubmitTerminalCleanup() {
+        XCTAssertEqual(launches(environment: ["COMMANDEM_SNAPSHOT": "/synthetic/capture"]).count, 0)
+    }
+
+    func testLegacySnapshotDoesNotSubmitTerminalCleanup() {
+        XCTAssertEqual(launches(environment: ["POLARIS_SNAPSHOT": "/synthetic/capture"]).count, 0)
+    }
+
+    func testPresentEmptyCanonicalSnapshotStillDoesNotSubmitCleanup() {
+        XCTAssertEqual(launches(environment: ["COMMANDEM_SNAPSHOT": ""]).count, 0)
+    }
+
+    func testPresentEmptyLegacySnapshotStillDoesNotSubmitCleanup() {
+        XCTAssertEqual(launches(environment: ["POLARIS_SNAPSHOT": ""]).count, 0)
+    }
+
+    func testOrdinaryQuitPreservesCleanupSubmission() throws {
+        try assertOrdinaryCleanup(environment: [:])
+    }
+
+    func testPrivateSupportRootsDoNotDisableOrdinaryCleanup() throws {
+        try assertOrdinaryCleanup(environment: [
+            "HOME": "/synthetic/home",
+            "COMMANDEM_HOME": "/synthetic/state",
+            "COMMANDEM_SUPPORT_DIR": "/synthetic/state/commandem"
+        ])
+    }
+
+    func testUnrelatedEnvironmentDoesNotDisableOrdinaryCleanup() throws {
+        try assertOrdinaryCleanup(environment: ["COMMANDEM_DIAGNOSTIC_TEST": "1"])
+    }
+
+    private func assertOrdinaryCleanup(environment: [String: String],
+                                       file: StaticString = #filePath, line: UInt = #line) throws {
+        let submitted = launches(environment: environment)
+        XCTAssertEqual(submitted.count, 1, file: file, line: line)
+        let process = try XCTUnwrap(submitted.first, file: file, line: line)
+        XCTAssertEqual(process.executableURL?.path, "/usr/bin/osascript", file: file, line: line)
+        XCTAssertEqual(process.arguments?.first, "-e", file: file, line: line)
+        let script = try XCTUnwrap(process.arguments?.last, file: file, line: line)
+        XCTAssertTrue(script.contains("tell application \"System Events\""), file: file, line: line)
+        XCTAssertTrue(script.contains("tell application \"Terminal\""), file: file, line: line)
+        XCTAssertTrue(script.contains("tt starts with \"commandem: \""), file: file, line: line)
+        XCTAssertTrue(script.contains("tt contains \"CommandemMenuBar\""), file: file, line: line)
+        XCTAssertTrue(script.contains("tt is \"; exit\""), file: file, line: line)
+        XCTAssertTrue(script.contains("close w"), file: file, line: line)
+        XCTAssertTrue(process.standardOutput is FileHandle, file: file, line: line)
+        XCTAssertTrue(process.standardError is FileHandle, file: file, line: line)
+        XCTAssertNotNil(process.terminationHandler, file: file, line: line)
+        XCTAssertFalse(process.isRunning, "The fake launcher must never execute AppleEvents", file: file, line: line)
+    }
+}
