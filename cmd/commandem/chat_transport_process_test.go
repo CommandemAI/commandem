@@ -826,10 +826,14 @@ func (f *bridgeProcessFixture) cleanup() {
 }
 
 func bridgeVerifyContinuation(original, terminal bridgeProcessReceipt, spawns []bridgeProcessReceipt) error {
+	return bridgeVerifyOriginalTurnTerminal(original, terminal, spawns, "completed")
+}
+
+func bridgeVerifyOriginalTurnTerminal(original, terminal bridgeProcessReceipt, spawns []bridgeProcessReceipt, reason string) error {
 	if original.PID <= 0 || original.Birth == "" || original.Nonce != bridgeFixtureNonce || original.InputCount != 1 || original.Instance == "" || original.TurnInstance == "" {
 		return errors.New("original in-flight request receipt invalid")
 	}
-	if terminal.PID != original.PID || terminal.Birth != original.Birth || terminal.Instance != original.Instance || terminal.TurnInstance != original.TurnInstance || terminal.Nonce != original.Nonce || terminal.InputCount != 1 || terminal.Reason != "completed" || terminal.ForbiddenResume || terminal.Error != "" {
+	if terminal.PID != original.PID || terminal.Birth != original.Birth || terminal.Instance != original.Instance || terminal.TurnInstance != original.TurnInstance || terminal.Nonce != original.Nonce || terminal.InputCount != 1 || terminal.Reason != reason || terminal.ForbiddenResume || terminal.Error != "" {
 		return errors.New("provider replacement, replay or changed original turn")
 	}
 	if len(spawns) != 1 || spawns[0].PID != original.PID || spawns[0].Birth != original.Birth || spawns[0].Instance != original.Instance || spawns[0].ForbiddenResume {
@@ -957,14 +961,87 @@ func TestChatTransportActualStdioOwnerEOFReachesOriginalSDK(t *testing.T) {
 	}
 	f.forceAndJoin(a)
 	terminal := f.awaitReceipt("provider-terminal.json")
-	if terminal.PID != provider.PID || terminal.Birth != provider.Birth || terminal.Reason != "stdin-eof" || terminal.InputCount != 1 {
-		t.Fatal("stdio EOF was masked or substituted")
+	if err := bridgeVerifyOriginalTurnTerminal(provider, terminal, f.providerSpawns(), "stdin-eof"); err != nil {
+		t.Fatalf("stdio EOF was masked or substituted: %v", err)
 	}
-	if err, joined := f.wait(host, 8*time.Second); !joined || err != nil {
+	completedCheater := terminal
+	completedCheater.Reason = "completed"
+	if err := bridgeVerifyOriginalTurnTerminal(provider, completedCheater, f.providerSpawns(), "stdin-eof"); err == nil {
+		t.Fatal("ordinary turn completion substituted for observed provider stdin EOF")
+	}
+	// Losing the sole app reader can make a later stdio diagnostic terminate
+	// the host by SIGPIPE even after the original provider observed stdin EOF.
+	// This contrast requires that exact provider outcome above, plus an actual
+	// joined host with natural exit or SIGPIPE. unix-v1 still requires exit 0.
+	err, joined := f.wait(host, 8*time.Second)
+	if !bridgeStdioEOFHostExitAllowed(err, joined) {
 		t.Fatalf("stdio adapter did not join actual EOF: %v, joined=%t", err, joined)
 	}
-	if len(f.providerSpawns()) != 1 {
-		t.Fatal("EOF contrast silently resumed/replaced provider")
+	if err := bridgeVerifyOriginalTurnTerminal(provider, terminal, f.providerSpawns(), "stdin-eof"); err != nil {
+		t.Fatalf("stdio EOF original turn changed during host join: %v", err)
+	}
+	t.Logf("actual stdio EOF: original_sdk_stdin_eof=true original_request_count=1 original_spawn_count=1 host_joined=%t host_exit=%v", joined, err)
+}
+
+func bridgeStdioEOFHostExitAllowed(err error, joined bool) bool {
+	if !joined {
+		return false
+	}
+	if err == nil {
+		return true
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGPIPE
+}
+
+func TestChatTransportStdioEOFHostExitRequiresExactOutcome(t *testing.T) {
+	for _, test := range []struct {
+		name, script string
+		allowed      bool
+		signal       syscall.Signal
+	}{
+		{"natural", "exit 0", true, 0},
+		{"sigpipe", "kill -PIPE $$", true, syscall.SIGPIPE},
+		{"nonzero", "exit 7", false, 0},
+		{"other-signal", "kill -TERM $$", false, syscall.SIGTERM},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			err := exec.CommandContext(ctx, "/bin/sh", "-c", test.script).Run()
+			if ctx.Err() != nil {
+				t.Fatal("exit-outcome treatment did not complete")
+			}
+			if test.name == "nonzero" {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+					t.Fatalf("actual exit-7 treatment missing: %v", err)
+				}
+			}
+			if test.signal != 0 {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatalf("actual signal treatment missing: %v", err)
+				}
+				status, ok := exit.Sys().(syscall.WaitStatus)
+				if !ok || !status.Signaled() || status.Signal() != test.signal {
+					t.Fatalf("wrong actual signal treatment: %v", err)
+				}
+			}
+			if allowed := bridgeStdioEOFHostExitAllowed(err, true); allowed != test.allowed {
+				t.Fatalf("joined actual exit acceptance=%t want=%t: %v", allowed, test.allowed, err)
+			}
+			if bridgeStdioEOFHostExitAllowed(err, false) {
+				t.Fatal("unjoined outcome accepted")
+			}
+		})
+	}
+	if bridgeStdioEOFHostExitAllowed(errors.New("signal: broken pipe"), true) {
+		t.Fatal("a string claiming SIGPIPE substituted for an actual signal status")
 	}
 }
 
