@@ -113,6 +113,12 @@ public sealed class ConnectionStore(string path, ITokenVault vault) : IConnectio
         }
         if (address is not null) vault.Delete(Resource(address.Server));
         // A vault deletion failure exits above, retaining settings for retry.
-        File.Delete(path);
+        try { File.Delete(path); }
+        catch (DirectoryNotFoundException) when (address is null)
+        {
+            // ReadAddress already established absent metadata. On Windows,
+            // Delete still throws if its parent is absent; there is nothing
+            // identified to remove. Other I/O and vault failures propagate.
+        }
     }
 }
