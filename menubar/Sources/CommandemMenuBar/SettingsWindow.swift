@@ -217,6 +217,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
+    @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
     @AppStorage("commandem.quitOnWindowClose") private var quitOnWindowClose = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
@@ -296,7 +297,9 @@ struct SettingsWindowView: View {
                        "auto-scroll", "autoscroll", "scroll", "latest"],
         "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
                    "double click", "single-click", "single click", "simple", "companion",
-                   "roadmap", "files", "vertical", "overflow", "click"],
+                   "roadmap", "files", "vertical", "overflow", "click",
+                   "toolbar style", "glass", "glass capsule", "underline", "liquid glass",
+                   "follow theme", "capsule", "compact"],
         "projects": ["project", "folder", "new", "parent", "directory", "scan"],
         "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey",
                      "input", "gesture", "gestures", "binding", "bindings", "mouse", "trackpad"],
@@ -786,6 +789,12 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 .disabled(!dualPaneDefault)
                 Toggle("Split panes vertically", isOn: $paneSplitVertical)
+                Picker("Toolbar style", selection: $toolbarStyleRaw) {
+                    ForEach(ToolbarStylePrefOption.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                Text("How the chat-tab strip and the project toolbar render. \"Follow theme\" uses the active theme's own choice (most built-ins are Glass capsule; Commandem Carbon defaults to Underline); Glass or Underline here pins that style regardless of theme. Icons-only and icon size below are overrides on top of either style.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Icons-only detail tabs", isOn: $tabBarIconsOnly)
                 Picker("Tab icon size", selection: $tabIconSizeRaw) {
                     Text("Small").tag("small")
@@ -1031,7 +1040,8 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
         ChatTabFallbackPrefs.key,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
-        "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
+        "commandem.tabBarIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
+        "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,
         "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",
