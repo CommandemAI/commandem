@@ -507,5 +507,41 @@ RED above. Inherited compiler warnings remain; no zero-warning claim is made.
 
 This proves source and synthetic local IPC behavior. It does not recover profile
 case already lost by older staged records, add an address alias, stabilize UUIDs
-across relaunch, or certify a real provider or installed app. Normal commit
-hooks and coordinator integration remain separate gates.
+across relaunch, or certify a real provider or installed app.
+
+### Complete native gate and integration qualification
+
+The source commit passed its applicable normal commit hooks. The first hook
+attempt retained a Go toolchain-verification refusal under the private home;
+using the already-cached selected toolchain with automatic downloads disabled
+made the unmodified hook chain pass. No hook was bypassed.
+
+The first unfiltered Swift package run remains a failed run: 3,579 methods,
+3,531 passed, 47 skipped and one failed. Its sole failure was
+`CommandemChatTests.testKillSentinelPathContract`: the explicit private support
+directory ended in `support`, while that existing assertion requires a suffix
+of `commandem/agents.runner.stop`. The sentinel and test were byte-identical to
+main; this is an environment-contract failure, not evidence for a product or
+test repair. No routing method failed.
+
+Before repeating the full gate, the identical path-contract method passed with
+only the private support basename corrected to `support/commandem` in a fresh
+private root. The authorized complete rerun used the same frozen source,
+existing local dependencies, child Xcode 27.1 toolchain and unfiltered
+`./swiftpm.sh test --jobs 2 --skip-update --disable-automatic-resolution`
+command. It terminated naturally within its 900-second driver budget:
+3,579 methods, 3,532 passed, the same 47 skipped, zero failures and zero
+unexpected errors. Mechanical comparison confirms the same method identities,
+every original passing result retained, and only the path-contract outcome
+changed from fail to pass. All 4,836 tracked source-file hashes remained fixed
+through both runs. The original failed receipt remains separately graded.
+
+Normal rebase onto main `9f648257` preserved the routing source commit as a
+separate commit. Its Go announce source/test and both Swift routing source/test
+match the qualified hashes. All 1,124 tracked `menubar/` files also retain exact
+membership and bytes, including sources, tests, resources, package manifests
+and runners. The accepted full native result therefore applies to these
+unchanged native inputs without another full run. Adopted Go resume-ownership
+and privacy changes require the coordinator's combined Go gates; this native
+result makes no claim about those gates. Coordinator integration, installed-app
+behavior and real-provider delivery remain separate from this source evidence.
