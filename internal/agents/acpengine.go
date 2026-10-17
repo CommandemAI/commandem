@@ -51,6 +51,9 @@ type acpConfig struct {
 	// Go error (vendor-specific auth/quota message sniffing). nil falls
 	// back to a generic wrap naming the display label and method.
 	mapRequestError func(method, message string) error
+	// validateInitialize optionally admits a provider contract before creating a session.
+	// nil preserves the existing Gemini/custom ACP negotiation.
+	validateInitialize func(json.RawMessage) error
 }
 
 func (c acpConfig) requestError(method, message string) error {
@@ -350,6 +353,12 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}
 	if json.Unmarshal(result, &initialized) != nil || initialized.ProtocolVersion != 1 {
 		return sid, fmt.Errorf("%s ACP negotiated an unsupported protocol version", cfg.display)
+	}
+
+	if cfg.validateInitialize != nil {
+		if err := cfg.validateInitialize(result); err != nil {
+			return sid, err
+		}
 	}
 
 	sessionMethod := "session/new"
