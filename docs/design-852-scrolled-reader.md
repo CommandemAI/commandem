@@ -94,5 +94,32 @@ replacement controls retain their distinct outcomes.
 The private sample grade pins source, frozen tests, natural terminals and
 per-case geometry. This is scripted native UI verification of the reproduced
 mechanisms. It does not certify an installed app or every historical trim,
-layout or navigation combination. Normal commit hooks, the complete Swift
-gate and coordinator integration remain pending at this source qualification.
+layout or navigation combination.
+
+## Complete gate and adopted-main qualification
+
+The coherent source commit passed its applicable normal hooks, including the
+focused Swift gate, without bypass. The required complete Swift package run
+then executed the committed candidate directly with two jobs, existing offline
+dependencies, child Xcode 27.1 and fresh private preferences/support. It used no
+filters or exclusions and terminated naturally in 610.8 seconds within its
+900-second driver budget: 3,589 methods, 3,542 passed, 47 skipped, zero failures
+and zero unexpected errors.
+
+Mechanical method comparison preserves all 3,579 prior method identities and
+adds exactly the ten mounted reader methods. All prior 3,532 passing results
+remain passing, the same 47 skip names remain skipped, and the ten new methods
+pass. All 4,848 tracked source-file hashes stayed fixed throughout the run.
+The private snapshot renderer produced advancing output and exited naturally;
+all observed owned process identities were closed afterward. The earlier find
+instrument corrections remain separately graded rather than silently replaced.
+
+After that terminal, normal whole-main rebase onto `f26965c3` preserved the
+source commit separately. All 1,125 tracked `menubar/` files retain exact
+membership and bytes against the complete run, including every source, test,
+resource, package manifest and runner. That equality supports explicit reuse
+of the accepted native result without another full suite. Main's Mission 756
+and 768 records, plus its existing Mission 852 history and task states, were
+preserved. Adopted Go bridge/helper changes have their own coordinator gates;
+this native run does not certify those changes. Coordinator land and installed
+product behavior remain separate from this source qualification.
