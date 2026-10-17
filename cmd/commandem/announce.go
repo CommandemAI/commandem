@@ -75,10 +75,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		// `commandem announce` is identified as the sender without a flag.
 		from = os.Getenv("COMMANDEM_CHAT_AGENT")
 	}
-	to, from = strings.ToLower(strings.TrimSpace(to)), strings.ToLower(strings.TrimSpace(from))
+	to, from = normalizeAnnounceAddress(to), normalizeAnnounceAddress(from)
 	fromProject := ""
 	if inferredSender {
-		address := strings.ToLower(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")))
+		address := normalizeAnnounceAddress(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 		if address != "" {
 			if !announce.ValidLaneAddress(address) || !strings.HasPrefix(address, from+"@") {
 				fmt.Fprintln(os.Stderr, "commandem: inherited chat address does not match its provider; no note staged.")
@@ -103,7 +103,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if announce.ValidLaneAddress(from) && (to == "" || to == strings.SplitN(from, "@", 2)[0]) &&
-		!strings.EqualFold(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")), from) {
+		normalizeAnnounceAddress(os.Getenv("COMMANDEM_CHAT_ADDRESS")) != from {
 		// Exact sender exclusion needs the upgraded app that exported the
 		// address. An explicit address from an ordinary terminal is not proof
 		// that an older watcher can exclude this lane during a broadcast.
@@ -232,6 +232,22 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("Delivery is asynchronous. Inspect the durable outcome with `commandem announce --history`.")
 	return 0
+}
+
+// Built-in providers keep their legacy case-insensitive spelling. API profile
+// names are case-sensitive store keys, including within an exact lane address;
+// folding the suffix can redirect a note or vouch for a different sender.
+func normalizeAnnounceAddress(value string) string {
+	value = strings.TrimSpace(value)
+	parts := strings.SplitN(value, "@", 2)
+	identity := strings.ToLower(parts[0])
+	if strings.HasPrefix(identity, "api:") {
+		identity = "api:" + parts[0][len("api:"):]
+	}
+	if len(parts) == 2 {
+		return identity + "@" + strings.ToLower(parts[1])
+	}
+	return identity
 }
 
 // showAnnounceHistory is the cross-process inspection seam: staging happens in
