@@ -19480,6 +19480,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-73fe5146"
     title = "Qualify local Forget when no connection settings directory exists"
+    done = true
 
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
@@ -19596,6 +19597,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Qualified roadmap rollups t-96e003a1 on d2b4e611 after actual unchanged3358 native display-omission RED and separate resource closure. Generated-contract Projects/Missions show server progress/current/active counts, grouped unknown statuses and honest optional task/Due/Note fields; complete revision-cached display keys preserve unchanged rows. Portable28 and native553 PASS, all prior525 exact IDs/names retained; ARM64 Debug product and treatment fixture zero warnings/errors. Actual NativeGreen263 and Full74 steps pass, with due/note/reused-record delivery, five row-reference controls, null/empty/fault recovery, unchanged Chat, scoped authority and zero mutations. Sample2 admitted Full4 only after root plus independent original/native-BGRA review; all six originals graded and saved under orchestration/screens/windows/roadmap-20261017-d2b4e611/. Strict final readonly closure83ebca55 passes source138/product264/treatment264/reference264/private25/three267 runtime maps, natural owned exits, tasks/owned/unresolved empty, absent settings by existence only, no signals; reused PID left alone. VM released. Synthetic linked shell only; physical x64 t-727a80d4 and local Forget t-73fe5146 remain open, testhost CPU unknown. Evidence orchestration/evidence/codex-windows-roadmap-20261017/; normal integration follows qualification, no push/install/restart/provider action."
     at = "2026-10-17T11:26:45Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 localForget qualified: realWindows unchangedstore DirectoryNotFoundException and realcontroller cleanup-pending actual2RED/44healthy, same46GREEN after finalDelete-only absent-metadata catch. Directory-as-settings/vault failure/corrupt metadata controls retained; zero vault operations or directory creation for absentstorage. Full558PASS0skip/fail retains prior553 exactnames/IDs/passes; ARM64 Debug0warn/errors apphostAA64. Native sourceb950b376, allsourcepinsfixed; freshVM0process/tasks/ownedfixture roots, clean. See docs/windows-pairing.md and support orchestration/evidence/codex-windows-forget-20261017. No UI observation/install/restart/provider; physicalx64 remainsopen."
+    at = "2026-10-17T13:38:29Z"
 
 [[mission]]
   id = "m-85b52648"

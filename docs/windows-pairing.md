@@ -168,7 +168,10 @@ had never been created. A direct filesystem control reproduces the absent-parent
 failure and created-parent success; the original exception was not captured.
 Creating the fixture's owned parent establishes the healthy scenario prerequisite.
 It does not repair or certify user-facing Forget on a never-created settings
-directory. That narrow follow-up remains open as `t-73fe5146`.
+directory. The follow-up `t-73fe5146` now has direct production qualification
+below; the initial failure and its limited primitive control remain historical
+evidence rather than being reclassified as a successful product run.
+
 
 Durable protocol and receipts are under
 `orchestration/evidence/codex-windows-pairing-20261016/` in the support directory.
@@ -184,3 +187,35 @@ are source-construction sentinels, not packet, kernel or vault measurements.
 No live server/provider, real credential, install or physical-x64 result is
 claimed. The physical x64 release gate remains open. Project discovery, run
 history and roadmap rollups remain separate queued units in that order.
+
+### Forget before settings have been saved
+
+On current-source checkpoint `f34b7dc8`, actual Windows tests reproduce the
+failure in `ConnectionStore.Forget`: `ReadAddress` recognizes absent metadata,
+then the final `File.Delete` throws `DirectoryNotFoundException` because its
+parent does not exist. The real `ConnectionController` consequently reports
+unresolved local cleanup. These two assertions fail while 44 healthy checks
+pass, including an existing-parent opposite, a directory at the settings path,
+known-vault deletion failure and malformed-metadata credential retention.
+
+The narrow correction catches only that final `DirectoryNotFoundException`
+when metadata was already absent. It creates no settings directory and does
+not select or delete an unidentified credential. Other filesystem failures
+and known-credential deletion failures continue to propagate. Identical
+tests then pass 46/46, including repeated Forget and real-controller outcomes
+with zero vault operations and an unrelated synthetic credential preserved.
+
+Checkpoint `b950b376` passes the complete Windows suite: 558 passing tests,
+zero failures or skips, retaining all previous 553 test names, identities and
+passing outcomes plus five new cases. The Debug `win-arm64` application build
+terminates naturally with zero warnings and errors; its apphost is ARM64.
+The test command requests ARM64, but testhost CPU identity was not separately
+measured. This storage change adds no UI code and makes no new window or
+installed-app observation claim. The focused sample uses a memory vault;
+the complete suite retains its existing GUID-owned Credential Locker check.
+
+Source pins, unchanged RED/GREEN assertions, native TRX files and closure
+receipts are retained under support
+`orchestration/evidence/codex-windows-forget-20261017/`. No application launch,
+installation, real-server request, provider call or restart is part of this
+qualification. The physical x64 release gate remains open.
