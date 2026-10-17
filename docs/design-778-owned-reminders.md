@@ -114,7 +114,8 @@ author gates, not an unfiltered full-Go claim.
 
 Receipts and frozen preimages are under the local orchestration evidence folder
 `codex-owned-reminders-20261017`. Explicit process mask was 022, builds were
-nice15/p2/GOMAX2 with an offline cached toolchain and private HOME/support/TMP/cache.
+nice15/p2/GOMAX2 with an offline cached toolchain and private HOME/support/TMP/build cache.
+Existing module and pre-commit environment caches were shared.
 No deadline fired or process signal was used. Direct controllers were waited;
 a later named PID/PGID census recorded all their groups absent. The census time
 is distinct from the original test terminal and says nothing about foreign work.

@@ -131,6 +131,8 @@ commandem model --agent antigravity --sign-in # native Terminal sign-in; also su
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
 commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not implemented
+commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus
+commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; delivery requires notify or daemon --notify
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
 commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
 commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
@@ -1817,14 +1819,15 @@ section above or in `commandem <verb> -h`.
   settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
   while the app + scripts read JSON (no native TOML parsing needed Swift-
   side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
-  timer; `reminders` list upcoming reminders: commandem's OWN (snoozes +
-  the active focus session) PLUS agent-owned ones (owner decision D6,
-  2026-10-15, `docs/design-agent-builder.md` section 9 -- each tied to an
-  agent AND a project/Mission, delivered via `notify`/`inbox` only),
-  soonest-first, each cancellable via `--disable <id>` (`snooze:<project>`,
-  `focus`, or an agent-reminder id) -- commandem's time-based state made
-  visible + cancellable, still NOT a calendar or email integration (that
-  stays out of scope); backs the command center's Reminders panel; `env` manage per-directory trust for a cwd
+  timer; `reminders` lists snoozes and the active focus session by default;
+  `--include-owned` includes every project-agent reminder state (owner decision
+  D6, 2026-10-15, `docs/design-agent-builder.md` section 9). Create one with
+  `Project --add TEXT --owner SLUG [--mission m-id] --at RFC3339`; delivery uses
+  an existing user-started `notify` or `daemon --notify` watcher. Each row is
+  cancellable with `--disable <id>` (`snooze:<project>`, `focus`, or `owned:ID`).
+  Agent-reminder native panel and Inbox integration remain open; legacy panel
+  rows retain their existing shape. See `docs/design-778-owned-reminders.md`.
+  `env` manages per-directory trust for a cwd
   `.env` (direnv-style): commandem auto-loads provider keys from a `.env`,
   but a `./.env` loads ONLY after you `env --allow` this dir (trust is
   content-pinned, so an edit re-requires it) -- so cd'ing into an

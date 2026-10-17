@@ -18366,6 +18366,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-566e47a8"
     title = "Bounded agent-profile setup inventory: qualify read-only setup --json/--check/--only agents, shared safe status policy, bounded free fake probes and exact-profile last-use evidence; complete wizard/cache/infra/permissions binding remain open."
+    done = true
+
+  [[mission.task]]
+    id = "t-8d3d4fd4"
+    title = "Bounded G5 Codex health projection: replace false-positive substring sign-in and unconfirmed-to-signed-out mappings in doctor/clis with one shared read-only profile inventory; preserve OpenAI API-key disclosure and untouched Claude canary/default behavior."
+
+  [[mission.task]]
+    id = "t-2d1a654c"
+    title = "Reconcile reviewed handbook CLI anchors for the bounded setup command with inherited acp/codescan/op contract drift; preserve provenance and qualify narrow source bindings without automatic whole-manifest restamping."
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18386,6 +18395,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded G8 childt-e28439b3 source47060f3d: typed permission evidence freshness/identity and source-owned catalog policy qualified by compiled omission negatives and exact-source45normal/45race PASS plus normal hooks. No filesystem report format, Swift writer, vocabulary/CLI/OS grant binding is invented; parent G8t-ba7c7be8 remains OPEN. FDA not_needed and Input Monitoring test_only are policy, not permission detection. Causal record: docs/design-777-permissions-reader.md."
     at = "2026-10-17T21:26:20Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded agent setup child t-566e47a8: source d930d50d qualified152 normal/152 race; same62 legacy Claude checks before/after,64 matching CLI and one real-binary fake-backed setup journey. Shared pure status environments avoid stashguard writes; exact attributable profile receipts override free status without raw output. Combined integration on whole89581046 passed146 CLI/26 E2E nodes plus affected vet/build and exact generated refs. Scope agents only; wizard/cache/infra/permission report and broader G2/G3/G5 remain open. Next G5 child t-8d3d4fd4 has actual current-source status negatives; not included in this accepted batch."
+    at = "2026-10-17T22:27:19Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -18550,6 +18563,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-df39301a"
     title = "Bounded D6 runtime: qualify opt-in --include-owned CLI listing/create/cancel plus durable one-attempt delivery through existing notify watcher; preserve legacy default JSON and keep native reminder-panel/inbox parity open."
+    done = true
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -18634,6 +18648,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "M4 five-fix packet READY through f0e322c2; final test-only unavailable-event and full-Cobra execute-warning/link coverage race4 PASS. No production change in final coverage. All selected local hooks PASS; loopback/e2e/full integration and separately authorized live API recheck remain unrun/pending coordinator. No API/spend/native/install/push."
     at = "2026-10-15T18:34:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded reminder child t-df39301a: source9d00bb42 qualified actual two-due shutdown RED->GREEN, durable pre-send one-attempt claim with interrupted delivery_unknown, process/thread claim exclusion, current ownership recheck, future preservation and serialized quarantine controls. Package37 normal/111 race-repeat PASS,37 focused CLI/74 race-repeat PASS and compiled create/list/cancel journey PASS. Combined146 CLI/26 E2E nodes plus affected vet/build PASS on whole89581046. --include-owned preserves old default panel rows. Real OS delivery/Linux transport, native panel, Inbox, recurring schedules and broad D6 remain open; no real notification/provider call was made."
+    at = "2026-10-17T22:27:20Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
@@ -20101,6 +20119,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-5d917ac7"
     title = "Preregister and qualify privacy-detector precision on a labelled discriminating sample before redesign; archived blanket exemptions/card restrictions remain unqualified corpus work"
+    done = true
 
   [[mission.task]]
     id = "t-acdf6aad"
@@ -20110,6 +20129,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-4b36c9f3"
     title = "Confine privacy ScanProject worktree reads: qualify explicit ancestor and Git-tracked leaf/ancestor symlink escape controls against current source, retain regular-file opposites and scanner predicates; static-link and actual-read containment only, broader filesystem-race claims remain unqualified."
+    done = true
+
+  [[mission.task]]
+    id = "t-2cf31cc0"
+    title = "Qualify physical privacy scanner read-budget accounting with passive counted binary/text controls before treatment; distinguish physical read attempts and returned bytes from public admitted-text counters; no enumeration or detector redesign."
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20158,6 +20182,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Safety prerequisite t-acdf6aad final integration qualification: corrected root v2 naturally passed completeE2E1335PASS/0FAIL/6sameoptionalSKIP, vet./...0 and build./...0 on048f7f62 with frozen inputs. CompleteCLI4562PASS/0FAIL/0SKIP is explicitly reused from85a00: only reader Mission YAML and its causal roadmap comment changed; all other tracked identities/bytes, including all2108Go and1125native files, match. No CLI rerun claimed. Retain root v1 completeCLI PASS then E2E1334PASS/1metadataFAIL/6SKIP with vet/build unrun; earlier shipped reader missing-YAML reproduced on byte-identical cleanf426 and corrected by exactfourlineheader selectedGREEN. First isolated baseline cache-discovery setup remains INVALID, not functionalRED. Affected816PASS6liveSKIP, gate/receipt32PASS and context21racePASS remain exact-source reusable. Only child t-acdf6aad done; parent t-ab45a914 OPEN. Normal qualification-doc hooks/root normal land pending. No provider/native protocol/install/cancellation-safe dispatch claim."
     at = "2026-10-17T14:18:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 privacy qualification: corpus6e242742 measured28 synthetic scored cases TP14/FP3/FN0/TN11 and9 unscored challenges; compiled empty/positive counter-instruments fail intended anchors. No live-data accuracy or detector redesign inferred. Containment332eb613 actual4 forbidden symlink read RED/7 healthy->same11 GREEN; package55 normal+55 race and focused CLI/E2E pass, corpus observations identical. Actual content reads confined via os.Root, static Darwin links only empirically qualified; metadata discovery, filesystem retarget/special-file/mount bounds remain unqualified. Combined146 CLI/26 E2E plus vet/build/reference equality PASS. New read-budget child t-2cf31cc0 has a separate qualified future headb0587c87, not included in this batch."
+    at = "2026-10-17T22:27:21Z"
 
 [[mission]]
   id = "m-983a102b"
