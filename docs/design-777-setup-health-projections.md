@@ -136,3 +136,27 @@ groups were empty at closure. `LAST_USE_RESULT.json` and
 `LAST_USE_CLOSURE.json` preserve the actual receipt. The previous 81-node and E2E
 runs were not replayed; their production pins are unchanged. No source change,
 full-suite run, provider call or integration was added for this evidence.
+
+
+## Combined integration: exact delivery versus completion order
+
+The first combined CLI run retained 159 passing nodes and failed the inherited
+`TestClisCodexHonorsCodexHome` assertion: its two fake-process receipts contained
+the exact managed and ambient homes, but in the reverse order. The shared
+inventory has two bounded workers, so ordering is not an account-routing
+contract. This is a test assumption exposed by the changed collector, not a
+missing or cross-routed status call. The failed run is retained; later gates
+were not run by that stopped launcher.
+
+The acceptance test now compares exact whole-line home identities and requires
+one receipt for each of the two profiles. It still refuses a duplicate, missing,
+or substituted home, and no longer splits legal path whitespace with Fields.
+No production routing, worker bound or status interpretation changed for this
+repair. Matching combined results are recorded separately after execution.
+
+Matching integration on the frozen three-unit stack passes 160 selected CLI
+nodes, 27 public E2E nodes and all 75 privacy nodes, with no failures/skips.
+Affected vet/build pass and both generated CLI reference outputs remain exact.
+The first failed order-assumption run remains NONACCEPTING (159 passing CLI
+nodes and one failed leaf); it did not proceed to E2E/vet/build. No full Go or
+real provider/native notification check is claimed.

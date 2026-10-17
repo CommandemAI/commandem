@@ -18371,6 +18371,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-8d3d4fd4"
     title = "Bounded G5 Codex health projection: replace false-positive substring sign-in and unconfirmed-to-signed-out mappings in doctor/clis with one shared read-only profile inventory; preserve OpenAI API-key disclosure and untouched Claude canary/default behavior."
+    done = true
 
   [[mission.task]]
     id = "t-2d1a654c"
@@ -18399,6 +18400,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded agent setup child t-566e47a8: source d930d50d qualified152 normal/152 race; same62 legacy Claude checks before/after,64 matching CLI and one real-binary fake-backed setup journey. Shared pure status environments avoid stashguard writes; exact attributable profile receipts override free status without raw output. Combined integration on whole89581046 passed146 CLI/26 E2E nodes plus affected vet/build and exact generated refs. Scope agents only; wizard/cache/infra/permission report and broader G2/G3/G5 remain open. Next G5 child t-8d3d4fd4 has actual current-source status negatives; not included in this accepted batch."
     at = "2026-10-17T22:27:19Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded G5 t-8d3d4fd4 sourcece43d80b: current-source5 negative leaves/7 assertions convict substring false readiness, unconfirmed-to-signout mapping and guarded status writes; matching81normal81race plus actual receipt-wiring3normal3race and2 E2E pass. Combined first CLI retained159PASS/1 inherited order-assumption FAIL: both exact profile homes arrived reversed from2worker collector. Exact whole-line multiplicity repair preserves routing requirement; matching160CLI/27E2E/75privacy PASS, affected vet/build and unchanged generated refs exact. No production change for test repair, no live account/Claude canary/fullGo/native/provider/install claims. Broad G5 and wizard/cache/permissions remain open."
+    at = "2026-10-17T22:59:20Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -20134,6 +20139,16 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-2cf31cc0"
     title = "Qualify physical privacy scanner read-budget accounting with passive counted binary/text controls before treatment; distinguish physical read attempts and returned bytes from public admitted-text counters; no enumeration or detector redesign."
+    done = true
+
+  [[mission.task]]
+    id = "t-cb3d8304"
+    title = "Preserve exact Git NUL-delimited and explicit filename identity in privacy scans; convict whitespace-normalization misses and false positives with real indexed-file opposites, without changing containment, detector predicates or read budgets."
+    done = true
+
+  [[mission.task]]
+    id = "t-e082d300"
+    title = "Invalidate persisted workspace privacy scans across scanner contract changes: qualify genuine legacy-cache output against current uncached same-input scan, preserving deliberate unchanged-HEAD dirty-edit cache behavior."
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20186,6 +20201,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 privacy qualification: corpus6e242742 measured28 synthetic scored cases TP14/FP3/FN0/TN11 and9 unscored challenges; compiled empty/positive counter-instruments fail intended anchors. No live-data accuracy or detector redesign inferred. Containment332eb613 actual4 forbidden symlink read RED/7 healthy->same11 GREEN; package55 normal+55 race and focused CLI/E2E pass, corpus observations identical. Actual content reads confined via os.Root, static Darwin links only empirically qualified; metadata discovery, filesystem retarget/special-file/mount bounds remain unqualified. Combined146 CLI/26 E2E plus vet/build/reference equality PASS. New read-budget child t-2cf31cc0 has a separate qualified future headb0587c87, not included in this batch."
     at = "2026-10-17T22:27:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 scanner followup: b21c1920 physical budget instrument convicts3 negative/5 healthy original outcomes; identical8 matching cases preserve healthy observations and public counters, package64normal64race PASS. a7477abc exact filename identity convicts7 actual realGit/explicit selection failures with3 healthy; identical10 matching and75normal75race PASS. Final combined75privacy/160CLI/27E2E plus affected vet/build and unchanged generated refs PASS. Only physical content-read accounting and exact whitespace filename identity changed; passive observer not shipped, filename unit does not rerun physical counts, full37-row corpus outcomes unchanged. Future cache-contract task is source-only, not included; native privacy acknowledgement/preview remain open."
+    at = "2026-10-17T22:59:20Z"
 
 [[mission]]
   id = "m-983a102b"
