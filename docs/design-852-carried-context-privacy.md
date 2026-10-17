@@ -70,8 +70,29 @@ packages passed 32 nodes. Focused race qualification of the receiving,
 holder ordering, resume/continuation, compaction and Incognito paths passed
 21 nodes without failures or skips. These ran with an allowlisted offline
 environment, private home/support and a fresh bounded temporary root.
-All 4,863 frozen input files stayed unchanged. Normal hooks and coordinator
-integration gates are recorded separately from this source qualification.
+All 4,863 frozen input files stayed unchanged. The source commit passed its
+normal hooks and was rebased onto whole main with all 2,108 Go and 1,125
+native file identities and bytes preserved.
+
+Coordinator integration then passed complete E2E qualification: 1,335 test
+nodes passed, six existing optional checks skipped, and no failures. Both
+`go vet ./...` and `go build ./...` exited zero. The complete CLI result of
+4,562 passes and no failures or skips was explicitly reused from the first
+integration run: only the reader design's Mission YAML and its explanatory
+roadmap comment changed afterward, with all other tracked inputs identical.
+The CLI suite was not rerun. Complete E2E was rerun against the corrected
+repository metadata; all frozen inputs stayed fixed during those gates.
+
+Retain the first integration result: CLI passed, then E2E reported 1,334
+passes, one failure and six skips; vet/build did not run after that stop.
+The failure was missing Mission YAML in the reader design shipped by the
+earlier reader unit, not a behavior failure in this safety change. Its bytes
+were identical on shipped `3b795b04`, clean main `f426fd52` and the safety
+head. The same selected oracle failed on clean main and passed after the
+four-line Mission header correction. The first isolated baseline attempt
+failed during setup because cache discovery selected an uncached module
+path; it remains invalid evidence, separately retained from that actual
+baseline failure and matching pass. No product or test repair was made.
 
 Baseline observations and corrected matching results are retained under
 the private `codex-one-turn-privacy-20261017` evidence root. The original
@@ -85,5 +106,6 @@ acknowledgement delivery. The parent task remains open for original
 payload binding, startup admission before hello, queued/active requests,
 generation/account changes and one-use permission lifetimes. This change
 also makes no stronger claim about cancellation after gate admission or
-between admission and an SDK write. Normal commit and broader checks
-follow focused sample review; no installed-app claim is made.
+between admission and an SDK write. The bounded child is qualified for
+normal integration; the parent native acknowledgement task remains open.
+No installed-app claim is made.
