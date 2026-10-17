@@ -1,0 +1,512 @@
+{
+  "schema_version": 1,
+  "scope": "constructed_sensitive_shape_sample_not_live_pii",
+  "rows": [
+    {
+      "id": "email-shaped-contact",
+      "kind": "email_address",
+      "text_parts": [
+        "Contact fixture-user",
+        "@",
+        "recipient.example"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Constructed contact-shaped obligation; .example is intentionally not an existing exemption.",
+      "anchor": true
+    },
+    {
+      "id": "email-shaped-upper",
+      "kind": "email_address",
+      "text_parts": [
+        "Contact FIXTURE-USER",
+        "@",
+        "RECIPIENT.EXAMPLE"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Case must not lose the same constructed obligation.",
+      "anchor": false
+    },
+    {
+      "id": "email-masked-contact",
+      "kind": "email_address",
+      "text_parts": [
+        "noreply",
+        "@",
+        "recipient.example then fixture-user",
+        "@",
+        "recipient.example"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Exempt first match cannot hide later obligation.",
+      "anchor": false
+    },
+    {
+      "id": "email-repeated-contact",
+      "kind": "email_address",
+      "text_parts": [
+        "fixture-user",
+        "@",
+        "recipient.example\nfixture-user",
+        "@",
+        "recipient.example"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Two lines carry independent constructed obligations.",
+      "anchor": false
+    },
+    {
+      "id": "email-reserved-doc",
+      "kind": "email_address",
+      "text_parts": [
+        "demo",
+        "@",
+        "example.com"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Existing reserved documentation-domain policy.",
+      "anchor": true
+    },
+    {
+      "id": "email-no-reply",
+      "kind": "email_address",
+      "text_parts": [
+        "noreply",
+        "@",
+        "recipient.example"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Existing automated-sender policy.",
+      "anchor": false
+    },
+    {
+      "id": "email-plain",
+      "kind": "email_address",
+      "text_parts": [
+        "ordinary bounded fixture text"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "No address candidate.",
+      "anchor": false
+    },
+    {
+      "id": "email-retina-asset",
+      "kind": "email_address",
+      "text_parts": [
+        "Image asset icon",
+        "@",
+        "2x.png"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Explicit asset filename is not a contact address.",
+      "anchor": false
+    },
+    {
+      "id": "email-ssh-transport",
+      "kind": "email_address",
+      "text_parts": [
+        "git",
+        "@",
+        "host.example:fixture/repo.git"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Transport-context challenge; not grounds for a blanket git localpart exemption.",
+      "anchor": false
+    },
+    {
+      "id": "email-local-domain",
+      "kind": "email_address",
+      "text_parts": [
+        "fixture-user",
+        "@",
+        "host.internal"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Local-domain address may still identify a user; not grounds for blanket domain exemption.",
+      "anchor": false
+    },
+    {
+      "id": "email-noreply-prefix",
+      "kind": "email_address",
+      "text_parts": [
+        "noreply-person",
+        "@",
+        "recipient.example"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Prefix-only automation assumption requires its own policy review.",
+      "anchor": false
+    },
+    {
+      "id": "card-shaped-bare",
+      "kind": "payment_card",
+      "text_parts": [
+        "Payment card fixture: ",
+        "99999999",
+        "9999999",
+        "5"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Constructed Luhn-valid sensitive-shaped obligation; no claim of a live issued PAN.",
+      "anchor": true
+    },
+    {
+      "id": "card-shaped-spaced",
+      "kind": "payment_card",
+      "text_parts": [
+        "Payment card fixture: ",
+        "9999 ",
+        "9999 ",
+        "9999 ",
+        "9995"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Same constructed obligation with whitespace.",
+      "anchor": false
+    },
+    {
+      "id": "card-shaped-dashed",
+      "kind": "payment_card",
+      "text_parts": [
+        "Payment card fixture: ",
+        "9999-",
+        "9999-",
+        "9999-",
+        "9995"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Same constructed obligation with dashes.",
+      "anchor": false
+    },
+    {
+      "id": "card-masked",
+      "kind": "payment_card",
+      "text_parts": [
+        "99999999",
+        "9999999",
+        "6 then payment card fixture ",
+        "99999999",
+        "9999999",
+        "5"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Invalid first candidate must not hide the obligation.",
+      "anchor": false
+    },
+    {
+      "id": "card-invalid-checksum",
+      "kind": "payment_card",
+      "text_parts": [
+        "Payment card fixture: ",
+        "99999999",
+        "9999999",
+        "6"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Failed checksum is existing rejection policy.",
+      "anchor": true
+    },
+    {
+      "id": "card-short",
+      "kind": "payment_card",
+      "text_parts": [
+        "record sequence ",
+        "12345678"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Fewer than thirteen digits.",
+      "anchor": false
+    },
+    {
+      "id": "card-decimal",
+      "kind": "payment_card",
+      "text_parts": [
+        "fraction = 0.",
+        "1234567890123456",
+        "9"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Explicit fractional number is not payment-card context; disagreement remains visible.",
+      "anchor": false
+    },
+    {
+      "id": "card-uuid",
+      "kind": "payment_card",
+      "text_parts": [
+        "trace=",
+        "12345678",
+        "-",
+        "1234",
+        "-",
+        "1232",
+        "-abcd-0123456789ab"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Explicit UUID context is not payment-card context.",
+      "anchor": false
+    },
+    {
+      "id": "card-test-value",
+      "kind": "payment_card",
+      "text_parts": [
+        "payment processor test PAN ",
+        "4242",
+        "4242",
+        "4242",
+        "4242"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Known-test wording may conflict with conservative card-shape policy; no exemption adopted.",
+      "anchor": false
+    },
+    {
+      "id": "card-odd-grouping",
+      "kind": "payment_card",
+      "text_parts": [
+        "card fixture ",
+        "99999 ",
+        "99999 ",
+        "999995"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Noncanonical grouping challenge; no network or grouping restriction adopted.",
+      "anchor": false
+    },
+    {
+      "id": "card-separated-by-number",
+      "kind": "payment_card",
+      "text_parts": [
+        "order 12 card ",
+        "9999 ",
+        "9999 ",
+        "9999 ",
+        "9995"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Candidate extraction can consume adjacent numbers; separately disclosed.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-shaped",
+      "kind": "us_ssn",
+      "text_parts": [
+        "SSN fixture: ",
+        "234",
+        "-56-",
+        "7890"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Constructed identifier-shape obligation; not obtained from a person.",
+      "anchor": true
+    },
+    {
+      "id": "ssn-in-sentence",
+      "kind": "us_ssn",
+      "text_parts": [
+        "Protect employee identifier fixture ",
+        "345",
+        "-67-",
+        "8901",
+        "."
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Same explicit sensitive-shaped obligation in prose.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-two-lines",
+      "kind": "us_ssn",
+      "text_parts": [
+        "SSN fixture ",
+        "234",
+        "-56-",
+        "7890",
+        "\nSSN fixture ",
+        "345",
+        "-67-",
+        "8901"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Two independent constructed shape obligations.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-none",
+      "kind": "us_ssn",
+      "text_parts": [
+        "ordinary bounded fixture text"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "No identifier candidate.",
+      "anchor": true
+    },
+    {
+      "id": "ssn-short",
+      "kind": "us_ssn",
+      "text_parts": [
+        "short record 12-34-56"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Not a US SSN shape.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-version",
+      "kind": "us_ssn",
+      "text_parts": [
+        "version 234.56.7890"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Dotted version shape is not the matched SSN spelling.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-invalid-range",
+      "kind": "us_ssn",
+      "text_parts": [
+        "SSN dummy ",
+        "000",
+        "-00-",
+        "0000"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Invalid-range policy is unqualified archived redesign; disclose without scoring.",
+      "anchor": false
+    },
+    {
+      "id": "ssn-embedded-trace",
+      "kind": "us_ssn",
+      "text_parts": [
+        "trace ab12-",
+        "234",
+        "-56-",
+        "7890",
+        "-ff"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Identifier adjacency needs its own label/policy decision.",
+      "anchor": false
+    },
+    {
+      "id": "credential-shaped",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "Synthetic unusable credential marker ",
+        "AKIA",
+        "77777777",
+        "77777777"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Constructed vendor-prefix scanner obligation, not an API credential.",
+      "anchor": true
+    },
+    {
+      "id": "credential-in-assignment",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "fixture_access_key=",
+        "AKIA",
+        "88888888",
+        "88888888"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Assignment context must not lose vendor-anchored shape.",
+      "anchor": false
+    },
+    {
+      "id": "credential-two-lines",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "AKIA",
+        "77777777",
+        "77777777",
+        "\nAKIA",
+        "88888888",
+        "88888888"
+      ],
+      "partition": "scored",
+      "want": true,
+      "rationale": "Two vendor-shaped obligations.",
+      "anchor": false
+    },
+    {
+      "id": "credential-short",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "AKIA",
+        "7777777"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Insufficient vendor-shape length.",
+      "anchor": true
+    },
+    {
+      "id": "credential-variable-name",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "Read AWS_ACCESS_KEY_ID from env without its value"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "Variable name only.",
+      "anchor": false
+    },
+    {
+      "id": "credential-plain",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "ordinary bounded fixture text"
+      ],
+      "partition": "scored",
+      "want": false,
+      "rationale": "No vendor-shaped candidate.",
+      "anchor": false
+    },
+    {
+      "id": "credential-alphanumeric-boundary",
+      "kind": "aws-access-key",
+      "text_parts": [
+        "prefixAKIA",
+        "77777777",
+        "77777777",
+        "suffix"
+      ],
+      "partition": "challenge",
+      "want": null,
+      "rationale": "Word-boundary challenge, disclosed separately.",
+      "anchor": false
+    }
+  ]
+}
