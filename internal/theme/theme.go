@@ -34,8 +34,55 @@ type Theme struct {
 	Status     Status   `json:"status"`
 	Syntax     Syntax   `json:"syntax"`           // phase 2: editor token colors
 	Surfaces   Surfaces `json:"surfaces"`         // chrome pass: elevation ladder
+	Chrome     *Chrome  `json:"chrome,omitempty"` // toolbar/window chrome style, additive
 	Source     string   `json:"source,omitempty"` // "vscode:<original name>"
 }
+
+// Chrome holds additive per-theme CHROME preferences -- how the app's own
+// window chrome renders (toolbars), as opposed to Theme's content colors.
+// A pointer on Theme so it's truly ABSENT (not just zero-valued) for an old
+// theme file or a freshly imported VS Code theme, which leave it nil: the
+// toolbar falls back to the built-in default. Room is left here for a later
+// field (e.g. a density knob) without another schema break.
+type Chrome struct {
+	// ToolbarStyle is "glass" or "underline" (see ToolbarStyleGlass/
+	// ToolbarStyleUnderline). Empty or unrecognized degrades to the
+	// built-in default via ResolvedToolbarStyle -- never an error.
+	ToolbarStyle string `json:"toolbar_style,omitempty"`
+}
+
+// The two toolbar chrome styles (owner decision 2026-10-15, after
+// toolbar-style-mockups.html): GLASS is one translucent capsule behind the
+// whole strip with the active tab a soft accent-tinted pill (macOS 26/27
+// "Liquid Glass"); UNDERLINE is flat, dense items with a hairline under the
+// row and a 2pt accent bar under the active tab -- the compact option.
+const (
+	ToolbarStyleGlass     = "glass"
+	ToolbarStyleUnderline = "underline"
+)
+
+// ResolvedToolbarStyle returns this Chrome's effective toolbar style: its
+// own value when it's one of the two known styles, else the built-in
+// default ("glass"). An absent/unrecognized value degrades rather than
+// erroring, matching the project's "a hand-edited pref degrades rather than
+// hard-fails" doctrine (see "How commandem recall scope works").
+func (c *Chrome) ResolvedToolbarStyle() string {
+	if c == nil {
+		return ToolbarStyleGlass
+	}
+	switch c.ToolbarStyle {
+	case ToolbarStyleGlass, ToolbarStyleUnderline:
+		return c.ToolbarStyle
+	default:
+		return ToolbarStyleGlass
+	}
+}
+
+// ToolbarStyle is the theme-level convenience: a nil Chrome (old theme file,
+// a freshly imported VS Code theme) resolves the same way an empty one
+// would -- "glass", never a crash or an empty string a renderer has to
+// special-case.
+func (t Theme) ToolbarStyle() string { return t.Chrome.ResolvedToolbarStyle() }
 
 // Surfaces is the chrome elevation ladder: the handful of background roles the
 // whole app renders through (base window -> panes -> popovers), imported from

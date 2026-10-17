@@ -4274,6 +4274,82 @@ enum Snapshot {
         shot("59e-project-tab-bar-active-in-group", into: dir, size: CGSize(width: 640, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.log))
         }
+        // 59f-59i: TOOLBAR STYLE (owner decision 2026-10-15, after
+        // docs/toolbar-style-mockups.html -- mirrored at
+        // ~/Library/Application Support/commandem/orchestration/
+        // toolbar-style-mockups.html -- "Glass capsule default, underline
+        // as the compact option"). Both AppKit strips stacked together
+        // (project toolbar + chat tab strip, matching the mockup's own
+        // "toolbar row + chat tab row" composition), under Midnight (dark)
+        // and Paper (light) -- the same two built-in palettes the mockup
+        // itself renders -- in both styles. The glass cases exercise the
+        // "chrome absent -> default glass" resolution path (no chrome on
+        // the fixture theme); the underline cases exercise the per-user
+        // PREF OVERRIDE (ThemePrefs.toolbarStyleKey), since neither
+        // Midnight nor Paper defaults to underline (only Commandem Carbon
+        // does -- internal/theme/builtins.go). Compare each PNG directly
+        // against the mockup file.
+        let toolbarStyleItems: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "Claude · main", agent: "claude", busy: false),
+            .init(id: 1, title: "Codex · review", agent: "codex", busy: true),
+            .init(id: 2, title: "Notes.md", agent: "", busy: false, filePath: "Notes.md"),
+        ]
+        func toolbarStyleFixtureTheme(dark: Bool) -> LoadedTheme {
+            let bg = dark ? "#0b1020" : "#f7f5ef"
+            let fg = dark ? "#dbe7ff" : "#272822"
+            let accent = dark ? "#7c9cff" : "#356ae6"
+            let ansi = dark
+                ? ["#1a1d24", "#ff6b6b", "#63d48a", "#e7c75f", "#6ea8fe", "#d782ff", "#5ed3d3", "#d9dce3",
+                   "#747985", "#ff8585", "#7bea9f", "#f5da78", "#8bb9ff", "#e49bff", "#7ce5e5", "#ffffff"]
+                : ["#1f2430", "#b3261e", "#137333", "#7a5d00", "#185abc", "#7b1fa2", "#00796b", "#d6d9df",
+                   "#5f6368", "#d93025", "#188038", "#9a7600", "#1967d2", "#8e24aa", "#00897b", "#ffffff"]
+            return LoadedTheme(
+                name: dark ? "Commandem Midnight" : "Commandem Paper",
+                appearance: dark ? "dark" : "light", background: bg, foreground: fg,
+                accent: accent, editorBackground: bg, editorForeground: fg,
+                terminalBackground: bg, terminalForeground: fg, ansi: ansi,
+                status: ThemeStatusColors(good: ansi[2], warn: ansi[3], bad: ansi[1], info: ansi[6]),
+                syntax: SyntaxColors(comment: ansi[8], string: ansi[2], keyword: ansi[5],
+                                     number: ansi[3], function: ansi[4], type: ansi[6],
+                                     variable: fg, constant: ansi[3]),
+                surfaces: ThemeSurfaces(base: bg,
+                    surface: dark ? "#171d2d" : "#ebe9e3", elevated: dark ? "#242a3b" : "#dedcd6",
+                    sidebar: dark ? "#111627" : "#f0eee8", inset: dark ? "#0a0f1c" : "#e3e1db"),
+                chrome: nil)
+        }
+        let priorToolbarStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
+        let priorToolbarTheme = ThemeStore.verificationOverride
+        for (name, dark, forceUnderline) in [
+            ("59f-toolbar-glass-dark", true, false),
+            ("59g-toolbar-glass-light", false, false),
+            ("59h-toolbar-underline-dark", true, true),
+            ("59i-toolbar-underline-light", false, true),
+        ] {
+            trace(name)
+            UserDefaults.standard.set(forceUnderline ? "underline" : "", forKey: ThemePrefs.toolbarStyleKey)
+            ThemeStore.verificationOverride = toolbarStyleFixtureTheme(dark: dark)
+            shot(name, into: dir, size: CGSize(width: 1000, height: 190)) {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    ProjectTabBar(chat: CommandemChat(), tab: .constant(.chat))
+                    ChatTabStrip(items: toolbarStyleItems, selected: 0,
+                                 onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                    Text("Synthetic toolbar fixture — no provider session")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, Space.sm)
+                }
+                .padding(Space.sm)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .themedForeground()
+                .tint(Color(hex: dark ? "#7c9cff" : "#356ae6"))
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        if let priorToolbarStyle {
+            UserDefaults.standard.set(priorToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
+        }
+        ThemeStore.verificationOverride = priorToolbarTheme
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
@@ -4734,7 +4810,8 @@ enum Snapshot {
                 surface: light ? "#e8edf5" : "#1b2536",
                 elevated: light ? "#dce4ef" : "#263248",
                 sidebar: light ? "#edf2f8" : "#172033",
-                inset: light ? "#e3e8f0" : "#0f1624"))
+                inset: light ? "#e3e8f0" : "#0f1624"),
+            chrome: nil)
     }
 
     // Distinct, sorted union of every project's smart_groups -- the same

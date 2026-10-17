@@ -32,7 +32,13 @@ struct ChatTabBarHost: View {
     // `TerminalPane` resolves its own AppKit-surface accent -- the one
     // other precedent for a themed AppKit view in this codebase.
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+    // Toolbar chrome style (ToolbarChrome.swift): "" follows the active
+    // theme's own chrome.toolbar_style, else pins glass/underline. Lives
+    // next to the theme @AppStorage keys above since it resolves through
+    // the same ThemeStore read.
+    @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
 
     private var accent: NSColor {
         if let c = AccentChoice(rawValue: accentName)?.color { return NSColor(c) }
@@ -43,7 +49,9 @@ struct ChatTabBarHost: View {
         let _ = themeGen  // re-applies the bar's chip colors on a theme change
         ScrollView(.horizontal, showsIndicators: false) {
             ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
-                                     accent: accent, onSelect: onSelect, onClose: onClose,
+                                     accent: accent, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
+                                     dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
+                                     onSelect: onSelect, onClose: onClose,
                                      onAdd: onAdd, closable: closable, onMove: onMove,
                                      onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
         }
@@ -57,6 +65,8 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let selected: Int
     let paneKey: String
     let accent: NSColor
+    let style: ToolbarChromeStyle
+    let dark: Bool
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     let onAdd: () -> Void
@@ -74,8 +84,8 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
         // ACCEPTING a drop only needs `onMove`; an empty `paneKey` strip
         // (a snapshot/off-screen call site) still used to accept drops in
         // the old code, so that stays true here too.
-        bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent,
-                  canStartDrag: onMove != nil && !paneKey.isEmpty,
+        bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
+                  dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
     }
@@ -111,11 +121,42 @@ final class ChatTabBarView: NSStackView {
 
     private let dropIndicator = ChatTabDropIndicatorView()
     private var addButton: NSButton?
+    private var style: ToolbarChromeStyle = .glass
+    private var dark = false
+    // Both exist from init (never conditionally allocated/deallocated on a
+    // style toggle); `isHidden` alone switches which one draws -- see
+    // ToolbarChrome.swift's doctrine comment. Positioned via `layout()`,
+    // the same raw-frame-math discipline `dropIndicator` already uses.
+    private let glassTrack = ToolbarGlassTrackView()
+    private let hairline = ToolbarHairlineView()
+    private var lastStyle: ToolbarChromeStyle?
+    // PRESS-IN-FLIGHT TRACKING (coordinator fix 2026-10-15, alongside Codex's
+    // 21504c8e "preserve pressed chip across selection updates"): a chip
+    // reports mouseDown/mouseUp/drag-end here. A STYLE change (track/hairline
+    // visibility, per-chip fill shape, the underline accent bar) genuinely
+    // needs a rebuild -- unlike a bare selection change, it can't be painted
+    // in place -- but rebuilding while a chip is mid-press/drag would detach
+    // AppKit's pressed source exactly the way the selection bug did. So a
+    // style-only rebuild is DEFERRED while any chip reports a press in
+    // flight, and replayed the instant the last one ends.
+    private var pressedChipCount = 0
+    private var deferredStyleRebuild: (() -> Void)?
 
-    /// Data that requires rebuilding the chips. Selection is painted in
-    /// place: mouseDown selects before mouseDragged, so replacing the
-    /// pressed chip here would detach AppKit's drag source. Closures are
-    /// excluded by design (the render-performance doctrine's "equatable child structs,
+    func chipPressBegan() { pressedChipCount += 1 }
+    func chipPressEnded() {
+        pressedChipCount = max(0, pressedChipCount - 1)
+        if pressedChipCount == 0, let deferred = deferredStyleRebuild {
+            deferredStyleRebuild = nil
+            deferred()
+        }
+    }
+
+    /// Data that requires rebuilding the chips (STRUCTURAL, not selection
+    /// and not style -- see `lastStyle`/`pressedChipCount` above). Selection
+    /// is painted in place via `applySelection` (Codex 21504c8e): mouseDown
+    /// selects before mouseDragged, so replacing the pressed chip here would
+    /// detach AppKit's drag source mid-gesture. Closures are excluded by
+    /// design (the render-performance doctrine's "equatable child structs,
     /// closures excluded" rule, applied to an AppKit rebuild gate instead
     /// of a SwiftUI one): the bar always stores the LATEST closures, so an
     /// unrelated re-render that only rebinds callbacks never pays a
@@ -129,6 +170,7 @@ final class ChatTabBarView: NSStackView {
         let paneKey: String
         let canStartDrag: Bool
         let accent: NSColor
+        let dark: Bool
     }
     private var lastSignature: Signature?
 
@@ -141,6 +183,12 @@ final class ChatTabBarView: NSStackView {
         translatesAutoresizingMaskIntoConstraints = false
         setHuggingPriority(.required, for: .vertical)
         registerForDraggedTypes([ChatTabDragPasteboard.type])
+        // Added FIRST (and never removed), so both stay behind every
+        // arranged chip in z-order -- rebuild() only adds/removes chips.
+        glassTrack.isHidden = true
+        addSubview(glassTrack)
+        hairline.isHidden = true
+        addSubview(hairline)
         dropIndicator.isHidden = true
         addSubview(dropIndicator)
     }
@@ -150,7 +198,8 @@ final class ChatTabBarView: NSStackView {
     var hasMoveToOtherPane: Bool { onMoveToOtherPaneCallback != nil }
 
     func apply(items: [ChatTabStrip.Item], selected: Int, paneKey: String, accent: NSColor,
-               canStartDrag: Bool, onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void,
+               style: ToolbarChromeStyle, dark: Bool, canStartDrag: Bool,
+               onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void,
                onAdd: @escaping () -> Void, closable: @escaping (ChatTabStrip.Item) -> Bool,
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?) {
@@ -165,20 +214,64 @@ final class ChatTabBarView: NSStackView {
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey,
-            canStartDrag: canStartDrag, accent: accent)
+            canStartDrag: canStartDrag, accent: accent, dark: dark)
         let selectionChanged = selectedID != selected
+        let structuralChanged = signature != lastSignature
+        let styleChanged = style != lastStyle
         self.items = items
         selectedID = selected
         self.paneKey = paneKey
-        guard signature != lastSignature else {
+        self.dark = dark
+
+        // A request returning to the rendered style supersedes any style
+        // captured earlier in this press. Keep the pressed chip attached.
+        if !styleChanged { deferredStyleRebuild = nil }
+        guard structuralChanged || styleChanged else {
             if selectionChanged {
                 for chip in chipViews { chip.applySelection(chip.item.id == selected, accent: accent) }
                 scrollSelectedChipIntoView()
             }
             return
         }
-        lastSignature = signature
-        rebuild(canStartDrag: canStartDrag, accent: accent)
+        if structuralChanged {
+            // Items/paneKey/canStartDrag/accent changed -- rebuild now.
+            // Unlike a bare style change, a structural change mid-press is
+            // not specially deferred (matches Codex 21504c8e's scope: it
+            // closes the selection-on-mouseDown class, not every rebuild
+            // trigger; the item list itself changing mid-drag is a
+            // pre-existing, separate edge case this fix does not claim to
+            // cover).
+            lastSignature = signature
+            self.style = style
+            lastStyle = style
+            deferredStyleRebuild = nil // superseded by this immediate rebuild
+            rebuild(canStartDrag: canStartDrag, accent: accent)
+        } else {
+            // ONLY the style changed. Rebuilding tears down every chip
+            // (including a pressed/mid-drag one, detaching it from AppKit's
+            // drag tracking exactly like the selection bug) -- so defer
+            // while any chip reports a press in flight, and replay the
+            // instant the last one ends (chipPressEnded).
+            lastSignature = signature
+            if pressedChipCount == 0 {
+                self.style = style
+                lastStyle = style
+                rebuild(canStartDrag: canStartDrag, accent: accent)
+            } else {
+                // The style rebuild waits, but selection is independent:
+                // paint the currently mounted chips using their own style.
+                if selectionChanged {
+                    for chip in chipViews { chip.applySelection(chip.item.id == selected, accent: accent) }
+                    scrollSelectedChipIntoView()
+                }
+                deferredStyleRebuild = { [weak self] in
+                    guard let self else { return }
+                    self.style = style
+                    self.lastStyle = style
+                    self.rebuild(canStartDrag: canStartDrag, accent: accent)
+                }
+            }
+        }
     }
 
     private func rebuild(canStartDrag: Bool, accent: NSColor) {
@@ -186,10 +279,20 @@ final class ChatTabBarView: NSStackView {
             removeArrangedSubview(view)
             view.removeFromSuperview()
         }
+        // Style reconfiguration happens HERE -- gated behind the same
+        // structural/style-change check as everything else, so a re-render
+        // that doesn't change anything never touches these (no per-frame
+        // work).
+        edgeInsets = style == .glass
+            ? NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
+            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        glassTrack.isHidden = style != .glass
+        if style == .glass { glassTrack.update(accent: accent, dark: dark) }
+        hairline.isHidden = style != .underline
         for item in items {
             let chip = ChatTabChipView(item: item, selected: item.id == selectedID,
                                         closable: closableCheck(item), paneKey: paneKey,
-                                        canStartDrag: canStartDrag, accent: accent)
+                                        canStartDrag: canStartDrag, accent: accent, style: style)
             chip.bar = self
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.chipHeight).isActive = true
@@ -201,6 +304,7 @@ final class ChatTabBarView: NSStackView {
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
         scrollSelectedChipIntoView()
+        needsLayout = true
     }
 
     private func scrollSelectedChipIntoView() {
@@ -210,6 +314,16 @@ final class ChatTabBarView: NSStackView {
                 chip.scrollToVisible(chip.bounds)
             }
         }
+    }
+
+    /// Positions the shared track/hairline to the bar's current bounds --
+    /// raw frame math (not Auto Layout), matching `dropIndicator`. Runs on
+    /// every layout pass (AppKit only calls this when something actually
+    /// invalidated layout), never per animation frame.
+    override func layout() {
+        super.layout()
+        glassTrack.layoutTrack(in: bounds)
+        hairline.layoutHairline(in: bounds)
     }
 
     private func makeAddButton() -> NSButton {
@@ -324,12 +438,19 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     private let isClosable: Bool
     private let canStartDrag: Bool
     private let paneKey: String
+    private let style: ToolbarChromeStyle
 
     private var pressStart: NSPoint?
     private var dragging = false
+    private var pressCounted = false
     private var closeButton: NSButton?
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
+    // Always created (never conditionally added post-init); `applySelection`
+    // toggles `isHidden` so a selection change can repaint it IN PLACE
+    // without rebuilding the chip -- see ChatTabBarView's press-in-flight
+    // doctrine comment.
+    private let underlineAccentBar = ToolbarUnderlineAccentBar()
 
     /// Resolved fresh by `menu(for:)`/`accessibilityCustomActions()` at
     /// invocation time (they depend on the BAR's current `moveAction`/
@@ -340,18 +461,27 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     private var pendingMoveOther: (() -> Void)?
 
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
-         canStartDrag: Bool, accent: NSColor) {
+         canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle) {
         self.item = item
         self.isClosable = closable
         self.paneKey = paneKey
         self.canStartDrag = canStartDrag
+        self.style = style
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         layer?.cornerRadius = ChatTabBarView.chipHeight / 2
-        applySelection(selected, accent: accent)
         widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
         build()
+        underlineAccentBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(underlineAccentBar)
+        NSLayoutConstraint.activate([
+            underlineAccentBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            underlineAccentBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            underlineAccentBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            underlineAccentBar.heightAnchor.constraint(equalToConstant: 2),
+        ])
+        applySelection(selected, accent: accent)
         // Mission 662 task 9 / Mission ???'s drag probe (ChatTabClickLiveProbe.swift
         // / ChatTabDragLiveProbe.swift): a real-window geometry witness, gated
         // behind the SAME env-var checks as before. The chip IS a real NSView
@@ -364,9 +494,23 @@ final class ChatTabChipView: NSView, NSDraggingSource {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// Repaints selection IN PLACE -- fill, border, and the underline accent
+    /// bar -- without touching the chip's identity or subview tree. Callable
+    /// post-init from `ChatTabBarView.apply` when only `selected` changed
+    /// (Codex 21504c8e's fix, extended here to the two more style-dependent
+    /// affordances this file added: the glass border ring and the underline
+    /// accent bar). `style` is fixed per chip (a style change always
+    /// rebuilds -- see ChatTabBarView), so this only ever varies `selected`.
     fileprivate func applySelection(_ selected: Bool, accent: NSColor) {
-        layer?.backgroundColor = (selected ? accent.withAlphaComponent(0.20)
-                                            : NSColor.labelColor.withAlphaComponent(0.08)).cgColor
+        layer?.backgroundColor = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent).cgColor
+        if let border = ToolbarChromeChip.border(selected: selected, style: style, accent: accent) {
+            layer?.borderWidth = 1
+            layer?.borderColor = border.cgColor
+        } else {
+            layer?.borderWidth = 0
+        }
+        underlineAccentBar.isHidden = !(style == .underline && selected)
+        if style == .underline && selected { underlineAccentBar.update(accent: accent) }
     }
 
     private func build() {
@@ -438,6 +582,8 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         pressStart = event.locationInWindow
         dragging = false
+        pressCounted = true
+        bar?.chipPressBegan()  // defers a concurrent style rebuild until this ends
         bar?.selectChip(item.id)  // selects immediately, even if a drag follows
     }
 
@@ -455,6 +601,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     override func mouseUp(with event: NSEvent) {
         pressStart = nil
         dragging = false
+        endPressIfCounted()
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -470,6 +617,18 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         // had no "dropped outside" concept at all).
         pressStart = nil
         dragging = false
+        endPressIfCounted()
+    }
+
+    /// A dragging session ends via `draggingSession(endedAt:)`, NOT
+    /// `mouseUp` (AppKit hands tracking to the drag session once it
+    /// begins) -- a plain click ends via `mouseUp` alone. Both call this,
+    /// so the begin/end pair always balances exactly once regardless of
+    /// which path the gesture actually took.
+    private func endPressIfCounted() {
+        guard pressCounted else { return }
+        pressCounted = false
+        bar?.chipPressEnded()
     }
 
     /// The chip's own pixels, so the thing under the cursor looks like the

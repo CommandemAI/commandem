@@ -99,7 +99,8 @@ final class ChatTabCrossPaneDropTests: XCTestCase {
                        onSelect: @escaping (Int) -> Void = { _ in },
                        onMove: ((String, Int, Int?) -> Void)? = nil) {
         bar.apply(items: items(key), selected: ChatTabStore.state(for: key).selected,
-                  paneKey: key, accent: .systemBlue, canStartDrag: onMove != nil && !key.isEmpty,
+                  paneKey: key, accent: .systemBlue, style: .glass, dark: false,
+                  canStartDrag: onMove != nil && !key.isEmpty,
                   onSelect: onSelect, onClose: { _ in }, onAdd: {}, closable: { $0.id != 0 },
                   onMove: onMove, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
     }
@@ -316,9 +317,18 @@ final class ChatTabCrossPaneDropTests: XCTestCase {
         XCTAssertTrue(pair.source.chipView(for: 0) === first,
                       "the formerly selected chip must also stay mounted")
         XCTAssertEqual(pair.source.selectedID, pressed)
-        XCTAssertEqual(chip.layer?.backgroundColor, NSColor.systemBlue.withAlphaComponent(0.20).cgColor,
+        XCTAssertEqual(chip.layer?.backgroundColor,
+                       ToolbarChromeChip.fill(selected: true, style: .glass, accent: .systemBlue).cgColor,
                        "selection must repaint the retained pressed chip")
-        XCTAssertEqual(first.layer?.backgroundColor, NSColor.labelColor.withAlphaComponent(0.08).cgColor,
+        // Pre-toolbar-style, an unselected chip kept a flat `labelColor`-based
+        // wash; the glass/underline chrome work (m-6fdf8fa4) replaced that
+        // with the shared ToolbarChromeChip resolver, which paints NO fill
+        // behind an unselected glass-style chip (only the active pill is
+        // tinted -- see ToolbarChrome.swift). Assert against the resolver
+        // itself so this stays correct if the style's unselected fill ever
+        // changes again, instead of re-hardcoding a color here.
+        XCTAssertEqual(first.layer?.backgroundColor,
+                       ToolbarChromeChip.fill(selected: false, style: .glass, accent: .systemBlue).cgColor,
                        "the formerly selected chip must lose its selected appearance")
         chip.mouseUp(with: down)
     }

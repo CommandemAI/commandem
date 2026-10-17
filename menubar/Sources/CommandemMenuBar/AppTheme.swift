@@ -374,6 +374,13 @@ enum ThemePrefs {
     static let modeKey = "commandem.appearanceMode"
     static let accentKey = "commandem.accent"
     static let presetKey = "commandem.themePreset"
+    // Toolbar chrome style override -- "" (the default) means "Follow
+    // theme" (ToolbarChromeStyle.resolve falls through to the active
+    // theme's own chrome.toolbar_style, then the built-in glass default);
+    // "glass"/"underline" pin a style regardless of theme. Lives alongside
+    // modeKey/accentKey since it is the same kind of theme-adjacent app
+    // preference, resolved the same way (ToolbarChrome.swift).
+    static let toolbarStyleKey = "commandem.toolbarStyle"
 
     static func apply(_ preset: ThemePreset) {
         let d = UserDefaults.standard

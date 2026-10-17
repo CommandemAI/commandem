@@ -10,7 +10,7 @@ import (
 // one. They use the same normalized Theme model as imports, which keeps the
 // renderer and verification path identical.
 func Builtins() []Theme {
-	return []Theme{
+	themes := []Theme{
 		builtin("Commandem Midnight", "dark", "#0b1020", "#dbe7ff", "#7c9cff"),
 		builtin("Commandem Carbon", "dark", "#15171a", "#e8eaed", "#8ab4f8"),
 		builtin("Commandem Aurora", "dark", "#10221c", "#d7f5e8", "#4dd5a7"),
@@ -20,6 +20,19 @@ func Builtins() []Theme {
 		builtin("Commandem Glacier", "light", "#edf6fb", "#163449", "#007c9e"),
 		builtin("Commandem Sandstone", "light", "#fbf3e4", "#3d3025", "#b55d2a"),
 	}
+	// Every built-in defaults to the glass capsule toolbar (owner decision
+	// 2026-10-15, docs/toolbar-style-mockups.html: "Glass capsule default,
+	// underline as the compact option") EXCEPT Carbon, which deliberately
+	// opts into underline: it is modeled on IBM's Carbon Design System, the
+	// flat, dense, enterprise-developer-tool aesthetic the mockup's
+	// underline style was built for ("reads like Linear/VS Code... more
+	// pro tool" vs the other seven palettes' softer, roomier names).
+	for i := range themes {
+		if themes[i].Name == "Commandem Carbon" {
+			themes[i].Chrome = &Chrome{ToolbarStyle: ToolbarStyleUnderline}
+		}
+	}
+	return themes
 }
 
 func builtin(name, appearance, background, foreground, accent string) Theme {
