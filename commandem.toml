@@ -17842,6 +17842,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Validate and land opt-in CLI reconnect bridge"
     done = true
 
+  [[mission.task]]
+    id = "t-e63606d2"
+    title = "Validate inactive Swift checkpoint actor and owned filesystem writer with physical nofollow/CAS/sync/binding and failure controls"
+
   [[mission.comment]]
     text = "Owner decision (2026-10-13): keep chats alive across a forced restart -- adopt on relaunch is the goal. Landing in two pieces per the owner's own scoping: (1) this mission's original ask -- an exact-current-owner selector in recoverFromFreeze, replacing the blind pkill -f 'commandem chat' with ChatProcessLedger.reapOwnChatProxies() (owner PID+start match, re-verified alive, signalled individually by pid, never by command-name) -- landing now; (2) the actual reconnect/adoption protocol (proxy survives its owner's death reachable over a new durable socket, buffers/replays since last offset, a revised launch reconciler hands a live proxy to the new instance instead of killing it) is NOT built in this pass -- see docs/design-chat-proxy-adoption.md for the full requirements list, written from source (CommandemChat.swift's Pipe()-based stdio transport, internal/agents/chatperm.go's one-shot approval-only socket precedent). Real-subprocess tests (ChatProcessLedgerTests, mirroring testForceQuitSimulationMarksTheExactTabInterrupted) prove the owner-scoped reap kills only this instance's own proxies, never a foreign app/CLI session's. Coordinated with codex@967f89cf before touching RenderWatch.swift; landing after/rebased onto claude-relaunch's sampling-budget patch per the file-overlap note."
     at = "2026-10-13T04:20:28Z"
@@ -17897,6 +17901,22 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 CLI prerequisite t-7781b41d qualified on frozen70328dd8 atop whole3ea07927: completecmd4562PASS0SKIP, E2E1335PASS/6 existing optionalSKIP, bridge race45PASS, vet/build0; kernel race71PASS explicit identical16-file tree reuse. Initial own stdio clean-exit-oracle failure retained and convicted by exact original EOF + actual SIGPIPE, test-only repair/opposite controls; no product fix. Final normal record/land pending. Parent t-5158b9d9 remains open for actual Swift adoption; private checkpoint actor9PASS/mutationRED is prerequisite evidence only, no filesystem durability or app survival claim."
     at = "2026-10-17T13:07:03Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 next bounded prerequisite active after actual CLI bridge3741cd5d landing: new Swift checkpoint actor/store and matching tests only; no app/default/ledger wiring. Qualified private actor9PASS plus actual ACK-before-commit RED/restoredGREEN is foundation, not filesystem evidence. Physical criteria written first: healthy actualfile/reopen, delivered postrename directory-sync failure, actual canonicaldirectory replacement; ignored-sync mutation must RED/restoredGREEN before wider matrix. No universal IOdeadline/powerloss or arbitrary sameUID namespace atomicity claim. docs/design-chat-reconnect-checkpoint.md; parent t-5158b9d9 remains open."
+    at = "2026-10-17T13:13:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 checkpoint/store prerequisite t-e63606d2 focused qualification advanced, still pending normal app-target gate/commit/land. Criteria-first actualphysical3 PASS after retained INVALID Foundation /var-symlink fixture failures; test-only POSIXrealpath fix, no nofollow relaxation. Required-directorysync omission RED/restoredGREEN; exact priorCAS omission overwrites realwinner2->3 RED/restoredGREEN. Exact-source isolated Swift matrix22methods=21PASS/1 disclosed owned-child helperSKIP/0FAIL; seven actualchild PID/kernelbirth/pipe lock+crash controls joined/drained, healthyACK2 vs killedzeroACK, actualreopen offsets1/2 and confirmed-offset retry without recommit. Actualancestor/tempmetadata/priorcorruption/symlink/hardlink/replacement/private-beforeIO controls PASS; test-only setup classification followup PASS. Faultcoverage is delivered directorysyncadapterEIO plus observed syscalls, not universal IO/powerloss. Parent t-5158b9d9 stays OPEN, no app/default/transport/lease wiring or provider/install/restart. docs/design-chat-reconnect-checkpoint.md; private writer-physical-sample/BROADER_VERDICT.json."
+    at = "2026-10-17T13:34:01Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 OWN first normal checkpoint commit gate failed after successful application package/test BUILD:12storemethods/13assertionfailures+1helperSKIP, before treatments on shortcanonical/private/tmp. Diagnosticconvicts candidate Foundationdisplay stringequality: actualPOSIXrealpath=true but standardizeddisplay/tmp differs. Replaced only admissionpredicate with explicit localfileURL/localhost/URI/path grammar; physicalnofollow/ancestorowner/mode/identity/transaction checks unchanged. NewencodedNUL negative first exposed Foundation escapedpath representation, retained diagnostic then explicitencodedURI guard with literal-percent healthyopposite. Samephysical3+grammar4PASS in both shortnormal and longownedisolated environments. Actualmenubarfocused/native normalgate retry pending; t-e63606d2 and parentt-5158b9d9 OPEN. No bypass/install/app/provider/fullsuite claim."
+    at = "2026-10-17T13:55:57Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 actual application-target checkpoint qualification PASS:23methods=22PASS/1 explicit owned-child helperSKIP/0FAIL under exact short private normal-hook environment, nice10/jobs2/offline/Xcode27.1. Both canonicalshort and longowned roots plus samephysical3/grammar controls PASS. OWN initial normal failure and encodedNUL diagnostic remain recorded. Unmodified normalhook retry next; combinedfullnative/normalcommit/land still required, t-e63606d2 and parentt-5158b9d9 OPEN."
+    at = "2026-10-17T13:59:15Z"
 
 [[mission]]
   id = "m-ad8c4e8e"
