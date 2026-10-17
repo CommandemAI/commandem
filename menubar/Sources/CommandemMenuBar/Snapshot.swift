@@ -208,7 +208,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 // Called at launch (clean up restored windows from a prior session)
 // and at quit (clean up windows from this session).
 // Runs asynchronously via osascript so it doesn't block the app lifecycle.
-private func closeCommandemTerminalWindows() {
+func closeCommandemTerminalWindows(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    launch: (Process) throws -> Void = { try $0.run() }
+) {
+    // A render-only snapshot must not close windows in the user's Terminal.
+    guard environment["COMMANDEM_SNAPSHOT"] == nil,
+          environment["POLARIS_SNAPSHOT"] == nil else { return }
     let script = """
     tell application "System Events"
         if not (exists process "Terminal") then return
@@ -235,7 +241,7 @@ private func closeCommandemTerminalWindows() {
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     p.terminationHandler = { _ in }
-    try? p.run()
+    try? launch(p)
 }
 
 @MainActor
