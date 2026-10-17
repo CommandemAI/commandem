@@ -773,7 +773,7 @@
     },
     {
       "name": "reminders",
-      "short": "List upcoming commandem reminders (snoozes, focus); --disable <id> cancels one.",
+      "short": "List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
@@ -903,6 +903,13 @@
       "group": "status",
       "group_title": "Status & observation",
       "takes_project": true
+    },
+    {
+      "name": "setup",
+      "short": "Read-only agent-profile inventory. Other setup kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
+      "group": "self",
+      "group_title": "Self-management",
+      "takes_project": false
     },
     {
       "name": "skills",
