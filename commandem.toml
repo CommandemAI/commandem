@@ -19424,6 +19424,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-106a678c"
     title = "Qualify Windows run history and detail parity with Android and web"
+    done = true
 
   [[mission.task]]
     id = "t-96e003a1"
@@ -19536,6 +19537,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Starting separate run-history/detail t-106a678c after discovery f02aedc4 landed. Read-only source audit finds Actions drops done/failed/killed/executed and discards queue receipts/totals/readiness; mutation-health Task.WhenAll also hides successful queue reads. Existing generated queue API suffices; no endpoint/schema/server change. Preregistered actual current-native mixed-row/health-failure baseline before any production treatment, exact-ID selection/receipt separation(no runID), paging20..500, current epoch/API ownership, unchanged Chat and mutation guards, native zero-warning/source-bound Sample2 then Full4/closure. Criteria docs/windows-run-history.md and orchestration/evidence/codex-windows-runs-20261016. Only private controller/view/baseline fixture proposals authored; production unchanged, no native run yet. Task and later roadmap rollups/physicalx64/Forget remainOPEN."
     at = "2026-10-16T10:57:32Z"
+
+  [[mission.comment]]
+    text = "Run-history qualification complete on source 0e6aed45: unchanged native baseline proved terminal filtering (5 returned, 2 shown) and permission-fault read loss (0 shown). Fix keeps all phases and separates read authority; receipts remain independent. 525 Windows tests PASS (all prior460), ARM64 builds0warnings/errors; actualNativeGreen215steps, gatedSample2+Full4 originals/nativeBGRA root+non-author PASS. Final135source/264+264runtime/17private/3x267 pins and naturalzero-process/task/zero-mutation cleanup PASS. Evidence docs/windows-run-history.md and orchestration/evidence/codex-windows-runs-20261016/FINAL_VM_CLOSURE_V6.json; gallery orchestration/screens/windows/runs-20261016-0e6aed45/. Synthetic linked shell, no installed/live-service/physical-x64 claim. Roadmap rollups and physical x64 remain open."
+    at = "2026-10-17T10:44:52Z"
 
 [[mission]]
   id = "m-85b52648"

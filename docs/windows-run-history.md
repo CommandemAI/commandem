@@ -54,7 +54,7 @@ and combines the independent read with permission health in one failing
 returned phases, exposing bounded queue/receipt snapshots separately, and
 isolating queue-read failure from mutation authority.
 
-## Treatment candidate (qualification pending)
+## Treatment and portable checks
 
 After the qualifying R1 and separate fresh resource closure (source132,
 product264, new fixture264, retained fixture264, private8 and runtime267;
@@ -63,6 +63,100 @@ paths were applied. A private portable .NET 10 test project compiled the
 real Client/Contract references and the unchanged two new test files:
 65 PASS, zero FAIL/SKIP. The earlier direct test-project override stopped
 before compilation with NETSDK1100; it was a recipe refusal, not a
-behavioral negative. Native Windows tests, current product builds,
-mounted GREEN controls, Sample/Full pixels and final cleanup remain
-pending. This source commit alone does not complete the roadmap task.
+behavioral negative. The source commit alone did not complete the roadmap
+task; native and mounted qualification followed below.
+
+## Native qualification and constrained-height layout
+
+The Windows native suite passed all 525 tests with zero failures/skips,
+retaining the previous 460 test identities. ARM64 product and linked fixture
+builds had zero warnings/errors. These results alone qualify the controller
+and build; mounted UI acceptance is recorded separately below.
+
+The first mounted attempts stopped before receipt selection. A finite
+same-reference A-B-A diagnostic then isolated the allocation: the Actions
+history row received 98px despite its child's existing 200px minimum.
+Changing only that row's minimum from 0 to 200 and back changed its actual
+slot 98→200→98 and the same receipt's UIA readiness false→true→false.
+All payload, API, selection and chat identities stayed fixed; no selection
+or mutation was dispatched. The diagnostic and its processes closed
+naturally. Evidence is the `f101c43d5063455dbcc1cd32f1476a0e` ancestor-slot
+phase under the same evidence root.
+
+The expanded arm also overflowed its unchanged parent and displaced the
+task-entry controls. It therefore does not qualify a product correction.
+The private fixture reserves 98px for observer controls above the real
+shell; the next qualification restores the intended product viewport
+without changing production layout. Mounted GREEN and the sample/gallery
+gates must still verify receipt selection and task-entry accessibility;
+the diagnostic alone is not feature acceptance.
+
+The v3 private viewport correction restored the actual 1164×1001 shell
+from 1164×903, with the owned window fitting its interactive monitor's
+work area. Task/Enqueue/Stop fit within the page and shell. Current native
+run and receipt selection succeeded. Qualification then stopped at an
+observer mismatch after a real Load more invocation returned all 24 rows
+at limit 40: production correctly collapsed the exhausted button, while
+the observer required that hidden button to remain in the UIA tree.
+That attempt remains INVALID, with natural cleanup and zero mutations.
+The next private observer checks the actual collapsed/disabled control
+and its absence or disabled/offscreen UIA representation; it does not
+weaken the generic lookup or mutation guards.
+
+The v4 attempt passed those history controls and reached the final stop
+confirmation controls. It stopped because the observer equated one dialog
+with exactly one framework popup. Saved native state showed two popups,
+while the actual dialog was loaded and the awaited refresh advanced the
+history generation 25→26. This is not evidence of a missed notification.
+The v5 private observer binds the current production `pendingDialog`, its
+XAML root and labels, and unique native Stop/Keep buttons. It measures
+fresh state on opening and closing; screenshot capture still requires
+zero popups. The invalid v4 run and its natural cleanup remain retained.
+
+## Completed qualification (2026-10-17)
+
+Production Windows source stayed at `0e6aed45` throughout the observer
+repairs. The v5 close assertion exposed an ordering window: native buttons
+disappeared before `ShowAsync` finished clearing `pendingDialog`. The v6
+observer waits finitely for both actual owner retirement and absent native
+buttons. It observed that transition on the second close, then passed.
+No speculative production layout change was retained.
+
+- Native tests: 525 PASS, zero failures/skips, including all prior 460
+  identities. The 65 new controller/API checks also passed portably.
+- ARM64 Debug product and final linked fixture: zero warnings/errors.
+- Mounted native controls: all 215 steps passed, including exact run and
+  receipt selection, 20→40 paging, exhausted paging collapse, stale/error
+  recovery, missing versus empty lists, health-check failure with the
+  identical successful queue, retired identities, page-leave cancellation,
+  late old-API completion, and stale stop-confirmation refusal.
+- Populated production Chat state was retained across history operations.
+  Every retained fake API reported zero mutations; actual owner loops,
+  retained operations and fake tasks settled before natural process exit.
+- Sample2 passed original-image and decoded/native BGRA review by root and
+  a non-author before Full4 ran. All four full originals then passed both
+  reviews: history, selected failed-run details, retained stale details,
+  and authoritative empty history. Captures were opaque, popup-free and
+  source-bound, with three equal final native frames per image.
+- Fresh final resource closure verified 135 source inputs, 264 product
+  files, 264 fixture files, 17 private inputs and all three 267-file UI
+  runtime maps. No compiler, fixture, descendant or scheduled task remained;
+  real connection settings were absent. No cleanup signals were sent.
+
+Evidence under the same durable root:
+`CORE_NATIVE_525_GRADE.json`, `CONTROL_GATE_V6.json`, `SAMPLE_GATE_V6.json`,
+`ROOT_FULL_V6_VISUAL_REVIEW.json`, `INDEPENDENT_FULL_V6_REVIEW.json`, and
+`FINAL_VM_CLOSURE_V6.json`. The passing mounted phases are
+`b06c352edf1d4f79be4e1348f8734d1a` (controls),
+`aa7b9cb94430470e9adf9b562620c774` (sample), and
+`a6a10f4400dc4871aea6bd50e0081dcc` (full).
+Unmodified gallery originals and their hash manifest are in
+`orchestration/screens/windows/runs-20261016-0e6aed45/`.
+
+Claims are limited to the supplied-API linked native shell at the qualified
+1164×1001 viewport. Lists and snapshot details use bounded scroll panes;
+not every returned row or detail line fits simultaneously. No installed
+Windows app, live-service, smaller-window or physical-x64 acceptance is
+claimed. Actual testhost CPU was not measured. Physical-x64 release
+qualification and the separate roadmap-rollup unit remain open. The Mac
+install/recovery was separate and was not repeated for this qualification.
