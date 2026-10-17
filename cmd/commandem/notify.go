@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/launchd"
 	"github.com/CommandemAI/commandem/internal/log"
@@ -72,6 +73,7 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go runDirectiveSyncWatcher(ctx, interval, sendNotification)
+	go runOwnedReminderWatcher(ctx, interval, agentreminders.Default(), ownedReminderOwnership, sendNotification, time.Now)
 	return runNotifyWatcher(ctx, interval, snapshot.Fetch, sendNotification)
 }
 

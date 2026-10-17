@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentreminders"
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/launchd"
@@ -168,6 +169,10 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	// Subsystem 3: notification watcher (opt-in via --notify).
 	if notify {
 		interval := notifyInterval
+		g.Go(func() error {
+			runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, sendNotification, time.Now)
+			return nil
+		})
 		g.Go(func() error {
 			log.Infof("daemon: notification watcher started (interval=%s)", interval)
 			code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
