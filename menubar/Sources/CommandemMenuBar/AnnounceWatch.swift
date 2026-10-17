@@ -103,7 +103,7 @@ enum AnnounceWatch {
     /// answers ONLY the sender's lane -- so an agent can reply without a
     /// human relaying it (2026-09-25: Codex answered a Claude status check in
     /// its own chat, where Claude could never see it).
-    static func composed(_ rec: AnnounceRecord) -> String {
+    static func composed(_ rec: AnnounceRecord, availableAgents: [String]? = nil) -> String {
         let from = (rec.from ?? "").trimmingCharacters(in: .whitespaces)
         var text = from.isEmpty ? marked(rec.message) : "[operator from \(from)] " + rec.message
         let opts = (rec.options ?? []).filter { !$0.isEmpty }
@@ -111,8 +111,8 @@ enum AnnounceWatch {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
         }
         if !from.isEmpty {
-            let provider = from.components(separatedBy: "@")[0].lowercased()
-            if ChatAgentPrefs.all.contains(where: { $0.lowercased() == provider }) {
+            let provider = normalizedAddress(from).components(separatedBy: "@")[0]
+            if (availableAgents ?? ChatAgentPrefs.all).contains(where: { normalizedAddress($0) == provider }) {
                 let project = rec.from_project?.isEmpty == false ? rec.from_project! : rec.project
                 // Exact instance addresses cannot survive a vanished lane or
                 // relaunch. Never turn an absent exact target into another pane.
@@ -137,15 +137,26 @@ enum AnnounceWatch {
     /// `agent` is a provider or provider@UUID instance address. Exact senders
     /// exclude only that instance; legacy senders exclude the whole provider.
     static func accepts(agent: String, to: String?, from: String?) -> Bool {
-        let address = agent.lowercased()
+        let address = normalizedAddress(agent)
         let provider = address.components(separatedBy: "@")[0]
         func matches(_ target: String) -> Bool {
-            let normalized = target.lowercased()
+            let normalized = normalizedAddress(target)
             return normalized.contains("@") ? address == normalized : provider == normalized
         }
         if let from, !from.isEmpty, matches(from) { return false }
         if let to, !to.isEmpty { return matches(to) }
         return true
+    }
+
+    // API profile suffixes are case-sensitive provider-store keys. Preserve
+    // them across both recipient selection and sender exclusion, including a
+    // case-only live switch that retains this chat instance's UUID.
+    private static func normalizedAddress(_ value: String) -> String {
+        let parts = value.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+        let original = String(parts[0])
+        let provider = original.lowercased().hasPrefix("api:")
+            ? "api:" + String(original.dropFirst(4)) : original.lowercased()
+        return parts.count == 2 ? provider + "@" + parts[1].lowercased() : provider
     }
 
     enum Outcome: String, Codable { case delivered, drafted, skipped, expired }
@@ -207,15 +218,24 @@ enum AnnounceWatch {
 
     @discardableResult
     @MainActor
-    static func deliverResolved(_ rec: AnnounceRecord, now: Date = Date()) -> Resolution {
+    static func deliverResolved(_ rec: AnnounceRecord, now: Date = Date(),
+                                availableAgents: [String]? = nil) -> Resolution {
         let reg = ChatRegistry.shared
         // Every running lane for the project (both panes, every agent), not
         // just the pane's preferred agent -- see runningChats(for:).
         let running = reg.runningChats(for: rec.project).filter {
             accepts(agent: $0.announceAddress, to: rec.to, from: rec.from)
         }
-        let result = resolution(rec, liveLaneCount: running.count, now: now)
-        let text = composed(rec)
+        var result = resolution(rec, liveLaneCount: running.count, now: now)
+        if result.outcome == .drafted, let target = rec.to,
+           normalizedAddress(target).hasPrefix("api:"),
+           !(availableAgents ?? ChatAgentPrefs.all).contains(where: { normalizedAddress($0) == normalizedAddress(target) }) {
+            // ChatRegistry falls back to the preferred provider for an
+            // unavailable agent. An addressed profile cannot authorize that
+            // different recipient. Already-live lanes need no catalog lookup.
+            result = Resolution(outcome: .skipped, matchingLanes: 0, reason: .noMatchingLiveLane)
+        }
+        let text = composed(rec, availableAgents: availableAgents)
         switch result.outcome {
         case .delivered:
             for chat in running { chat.send(text) }
@@ -225,7 +245,7 @@ enum AnnounceWatch {
             // note rides on it until the pane opens and renders the labeled
             // card (CommandemChatPane reads chat.pendingAnnounceNote
             // directly, the same pattern as chat.restoredUnsent).
-            let lane = (rec.to?.isEmpty == false) ? rec.to : nil
+            let lane = rec.to.flatMap { $0.isEmpty ? nil : normalizedAddress($0) }
             reg.chat(for: rec.project, agent: lane).pendingAnnounceNote = PendingAnnounceNote(
                 from: rec.from ?? "", project: rec.project, message: rec.message,
                 options: rec.options ?? [], sendText: text)
