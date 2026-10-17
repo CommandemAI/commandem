@@ -17459,7 +17459,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-0dbd288f"
   design = "docs/design-agent-portability.md"
   title = "Add experimental Grok Build agent support"
-  status = "later"
+  status = "now"
   note = "Grok Build is the coding-agent executable; Grok Code Fast is a model. Qualify current ACP/headless contracts and keep model-only API Profile compatibility separate. No install, authentication action, live call or full run is part of planning."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -17482,9 +17482,22 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-1bbe89ed"
     title = "Pass full local gates; keep experimental/unknown claims until an explicitly budgeted live sample earns them."
 
+  [[mission.task]]
+    id = "t-28eb5b6d"
+    title = "Qualify inactive fresh-text native Grok ACP binding offline with explicit roots, contract admission, safe diagnostics and delivered fake-peer controls; keep activation and native enforcement unqualified"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-17 local qualification materially advanced (not native-agent readiness): signed ARM64 Grok1.0.62 exact bytes; four isolated help/version exits0; sandbox controls discriminate deny vs healthy; one credential-free network-denied initialize returned protocol1, grok.com auth and advertised load/list/resume/close. No auth/session/prompt/provider call. Startup wrote fresh GROK_HOME state; EOF required exact-owned TERM/join. Dedicated adapter absent and all current tasks remain open. See docs/design-grok-build-local-qualification.md and private orchestration/evidence/codex-grok-qualification-20261017. Next: delivered offline fake-ACP conformance before activation or separately budgeted live smoke."
     at = "2026-10-17T12:28:27Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 scoped t-28eb5b6d qualified inactive Grok binding only: current-source fake-peer convicted unsupported-auth admission plus RPC/stderr diagnostic escape (3 semantic RED/5 healthy). Optional nil-default initialize hook and Grok-only outer safe errors yield matching8 GREEN; existing Gemini/custom18 PASS, widened Grok43+grokbin26 PASS, combined race61+26 PASS, affected native build and Windows amd64 build/vet PASS. Real fake cwd/argv/owned roots/env exclusion, private directory modes, deny/allow sentinel and malformed/held transport controls delivered;40 owned fake PIDs gone. No native Grok invocation/provider/install/spend, no registry/account/chat/Cobra/UI activation; original4tasks stay pending. Native sticky ui.permission_mode=always-approve, plugins/MCP/managed roots, egress/sandbox, auth/resume/steer and budgeted live qualification remain explicit activation gates; watched opts/client deny delivery do not prove vendor enforcement. See docs/design-grok-build-offline-adapter.md and private codex-grok-adapter-offline-20261017. Source frozen pending normal hooks/root integration."
+    at = "2026-10-17T13:02:53Z"
+
+  [[mission.comment]]
+    text = "Complete affected ./internal/agents + ./internal/grokbin gate naturally PASS832/0FAIL/6opt-inSKIP at unchanged5sourcepins (cachedGo1.27.2, nice10/p2, minimal private HOME/support/visiblevarTMP/cache; no paid optins). Exact skipset preserved in COMPLETE_AFFECTED_VERDICT.json. This adds whole affected-package qualification to scoped offline unit; original4native756tasks remain pending. Normal coherent commit next; no native launch or activation."
+    at = "2026-10-17T13:10:35Z"
 
 [[mission]]
   id = "m-4384d1e9"

@@ -1,0 +1,404 @@
+package agents
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const grokSyntheticDiagnostic = "synthetic-diagnostic-must-not-escape"
+
+// Only re-exec of this test executable; no Grok or network call exists.
+func TestGrokACPFixture(t *testing.T) {
+	if os.Getenv("COMMANDEM_GROK_QUAL_PEER") != "1" {
+		return
+	}
+	root := os.Getenv("COMMANDEM_GROK_QUAL_ROOT")
+	scenario := os.Getenv("COMMANDEM_GROK_QUAL_SCENARIO")
+	if os.Getenv("XAI_API_KEY") != "" || os.Getenv("GROK_CONFIG") != "" || os.Getenv("HTTPS_PROXY") != "" {
+		os.Exit(20)
+	}
+	args := os.Getenv("COMMANDEM_GROK_QUAL_ARGS")
+	if args != "agent --no-leader stdio" {
+		os.Exit(21)
+	}
+	receipt, err := os.OpenFile(filepath.Join(root, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		os.Exit(10)
+	}
+	defer receipt.Close()
+	record := func(v any) { _ = json.NewEncoder(receipt).Encode(v); _ = receipt.Sync() }
+	cwd, _ := os.Getwd()
+	expectedCwd, _ := filepath.EvalSymlinks(filepath.Join(root, "project"))
+	if cwd != expectedCwd {
+		os.Exit(27)
+	}
+	record(map[string]any{"pid": os.Getpid(), "cwd_owned": true, "event": "started", "args": args, "roots_owned": os.Getenv("HOME") == filepath.Join(root, "grok-home", "commandem", "home") && os.Getenv("GROK_HOME") == filepath.Join(root, "grok-home")})
+	enc := json.NewEncoder(os.Stdout)
+	send := func(id json.RawMessage, v any) {
+		_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": v})
+	}
+	rpcErr := func(id json.RawMessage, msg string) {
+		_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32000, "message": msg}})
+	}
+	var promptID json.RawMessage
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		var m acpRPC
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			os.Exit(11)
+		}
+		record(map[string]any{"method": m.Method, "id": string(m.ID)})
+		switch m.Method {
+		case "initialize":
+			version := 1
+			if scenario == "protocol" {
+				version = 2
+			}
+			auth := "grok.com"
+			if scenario == "auth-advertisement" {
+				auth = "synthetic-unsupported"
+			}
+			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"promptCapabilities": map[string]bool{"image": false}}})
+		case "session/new":
+			if scenario == "auth-required" {
+				rpcErr(m.ID, "synthetic cached authentication unavailable")
+				continue
+			}
+			if scenario == "rpc-diagnostic" {
+				rpcErr(m.ID, grokSyntheticDiagnostic)
+				continue
+			}
+			if scenario == "stderr-diagnostic" {
+				n, writeErr := fmt.Fprintln(os.Stderr, grokSyntheticDiagnostic)
+				record(map[string]any{"event": "stderr-written", "bytes": n, "ok": writeErr == nil})
+				os.Exit(12)
+			}
+			send(m.ID, map[string]string{"sessionId": "grok-synthetic-owned"})
+		case "session/prompt":
+			if scenario == "prompt-diagnostic" {
+				rpcErr(m.ID, grokSyntheticDiagnostic)
+				continue
+			}
+			if scenario == "invalid-json" {
+				fmt.Println("{synthetic malformed")
+				os.Exit(22)
+			}
+			if scenario == "disconnect" {
+				os.Exit(23)
+			}
+			if scenario == "wrong-response-id" {
+				send(json.RawMessage(`"foreign-id"`), map[string]string{"stopReason": "end_turn"})
+				os.Exit(25)
+			}
+			if scenario == "oversize" {
+				fmt.Println(strings.Repeat("z", 16*1024*1024+1))
+				os.Exit(24)
+			}
+			promptID = append(json.RawMessage(nil), m.ID...)
+			record(map[string]string{"event": "prompt-consumed"})
+			if scenario == "hold" {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": "grok-synthetic-owned", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "synthetic-held"}}}})
+			}
+			if scenario == "unsupported-fs" {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "synthetic-fs-1", "method": "fs/read_text_file", "params": map[string]string{"path": "synthetic-ungranted"}})
+				continue
+			}
+			if strings.HasPrefix(scenario, "permission-") {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "synthetic-permission-1", "method": "session/request_permission", "params": map[string]any{"sessionId": func() string {
+					if scenario == "permission-foreign" {
+						return "foreign"
+					}
+					return "grok-synthetic-owned"
+				}(), "toolCall": map[string]any{"toolCallId": "synthetic-tool-1", "title": "owned synthetic edit", "kind": "edit", "locations": []any{map[string]string{"path": filepath.Join(root, "project", "effect.txt")}}}, "options": []any{map[string]string{"optionId": "allow", "kind": "allow_once"}, map[string]string{"optionId": "deny", "kind": "reject_once"}}}})
+			} else if scenario != "hold" {
+				send(m.ID, map[string]string{"stopReason": "end_turn"})
+			}
+		case "":
+			if string(m.ID) == `"synthetic-fs-1"` {
+				if m.Error == nil || m.Error.Code != -32601 {
+					os.Exit(26)
+				}
+				record(map[string]string{"event": "unsupported-refused"})
+				send(promptID, map[string]string{"stopReason": "end_turn"})
+				continue
+			}
+			if string(m.ID) != `"synthetic-permission-1"` {
+				os.Exit(13)
+			}
+			var r struct {
+				Outcome struct {
+					Outcome  string `json:"outcome"`
+					OptionID string `json:"optionId"`
+				} `json:"outcome"`
+			}
+			_ = json.Unmarshal(m.Result, &r)
+			record(map[string]string{"event": "permission-consumed", "option": r.Outcome.OptionID, "outcome": r.Outcome.Outcome})
+			if r.Outcome.OptionID == "allow" {
+				_ = os.WriteFile(filepath.Join(root, "project", "effect.txt"), []byte("synthetic\n"), 0600)
+			}
+			send(promptID, map[string]string{"stopReason": "end_turn"})
+		case "session/cancel":
+			record(map[string]string{"event": "cancel-consumed"})
+			send(promptID, map[string]string{"stopReason": "cancelled"})
+		default:
+			os.Exit(14)
+		}
+	}
+	os.Exit(0)
+}
+
+func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]any, []ChatEvent, string) {
+	t.Helper()
+	root := t.TempDir()
+	for _, d := range []string{"home", "grok-home", "project", "support"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", filepath.Join(root, "home"))
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(root, "grok-fake")
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	body := "#!/bin/sh\nCOMMANDEM_GROK_QUAL_PEER=1 COMMANDEM_GROK_QUAL_ROOT=" + quote(root) + " COMMANDEM_GROK_QUAL_SCENARIO=" + quote(scenario) + " COMMANDEM_GROK_QUAL_ARGS=\"$*\" exec " + quote(exe) + " -test.run=^TestGrokACPFixture$\n"
+	if e := os.WriteFile(wrapper, []byte(body), 0700); e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("COMMANDEM_GROK_BIN", wrapper)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("XAI_API_KEY", "synthetic-inherited-value")
+	t.Setenv("GROK_CONFIG", "synthetic-inherited-config")
+	t.Setenv("HTTPS_PROXY", "synthetic-inherited-proxy")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var events []ChatEvent
+	_, err = runGrokApprovalTurn(ctx, ChatOpts{Project: "grok-qualification", AgentHome: filepath.Join(root, "grok-home"), WorkingDir: filepath.Join(root, "project"), InteractiveApproval: true, approvalDecisions: decisions}, "", "synthetic text", func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			decision := "deny"
+			if scenario == "permission-allow" {
+				decision = "allow"
+			}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: decision}
+		}
+		if e.Event == "delta" && e.Text == "synthetic-held" {
+			cancel()
+		}
+	})
+	data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var records []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var r map[string]any
+		if e := json.Unmarshal([]byte(line), &r); e != nil {
+			t.Fatal(e)
+		}
+		records = append(records, r)
+	}
+	t.Logf("DELIVERED scenario=%s receipt=%s", scenario, strings.TrimSpace(string(data)))
+	return err, records, events, root
+}
+
+func TestGrokACPFreshTurnContract(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Grok shell fake peer qualifies macOS transport only; Windows runtime unqualified")
+	}
+	for _, scenario := range []string{"healthy", "auth-required", "auth-advertisement", "rpc-diagnostic", "stderr-diagnostic", "prompt-diagnostic", "protocol", "permission-allow", "permission-deny", "permission-foreign", "unsupported-fs", "invalid-json", "disconnect", "wrong-response-id", "oversize", "hold"} {
+		t.Run(scenario, func(t *testing.T) {
+			err, records, events, root := grokQualificationRun(t, scenario)
+			methods := map[string]int{}
+			result := 0
+			serialized, _ := json.Marshal(events)
+			if strings.Contains(string(serialized), grokSyntheticDiagnostic) {
+				t.Fatal("diagnostic escaped emitted event")
+			}
+			if err != nil && strings.Contains(err.Error(), grokSyntheticDiagnostic) {
+				t.Fatal("diagnostic escaped returned error")
+			}
+			for _, r := range records {
+				if m, ok := r["method"].(string); ok {
+					methods[m]++
+				}
+				if r["event"] == "started" && (r["roots_owned"] != true || r["cwd_owned"] != true) {
+					t.Fatal("fixture roots not delivered")
+				}
+			}
+			for _, e := range events {
+				if e.Event == "result" {
+					result++
+				}
+			}
+			if methods["initialize"] != 1 || methods["authenticate"] != 0 {
+				t.Fatalf("wrong initialization methods: %v", methods)
+			}
+			switch scenario {
+			case "healthy":
+				if err != nil || methods["session/new"] != 1 || methods["session/prompt"] != 1 || result != 1 {
+					t.Fatalf("healthy: err=%v methods=%v results=%d", err, methods, result)
+				}
+			case "auth-required":
+				if err == nil || methods["session/new"] != 1 || methods["session/prompt"] != 0 || result != 0 {
+					t.Fatalf("auth-required: err=%v methods=%v", err, methods)
+				}
+			case "auth-advertisement":
+				if err == nil || methods["session/new"] != 0 || methods["session/prompt"] != 0 {
+					t.Fatalf("UNSUPPORTED_AUTH_REACHED_SESSION err=%v methods=%v", err, methods)
+				}
+			case "rpc-diagnostic", "stderr-diagnostic", "prompt-diagnostic":
+				if err == nil {
+					t.Fatal("diagnostic opposite did not fail")
+				}
+				if strings.Contains(err.Error(), grokSyntheticDiagnostic) {
+					t.Fatal("SYNTHETIC_DIAGNOSTIC_ESCAPED")
+				}
+				if scenario == "stderr-diagnostic" {
+					written := false
+					for _, r := range records {
+						written = written || (r["event"] == "stderr-written" && r["ok"] == true && r["bytes"].(float64) > 0)
+					}
+					if !written {
+						t.Fatal("stderr treatment not delivered")
+					}
+				}
+				if scenario == "rpc-diagnostic" && !strings.Contains(err.Error(), "session/new") {
+					t.Fatal("RPC error not delivered to Grok request mapper")
+				}
+				if scenario != "prompt-diagnostic" && methods["session/prompt"] != 0 {
+					t.Fatal("failed session prompted")
+				}
+			case "protocol":
+				if err == nil || methods["session/new"] != 0 || methods["session/prompt"] != 0 {
+					t.Fatalf("protocol: err=%v methods=%v", err, methods)
+				}
+			case "invalid-json", "disconnect", "wrong-response-id", "oversize":
+				if err == nil || result != 0 {
+					t.Fatalf("malformed turn accepted: %v results=%d", err, result)
+				}
+			case "unsupported-fs":
+				if err != nil || result != 1 {
+					t.Fatalf("unsupported request lifecycle: %v", err)
+				}
+				seen := false
+				for _, r := range records {
+					seen = seen || r["event"] == "unsupported-refused"
+				}
+				if !seen {
+					t.Fatal("unsupported capability not refused")
+				}
+			case "hold":
+				if !errors.Is(err, context.Canceled) || result != 0 {
+					t.Fatalf("held cancellation wrong: %v result=%d", err, result)
+				}
+				if !strings.Contains(err.Error(), "acknowledgement unverified") {
+					t.Fatal("forced cancellation overclaimed")
+				}
+			default:
+				if err != nil || result != 1 {
+					t.Fatalf("permission turn: %v results=%d", err, result)
+				}
+				_, statErr := os.Stat(filepath.Join(root, "project", "effect.txt"))
+				if (statErr == nil) != (scenario == "permission-allow") {
+					t.Fatalf("permission effect wrong: %v", statErr)
+				}
+				received := ""
+				for _, r := range records {
+					if r["event"] == "permission-consumed" {
+						received, _ = r["option"].(string)
+					}
+				}
+				want := "deny"
+				if scenario == "permission-allow" {
+					want = "allow"
+				}
+				if scenario == "permission-foreign" {
+					want = ""
+					for _, e := range events {
+						if e.Event == "confirm" {
+							t.Fatal("foreign permission presented")
+						}
+					}
+				}
+				if received != want {
+					t.Fatalf("permission not delivered: %q", received)
+				}
+			}
+		})
+	}
+}
+
+func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Grok shell launch marker qualifies macOS transport only; Windows runtime unqualified")
+	}
+	root := t.TempDir()
+	marker := filepath.Join(root, "launched")
+	fake := filepath.Join(root, "grok")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\n/usr/bin/touch '"+strings.ReplaceAll(marker, "'", "'\\''")+"'\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GROK_BIN", fake)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	base := ChatOpts{WorkingDir: root, AgentHome: filepath.Join(root, "state"), InteractiveApproval: true, approvalDecisions: make(chan decisionLine)}
+	tests := []struct {
+		name   string
+		change func(*ChatOpts)
+		resume string
+	}{
+		{"empty-cwd", func(o *ChatOpts) { o.WorkingDir = "" }, ""},
+		{"relative-cwd", func(o *ChatOpts) { o.WorkingDir = "relative" }, ""},
+		{"missing-cwd", func(o *ChatOpts) { o.WorkingDir = filepath.Join(root, "missing") }, ""},
+		{"file-cwd", func(o *ChatOpts) { o.WorkingDir = fake }, ""},
+		{"resume-arg", func(o *ChatOpts) {}, "requested-existing"},
+		{"resume-option", func(o *ChatOpts) { o.ResumeID = "existing" }, ""},
+		{"fork", func(o *ChatOpts) { o.Fork = true }, ""},
+		{"incognito", func(o *ChatOpts) { o.Incognito = true }, ""},
+		{"strict", func(o *ChatOpts) { o.PrivacyMode = "strict" }, ""},
+		{"unknown-privacy", func(o *ChatOpts) { o.PrivacyMode = "future" }, ""},
+		{"plan", func(o *ChatOpts) { o.Mode = "plan" }, ""},
+		{"bypass", func(o *ChatOpts) { o.Mode = "bypassPermissions" }, ""},
+		{"accept-edits", func(o *ChatOpts) { o.Mode = "acceptEdits" }, ""},
+		{"unknown-mode", func(o *ChatOpts) { o.Mode = "future" }, ""},
+		{"autonomy", func(o *ChatOpts) { o.Autonomy = AutonomyFull }, ""},
+		{"elevated", func(o *ChatOpts) { o.AllowElevated = true }, ""},
+		{"override", func(o *ChatOpts) { o.AllowOverride = true }, ""},
+		{"model", func(o *ChatOpts) { o.Model = "grok-synthetic" }, ""},
+		{"effort", func(o *ChatOpts) { o.Effort = "high" }, ""},
+		{"steer", func(o *ChatOpts) { o.codexSteers = make(chan codexSteerRequest) }, ""},
+		{"unattended", func(o *ChatOpts) { o.Unattended = true }, ""},
+		{"no-watcher", func(o *ChatOpts) { o.InteractiveApproval = false }, ""},
+		{"no-decisions", func(o *ChatOpts) { o.approvalDecisions = nil }, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			o := base
+			tc.change(&o)
+			if _, err := runGrokApprovalTurn(t.Context(), o, tc.resume, "synthetic", func(ChatEvent) {}); err == nil {
+				t.Fatal("unsupported option admitted")
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("process reached: %v", err)
+			}
+		})
+	}
+	t.Run("unattended-environment", func(t *testing.T) {
+		t.Setenv("COMMANDEM_AGENT_RUN", "1")
+		if err := grokACPAdmission(base, ""); err == nil {
+			t.Fatal("unattended env admitted")
+		}
+	})
+}
