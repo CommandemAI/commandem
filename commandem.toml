@@ -19923,7 +19923,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-9a41596e"
   title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
-  status = "next"
+  status = "now"
   note = "Trigger: owner, 2026-10-15 ('the workbenches are getting out of control'), then chose to merge the guard, scroll and flake fixes and to review the archived features later. Evidence: the cleanup lane removed 30 Claude workbenches (archived in orchestration/workbench-archive/) and found 5 with genuinely unlanded work. Plan: merge the three kept branches after integrate5; review each archived feature against main before reviving any of them."
   issue = 0
 
@@ -19962,6 +19962,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-6bb76046"
     title = "Review archived: localmodels catalog/grade enrichments"
+
+  [[mission.comment]]
+    text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
+    at = "2026-10-17T12:01:03Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 t-9fe7058a focused qualification READY on a1fb568f. Real Codex/Gemini adapter/executable baseline convicts4foreign argv deliveries with8healthy opposites; matching passes. Primary-from-workbench Claude baseline also RED then GREEN. Narrow selected-store classifiers and pre-hello skip/notice now preserve own/missing/unknown, explicit account isolation, both Git workbench directions, exact-ID/alias/duplicate and Gemini history/tmp mapping boundaries. Old34e8603ad malformed-first control returnsMissing RED; first fresh candidate returnsUnknown RED, repaired by valid-own then valid-foreign priority. Final focused normal56PASS and expanded race97PASS/0FAIL/0SKIP. Initial checksum/toolchain startup refusal retained INVALID. Frozen source/design; normal commit hooks and serialized root full integration pending, task remains open. No live provider/spend/installation/restart/push. Causal record docs/design-852-provider-resume-safety.md."
+    at = "2026-10-17T12:07:16Z"
 
 [[mission]]
   id = "m-983a102b"

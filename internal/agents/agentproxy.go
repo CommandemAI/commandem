@@ -254,6 +254,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	var decisions chan decisionLine
 	handoff := newSessionHandoffRecorder(opts, agent.Name())
+	resumeNotice, skippedResume := verifyProviderResumeOwnership(agent.Name(), &opts)
 	resumeID := opts.ResumeID
 	if resumeID == ResumeLatest {
 		resumeID = ""
@@ -267,12 +268,15 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
-		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID,
+		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID, SkippedResume: skippedResume,
 		// ContinuityReason: resume-per-turn agents have no --fork-session
 		// concept, so only the caller's hint applies here (mission
 		// m-b78d462e task 2) -- most commonly ContinuityAgentSwitch, since
 		// routing a chat through ChatViaAgent at all IS switching provider.
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts))})
+	if resumeNotice != "" {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: resumeNotice})
+	}
 	if isAPIProfile {
 		toolNotice := " API tools are unavailable because this profile does not advertise the verified shared-permission tool loop."
 		if APIProviderToolEnabled(agent.Name(), opts) {

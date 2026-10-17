@@ -1586,6 +1586,11 @@ func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (po
 // never an error, since the ownership check already has workingDir itself.
 func resumeCandidateDirs(workingDir string) []string {
 	dirs := []string{workingDir}
+	// Dirs intentionally returns agent/* lanes only, so a pick made in the
+	// primary checkout needs its own candidate when chat starts in a workbench.
+	if primary, err := workbench.PrimaryDir(workingDir); err == nil {
+		dirs = append(dirs, primary)
+	}
 	if more, err := workbench.Dirs(workingDir); err == nil {
 		dirs = append(dirs, more...)
 	}
