@@ -20533,7 +20533,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-f51305dd"
   title = "Keep snapshot teardown from closing user Terminal windows"
-  status = "next"
+  status = "now"
   note = "Trigger: final full-native resource census found canonical signed Apple System Events carrying the synthetic snapshot environment after current test/native groups exited. Source evidence: Snapshot.swift applicationWillTerminate calls the existing unguarded closeCommandemTerminalWindows helper, whose AppleScript queries System Events and can close Terminal windows by broad titles. Particular window closure and exact delegated launch lineage are unverified; do not claim a victim. Qualify unchanged behavior with an injected fake launcher (no real AppleEvents), then suppress this user-session cleanup in snapshot mode while preserving ordinary app shutdown. Do not kill shared System Events. Separate current-main unit with RED/GREEN and normal gates."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-10-17 source-only qualification started on accepted4ddc. Criteria written before controls. Production-equivalent default launcher seam records actual Process submission with a fake closure; no real AppleEvents/Terminal operation will run in RED/GREEN. Four snapshot-presence cases must fail before suppression while three ordinary/private-root/unrelated-key opposites remain healthy. No particular Terminal victim or exclusive System Events ownership claimed."
+    at = "2026-10-17T21:25:19Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 functional source qualification complete, integration pending. Production-equivalent environment/launcher seam preserved the original AppleScript and Process configuration. Actual unchanged-behavior RED naturally exited1: exactly four snapshot-key presence cases submitted one cleanup instead of zero, while all three ordinary/private-root/unrelated-key opposite controls passed. A three-line canonical/legacy snapshot-presence guard then yielded matching7PASS0FAIL0SKIP, natural0/72.114s with exact same tests and no real AppleEvents. Both owned private roots/groups closed with no signals. Normal hooks, whole-current-main adoption and full unfiltered Swift remain before source acceptance. This proves suppressed Process submission, not a particular external Terminal window outcome; shared System Events stays untouched."
+    at = "2026-10-17T21:32:57Z"
 # <<< commandem roadmap <<<
