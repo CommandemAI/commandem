@@ -437,3 +437,75 @@ snapshot's exact timing remains unobserved. Full native/Go suites, installed
 product behavior after this candidate, real API profile delivery and stable
 addresses across relaunch are not certified here. Normal focused commit hooks
 and coordinator integration are recorded in the private READY receipt.
+
+## Case-distinct API profile routing: criteria before treatment
+
+Task `t-90e8d343` follows the grammar repair. The provider store accepts
+`TeamCase.v2` and `teamcase.v2` as different keys, while the announce CLI folds
+the entire destination, sender and inherited address. The watcher also folds
+the entire live address before matching. The hypothesis is an actual changed
+IPC identity or wrong live recipient, not another grammar rejection.
+
+The qualification uses private synthetic provider configurations and actual
+Cobra staging records. Native controls use real registry lanes and
+`CommandemChat.send` through local NDJSON executable fixtures; the receiving
+stdin records identify the lanes reached. No API credential, provider or
+network is involved. An explicit available-agent dependency isolates reply
+and draft tests from the owner's catalog. Its default retains the production
+catalog; that seam alone preserves the original routing algorithm before RED.
+
+Frozen criteria require bare and exact API suffix spelling to survive, two
+case-distinct profiles to remain distinct, and inherited sender proof to match
+the same profile. Ordinary provider case folding remains compatible. Actual
+live controls must distinguish recipient selection, sender exclusion and a
+case-only provider switch whose old exact address must stop matching. Received
+reply guidance must preserve the sender's identity without borrowing a
+case-distinct available profile. An unknown profile draft must not fall back
+into a preferred provider; repair that adjacent branch only if actual delivery
+convicts it. A still-live lane remains addressable without a current catalog
+entry. Legacy records and exact-missing-target behavior retain their contracts.
+
+Compile/setup failures are instrument refusals, never functional RED. The same
+assertions must execute before and after the minimal treatment, with ordinary
+and legacy opposite controls passing. This does not change persisted lane
+identity, address generation, ledger state, receipt grammar, permissions or
+cleanup authority. Real installed-app/provider delivery remains unobserved.
+
+### Routing qualification results
+
+The actual CLI sample failed six of seven cases on unchanged production:
+distinct profiles became self-addresses, inherited identities lost their case,
+and opposite-case inherited addresses vouched for a different sender. The
+ordinary-provider control passed. Preserving only the API profile suffix and
+requiring normalized exact sender equality makes all seven cases pass.
+
+The native watcher baseline then compiled and executed the actual IPC controls.
+A bare note reached both profiles (`[1,1,0]` for upper/lower/ordinary), a bare
+sender excluded both profiles (`[0,0,1]`), and a case-only live switch accepted
+both old and current exact destinations. A distinct unavailable sender borrowed
+its sibling profile's reply command. An unknown API draft created a pending
+card in the preferred provider. The qualified baseline has five failing methods,
+13 expected assertions and zero unexpected errors; ordinary/legacy delivery
+passes. Per-lane synthetic receive records retain these observations.
+
+The treatment preserves API suffix case in watcher matching and reply-profile
+admission. An unavailable API draft now skips before registry fallback; an
+already-live lane still matches its exact identity without a catalog lookup.
+The identical six native methods pass with zero failures/skips: bare delivery
+is `[1,0,0]`, sender exclusion is `[0,1,1]`, and the case-only switch accepts
+only its current exact destination. The focused Go race selections pass 122
+test nodes, including reader, receipt, grammar and store boundaries; these
+counts include parent tests, not only leaves.
+
+Two earlier instrument results remain separate. Default Xcode lacked its Metal
+compiler, so that attempt executed no tests; the existing Xcode 27.1 toolchain
+was selected only for the child process. The first executing native sample
+also had a reply probe blocked by the already-convicted bare sender exclusion
+and an oracle that omitted existing shell quoting. Correcting only the fixture
+sender UUID and quote-aware expectation produced the qualified unchanged-source
+RED above. Inherited compiler warnings remain; no zero-warning claim is made.
+
+This proves source and synthetic local IPC behavior. It does not recover profile
+case already lost by older staged records, add an address alias, stabilize UUIDs
+across relaunch, or certify a real provider or installed app. Normal commit
+hooks and coordinator integration remain separate gates.

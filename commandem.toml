@@ -20285,6 +20285,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-90e8d343"
     title = "Qualify case-only API profile switches against announce routing's existing case-folded matching before changing delivery identity; inventory/receipt grammar repair does not certify case-distinct routing."
+    done = true
 
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
@@ -20305,6 +20306,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-15 owner-eye qualification: no Codex lifecycle defect convicted; initialunknown intentionaluntilobservedturn, laterbothbusyread. Newprivate hello/session/history/ready opposite staysunknown thenbusy->idle exactly2writes. Current Go3parentsemanticRED +Swift1method8expectedassertions ->API-specificvalidatorunionGREEN; finalSwift38/0, Go race109/0 andCodexexec/fakeapproval7/0. Writeracceptedon19042percoordinator. Case-sensitiveprofilemetadata retained; preexistingcasefoldannouncementrouting remainsseparatetask. Stable-session-derivedaddressproposalonly; noaddressgeneration/cleanup/writerbehaviorchange. No realprovider/spend/app/fullsuite/land."
     at = "2026-10-15T21:49:04Z"
+
+  [[mission.comment]]
+    text = "Case-distinct API-profile routing qualification started from a1fb568f. Existing provider store preserves TeamCase.v2 versus teamcase.v2, but actual CLI and watcher fold the complete address. Frozen private criteria require actual staged IPC and synthetic live watcher receive RED/GREEN with ordinary-provider and sender-identity controls; no real profiles, provider calls or installed-app changes."
+    at = "2026-10-17T12:01:09Z"
+
+  [[mission.comment]]
+    text = "Case-distinct API routing qualified locally: actual CLI6 failing leaves plus ordinary opposite ->7PASS; actual watcher5 failing methods/13 expected assertions/0unexpected ->identical6PASS. Real synthetic stdin shows bare [1,1,0] ->[1,0,0], sender [0,0,1] ->[0,1,1], old exact switch address now skips. Minimal suffix preservation, sender proof and unavailable-API draft skip; historical live lanes retained. Focused Go race122 nodes PASS. Earlier Metal setup INVALID and reply-probe/oracle correction retained. Normal commit hooks/coordinator full integration pending; no real provider, install, push or restart. See design-chat-lane-ledger.md."
+    at = "2026-10-17T12:17:44Z"
 
 [[mission]]
   id = "m-e1dbf086"
