@@ -19951,6 +19951,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-35994b12"
     title = "Review archived: privgate privacy-leak detector plus corpus"
+    done = true
 
   [[mission.task]]
     id = "t-653a6687"
@@ -19964,6 +19965,18 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-6bb76046"
     title = "Review archived: localmodels catalog/grade enrichments"
 
+  [[mission.task]]
+    id = "t-ab45a914"
+    title = "Recover exact one-turn native privacy review and acknowledgement delivery with original-payload, generation/account, queued/active and hard-block/unattended controls"
+
+  [[mission.task]]
+    id = "t-18aecf32"
+    title = "Show privacy preview unavailable/check-failed state without weakening authoritative launch checks; qualify healthy/block/failure UI controls"
+
+  [[mission.task]]
+    id = "t-5d917ac7"
+    title = "Preregister and qualify privacy-detector precision on a labelled discriminating sample before redesign; archived blanket exemptions/card restrictions remain unqualified corpus work"
+
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
     at = "2026-10-17T12:01:03Z"
@@ -19975,6 +19988,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 t-9fe7058a QUALIFIED: known-foreign Codex/Gemini resume refusal, selected-account evidence, unchanged missing/unknown behavior and primary/workbench candidates. Source c43e058b rebasedea250616 on whole11717470; production/test bytes identical. Current-source4foreign argvRED +8healthy and primary-workbenchRED ->matching; focusednormal56/race97PASS. Complete affected916PASS/6liveSKIP and cmd4509PASS0SKIP reused for documentation-only delta. Correcteddd7610c3 completeE2E1322PASS0FAIL6optionalSKIP; vet/build./...0; natural root-gates-v3 terminal/sourcepins stable. Retain initial914PASS/2DiscoveryFAIL/6SKIP; exact clean-main filtered/visible TMP controls convict runner path, no product/test fix. Retain OWN completeE2E1321PASS/1docFAIL/6SKIP: missing numbered-design YAML identity, exact frontmatter-only repair then fullE2EPASS. CachedGo1.27.2 corrected driver; root-v2 startup reports1.27.1, identical-toolchain/mask claim not made. Normal hooks passed; qualification commit/root normal land pending. Only bounded task closes, broadMission staysnow; no real provider/native/install/restart/push. See docs/design-852-provider-resume-safety.md and private root-gates-v2/v3 +root-tmp-controls."
     at = "2026-10-17T12:37:50Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 archived privgate review RETAIN/SPLIT qualified, no wholesale replay. Current-source two masking controls are semanticRED with11healthy; private exact traversal treatment14PASS/race21PASS. Narrow repair tracked separately as m-6060f2ea/t-605278a5. New pending tasks explicitly retain exact native one-turn review/ack delivery, honest preview-unavailable UI and unqualified detector-precision corpus preparation. Existing REST PrivacyAck is shipped but does not replace native per-turn review. No broad archived git-localpart/private-domain exemptions, network/grouping suppression or old absentMissionm-77c56482 roadmap replay. Read-only compatibility +unshipped-native blocker reports and original archive retained privately under codex-foreign-resume-20261017. No native/provider/live-corpus acceptance claimed; archive-review closes only because retained work is now visible."
+    at = "2026-10-17T12:40:10Z"
 
 [[mission]]
   id = "m-983a102b"
@@ -20313,4 +20330,21 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Current-source criteria/control before repair: healthy stress40 each PASS; virtual initial200ms vs old150ms cancel produced count1 RED; real socket/client identity deadline produced auth-vs-scope RED with entry/exit receipts. Test-only event-driven cancellation and modeled scope birth/client lookup retain real kernel/socket/credential, exact7scope guards, fail-closed identity and actual positive activation. Mutants suppressing scope/repeat/shutdown all FAIL. Final target100 repeats, affected normal3/race2 and vet PASS0FAIL0SKIP; cleanup joins even on watchdog failure. Local qualification complete, coherent READY commit/integration pending coordinator; historical exact OS delay unobserved."
     at = "2026-10-15T23:38:02Z"
+
+[[mission]]
+  id = "m-6060f2ea"
+  title = "Prevent earlier benign candidates from hiding privacy findings"
+  status = "done"
+  note = "Trigger: Mission852 archive review found current ScanText examines only first email/card regex candidate per line. Evidence before source changes: synthetic-only current-source overlay13leaves has exactly2masking semanticRED and11healthyPASS; identical traversal-only private treatment14nodesPASS and bounded race21PASS. Mechanism: exempt/invalid first match hides later policy-positive match. Apply exact reviewed loops, preserve existing regex/exemptions/Luhn/SSN/credentials/operator patterns and at-most-one-kind-per-line counts. All privacy package normal/race and focused gate/receipt/secret/posture checks required; no real PII/provider/native or unqualified detector exemptions. Root approved narrow proposal; normal integration remains separate. Qualification docs/design-privacy-candidate-traversal.md; private codex-foreign-resume-20261017/privacy-candidate-preflight retains originalRED/matching evidence."
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-605278a5"
+    title = "Inspect every existing email/card candidate while preserving admission predicates and per-line counts; qualify actual-source normal/race and policy/secret controls"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-10-17 traversal-only source qualification complete. Original actualScanText overlay13leaves:2masked semanticRED +11healthyPASS; identical private loops14nodesPASS/race21PASS. Exact reviewed loops now real source; completeprivacy33normalPASS +33racePASS, gate/receipt/secret48racePASS,0FAIL/0SKIP; affected4packagebuild0. Existing regex/exemptions/Luhn/SSN/secrets/patterns and one-kind-per-line counts unchanged. Canonicalgofmt-only newtestbytes verified against qualified controls and semanticgates reused under explicit coordinator decision; sourceexactprivateproposal. Normalhooks/rootland pending; no fullcmd/E2E replay or provider/native/realcorpus/install/restart/push claim. Mission852archivereview retains threepending split tasks; only this bounded masking Mission closes. See docs/design-privacy-candidate-traversal.md and private codex-privacy-candidates-20261017."
+    at = "2026-10-17T12:44:03Z"
 # <<< commandem roadmap <<<
