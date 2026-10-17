@@ -139,6 +139,16 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 	}
 	sort.Strings(files)
 	files = compactStrings(files)
+	if len(files) == 0 {
+		return result, nil
+	}
+	// Constrain actual content reads, independently of path discovery above.
+	// A lexical path or a final-component Lstat cannot constrain ancestor links.
+	confined, err := os.OpenRoot(root)
+	if err != nil {
+		return result, err
+	}
+	defer confined.Close()
 	patterns := make([]*regexp.Regexp, 0, len(policy.SensitivePatterns))
 	for _, raw := range policy.SensitivePatterns {
 		patterns = append(patterns, regexp.MustCompile(raw)) // policy validation precedes scanning
@@ -148,9 +158,8 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 			result.Truncated = true
 			break
 		}
-		path := filepath.Join(root, filepath.FromSlash(rel))
 		remaining := opts.MaxBytes - result.BytesScanned
-		file, err := os.Open(path)
+		file, err := openScanFile(confined, rel)
 		if err != nil {
 			continue
 		}
@@ -176,6 +185,48 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 		scanText(&result, string(data), rel, patterns)
 	}
 	return result, nil
+}
+
+// openScanFile keeps the scanner's no-symlink policy at the actual read
+// boundary. Root confines Open even if an earlier path check becomes stale;
+// component checks additionally skip aliases that remain inside the root.
+// This does not claim that file discovery performs no outside metadata access,
+// nor protect against every concurrent content mutation or special-file race.
+func openScanFile(root *os.Root, rel string) (*os.File, error) {
+	clean, err := safeRelative(rel)
+	if err != nil {
+		return nil, err
+	}
+	parts := strings.Split(clean, "/")
+	var before os.FileInfo
+	for i := range parts {
+		name := filepath.FromSlash(strings.Join(parts[:i+1], "/"))
+		info, err := root.Lstat(name)
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, fs.ErrPermission
+		}
+		if i < len(parts)-1 {
+			if !info.IsDir() {
+				return nil, fs.ErrPermission
+			}
+		} else if !info.Mode().IsRegular() {
+			return nil, fs.ErrPermission
+		}
+		before = info
+	}
+	file, err := root.Open(filepath.FromSlash(clean))
+	if err != nil {
+		return nil, err
+	}
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		_ = file.Close()
+		return nil, fs.ErrPermission
+	}
+	return file, nil
 }
 
 // ScanText applies the same local, content-free detection contract to one
