@@ -7,20 +7,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentreminders"
 	"github.com/spf13/cobra"
 )
 
-// Reminder is one upcoming commandem-scheduled event -- commandem's OWN time-based
-// state made visible + cancellable, not a general reminders/calendar (that
-// stays out of scope). Today: snoozes (a project un-mutes at Until) and an
-// active focus/Pomodoro session. Auto-nudge timers slot in here when built.
+// Reminder is the existing list envelope. Default callers still see only
+// snoozes/focus. Project-agent-owned rows require --include-owned because the
+// older native reminder panel treats every non-focus row as a snooze.
 type Reminder struct {
 	ID        string    `json:"id"`   // stable id for --disable ("snooze:<proj>", "focus")
-	Kind      string    `json:"kind"` // "snooze" | "focus"
+	Kind      string    `json:"kind"` // default: snooze | focus; explicit owned opt-in: agent
 	Label     string    `json:"label"`
 	Project   string    `json:"project,omitempty"`
 	FiresAt   time.Time `json:"fires_at"`
 	Remaining string    `json:"remaining"`
+	Owner     string    `json:"owner,omitempty"`
+	Mission   string    `json:"mission,omitempty"`
+	State     string    `json:"state,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
 }
 
 // collectReminders gathers every upcoming commandem reminder, soonest first.
@@ -54,11 +58,24 @@ func collectReminders(now time.Time) []Reminder {
 }
 
 func cmdReminders(cmd *cobra.Command, args []string) int {
+	if handled, code := cmdOwnedReminders(cmd, args); handled {
+		return code
+	}
 	if disable, _ := cmd.Flags().GetString("disable"); disable != "" {
 		return disableReminder(disable)
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	rs := collectReminders(time.Now())
+	includeOwned, _ := cmd.Flags().GetBool("include-owned")
+	if includeOwned {
+		owned, err := ownedReminderRows(agentreminders.Default(), time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		rs = append(rs, owned...)
+		sort.SliceStable(rs, func(i, j int) bool { return rs[i].FiresAt.Before(rs[j].FiresAt) })
+	}
 	if jsonOut {
 		return emitJSON(map[string]any{"reminders": rs, "count": len(rs)})
 	}
@@ -72,6 +89,14 @@ func cmdReminders(cmd *cobra.Command, args []string) int {
 		if r.Project != "" {
 			who = " " + r.Project
 		}
+		if r.Owner != "" {
+			fmt.Printf("  %-7s %s%s [%s; owner=%s; id=%s]", r.Kind, r.Label, who, r.State, r.Owner, r.ID)
+			if r.Reason != "" {
+				fmt.Printf(" (%s)", r.Reason)
+			}
+			fmt.Println()
+			continue
+		}
 		fmt.Printf("  %-7s %-22s fires %s (in %s)\n",
 			r.Kind, r.Label+who, r.FiresAt.Local().Format("Jan 2 15:04"), r.Remaining)
 	}
@@ -82,6 +107,13 @@ func cmdReminders(cmd *cobra.Command, args []string) int {
 // disableReminder cancels the reminder with the given id.
 func disableReminder(id string) int {
 	switch {
+	case strings.HasPrefix(id, "owned:"):
+		if err := agentreminders.Default().Cancel(id, time.Now()); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: cancelled the owned reminder; an already-admitted notification cannot be retracted.")
+		return 0
 	case id == "focus":
 		removeFocus()
 		fmt.Println("commandem: stopped the focus session.")

@@ -1,0 +1,43 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agentreminders"
+)
+
+// Separate from attention diffing: due reminders are explicit subscribed events,
+// not a project entering attention. No watcher is installed or started by Add.
+func runOwnedReminderWatcher(ctx context.Context, interval time.Duration, s *agentreminders.Store, check agentreminders.OwnershipCheck, send notifySender, now func() time.Time) {
+	if interval <= 0 {
+		return
+	}
+	sweep := func() {
+		if ctx.Err() != nil {
+			return
+		}
+		_, err := s.DeliverDueContext(ctx, now(), check, func(r agentreminders.Reminder) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return send(r.Project, ownedReminderBody(r))
+		})
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "commandem: owned reminder delivery state: %v\n", err)
+		}
+	}
+	sweep()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			sweep()
+		}
+	}
+}

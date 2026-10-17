@@ -1818,10 +1818,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
-		leafCobra("reminders", "List upcoming commandem reminders (snoozes, focus); --disable <id> cancels one.",
+		leafCobra("reminders", "List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("disable", "", "Cancel the reminder with this id (e.g. snooze:<project>, focus).")
+				fs.Bool("include-owned", false, "Include every owned reminder state; default rows remain snoozes/focus for older app clients.")
+				fs.String("add", "", "Create one project-agent-owned reminder with this one-line text (requires Project, --owner and --at).")
+				fs.String("owner", "", "Project-scoped agent definition slug; not the provider-valued --agent.")
+				fs.String("mission", "", "Optional existing Mission m-id in the selected project.")
+				fs.String("at", "", "Future due timestamp, RFC3339 with timezone; delivery requires notify or daemon --notify.")
 			}, cmdReminders),
 		leafCobra("env", "Manage per-directory trust for a cwd .env (direnv-style): a ./.env loads only after you --allow this dir.",
 			func(fs *pflag.FlagSet) {
