@@ -5,9 +5,12 @@ mission_id: m-0dbd288f
 # Grok Build local qualification
 
 The owner asked whether native Grok agent support was ready to test on
-2026-10-17. The installed CLI is qualified for local protocol discovery;
-Commandem does not yet have a dedicated Grok adapter. This is separate from
-using a Grok model through an API Profile.
+2026-10-17. Commandem now has an [inactive offline adapter](design-grok-build-offline-adapter.md).
+The installed CLI has also completed a synthetic local ACP session;
+[native fixture qualification](design-grok-build-native-fixture-qualification.md)
+records the subsequent stopped permission sample. Production activation and
+native tool permissions remain unqualified. This is separate from using a
+Grok model through an API Profile.
 
 ## Observed installed executable
 
