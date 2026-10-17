@@ -59,7 +59,11 @@ struct ProjectGroupBarHost: View {
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+    // Toolbar chrome style (ToolbarChrome.swift) -- SAME key the chat-tab
+    // strip reads, so the two bars always agree.
+    @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
 
     private var accent: NSColor {
         if let c = AccentChoice(rawValue: accentName)?.color { return NSColor(c) }
@@ -93,7 +97,9 @@ struct ProjectGroupBarHost: View {
             ProjectGroupBarRepresentable(
                 allGroups: ProjectTabBar.groups, visibleGroups: visibleGroups, activeTab: tab,
                 hiddenRaw: hiddenRaw, orderRaw: orderRaw, iconsOnly: tabBarIconsOnly,
-                iconPointSize: iconPointSize, iconSizeRaw: tabIconSizeRaw, accent: accent, chat: chat,
+                iconPointSize: iconPointSize, iconSizeRaw: tabIconSizeRaw, accent: accent,
+                style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
+                dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode), chat: chat,
                 onSelectTab: { tab = $0 },
                 onReorder: { title, before in
                     orderRaw = TabLayoutPrefs.reorderingGroup(title, before: before, in: orderRaw,
@@ -122,6 +128,8 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     let iconPointSize: CGFloat
     let iconSizeRaw: String
     let accent: NSColor
+    let style: ToolbarChromeStyle
+    let dark: Bool
     let chat: CommandemChat
     let onSelectTab: (ProjectDetailView.Tab) -> Void
     let onReorder: (_ title: String, _ beforeTitle: String?) -> Void
@@ -136,7 +144,7 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     func updateNSView(_ bar: ProjectGroupChipBarView, context: Context) {
         bar.apply(allGroups: allGroups, visibleGroups: visibleGroups, activeTab: activeTab,
                   hiddenRaw: hiddenRaw, iconsOnly: iconsOnly, iconPointSize: iconPointSize,
-                  iconSizeRaw: iconSizeRaw, accent: accent, chat: chat,
+                  iconSizeRaw: iconSizeRaw, accent: accent, style: style, dark: dark, chat: chat,
                   onSelectTab: onSelectTab, onReorder: onReorder, onToggleHidden: onToggleHidden,
                   onMoveGroup: onMoveGroup, onSetIconsOnly: onSetIconsOnly,
                   onSetIconSizeRaw: onSetIconSizeRaw, onReset: onReset)
@@ -165,6 +173,8 @@ final class ProjectGroupChipBarView: NSStackView {
     private var iconsOnly = false
     private var iconSizeRaw = "medium"
     private var accent: NSColor = .controlAccentColor
+    private var style: ToolbarChromeStyle = .glass
+    private var dark = false
     private weak var chatForDot: CommandemChat?
 
     private var onSelectTabCallback: ((ProjectDetailView.Tab) -> Void)?
@@ -176,9 +186,35 @@ final class ProjectGroupChipBarView: NSStackView {
     private var onResetCallback: (() -> Void)?
 
     private let dropIndicator = ProjectGroupDropIndicatorView()
+    // Both exist from init (never conditionally allocated/deallocated on a
+    // style toggle); `isHidden` alone switches which one draws -- see
+    // ToolbarChrome.swift's doctrine comment. SAME helper types the chat-tab
+    // strip uses, so the two bars can never visually diverge.
+    private let glassTrack = ToolbarGlassTrackView()
+    private let hairline = ToolbarHairlineView()
+    private var lastStyle: ToolbarChromeStyle?
+    // PRESS-IN-FLIGHT TRACKING -- mirrors ChatTabBarView's doctrine (see its
+    // comment): a STYLE change needs a real rebuild (track/hairline
+    // visibility, per-chip fill/border), which would detach a chip mid
+    // group-reorder drag the same way a chat-tab rebuild would. Deferred
+    // while any chip reports a press in flight; replayed the instant the
+    // last one ends.
+    private var pressedChipCount = 0
+    private var deferredStyleRebuild: (() -> Void)?
+
+    func chipPressBegan() { pressedChipCount += 1 }
+    func chipPressEnded() {
+        pressedChipCount = max(0, pressedChipCount - 1)
+        if pressedChipCount == 0, let deferred = deferredStyleRebuild {
+            deferredStyleRebuild = nil
+            deferred()
+        }
+    }
 
     /// Only data that affects what gets DRAWN -- same "closures excluded"
     /// rebuild-gate discipline `ChatTabBarView.Signature` already uses.
+    /// `style` is tracked separately (`lastStyle`) so a style-only change
+    /// can be identified and deferred independently of everything else.
     private struct Signature: Equatable {
         let titles: [String]
         let tabRawsPerGroup: [[String]]
@@ -186,6 +222,7 @@ final class ProjectGroupChipBarView: NSStackView {
         let iconsOnly: Bool
         let iconSizeRaw: String
         let accent: NSColor
+        let dark: Bool
     }
     private var lastSignature: Signature?
 
@@ -197,6 +234,10 @@ final class ProjectGroupChipBarView: NSStackView {
         translatesAutoresizingMaskIntoConstraints = false
         setHuggingPriority(.required, for: .vertical)
         registerForDraggedTypes([ProjectGroupDragPasteboard.type])
+        glassTrack.isHidden = true
+        addSubview(glassTrack)
+        hairline.isHidden = true
+        addSubview(hairline)
         dropIndicator.isHidden = true
         addSubview(dropIndicator)
     }
@@ -205,7 +246,8 @@ final class ProjectGroupChipBarView: NSStackView {
 
     func apply(allGroups: [ProjectTabBar.Group], visibleGroups: [ProjectTabBar.Group],
                activeTab: ProjectDetailView.Tab, hiddenRaw: String, iconsOnly: Bool,
-               iconPointSize: CGFloat, iconSizeRaw: String, accent: NSColor, chat: CommandemChat,
+               iconPointSize: CGFloat, iconSizeRaw: String, accent: NSColor, style: ToolbarChromeStyle,
+               dark: Bool, chat: CommandemChat,
                onSelectTab: @escaping (ProjectDetailView.Tab) -> Void,
                onReorder: @escaping (String, String?) -> Void,
                onToggleHidden: @escaping (ProjectTabBar.Tab) -> Void,
@@ -227,14 +269,42 @@ final class ProjectGroupChipBarView: NSStackView {
 
         let signature = Signature(titles: visibleGroups.map(\.title),
             tabRawsPerGroup: visibleGroups.map { $0.tabs.map(\.rawValue) }, activeTab: activeTab.rawValue,
-            iconsOnly: iconsOnly, iconSizeRaw: iconSizeRaw, accent: accent)
+            iconsOnly: iconsOnly, iconSizeRaw: iconSizeRaw, accent: accent, dark: dark)
+        let structuralChanged = signature != lastSignature
+        let styleChanged = style != lastStyle
         self.visibleGroups = visibleGroups
         self.activeTab = activeTab
         self.iconsOnly = iconsOnly
         self.accent = accent
-        guard signature != lastSignature else { return }
-        lastSignature = signature
-        rebuild(iconPointSize: iconPointSize)
+        self.dark = dark
+
+        // Returning to the rendered style cancels an obsolete request
+        // deferred during this press; release must apply the latest request.
+        if !styleChanged { deferredStyleRebuild = nil }
+        guard structuralChanged || styleChanged else { return }
+        if structuralChanged {
+            lastSignature = signature
+            self.style = style
+            lastStyle = style
+            deferredStyleRebuild = nil // superseded by this immediate rebuild
+            rebuild(iconPointSize: iconPointSize)
+        } else {
+            // ONLY the style changed -- defer while a group is mid-drag (the
+            // same risk ChatTabBarView guards against), replay on release.
+            lastSignature = signature
+            if pressedChipCount == 0 {
+                self.style = style
+                lastStyle = style
+                rebuild(iconPointSize: iconPointSize)
+            } else {
+                deferredStyleRebuild = { [weak self] in
+                    guard let self else { return }
+                    self.style = style
+                    self.lastStyle = style
+                    self.rebuild(iconPointSize: iconPointSize)
+                }
+            }
+        }
     }
 
     private func rebuild(iconPointSize: CGFloat) {
@@ -242,9 +312,18 @@ final class ProjectGroupChipBarView: NSStackView {
             removeArrangedSubview(view)
             view.removeFromSuperview()
         }
+        // Style reconfiguration happens HERE -- gated behind the same
+        // Signature equality check as everything else (see ChatTabBarView's
+        // matching comment): no per-frame work on an unrelated re-render.
+        edgeInsets = style == .glass
+            ? NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
+            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        glassTrack.isHidden = style != .glass
+        if style == .glass { glassTrack.update(accent: accent, dark: dark) }
+        hairline.isHidden = style != .underline
         for group in visibleGroups {
             let chip = ProjectGroupChipView(group: group, activeTab: activeTab, iconsOnly: iconsOnly,
-                iconPointSize: iconPointSize, accent: accent,
+                iconPointSize: iconPointSize, accent: accent, style: style,
                 liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil)
             chip.bar = self
             addArrangedSubview(chip)
@@ -252,6 +331,15 @@ final class ProjectGroupChipBarView: NSStackView {
         }
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
+        needsLayout = true
+    }
+
+    /// Positions the shared track/hairline to the bar's current bounds --
+    /// raw frame math, matching `ChatTabBarView.layout()`.
+    override func layout() {
+        super.layout()
+        glassTrack.layoutTrack(in: bounds)
+        hairline.layoutHairline(in: bounds)
     }
 
     private var chipViews: [ProjectGroupChipView] { arrangedSubviews.compactMap { $0 as? ProjectGroupChipView } }
@@ -430,6 +518,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     private let activeTab: ProjectDetailView.Tab
     private var pressStart: NSPoint?
     private var dragging = false
+    private var pressCounted = false
 
     private var isActive: Bool { group.tabs.contains(activeTab) }
     private var displayTitle: String {
@@ -437,7 +526,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
-         iconPointSize: CGFloat, accent: NSColor, liveDotChat: CommandemChat?) {
+         iconPointSize: CGFloat, accent: NSColor, style: ToolbarChromeStyle, liveDotChat: CommandemChat?) {
         self.group = group
         self.activeTab = activeTab
         super.init(frame: .zero)
@@ -445,12 +534,26 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         wantsLayer = true
         let active = group.tabs.contains(activeTab)
         layer?.cornerRadius = Radius.sm
-        layer?.backgroundColor = (active ? accent.withAlphaComponent(0.14) : NSColor.clear).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = (active ? accent : NSColor.separatorColor.withAlphaComponent(0.5)).cgColor
+        layer?.backgroundColor = ToolbarChromeChip.fill(selected: active, style: style, accent: accent).cgColor
+        if let border = ToolbarChromeChip.border(selected: active, style: style, accent: accent) {
+            layer?.borderWidth = 1
+            layer?.borderColor = border.cgColor
+        }
         toolTip = displayTitle
         build(iconsOnly: iconsOnly, iconPointSize: iconPointSize, accent: accent, active: active,
               liveDotChat: liveDotChat)
+        if style == .underline && active {
+            let bar = ToolbarUnderlineAccentBar()
+            bar.update(accent: accent)
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(bar)
+            NSLayoutConstraint.activate([
+                bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+                bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+                bar.bottomAnchor.constraint(equalTo: bottomAnchor),
+                bar.heightAnchor.constraint(equalToConstant: 2),
+            ])
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -528,6 +631,8 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         pressStart = event.locationInWindow
         dragging = false
+        pressCounted = true
+        bar?.chipPressBegan()  // defers a concurrent style rebuild until this ends
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -542,7 +647,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { pressStart = nil; dragging = false }
+        defer { pressStart = nil; dragging = false; endPressIfCounted() }
         guard !dragging else { return }  // a completed drag already acted via the bar's drop handler
         if group.tabs.count == 1 {
             bar?.selectTab(group.tabs[0])
@@ -562,6 +667,17 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         // no tear-off; a group only moves on a successful bar drop.
         pressStart = nil
         dragging = false
+        endPressIfCounted()
+    }
+
+    /// Pairs with `bar?.chipPressBegan()` in `mouseDown` exactly once,
+    /// regardless of whether the gesture ends via `mouseUp` (a click) or
+    /// `draggingSession(endedAt:)` (a completed drag) -- see
+    /// `ChatTabChipView.endPressIfCounted`'s matching comment.
+    private func endPressIfCounted() {
+        guard pressCounted else { return }
+        pressCounted = false
+        bar?.chipPressEnded()
     }
 
     private func snapshot() -> NSImage {

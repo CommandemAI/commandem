@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
@@ -191,6 +192,82 @@ func contrastRatio(a, b string) float64 {
 		x, y = y, x
 	}
 	return (x + 0.05) / (y + 0.05)
+}
+
+// --- chrome.toolbar_style (Mission: toolbar styles per theme) ---------------
+
+func TestChromeRoundTrips(t *testing.T) {
+	th := Theme{Name: "T", Chrome: &Chrome{ToolbarStyle: ToolbarStyleUnderline}}
+	b, err := json.Marshal(th)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var got Theme
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.Chrome == nil || got.Chrome.ToolbarStyle != ToolbarStyleUnderline {
+		t.Fatalf("chrome did not round-trip: %+v", got.Chrome)
+	}
+	if got.ToolbarStyle() != ToolbarStyleUnderline {
+		t.Errorf("ToolbarStyle() = %q, want %q", got.ToolbarStyle(), ToolbarStyleUnderline)
+	}
+}
+
+func TestChromeAbsentDefaultsToGlass(t *testing.T) {
+	// A theme JSON with no "chrome" key at all -- an old theme file, or a
+	// freshly imported VS Code theme (ImportVSCode never sets Chrome).
+	var th Theme
+	if err := json.Unmarshal([]byte(`{"name":"X","appearance":"dark"}`), &th); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if th.Chrome != nil {
+		t.Errorf("chrome should be nil (absent), got %+v", th.Chrome)
+	}
+	if got := th.ToolbarStyle(); got != ToolbarStyleGlass {
+		t.Errorf("absent chrome: ToolbarStyle() = %q, want %q", got, ToolbarStyleGlass)
+	}
+	// ImportVSCode itself must never set Chrome -- an imported theme leaves
+	// it empty so it inherits the app's default.
+	imported, err := ImportVSCode([]byte(draculaJSONC), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Chrome != nil {
+		t.Errorf("ImportVSCode should leave chrome nil, got %+v", imported.Chrome)
+	}
+}
+
+func TestChromeUnknownValueDegradesToGlass(t *testing.T) {
+	cases := []string{"", "bogus", "Glass", "UNDERLINE", "flat"}
+	for _, raw := range cases {
+		th := Theme{Chrome: &Chrome{ToolbarStyle: raw}}
+		if got := th.ToolbarStyle(); got != ToolbarStyleGlass {
+			t.Errorf("toolbar_style=%q: ToolbarStyle() = %q, want degrade to %q", raw, got, ToolbarStyleGlass)
+		}
+	}
+	// A recognized value is never touched.
+	for _, raw := range []string{ToolbarStyleGlass, ToolbarStyleUnderline} {
+		th := Theme{Chrome: &Chrome{ToolbarStyle: raw}}
+		if got := th.ToolbarStyle(); got != raw {
+			t.Errorf("toolbar_style=%q: ToolbarStyle() = %q, want unchanged", raw, got)
+		}
+	}
+}
+
+func TestBuiltinsToolbarStyle(t *testing.T) {
+	// Owner decision 2026-10-15: glass is the default; Carbon (modeled on
+	// IBM's dense Carbon Design System) is the one built-in that defaults
+	// to underline. Every other built-in must stay glass.
+	for _, th := range Builtins() {
+		want := ToolbarStyleGlass
+		if th.Name == "Commandem Carbon" {
+			want = ToolbarStyleUnderline
+		}
+		if got := th.ToolbarStyle(); got != want {
+			t.Errorf("%s toolbar style = %q, want %q", th.Name, got, want)
+		}
+	}
 }
 
 func TestImportRejectsNonTheme(t *testing.T) {

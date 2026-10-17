@@ -23,9 +23,10 @@ struct LoadedTheme: Decodable, Equatable {
     let status: ThemeStatusColors?
     let syntax: SyntaxColors
     let surfaces: ThemeSurfaces?  // optional: old theme files predate it
+    let chrome: ThemeChrome?      // optional: window-chrome style (toolbar style)
 
     enum CodingKeys: String, CodingKey {
-        case name, appearance, background, foreground, accent, ansi, status, syntax, surfaces
+        case name, appearance, background, foreground, accent, ansi, status, syntax, surfaces, chrome
         case editorBackground = "editor_background"
         case editorForeground = "editor_foreground"
         case terminalBackground = "terminal_background"
@@ -45,6 +46,16 @@ struct SyntaxColors: Decodable, Equatable {
 
 struct ThemeSurfaces: Decodable, Equatable {
     let base, surface, elevated, sidebar, inset: String
+}
+
+/// Mirrors Go's `internal/theme.Chrome` (additive; see internal/theme/theme.go):
+/// `toolbarStyle` is "glass" or "underline", or nil/unrecognized for an old
+/// theme file or a freshly-imported VS Code theme -- `ToolbarChromeStyle`
+/// (ToolbarChrome.swift) is where the "absent/unknown degrades to glass"
+/// resolution actually lives, matching the Go side's `ResolvedToolbarStyle`.
+struct ThemeChrome: Decodable, Equatable {
+    let toolbarStyle: String?
+    enum CodingKeys: String, CodingKey { case toolbarStyle = "toolbar_style" }
 }
 
 // Surface is the theme-aware chrome background role a call site renders through.

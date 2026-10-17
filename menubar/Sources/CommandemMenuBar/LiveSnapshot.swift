@@ -414,6 +414,7 @@ enum LiveSnapshot {
                 } catch { log("Saved View verification failed: \(error)"); exit(1) }
             }
             let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
+            let originalToolbarStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
 
             await settle(2.6) // window up + first stream snapshot loaded
 
@@ -442,6 +443,30 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "nextProject"
             await settle(0.8)
             capture("live-01-window-default")
+
+            // TOOLBAR STYLE (owner decision 2026-10-15, after
+            // docs/toolbar-style-mockups.html): switch the style the SAME
+            // way a user would -- writing ThemePrefs.toolbarStyleKey, the
+            // exact @AppStorage key the new Settings "Toolbar style"
+            // picker binds to -- and capture the ASSEMBLED window (project
+            // toolbar + chat tab strip, sidebar, chrome all together),
+            // which the off-screen harness structurally cannot render
+            // (see "How the ASSEMBLED window is tested visually"). The
+            // starting/restored style may follow a theme or an override;
+            // record the actual resolution rather than infer it from the
+            // image filename. Restore the original preference afterward.
+            UserDefaults.standard.set("underline", forKey: ThemePrefs.toolbarStyleKey)
+            await settle(0.6)
+            print("toolbar_capture case=underline pref=underline resolved=\(ToolbarChromeStyle.current(prefRaw: "underline").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
+            capture("live-01d-toolbar-underline")
+            if let originalToolbarStyle {
+                UserDefaults.standard.set(originalToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
+            }
+            await settle(0.6)
+            print("toolbar_capture case=preference-restored pref=\(originalToolbarStyle ?? "follow-theme") resolved=\(ToolbarChromeStyle.current(prefRaw: originalToolbarStyle ?? "").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
+            capture("live-01e-toolbar-preference-restored")
 
             // Phase 109 P1: prove the real NavigationSplitView accepts the
             // narrow 58pt column and the project rail remains visible beside
