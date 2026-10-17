@@ -87,3 +87,49 @@ filesystem admission, or latency over arbitrarily large stores. The classifier
 reads only selected session metadata and Gemini project mappings/transcripts;
 it does not inspect credentials. No live vendor, installed app, Swift/UI gate,
 installation, restart, push or whole-Mission completion was exercised.
+
+## Complete local acceptance and owned documentation correction
+
+Source `c43e058b` was normally committed with every applicable hook passing;
+its rebased equivalent is `ea250616`. Complete affected packages passed 916
+nodes with six opt-in live skips, and complete CLI passed 4,509 nodes with
+zero failures/skips. These accepted production/test bytes remain unchanged.
+
+The first affected run returned 914 PASS, two `TestDiscoverProjects` failures
+and six skips. Root's exact clean-main `a1fb568f` controls reproduced both
+failures when fixture paths began `/private/tmp`, which the unchanged discovery
+functions deliberately exclude, and passed with `/private/var/tmp`. Only the
+runner's temporary root changed. This is a measured setup mechanism, not an
+inherited-product or load-based attribution; both outcomes are retained in
+`root-tmp-controls/VERDICT.json` and the original `root-gates` receipts.
+
+Complete E2E on the original design returned 1,321 PASS, one FAIL and six skips.
+The failure was an **owned documentation defect**: this new numbered design
+omitted YAML Mission identity required by
+`TestNumberedDesignDocsCarryStableMissionID`. The exact correction added
+`mission_id: m-9a41596e`, preserving the body. No production or test was changed
+to resolve it; the failed run remains in `root-gates-v2`.
+
+Both guard commits were then normally rebased onto whole main `11717470`,
+including the separate Grok documentation qualification. A transient workbench
+index-lock refusal cleared naturally before rebase continued; no lock was
+removed and its owner/cause was not established. Corrected head `dd7610c3`
+retained identical guard production/test bytes and the exact corrected design.
+Complete corrected E2E passed **1,322 nodes**, zero failures and six optional
+skips, then `go vet ./...` and `go build ./...` each exited zero. The driver
+closed naturally with no remaining direct driver children and unchanged source
+pins, recorded in `root-gates-v3/TERMINAL.json`.
+
+Corrected E2E/vet/build explicitly used cached Go 1.27.2, fresh private HOME and
+support roots, discovery-visible `/private/var/tmp`, a minimal environment and
+explicit umask 077. The earlier `root-gates-v2/started.json` reports Go 1.27.1;
+identical toolchain/process-mask conditions across those runs are not claimed.
+The qualified affected/CLI results are reused because this delta is documentation
+and roadmap only, not because a whole `go test ./...` was rerun. The six affected
+live skips and six E2E optional skips remain unexecuted coverage.
+
+Only bounded Mission 852 task `t-9fe7058a` is qualified. Root owns final normal
+integration/land. Broad archive recovery, real provider behavior, native UI,
+installed activation, installation, restart and push remain unclaimed. Private
+receipts are under support
+`orchestration/evidence/codex-foreign-resume-20261017`.

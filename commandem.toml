@@ -19930,6 +19930,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9fe7058a"
     title = "Merge claude-resumeguard2: foreign-resume guard for codex/gemini (security)"
+    done = true
 
   [[mission.task]]
     id = "t-ad9b1291"
@@ -19970,6 +19971,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 t-9fe7058a focused qualification READY on a1fb568f. Real Codex/Gemini adapter/executable baseline convicts4foreign argv deliveries with8healthy opposites; matching passes. Primary-from-workbench Claude baseline also RED then GREEN. Narrow selected-store classifiers and pre-hello skip/notice now preserve own/missing/unknown, explicit account isolation, both Git workbench directions, exact-ID/alias/duplicate and Gemini history/tmp mapping boundaries. Old34e8603ad malformed-first control returnsMissing RED; first fresh candidate returnsUnknown RED, repaired by valid-own then valid-foreign priority. Final focused normal56PASS and expanded race97PASS/0FAIL/0SKIP. Initial checksum/toolchain startup refusal retained INVALID. Frozen source/design; normal commit hooks and serialized root full integration pending, task remains open. No live provider/spend/installation/restart/push. Causal record docs/design-852-provider-resume-safety.md."
     at = "2026-10-17T12:07:16Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 t-9fe7058a QUALIFIED: known-foreign Codex/Gemini resume refusal, selected-account evidence, unchanged missing/unknown behavior and primary/workbench candidates. Source c43e058b rebasedea250616 on whole11717470; production/test bytes identical. Current-source4foreign argvRED +8healthy and primary-workbenchRED ->matching; focusednormal56/race97PASS. Complete affected916PASS/6liveSKIP and cmd4509PASS0SKIP reused for documentation-only delta. Correcteddd7610c3 completeE2E1322PASS0FAIL6optionalSKIP; vet/build./...0; natural root-gates-v3 terminal/sourcepins stable. Retain initial914PASS/2DiscoveryFAIL/6SKIP; exact clean-main filtered/visible TMP controls convict runner path, no product/test fix. Retain OWN completeE2E1321PASS/1docFAIL/6SKIP: missing numbered-design YAML identity, exact frontmatter-only repair then fullE2EPASS. CachedGo1.27.2 corrected driver; root-v2 startup reports1.27.1, identical-toolchain/mask claim not made. Normal hooks passed; qualification commit/root normal land pending. Only bounded task closes, broadMission staysnow; no real provider/native/install/restart/push. See docs/design-852-provider-resume-safety.md and private root-gates-v2/v3 +root-tmp-controls."
+    at = "2026-10-17T12:37:50Z"
 
 [[mission]]
   id = "m-983a102b"
