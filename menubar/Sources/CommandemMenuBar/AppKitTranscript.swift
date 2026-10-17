@@ -161,6 +161,12 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var scrolledUp = false
         var onScrolledUpChanged: ((Bool) -> Void)?
         var lastScrollToLatestToken = 0
+        /// The exact oldest painted message, rather than a floor recomputed
+        /// from a growing live total. While reading above latest, appends may
+        /// grow the document below the reader but must not evict its top.
+        /// IDs also keep a shortened/replaced model from reusing a stale index.
+        var paintedStart: UUID?
+        var pinnedStart: UUID?
         /// Set by the representable so a click can rebuild the document with
         /// the new expansion state without waiting for a SwiftUI update.
         var rebuild: (() -> Void)?
@@ -221,6 +227,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
             guard let doc = scroll.documentView else { return }
             let atBottom = scroll.documentVisibleRect.maxY >= doc.bounds.height - 24
             let up = !atBottom
+            if up {
+                if pinnedStart == nil { pinnedStart = paintedStart }
+            } else {
+                pinnedStart = nil
+            }
             if up != scrolledUp {
                 scrolledUp = up
                 onScrolledUpChanged?(up)
@@ -547,10 +558,18 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // The painted slice is decided HERE, from the coordinator's window, so
         // pulling in older messages never involves SwiftUI.
         c.windowBase = windowBase
-        let shownCount = c.windowCount(messages.count)
-        let painted = shownCount >= messages.count
-            ? messages : Array(messages.suffix(shownCount))
-        let hiddenHistory = messages.count - painted.count
+        let naturalStart = max(0, messages.count - c.windowCount(messages.count))
+        let start: Int
+        if let pinned = c.pinnedStart, let index = messages.firstIndex(where: { $0.id == pinned }) {
+            start = min(naturalStart, index) // paging can still widen the floor
+        } else {
+            start = naturalStart
+            c.pinnedStart = nil // the old floor may have been removed
+        }
+        let painted = Array(messages.dropFirst(start))
+        c.paintedStart = painted.first?.id
+        if c.pinnedStart != nil { c.pinnedStart = c.paintedStart }
+        let hiddenHistory = start
         if hiddenHistory > 0 {
             out.append(NSAttributedString(
                 string: "\u{2191} Show \(hiddenHistory) earlier message\(hiddenHistory == 1 ? "" : "s")\n\n",
@@ -575,6 +594,20 @@ struct AppKitTranscriptView: NSViewRepresentable {
         return out
     }
 
+    /// Capture before document(_:) replaces ranges and storage; afterward
+    /// those ranges describe the new layout and cannot identify the old read.
+    private func captureAnchor(_ tv: NSTextView, scroll: NSScrollView,
+                               c: Coordinator) -> TranscriptReaderOracle.Anchor? {
+        ReadingAnchor.capture(rows: ReadingAnchor.docRows(tv: tv, ranges: c.ranges, document: tv),
+                              scroll: scroll)
+    }
+
+    private func restoreAnchor(_ anchor: TranscriptReaderOracle.Anchor, tv: NSTextView,
+                               scroll: NSScrollView, c: Coordinator) -> Bool {
+        ReadingAnchor.restore(anchor, rows: ReadingAnchor.docRows(tv: tv, ranges: c.ranges, document: tv),
+                              scroll: scroll)
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let _ = RenderWatch.tick("AppKitTranscript")
         guard let tv = scroll.documentView as? NSTextView else { return }
@@ -583,6 +616,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         if navigationChanged {
             c.presentationIdentity = presentationIdentity
             c.hasPainted = false
+            // A retained floor belongs to one explicit presentation. New
+            // navigation still paints its ordinary tail and opens at latest.
+            c.pinnedStart = nil
+            c.paintedStart = nil
         }
         // Jump-to-latest wiring, handled BEFORE the key guard so a pill tap
         // (token bump) or a callback change is honored even when the document
@@ -620,10 +657,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
         c.rebuild = { [weak tv] in
             guard let tv else { return }
             let y = scroll.contentView.bounds.origin.y
+            let anchor = c.scrolledUp ? self.captureAnchor(tv, scroll: scroll, c: c) : nil
             tv.textStorage?.setAttributedString(self.document(c))
             if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            if anchor.map({ self.restoreAnchor($0, tv: tv, scroll: scroll, c: c) }) != true {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
             c.reportScrolledUp(scroll)
         }
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
@@ -658,12 +698,17 @@ struct AppKitTranscriptView: NSViewRepresentable {
         c.followGeneration &+= 1
         let generation = c.followGeneration
         let readerOrigin = scroll.contentView.bounds.origin
+        let readerAnchor = !firstPaint && !wasAtBottom ? captureAnchor(tv, scroll: scroll, c: c) : nil
 
         tv.textStorage?.setAttributedString(document(c))
         if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
         if !firstPaint {
-            scroll.contentView.scroll(to: readerOrigin)
-            scroll.reflectScrolledClipView(scroll.contentView)
+            if readerAnchor.map({ restoreAnchor($0, tv: tv, scroll: scroll, c: c) }) != true {
+                // A removed anchor has no continuity claim; retain the bounded
+                // raw-origin fallback rather than inventing another message.
+                scroll.contentView.scroll(to: readerOrigin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
         applyFindTarget(scroll, tv: tv, c: c)
         c.reportScrolledUp(scroll)
