@@ -35,7 +35,10 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private CancellationTokenSource lifetime = new();
     private MutationAccess actionAccess = MutationAccess.Unknown;
     private string? stopTargetNotice;
-    private string? sessionsSignature, approvalsSignature, roadmapSignature;
+    private string? sessionsSignature, approvalsSignature;
+    private long renderedRoadmapRevision = -1;
+    private RoadmapDisplay? renderedRoadmap;
+    private string? roadmapDisplayKey, roadmapProjectsListKey, roadmapMissionsListKey, renderedRoadmapListKey;
     private IReadOnlyList<ProjectCatalogRow> renderedProjects = [];
     private long renderedCatalogGeneration = -1;
     private QueueResponse? renderedRunQueue;
@@ -72,6 +75,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
     private readonly Button deny = Button("Deny", "P2Deny");
     private readonly ListView missionList = List("P2Missions", 430);
     private readonly TextBlock roadmapNotice = Text("No roadmap snapshot loaded.", "P2RoadmapNotice");
+    private readonly TextBlock roadmapSummary = Text("", "P2RoadmapSummary");
+    private readonly TextBlock roadmapViewNotice = Text("", "P2RoadmapViewNotice");
+    private readonly ComboBox roadmapView = new() { Header = "Roadmap view", MinWidth = 180 };
     private readonly ListView runs = List("P2Runs", 220);
     private readonly ListView receipts = List("P2Receipts", 120);
     private readonly TextBox runFilter = Input("Filter returned runs", "P2RunFilter");
@@ -142,7 +148,16 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         screens[WorkspacePage.Chat] = Screen("P2ChatPage", 1, chatNotice, chatColumns);
         screens[WorkspacePage.Approvals] = Screen("P2ApprovalsPage", 1,
             approvalNotice, approvalList, approvalPreview, Row(allow, deny));
-        screens[WorkspacePage.Roadmap] = Screen("P2RoadmapPage", 1, roadmapNotice, missionList);
+        AutomationProperties.SetAutomationId(roadmapView, "P2RoadmapView");
+        AutomationProperties.SetName(roadmapView, "Roadmap view");
+        roadmapView.Items.Add("Projects");
+        roadmapView.Items.Add("Missions");
+        roadmapView.SelectedIndex = 0;
+        missionList.SelectionMode = ListViewSelectionMode.None;
+        missionList.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        AutomationProperties.SetName(missionList, "Roadmap projects or missions");
+        screens[WorkspacePage.Roadmap] = Screen("P2RoadmapPage", 4,
+            roadmapSummary, roadmapView, roadmapNotice, roadmapViewNotice, missionList);
         // Each list and the read-only detail owns a bounded scroll region.
         // Direct Runs navigation must not depend on first collapsing Chat UI.
         var runList = Screen("P2RunListPanel", 1, Text("Returned runs", "P2RunListHeading"), runs);
@@ -186,6 +201,7 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         catalog.Changed += _ => QueueRender();
         approvals.Changed += _ => QueueRender();
         roadmap.Changed += _ => QueueRender();
+        roadmapView.SelectionChanged += (_, _) => { if (!disposed) RenderRoadmap(); };
         history.Changed += _ => QueueRender();
         provider.SelectionChanged += (_, _) => ContextChanged();
         projectFilter.TextChanged += (_, _) => { if (!rendering && !disposed) catalog.SetFilter(projectFilter.Text); };
@@ -340,7 +356,9 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
         history.SetConnection(client);
         runFilter.Text = "";
         renderedRunQueue = null; renderedRunGeneration = -1; renderedRunFilter = null;
-        sessionsSignature = approvalsSignature = roadmapSignature = null;
+        sessionsSignature = approvalsSignature = null;
+        renderedRoadmapRevision = -1; renderedRoadmap = null;
+        roadmapDisplayKey = roadmapProjectsListKey = roadmapMissionsListKey = renderedRoadmapListKey = null;
         notice.Text = client is null ? "Connect a server to load your workspace." : "Updates automatically while this screen is open.";
         RenderAll();
         if (active && client is not null) refreshLoop.Restart();
@@ -539,18 +557,98 @@ public sealed class P2WorkspaceView : UserControl, IDisposable
 
     private void RenderRoadmap()
     {
-        var s = roadmap.Snapshot.Value;
-        var missions = s.Roadmap?.Missions;
-        string signature = missions is null ? "" : string.Join("\n", missions.Select(x => x.Project + "|" + x.Id + "|" + x.Title + "|" + x.Status + "|" + x.TasksDone + "|" + x.TasksTotal));
-        if (signature != roadmapSignature)
+        if (disposed) return;
+        var snapshot = roadmap.Snapshot;
+        var state = snapshot.Value;
+        // RenderAll also runs for chat deltas. Only a roadmap revision may
+        // project its payload and serialize the complete displayed shape.
+        // A revision observes due/note updates even if an API reuses a record.
+        if (snapshot.Revision != renderedRoadmapRevision || renderedRoadmap is null)
         {
-            roadmapSignature = signature;
-            missionList.Items.Clear();
-            foreach (var m in missions ?? []) missionList.Items.Add(Item(m, m.Title,
-                m.Project + " · " + m.Status + (m.TasksTotal is > 0 ? " · " + m.TasksDone + "/" + Presentation.Count(m.TasksTotal.GetValueOrDefault(), "task") : "")));
+            var next = RoadmapPresentation.From(state.Roadmap);
+            string nextKey = next.RenderKey;
+            if (renderedRoadmap is null || nextKey != roadmapDisplayKey)
+            {
+                // Summary or hidden-view changes must not replace unchanged
+                // visible rows and reset their scroll position.
+                string projectsKey = System.Text.Json.JsonSerializer.Serialize(next.Projects);
+                string missionsKey = System.Text.Json.JsonSerializer.Serialize(next.MissionGroups);
+                renderedRoadmap = next;
+                roadmapDisplayKey = nextKey;
+                roadmapProjectsListKey = projectsKey;
+                roadmapMissionsListKey = missionsKey;
+            }
+            renderedRoadmapRevision = snapshot.Revision;
         }
-        roadmapNotice.Text = s.Error ?? (s.IsLoading ? "Loading roadmap…" : s.Roadmap is null ? "No roadmap snapshot loaded."
-            : s.Roadmap.MissionsDone + "/" + Presentation.Count(s.Roadmap.MissionsTotal, "mission") + " done. Read-only." + (s.IsStale ? " Previous snapshot may be stale." : ""));
+        var display = renderedRoadmap;
+        bool missions = roadmapView.SelectedIndex == 1;
+        string listKey = (missions ? "missions:" + roadmapMissionsListKey : "projects:" + roadmapProjectsListKey);
+        if (listKey != renderedRoadmapListKey)
+        {
+            renderedRoadmapListKey = listKey;
+            missionList.Items.Clear();
+            if (missions)
+            {
+                int rowIndex = 0;
+                foreach (var group in display.MissionGroups ?? [])
+                {
+                    string groupId = "P2RoadmapGroup_" + group.Label;
+                    var heading = Text(group.Label + " · " + Presentation.Count(group.Missions.Count, "mission"), groupId + "Heading");
+                    heading.FontSize = 18;
+                    missionList.Items.Add(RoadmapRow(group, groupId, heading));
+                    foreach (var mission in group.Missions)
+                    {
+                        string id = "P2RoadmapMission_" + rowIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        rowIndex++;
+                        var title = Text(mission.Title, id + "Title");
+                        title.FontSize = 16;
+                        var content = new StackPanel { Spacing = 4 };
+                        content.Children.Add(Text(mission.Project + " · " + mission.Status, id + "Context"));
+                        content.Children.Add(title);
+                        content.Children.Add(Text(mission.TaskProgress, id + "Progress"));
+                        if (mission.Due is not null) content.Children.Add(Text("Due " + mission.Due, id + "Due"));
+                        if (mission.Note is not null) content.Children.Add(Text(mission.Note, id + "Note"));
+                        missionList.Items.Add(RoadmapRow(mission, id, content));
+                    }
+                }
+            }
+            else
+            {
+                int rowIndex = 0;
+                foreach (var project in display.Projects ?? [])
+                {
+                    string id = "P2RoadmapProject_" + rowIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    rowIndex++;
+                    var title = Text(project.Project, id + "Title");
+                    title.FontSize = 16;
+                    var content = new StackPanel { Spacing = 4, Children =
+                    {
+                        title, Text(project.Progress, id + "Progress"), Text(project.CurrentMission, id + "Current")
+                    } };
+                    missionList.Items.Add(RoadmapRow(project, id, content));
+                }
+            }
+        }
+        roadmapSummary.Text = display.Summary;
+        roadmapNotice.Text = state.Error is not null
+            ? state.Error + (state.IsStale ? " Previous snapshot may be stale." : "")
+            : state.IsLoading ? "Loading roadmap…" + (state.IsStale ? " Showing the previous snapshot." : "")
+            : state.IsStale ? "Previous snapshot may be stale." : "";
+        roadmapNotice.Visibility = roadmapNotice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        string? viewNotice = state.Roadmap is null ? null : missions ? display.MissionNotice : display.ProjectNotice;
+        roadmapViewNotice.Text = viewNotice ?? "";
+        roadmapViewNotice.Visibility = viewNotice is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static ListViewItem RoadmapRow(object value, string id, FrameworkElement content)
+    {
+        var row = new ListViewItem
+        {
+            Tag = value, Content = content, Padding = new Thickness(8),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false
+        };
+        AutomationProperties.SetAutomationId(row, id);
+        return row;
     }
 
     private void RenderActions()
