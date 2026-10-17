@@ -1,3 +1,7 @@
+---
+mission_id: m-9a41596e
+---
+
 # Provider resume ownership: bounded recovery qualification
 
 Mission `m-9a41596e`, task `t-9fe7058a`. Base `a1fb568f`.
