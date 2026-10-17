@@ -53,6 +53,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/icloud"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/setupstate"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -95,7 +96,15 @@ func dep(name, status string, required bool, detail, fix string) depCheck {
 // state is why there's no `--all` flag: the optionals are always included and
 // the ones you don't use stay out of your way on their own.
 func depsAudit(asJSON bool) int {
+	report, err := collectSetupAgentInventory(context.Background(), "agents")
+	return depsAuditWithSetup(asJSON, report, err)
+}
+
+// One collected report feeds both the optional account row and OpenAI's
+// current/default agent-path projection. Do not re-probe either surface.
+func depsAuditWithSetup(asJSON bool, report setupstate.InventoryReport, reportErr error) int {
 	var checks []depCheck
+	checks = append(checks, setupAgentAccountsDependency(report, reportErr))
 
 	// --- required ---
 	if p := claudebin.Path(); p != "" {
@@ -135,7 +144,7 @@ func depsAudit(asJSON bool) int {
 	}
 
 	// --- optional: LLM providers (eval/route/analysis; interactive chat is claude-bound) ---
-	checks = append(checks, geminiDepCheck(), openaiDepCheck(), localLLMDepCheck(), appleDepCheck())
+	checks = append(checks, geminiDepCheck(), openaiDepCheckWithSetup(report, reportErr), localLLMDepCheck(), appleDepCheck())
 
 	// --- optional: app toolchain ---
 	checks = append(checks,
@@ -212,20 +221,21 @@ func geminiDepCheck() depCheck {
 	}
 }
 
-// codexLoggedIn reports whether the codex CLI holds a working SUBSCRIPTION
-// login (`codex login status` -> "Logged in using ChatGPT"). Probed the same
-// way the gh check probes `gh auth status` rather than assuming from presence.
+// codexLoggedIn confirms only the current/default Codex profile through the
+// shared typed setup evidence. Another named profile cannot certify this path.
 func codexLoggedIn() bool {
-	out, err := codexbin.Command(context.Background(), "login", "status").CombinedOutput()
-	return err == nil && strings.Contains(strings.ToLower(string(out)), "logged in")
+	report, err := collectSetupAgentInventory(context.Background(), "codex")
+	return setupDefaultCodexReady(report, err)
 }
 
 func openaiDepCheck() depCheck {
 	hasKey := os.Getenv("OPENAI_API_KEY") != ""
 	cli := codexbin.Path() != ""
-	// The probe is the only impure part, so it is skipped when it cannot
-	// change the answer (a key already covers both paths).
-	return openaiDepDecision(hasKey, cli, cli && !hasKey && codexLoggedIn())
+	if hasKey || !cli {
+		return openaiDepDecision(hasKey, cli, false)
+	}
+	report, err := collectSetupAgentInventory(context.Background(), "codex")
+	return openaiDepCheckWithSetup(report, err)
 }
 
 // openaiDepDecision is the pure decision behind openaiDepCheck, split out so

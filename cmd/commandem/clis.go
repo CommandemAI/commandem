@@ -13,7 +13,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
@@ -113,45 +112,16 @@ func cliCanary(name string) string {
 	return ""
 }
 
-// codexAuthNote probes codex's REAL login state via `codex login status`
-// instead of guessing from a hardcoded $HOME/.codex/auth.json path -- unit
-// Q4 (docs/design-accounts-wizard.md): that path check silently lied
-// whenever CODEX_HOME pointed elsewhere (an exported override, or a
-// Commandem-managed `account --agent codex` profile), either reporting
-// "not logged in" for an account that was actually logged in under its own
-// home, or missing a real logout under the default home. It now checks
-// EVERY registered Commandem codex Profile (agentaccount.List always
-// includes "default"), each against its OWN resolved home -- so both an
-// ambient CODEX_HOME and a named profile are honored -- via
-// codexbin.CommandAt, the same env-isolation seam `account`/`model
-// --check-account` already use. A short per-profile timeout keeps one
-// hung CLI from stalling the whole daily checkup.
+// codexAuthNote reuses the read-only setup collector for every exact Codex
+// profile. Q4's inherited/named home routing remains unchanged; unknown status
+// and timeouts are not invented sign-outs, and latest attributable auth failures
+// remain visible. This seam never launches the separate Claude live canary.
 func codexAuthNote(ctx context.Context) string {
 	if codexbin.Path() == "" {
 		return "" // not installed at all; cliInstalledVersion already marks Status "missing"
 	}
-	profiles, err := agentaccount.List("codex")
-	if err != nil || len(profiles) == 0 {
-		profiles = []agentaccount.Profile{{Name: agentaccount.DefaultName}}
-	}
-	var notLoggedIn []string
-	for _, p := range profiles {
-		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		out, runErr := codexbin.CommandAt(probeCtx, p.RuntimeHome("codex"), "login", "status").CombinedOutput()
-		cancel()
-		if runErr != nil || !strings.Contains(strings.ToLower(string(out)), "logged in") {
-			notLoggedIn = append(notLoggedIn, p.Name)
-		}
-	}
-	switch {
-	case len(notLoggedIn) == 0:
-		return ""
-	case len(notLoggedIn) == 1 && notLoggedIn[0] == agentaccount.DefaultName:
-		return "not logged in (codex login)"
-	default:
-		return "not logged in for profile(s) " + strings.Join(notLoggedIn, ", ") +
-			" (codex login, or account --agent codex login <name>)"
-	}
+	report, err := collectSetupAgentInventory(ctx, "codex")
+	return setupCodexAuthNote(report, err)
 }
 
 // claudeCanary answers "can an unattended claude run authenticate right now?".
