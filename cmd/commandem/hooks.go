@@ -237,6 +237,9 @@ func gitPatchID(cwd, sha string) (string, error) {
 		return "", err
 	}
 	runErr := patchid.Run()
+	// Release the parent's reader before waiting: an early consumer exit must
+	// let the producer observe a broken pipe instead of blocking on its write.
+	_ = showOut.Close()
 	waitErr := show.Wait()
 	if runErr != nil {
 		return "", runErr
