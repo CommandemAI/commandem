@@ -19542,6 +19542,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Run-history qualification complete on source 0e6aed45: unchanged native baseline proved terminal filtering (5 returned, 2 shown) and permission-fault read loss (0 shown). Fix keeps all phases and separates read authority; receipts remain independent. 525 Windows tests PASS (all prior460), ARM64 builds0warnings/errors; actualNativeGreen215steps, gatedSample2+Full4 originals/nativeBGRA root+non-author PASS. Final135source/264+264runtime/17private/3x267 pins and naturalzero-process/task/zero-mutation cleanup PASS. Evidence docs/windows-run-history.md and orchestration/evidence/codex-windows-runs-20261016/FINAL_VM_CLOSURE_V6.json; gallery orchestration/screens/windows/runs-20261016-0e6aed45/. Synthetic linked shell, no installed/live-service/physical-x64 claim. Roadmap rollups and physical x64 remain open."
     at = "2026-10-17T10:44:52Z"
 
+  [[mission.comment]]
+    text = "Starting separate roadmap rollups t-96e003a1 after run-history land 3358bf49. Before edits, actual unchanged native Roadmap received one generated response and rendered all five current mission references/titles, known tasks, unknown status and reported root counts. Both project progress summaries, current mission, active count, due and note were absent: qualified functional RED, carrier 1 / wrapper 80 / natural host 0. Fresh separate source/runtime/resource closure passed. Reviewed Windows-only presentation and UI now applied for Projects/Missions, honest nullable counts, unknown statuses, due/note and complete revision-cached display keys; tests/build/screenshots remain pending. No new wire models, endpoint, Go, Swift, web or Android changes. Criteria/evidence: docs/windows-roadmap-parity.md and orchestration/evidence/codex-windows-roadmap-20261017/ROOT_BASELINE_REVIEW.json. Physical x64 remains open."
+    at = "2026-10-17T11:03:06Z"
+
 [[mission]]
   id = "m-85b52648"
   title = "Reapply to Claude Startups when the next cohort opens"
