@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -186,10 +187,6 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			return openProviderSignIn(agent, p.RuntimeHome(agent), actions.SignInOptions{Console: console})
 		}
 		if sub == "status" {
-			if agent == "gemini" {
-				fmt.Fprintln(os.Stderr, "commandem: Gemini CLI exposes no noninteractive account-status command; start sign-in to inspect or change this profile")
-				return 2
-			}
 			return cmdCheckProviderAccountAt(cmd.Context(), agent, p.RuntimeHome(agent), p.Name)
 		}
 		switch agent {
@@ -213,25 +210,17 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 }
 
 func claudeAuthAt(verb string, jsonOut bool, profileHome string) int {
+	if jsonOut && verb == "status" {
+		return cmdCheckProviderAccountAt(context.Background(), "claude", profileHome, "")
+	}
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
-		if jsonOut {
-			emitJSON(map[string]any{"logged_in": false, "detail": claudebin.NotFoundMsg})
-			return 1
-		}
 		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg)
 		return 1
 	}
 	cmd := exec.Command(claudeBin, "auth", verb)
 	cmd.Env = claudebin.CleanEnvAt(profileHome)
 	out, err := cmd.CombinedOutput()
-	if jsonOut && verb == "status" {
-		emitJSON(map[string]any{"logged_in": err == nil, "detail": strings.TrimSpace(string(out))})
-		if err != nil {
-			return 1
-		}
-		return 0
-	}
 	_, _ = os.Stdout.Write(out)
 	if err != nil {
 		return 1
