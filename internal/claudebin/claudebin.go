@@ -63,7 +63,14 @@ func CleanEnv() []string { return CleanEnvAt("") }
 // CleanEnvAt selects one Claude config root without mutating the parent.
 // CLAUDE_CONFIG_DIR is Claude's documented replacement for ~/.claude, so it
 // isolates authentication, settings, sessions, memory, and model metadata.
-func CleanEnvAt(configDir string) []string {
+func CleanEnvAt(configDir string) []string { return profileEnvAt(configDir, true) }
+
+// StatusEnvAt prepares the same isolated profile environment without writing
+// stashguard shims. It is ONLY for fixed-argv, read-only native status commands,
+// not for agent turns or arbitrary commands.
+func StatusEnvAt(configDir string) []string { return profileEnvAt(configDir, false) }
+
+func profileEnvAt(configDir string, guard bool) []string {
 	env := slices.DeleteFunc(slices.Clone(os.Environ()), func(kv string) bool {
 		if configDir != "" && strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
 			return true
@@ -86,7 +93,9 @@ func CleanEnvAt(configDir string) []string {
 	// family AND the interactive chat proxy's main turn, best-effort and
 	// disabled/no-op when stashguard has nothing to guard (see its doc
 	// comment for the honest scope).
-	env = stashguard.PrependPATH(env)
+	if guard {
+		env = stashguard.PrependPATH(env)
+	}
 	if configDir != "" {
 		env = append(env, "CLAUDE_CONFIG_DIR="+configDir)
 	}

@@ -216,7 +216,7 @@ var verbGroupID = map[string]string{
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
 	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "clis": "self", "daemon": "self",
-	"statusline": "self",
+	"statusline": "self", "setup": "self",
 }
 
 // Type rule for register funcs: pflag.Bool for booleans (so `--clear`
@@ -224,6 +224,12 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
+		leafCobra("setup", "Read-only agent-profile inventory. Other setup kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the agent-only setup inventory as JSON.")
+				fs.Bool("check", false, "Exit 1 if any selected profile is not confirmed ready.")
+				fs.String("only", "", "Select agents, a vendor, or exact agent.vendor.profile IDs (comma-separated).")
+			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
