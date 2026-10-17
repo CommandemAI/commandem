@@ -17525,6 +17525,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "2026-10-17 scoped native sample5 revision actually approved/applied; original4 ledger immutable10.817s, closed5 aggregate13.443s. Fresh OS and all owned-resource closure criteria PASS. Actual main writer catalog followed title422 refusals, refuting mandatory title-first sequencing; observed writer write, zero prepared native model responses/permission requests/effects, no permission-safety verdict. Private refusal-only proposal18 realHTTP/fakeACP controls PASS with9joined children: optional independent known title traffic stays422; actual writer/result prepare<=2 responses; static refusal stages and bounded shape metadata; malformed/route/budget opposites refuse. Observed POST attempts counted separately. See docs/design-grok-build-native-fixture-qualification.md and private proposal-observed-writer/SOURCE_READY.json. Original4tasks OPEN/Missionnow; no native6/opposite authorization, activation/auth/login/external provider or ceiling expansion. Prior historical prospective-only comment remains historical."
     at = "2026-10-17T14:47:24Z"
 
+  [[mission.comment]]
+    text = "2026-10-17 private zero-spend runner qualification advanced, not native readiness. Two bounded fake orchestration controls independently passed with real loopback delivery: healthy correlated deny/2 prepared responses/4POSTs/target absent; malformed-title actual422 plus child-emitted valid correlated terminal refused at exact FixtureRefusalBeforeFrame. A separately preregistered late-EOF-write opposite kept every precondition healthy, then rejected only post-shutdown target presence as OwnedEffectAfterShutdown. Every current controller and separate fake child group closed naturally without signals; listeners/locks/streams closed; original native history remains exactly5 launches/13.443s. Latest telemetry-source healthy rerun is still unqualified; canary is simulated, not OS containment. No actual native6/provider call/spend/auth/activation. Original4 tasks remain open. Preserved source versions/raw hashes and independent verdicts are in codex-grok-native-permission-20261017/proposal-observed-writer/runner-draft and GROK_RUNNER_HANDOFF.json; next bounded ledger/ownership faults need their own criteria before any native proposal."
+    at = "2026-10-17T22:07:13Z"
+
 [[mission]]
   id = "m-4384d1e9"
   design = "docs/design-agent-portability.md"
@@ -20533,7 +20537,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-f51305dd"
   title = "Keep snapshot teardown from closing user Terminal windows"
-  status = "now"
+  status = "done"
   note = "Trigger: final full-native resource census found canonical signed Apple System Events carrying the synthetic snapshot environment after current test/native groups exited. Source evidence: Snapshot.swift applicationWillTerminate calls the existing unguarded closeCommandemTerminalWindows helper, whose AppleScript queries System Events and can close Terminal windows by broad titles. Particular window closure and exact delegated launch lineage are unverified; do not claim a victim. Qualify unchanged behavior with an injected fake launcher (no real AppleEvents), then suppress this user-session cleanup in snapshot mode while preserving ordinary app shutdown. Do not kill shared System Events. Separate current-main unit with RED/GREEN and normal gates."
   issue = 0
 
@@ -20544,4 +20548,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 functional source qualification complete, integration pending. Production-equivalent environment/launcher seam preserved the original AppleScript and Process configuration. Actual unchanged-behavior RED naturally exited1: exactly four snapshot-key presence cases submitted one cleanup instead of zero, while all three ordinary/private-root/unrelated-key opposite controls passed. A three-line canonical/legacy snapshot-presence guard then yielded matching7PASS0FAIL0SKIP, natural0/72.114s with exact same tests and no real AppleEvents. Both owned private roots/groups closed with no signals. Normal hooks, whole-current-main adoption and full unfiltered Swift remain before source acceptance. This proves suppressed Process submission, not a particular external Terminal window outcome; shared System Events stays untouched."
     at = "2026-10-17T21:32:57Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 verified source completion. Fake-launcher unchanged-behavior RED convicted four snapshot submissions (canonical/legacy, including present-empty) while3 ordinary/private-root/unrelated-key controls stayed healthy. Minimal presence guard yielded identical7GREEN with no AppleEvents. Script, Process configuration and normal app callers are preserved. Normal code commit hooks passed naturally353.502s; wholeb4c adoption retained all15 foreign source pins. Fresh complete unfiltered Swift on clean87bb4e99 passed naturally686.342s:3640 methods/3591PASS49SKIP0FAIL, every3633 baseline ID/status retained, exactly7newPASS/no newskip/duplicate. Full source pins stable and current root/XCTest/private-environment process census empty with no signals. This proves snapshot cleanup Process suppression; no particular old Terminal victim or shared System Events ownership claimed. Normal final metadata/source land follows with install/restart/push/provider actions suppressed."
+    at = "2026-10-17T22:07:12Z"
 # <<< commandem roadmap <<<
