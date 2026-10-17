@@ -292,14 +292,22 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 	for scanner.Scan() {
 		line++
 		value := scanner.Text()
-		if m := emailPattern.FindString(value); m != "" && !nonPersonalEmail(m) {
-			addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
+		// An exempt first candidate must not hide a later finding. Keep the
+		// existing one-finding-per-kind/line contract when several match.
+		for _, candidate := range emailPattern.FindAllString(value, -1) {
+			if !nonPersonalEmail(candidate) {
+				addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
+				break
+			}
 		}
 		if ssnPattern.MatchString(value) {
 			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line})
 		}
-		if candidate := cardPattern.FindString(value); candidate != "" && validLuhn(candidate) {
-			addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
+		for _, candidate := range cardPattern.FindAllString(value, -1) {
+			if validLuhn(candidate) {
+				addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
+				break
+			}
 		}
 		for _, pattern := range patterns {
 			if pattern.MatchString(value) {
