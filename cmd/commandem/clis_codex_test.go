@@ -25,7 +25,7 @@ func TestClisCodexHonorsCodexHome(t *testing.T) {
 	homesFile := filepath.Join(t.TempDir(), "homes-seen")
 	bin := filepath.Join(t.TempDir(), "codex")
 	// Records every CODEX_HOME it was invoked with, then reports logged in
-	// -- the recorded sequence is the thing under test, not a login verdict.
+	// -- exact per-profile delivery is under test, not order or a login verdict.
 	script := `#!/bin/sh
 printf '%s\n' "$CODEX_HOME" >> "` + homesFile + `"
 echo "Logged in using ChatGPT"
@@ -55,15 +55,18 @@ exit 0
 	if err != nil {
 		t.Fatal(err)
 	}
-	homes := strings.Fields(string(seen))
+	homes := strings.Split(strings.TrimSuffix(string(seen), "\n"), "\n")
 	if len(homes) != 2 {
 		t.Fatalf("homes probed = %v, want exactly 2 (default + work)", homes)
 	}
-	if homes[0] != filepath.Clean(ambientHome) {
-		t.Fatalf("default profile probed CODEX_HOME = %q, want the ambient override %q", homes[0], ambientHome)
+	// The shared inventory has two bounded workers. Completion order is not a
+	// routing contract; each exact whole-line home must be delivered once.
+	counts := make(map[string]int)
+	for _, home := range homes {
+		counts[home]++
 	}
-	if homes[1] != profile.Home {
-		t.Fatalf("named profile probed CODEX_HOME = %q, want its own managed home %q", homes[1], profile.Home)
+	if counts[filepath.Clean(ambientHome)] != 1 || counts[profile.Home] != 1 {
+		t.Fatalf("homes probed = %v, want each exact ambient and managed home once", homes)
 	}
 }
 
