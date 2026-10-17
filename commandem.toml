@@ -20107,6 +20107,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Gate carried resume/continuation/compaction context together with user text before SDK delivery; preserve refused seed and atomic replacement ordering"
     done = true
 
+  [[mission.task]]
+    id = "t-4b36c9f3"
+    title = "Confine privacy ScanProject worktree reads: qualify explicit ancestor and Git-tracked leaf/ancestor symlink escape controls against current source, retain regular-file opposites and scanner predicates; static-link and actual-read containment only, broader filesystem-race claims remain unqualified."
+
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
     at = "2026-10-17T12:01:03Z"
