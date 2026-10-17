@@ -53,6 +53,24 @@ func (h *reseedHolder) take() string {
 	return s
 }
 
+// takeAfterCheck gates the exact context that will be consumed. A refusal
+// leaves it pending; a concurrent compaction cannot replace it between the
+// check and consumption. check must not call back into this holder.
+// A nil or disabled holder still checks the user's turn without a seed.
+func (h *reseedHolder) takeAfterCheck(check func(string) error) (string, error) {
+	if h == nil || h.disabled {
+		return "", check("")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := check(h.seed); err != nil {
+		return "", err
+	}
+	seed := h.seed
+	h.seed = ""
+	return seed, nil
+}
+
 // primeFromResume seeds the holder from a RESUMED session's persisted ledger
 // (roadmap phase 31 P4): a session that compacted in a prior run has accumulated
 // facts its summary dropped, and resuming restores only the summary -- so

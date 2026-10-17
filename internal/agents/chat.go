@@ -2748,13 +2748,19 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if !opts.Incognito {
 			contextTurn++
 		}
-		if err := privacyPreflight(opts, "claude", t.Text, true); err != nil {
+		// Gate the same carried context the provider will receive. Checking
+		// only t.Text let an otherwise clean turn carry restricted facts from
+		// a resumed ledger, continuation, or compaction without review.
+		injectedSeed, privacyErr := rs.takeAfterCheck(func(seed string) error {
+			return privacyPreflight(opts, "claude", seed+t.Text, true)
+		})
+		if privacyErr != nil {
 			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
 			kind := "error"
 			if t.ID != "" {
 				kind = "steer_failed"
 			}
-			emit(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID, Message: err.Error()})
+			emit(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID, Message: privacyErr.Error()})
 			continue
 		}
 		imageDir := ""
@@ -2769,19 +2775,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			// Fall through with text only - a failed image must
 			// not silently swallow the user's message.
 		}
-		// Compaction re-seed (roadmap phase 31): if a compaction just dropped
-		// context, prepend the distilled facts ledger to this turn so the model
-		// regains it. Invisible to the app's transcript (the user's own bubble
-		// is client-rendered); this only enriches what claude receives. Consumed
-		// once -- take() clears it.
-		turnText := t.Text
-		var injectedSeed string
-		if rs != nil {
-			if seed := rs.take(); seed != "" {
-				injectedSeed = seed
-				turnText = seed + turnText
-			}
-		}
+		// The admitted seed is consumed once and kept separate from the user's
+		// display text. A refusal above leaves it available for a later turn.
+		turnText := injectedSeed + t.Text
 		// Remember what this turn actually carried, so a refusal arriving
 		// from the pump can name it (seed kept separate from the user's
 		// own text -- that separation IS the bisect).
