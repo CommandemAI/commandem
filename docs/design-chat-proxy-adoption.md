@@ -35,10 +35,11 @@ own previous instance's orphans.
 
 This doc records the current app/proxy IPC, the delivered conservative
 cleanup, an isolated reconnect transport prerequisite, and the remaining
-CLI/Swift adoption work. The delivered `50d239013` transport package is
-unimported and unwired; the source-only opt-in CLI candidate below has not
-been validated or delivered. Local package controls do not make the app's
-chats survive a restart; desktop adoption is not implemented.
+CLI/Swift adoption work. The delivered `50d239013` transport package was
+initially unimported and unwired. The current source adds an opt-in CLI bridge;
+its focused qualification and pending integration gates are recorded below.
+Local CLI controls do not make the app's chats survive a restart; desktop
+adoption is not implemented.
 
 ## What ships with this doc (interim scoped cleanup)
 
@@ -557,7 +558,7 @@ Mission 768's task 5 is complete; its true adoption task remains pending
 and the Mission remains `now`. Actual CLI/provider continuity, Swift
 bootstrap/checkpoint/privacy and lease-to-ledger protection remain open.
 
-## Opt-in CLI bridge qualification (desktop adoption still pending)
+## Opt-in CLI bridge qualification, 2026-10-15 (desktop adoption still pending)
 
 The CLI bridge is a prerequisite for Mission `m-60289f3a`, narrow task
 `t-7781b41d`; broad adoption task `t-5158b9d9` stays open. Clean main
@@ -622,3 +623,60 @@ asserted persistence; these tests do not certify a disk checkpoint. A failed
 Stop reply can defer kernel closure; the CLI bounds the unresolved wait and
 then closes, but this exact failed-reply branch has no dedicated control.
 Do not infer an ACK, artifact cleanup or provider join from terminal state.
+
+## Current-main bridge requalification, 2026-10-17
+
+The retained preparation was rebased without conflicts onto `a1fb568f`.
+The actual main Cobra command boundary compiles under a source overlay and
+fails only the absent `--transport` capability assertion; the healthy existing
+chat-flags companion passes. Matching candidate controls pass. This RED
+qualifies an added capability rather than an existing stdio defect.
+
+The criteria-first sample passes six parent methods and ten test nodes, with
+zero failures or skips. It observes an original held fake-Claude turn, forced
+owner A exit, authenticated owner B generation replacement, and completion in
+the same proxy/provider/turn with one observed request and spawn. Replacement,
+resume and replay cheaters fail the validator. Explicit Stop is acknowledged,
+the proxy joins and the original provider birth is absent. Partial metadata
+writers refuse publication. Real stdio diagnostics die by SIGPIPE while the
+opt-in proxy survives. Omitting only the opt-in SIGPIPE subscription through a
+compile-preserving overlay produces the intended broken-pipe failure; the
+unchanged source passes the identical control. Direct fixture children are
+joined and recorded original provider births are absent. These controls do
+not establish that every possible escaped descendant has joined.
+
+Focused bridge regression passes 24 parents and 43 test nodes; the final
+kernel run passes 42 parents and 71 nodes; fake-provider compatibility passes
+11 parents and 48 nodes, all with zero failures or skips. Counts include
+parent aggregates and subtests, and overlap the sample. The new kernel
+capability control compiles on main, fails its runtime check for a separate
+endpoint receipt, and retains a passing final-drain companion. On the
+candidate it witnesses a terminal callback with a still-connectable listener
+and open endpoint receipt, followed by Close, the receipt, observed absence of
+the fixture's unreplaced owned endpoints, and listener refusal. The receipt
+does not strengthen the old Done contract or guarantee successful cleanup,
+handler joins or Stop acknowledgment.
+
+The first complete CLI acceptance attempt failed this unit's ordinary-stdio
+EOF control: the original provider had recorded the exact expected stdin EOF,
+but the host then exited by SIGPIPE after losing its sole app reader. The
+test incorrectly required exit zero even though the separate real diagnostic
+contrast establishes stdio SIGPIPE as legitimate. The raw failed full run and
+original fixture remain retained. This is a corrected test assertion; product
+bridge and provider behavior were unchanged. The control now verifies the full
+original provider/turn/one-spawn receipt, then accepts only a joined natural
+exit or actual SIGPIPE. Real exit-seven, other-signal, unjoined and spoofed
+signal-text controls refuse; unix-v1 still requires a clean exit. The repair
+sample passes five parents and eleven nodes, and the final exact discriminator
+check passes two parents and six nodes, without failures or skips. These
+targeted results do not replace the pending repeated complete acceptance run.
+
+Private criteria, source overlays, raw JSON logs, exit receipts and the
+retained failed diagnostic fixture are under
+`orchestration/evidence/codex-chat-adoption-20261017/` in the support directory.
+Normal commit hooks, broad CLI/E2E/build checks and landing remain separate
+pending gates. The CLI bridge task stays pending until normal integration;
+Mission 768 stays `now` and true app adoption remains open. Swift bootstrap,
+durable checkpoint/outbox before ACK, authenticated lease-to-ledger protection
+and provider-specific continuity remain required. No install, live provider,
+paid request, app restart or end-user survival is claimed.
