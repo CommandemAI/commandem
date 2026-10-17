@@ -277,6 +277,11 @@ struct ChatProviderPicker: View {
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw) },
+                                  choicesWhenOpened: {
+                                      ChatProviderModels.models(for: agent, selected: model,
+                                                                preferencesRaw: preferencesRaw,
+                                                                account: account)
+                                  },
                                   contextActionTitle: supportsCustomModel
                                       ? "Enter Custom \(ChatAgentPrefs.label(agent)) Model…" : nil,
                                   onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
@@ -378,6 +383,10 @@ private struct ProviderSelectionMenu: View {
     @Binding var selection: String
     let choices: [String]
     let label: (String) -> String
+    // Discovery completes asynchronously without publishing a SwiftUI change.
+    // Resolve the in-memory catalog when the deferred menu opens, so a mounted
+    // picker does not retain its pre-discovery list. This must never perform IO.
+    var choicesWhenOpened: (() -> [String])? = nil
     var contextActionTitle: String? = nil
     var onContextAction: (() -> Void)? = nil
     var handoffAction: ((String) -> Void)? = nil
@@ -401,12 +410,13 @@ private struct ProviderSelectionMenu: View {
                      accessibilityLabel: "\(title): \(current)",
                      tint: ComposerChip.foreground,
                      contextItems: contextItems) {
-            var items = choices.map { value in
+            let currentChoices = choicesWhenOpened?() ?? choices
+            var items = currentChoices.map { value in
                 DeferredMenu.Item(title: label(value), checked: value == selection) {
                     selection = value
                 }
             }
-            let others = choices.filter { $0 != selection }
+            let others = currentChoices.filter { $0 != selection }
             if let handoffAction, !others.isEmpty {
                 items.append(.separator)
                 items.append(DeferredMenu.Item(

@@ -5738,14 +5738,22 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-f1b339e5"
   design = "docs/design-415-local-models-app.md"
   title = "Local models in the app: discovery, download state, agent registration"
-  status = "done"
+  status = "now"
   note = "The UX rung, after the substance: the Settings/model surface lists the local server's downloaded models with their measured tier + conformance badge (from the battery phase), one action registers a model as a selectable chat agent per project or globally (the ChatAgentPrefs chain extended past claude/codex/gemini), and the composer picker shows it with its quota-free badge (no cloud spend -- the whole point). Honest states: server unreachable, model not graded yet, graded-but-tool-unsafe (chat-only). No model DOWNLOADING inside commandem (ollama pull owns that; route-never-rebuild) -- at most a copyable command when a named model is absent."
   campaign = "Open-source local models as first-class agents"
   issue = 0
 
+  [[mission.task]]
+    id = "t-fdef53dc"
+    title = "Refresh the mounted Local model menu after asynchronous catalog discovery"
+
   [[mission.comment]]
     text = "2026-09-26 CLOSED after implementation audit and the missing evidence rung. Trigger: the app already discovered local models, but Settings discarded grade/conformance evidence and retained stale non-empty rows after an empty or unreachable refresh. Mechanism: model --agent local --json returned only model strings, and the Swift catalog ignored valid empty results. Change: added additive server/state/evidence fields, conservative tool-ready classification only for tool grade plus complete escape-free conformance, honest unreachable/no-model states, stale-list clearing, readiness badges, and one-click global/project selection; downloads remain provider-owned. Effect: a local model can now be selected with visible evidence about whether it is measured for chat or verified for tools. Verification: focused Go evidence tests; 19 Swift catalog tests; full Go/e2e and Swift commit gates; 175-view snapshot catalog; inspected 58e-local-model-manager at 920x1050 with verified/chat-only rows visible and unclipped. Confidence high for contract and UI behavior; no live Ollama invocation was claimed in this slice."
     at = "2026-09-26T14:41:17Z"
+
+  [[mission.comment]]
+    text = "Owner reported missing downloaded models in the Agent list. Installed read-only CLI catalog is ready with 11 models and Local is not hidden. Current UI groups weights under Agent Local, then Model; individual weights are not separate Agent entries. A real mounted fake-CLI test on unchanged production delivered two models but the existing menu retained only Local default; empty-before and reconstructed-both-model opposite controls passed. Cause: ProviderSelectionMenu captured pre-discovery choices. Narrow treatment resolves the cached in-memory Model choices when the deferred menu opens, with no IO in that callback. Exact GREEN and integration gates pending; no provider/inference, install, restart or push."
+    at = "2026-10-17T19:20:11Z"
 
 [[mission]]
   id = "m-2f81cc45"

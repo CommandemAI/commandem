@@ -958,7 +958,7 @@ enum ChatModelPrefs {
 enum ChatAgentPrefs {
     // "local" is the open-source-models agent (phase 412): a model on the
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
-    // chat-only until the gated tool loop ships, zero cloud spend.
+    // with Commandem-owned gated tools; unattended remains unavailable.
     static let builtIn = ["claude", "codex", "gemini", "antigravity", "local"]
     static var all: [String] { builtIn + AgentModelPreferences.apiAgentIDs() }
     // Global default (audit quick-win #1): the agent a NEW project's chat
