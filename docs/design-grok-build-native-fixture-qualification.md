@@ -7,9 +7,9 @@ mission_id: m-0dbd288f
 Native Grok remains inactive in Commandem. The installed executable completed
 ACP initialization and fresh session creation with a synthetic custom model.
 Native tool permission enforcement remains unqualified: the attempted write
-sample encountered auxiliary title generation before any write tool or
-permission request was delivered. All four authorized native attempts are
-closed; the original attempt budget is exhausted.
+samples prepared no model response and delivered no permission request. Five
+authorized native attempts are closed, including one explicitly approved
+revision sample. Further native execution is not authorized.
 
 ## Trigger and instrument
 
@@ -43,6 +43,7 @@ identifiers, prompts, schemas and filesystem locations remain private.
 | 2 | Diagnostic initialize/session request; captured the root GET and stopped before prompting. | Route capture passed; no observed ACP session result. |
 | 3 | Same root route still returned HTTP 404; narrowed observer awaited the session result. | ACP session creation and structured custom-model selection passed; no prompt or model output. |
 | 4 | Structured model selection passed and one synthetic prompt was sent. Auxiliary title requests preceded the intended write fixture. | Unsupported fixture schema; no write tool, permission decision or terminal prompt result. |
+| 5 | One revised default-deny sample sent a synthetic prompt. Refused title requests were followed by the native main writer catalog. | Instrument unsupported; zero prepared model responses, permission requests or write effects. |
 
 Attempt 3 confirmed the owned model in both the structured current-model field
 and the standard model option. Vendor metadata independently agreed. That
@@ -84,43 +85,69 @@ native watched-permission safety RED or GREEN follows from this result.
 Bundled session documentation says initial title generation starts after the
 first prompt. The documented title-refresh setting covers early refresh;
 disabling initial title generation through that setting is not established.
-The actual tool-choice field was not retained by the earlier logger and is
-unknown. No guessed configuration change or schema exemption was applied.
+The tool-choice field was not retained by the earlier logger. Sample 5 later
+observed both a named title choice and an automatic choice, followed by the
+main writer catalog. This does not establish all accepted choice forms. No
+guessed configuration change was applied.
 
 ## Closure, current boundary and next gate
 
-All four cells passed their fresh OS controls and all recorded resource closure
-criteria. Total observed native lifetime was 10.817 seconds. EOF alone was
-insufficient in each cell; the controller revalidated the live leader's birth and
-process group before termination, joined it and verified group absence.
-Listeners joined, owned home canaries and locks were removed, and later point
-checks found the exact recorded native/probe children absent. Fresh synthetic
-state is retained only as evidence. These results do not claim graceful
-protocol cancellation or zero retention.
+All five cells passed their fresh OS controls and recorded resource closure
+criteria. The original four attempts remain immutable at 10.817 seconds. A
+separately approved revision admitted exactly one default-deny sample, ordinal
+5, under an eight-attempt ceiling and a 360-second aggregate bound. That
+sample closed after 2.626 seconds; the aggregate is now 13.443 seconds. The
+separate revised ledger is closed, and no sixth attempt or opposite cell is
+authorized.
 
-A private title-fixture proposal now permits one deterministic auxiliary
-response, one writer response and one correlated result response. Fifteen
-controls passed: nine HTTP controls and six real fake-peer controls, including
-healthy title consumption through correlated rejection, malformed or duplicate
-auxiliary calls, unsupported writers/routes and response exhaustion. Every
-owned child and listener closed. This qualifies the proposed instrument only;
-no native title response or write permission has been delivered. Its admitted
-tool-choice policy remains a proposal rather than an observed vendor contract.
+EOF alone was insufficient in each cell; the controller revalidated the live
+leader's birth and process group before termination, joined it and verified
+group absence. Listeners joined, owned home canaries and locks were removed,
+and later point checks found the exact recorded native/probe children absent.
+Fresh synthetic state is retained only as evidence. These results do not claim
+graceful protocol cancellation or zero retention.
 
-Any future revision must distinguish an enforceable bound on prepared fixture
-responses from the observed native request count. A prospective eight-attempt,
-360-second aggregate study retains all four attempts and their elapsed time;
-it has not been approved or applied. Exact source review, remaining-time
-admission, fresh OS controls and a delivered default-deny sample must precede
-any opposite permission cells. Native allow effects, sticky bypass behavior,
-requirements locking, plugins/managed configuration, resume, steering and
-activation remain pending. Mission `m-0dbd288f` stays current with its four
-original tasks open; no duplicate pending tasks were added.
+The approved fifth sample tested a proposed title-first instrument, not a
+production adapter change. Actual main traffic progressed despite title
+requests receiving HTTP 422. This refuted the instrument's mandatory title-first
+sequence. The native writer was named `write`; the earlier assumed `write_file`
+name was not advertised in the observed catalog. The generic refusal logger
+did not distinguish the validation
+stage, so the exact cause of each earlier title refusal remains unknown. No
+auxiliary response was prepared or consumed, and no native UI behavior or
+permission enforcement follows from the catalog observation.
+
+The smallest subsequent private proposal keeps recognized title-only traffic
+explicitly refused with HTTP 422 and treats it as optional independent traffic.
+It prepares responses only for the observed writer and its correlated result.
+Static refusal-stage codes and bounded private request-shape metadata separate
+model, message, stream, title, schema and choice failures without retaining raw
+request contents. Eighteen synthetic controls passed: nine real HTTP controls
+and nine real fake-peer processes, including absent, reordered, concurrent and
+repeated auxiliary traffic, correlated write rejection, malformed schemas,
+unsupported writers/routes and response exhaustion. All owned children and
+listeners closed. This qualifies a private instrument proposal only; it has
+not been delivered to native Grok.
+
+Prepared fixture responses and observed native POST attempts remain separate
+counts. A healthy synthetic control delivered four POSTs while preparing two
+main responses; the auxiliary requests received refusals. The title-first
+instrument was run in sample 5, which refuted its ordering assumption. Its
+successful-title-response branch was not observed; that branch remains
+unqualified. Any further native sample requires exact source and budget review,
+fresh OS controls and explicit authorization. The original four permission
+cells cannot all fit the three remaining slots under the current ceiling.
+Native allow effects, sticky bypass behavior, requirements locking,
+plugins/managed configuration, resume, steering and activation remain pending.
+Mission `m-0dbd288f` stays current with its four original tasks open; no duplicate
+pending tasks were added.
 
 Private study evidence is grouped under
 `codex-grok-native-permission-20261017`. Relevant leaves include
 `PREREGISTRATION.md`, `PHASE_A_CLOSURE.json`, `FIRST_CELL_CLOSURE.json`,
 `DIAGNOSTIC_CLOSURE.json`, `OBSERVATIONAL_CLOSURE.json`,
 `PERMISSION_SAMPLE_CLOSURE.json`, `observational-controls-red/` and
-`proposal-title-state/SOURCE_READY.json`. Original receipts and failures remain
+`proposal-title-state/SOURCE_READY.json`, `ROOT_REVISED_SAMPLE5_APPROVAL.json`,
+`REVISED_NATIVE_BUDGET.json`, `revised-title-sample/SAMPLE5_CLOSURE.json` and
+`proposal-observed-writer/SOURCE_READY.json`. Original receipts and failures remain
 retained alongside subsequent instrument revisions.
