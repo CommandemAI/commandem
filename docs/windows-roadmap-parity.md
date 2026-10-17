@@ -71,6 +71,36 @@ reported one nullable test warning; the assertion now binds a checked
 non-null group list, and the repeat passed without warnings. Both runs
 remain recorded. This is not native Windows or WinUI acceptance.
 
-Native tests, builds and mounted treatment qualification are pending. No installed
-Windows app, live service, smaller-window or physical-x64 acceptance is
-claimed. Physical-x64 release qualification remains a separate open task.
+The candidate `d2b4e611` passed all 553 native Windows tests, retaining the
+prior 525 exact test identities and names. ARM64 Debug product and treatment
+fixture builds had zero warnings/errors; the exact PowerShell UI observer
+also compiled. The native test recipe did not summarize compiler warnings,
+and actual testhost CPU remains unmeasured.
+
+Mounted NativeGreen passed 263 steps, including actual navigation/mode
+selection, due/note-only and reused-record updates, five unchanged-row
+reference controls, null/empty/fault recovery, scoped authority counts and
+unchanged populated Chat. Refresh/setup and separate old-API/disposal arms
+are labelled production-component operations. They are not physical-input
+or invented UI-button claims. Every actual task settled; mutations were zero.
+
+Sample2 passed root and independent original-image/native-BGRA review before
+Full4. All four final Projects/Missions/stale/empty originals passed the same
+review, with three equal opaque native frames per capture. Full4's 74 steps
+observed the actual faulted read and successful empty response. Mission rows
+below the fold were covered by native scrolling controls, not claimed visible
+in every screenshot. Six unmodified originals are retained under
+`orchestration/screens/windows/roadmap-20261017-d2b4e611/`.
+
+`CONTROL_GATE_ROADMAP.json`, `SAMPLE_GATE_ROADMAP.json`,
+`FULL_GATE_ROADMAP.json` and `ROOT_FINAL_CLOSURE_REVIEW.json` record the
+separate verdicts. Fresh final closure verified 138 source inputs, 264 files
+each for product/treatment/reference fixture, 25 private inputs and three
+267-file runtime maps. Processes, tasks and unresolved owned identities were
+absent, settings were checked by existence only, and no cleanup signals were
+sent. A reused PID had a different birth and was left alone. The VM claim is
+released. Historical baseline failure remains preserved as a failure.
+
+This qualifies the synthetic supplied-API linked native shell at the measured
+viewport. No installed Windows app, live service, smaller-window or physical
+x64 acceptance is claimed. Physical-x64 release qualification remains open.

@@ -19429,6 +19429,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-96e003a1"
     title = "Qualify Windows roadmap rollup parity with Android and web"
+    done = true
 
   [[mission.task]]
     id = "t-73fe5146"
@@ -19545,6 +19546,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Starting separate roadmap rollups t-96e003a1 after run-history land 3358bf49. Before edits, actual unchanged native Roadmap received one generated response and rendered all five current mission references/titles, known tasks, unknown status and reported root counts. Both project progress summaries, current mission, active count, due and note were absent: qualified functional RED, carrier 1 / wrapper 80 / natural host 0. Fresh separate source/runtime/resource closure passed. Reviewed Windows-only presentation and UI now applied for Projects/Missions, honest nullable counts, unknown statuses, due/note and complete revision-cached display keys; tests/build/screenshots remain pending. No new wire models, endpoint, Go, Swift, web or Android changes. Criteria/evidence: docs/windows-roadmap-parity.md and orchestration/evidence/codex-windows-roadmap-20261017/ROOT_BASELINE_REVIEW.json. Physical x64 remains open."
     at = "2026-10-17T11:03:06Z"
+
+  [[mission.comment]]
+    text = "Qualified roadmap rollups t-96e003a1 on d2b4e611 after actual unchanged3358 native display-omission RED and separate resource closure. Generated-contract Projects/Missions show server progress/current/active counts, grouped unknown statuses and honest optional task/Due/Note fields; complete revision-cached display keys preserve unchanged rows. Portable28 and native553 PASS, all prior525 exact IDs/names retained; ARM64 Debug product and treatment fixture zero warnings/errors. Actual NativeGreen263 and Full74 steps pass, with due/note/reused-record delivery, five row-reference controls, null/empty/fault recovery, unchanged Chat, scoped authority and zero mutations. Sample2 admitted Full4 only after root plus independent original/native-BGRA review; all six originals graded and saved under orchestration/screens/windows/roadmap-20261017-d2b4e611/. Strict final readonly closure83ebca55 passes source138/product264/treatment264/reference264/private25/three267 runtime maps, natural owned exits, tasks/owned/unresolved empty, absent settings by existence only, no signals; reused PID left alone. VM released. Synthetic linked shell only; physical x64 t-727a80d4 and local Forget t-73fe5146 remain open, testhost CPU unknown. Evidence orchestration/evidence/codex-windows-roadmap-20261017/; normal integration follows qualification, no push/install/restart/provider action."
+    at = "2026-10-17T11:26:45Z"
 
 [[mission]]
   id = "m-85b52648"
