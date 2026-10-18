@@ -125,16 +125,9 @@ struct HomeCommandBar: View {
                 Text("Command inlet").font(.headline)
                 Spacer()
             }
-            Picker("", selection: $mode) {
-                ForEach(Mode.allCases) {
-                    Text($0.displayName).tag($0)
-                        .accessibilityIdentifier($0.accessibilityID)
-                }
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .accessibilityIdentifier("commandcenter.inlet.mode")
+            HomeInletModePicker(selection: $mode)
 
-            HStack(spacing: Space.sm) {
+            HomeInletResponsiveRow(spacing: Space.sm) {
                 scopeSelector
                 if mode == .goal {
                     Stepper("Workers: \(requestedWorkers)", value: Binding(
@@ -146,7 +139,6 @@ struct HomeCommandBar: View {
                         Button("Use Loadout") { fanoutOverride = false }.controlSize(.small)
                     }
                 }
-                Spacer()
             }
 
             HStack(spacing: Space.sm) {
@@ -543,6 +535,86 @@ struct HomeCommandBar: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// Width alternatives share only parent bindings: resizing does not replace the
+// inlet's SceneStorage, draft, dispatch actions or fetch tasks. The previous
+// five-segment inlet expanded the whole Overview beyond a narrow viewport.
+struct HomeInletModePicker: View {
+    @Binding var selection: HomeCommandBar.Mode
+
+    private var picker: some View {
+        Picker("Action", selection: $selection) {
+            ForEach(HomeCommandBar.Mode.allCases) {
+                Text($0.displayName).tag($0)
+                    .accessibilityIdentifier($0.accessibilityID)
+            }
+        }
+        .accessibilityIdentifier("commandcenter.inlet.mode")
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HomeInletSegmentFitLayout {
+                picker.pickerStyle(.segmented).labelsHidden()
+            }
+            HStack(spacing: Space.sm) {
+                Text("Action").font(.caption).foregroundStyle(.secondary)
+                DeferredMenu(title: selection.displayName, symbolName: "chevron.up.chevron.down",
+                             accessibilityLabel: "Action: \(selection.displayName)") {
+                    HomeCommandBar.Mode.allCases.map { choice in
+                        DeferredMenu.Item(title: choice.displayName, checked: choice == selection,
+                                          action: { selection = choice })
+                    }
+                }
+                .accessibilityIdentifier("commandcenter.inlet.mode")
+                .composerChip()
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+// ViewThatFits consults an ideal width. The native segmented control can
+// compress below that ideal, so offer its measured minimum for that query;
+// actual placement still receives the real available width. No breakpoint is
+// inferred from one font, locale, scale or screenshot.
+private struct HomeInletSegmentFitLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        if proposal.width == nil {
+            return child.sizeThatFits(ProposedViewSize(width: 0, height: proposal.height))
+        }
+        return child.sizeThatFits(proposal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+struct HomeInletResponsiveRow<Content: View>: View {
+    let spacing: CGFloat
+    private let content: Content
+
+    init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) {
+                content
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: spacing) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
