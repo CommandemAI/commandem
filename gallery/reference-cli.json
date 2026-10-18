@@ -906,7 +906,7 @@
     },
     {
       "name": "setup",
-      "short": "Read-only agent-profile inventory. Other setup kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
+      "short": "Read-only agent-profile inventory, or opt-in GitHub active-host status with --only gh. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false

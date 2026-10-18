@@ -18432,6 +18432,12 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-2cd98d39"
     title = "Expose only explicit setup --only gh through bounded content-free GitHub aggregate scope forge.github; preserve default agent inventory, shared health and legacy doctor/clis probes, prove fake public receiver/check/error/selection/tree opposites; all other infra/device and mixed selections remain unimplemented."
+    done = true
+
+  [[mission.task]]
+    id = "t-d1606d3a"
+    title = "Qualify internal explicit-intent AWS STS-shaped evidence through an absolute injected fake binary and exact environment only; content-free observation is not service permission, billing or account authenticity. No real cloud CLI/config/credential/provider calls, policy-floor changes, public selector or collector."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18484,6 +18490,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "G2/G3 research checkpoint only: docs/design-777-probe-cache-boundary.md pins11 sources and distinguishes approved future5min0600 cache from current always-probe/read-only behavior. Proposal caches typed ProbeResult only, retains original CheckedAt, reapplies fresh registry/privacy/receipt overlays, conservative env/bin identity and future-schema/corrupt-state retention. Current notification cooldown marker and production receipts do not universally carry typed latest final-auth failure, so complete failure-generation invalidation is a prerequisite, not a shipped guarantee. No cache or runtime writer implemented; G2/G3 remain open."
     at = "2026-10-18T06:26:51Z"
+
+  [[mission.comment]]
+    text = "Bounded t-2cd98d39 now qualified: exact setup --only gh uses the existing bounded free-status foundation and emits schema1 scopeforge.github/content-free aggregate; default agent collector, role/capacity and legacy doctor/clis command bytes unchanged. Current explicitselector absence retained as missingfeature, separate deliberately unsound projector17FAIL4healthy to21matching normal/race; expanded57normal/race and compiledCLI6+8nodes PASS, protected8source pins exact. Root combined219setup/83selectedCLI/9E2E PASS0skip, all scoped handbook/quality/search plus vet/build0. ActualCobra generated golden/JSON/markdown; only setupShort changed among167 entries. Existing checker convicted exactly2 stale summarycopies before targeted binding; bothHTML rawreversals and guide example/comment reversal byte-exact. Global review/hash metadata unchanged, 54 freshness findings remain NONACCEPTING; no real gh account/provider/cache/wizard claim."
+    at = "2026-10-18T06:53:06Z"
+
+  [[mission.comment]]
+    text = "Bounded t-d1606d3a internal AWS response foundation qualified as NEW feature only: explicit intent/absolute injected binary/nonnil exact environment, no lookup/config reader/public caller/policy-floor change. Admitted minimal STS-shaped response is observed/aws_identity_response_observed, never service permission, billing, endpoint/account authenticity or native read-only proof. Deliberate parser24FAIL7healthy and ignored-intent1FAIL controls to48matching; complete219normal/219race PASS0skip with stable48AWSIDs, vet/build0, normal hooks. Exact owned fake argv/start/cancellation/wait/tree and no canaries qualified; no real AWS CLI/help/status, credentials, metadata or provider calls. Root combined focused gates PASS; broad G9 and actual cloud verification stay open."
+    at = "2026-10-18T06:53:07Z"
 
 [[mission]]
   id = "m-ad137ec2"
