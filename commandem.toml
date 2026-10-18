@@ -21188,6 +21188,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-7d04b612"
     title = "Qualify exact-project event selection before limits and read-only bounded aggregation controls"
+    done = true
 
   [[mission.task]]
     id = "t-366d4df4"
@@ -21200,4 +21201,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 current-code realCLI synthetic controls convicted exact-project activity isolation and both limit mechanisms on pinnedGo1.27.2: project request returned foreign rows; limit1 returned a foreign row; outputlimit500 returned0target/400foreign after global per-source windows; empty target borrowed foreign rows. Unscoped/missing-project healthy opposites passed. Narrow GatherProject draft keeps legacy all-source path unchanged and finite15-ID resource sample passed; identical CLI matching, normal/race and independent final review remain pending. No feed contract, Roadmap UI or whole-feature completion claim. Evidence: codex-project-feed-20261018."
     at = "2026-10-18T18:40:10Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 project-scoped foundation accepted: authorf3735b95, exact6files, actual currentGo1.27.2 CLI isolation/outputlimit/sourcewindow REDs plus unscoped/missing-project opposites precede fix. Scoped GatherProject filters receipt/history/deploy/comment sources before windows/outputcap, excludes projectless directives and leaves legacy global/workspace path unchanged. Finite15-ID resource sample qualified; strengthened actual2s started-child deadline replaced retained25ms INVALID observer. Completeactivity39normal+39race,9CLI/design, vet/build, normalhooks and independentfinalreview pass. Root composition298library/226CLI/14E2E=538PASS0FAIL/SKIP, vet/build0,1147acceptednativefilepins preserved. Physical read/record/output and Git direct-child capture/deadline bounds are explicit, not a hard filesystem or descendant-supervision guarantee. HTTP news contract/API and Roadmap view remain unimplemented, parent stays NOW. Normal Go-only primary integration pending."
+    at = "2026-10-18T18:57:58Z"
 # <<< commandem roadmap <<<
