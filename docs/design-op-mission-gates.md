@@ -174,3 +174,17 @@ providers. No loopback test is deferred by this unit; no real provider, owner
 operation/week, native app, install or push was exercised. Full repository and
 native acceptance belongs to coordinator integration. The separate in-loop
 brakes/verifyguard task remains open; pinning and typed gates do not close it.
+
+## Status addendum (2026-10-18 UTC)
+
+The separately open brakes/verifyguard follow-up named above subsequently
+landed as `8ac3fffc4eac846fcf6e6a5c826fbaa23d4f8750`, an ancestor of the
+source-only review at `e66f0d7d`; roadmap task `t-25d92e3a` is done. The earlier
+open/pending statements preserve this Mission-gate unit's original handoff
+boundary, not the current status of that later task. The current scheduler's
+between-stage brake checks and stacked-suite `Scan`/`Severe` call are described
+in [the later causal record](design-op-brakes-verifyguard.md), with its existing
+fixture controls and remaining limits. No historical criteria, results or
+counts above are regraded. This documentary review ran no control, runtime or
+full-suite test and adds no broader verifier-security or unattended-rollout
+claim.

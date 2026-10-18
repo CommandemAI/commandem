@@ -249,6 +249,24 @@ broken private variant used to calibrate the control where required.
    or unattended scheduling. See `docs/design-op-brakes-verifyguard.md`
    for criteria, exact delivery evidence, qualification and remaining limits.
 
+**Status addendum (2026-10-18 UTC).** The bounded audit-item-7 follow-up
+subsequently landed as `8ac3fffc4eac846fcf6e6a5c826fbaa23d4f8750`, an ancestor
+of the source-only review at `e66f0d7d`; roadmap task `t-25d92e3a` is done.
+The "full integration pending" wording above records the author's original
+qualification handoff, not a currently outstanding task. Current source reloads
+the operation and checks brakes between stage dispatches, and applies the
+existing Go-focused `Scan`/`Severe` policy to a passing stacked suite's committed
+changes while preserving the raw suite result. The existing
+`TestOpSchedulerBrakesBetweenIntegratedStages`,
+`TestOpSchedulerNativeSignalsBetweenStages`, and
+`TestIntegrateProjectStackedSuiteRejectsKnownVerifierSubversion` controls name
+those bounded behaviors; this documentary review did not execute them anew.
+See [the brakes/verifyguard record](design-op-brakes-verifyguard.md) for the
+original controls and limits. Operation-midturn polling, signal persistence,
+atomic cross-process admission, unattended execution and the deferred runner
+features above are not closed by that task. This addendum makes no new runtime,
+full-suite, all-language verifier-security or rollout claim.
+
 ## Causal chain
 
 - **Trigger.** The owner watched the 2026-10-14 coordinator session run group 1
