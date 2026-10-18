@@ -632,6 +632,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			return
 		}
 		recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
+		// The request is terminal even without a human answer. Retire its
+		// matching card before reporting the existing timeout denial.
+		g.emit(ChatEvent{Event: "confirm_resolved",
+			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),

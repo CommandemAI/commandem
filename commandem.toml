@@ -20867,11 +20867,17 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 
 [[mission]]
   id = "m-607916b1"
+  design = "docs/design-browser-access-recovery.md"
   title = "Make browser access reusable and diagnosable across project agents"
   status = "now"
-  note = "Owner reports projects stuck repeatedly asking for browser access. Source audit: reusable policy accepts command/file.write, Claude maps Bash/Write/Edit only, browser MCP gets empty shared pattern and Once-only UI; reported prompt owner remains unconfirmed. Reuse existing grant store/scopes, preserve deny-by-default, diagnose tool/provider/browser/OS owner and stop silent stalls. No browser/TCC/policy grant changes authorized by this record."
+  note = "Owner reports projects stuck repeatedly asking for browser access; actual prompt owner remains unconfirmed. Default Claude hook excludes general browser MCP; unknown tools would be Once-only IF delivered to this bridge. Independently accepted real-socket RED/GREEN: current timeout denied and cleaned registry but emitted zero retirements; minimal timeout-deny exact-ID event makes both cases deny and retire once. Lifecycle/source/reason/message/cleanup/grant-absence checks pass. Integration pending; mounted UI and browser cause unclaimed. Reuse existing grant store only after exact trusted adapter/server/tool/schema/resource qualification; no live browser/TCC/policy writes."
   issue = 0
   estimate = "M"
+
+  [[mission.task]]
+    id = "t-a9659e98"
+    title = "Qualify and retire ordinary timeout-deny approval presentation without changing authority"
+    done = true
 
 [[mission]]
   id = "m-73663058"
