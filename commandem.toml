@@ -18158,6 +18158,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-8b8c65c7"
     title = "Qualify exact template provenance persistence through beginSwarm: copy the existing immutable TemplateRef into real private records, preserving nil callers, parent-supplied identity, roster/caps/verifier and legacy launch semantics; no public execution or detach admission."
+    done = true
 
   [[mission.task]]
     id = "t-56836ec5"
@@ -18254,6 +18255,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18: bounded S8 preview foundations qualified together on whole8e82. Source-aware one-pass task APIs preserve opaque inserted values/no Git; exact-full-ID Swarm reader observes one bounded selected record without quarantine; management/preview CLI has actual loader/mutation/delivery/static-group omission REDs and matching GREEN; optional initial routes have 5 failed nodes/3 healthy in ignored-route baseline then distinct fake agent/profile/model/Claude-effort/verifier delivery with nil/global+A6 preserved. Combined179 library normal+179race,232 selected CLI normal+232race,16 focusedE2E PASS/0FAIL/0SKIP; affected vet/build0, actual generated references exact and global reference_errors0. Swarm help DOC_MISMATCH -> actual corrected help PASS; only4 generated Markdown flag rows changed,167verb JSON/rootgolden/HTML unchanged. Ordinary startup housekeeping remains UNQUALIFIED with separate pending t-56836ec5; declared preview routes are unvalidated, no public execute/detach/decompose/from/merge admission. Broad S8 remains OPEN. Future provenance t-8b8c65c7 and explicit capture t-9be6304a pending. No full repository suite/native/provider/install/push/restart; historical global54docs freshness remains NONACCEPTING."
     at = "2026-10-18T08:00:03Z"
+
+  [[mission.comment]]
+    text = "2026-10-18: TemplateRef persistence prerequisite qualified (t-8b8c65c7). Compilable ignored-reference baseline produced exactly1 semantic FAIL/5 healthy PASS in real private beginSwarm records; optional field +4-line value copy gives exact6PASS. Existing launch/detach selected17 normal+17race PASS and stable design-ID1PASS again on wholef8fa; author Swarm42normal/race, template53normal/race,vet/build/hooks PASS. Legacy nil reference omits the JSON field; parentID/header/roster/caps/verifier/plan remain exact, raw launch source reverses byte-exactly. Pin is caller-supplied provenance, not independent authenticity/validation or concurrency proof. No public template execution/detach/provider/native/install/push/restart; broad S8 remains OPEN. Separate startup diagnostic and save-from units remain pending."
+    at = "2026-10-18T08:05:55Z"
 
 [[mission]]
   id = "m-58d35481"
