@@ -589,10 +589,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("deny", false, "With --run on a Managed Agents session: deny the pending tool call(s) instead of allowing them.")
 				fs.String("reason", "", "With --run --deny on a Managed Agents session: the deny_message explaining the denial to the agent.")
 			}, cmdApprove)),
-		leafCobra("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
-			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit machine-readable JSON.")
-			}, cmdApprovals),
+		newApprovalsCobra(),
 		leafCobra("approve-tool <id>", "Allow or deny a pending tool approval (from `commandem approvals`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("allow", false, "Allow the tool call.")
@@ -2108,6 +2105,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryApprovalsExplain(args); handled {
+		return code
+	}
 	if handled, code := trySwarmInspection(args); handled {
 		return code
 	}
