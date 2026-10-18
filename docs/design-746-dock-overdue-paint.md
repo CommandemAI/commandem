@@ -20,9 +20,11 @@ test state. Check ownership before touching pending. Preserve one queued write
 for an ordinary burst, latest-target replacement, and the production 3-second
 minimum assignment gap. Do not change the existing DockTile badge state machine.
 
-Measured effect: the same actual-icon regression now passes, along with all13 existing mood-selection, hosted-label, burst and flap checks. Production badge code remains byte-identical. Full native integration and installation are separate gates; no live-owner Dock-pixel claim follows from these fixture results.
+Measured effect: the same actual-icon regression now passes, along with all 13 existing mood-selection, hosted-label, burst and flap checks. Production badge code remains byte-identical. Full native integration and installation are separate gates; no live-owner Dock-pixel claim follows from these fixture results.
 
 Confidence: the isolated stale-repaint defect is convicted. The present owner's
 symptom has not been attributed to it. Standing mood priority can intentionally
 keep a failed mood above working; live MenuBarExtra observation and the external
 Dock compositor are not qualified by an isolated application-icon test.
+
+Release: the complete 3,704-method native gate passed (3,653 passed, 51 expected skips). The fix was normally integrated and installed from 66fd3da3 with verified package/signature/source identity and preserved app-process lifetime. The broader Mission remains open for live-state attribution and the owner’s mood-priority preference.

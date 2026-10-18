@@ -17043,6 +17043,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-fe359971"
     title = "Prevent overdue queued Dock paints from overwriting a newer immediate activity state"
+    done = true
 
   [[mission.comment]]
     text = "Reopened 2026-10-12: owner repeated the same complaint after c53b8314/0d6c88b0 landed, so that fix did not resolve it. bcadd837 added MascotDock.resetForTesting/appliedForTesting (previously no reset or inspection seam at all, per c53b8314's own commit message) and MascotMoodUpdateTests, which PROVED red-then-green that c53b8314's flap-cancel fix is real, and PROVED the in-process pipeline (bearMood -> MenuBarLabel.body re-render -> onChange -> MascotDock.apply -> NSApp.applicationIconImage) works end to end given its ~3.6s coalescing window. bcadd837 also added a speculative .id(MascotExpr.from(mood)) on the tray icon as a mitigation for the one thing that test cannot reach: MenuBarExtra hosts its label through a private AppKit bridge, not a plain NSHostingView, so a bridge-level repaint failure is invisible to any off-screen test. Independent audit flagged that .id() as possibly inert and the Dock symptom as still unexplained if the bridge itself is the blocker. Per the causal directive (ship the instrument before another guess), this session added MoodLog (mood_updates.log under the support dir, mirrors the render_storms.log/switch_timings.log pattern): body-onchange lines from the REAL MenuBarLabel onChange closure (proving the real app's body re-evaluates and observes each new mood) plus dock lines naming MascotDock's exact outcome per call (applied-immediate/queued/coalesced-into-pending/cancelled-flap-to-current/applied-trailing/trailing-noop). Verified in-test that the log format is correct and discriminating. Still unverified: the actual installed app's log contents after a real mood change, and whether the real tray/Dock pixels repaint -- no Screen Recording permission in this environment, so a live screen-capture A/B and/or reading the owner's own mood_updates.log after a relaunch is the next step, not another state-machine edit."
@@ -17063,6 +17064,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Current-source isolated RED qualified: all delivery controls passed, then quiet→queued alert→new immediate commanding was overwritten by overdue alert callback; actual NSApplication icon bytes also reverted. Fix invalidates callback ownership and clears superseded pending work while retaining the production three-second coalescing gap. GREEN and native integration still pending; this does not yet establish the reported live worried-face cause, and existing failure-priority policy remains unchanged pending owner choice."
     at = "2026-10-18T09:06:04Z"
+
+  [[mission.comment]]
+    text = "Narrow callback defect shipped in 66fd3da3: current-source isolated RED proved an overdue queued alert icon overwrote a newer immediate working icon, including actual NSApplication image bytes. Generation ownership now prevents that stale write; all 14 Dock checks, full native gate and signed installation passed. Badge code and mood-priority policy remain unchanged. This does not prove that callback ordering caused the current field report: unresolved failed runs still outrank working by existing policy, and source logs lack current-process attribution. Mission stays open for the live symptom and pending owner priority preference; no owner app restart or external Dock-pixel claim."
+    at = "2026-10-18T09:39:08Z"
 
 [[mission]]
   id = "m-3a1095a4"
@@ -20935,8 +20940,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-3f312136"
   design = "docs/design-toolbar-composer-surfaces.md"
-  title = "Theme-matched glass toolbars and a coherent modern composer"
-  status = "now"
+  title = "Consistent themed toolbars and a coherent modern composer"
+  status = "done"
   note = "Owner requested committee audit: toolbar icons appear vertically off-center, glass differs from default theme, and input area should share the treatment. Three independent reviewers identified strip height/inset conflict and independent palette/accent resolution. Measure mounted baseline before correction; preserve text input and drag behavior; qualify default light/dark screenshots and full native gate."
   issue = 0
   estimate = "M"
@@ -20959,6 +20964,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-da44cdb5"
     title = "Match composer and toolbar surface colors to Roadmap theme roles; qualify real side-by-side default and authored-theme renders"
+    done = true
 
   [[mission.comment]]
     text = "Three-reviewer audit complete. Baseline glass project allocation28 vs fitting34 produces +3pt center and -3pt margin; actual backing varies by accent; input AX label nil. Raw-frame symbol center checks refuted by healthy alignment-rectangle control. Corrected candidate3 focused cases PASS; composed default light/dark sample and focus/opaque checks still running. Original failed runs preserved."
@@ -20979,4 +20985,28 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Source/focused qualification completed: composer and exact production Roadmap health-card9patches now all0RGBdelta across defaultlight/defaultdark/authored; liveA/elevated-only/surface-only/reset48comparisons PASS with same native identities. The live control additionally convicted and fixed surface-only chat-toolbar repaint loss at the representable boundary. Dock overdue callback test plus13existing mood tests pass; live owner symptom attribution and policy remain open. Full native integration and normal installation pending."
     at = "2026-10-18T09:13:40Z"
+
+  [[mission.comment]]
+    text = "Shipped from 66fd3da3 on 2026-10-18. Composer now uses the same elevated card role as Roadmap; authored toolbar grounds paint exactly, and surface-only chat-toolbar changes repaint without remounting controls. Current-source RED and 28 focused GREEN checks, nine zero-delta static comparisons, 48 same-host controls and viewed screenshots qualify the fixes. Unfiltered native gate: exact 3704 test identities, 3653 passed, 51 expected skips, none failed; all prior identities retained. Whole-main adoption preserved every native source pin and 22 smoke checks passed. Normal land and one standard signed installation verified full bundle equality, persistent identity, ARM64 and both CLI slice revisions. The existing app process was preserved; new code loads when the owner chooses Relaunch."
+    at = "2026-10-18T09:39:06Z"
+
+[[mission]]
+  id = "m-5289c6cc"
+  design = "docs/design-roadmap-project-home-news.md"
+  title = "Make Roadmap a dynamic project homepage with scoped live news"
+  status = "next"
+  note = "Owner proposal 2026-10-18: add a compact scrollable live project-news area above the roadmap. Design-first: recorded events, source links, stable reading position, urgent decisions, stale/partial states and generated shared clients. Three read-only source reviews identify project filtering before limits and bounded read/refresh controls as prerequisites; no feed implementation or approved architecture is claimed."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-7d04b612"
+    title = "Qualify exact-project event selection before limits and read-only bounded aggregation controls"
+
+  [[mission.task]]
+    id = "t-366d4df4"
+    title = "Define the shared versioned feed, freshness and older-page contract using generated client types"
+
+  [[mission.task]]
+    id = "t-b2f8ea24"
+    title = "Review the compact native layout and prove stable reading position, drafts and selection before rollout"
 # <<< commandem roadmap <<<
