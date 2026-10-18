@@ -28,6 +28,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -63,6 +64,15 @@ func Parse(data []byte) ([]Finding, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("findings report does not parse as a JSON array: %w", err)
+	}
+	// Decode alone accepts a valid prefix. Observe EOF before admitting any
+	// entries so a second document or malformed suffix cannot be ignored.
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err != nil {
+			return nil, fmt.Errorf("findings report has invalid trailing data: %w", err)
+		}
+		return nil, fmt.Errorf("findings report must contain exactly one JSON array")
 	}
 	if len(raw) == 0 {
 		return nil, fmt.Errorf("findings report must be a nonempty array")
