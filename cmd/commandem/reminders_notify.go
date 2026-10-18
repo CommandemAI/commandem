@@ -47,3 +47,19 @@ func runOwnedReminderWatcher(ctx context.Context, interval time.Duration, s *age
 func ownedReminderNotificationSender(ctx context.Context) notifySender {
 	return func(project, reason string) error { return sendOwnedNotification(ctx, project, reason) }
 }
+
+// Attention owns the command lifetime. Stop and join its owned-reminder
+// companion before returning, without cancelling the original caller context.
+func runNotifyWithOwnedWatcher(ctx context.Context, owned func(context.Context), attention func(context.Context) int) int {
+	childCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		owned(childCtx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	return attention(ctx)
+}
