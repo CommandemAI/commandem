@@ -1,6 +1,7 @@
 package agentaccount
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -25,6 +26,9 @@ func ClaudeStatus(output []byte) (ClaudeStatusEvidence, bool) {
 // ParseClaudeStatus also distinguishes an explicit signed-out status from an
 // unparseable core response for read-only inventory consumers.
 func ParseClaudeStatus(output []byte) (ClaudeStatusEvidence, bool) {
+	if !uniqueClaudeLoginAssertion(output) {
+		return ClaudeStatusEvidence{}, false
+	}
 	var status struct {
 		LoggedIn         *bool           `json:"loggedIn"`
 		AuthMethod       string          `json:"authMethod"`
@@ -40,6 +44,40 @@ func ParseClaudeStatus(output []byte) (ClaudeStatusEvidence, bool) {
 	_ = json.Unmarshal(status.OrgName, &org)
 	return ClaudeStatusEvidence{LoggedIn: *status.LoggedIn, Method: status.AuthMethod, Plan: status.SubscriptionType,
 		BillingKind: ClaudeBillingKind(status.SubscriptionType, source), OrgName: ClaudeShareableOrgName(org)}, true
+}
+
+// Count only the recognized top-level core member. The ordinary typed decode
+// below still owns syntax/type admission and optional metadata. Unknown future
+// fields and nested objects retain their existing behavior, including repeats.
+func uniqueClaudeLoginAssertion(output []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(output))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := false
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		key, ok := token.(string)
+		if !ok {
+			return false
+		}
+		// encoding/json matches struct field names case-insensitively. Token
+		// decoding also unescapes names before this comparison.
+		if strings.EqualFold(key, "loggedIn") {
+			if seen {
+				return false
+			}
+			seen = true
+		}
+		var ignored json.RawMessage
+		if decoder.Decode(&ignored) != nil {
+			return false
+		}
+	}
+	return seen
 }
 
 func (s ClaudeStatusEvidence) Report(account string) map[string]any {
