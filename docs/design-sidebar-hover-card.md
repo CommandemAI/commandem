@@ -180,3 +180,21 @@ layout/display servicing, all five method bodies, offscreen geometry and
 original deadlines. The exact five then passed in 30.191 seconds including
 build. No foreign event dispatch or product change was introduced. The
 complete integration gate must still be repeated on this corrected source.
+
+### Final integration result
+
+The corrected candidate completed the second unfiltered Swift suite on
+2026-10-18: all 3,688 exact method identities, 3,637 passes, 51 expected
+skips and no failures, missing methods, duplicates or changed statuses.
+All 3,640 baseline results and the explicit 48 additions were retained.
+The run exited naturally in 599.105 seconds with frozen source unchanged
+and its owned process group closed. Independent review qualified the raw
+result. The previous failed full run remains recorded; the unchanged
+transcript first-paint test passed this time, without establishing the
+cause of its earlier failure.
+
+The batch also includes seven nil-default gesture lifecycle observation
+tests. That instrument does not enable held-right global gestures. The
+hover feature's opt-in pending pair and inspected native component images
+remain separate evidence; no installed-app, physical-pointer or complete
+full-window-gallery claim is added by this integration.

@@ -16971,6 +16971,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Right-click prerequisite: nil-default typed engine observer now reports captured cycle/context and first actual terminal, with release latching before callbacks and notification after existing cleanup. Exact16 focused tests passed (7new/9existing); first compile/bound INVALID retained. A15 did not convict unsafe fallback. Observer does not dispatch or change global button2 activation; six-region right-click adapter and native receiver gates remain open. Normal commit/full integration pending."
     at = "2026-10-18T02:45:41Z"
 
+  [[mission.comment]]
+    text = "Nil-default engine cycle/terminal observation prerequisite qualified in complete full suite3688 IDs0FAIL on source5db1d935 (7 new observation controls plus existing native controls). This does not activate held-right input; current middle-button feature remains shipped. Reviewed private adapter and actual receiver acceptance remain separate unfinished follow-up work."
+    at = "2026-10-18T05:39:59Z"
+
 [[mission]]
   id = "m-5acdfaac"
   design = "docs/design-745-rightclick-replay-spike.md"
@@ -20701,7 +20705,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-6367d005"
   title = "Sidebar hover cards for condensed and expanded project rows"
-  status = "now"
+  status = "done"
   note = "User priority takeover of preserved Claude 91f955db and six staged follow-up files. Current main has no card; qualify local mounted onHover delivery, dwell and healthy pass-through controls before importing owned hunks. Preserve ledger birth/recovery authority and toolbar work. Evidence: codex-sidebar-hover-20261017/PREREGISTRATION_a2.md."
   issue = 0
 
@@ -20728,4 +20732,44 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "First full integration completed all3688 expected IDs:3631PASS51SKIP6FAIL. Five new controller methods rejected unresolved shared-queue events; one existing transcript first-paint assertion failed (cause unknown, failed run retained). Removing only generic event draining preserves all5 controller method bodies/deadlines/offscreen geometry and own layout/display; exact5 then passed30.191s. Normal correction hook and complete rerun pending; no foreign dispatch/product animation change."
     at = "2026-10-18T03:10:02Z"
+
+  [[mission.comment]]
+    text = "Qualified integration: complete unfiltered Swift599.105s natural0, exact3688 IDs3637PASS51SKIP0FAIL; baseline3640 and48 additions exact, source pins stable/group closed, independent A98. Earlier six-method failed full retained; unchanged first-paint test passed in corrected run without proving earlier cause. Native hover controls/pending pair/component pixels qualified; no installed-app/physical-pointer/full-window-gallery claim. Source7f32d350 +observerf6f44e51 +testfix5db1d935; normal metadata/actual land follows."
+    at = "2026-10-18T05:39:58Z"
+
+[[mission]]
+  id = "m-5a3b8117"
+  title = "Use held-right desktop gestures while preserving native menus and per-client support"
+  status = "next"
+  note = "Owner requested consistent held-right activation instead of middle-button drawing. Current source remains middle/default-off. Nil-default cycle observer is qualified; private six-region adapter source reviewed, but lazy first-event delivery, child arbitration, chords and actual receiver baselines remain unqualified. Original sidebar baseline stopped before input; preserve it. No provider/install/restart required."
+  issue = 0
+  estimate = "M"
+
+  [[mission.task]]
+    id = "t-24098be2"
+    title = "Qualify real sidebar/editor native menus and existing six-region controller controls before held-right activation"
+
+  [[mission.task]]
+    id = "t-577127b3"
+    title = "Implement and qualify shared held-right adapter, lifecycle/chords and truthful help with normal gates"
+
+  [[mission.task]]
+    id = "t-4d8da1d3"
+    title = "Record exact per-client activation support and accepted-source freshness without claiming unsupported parity"
+
+[[mission]]
+  id = "m-607916b1"
+  title = "Make browser access reusable and diagnosable across project agents"
+  status = "now"
+  note = "Owner reports projects stuck repeatedly asking for browser access. Source audit: reusable policy accepts command/file.write, Claude maps Bash/Write/Edit only, browser MCP gets empty shared pattern and Once-only UI; reported prompt owner remains unconfirmed. Reuse existing grant store/scopes, preserve deny-by-default, diagnose tool/provider/browser/OS owner and stop silent stalls. No browser/TCC/policy grant changes authorized by this record."
+  issue = 0
+  estimate = "M"
+
+[[mission]]
+  id = "m-73663058"
+  title = "Load complete chat sessions lazily from archive storage while scrolling"
+  status = "now"
+  note = "Owner wants to keep scrolling into full sessions. Current UI expands only resident messages; desktop500/provider120-200 tails and clipped bodies prevent archive access. Default renderer is manual Show earlier. API slices rolling capped snapshots and drops some truncation flags; numeric before can drift on append. Add bounded stable archive cursors and automatic older-page loading with reader anchors, privacy/profile fencing and preserved rendering limits; no provider context replay."
+  issue = 0
+  estimate = "L"
 # <<< commandem roadmap <<<
