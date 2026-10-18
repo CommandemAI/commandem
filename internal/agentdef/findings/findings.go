@@ -26,6 +26,7 @@ package findings
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -118,8 +119,9 @@ type Result struct {
 // ValidateAtHEAD checks every finding's File:Line against workingDir's git
 // HEAD: the file must exist at that revision, and Line must fall within
 // [1, N] where N is the file's line count at that same revision. Findings
-// citing the same file share one `git show HEAD:<file>` read rather than
-// one subprocess per finding.
+// citing the same file share one blob read rather than one subprocess per
+// finding. HEAD is resolved once to a full commit ID before any file read;
+// a concurrent ref advance cannot combine different revisions in one report.
 //
 // It returns an error only for an infrastructure problem (workingDir is not
 // a git repository, or a git invocation itself fails for a reason other
@@ -129,6 +131,10 @@ type Result struct {
 // discipline of reporting rather than panicking.
 func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Result, error) {
 	if err := requireGitRepo(ctx, workingDir); err != nil {
+		return nil, err
+	}
+	revision, err := resolveHEADCommit(ctx, workingDir)
+	if err != nil {
 		return nil, err
 	}
 
@@ -142,7 +148,7 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	for _, f := range fs {
 		state, cached := cache[f.File]
 		if !cached {
-			n, err := lineCountAtHEAD(ctx, workingDir, f.File)
+			n, err := lineCountAtHEAD(ctx, workingDir, revision, f.File)
 			state = fileState{lines: n, err: err}
 			cache[f.File] = state
 		}
@@ -180,17 +186,37 @@ func requireGitRepo(ctx context.Context, workingDir string) error {
 	return nil
 }
 
-// lineCountAtHEAD reads path's content at HEAD via `git show`, never the
+// resolveHEADCommit anchors this invocation to the observed commit, not a
+// mutable ref name. A missing/unborn/noncommit HEAD cannot anchor a report.
+func resolveHEADCommit(ctx context.Context, workingDir string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", workingDir, "rev-parse", "--verify", "HEAD^{commit}")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("resolve HEAD commit: %w", err)
+	}
+	oid := strings.TrimSpace(string(out))
+	if len(oid) != 40 && len(oid) != 64 {
+		return "", fmt.Errorf("resolve HEAD commit: Git returned an invalid full object ID")
+	}
+	if _, err := hex.DecodeString(oid); err != nil {
+		return "", fmt.Errorf("resolve HEAD commit: Git returned an invalid full object ID")
+	}
+	return oid, nil
+}
+
+// lineCountAtHEAD reads path's content at the pinned HEAD commit via `git show`, never the
 // working tree -- an uncommitted edit to the cited file must not change a
 // finding's verdict, since the finding describes HEAD. Returns an error
 // (never a line count) when the path does not resolve at HEAD; ValidateAtHEAD
 // treats any such error as "does not exist," matching git's own "fatal: path
 // ... does not exist in 'HEAD'" without parsing its exact wording, which
 // varies across git versions.
-func lineCountAtHEAD(ctx context.Context, workingDir, path string) (int, error) {
+func lineCountAtHEAD(ctx context.Context, workingDir, revision, path string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", workingDir, "show", "HEAD:"+path)
+	cmd := exec.CommandContext(ctx, "git", "-C", workingDir, "show", revision+":"+path)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, fmt.Errorf("read %s at HEAD: %w", path, err)

@@ -18811,6 +18811,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-cb5d70b1"
     title = "T1b disclose unprovisioned outcome gates and schedules in real Agent Builder create/compile output"
 
+  [[mission.task]]
+    id = "t-539a06ee"
+    title = "T2b pin one immutable HEAD revision across all findings file reads"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -18914,6 +18919,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded parser child t-8d435008 qualified: actual exported Parse accepted all8 invalid trailing JSON suffixes on unchanged source (2 healthy PASS/8 bad leaves+parent FAIL); minimal outer EOF admission then passes unchanged11-node table. Full findings30 nodes each normal/race, original structural gate normal/race, vet/build/design-ID and normal author hooks PASS; root findings30 each normal/race and design gate PASS. Only Parse/imports changed; HEAD observation, byte budgets, duplicate keys and public Bug hunter launch remain unqualified. Existing T1 source already has14 templates; root existing validation/compiler/gate-fixture diagnostics21 nodes each normal/race PASS, but13 scripted contracts are TEST-ONLY, not provisioned by production create/compile/deploy. Historical owner D3 preserved with dated reconciliation; named foreground prerequisite now has bounded896 implementation. T1 t-facb3efd remains pending for usable gate provisioning/adoption; broad T2 remains pending. New T1b disclosure child is pending, with no automatic reviewed gate/schedule/launch permission. Normal final record hooks/integration next; no fullGo/native/provider/install/push/restart."
     at = "2026-10-18T10:31:40Z"
+
+  [[mission.comment]]
+    text = "T2b bounded finding snapshot qualified: actual private real-Git A:a10/b1 -> B:a1/b10 advance between reads made legacy ValidateAtHEAD accept impossible a10+b10 (bad leaf+parent FAIL, healthy PASS). Resolve one strict full commit once; identical controls now PASS with both blobs pinned to A; complete findings38 normal+38 race, vet/build/design-ID PASS. Parse EOF bytes preserved. SHA-1 fixture runtime only; 64hex syntax not SHA-256 runtime proof. Blob capture/process configuration/per-file infrastructure taxonomy and production Bug hunter wiring remain open; broad T2 pending. No full suite/provider/native/install. Causal doc docs/design-778-findings-head-snapshot.md; source/receipt independent review CLEAR."
+    at = "2026-10-18T10:46:00Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
