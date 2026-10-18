@@ -134,7 +134,8 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	if err := requireGitRepo(ctx, workingDir); err != nil {
 		return nil, err
 	}
-	revision, err := resolveHEADCommit(ctx, workingDir)
+	remainingMetadataBytes := int64(maxReportMetadataBytes)
+	revision, err := resolveHEADCommit(ctx, workingDir, &remainingMetadataBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +151,7 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	for _, f := range fs {
 		state, cached := cache[f.File]
 		if !cached {
-			reason, err := classifyHEADLocation(ctx, workingDir, revision, f.File)
+			reason, err := classifyHEADLocation(ctx, workingDir, revision, f.File, &remainingMetadataBytes)
 			if err != nil {
 				return nil, err
 			}
@@ -200,11 +201,10 @@ func requireGitRepo(ctx context.Context, workingDir string) error {
 
 // resolveHEADCommit anchors this invocation to the observed commit, not a
 // mutable ref name. A missing/unborn/noncommit HEAD cannot anchor a report.
-func resolveHEADCommit(ctx context.Context, workingDir string) (string, error) {
+func resolveHEADCommit(ctx context.Context, workingDir string, remaining *int64) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", workingDir, "rev-parse", "--verify", "HEAD^{commit}")
-	out, err := cmd.Output()
+	out, err := captureMetadata(ctx, remaining, "git", "-C", workingDir, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("resolve HEAD commit: %w", err)
 	}

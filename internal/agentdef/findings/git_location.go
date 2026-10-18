@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"os/exec"
 	"path"
 	"strings"
 	"time"
@@ -13,15 +12,14 @@ import (
 
 // classifyHEADLocation distinguishes an observed absence from unavailable
 // evidence. It does not read the working tree, follow symlinks or parse Git's
-// localized diagnostics. Output capture/process bounds remain separate work.
-func classifyHEADLocation(ctx context.Context, dir, revision, file string) (string, error) {
+// localized diagnostics. Metadata shares this report's captured-prefix budget.
+func classifyHEADLocation(ctx context.Context, dir, revision, file string, remaining *int64) (string, error) {
 	if file == "" || strings.ContainsRune(file, 0) || path.IsAbs(file) || path.Clean(file) != file || file == "." || file == ".." || strings.HasPrefix(file, "../") {
 		return "is not a canonical repository-relative path at HEAD", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", revision, "--", file)
-	out, err := cmd.Output()
+	out, err := captureMetadata(ctx, remaining, "git", "-C", dir, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", revision, "--", file)
 	if err != nil {
 		return "", fmt.Errorf("observe committed finding location: %w", err)
 	}
