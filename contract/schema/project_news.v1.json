@@ -1,0 +1,94 @@
+{
+  "$id": "https://commandem.app/contract/project_news.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Authenticated exact-project recent retained activity snapshot; older paging is not supported. Generated from internal/contract.ProjectNewsResponse; do not hand-edit.",
+  "properties": {
+    "count": {
+      "type": "integer"
+    },
+    "coverage": {
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "project",
+          "title",
+          "ts"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "git_commit_limit": {
+      "type": "integer"
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "observed_from": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "older": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "refresh_ms": {
+      "type": "integer"
+    },
+    "snapshot_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "count",
+    "coverage",
+    "events",
+    "git_commit_limit",
+    "limit",
+    "observed_at",
+    "observed_from",
+    "older",
+    "project",
+    "refresh_ms",
+    "snapshot_id"
+  ],
+  "title": "commandem /api/project/news v1",
+  "type": "object"
+}

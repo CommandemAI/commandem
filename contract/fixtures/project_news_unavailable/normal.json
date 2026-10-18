@@ -1,0 +1,6 @@
+{
+  "project": "news-target",
+  "checked_at": "2026-10-18T01:00:00Z",
+  "reason_code": "source_unavailable",
+  "error": "Project news is unavailable; no partial activity was returned."
+}
