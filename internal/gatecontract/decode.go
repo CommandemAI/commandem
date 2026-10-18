@@ -17,6 +17,9 @@ type envelope struct {
 // additive fields and future schema versions are retained as compatible input;
 // callers can still validate the known safety invariants.
 func DecodeContract(data []byte) (GateContract, error) {
+	if err := checkContractSelectors(data, true); err != nil {
+		return GateContract{}, err
+	}
 	var header envelope
 	if err := decodeJSON(data, &header); err != nil {
 		return GateContract{}, err
@@ -126,5 +129,68 @@ func decodeJSON(data []byte, dst any) error {
 	} else if err != io.EOF {
 		return err
 	}
+	return nil
+}
+
+// checkContractSelectors rejects ambiguous members only in the two scopes
+// this reader uses for the format/schema/review decision. Unknown additive
+// values remain opaque; the unchanged typed decoder handles their syntax and
+// all recognized field types. Singleton aliases retain encoding/json behavior.
+func checkContractSelectors(data []byte, root bool) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if token != json.Delim('{') {
+		return nil
+	} // Preserve existing typed shape checks.
+	members := []string{"source", "reviewed", "reviewed_at"}
+	path := "/provenance/"
+	if root {
+		members = []string{"format", "schema_version", "provenance"}
+		path = "/"
+	}
+	seen := make(map[string]bool, len(members))
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return fmt.Errorf("gate contract object member is not a string")
+		}
+		canonical := ""
+		for _, name := range members {
+			// encoding/json's foldName explicitly documents equality with
+			// bytes.EqualFold, including Unicode SimpleFold (not just ToLower).
+			if bytes.EqualFold([]byte(key), []byte(name)) {
+				canonical = name
+				break
+			}
+		}
+		if canonical != "" {
+			if seen[canonical] {
+				return fmt.Errorf("gate contract has ambiguous selector %s%s", path, canonical)
+			}
+			seen[canonical] = true
+		}
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return err
+		}
+		if root && canonical == "provenance" {
+			if err := checkContractSelectors(raw, false); err != nil {
+				return err
+			}
+		}
+	}
+	if token, err = decoder.Token(); err != nil {
+		return err
+	} else if token != json.Delim('}') {
+		return fmt.Errorf("gate contract object is incomplete")
+	}
+	// The existing decodeJSON requires one-document EOF after this scan.
 	return nil
 }
