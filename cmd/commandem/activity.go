@@ -22,6 +22,10 @@ import (
 // menubar home feed (--json) and is useful standalone as a "what happened
 // across my projects" glance. An optional <pattern> scopes it to one project.
 func cmdActivity(cmd *cobra.Command, args []string) int {
+	news, _ := cmd.Flags().GetBool("news-json")
+	if news {
+		return cmdActivityNews(cmd, args)
+	}
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
