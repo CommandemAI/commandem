@@ -25,6 +25,8 @@ type swarmSpec struct {
 	goal   string
 	id     string // from the hidden --swarm-id (a detached child reusing its parent's id); "" mints
 	launch *swarmLaunch
+
+	template *swarm.TemplateRef // optional validated source supplied by a template caller
 }
 
 // swarmLaunch is one live launch's handle on its record. Record updates
@@ -63,6 +65,10 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 		s.ID = spec.id
 	}
 	s.Name = spec.name
+	if spec.template != nil {
+		ref := *spec.template
+		s.Template = &ref
+	}
 	s.Caps = caps
 	authorized := caps
 	s.AuthorizedCaps = &authorized
