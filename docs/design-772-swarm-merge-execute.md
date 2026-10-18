@@ -138,3 +138,20 @@ acceptance is built by this unit. The existing planner remains pure; the
 package also now contains this separately explicit effectful `Execute` API.
 Final source-bound focused validation and review are recorded in the READY
 packet; a package PASS is not an owner-worktree integration or OS sandbox proof.
+
+## Root integration coverage reconciliation, 2026-10-18
+
+This API requires an existing, clean source checkout with a symbolic HEAD
+on the exact selected branch, in the bound common Git directory. Its private
+fixtures qualify that live-checkout mode. A completed foreground Swarm does
+not guarantee such a directory exists: `commitWorktreeQuiet` grades a changed
+worker and calls `w.Remove()`, preserving the branch while attempting to
+remove the checkout. The returned branch must not be converted into an
+invented `SourceBinding.Directory`.
+
+That source-audited coverage gap needs a separate branch-only observation
+and reviewed source-materialization or API-mode design before public merge
+wiring. It is not a regression of the stated live-binding contract, and this
+unit does not claim a real completed-Swarm-to-owner-trunk merge. Public merge
+execution remains unavailable; no owner repository was integrated by these
+private engine tests.

@@ -476,6 +476,28 @@ shipped until the swarm runner (Mission 772 S8 / `swarm run`) lands --
 its own gate depends on that verb existing, the same dependency T2's Bug
 hunter swarm launch already carries (section 8, section 10). The table
 below still documents all 14 for completeness; row 13 is marked HELD.
+**Measured reconciliation, 2026-10-18.** The already-landed source embeds
+all 14 templates, including Swarm lead; the historical D3 hold above must
+not be read as a count of current payloads or as proof that its condition
+was respected before shipment. Its named `swarm run` prerequisite now has
+a separately qualified foreground path requiring explicit owner
+confirmation at `89661895`.
+Detached execution, decomposition and public merge remain unavailable.
+
+The existing template validation/compiler checks passed 21 test nodes in
+each of normal and race runs on that source. They include the exact
+14-template list, local-engine compilation with the documented Claude-model
+mismatch refusals, and 13 red/green fixture pairs through the real
+`gatecontract` evaluator. Those contracts and check scripts are constructed
+by tests: they are not provisioned by production `agents --create
+--template`, `--compile --apply` or `--deploy`. `RenderOutcomeGate` remains
+an unreviewed manual-review skeleton; production callers do not invoke it,
+and `agents --validate` refuses an absent referenced gate. Thus T1 remains
+pending for usable gate provisioning/adoption. No provider/model readiness,
+live workflow, automatic gate approval or complete T1 acceptance follows
+from these fixture checks. The remaining Bug hunter fan-out/validator
+wiring is still T2; a strict parser boundary alone does not implement it.
+
 Each template sets a role, not a fixed model, where possible. The
 engine comes from the owner's `roles` bindings, which is the
 layer-above posture. Templates that were Console fixtures keep the
@@ -496,7 +518,7 @@ fixture's model as their default.
 | 10 | **Contract & deadline tracker** | Contract tracker [-] (adapted) | Tracks API contracts (frozen `--json` shapes, `contract/vocab.json`, golden tests), deprecations, dependency licenses, and expiries: tokens, certs (`monitor ssl_expiry_days`), CLI versions (`clis`), EOLs, credits. It turns obligations into **due-dated roadmap tasks** (`roadmap --add-task ... --due`), which already surface overdue/due-soon, rather than an agent-owned reminder (D6 added that general capability 2026-10-15; this template keeps the roadmap-task mechanism since it already does the job) | role `research` | read/grep/glob/bash(`commandem clis\|monitor --json`, golden test run); mode `plan` | off | off | optional schedule `@weekly` (stage); artifact json (obligations) | `roadmap --due`, `monitor`, `clis`, golden tests | roadmap, health |
 | 11 | **Upstream watchlist** | Stock watchlist scanner [Dynamic workflow] (adapted) | What changed since the last check for each watched upstream repo or package (releases, breaking changes, CVEs), and optionally your own fleet (new PRs, branches, failing runs). One worker per watched item; the Stack monitor def is the worker | lead role `super`, workers role `research` | worker: read + web_fetch (`allow_web`) + `commandem vulns\|reviews\|repos --json`; mode `plan` | on (lead) | workflows on -> swarm template `upstream-watchlist` | no schedule by default. If the owner adds one, it STAGES one plan-only lead run; the fan-out still needs `swarm run --execute` | Stack monitor, `repos`, `reviews`, `vulns` | status, repos, queue |
 | 12 | **Demo & changelog video** | Video explainer maker [Dynamic workflow] (adapted) | A release or merged feature -> a script + captions + a scripted capture through the live-snapshot harness and the demo fixture (Mission 312 `m-101be462`; the private demo CLI `m-3a1095a4`). Encode and music go to an external tool the owner runs, never built in. macOS only | lead role `super`, workers role `worker` | read/grep/glob/write + bash(`make live-snapshots`, the demo CLI); mode `edit`; `--worktree` | off | workflows on (one segment per feature) | artifact markdown (script + captions) + png frames; gate: every captioned step has a frame file | `LiveSnapshot`, private demo CLI | activity |
-| 13 | **Swarm lead** (Commandem-native) **[HELD, D3: ships when `swarm run` lands]** | none | Goal -> a previewed swarm (conduct decompose or a template) -> report. The orchestrator the Dynamic-workflow templates hand to | role `super` | read/grep/glob + `commandem swarm\|conduct\|queue --json` (preview verbs only); mode `plan` | on | workflows on (selects a template) | gate: `swarm report --json` verdict present; it never `--execute`s itself (agentSelfGate refuses it) | `conduct`, `swarm`, `evidence` | status, queue, roadmap, board |
+| 13 | **Swarm lead** (Commandem-native) **[historical D3 hold; current status above]** | none | Goal -> a previewed swarm (conduct decompose or a template) -> report. The orchestrator the Dynamic-workflow templates hand to | role `super` | read/grep/glob + `commandem swarm\|conduct\|queue --json` (preview verbs only); mode `plan` | on | workflows on (selects a template) | gate: `swarm report --json` verdict present; it never `--execute`s itself (agentSelfGate refuses it) | `conduct`, `swarm`, `evidence` | status, queue, roadmap, board |
 
 Scope note, recorded as owner decision D3: the owner first triaged
 Support agent, Contract tracker, Stock watchlist and Video explainer OUT,
@@ -1258,7 +1280,9 @@ runner (Mission 772 S8 / `swarm run`) lands, since its own launch and
 gate both depend on that verb existing -- the same dependency T2's Bug
 hunter swarm launch already carries (section 8). This was the middle of
 three posed options (ship all 14 / ship 13 / ship the flagship three
-first); the options block is resolved and removed.
+first); the options block is resolved and removed. The measured current
+payload and gate-provisioning status is recorded in section 3.2; this
+paragraph preserves the historical owner decision.
 
 **D4. Remote MCP for cloud agents. DECIDED 2026-10-15 (owner): BUILD
 it, but only after a dedicated security audit.** This chooses the
@@ -1351,10 +1375,12 @@ Why this slice:
 - It makes today's hand-written audit a versioned definition.
 - It touches no Swift, no network and no new trust surface.
 
-The Bug hunter swarm launch follows when Mission 772's S8 wires
-`swarm run`.
+The remaining Bug hunter swarm launch is still T2. Its named `swarm run`
+prerequisite now has the bounded foreground implementation recorded in
+section 3.2; that does not wire the built-in roster or findings validator
+into an executed workflow.
 
-This slice is unaffected by the 2026-10-15 owner decisions (section 9):
+Historical scope of that original flagship slice, under the 2026-10-15 owner decisions (section 9):
 it already excludes Swarm lead (D3), touches no remote MCP surface
 (D4/M5), no Managed Deployments (D5), no reminders work (D6), and no
 `recall` scope change (D10).
