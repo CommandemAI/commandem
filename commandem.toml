@@ -21002,9 +21002,26 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify and retire ordinary timeout-deny approval presentation without changing authority"
     done = true
 
+  [[mission.task]]
+    id = "t-20b60833"
+    title = "Qualify bounded content-free approval evidence reader and conflict-preserving projection"
+    done = true
+
+  [[mission.task]]
+    id = "t-9ea03c41"
+    title = "Expose exact-ID approvals explanation through isolated read-only CLI startup adapter"
+
+  [[mission.task]]
+    id = "t-f92d06e4"
+    title = "Identify actual browser request owner and qualify trusted adapter/tool/resource before reusable authority"
+
   [[mission.comment]]
     text = "Narrow timeout-retirement correction b202 (landed55655b77) is now installed in verified universal CLI; focused7methods plus matching real-socket race pair, affected vet/build PASS. Existing running chat proxies are not restarted. This does not establish browser prompt ownership or create reusable browser authority; parent stays NOW. New exact-ID read-only explanation instrument has independently accepted current-source RED, treatment not yet applied; no owner-journal/provider/browser access."
     at = "2026-10-18T08:14:12Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded library only: author302e633b integrated182b46c1 on whole4967508e; 17focused methods/46identities normal+race, affectedvet/build and7semantic omission controls qualified. Real synthetic metrics-reader controls retain same-key/FIFO reuse-contract RED; draftprivacy andASCII/Unicode aliasREDs preceded fixes. Exact12sourcepins andnormalhooks pass; no ownerjournal/provider/browser grant. CLI --explain/startup isolation remains unimplemented and browserowner/currentgrant unknown. Primary landing pending; keep parent NOW and prior timeout task done."
+    at = "2026-10-18T11:25:56Z"
 
 [[mission]]
   id = "m-73663058"
@@ -21013,6 +21030,23 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   note = "Owner wants to keep scrolling into full sessions. Current UI expands only resident messages; desktop500/provider120-200 tails and clipped bodies prevent archive access. Default renderer is manual Show earlier. API slices rolling capped snapshots and drops some truncation flags; numeric before can drift on append. Add bounded stable archive cursors and automatic older-page loading with reader anchors, privacy/profile fencing and preserved rendering limits; no provider context replay."
   issue = 0
   estimate = "L"
+
+  [[mission.task]]
+    id = "t-a0ef0e71"
+    title = "Qualify bounded Claude archive paging library with scoped cursors and explicit incomplete coverage"
+    done = true
+
+  [[mission.task]]
+    id = "t-3aab48da"
+    title = "Implement trusted canonical registry/Profile/session authorizer and collision controls before HTTP archive adapter"
+
+  [[mission.task]]
+    id = "t-d860e66d"
+    title = "Integrate stable archive pagination contracts and lazy client scrolling with retained viewport/privacy controls"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded Claude library only: author83ce7a7f integrated2b6128f8 on whole4967508e, exact10sourcepins. 26top-level/71identified testnodes normal+race, affectedvet/build and7omission controls qualified; bothlibrary final gates117PASS0FAIL/SKIP plus CLIbuild. First-use key error shadowing, final-read cancellation andASCII/Unicode aliasREDs preceded narrow repairs. Append-only anchors, not immutable snapshots. Trusted registry/Profile/collision authorizer, HTTP/CLI contracts, clients and other provider codecs remain open. Intentional HTTP RED/WIP excluded and preserved in authorbench. No fullsession UI, liveprovider, ownerhistory or installation claim. Primary landing pending; parent stays NOW."
+    at = "2026-10-18T11:26:00Z"
 
 [[mission]]
   id = "m-3f312136"
