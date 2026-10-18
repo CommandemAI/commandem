@@ -18427,6 +18427,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-78bcab86"
     title = "Qualify an internal content-free GitHub CLI free-status decoder and bounded injected runner with pinned upstream JSON fixtures and fake-process delivery/cancellation controls; no setup collector or CLI exposure, real account/provider access or cache/writer contract."
+    done = true
+
+  [[mission.task]]
+    id = "t-2cd98d39"
+    title = "Expose only explicit setup --only gh through bounded content-free GitHub aggregate scope forge.github; preserve default agent inventory, shared health and legacy doctor/clis probes, prove fake public receiver/check/error/selection/tree opposites; all other infra/device and mixed selections remain unimplemented."
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18471,6 +18476,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded t-056a7045 qualified: synthetic duplicate loggedIn core assertions on the real shared parser and private account/model receiver went RED (8 pure and6 public failing leaves plus parents) to matching22pure/15public PASS; single canonical/case/escaped assertion, explicit false and optional billing/privacy behavior preserved. New real vendor output remains unobserved. Author expanded79agentaccount/114setup/121CLI each normal+race PASS; root193affected/164selectedCLI/24selectedE2E PASS0skip, vet/build and generated references exact. G9 internal-only free gh foundation queued as t-78bcab86; no collector/provider/login/cache/writer claim."
     at = "2026-10-18T06:19:34Z"
+
+  [[mission.comment]]
+    text = "Bounded t-78bcab86 internal GitHub free-status foundation qualified as a NEW feature: pinned gh2.85 upstream shape, exact explicit absolute fake binary/environment and auth status --json hosts --active argv, content-free two-field evidence, no collector/caller. Deliberately unsound instrument45FAIL/12healthyPASS to matching57normal/57race; complete171setupstate normal/race, vet/build0. Root171affected/60selectedCLI/3selectedE2E PASS0skip, unchanged generated references exact. State/error/timeout/empty/duplicate-core distinctions and direct-child cancellation qualified; no real gh account or provider observed, broad G9 remains open."
+    at = "2026-10-18T06:26:50Z"
+
+  [[mission.comment]]
+    text = "G2/G3 research checkpoint only: docs/design-777-probe-cache-boundary.md pins11 sources and distinguishes approved future5min0600 cache from current always-probe/read-only behavior. Proposal caches typed ProbeResult only, retains original CheckedAt, reapplies fresh registry/privacy/receipt overlays, conservative env/bin identity and future-schema/corrupt-state retention. Current notification cooldown marker and production receipts do not universally carry typed latest final-auth failure, so complete failure-generation invalidation is a prerequisite, not a shipped guarantee. No cache or runtime writer implemented; G2/G3 remain open."
+    at = "2026-10-18T06:26:51Z"
 
 [[mission]]
   id = "m-ad137ec2"
