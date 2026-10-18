@@ -709,7 +709,7 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
 
 ### Verb index (complete)
 
-- `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove/merge/run/template flags are registered for later action units.
+- `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove are bounded worker controls. `swarm template ls|show|history` reads immutable template versions without quarantining malformed records; `save <name> --file <path>` creates a version, and `rm <name> --yes` removes one (both mutations refuse unattended agents and plugins). `swarm run <name> [--version N] [--param k=v] --json` is a task preview only: template-declared targets, ordered workers and declared routing/loadout are rendered without worker dispatch. Routes remain unvalidated; this is no proof of provider readiness or budget enforcement. Template execution/detach/decomposition, save `--from`, and merge remain unavailable.
 - `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate]`
   (Mission 850, "the weekly planner") -- an ORDERED, quota-sized, dependency-
   aware OPERATION over roadmap work: a STAGE is a dependency group, a LANE is
