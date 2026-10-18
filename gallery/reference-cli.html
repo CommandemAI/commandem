@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 163 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
+<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
 <link rel="canonical" href="https://commandem.app/reference-cli"><link rel="icon" href="./favicon.svg">
-<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 163 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.app/reference-cli"><meta property="og:image" content="https://commandem.app/og-card.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.app/reference-cli"><meta property="og:image" content="https://commandem.app/og-card.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="commandem-content-reviewed" content="2026-10-11"><meta name="commandem-content-source" content="57d34783e01b3952baf60bec0bd46603a4375f04"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <script defer src="./site.js"></script>
@@ -11,7 +11,7 @@
 <main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / <a href="./docs.html">Docs</a> / <a href="./reference.html">Reference</a> / CLI command reference</p>
 
 <header><p class="kicker">Feature reference · pre-release</p>
-<h1>CLI command reference</h1><p class="lede">All 163 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
+<h1>CLI command reference</h1><p class="lede">All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
 <p class="review">Reviewed October 11, 2026 · source <code>57d34783e01b3952baf60bec0bd46603a4375f04</code>. Source coverage is not runtime certification or a public-release announcement.</p>
 </header>
 <div class="layout"><article class="prose"><h2 id="contract">Installed CLI contract</h2><p>The complete visible command list comes from the existing <code>commandem man --json</code> contract used by the app. Descriptions below are the CLI’s own summaries, not a second command implementation or proof every capability is available. Use <code>commandem &lt;verb&gt; --help</code> for flags and subcommands supported by your installed version.</p>
@@ -89,6 +89,7 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <h3 id="example-receipts">Inspect finished-run receipts</h3><p><span class="label">Read-only</span> Use after a run ends. Inspect the actual diff and verification artifacts as well as the recorded result.</p>
 <pre><code>commandem queue --receipts --json</code></pre><p><strong>Expected result:</strong> available finished-run receipts with recorded result and verification evidence, or an empty history. Missing evidence stays unknown; a terminal run is not necessarily a successful change. <strong>Side effects:</strong> does not retry, approve, merge or launch work. <a href="./reference-cli.html#command-queue">Command reference</a> · <a href="./reference-planning.html#receipts">Receipt interpretation</a>.</p>
 </section>
+<p class="review" data-cli-coverage-addendum><strong>Scoped lookup addendum:</strong> the acp, codescan, op and setup entries copy their checked-in CLI declarations. This four-command target and summary repair does not renew the handbook review date or source, certify other summaries, or verify installed command behavior.</p>
 <h2 id="agent">Agent runtime</h2><p>Inspect each command’s help before acting. Project-taking commands are marked below; other commands can still contain scoped options or mutate global state.</p>
 <h3 id="command-a2a"><code>commandem a2a</code></h3><p>Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem a2a --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
@@ -142,6 +143,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">No positional project contract</span> Inspect <code>commandem model --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-nudge"><code>commandem nudge</code></h3><p>Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `<a href="./reference-cli.html#command-stalled">commandem stalled</a>`.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem nudge --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-op"><code>commandem op</code></h3><p>Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem op --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-orchestrate"><code>commandem orchestrate</code></h3><p>Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem orchestrate --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-policy"><code>commandem policy</code></h3><p>Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).</p>
@@ -199,6 +202,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">No positional project contract</span> Inspect <code>commandem prefs --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-reminders"><code>commandem reminders</code></h3><p>List upcoming commandem reminders (snoozes, focus); --disable &lt;id&gt; cancels one.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem reminders --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-setup"><code>commandem setup</code></h3><p>Read-only agent-profile inventory. Other setup kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem setup --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-statusline"><code>commandem statusline</code></h3><p>Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem statusline --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-update"><code>commandem update</code></h3><p>Explicit self-update via go install @latest (never automatic).</p>
@@ -245,6 +250,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem board --help</code> for flags, subcommands and confirmation behavior. <a href="#example-board">Try reading unread board messages</a>. The example preserves unread state; adding <code>--mark-read</code> changes it.</p>
 <h3 id="command-chatsearch"><code>commandem chatsearch</code></h3><p>Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem chatsearch --help</code> for flags, subcommands and confirmation behavior. <a href="#example-chatsearch">Try finding an earlier decision</a>. The query is not a project argument; matches can expose private conversation text.</p>
+<h3 id="command-codescan"><code>commandem codescan</code></h3><p>Scan projects&#x27; source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem codescan --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-comment"><code>commandem comment</code></h3><p>Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem comment --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-complexity"><code>commandem complexity</code></h3><p>Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.</p>
@@ -331,6 +338,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <h3 id="command-week"><code>commandem week</code></h3><p>One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem week --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h2 id="registry">Registry &amp; hygiene</h2><p>Inspect each command’s help before acting. Project-taking commands are marked below; other commands can still contain scoped options or mutate global state.</p>
+<h3 id="command-acp"><code>commandem acp</code></h3><p>Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:&lt;name&gt;` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem acp --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-add"><code>commandem add</code></h3><p>Add a project to polaris's central registry from its commandem.toml.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem add --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-adopt"><code>commandem adopt</code></h3><p>Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.</p>
