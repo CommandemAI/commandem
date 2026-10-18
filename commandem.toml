@@ -18174,6 +18174,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify a pure S10 merge eligibility/order plan from existing Swarm acceptance reports and explicit pinned branch/gate/diff facts: reject unknown evidence/grades and shared-branch ambiguity, sort graded-pass then ungraded/smallest deterministically; no Git effects or merge admission."
     done = true
 
+  [[mission.task]]
+    id = "t-97482233"
+    title = "S8b foreground explicit template execution with pinned confirmation snapshot and fake adapters"
+
+  [[mission.task]]
+    id = "t-8c4335ae"
+    title = "S10b bounded committed-blob verifier guard before scratch integration"
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
