@@ -1254,11 +1254,11 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--convert --to <toml|yaml|json>`.",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
-				fs.String("to", "", "New name for --rename; target for --export (managed-agents) or --convert (toml|yaml|json).")
+				fs.String("to", "", "New name for --rename; target for --export (managed-agents|outcome-gate) or --convert (toml|yaml|json).")
 				fs.String("show", "", "Print just this agent's instructions body (no frontmatter), read-only.")
 				fs.String("create", "", "Create a new agent with this name in the given project. With --template: a commandem.agent v1 definition instead of the legacy frontmatter-only file.")
 				fs.String("edit", "", "Edit this existing agent's frontmatter/instructions in the given project.")
@@ -1276,9 +1276,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.")
 				fs.Bool("check", false, "Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift.")
 				fs.String("import", "", "Import a Managed Agents definition from this file (- for stdin) into the project.")
-				fs.String("export", "", "Export this agent definition; requires --to managed-agents.")
-				fs.Bool("yaml", false, "With --export: emit YAML instead of JSON.")
-				fs.String("output", "", "With --export: write to this file instead of stdout.")
+				fs.String("export", "", "Export this agent definition; --to managed-agents, or --to outcome-gate for a stdout-only unreviewed manual draft.")
+				fs.Bool("yaml", false, "With --export --to managed-agents: emit YAML instead of JSON.")
+				fs.String("output", "", "With --export --to managed-agents: write to this file instead of stdout.")
 				fs.Bool("deploy", false, "With --export --to managed-agents: originate a fresh Managed Agents create-agent request from this LOCAL definition (never an imported one) instead of printing the export; dry-run preview unless --execute.")
 				fs.Bool("execute", false, "With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).")
 				fs.Bool("yes", false, "With --deploy --execute: skip the confirmation prompt.")
