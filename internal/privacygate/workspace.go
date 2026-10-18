@@ -83,7 +83,9 @@ func workspaceCacheKey(root string, policy privacy.ProjectPolicy) string {
 		abs = root
 	}
 	sum := sha256.New()
-	fmt.Fprintf(sum, "v1\n%s\n%s\n", abs, headSHA(abs))
+	// This source-owned revision binds derived cache entries to scanner semantics.
+	// Bump it explicitly when those semantics change; HEAD alone is insufficient.
+	fmt.Fprintf(sum, "v2\n%s\n%s\n", abs, headSHA(abs))
 	fmt.Fprintf(sum, "%s\n%s\n", policy.EffectiveClassification(), policy.EffectiveMinimumPosture())
 	restricted := append([]string(nil), policy.RestrictedPaths...)
 	patterns := append([]string(nil), policy.SensitivePatterns...)
