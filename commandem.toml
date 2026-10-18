@@ -17218,6 +17218,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify bounded literal search of one explicitly selected private archive operation through strict owned records and real CLI refusal controls."
     done = true
 
+  [[mission.task]]
+    id = "t-e71a8541"
+    title = "Qualify actual special-mode fixture delivery for inherited archive parent_setgid failure: explicit private022/077 helpers observe post-Mkdir/post-Chmod/pre-API/predicate metadata and effects; preserve detector and old negative result, repair only evidence-convicted test instrument after review."
+
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
     at = "2026-10-12T02:53:45Z"
@@ -18115,6 +18119,18 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-62c42295"
     title = "A6 [codex-772-conduct-audit] Bound conduct added-worker reporting acceptance: exact two-file unit from 6c748a18; original-production RED control then candidate GREEN with unchanged fake-worker/stop tests, full affected gates and safe-author normal hooks/land. Criteria: docs/design-772-conduct-added-worker-audit.md. Helper/core coverage only; public text/JSON/Integrate runtime remains unproved. Preserve canonical Swarms design and all broad tasks."
     done = true
+
+  [[mission.task]]
+    id = "t-d1ea437d"
+    title = "Qualify additive read-only Swarm template store APIs for S8 previews: corrupt/future/missing selected versions preserve exact private trees while legacy Load/History/List quarantine behavior remains unchanged; semantic refusal/no-write controls before treatment."
+
+  [[mission.task]]
+    id = "t-0896f405"
+    title = "Expose Swarm template management and zero-spend run previews with exact source revisions, destination tasks and explicit unsupported execute/decompose boundaries; public CLI no-write and mutation/admission controls, keeping S8 execution open."
+
+  [[mission.task]]
+    id = "t-bfe57554"
+    title = "Qualify additive read-only explicit workspace membership for zero-write Swarm previews: corrupt/unresolved/ambiguous scope refuses without quarantine or unscoped fallback while legacy workspace self-heal remains unchanged."
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
