@@ -1,3 +1,7 @@
+---
+mission_id: m-3f312136
+---
+
 # Composer and Roadmap surface parity
 
 The owner reported that the rounded composer looked good but its color differed from Roadmap. The toolbar/composer redesign had reused the toolbar native-glass backing for the whole composer. That selected the toolbar surface role and then mixed it through native material. Roadmap health cards instead paint the elevated role directly, falling back to secondary at six-percent opacity over the pane base.

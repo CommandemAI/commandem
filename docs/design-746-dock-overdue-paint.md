@@ -1,3 +1,7 @@
+---
+mission_id: m-7349efdf
+---
+
 # Keep an overdue Dock callback from replacing a newer icon
 
 Trigger: the owner reported that the Dock icon stopped following app activity.
