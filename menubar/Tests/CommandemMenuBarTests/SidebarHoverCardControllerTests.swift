@@ -8,44 +8,19 @@ import XCTest
 @MainActor
 final class SidebarHoverCardControllerTests: XCTestCase {
     private let point = NSPoint(x: -20_000, y: -20_000)
-    private var eventPumpCalls = 0
-    private var ownedEventsSent = 0
-    private var windowlessEventsSent = 0
-    private var unexpectedWindowEvent = false
 
     private func settle(_ seconds: TimeInterval) {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.01)))
-            // The matched native control needs normal layout/display servicing
-            // as well as event dispatch. Keep the real animations and original
-            // assertions/deadlines; service only this controller's own panel.
+            // Service only this controller's own panel. These direct controller
+            // tests do not drain the application's shared event queue; earlier
+            // suite fixtures can leave unresolved window events there.
             if let panel = SidebarHoverCardController.shared.debugPanel {
                 panel.contentView?.layoutSubtreeIfNeeded()
                 panel.displayIfNeeded()
             }
-            for _ in 0..<100 {
-                guard !unexpectedWindowEvent else { return }
-                eventPumpCalls += 1
-                guard let event = NSApp.nextEvent(matching: .any, until: .distantPast,
-                    inMode: .default, dequeue: true) else { break }
-                if let receiver = event.window {
-                    guard receiver === SidebarHoverCardController.shared.debugPanel else {
-                        unexpectedWindowEvent = true
-                        XCTFail("Unqualified event for an unexpected window; not dispatched")
-                        return
-                    }
-                    ownedEventsSent += 1
-                } else {
-                    guard event.windowNumber <= 0 else {
-                        unexpectedWindowEvent = true
-                        XCTFail("Unqualified unresolved window event; not dispatched")
-                        return
-                    }
-                    windowlessEventsSent += 1
-                }
-                NSApp.sendEvent(event)
-            }
+
         }
     }
 
@@ -71,7 +46,6 @@ final class SidebarHoverCardControllerTests: XCTestCase {
             controller.hideNow(for: key, owner: ownerB)
             settle(0.25)
             controller.debugFadeObserver = nil
-            print("HOVER_CONTROLLER_EVENT_PUMP next=\(eventPumpCalls) own=\(ownedEventsSent) windowless=\(windowlessEventsSent) unexpected=\(unexpectedWindowEvent)")
         }
         try body(controller, key, ownerA, ownerB)
     }

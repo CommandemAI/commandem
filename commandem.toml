@@ -20724,4 +20724,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Integration evidence: initial normal hook and pump-only controller sample failed3 methods/4 assertions; placement-only matched controls both failed. A33 own layout/display servicing positive passed with original deadlines (cross-arm front differs; no exclusive cause claim), then all5 offscreen controller regressions passed with unchanged predicates and test-only servicing correction. Normal hooks/full Swift still pending; no product animation change or installation."
     at = "2026-10-18T02:39:14Z"
+
+  [[mission.comment]]
+    text = "First full integration completed all3688 expected IDs:3631PASS51SKIP6FAIL. Five new controller methods rejected unresolved shared-queue events; one existing transcript first-paint assertion failed (cause unknown, failed run retained). Removing only generic event draining preserves all5 controller method bodies/deadlines/offscreen geometry and own layout/display; exact5 then passed30.191s. Normal correction hook and complete rerun pending; no foreign dispatch/product animation change."
+    at = "2026-10-18T03:10:02Z"
 # <<< commandem roadmap <<<

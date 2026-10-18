@@ -165,3 +165,18 @@ All five passed (21.028 seconds including build), with every assertion,
 animation and deadline unchanged. This qualifies the harness correction in
 that run; it does not retroactively change any earlier failed result.
 Normal hooks and the complete integration suite remain required gates.
+
+The first full integration completed all 3,688 expected method identities,
+with 3,631 passes, 51 skips and six failed methods. Five failures came from
+the new controller helper refusing unresolved positive-window-number events
+in the application's shared queue; two also missed alpha after the helper
+returned early. The sixth was an existing transcript first-paint assertion.
+Its renderer and test matched the previously accepted baseline; its cause
+remains unknown, and the full run is retained as failed.
+
+The controller tests call show/hide directly and do not claim input-route
+coverage. The correction removes their generic queue drain, preserving own
+layout/display servicing, all five method bodies, offscreen geometry and
+original deadlines. The exact five then passed in 30.191 seconds including
+build. No foreign event dispatch or product change was introduced. The
+complete integration gate must still be repeated on this corrected source.
