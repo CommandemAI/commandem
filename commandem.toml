@@ -18817,6 +18817,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "T2b pin one immutable HEAD revision across all findings file reads"
     done = true
 
+  [[mission.task]]
+    id = "t-9024c1a8"
+    title = "T1c explicitly export an unreviewed outcome gate draft to stdout without provisioning or readiness claims"
+
+  [[mission.task]]
+    id = "t-6ec2ca01"
+    title = "T2c distinguish exact regular Git locations from unavailable evidence and genuine absence"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -18928,6 +18937,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "T1b bounded output disclosure qualified through real compiled CLI: unchanged successful create/compile omitted new disclosure (Blank healthy1PASS,3missing-output leaves+parent4FAIL); final pure loaded-Definition projection supplies nested property_disclosures and escaped human paths. Outcome not_provisioned_by_this_command, schedule not_installed_or_armed_by_this_command; existing state/readiness NOT_CHECKED. Zero added path reads/probes/evaluation/provisioning/arming. Current/future/FIFO/symlink gates, preexisting trigger, preview/apply/auth/future-read ceilings preserved; author35 command/391 Agent Builder library checks each normal+race and19 focused E2E/design-ID PASS; references/vet/build/normal hooks PASS. Existing library fixture gates DID run; create/compile did not run declared project gate controls. New feature, not automatic-provision promise defect. Broad T1 and T2 pending; no provider/full repository suite/native/install. Independent review CLEAR; causal docs/design-778-agent-property-disclosure.md."
     at = "2026-10-18T10:49:27Z"
+
+  [[mission.comment]]
+    text = "T2c exact committed location classification qualified: actual private Git tree retained an entry after its loose blob was removed, while old validator falsely returned missing without infrastructure error; real tree/symlink also counted as source lines. Baseline2healthyPASS/3semantic leaves+parent4FAIL -> same6GREEN. New literal-pathspec exact complete NUL entry +strictmode/type/fullOID distinguishes canonical regular blobs, known absent/nonregular paths and unavailable evidence. Canonical regular-source citation rule is new precision, not blanket old promise defect. Same pinned commit:path and cache preserved; Parse and HEAD resolver bodies exact. Final59normal+59race, vet/build/design-ID PASS; independent source/claims CLEAR. Output capture/process/config/aggregate bounds and direct-call structural assumptions remain open; this is NOT boundedreader/publicchecker/flagship acceptance. No fullsuite/provider/native/install. Causal docs/design-778-findings-location-classification.md."
+    at = "2026-10-18T11:01:06Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
