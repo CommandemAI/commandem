@@ -1437,7 +1437,7 @@ Inspect and control a bounded swarm of worker runs.
 | `--detach` | Reserved: detached template execution is unavailable. |
 | `--execute` | Reserved: template execution and merge execution are unavailable. |
 | `--file` | Template input file. |
-| `--from` | Reserved: saving a template from a swarm is unavailable; use --file. |
+| `--from` | With template save: capture a supported local roster from one exact full Swarm ID; mutually exclusive with --file. |
 | `--json` | Emit a named JSON object. |
 | `--max-budget-usd` | Set the per-worker budget in USD. |
 | `--max-turns` | Set the per-worker turn limit. |
