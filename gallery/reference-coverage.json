@@ -2877,6 +2877,70 @@
         "source": "menubar/Sources/CommandemMenuBar/DesktopGestureSettings.swift"
       },
       "target": "reference-settings.html#mouse-gestures"
+    },
+    "control:RolesSettings:Picker:When a chat turn would demote": {
+      "evidence": {
+        "kind": "control",
+        "key": "When a chat turn would demote",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift",
+        "type": "Picker"
+      },
+      "target": "reference-preferences.html#demotion-handling-declaration"
+    },
+    "control:SettingsWindow:Button:Import projects from a folder…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Import projects from a folder…",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "type": "Button"
+      },
+      "target": "reference-preferences.html#import-projects-declaration"
+    },
+    "control:SettingsWindow:Button:Read an imported archive…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Read an imported archive…",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "type": "Button"
+      },
+      "target": "reference-preferences.html#read-archive-declaration"
+    },
+    "control:SettingsWindow:Button:Preview selected Cursor files…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Preview selected Cursor files…",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "type": "Button"
+      },
+      "target": "reference-preferences.html#cursor-preview-declaration"
+    },
+    "control:SettingsWindow:Picker:Toolbar style": {
+      "evidence": {
+        "kind": "control",
+        "key": "Toolbar style",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "type": "Picker"
+      },
+      "target": "reference-preferences.html#toolbar-style-declaration"
+    },
+    "preference:SettingsWindow:toolbarStyleRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "toolbarStyleRaw",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "storage": "ThemePrefs.toolbarStyleKey",
+        "initializer": "\"\""
+      },
+      "target": "reference-preferences.html#toolbar-style-default-declaration"
+    },
+    "control:SpeechPlaybackSettings:Button:Refresh voice list": {
+      "evidence": {
+        "kind": "control",
+        "key": "Refresh voice list",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift",
+        "type": "Button"
+      },
+      "target": "reference-preferences.html#refresh-voices-declaration"
     }
   }
 }
