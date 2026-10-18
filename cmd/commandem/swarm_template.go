@@ -8,8 +8,11 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/swarmtemplate"
 	"github.com/Scarcrux/commandem/internal/workspace"
@@ -19,7 +22,7 @@ import (
 
 func init() {
 	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F|--from FULL_ID)|rm NAME --yes] [--json]"}
-	swarmActions["run"] = swarmAction{run: swarmTemplateRun, usage: "swarm run NAME [--version N] [--param k=v ...] [--json] (preview only)"}
+	swarmActions["run"] = swarmAction{run: swarmTemplateRun, usage: "swarm run NAME [--version N] [--param k=v ...] [--execute --yes] [--json]"}
 }
 
 // Validate explicitly supplied flags, not their shared defaults. In particular,
@@ -27,7 +30,7 @@ func init() {
 func swarmTemplateFlags(cmd *cobra.Command, allowed ...string) error {
 	for _, name := range []string{"execute", "detach"} {
 		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("swarm template execution is not implemented (S8b): --%s is unavailable", name)
+			return fmt.Errorf("swarm template management does not accept --%s (execution flags are unavailable for this action)", name)
 		}
 	}
 	accept := map[string]bool{"json": true}
@@ -290,11 +293,22 @@ type swarmTemplatePreview struct {
 }
 
 func swarmTemplateRun(cmd *cobra.Command, args []string) int {
-	if err := swarmTemplateFlags(cmd, "version", "param"); err != nil {
+	execute, _ := cmd.Flags().GetBool("execute")
+	if err := swarmTemplateRunFlags(cmd, execute); err != nil {
 		return swarmError(cmd, err)
 	}
 	if len(args) != 1 {
 		return swarmUsage(cmd, "run")
+	}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if execute {
+		if err := swarmTemplateMutationAllowed(); err != nil {
+			return swarmError(cmd, err)
+		}
+		yes, _ := cmd.Flags().GetBool("yes")
+		if !yes && (asJSON || !stdinIsInteractive()) {
+			return swarmError(cmd, fmt.Errorf("swarm run --execute requires --yes in JSON or non-interactive mode"))
+		}
 	}
 	version, _ := cmd.Flags().GetInt("version")
 	if version < 0 {
@@ -323,31 +337,48 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 	if p.Task.Decompose {
 		return swarmError(cmd, fmt.Errorf("template decompose is not implemented: S8a preview never invokes a planning model"))
 	}
-	result, err := swarmTemplatePreviewPlan(p, v)
+	compiled, err := swarmTemplateCompilePlan(p, v)
 	if err != nil {
 		return swarmError(cmd, err)
 	}
-	asJSON, _ := cmd.Flags().GetBool("json")
+	result := compiled.preview
+	if execute {
+		return swarmTemplateExecute(cmd, compiled)
+	}
 	if asJSON {
 		return swarmJSON(cmd, "swarm_plan", result)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Template %s v%d (%s) - preview only; execution unavailable (S8b)\nDeclared routing is unvalidated; no providers or checks were invoked.\nDeclared caps: turns=%d budget_usd=%g fanout=%d\n", result.Source.Name, result.Source.Version, result.Source.Revision, result.Caps.MaxTurns, result.Caps.MaxBudgetUSD, result.Caps.Fanout)
+	fmt.Fprintf(cmd.OutOrStdout(), "Template %s v%d (%s) - preview only; %s\nDeclared routing is unvalidated; no providers or checks were invoked.\nDeclared caps: turns=%d budget_usd=%g fanout=%d\n", result.Source.Name, result.Source.Version, result.Source.Revision, result.ExecutionBoundary, result.Caps.MaxTurns, result.Caps.MaxBudgetUSD, result.Caps.Fanout)
 	for i, w := range result.Workers {
 		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s [routing: %s] %s\n", i+1, w.Project, w.RoutingStatus, w.Task)
 	}
 	return 0
 }
+
+type swarmTemplateCompiled struct {
+	preview     swarmTemplatePreview
+	assignments []projectAssignment
+}
+
 func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (swarmTemplatePreview, error) {
-	result := swarmTemplatePreview{Source: v.Ref(), Description: p.Description, Parameters: p.Params, Caps: p.Caps, Routing: p.Routing, Workers: []swarmTemplatePreviewWorker{}, ExecutionBoundary: "S8b execution is not implemented"}
+	compiled, err := swarmTemplateCompilePlan(p, v)
+	return compiled.preview, err
+}
+func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (compiled swarmTemplateCompiled, err error) {
+	result := swarmTemplatePreview{Source: v.Ref(), Description: p.Description, Parameters: p.Params, Caps: p.Caps, Routing: p.Routing, Workers: []swarmTemplatePreviewWorker{}, ExecutionAvailable: p.Routing.Loadout == "", ExecutionBoundary: "requires --execute+confirmation+dispatch validation"}
+	if !result.ExecutionAvailable {
+		result.ExecutionBoundary = "Loadout execution is unsupported; preview only"
+	}
+	defer func() { compiled.preview = result }()
 	if result.Parameters == nil {
 		result.Parameters = map[string]string{}
 	}
 	configs, invalid, err := registry.LoadFromCollect(registry.Dir())
 	if err != nil {
-		return result, fmt.Errorf("read template destination registry: %w", err)
+		return compiled, fmt.Errorf("read template destination registry: %w", err)
 	}
 	if len(invalid) > 0 {
-		return result, fmt.Errorf("template destination registry has invalid project records; preview refused")
+		return compiled, fmt.Errorf("template destination registry has invalid project records; preview refused")
 	}
 	exact := func(name string) (registry.ProjectConfig, error) {
 		var matches []registry.ProjectConfig
@@ -362,17 +393,18 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 		return matches[0], nil
 	}
 	appendWorker := func(c registry.ProjectConfig, task string, r swarmtemplate.Routing, verify string) {
+		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: &initialWorkerRoute{role: r.Role, agent: r.Agent, account: r.Account, model: r.Model, effort: r.Effort, verify: verify}})
 		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated"})
 	}
 	if len(p.Workers) > 0 {
 		for i, w := range p.Workers {
 			c, err := exact(w.Project)
 			if err != nil {
-				return result, err
+				return compiled, err
 			}
 			task, err := p.WorkerTaskReadOnly(i, c.Name, c.WorkingDir)
 			if err != nil {
-				return result, err
+				return compiled, err
 			}
 			route := p.Routing
 			for _, field := range []struct {
@@ -395,14 +427,14 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 			for _, name := range p.Targets.Projects {
 				c, err := exact(name)
 				if err != nil {
-					return result, err
+					return compiled, err
 				}
 				selected = append(selected, c)
 			}
 		} else if p.Targets.Tag != "" || p.Targets.Group != "" {
 			members, err := workspace.MemberNamesReadOnly()
 			if err != nil {
-				return result, fmt.Errorf("template preview workspace scope: %w", err)
+				return compiled, fmt.Errorf("template preview workspace scope: %w", err)
 			}
 			// Group definitions are one typed snapshot. Smart filters require
 			// facts/health and are deliberately unavailable in this preview.
@@ -411,7 +443,7 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 			if p.Targets.Group != "" {
 				groups, err := registry.LoadGroups()
 				if err != nil {
-					return result, fmt.Errorf("read template group registry: %w", err)
+					return compiled, fmt.Errorf("read template group registry: %w", err)
 				}
 				var group registry.Group
 				matched := 0
@@ -422,10 +454,10 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 					}
 				}
 				if matched != 1 {
-					return result, fmt.Errorf("template group %q must match exactly one registered group (matched %d)", p.Targets.Group, matched)
+					return compiled, fmt.Errorf("template group %q must match exactly one registered group (matched %d)", p.Targets.Group, matched)
 				}
 				if group.Filter != "" {
-					return result, fmt.Errorf("template preview smart group %q is unsupported: facts-based selection is unavailable", group.Name)
+					return compiled, fmt.Errorf("template preview smart group %q is unsupported: facts-based selection is unavailable", group.Name)
 				}
 				groupMembers = make(map[string]bool, len(group.Members))
 				for _, name := range group.Members {
@@ -445,21 +477,123 @@ func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (s
 				selected = append(selected, c)
 			}
 		} else {
-			return result, fmt.Errorf("template preview has no explicit targets")
+			return compiled, fmt.Errorf("template preview has no explicit targets")
 		}
 		if len(selected) == 0 {
-			return result, fmt.Errorf("template preview selected no projects")
+			return compiled, fmt.Errorf("template preview selected no projects")
 		}
 		if len(selected) > swarm.MaxWorkers {
-			return result, fmt.Errorf("template preview exceeds %d workers", swarm.MaxWorkers)
+			return compiled, fmt.Errorf("template preview exceeds %d workers", swarm.MaxWorkers)
 		}
 		for _, c := range selected {
 			task, err := p.TaskForReadOnly(c.Name, c.WorkingDir, recipe.Get)
 			if err != nil {
-				return result, err
+				return compiled, err
 			}
 			appendWorker(c, task, p.Routing, p.Caps.Verify)
 		}
 	}
-	return result, nil
+	return compiled, nil
+}
+
+// Preview is always non-dispatching. Explicit false remains a refused reserved
+// execution request; only a typed true opens the authorized foreground branch.
+func swarmTemplateRunFlags(cmd *cobra.Command, execute bool) error {
+	if !execute {
+		if cmd.Flags().Changed("execute") {
+			return fmt.Errorf("swarm run execution requires true --execute; omit the flag for preview")
+		}
+		if cmd.Flags().Changed("detach") {
+			return fmt.Errorf("swarm run detached execution is unavailable")
+		}
+		return swarmTemplateFlags(cmd, "version", "param")
+	}
+	accept := map[string]bool{"version": true, "param": true, "json": true, "execute": true, "yes": true}
+	var invalid string
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if !accept[f.Name] && invalid == "" {
+			invalid = f.Name
+		}
+	})
+	if invalid != "" {
+		return fmt.Errorf("swarm template: --%s does not apply to foreground execution", invalid)
+	}
+	return nil
+}
+
+type swarmTemplateExecution struct {
+	Source      swarm.TemplateRef          `json:"source"`
+	SwarmID     string                     `json:"swarm_id,omitempty"`
+	Caps        swarmtemplate.RenderedCaps `json:"caps"`
+	BudgetScope string                     `json:"budget_scope"`
+	Defaults    string                     `json:"defaults"`
+	Results     []orchestrate.SubResult    `json:"results"`
+}
+
+func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) int {
+	p := compiled.preview
+	if !p.ExecutionAvailable {
+		return swarmError(cmd, fmt.Errorf("template Loadout execution is unsupported"))
+	}
+	// Pin authorization before the first worker. This does not freeze live
+	// preferences/manifest defaults: the established shared core resolves those.
+	policy.PinGlobal()
+	defer policy.UnpinGlobal()
+	caps := p.Caps
+	if caps.MaxTurns == 0 {
+		caps.MaxTurns = 25
+	}
+	if caps.Fanout == 0 {
+		caps.Fanout = 3
+	}
+	if ceiling := maxFanoutCeiling(); caps.Fanout > ceiling {
+		caps.Fanout = ceiling
+	}
+	for i, a := range compiled.assignments {
+		if strings.EqualFold(strings.TrimSpace(a.route.agent), "claude") && strings.TrimSpace(a.route.effort) != "" && !roles.ValidEffort("claude", strings.TrimSpace(a.route.effort)) {
+			return swarmError(cmd, fmt.Errorf("template worker %d has an unsupported declared Claude effort", i+1))
+		}
+		if err := checkHealthy(a.proj.Name, false); err != nil {
+			return swarmError(cmd, err)
+		}
+		if err := preflightVerifyCommand(a.route.verify); err != nil {
+			return swarmError(cmd, err)
+		}
+	}
+	var message strings.Builder
+	fmt.Fprintf(&message, "execute template %s v%d (%s), turns=%d fanout=%d budget_usd=%g PER WORKER (zero is uncapped; no hard aggregate cap); omitted defaults resolve at dispatch", p.Source.Name, p.Source.Version, p.Source.Revision, caps.MaxTurns, caps.Fanout, caps.MaxBudgetUSD)
+	for i, w := range p.Workers {
+		fmt.Fprintf(&message, "\n%d. %s: %s [declared role=%s agent=%s account=%s model=%s effort=%s verify=%s]", i+1, w.Project, w.Task, w.Routing.Role, w.Routing.Agent, w.Routing.Account, w.Routing.Model, w.Routing.Effort, w.Verify)
+	}
+	if err := swarmControlConfirm(cmd, message.String()); err != nil {
+		return swarmError(cmd, err)
+	}
+	ref := p.Source
+	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
+	spec.template = &ref
+	results, err := runAcrossProjects(cmd.Context(), compiled.assignments, acrossRunOpts{swarm: spec, fanout: caps.Fanout, maxTurns: caps.MaxTurns, maxBudget: caps.MaxBudgetUSD, kind: "orchestrate", branchTag: "swarm-template", verifyGuard: true})
+	if err != nil {
+		return swarmError(cmd, err)
+	}
+	value := swarmTemplateExecution{Source: p.Source, SwarmID: spec.swarmIDOf(), Caps: caps, BudgetScope: "per_worker; zero_is_uncapped; not_a_hard_aggregate_cap", Defaults: "omitted defaults resolved by the current runtime at dispatch", Results: results}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON {
+		if code := swarmJSON(cmd, "swarm_execution", value); code != 0 {
+			return code
+		}
+	} else {
+		fmt.Fprintf(cmd.OutOrStdout(), "Template %s v%d: swarm %s\n", ref.Name, ref.Version, value.SwarmID)
+		for _, r := range results {
+			fmt.Fprintf(cmd.OutOrStdout(), "%d. %s %s\n", r.ID, r.Project, orchestrateStatus(r))
+		}
+	}
+	if len(results) == 0 {
+		return 1
+	}
+	for _, r := range results {
+		if r.Skipped || r.Err != "" || (r.Reason != "sentinel" && r.Reason != "verified") || r.Graded == "fail" {
+			return 1
+		}
+	}
+	return 0
 }

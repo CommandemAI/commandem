@@ -672,18 +672,26 @@ func TestSwarmInspectionNestedMainAndExecute(t *testing.T) {
 }
 
 func TestSwarmInspectionTrueExecuteRetainsNormalStartup(t *testing.T) {
-	// Execution is still unsupported on this source. The discriminator is that
-	// an explicit TRUE request keeps normal preferences startup, not inspection.
+	// Foreground execution exists, but Loadout execution remains unsupported.
+	// This TRUE request must retain normal preferences startup before refusal.
 	for _, mode := range []string{"main", "execute"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newStartupEffectFixture(t, "explicit", true)
+			path := filepath.Join(f.support, "swarm_templates", "startup-fixture", "v1.toml")
+			raw, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if err := os.WriteFile(path, append(raw, []byte("[routing]\nloadout=\"unsupported-startup-opposite\"\n")...), 0600); err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSwarmStartupEffectsChild$")
 			cmd.Env, cmd.Dir = f.childEnv(mode, []string{"swarm", "run", "startup-fixture", "--execute", "--yes", "--json"}), filepath.Join(f.measured, "project")
 			out, err := cmd.CombinedOutput()
-			if ctx.Err() != nil || err == nil || !strings.Contains(string(out), "execution is not implemented") {
-				t.Fatalf("normal unsupported execution delivery invalid: %v %s", err, out)
+			if ctx.Err() != nil || err == nil || !strings.Contains(string(out), "template Loadout execution is unsupported") {
+				t.Fatalf("normal Loadout refusal delivery invalid: %v %s", err, out)
 			}
 			data, err := os.ReadFile(filepath.Join(f.support, "settings.toml"))
 			if err != nil {
