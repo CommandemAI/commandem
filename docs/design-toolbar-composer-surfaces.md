@@ -104,3 +104,23 @@ to compile because the SDK properties are read-only; both are retained as
 invalid setup attempts. No product workaround or accessibility override was
 introduced. Native dependency/debug-symbol and build-engine warnings remain.
 The unfiltered native integration gate and installation are separate steps.
+
+## Integration and installation
+
+The unfiltered native suite completed naturally: 3,700 exact methods,
+3,648 passed, 52 expected skips, zero failures. Every previously accepted
+identity/status remained present; the new manual capture test skipped when
+its explicit capture environment was absent. Source pins and process cleanup
+passed. A subsequent disjoint Go/docs advance was adopted whole; native
+inputs stayed byte-exact and current-source smoke/build checks passed.
+
+Normal integration landed at 55655b77. One standard release installer and
+the normal universal CLI installer completed without restarting the running
+app. Complete signed package/installed bundle equality, build identity,
+persistent signature continuity, every bundle Mach-O and standalone ARM64
+architecture, both CLI slice revisions, source stability and the existing
+app process lifetime were verified. Embedding/generation helpers match their
+release inputs; Touch ID is re-signed by the standard script and qualifies
+signature/architecture rather than raw-byte equality. A rollback copy is
+retained in private orchestration evidence. Installed UI becomes active on
+the owner's chosen relaunch; no already-running chat proxy was restarted.

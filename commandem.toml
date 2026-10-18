@@ -20879,6 +20879,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify and retire ordinary timeout-deny approval presentation without changing authority"
     done = true
 
+  [[mission.comment]]
+    text = "Narrow timeout-retirement correction b202 (landed55655b77) is now installed in verified universal CLI; focused7methods plus matching real-socket race pair, affected vet/build PASS. Existing running chat proxies are not restarted. This does not establish browser prompt ownership or create reusable browser authority; parent stays NOW. New exact-ID read-only explanation instrument has independently accepted current-source RED, treatment not yet applied; no owner-journal/provider/browser access."
+    at = "2026-10-18T08:14:12Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"
@@ -20891,7 +20895,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-3f312136"
   design = "docs/design-toolbar-composer-surfaces.md"
   title = "Theme-matched glass toolbars and a coherent modern composer"
-  status = "now"
+  status = "done"
   note = "Owner requested committee audit: toolbar icons appear vertically off-center, glass differs from default theme, and input area should share the treatment. Three independent reviewers identified strip height/inset conflict and independent palette/accent resolution. Measure mounted baseline before correction; preserve text input and drag behavior; qualify default light/dark screenshots and full native gate."
   issue = 0
   estimate = "M"
@@ -20909,6 +20913,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-6369e21b"
     title = "Grade composed screenshots and native regression/full integration gates, then land and install without restart"
+    done = true
 
   [[mission.comment]]
     text = "Three-reviewer audit complete. Baseline glass project allocation28 vs fitting34 produces +3pt center and -3pt margin; actual backing varies by accent; input AX label nil. Raw-frame symbol center checks refuted by healthy alignment-rectangle control. Corrected candidate3 focused cases PASS; composed default light/dark sample and focus/opaque checks still running. Original failed runs preserved."
@@ -20917,4 +20922,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Candidate geometry3 PASS, native palette/focus sample12 PASS, expanded current-source41 PASS with4 viewed actual-window default/authored/compact images. Both bars now34 glass/28 compact,28 controls; equal3 margins glass. Expected static-State/capture-size limits and two invalid environment-injection compile attempts retained. Full native integration and no-kill install still pending."
     at = "2026-10-18T07:43:39Z"
+
+  [[mission.comment]]
+    text = "Committee-qualified correction shipped: full3700 exact methods3648PASS52expectedSKIP0FAIL, prior3688 identities retained;41 focused methods and4 viewed actual-window captures plus canonical composer case. Native input pins exact after whole peerf8fa adoption; affected smoke/build PASS. Normal land55655b77; standard no-kill CLI+app install verified complete signed bundle equality, persistent identity, ARM64, exact VCS/source, helper checks and same preexisting app lifetime. Installed UI awaits owner-chosen relaunch; static/focus/accessibility/capture-size limits preserved. Evidence codex-toolbar-composer-redesign-20261018."
+    at = "2026-10-18T08:14:12Z"
 # <<< commandem roadmap <<<

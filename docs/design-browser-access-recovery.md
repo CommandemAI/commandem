@@ -1,7 +1,7 @@
 # Browser access ownership and approval expiry recovery
 
 Mission: `m-607916b1`. Initial source: `2d234f68`. Status: current-source
-RED and matching GREEN independently accepted; integration pending.
+RED and matching GREEN independently accepted; narrow correction landed and installed at 55655b77. Browser ownership remains open.
 
 The owner reports repeated browser access prompts and projects getting stuck.
 The prompt's owning layer is still unconfirmed. This design records the observed
@@ -148,3 +148,15 @@ server/tool/schema/origin/argument mismatches; explicit deny; malformed and
 unsupported shapes; timeout/cancel; and external-owner handoff. At least one
 mismatch must remain ungranted through the real matcher. No live grant, browser,
 provider, policy, TCC or site-setting change is part of this design or sample.
+
+## Narrow release result
+
+The timeout retirement correction landed at 55655b77 and is installed in
+the verified universal CLI. Post-integration permission regressions and the
+matching real-socket race pair passed, as did affected vet/build. An earlier
+race selector matched no tests; that attempt is retained as invalid coverage
+and replaced by the exact matching test. Both installed CLI architecture
+slices report the qualified clean source revision. Existing running proxies
+retain their executable until their normal lifecycle ends; none was restarted.
+This establishes the shipped expiry emission, not a browser cause, mounted
+card result, retrospective clearing of old cards or reusable browser grant.
