@@ -99,6 +99,25 @@ enum ChatProcessLedger {
         return entries
     }
 
+    /// A bounded read-only observation for the hover card. Failure and a
+    /// valid empty ledger are distinct. This establishes no liveness and
+    /// never changes writer, reconciliation or signal authority.
+    enum ObservedSnapshot: Equatable { case available([Entry]), unavailable }
+    static let observationByteLimit = 1_048_576
+
+    static func observedSnapshot(at url: URL? = nil) -> ObservedSnapshot {
+        do {
+            let handle = try FileHandle(forReadingFrom: url ?? path)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: observationByteLimit + 1) ?? Data()
+            guard data.count <= observationByteLimit,
+                  let entries = try? JSONDecoder().decode([Entry].self, from: data) else {
+                return .unavailable
+            }
+            return .available(entries)
+        } catch { return .unavailable }
+    }
+
     private static func save(_ entries: [Entry]) {
         try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(),
                                                   withIntermediateDirectories: true)

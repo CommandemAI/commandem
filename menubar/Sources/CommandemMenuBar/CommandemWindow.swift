@@ -930,6 +930,22 @@ struct CommandemWindowView: View {
         return "idle"
     }
 
+    // Dwell-only enrichment. File IO and decoding are bounded and detached
+    // from the main actor; the row validates its mounted hover after await.
+    private func sidebarHoverCardModel(for p: CommandemProject) async -> SidebarHoverCardModel {
+        let snapshot = await Task.detached(priority: .utility) {
+            ChatProcessLedger.observedSnapshot()
+        }.value
+        switch snapshot {
+        case .available(let entries):
+            return .build(project: p, bucketLabel: statusText(p), bucketColor: statusColor(p),
+                chatLanes: SidebarHoverCardModel.recordedChatLanes(from: entries, for: p.name))
+        case .unavailable:
+            return .build(project: p, bucketLabel: statusText(p), bucketColor: statusColor(p),
+                          chatLanes: [], chatSnapshotAvailable: false)
+        }
+    }
+
     private func kbBinding(_ raw: String, _ action: KBAction) -> KeyBinding {
         KeyBinding.parse(raw) ?? action.defaultBinding
     }
@@ -4164,7 +4180,9 @@ struct CommandemWindowView: View {
                             statusText: statusText(p),
                             terminalLive: TerminalRegistry.shared.isLive(p.name),
                             boardUnread: p.boardUnread ?? 0,
-                            avatar: ProjectAvatar(p, size: 28))
+                            avatar: ProjectAvatar(p, size: 28),
+                            accessibilityExtra: SidebarHoverCardModel.accessibilityExtra(for: p),
+                            cardModel: { await sidebarHoverCardModel(for: p) })
                             .equatable()
                             .padding(.vertical, 6)
                             .padding(.horizontal, 9)
@@ -4178,9 +4196,10 @@ struct CommandemWindowView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(p.name)
-                    .accessibilityValue(selection == p.name
-                                        ? "Selected, \(statusText(p))"
-                                        : statusText(p))
+                    .accessibilityValue((selection == p.name ? "Selected, " : "")
+                                        + statusText(p)
+                                        + (SidebarHoverCardModel.accessibilityExtra(for: p).isEmpty ? ""
+                                           : ", " + SidebarHoverCardModel.accessibilityExtra(for: p)))
                     .accessibilityAddTraits(selection == p.name ? .isSelected : [])
                     .contextMenu { rowMenu(p) }
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
@@ -4316,7 +4335,9 @@ struct CommandemWindowView: View {
                     CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: SnoozePrefs.defaultDuration)
                     model.flash("Snoozed \(p.name) 24h")
                 },
-                onToggleWorkbenches: { toggleWorkbenchExpansion(p.name) })
+                onToggleWorkbenches: { toggleWorkbenchExpansion(p.name) },
+                accessibilityExtra: SidebarHoverCardModel.accessibilityExtra(for: p),
+                cardModel: { await sidebarHoverCardModel(for: p) })
                 .equatable()
                 .tag(p.name)
                 // Keyed on the project name, not index: stable across sort
@@ -4986,11 +5007,25 @@ struct CompactProjectRow: View, Equatable {
     let terminalLive: Bool
     let boardUnread: Int
     let avatar: ProjectAvatar
+    // Cheap, eager a11y text (tags/group/approvals/running/last-activity --
+    // no ChatRegistry read). Included in == since it's real row content;
+    // see SidebarHoverCardModel.accessibilityExtra's doc comment.
+    var accessibilityExtra: String = ""
+    // Builds the (pure, Equatable) hover-card data on demand -- NOT invoked
+    // on every render, only once the dwell delay actually elapses (see
+    // SidebarCardHoverIntent). Excluded from == like onOpen/onAck/
+    // onToggleWorkbenches elsewhere in this file: a fresh capturing closure
+    // every render must never defeat the row-skip optimization.
+    // docs/design-sidebar-hover-card.md.
+    var cardModel: (() async -> SidebarHoverCardModel)? = nil
+    @State private var cardAnchor = SidebarHoverAnchorBox()
+    @State private var hovering = false
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
             && a.statusText == b.statusText && a.terminalLive == b.terminalLive
             && a.boardUnread == b.boardUnread && a.avatar == b.avatar
+            && a.accessibilityExtra == b.accessibilityExtra
     }
 
     private var accessibilityDescription: String {
@@ -5000,6 +5035,7 @@ struct CompactProjectRow: View, Equatable {
         if boardUnread > 0 {
             parts.append("\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
         }
+        if !accessibilityExtra.isEmpty { parts.append(accessibilityExtra) }
         return parts.joined(separator: ", ")
     }
 
@@ -5037,6 +5073,33 @@ struct CompactProjectRow: View, Equatable {
         .help(accessibilityDescription)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
+        // Hover-card wiring (docs/design-sidebar-hover-card.md). This is
+        // the PRIMARY identification surface the card targets: the rail
+        // shows only an avatar, so the card is how a condensed row is
+        // identified without a click. Mirrors ProjectRow's own
+        // `.onHover` + `.task(id: hovering)` debounce idiom (local @State,
+        // never shared across rows), with the card's OWN slower delay --
+        // SidebarCardHoverIntent.delay (0.6s), not HoverIntent.delay (0.4s,
+        // the quick-action icons' unrelated timer on the full row).
+        .onHover { h in hovering = h }
+        .background(SidebarHoverAnchor(box: cardAnchor).allowsHitTesting(false))
+        .task(id: SidebarCardRequestIdentity(project: name, hovering: hovering)) {
+            if hovering {
+                guard let cardModel else { return } // reused rows without project data have no card
+                try? await Task.sleep(nanoseconds: UInt64(SidebarCardHoverIntent.delay * 1_000_000_000))
+                guard !Task.isCancelled, let receipt = cardAnchor.receipt() else { return }
+                let model = await cardModel()
+                guard !Task.isCancelled, hovering, cardAnchor.isCurrent(receipt) else { return }
+                let point = NSEvent.mouseLocation
+                SidebarHoverCardController.shared.show(
+                    key: name, owner: cardAnchor.ownerID, model: model, variant: .rich, near: point)
+            } else {
+                SidebarHoverCardController.shared.scheduleHide(for: name, owner: cardAnchor.ownerID)
+            }
+        }
+        .onDisappear {
+            SidebarHoverCardController.shared.hideNow(for: name, owner: cardAnchor.ownerID)
+        }
     }
 }
 
@@ -5171,6 +5234,7 @@ struct ProjectRow: View, Equatable {
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread && a.workbenchCount == b.workbenchCount
             && a.workbenchesExpanded == b.workbenchesExpanded
+            && a.accessibilityExtra == b.accessibilityExtra
     }
 
     let name: String
@@ -5224,6 +5288,15 @@ struct ProjectRow: View, Equatable {
     // expansion. Excluded from == like the other action closures (a fresh
     // capturing closure must never defeat row-skip).
     var onToggleWorkbenches: (() -> Void)? = nil
+    // Cheap, eager a11y text (tags/group/approvals/running/last-activity --
+    // no ChatRegistry read); included in == since it's real row content.
+    // See SidebarHoverCardModel.accessibilityExtra's doc comment.
+    var accessibilityExtra: String = ""
+    // Builds the (pure, Equatable) hover-card data on demand, invoked only
+    // once SidebarCardHoverIntent.delay elapses -- never in a body. Excluded
+    // from == like the action closures above. docs/design-sidebar-hover-card.md.
+    var cardModel: (() async -> SidebarHoverCardModel)? = nil
+    @State private var cardAnchor = SidebarHoverAnchorBox()
     // `hovering` tracks the raw pointer-in-row signal; `showActions` is the
     // debounced (HoverIntent.delay) value that actually drives the quick
     // actions' visibility -- see HoverIntent's doc comment for the
@@ -5381,9 +5454,34 @@ struct ProjectRow: View, Equatable {
                 showActions = false
             }
         }
+        // A SECOND, independent debounce on the SAME `hovering` signal, for
+        // the hover CARD rather than the quick-action icons -- its own,
+        // slower timer (SidebarCardHoverIntent.delay, 0.6s vs. HoverIntent's
+        // 0.4s). docs/design-sidebar-hover-card.md's "Full list vs.
+        // condensed rail": the full row already shows name/status/reason, so
+        // this uses the LIGHT card variant (tags/chat/approvals/activity
+        // only, no redundant header).
+        .background(SidebarHoverAnchor(box: cardAnchor).allowsHitTesting(false))
+        .task(id: SidebarCardRequestIdentity(project: name, hovering: hovering)) {
+            if hovering {
+                guard let cardModel else { return } // reused rows without project data have no card
+                try? await Task.sleep(nanoseconds: UInt64(SidebarCardHoverIntent.delay * 1_000_000_000))
+                guard !Task.isCancelled, let receipt = cardAnchor.receipt() else { return }
+                let model = await cardModel()
+                guard !Task.isCancelled, hovering, cardAnchor.isCurrent(receipt) else { return }
+                let point = NSEvent.mouseLocation
+                SidebarHoverCardController.shared.show(
+                    key: name, owner: cardAnchor.ownerID, model: model, variant: .light, near: point)
+            } else {
+                SidebarHoverCardController.shared.scheduleHide(for: name, owner: cardAnchor.ownerID)
+            }
+        }
+        .onDisappear {
+            SidebarHoverCardController.shared.hideNow(for: name, owner: cardAnchor.ownerID)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name), \(statusLabel)" + (group.map { $0.isEmpty ? "" : ", group \($0)" } ?? ""))
-        .accessibilityHint(detail.isEmpty ? "" : detail)
+        .accessibilityHint([detail, accessibilityExtra].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     // The quick-action icons (Open/Ack/Snooze), as a small floating capsule

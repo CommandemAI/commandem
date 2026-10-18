@@ -1649,6 +1649,74 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        trace("07f-sidebar-hover-card-rich")
+        shot("07f-sidebar-hover-card-rich", into: dir,
+             size: CGSize(width: 58 + 16 + SidebarHoverCardView.width, height: 420)) {
+            // A mini condensed rail beside the card, for layout context --
+            // this is what the card looks like floating beside the ~58pt
+            // avatar rail it was built for ("especially for the condensed
+            // view").
+            HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 6) {
+                    ForEach(Array(m.projects.prefix(4).enumerated()), id: \.element.id) { index, p in
+                        CompactProjectRow(name: p.name, detail: "", dotColor: index == 0 ? .orange : .secondary,
+                                          statusText: index == 0 ? "needs attention" : "idle",
+                                          terminalLive: false, boardUnread: index == 0 ? 3 : 0,
+                                          avatar: ProjectAvatar(p, size: 28))
+                            .frame(width: 58)
+                    }
+                }
+                SidebarHoverCardView(
+                    model: SidebarHoverCardModel.build(
+                        // A purpose-built fixture, NOT m.projects.first --
+                        // the real first project ("Data Pipeline") has no
+                        // suggest/tags/group/agent set, which would silently
+                        // render an empty-looking card and defeat the point
+                        // of this snapshot (eyeballing every field at once).
+                        project: CommandemProject(
+                            name: "Demo", workingDir: "/tmp/demo", isPeriodic: true, checkOK: false,
+                            checkResults: nil, error: nil, runningPID: 4321, lastCompletion: nil,
+                            git: GitStatus(branch: "main", dirty: true, ahead: 2, behind: 1,
+                                          lastCommitTime: nil, lastCommitSubject: nil),
+                            gh: nil,
+                            agent: AgentStatus(task: "add a usage section to the README",
+                                               phase: "executing", runID: "r1"),
+                            claude: nil, vscodeOpen: nil,
+                            tags: ["work", "backend", "aws", "needs-review", "flaky-tests", "q4"],
+                            group: "aws-fleet", bucket: "attention",
+                            suggest: "review the agent plan, then `commandem approve`", links: nil),
+                        bucketLabel: "needs attention", bucketColor: StatusPalette.warn,
+                        chatLanes: [
+                            .init(preferenceKey: "a", agentLabel: "Claude", activity: .busy),
+                            .init(preferenceKey: "b", agentLabel: "Codex", activity: .idle,
+                                  lastTurnEnd: "2026-10-15T12:00:00Z"),
+                            .init(preferenceKey: "c", agentLabel: "Gemini", activity: .awaitingApproval),
+                            .init(preferenceKey: "d", agentLabel: "Local", activity: .unknown),
+                        ]),
+                    variant: .rich)
+            }
+            .padding()
+        }
+
+        trace("07g-sidebar-hover-card-light")
+        shot("07g-sidebar-hover-card-light", into: dir,
+             size: CGSize(width: SidebarHoverCardView.width + 24, height: 260)) {
+            // The full-list density: no redundant name/bucket/reason header
+            // (the row already shows those) -- just the fields the row does
+            // NOT show anywhere (tags, chat lanes, approvals, activity).
+            SidebarHoverCardView(
+                model: SidebarHoverCardModel.build(
+                    project: CommandemProject(
+                        name: "Commandem", workingDir: "/tmp/commandem", isPeriodic: true, checkOK: true,
+                        checkResults: nil, error: nil, runningPID: nil, lastCompletion: nil,
+                        git: nil, gh: nil, agent: nil, claude: nil, vscodeOpen: nil,
+                        tags: ["infra"], group: nil, bucket: "active", suggest: nil, links: nil),
+                    bucketLabel: "active", bucketColor: StatusPalette.info,
+                    chatLanes: [.init(preferenceKey: "a", agentLabel: "Claude", activity: .busy)]),
+                variant: .light)
+                .padding()
+        }
+
         trace("15-activity-chart")
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [
