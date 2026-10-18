@@ -175,7 +175,9 @@ enum ChromePalette {
         }
         return ChromePaint(appearanceName: name, ground: ground, border: border,
                            borderWidth: accessibility.increaseContrast ? 1.5 : 1,
-                           opaque: accessibility.reduceTransparency)
+                           // Authored palettes own their ground; native material mixing would
+                           // change the selected surface color. Default chrome keeps glass.
+                           opaque: accessibility.reduceTransparency || themeGround != nil)
     }
 }
 
