@@ -2157,7 +2157,14 @@ func execute(args []string) int {
 	// --all-workspaces (anywhere in argv): bypass the active-workspace scoping
 	// for THIS invocation. Subcommands DisableFlagParsing, so intercept + strip
 	// it here and route it to the env the workspace filter reads.
-	args = stripAllWorkspaces(args)
+	if normalized, all, foreground := swarmForegroundArgs(args); foreground {
+		args = normalized
+		if all {
+			_ = os.Setenv("COMMANDEM_ALL_WORKSPACES", "1")
+		}
+	} else {
+		args = stripAllWorkspaces(args)
+	}
 	// Accept the new COMMANDEM_* env names (mirrored onto their legacy COMMANDEM_*
 	// names) -- once before LoadDotenv so shell-set control vars like
 	// COMMANDEM_NO_DOTENV take effect, once after so vars a .env provides do too.

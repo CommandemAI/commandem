@@ -169,3 +169,29 @@ func trySwarmInspection(args []string) (bool, int) {
 		return 0
 	})
 }
+
+// swarmForegroundArgs preserves the original typed flag operands and -- data
+// for the new executable template family. The older global token stripper is
+// intentionally unchanged for every other command. Parsing here selects only;
+// execution still continues through ALL ordinary startup and authorization.
+func swarmForegroundArgs(args []string) ([]string, bool, bool) {
+	all := false
+	for len(args) > 0 && args[0] == "--all-workspaces" {
+		all = true
+		args = args[1:]
+	}
+	if len(args) == 0 || args[0] != "swarm" {
+		return nil, false, false
+	}
+	cmd := newSwarmCobra()
+	normalized, global := swarmInspectionGlobals(args[1:], cmd.Flags())
+	// A parse error remains in normalized argv and the ordinary Cobra execution
+	// reports it. Do not repair malformed input by deleting a value token.
+	_ = cmd.ParseFlags(normalized)
+	execute, _ := cmd.Flags().GetBool("execute")
+	pos := cmd.Flags().Args()
+	if !execute || len(pos) == 0 || pos[0] != "run" {
+		return nil, false, false
+	}
+	return append([]string{"swarm"}, normalized...), all || global, true
+}
