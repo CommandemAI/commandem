@@ -18163,6 +18163,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-56836ec5"
     title = "Discriminate ordinary Swarm preview startup housekeeping in synthetic legacy-only homes: source audit finds pre-handler recovery/preferences and nested support-directory migration outside handler-only no-write evidence; qualify before any behavior change, preserving normal commands."
+    done = true
 
   [[mission.task]]
     id = "t-9be6304a"
@@ -18181,6 +18182,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-8c4335ae"
     title = "S10b bounded committed-blob verifier guard before scratch integration"
+    done = true
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -18277,6 +18279,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18: bounded exact-ID save-from and pure S10a merge-plan children qualified together with TemplateRef copy on WHOLE peer13c. Capture uses one readonly selected record; negative/future schemas and unsupported surviving surface/loadout/state actually published in unsafe omission controls, owner-guard and legacy-reader negatives also delivered, then matching39/affected258normal+race/23E2E PASS. Destination-name ordering explicitly amended before tests: name validated by shipped converter after bounded selected read, before publication. Projection preserves supported ordered duplicate roster/caps/authored text, excludes runtime state/authorization and does not promise literal future interpolation. S10a phase-only/input-order baseline38FAIL12PASS; separate fallback+ambiguous-join amendment59PASS6FAIL, global-ID collision59PASS7FAIL, matching66PASS. Planner reuses accepted reports but rejects ambiguous run/latest-receipt/global-worker/shared-branch evidence, supports explicitly observed runnable project-check fallback, orders graded-pass/ungraded by diff then stable identities. It performs NO Git/gate/merge or authenticity certification. Final combined245library normal+245race,278selectedCLI normal+278race,23focusedE2E/vet/build/actualreferences PASS/0FAIL/0SKIP; no full repository/native/provider/install/push/restart. From-help DOC_MISMATCH corrected; onlyone generatedMarkdown flagrow,167verbJSON/rootgolden/HTML exact. Global54docs freshness stays NONACCEPTING. Ordinary startup strict5negative/4healthy remains pending t-56836ec5, no false whole-process readonly claim. Broad S8/S10 execution/detach/decompose/merge and effectful scratch/assist remain OPEN."
     at = "2026-10-18T08:26:07Z"
+
+  [[mission.comment]]
+    text = "2026-10-18: bounded startup repair t-56836ec5 and committed-blob guard t-8c4335ae qualified on wholeb461; foreground t-97482233 stays pending. Original strict startup5failedleaves/4healthy retained; finite template ls/show/history and plain run now use one pure typed shared factory before normal startup, temporary existing inspection-root binding prevents nested migration, dotenv/preferences deliberately skipped with exact env restoration. True execute remains NORMAL startup, no public execution activated. Same9 GREEN; main-hook omission3failedleaves/6healthy and root-binding omission2failedleaves/7healthy; finalauthor273normal+273race,23E2E/doc,6realbinaryPASS. Unscoped handler/global Swarm purity and concurrent env calls are not claimed. Guard real-private-Git wrongAdded baseline admitted old weakened test: badleaf+parentFAIL/2healthyPASS then same4GREEN. Public inspector reads pinned committed regular Go blobs/rawNUL provenance and canonical Scan/Severe; incomplete/oversized/malformed/process errors block. Metadata1MiB/blob1MiB/aggregate16MiB/4096records and30scommand/120scontext/1sdrain explicit, no hardStart/AST wallclock or escapedtree guarantee. Config-fixture setupinvalid and delayed-body missingreceipt negative preserved; corrected FIFO readiness proves parentcancel/pipe treatment, timeout proves directStart/Wait not unobserved body. Author144package+31canonical normal/race; Linuxamd64/Windowsamd64+arm64 build/test-COMPILEONLY, Darwinhost runtime only. Rootcombined354library normal+354race,334selectedCLI normal+334race,24focusedE2E/vet/build PASS0FAIL0SKIP; actual167verb JSON and Markdown refs byte-exact. No full repository/native/provider/sourcegate/mergeengine/install/push/restart. Broad S8/S10 and foreground remain OPEN; initial newforeground verifier-guard omission was independently found/convicted in a PRIVATE candidate, not shipped here."
+    at = "2026-10-18T09:21:33Z"
 
 [[mission]]
   id = "m-58d35481"
