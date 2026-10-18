@@ -35,18 +35,29 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	// a workspace is active, so all of this is a no-op otherwise;
 	// --all-workspaces bypasses via ActiveName.
 	members := workspace.MemberNames()
+	var exactProject *registry.ProjectConfig
 	if len(args) > 0 {
 		cfg, code := resolveConfig(args[0])
 		if cfg == nil {
 			return code
 		}
 		configs = []registry.ProjectConfig{*cfg}
+		exactProject = cfg
 		members = nil // an explicit project overrides workspace scoping
 	} else if members != nil {
 		configs = workspaceScopeConfigs(configs) // skip git work on non-members
 	}
 
-	events := activity.Gather(configs, limit)
+	var events []activity.Event
+	if exactProject != nil {
+		events, err = activity.GatherProject(cmd.Context(), *exactProject, limit)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+	} else {
+		events = activity.Gather(configs, limit)
+	}
 	// Filter EVERY event kind, not just commits: Gather pulls run/check/deploy
 	// events from stores keyed by project, independent of `configs`, so scoping
 	// configs alone would still leak a non-member's agent runs (the Kinemeter

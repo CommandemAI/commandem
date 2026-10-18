@@ -1,0 +1,205 @@
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// These fixtures drive the real CLI with finite synthetic local stores. They
+// deliberately use non-Git directories: no commit can mask a missing receipt
+// or check event, and no network/provider command belongs in this test.
+type projectActivityFixture struct {
+	cli     *cli
+	support string
+	paths   map[string][]byte
+}
+
+func newProjectActivityFixture(t *testing.T) *projectActivityFixture {
+	t.Helper()
+	c := newCLI(t)
+	f := &projectActivityFixture{cli: c, support: filepath.Join(c.home, "support"), paths: map[string][]byte{}}
+	for _, name := range []string{"scope-target", "scope-target-extra"} {
+		wd := filepath.Join(c.home, "projects", name)
+		if err := os.MkdirAll(wd, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		f.write(t, filepath.Join(f.support, "projects", name+".toml"), []byte(fmt.Sprintf("name = %q\nworking_dir = %q\n", name, wd)))
+	}
+	return f
+}
+
+func (f *projectActivityFixture) write(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.paths[path] = bytes.Clone(data)
+}
+
+func (f *projectActivityFixture) seed(t *testing.T, target bool, foreign int) {
+	t.Helper()
+	var receipts, history bytes.Buffer
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	add := func(project string, index int) {
+		ts := base.Add(time.Duration(index) * time.Minute)
+		if err := json.NewEncoder(&receipts).Encode(map[string]any{
+			"project": project, "kind": "synthetic", "reason": "done",
+			"task": project + " receipt canary", "finished_at": ts,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.NewEncoder(&history).Encode(map[string]any{
+			"project": project, "event": "check_recovered", "ts": ts.Add(time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if target {
+		add("scope-target", 0)
+	}
+	for i := 1; i <= foreign; i++ {
+		add("scope-target-extra", i)
+	}
+	f.write(t, filepath.Join(f.support, "receipts.jsonl"), receipts.Bytes())
+	f.write(t, filepath.Join(f.support, "history.jsonl"), history.Bytes())
+}
+
+func (f *projectActivityFixture) run(t *testing.T, args ...string) (string, string, int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binPath, args...)
+	cmd.Env = append(baseEnv(f.cli.home), "COMMANDEM_HOME="+f.support)
+	cmd.WaitDelay = time.Second
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("INVALID fixture: real CLI exceeded its process bound: %v", ctx.Err())
+	}
+	code := 0
+	if exit, ok := err.(*exec.ExitError); ok {
+		code = exit.ExitCode()
+	} else if err != nil {
+		t.Fatalf("INVALID fixture: real CLI did not start: %v", err)
+	}
+	for path, original := range f.paths {
+		current, readErr := os.ReadFile(path)
+		if readErr != nil || !bytes.Equal(current, original) {
+			t.Errorf("Read-only activity changed a seeded source: %s (%v)", filepath.Base(path), readErr)
+		}
+	}
+	return out.String(), stderr.String(), code
+}
+
+func activityFixtureEvents(t *testing.T, out, stderr string, code int) []struct {
+	Project string    `json:"project"`
+	Kind    string    `json:"kind"`
+	TS      time.Time `json:"ts"`
+} {
+	t.Helper()
+	if code != 0 {
+		t.Fatalf("INVALID fixture: real activity failed before semantic assertions: exit=%d stderr=%q stdout=%q", code, stderr, out)
+	}
+	var response struct {
+		Events []struct {
+			Project string    `json:"project"`
+			Kind    string    `json:"kind"`
+			TS      time.Time `json:"ts"`
+		} `json:"events"`
+		Count int `json:"count"`
+	}
+	if err := json.Unmarshal([]byte(out), &response); err != nil || response.Count != len(response.Events) {
+		t.Fatalf("INVALID fixture response: error=%v body=%q", err, out)
+	}
+	return response.Events
+}
+
+func TestActivityExactProjectScopeRealCLI(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		foreign int
+		limit   string
+		want    int
+	}{
+		{"foreign_isolation", 1, "20", 2},
+		{"filter_before_output_limit", 5, "1", 1},
+		{"filter_before_global_source_window", 205, "500", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newProjectActivityFixture(t)
+			f.seed(t, true, tc.foreign)
+			out, stderr, code := f.run(t, "activity", "scope-target", "--json", "--limit", tc.limit)
+			events := activityFixtureEvents(t, out, stderr, code)
+			if len(events) != tc.want {
+				t.Errorf("Exact-project activity got %d rows, want %d eligible rows before limits", len(events), tc.want)
+			}
+			kinds := map[string]bool{}
+			targets, foreign := 0, 0
+			for _, event := range events {
+				if event.Project != "scope-target" {
+					foreign++
+				} else {
+					targets++
+					kinds[event.Kind] = true
+				}
+			}
+			t.Logf("Actual source delivery: exact_target=%d foreign=%d returned=%d output_limit=%s foreign_seeded_per_store=%d", targets, foreign, len(events), tc.limit, tc.foreign)
+			if foreign != 0 {
+				t.Errorf("Foreign events escaped exact project selection: %d", foreign)
+			}
+			if tc.want == 2 && (!kinds["run"] || !kinds["check"]) {
+				t.Errorf("Eligible target source rows were starved: kinds=%v", kinds)
+			}
+		})
+	}
+}
+
+func TestActivityProjectScopeHealthyOppositesRealCLI(t *testing.T) {
+	t.Run("unscoped_keeps_both_projects", func(t *testing.T) {
+		f := newProjectActivityFixture(t)
+		f.seed(t, true, 1)
+		out, stderr, code := f.run(t, "activity", "--json", "--limit", "20")
+		events := activityFixtureEvents(t, out, stderr, code)
+		if len(events) != 4 {
+			t.Fatalf("Fixture delivery/all-source compatibility: got %d, want four rows", len(events))
+		}
+		projects := map[string]int{}
+		for i, event := range events {
+			projects[event.Project]++
+			if i > 0 && events[i-1].TS.Before(event.TS) {
+				t.Errorf("Unscoped feed lost reverse chronology")
+			}
+		}
+		if projects["scope-target"] != 2 || projects["scope-target-extra"] != 2 {
+			t.Fatalf("Both exact fixture sources must be delivered: %v", projects)
+		}
+	})
+	t.Run("empty_target_does_not_borrow_foreign_rows", func(t *testing.T) {
+		f := newProjectActivityFixture(t)
+		f.seed(t, false, 1)
+		out, stderr, code := f.run(t, "activity", "scope-target", "--json", "--limit", "20")
+		events := activityFixtureEvents(t, out, stderr, code)
+		if len(events) != 0 {
+			t.Errorf("Empty exact target borrowed %d foreign rows", len(events))
+		}
+	})
+	t.Run("missing_project_refuses", func(t *testing.T) {
+		f := newProjectActivityFixture(t)
+		f.seed(t, true, 1)
+		out, _, code := f.run(t, "activity", "missing-project", "--json")
+		if code == 0 || bytes.Contains([]byte(out), []byte("receipt canary")) {
+			t.Fatalf("Missing project must refuse, not return private rows: exit=%d stdout=%q", code, out)
+		}
+	})
+}
