@@ -5748,6 +5748,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Refresh the mounted Local model menu after asynchronous catalog discovery"
     done = true
 
+  [[mission.task]]
+    id = "t-197ebb4a"
+    title = "Add explicit read-only Refresh models for Local Settings and the cached Model menu while preserving existing Local agent plus model-ID selection"
+
   [[mission.comment]]
     text = "2026-09-26 CLOSED after implementation audit and the missing evidence rung. Trigger: the app already discovered local models, but Settings discarded grade/conformance evidence and retained stale non-empty rows after an empty or unreachable refresh. Mechanism: model --agent local --json returned only model strings, and the Swift catalog ignored valid empty results. Change: added additive server/state/evidence fields, conservative tool-ready classification only for tool grade plus complete escape-free conformance, honest unreachable/no-model states, stale-list clearing, readiness badges, and one-click global/project selection; downloads remain provider-owned. Effect: a local model can now be selected with visible evidence about whether it is measured for chat or verified for tools. Verification: focused Go evidence tests; 19 Swift catalog tests; full Go/e2e and Swift commit gates; 175-view snapshot catalog; inspected 58e-local-model-manager at 920x1050 with verified/chat-only rows visible and unclipped. Confidence high for contract and UI behavior; no live Ollama invocation was claimed in this slice."
     at = "2026-09-26T14:41:17Z"
@@ -5759,6 +5763,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded picker-refresh child complete. Installed read-only catalog showed11 ready weights; the UI groups them under Agent Local then Model, rather than one Agent row per weight. Actual mounted original resolver stayed Local-default-only after delivered asynchronous discovery; reconstructed/empty opposites passed. Matching resolver and the revised bounded fake-CLI fixture passed with exact source pins, joined children and preference/catalog restoration. Repeated exact original-resolver RED had two intended assertions; matching GREEN updated the same mounted menu. This callback only reads cached memory. Complete cmd4562PASS/E2E1335PASS6SKIP/vet/buildPASS at d6, with Go/embed inputs unchanged on ea694; complete Swift3584PASS49SKIP0FAIL with baseline identities retained. The remaining broader local registration/UX Mission stays now; only t-fdef53dc closes. No inference/provider call, install/restart/push or installed-app claim."
     at = "2026-10-17T21:20:49Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 current-main source inventory confirms Local already exists as built-in Agent and downloaded weights belong under Model; async mounted-menu fix5636bd44f is present, Settings readiness/grade/conformance and global/per-project model selection already shipped. Do not duplicate picker/discovery or invent weight adapters. Remaining bounded improvement is explicit refresh without provider/task/server-setting changes; BOTH Settings and cached Model menu proposed through existing force seam. Current-source fake CLI A-to-B/empty and actual mounted-control controls are preregistered next; no new implementation, live modelserver/provider or owner-configuration probe is claimed by this record. Apple generation helper still lacks a chat adapter and is separate scope."
+    at = "2026-10-18T19:51:59Z"
 
 [[mission]]
   id = "m-2f81cc45"
@@ -18459,6 +18467,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-891322f0"
     title = "Q2 QUICK WIN (Swift): add NSAppleEventsUsageDescription to Info.plist; refresh NotificationManager.authorized from getNotificationSettings instead of log-only"
+    done = true
 
   [[mission.task]]
     id = "t-9ec90bdf"
@@ -18662,6 +18671,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded t-d1606d3a internal AWS response foundation qualified as NEW feature only: explicit intent/absolute injected binary/nonnil exact environment, no lookup/config reader/public caller/policy-floor change. Admitted minimal STS-shaped response is observed/aws_identity_response_observed, never service permission, billing, endpoint/account authenticity or native read-only proof. Deliberate parser24FAIL7healthy and ignored-intent1FAIL controls to48matching; complete219normal/219race PASS0skip with stable48AWSIDs, vet/build0, normal hooks. Exact owned fake argv/start/cancellation/wait/tree and no canaries qualified; no real AWS CLI/help/status, credentials, metadata or provider calls. Root combined focused gates PASS; broad G9 and actual cloud verification stay open."
     at = "2026-10-18T06:53:07Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 Q2 native authorization implementation accepted: author93694929 cherry-only97846ef3 on wholeAPI2cef74b2, exactfive source/doc paths. Actual old fake bootstrap/settings/plist baseline had3semanticFAIL/3healthyPASS; matching12PASS plus normalhooks0. Locked primitive authorization state preserves off-main RenderWatch getter, authorized/provisional initial settings, request Bool semantics, final passive observation and late-initial generation fence; no lock held across callbacks. Source Info.plist carries factual Automation purpose; no actual OS consent, notification, AppleEvents or TCC grant exercised. Root full unfiltered3717IDs3666PASS51standingSKIP0FAIL natural0/867.570s, all1149nativepins and independent old3705qualified outcomes exact plus12newPASS. Prior immediate post-Git group observation false retained with later natural groupabsence corroborated. Normal integration and signed packaged verification queued; broader wizard remainsopen."
+    at = "2026-10-18T19:51:50Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -21116,6 +21129,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-3d318d58"
     title = "Implement a host-owned archive-read operation and authenticated HTTP adapter before enabling lazy client paging"
 
+  [[mission.task]]
+    id = "t-2ca27a85"
+    title = "Qualify bounded host-owned exact-session archive browse-policy resolution with fresh principal, identity, state-root and expiry checks; no issuer, HTTP or pane attestation"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-18 bounded Claude library only: author83ce7a7f integrated2b6128f8 on whole4967508e, exact10sourcepins. 26top-level/71identified testnodes normal+race, affectedvet/build and7omission controls qualified; bothlibrary final gates117PASS0FAIL/SKIP plus CLIbuild. First-use key error shadowing, final-read cancellation andASCII/Unicode aliasREDs preceded narrow repairs. Append-only anchors, not immutable snapshots. Trusted registry/Profile/collision authorizer, HTTP/CLI contracts, clients and other provider codecs remain open. Intentional HTTP RED/WIP excluded and preserved in authorbench. No fullsession UI, liveprovider, ownerhistory or installation claim. Primary landing pending; parent stays NOW."
     at = "2026-10-18T11:26:00Z"
@@ -21123,6 +21141,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 trusted authorizer library qualified: authorc89bc1be cherry-picked ALONE asf444aa54, exact11 source/doc pins;213 authornormal+213race0FAIL/SKIP, affectedvet/build+normalhooks+independentreview pass; root combined486 focused checks+vet/build pass. Real encoded-path collision, invalid-registry identity, unresolved late source proof, supported metadata preludes and explicit blank Profile default-fallback REDs preceded narrow fixes. Generic reader compatibility retained; explicit present-null/empty/conflicting metadata refuses, same-frame user/assistant cwd+session proof required, source/policy revalidated perpage. This is not a vendor-authenticity/full-file audit claim. Host TrustedPrivacy context remains required; read-only HTTP policy investigation found no existing server-owned pane attestation. HTTP/CLI adapter, generated contract and lazy clients remain unwired; parent stays NOW."
     at = "2026-10-18T18:40:08Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 host-policy internal capability accepted: author9ee12e74 cherry-onlyeeae8d0b, exactsix paths, old protected HTTP draft/design retained outside integration. Fixed private0600 host JSON under owner0700 canonical roots,64KiB+1/32grants/depth8/per-field bounds, strict schemas and trusted exact-session principal/project/Profile/source selectors; no writes or migration. New24h grant-format limit is not configured owner policy or authentication. Clearly artificial wrong-capability omission discriminator preceded finite matching; current-source StateParent replacement and final-clock exact-expiry controls each produced semanticRED before narrow final rechecks. Expanded finite17PASS; complete73normal+73race identical IDs/0FAIL/SKIP, affected authority/archive/account vet/build and LinuxARM64/unsupportedWindowsARM64 compile-only pass. Normal sourcehooks pass; immediate group observation false retained with later independent naturalclosure. Native1149pins remain exact to full Q2 tree. Host issuer, actual policy configuration, operation/HTTP wrapper, cursor integration and lazy clients remainUNWIRED; original HTTP/client tasks remainopen, no permanentidentity/hardrace or runtimeplatform certificate."
+    at = "2026-10-18T19:51:56Z"
 
 [[mission]]
   id = "m-3f312136"
