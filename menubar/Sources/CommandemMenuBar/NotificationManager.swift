@@ -116,7 +116,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
     static let evidenceCategory = "commandem.observed-notification"
 
-    private var authorized = false
+    private let authorization = NotificationAuthorizationState()
 
     /// True only in a real .app bundle and not under a test/snapshot run --
     /// the exact conditions where `UNUserNotificationCenter.current()` is safe.
@@ -143,12 +143,46 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             UNNotificationCategory(identifier: Self.evidenceCategory, actions: [],
                                    intentIdentifiers: [], options: [.customDismissAction])
         ])
-        center.getNotificationSettings { s in
-            Self.log("current auth status=\(s.authorizationStatus.rawValue) (0=notDetermined 1=denied 2=authorized)")
-        }
-        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, err in
-            self?.authorized = granted
+        bootstrapAuthorization(using: AuthorizationAccess(
+            readStatus: { completion in
+                center.getNotificationSettings { settings in
+                    completion(settings.authorizationStatus.rawValue)
+                }
+            },
+            request: { completion in
+                center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+                    completion(granted, error)
+                }
+            }))
+    }
+
+    // The injected access carries only status/decision values. Production
+    // constructs live access after the usable-bundle guard; tests never create
+    // a global notification center or send a notification.
+    struct AuthorizationAccess {
+        var readStatus: (@escaping (Int) -> Void) -> Void
+        var request: (@escaping (Bool, Error?) -> Void) -> Void
+    }
+
+    var nativeSubmissionAuthorized: Bool { authorization.nativeEligible }
+
+    func bootstrapAuthorization(using access: AuthorizationAccess) {
+        refreshAuthorizationSettings(using: access)
+        access.request { [weak self] granted, err in
+            guard let self else { return }
+            self.authorization.completeRequest(granted: granted)
             Self.log("requestAuthorization granted=\(granted) err=\(err.map { String(describing: $0) } ?? "nil")")
+            // A request outcome invalidates the initial read. Ask once for a
+            // fresh passive observation; do not request authorization again.
+            self.refreshAuthorizationSettings(using: access)
+        }
+    }
+
+    private func refreshAuthorizationSettings(using access: AuthorizationAccess) {
+        let generation = authorization.settingsGeneration
+        access.readStatus { [weak self] status in
+            self?.authorization.observe(status: status, generation: generation)
+            Self.log("current auth status=\(status) (0=notDetermined 1=denied 2=authorized 3=provisional)")
         }
     }
 
@@ -172,7 +206,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                         project: project, attempt: attempt)
             return
         }
-        guard Self.usable, authorized else {
+        guard Self.usable, nativeSubmissionAuthorized else {
             Self.osascriptFallback(title: title, body: body,
                                     playsSound: presentation.playsSound)
             NotificationEvidence.record(identifier: requestID, kind: kind,
