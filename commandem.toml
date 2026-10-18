@@ -17221,6 +17221,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-e71a8541"
     title = "Qualify actual special-mode fixture delivery for inherited archive parent_setgid failure: explicit private022/077 helpers observe post-Mkdir/post-Chmod/pre-API/predicate metadata and effects; preserve detector and old negative result, repair only evidence-convicted test instrument after review."
+    done = true
 
   [[mission.comment]]
     text = "Accepted first751slice: source b85889d1 normally landed after qualifying oldJSON-no-write, textbasename-overwrite and merged-provider RED; restored unit/9CLIgroups18leafcontrols and targeted source-preservation checks GREEN. Full unfiltered CLI67.024s and e2e95.449s, focusedrace1.086s, repo vet/build and normal mandatory source hooks PASS; postcommit installDRYRUN. Same {candidates,applied} success shape, preflight collision refusal, loadfailclosed and explicit partialcounts/no rollback on error. Sharedregistrywriter/workspace/agent/gallery unchanged; concurrentwriter atomicity not claimed. Close onlyt-40c3faa6; broad751 andotherthree tasks staypending/current. No Cursorarchive/engine install/provider/ownerhistory/native/push action."
@@ -17273,6 +17274,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Read-only literal search across current owned matching items of one explicit private archive operation qualified: ownership/schema/two-pass and early-routing omission controls RED, exact restored core/CLI/real-binary witnesses PASS; output excludes query/snippets/titles/source paths. Reviewed main/Cobra union preserves accepted610 startup guard and current Swarms/roadmap definitions. Final unfiltered CLI/e2e4740PASS6existingSKIP0FAIL, registered archive race197PASS, vet/build PASS and actual verb-only reference equal; only2doc hashes rebound/other184 preserved. Extra unfiltered package race voluntarily stopped/incomplete after671PASS, never counted as fullracePASS; all receipts retained. Only bounded task closes, cooperating-writer/argv/atime/private-hit/provenance/live-provider/native-resume limits remain open. Causal record design-751-operation-search.md; normalhooks/DRYRUNland follow."
     at = "2026-10-13T12:12:56Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded fixture diagnosis/treatment t-e71a8541 qualified: original unchanged parent_setgid leaf+parent FAIL under explicit022/077 because actual postChmod/predicate Go/native SGID bit was absent. Private group-only contrast delivered real SGID with current effective group and unchanged production refusal. Only13 existing fixture lines prepare the new private base group and assert actual GID/bit; no production predicate or security assertion/skip changed. Native022/077 GREEN2each, real delivered special-check omission RED2, original parent14/pure5 PASS. Complete package normal686PASS3 explicit diagnostic/helper SKIP; CLI68/E2E62/vet/build PASS. BOTH complete package-race75s/300s attempts remain NONACCEPTING timeouts in unrelated payload secret scan after567 completedPASS3SKIP; no race report and no universal performance cause claimed. Separately admitted affected ArchiveSetup race66PASS3 diagnosticSKIP. Close only bounded child; broad archive/apply/recovery tasks stay open. Raw V3/V4/V5 negatives and narrowed criteria retained in causal doc; normal integration/actual release reported separately. No provider/native/VM/full-repository-suite/install/push/restart."
+    at = "2026-10-18T07:30:46Z"
 
 [[mission]]
   id = "m-23b76060"
@@ -18123,6 +18128,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-d1ea437d"
     title = "Qualify additive read-only Swarm template store APIs for S8 previews: corrupt/future/missing selected versions preserve exact private trees while legacy Load/History/List quarantine behavior remains unchanged; semantic refusal/no-write controls before treatment."
+    done = true
 
   [[mission.task]]
     id = "t-0896f405"
@@ -18131,6 +18137,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-bfe57554"
     title = "Qualify additive read-only explicit workspace membership for zero-write Swarm previews: corrupt/unresolved/ambiguous scope refuses without quarantine or unscoped fallback while legacy workspace self-heal remains unchanged."
+    done = true
+
+  [[mission.task]]
+    id = "t-7be26da8"
+    title = "Qualify additive one-pass read-only template task rendering with private source provenance: preserve opaque inline/roster parameters and refuse active Git context without subprocesses, retaining legacy mutable Plan methods unchanged."
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -18211,6 +18222,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "A6 bounded conduct reporting accepted and normally landed at 072a8c18: late-added worker outcomes now reach text, JSON and integration synthesis in the qualified fake-process/public-Cobra paths. Actual public original-source omission RED and unchanged-candidate GREEN retained; old helper private-root setup failure is separate fixture evidence. Final six-parent race 13 PASS, complete CLI 4069 PASS, vet/build PASS. Raw full suite remains FAILED: 13283 PASS / 3 FAIL / 22 SKIP; mandatory E2E 1184 PASS / 1 FAIL / 6 SKIP. Two failures are inherited parent_setgid; Cursor 10s fixture timeout passed both exact clean-main control and ONE unchanged candidate rerun and was admitted by coordinator. Normal hooks and accepted-main universal CLI install passed; overall land command exit1 only after success because --rm found its registry already absent, subsequently verified path/worktree/branch/registry all absent. Mark only task t-62c42295 done. Public swarm-add verb, live provider spending, UI/physical workflow, P3 mutation and escaped-worker closure remain unqualified; broad Mission772 objectives stay open. No app restart or push."
     at = "2026-10-14T19:45:19Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 S8 read-only prerequisites qualified, not public execution: template Store.LoadReadOnly/HistoryReadOnly/ListReadOnly share existing parser/version/locking with explicit no-quarantine mode; six actual legacy-delegating new-feature malformed/empty rename RED leaves then matching18PASS, complete library53normal/53race0skip, legacy body reversal exact. Workspace MemberNamesReadOnly avoids corrupt-state repair and unresolved/ambiguous unscoping; initial delegate RED7 then pre-treatment null/missing-override amendment RED8 with7 healthy/opposites, matching complete19normal/19race0skip and independent legacy reversal. Close only t-d1ea437d/t-bfe57554. CLI preview t-0896f405 and additive opaque read-only task delivery t-7be26da8 remain pending; their actual public fake-Git/two-pass and guard negatives are not completion. Broad S8 t-dddc04b3, execution/decompose/save-from and merge remain open. Normal source hooks/vet/build passed; root combined focused gates/normal land follow. No real agents/providers/native/owner settings/full repository suite/install/push/restart."
+    at = "2026-10-18T07:30:47Z"
 
 [[mission]]
   id = "m-58d35481"
