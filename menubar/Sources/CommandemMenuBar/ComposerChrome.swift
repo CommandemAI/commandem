@@ -1,35 +1,16 @@
 import AppKit
 import SwiftUI
 
-private struct ComposerGlassBacking: NSViewRepresentable {
-    let accent: NSColor
-    let dark: Bool
-    let accessibility: ChromeAccessibility
-
-    func makeNSView(context: Context) -> ToolbarGlassTrackView {
-        let track = ToolbarGlassTrackView()
-        track.setCornerRadius(Radius.lg)
-        track.update(accent: accent, dark: dark, accessibility: accessibility)
-        return track
-    }
-
-    func updateNSView(_ track: ToolbarGlassTrackView, context: Context) {
-        track.setCornerRadius(Radius.lg)
-        track.update(accent: accent, dark: dark, accessibility: accessibility)
-    }
-}
-
-/// Read focus through its live binding inside the isolated graph. This leaf
-/// owns its theme subscriptions; streaming text does not animate the material.
+/// The entire composer is a raised card, matching Roadmap's health card.
+/// A solid base under the shared role prevents native glass from changing
+/// the selected palette. Focus remains a live binding in this isolated leaf.
 struct ComposerChromeBackground: View {
     @Binding var focused: Bool
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(ThemeStore.generationKey) private var themeGeneration = 0
-    @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyle = ""
 
     private var isDark: Bool {
         _ = themeGeneration
@@ -41,23 +22,21 @@ struct ComposerChromeBackground: View {
         }
     }
 
-    private var accent: NSColor {
-        _ = themeGeneration
-        if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return color }
-        if let color = AccentChoice(rawValue: accentName)?.color { return NSColor(color) }
-        return .controlAccentColor
+    private var accent: Color {
+        if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return Color(nsColor: color) }
+        return AccentChoice(rawValue: accentName)?.color ?? Color(nsColor: .controlAccentColor)
     }
 
     var body: some View {
-        let flat = ToolbarChromeStyle.current(prefRaw: toolbarStyle) == .underline
-        let resolvedAccent = accent
-        ComposerGlassBacking(accent: resolvedAccent, dark: isDark,
-            accessibility: ChromeAccessibility(reduceTransparency: reduceTransparency || flat,
-                                              increaseContrast: contrast == .increased))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.lg)
-                    .strokeBorder(focused ? Color(nsColor: resolvedAccent) : .clear, lineWidth: 2)
-            }
+        let _ = themeGeneration
+        let shape = RoundedRectangle(cornerRadius: Radius.lg)
+        let foreground = ThemeStore.current.map { Color(hex: $0.foreground) } ?? .primary
+        shape.fill(Surface.base.color ?? Color(nsColor: .windowBackgroundColor))
+            .overlay(shape.fill(Surface.elevated.color ?? Color.secondary.opacity(0.06)))
+            .overlay(shape.strokeBorder(foreground.opacity(contrast == .increased ? 0.70 : 0.18),
+                                        lineWidth: contrast == .increased ? 1.5 : 1))
+            .overlay(shape.strokeBorder(focused ? accent : .clear, lineWidth: 2))
+            .environment(\.colorScheme, isDark ? .dark : .light)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

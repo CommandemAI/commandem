@@ -50,7 +50,7 @@ struct ChatTabBarHost: View {
         let _ = themeGen  // re-applies the bar's chip colors on a theme change
         ScrollView(.horizontal, showsIndicators: false) {
             ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
-                                     accent: accent, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
+                                     accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
                                      dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
                                      onSelect: onSelect, onClose: onClose,
                                      onAdd: onAdd, closable: closable, onMove: onMove,
@@ -66,6 +66,10 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let selected: Int
     let paneKey: String
     let accent: NSColor
+    // A surface-only theme change can leave accent, style and dark unchanged.
+    // Carry its generation across the representable boundary so updateNSView
+    // repaints the existing track without rebuilding a pressed chip.
+    let themeGeneration: Int
     let style: ToolbarChromeStyle
     let dark: Bool
     let onSelect: (Int) -> Void

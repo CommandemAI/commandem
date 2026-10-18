@@ -17040,6 +17040,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   note = "Landed 2026-10-11. Dock (c53b8314): MascotDock.apply didn't cancel a stale pending icon when mood flapped back within the 3s coalescing window, so a queued trailing write could overwrite the correct icon later -- mirrors DockTile's existing fix for the identical badge-side bug. Second pane (0d6c88b0): the pin-vs-follow logic was already correct and tested (SecondPanePinTests/SecondaryPaneRestoreDecisionTests), but a pin was invisible on screen -- only a hover tooltip -- so it looked permanently stuck on whatever project it was pinned to. Added a visible pin glyph + state-first tooltip; follow/pin decision logic untouched. Both from owner reports during the mids-capstone demo-recorder session, neither live-reproduced; see each commit message for full evidence and confidence grading."
   issue = 0
 
+  [[mission.task]]
+    id = "t-fe359971"
+    title = "Prevent overdue queued Dock paints from overwriting a newer immediate activity state"
+
   [[mission.comment]]
     text = "Reopened 2026-10-12: owner repeated the same complaint after c53b8314/0d6c88b0 landed, so that fix did not resolve it. bcadd837 added MascotDock.resetForTesting/appliedForTesting (previously no reset or inspection seam at all, per c53b8314's own commit message) and MascotMoodUpdateTests, which PROVED red-then-green that c53b8314's flap-cancel fix is real, and PROVED the in-process pipeline (bearMood -> MenuBarLabel.body re-render -> onChange -> MascotDock.apply -> NSApp.applicationIconImage) works end to end given its ~3.6s coalescing window. bcadd837 also added a speculative .id(MascotExpr.from(mood)) on the tray icon as a mitigation for the one thing that test cannot reach: MenuBarExtra hosts its label through a private AppKit bridge, not a plain NSHostingView, so a bridge-level repaint failure is invisible to any off-screen test. Independent audit flagged that .id() as possibly inert and the Dock symptom as still unexplained if the bridge itself is the blocker. Per the causal directive (ship the instrument before another guess), this session added MoodLog (mood_updates.log under the support dir, mirrors the render_storms.log/switch_timings.log pattern): body-onchange lines from the REAL MenuBarLabel onChange closure (proving the real app's body re-evaluates and observes each new mood) plus dock lines naming MascotDock's exact outcome per call (applied-immediate/queued/coalesced-into-pending/cancelled-flap-to-current/applied-trailing/trailing-noop). Verified in-test that the log format is correct and discriminating. Still unverified: the actual installed app's log contents after a real mood change, and whether the real tray/Dock pixels repaint -- no Screen Recording permission in this environment, so a live screen-capture A/B and/or reading the owner's own mood_updates.log after a relaunch is the next step, not another state-machine edit."
     at = "2026-10-12T06:42:05Z"
@@ -17051,6 +17055,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Live-pixel verification (Claude, 2026-10-12T18:38Z), the next step the Mission's own 06:42:05Z comment named: this session has Screen Recording permission (unlike the dispatched-agent sandbox that blocked it before), so I ran a real screencapture of this machine's actual Dock and cropped to the Commandem icon. mood_updates.log's last entry at the time (unchanged since, confirmed by a second tail read at 18:40:29Z) is 'body-onchange mood=failed(4)' then 'dock applied-immediate expr=worried' at 18:30:44Z. The captured Dock icon shows the exact worried face (sad eyes, red antenna tip) MascotFace.swift's case .worried defines -- confirmed at 3x crop that the antenna pixel is red, not mint/gold/dim (the other three expressions' colors). So on this machine, right now, in a SETTLED state 8 minutes after the last mood change, the real Dock icon is correct. This does not yet confirm the original complaint's actual trigger condition: both reports were about the icon going STALE specifically around rapid mood flapping inside the ~3s coalescing window (the exact case c53b8314 targeted), and this observation is a settled-state snapshot, not a during-a-flap capture. If the owner sees the symptom again, a screenshot taken immediately (Screen Recording works from a plain terminal session, no extra setup) compared against the same mood_updates.log timestamps would be the conclusive check -- I did not synthesize an artificial flap here since that costs a real agent run. Confidence: settled-state Dock-reflects-log is PROVEN on this machine now; the flap-moment case remains the one open question, not a new code guess."
     at = "2026-10-12T18:41:37Z"
+
+  [[mission.comment]]
+    text = "Owner repeated Dock icon activity-sync regression 2026-10-18 while composer color work is active. Read-only committee auditing current mood source, lifecycle subscriptions and coalescing; no mechanism convicted or treatment applied yet. Preserve settled-state 2026-10-12 observation as limited evidence, not closure of new report."
+    at = "2026-10-18T08:59:44Z"
+
+  [[mission.comment]]
+    text = "Current-source isolated RED qualified: all delivery controls passed, then quiet→queued alert→new immediate commanding was overwritten by overdue alert callback; actual NSApplication icon bytes also reverted. Fix invalidates callback ownership and clears superseded pending work while retaining the production three-second coalescing gap. GREEN and native integration still pending; this does not yet establish the reported live worried-face cause, and existing failure-priority policy remains unchanged pending owner choice."
+    at = "2026-10-18T09:06:04Z"
 
 [[mission]]
   id = "m-3a1095a4"
@@ -20924,7 +20936,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-3f312136"
   design = "docs/design-toolbar-composer-surfaces.md"
   title = "Theme-matched glass toolbars and a coherent modern composer"
-  status = "done"
+  status = "now"
   note = "Owner requested committee audit: toolbar icons appear vertically off-center, glass differs from default theme, and input area should share the treatment. Three independent reviewers identified strip height/inset conflict and independent palette/accent resolution. Measure mounted baseline before correction; preserve text input and drag behavior; qualify default light/dark screenshots and full native gate."
   issue = 0
   estimate = "M"
@@ -20944,6 +20956,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Grade composed screenshots and native regression/full integration gates, then land and install without restart"
     done = true
 
+  [[mission.task]]
+    id = "t-da44cdb5"
+    title = "Match composer and toolbar surface colors to Roadmap theme roles; qualify real side-by-side default and authored-theme renders"
+
   [[mission.comment]]
     text = "Three-reviewer audit complete. Baseline glass project allocation28 vs fitting34 produces +3pt center and -3pt margin; actual backing varies by accent; input AX label nil. Raw-frame symbol center checks refuted by healthy alignment-rectangle control. Corrected candidate3 focused cases PASS; composed default light/dark sample and focus/opaque checks still running. Original failed runs preserved."
     at = "2026-10-18T07:37:11Z"
@@ -20955,4 +20971,12 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Committee-qualified correction shipped: full3700 exact methods3648PASS52expectedSKIP0FAIL, prior3688 identities retained;41 focused methods and4 viewed actual-window captures plus canonical composer case. Native input pins exact after whole peerf8fa adoption; affected smoke/build PASS. Normal land55655b77; standard no-kill CLI+app install verified complete signed bundle equality, persistent identity, ARM64, exact VCS/source, helper checks and same preexisting app lifetime. Installed UI awaits owner-chosen relaunch; static/focus/accessibility/capture-size limits preserved. Evidence codex-toolbar-composer-redesign-20261018."
     at = "2026-10-18T08:14:12Z"
+
+  [[mission.comment]]
+    text = "Owner follow-up after verified release: geometrylooks good, but inputcolor differsfromRoadmap. Previous sample qualified toolbar/composer in isolation, not cross-pane palette consistency. Reopened with a separate task preserving prior qualified geometry/install work. Committee tracing semantic roles and actual material compositing; comparative current-code baseline before correction."
+    at = "2026-10-18T08:43:10Z"
+
+  [[mission.comment]]
+    text = "Source/focused qualification completed: composer and exact production Roadmap health-card9patches now all0RGBdelta across defaultlight/defaultdark/authored; liveA/elevated-only/surface-only/reset48comparisons PASS with same native identities. The live control additionally convicted and fixed surface-only chat-toolbar repaint loss at the representable boundary. Dock overdue callback test plus13existing mood tests pass; live owner symptom attribution and policy remain open. Full native integration and normal installation pending."
+    at = "2026-10-18T09:13:40Z"
 # <<< commandem roadmap <<<

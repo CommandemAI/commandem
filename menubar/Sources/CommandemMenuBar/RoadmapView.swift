@@ -2176,7 +2176,9 @@ struct RoadmapView: View {
 
     // MARK: engineering-health strip
 
-    private func healthStrip(_ h: HealthSummary) -> some View {
+    // Internal for the synthetic composer/card paint comparison; production
+    // and verification use this exact view rather than duplicating its style.
+    func healthStrip(_ h: HealthSummary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: Space.sm) {
                 Text(h.grade).font(.title3.bold().monospaced())
@@ -2209,6 +2211,8 @@ struct RoadmapView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.md))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("roadmap.health.surface")
     }
 
     // MARK: AI suggestion

@@ -473,6 +473,8 @@ extension ChatPaneView {
             }
         }
         .background(ComposerChromeBackground(focused: $composerFocused))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.composer.surface")
         .padding(Space.sm)
     }
 

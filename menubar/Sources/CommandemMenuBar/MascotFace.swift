@@ -194,6 +194,7 @@ enum MascotDock {
     private static var current: MascotExpr?
     private static var lastApplied = Date.distantPast
     private static var pending: MascotExpr?
+    private static var pendingGeneration: UInt64 = 0
     /// Minimum gap between Dock-icon assignments. Setting
     /// NSApp.applicationIconImage is NOT free -- it is a main-thread hop
     /// into the Dock (scale + IPC), and it measured 481 of 1,373
@@ -225,6 +226,7 @@ enum MascotDock {
     static func resetForTesting(minGap: TimeInterval = 3) {
         current = nil
         pending = nil
+        pendingGeneration &+= 1
         lastApplied = .distantPast
         appliedForTesting = nil
         Self.minGap = minGap
@@ -245,6 +247,7 @@ enum MascotDock {
             // comment names); this mirrors that.
             let hadPending = pending != nil
             pending = nil
+            pendingGeneration &+= 1
             MoodLog.dockOutcome("cancelled-flap-to-current expr=\(expr) hadPending=\(hadPending)")
             return
         }
@@ -258,9 +261,15 @@ enum MascotDock {
                 MoodLog.dockOutcome("coalesced-into-pending expr=\(expr)")
                 return
             }
+            pendingGeneration &+= 1
+            let generation = pendingGeneration
             let delay = minGap - now.timeIntervalSince(lastApplied)
             MoodLog.dockOutcome("queued expr=\(expr) delaySec=\(String(format: "%.1f", delay))")
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard generation == pendingGeneration else {
+                    MoodLog.dockOutcome("trailing-noop (superseded generation)")
+                    return
+                }
                 guard let want = pending else {
                     MoodLog.dockOutcome("trailing-noop (pending was cancelled before it fired)")
                     return
@@ -274,6 +283,11 @@ enum MascotDock {
             }
             return
         }
+        // A delayed older callback can still be queued after this gap elapsed.
+        // Supersede its ownership before painting the newer immediate value;
+        // it must neither repaint the old target nor consume a later pending one.
+        pending = nil
+        pendingGeneration &+= 1
         current = expr
         lastApplied = now
         NSApp.applicationIconImage = MascotFace.image(expr, form: .icon, px: 512)
