@@ -16147,6 +16147,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Bind the handbook to accepted detail-tab refusal guards with unchanged coverage and claims"
     done = true
 
+  [[mission.task]]
+    id = "t-ebe2e9a1"
+    title = "Reconcile eight current declared CLI summary pairs with discriminating source checks while preserving historical Agents baseline/provenance and global review pins; remaining app surface and freshness findings stay open."
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -18376,10 +18380,20 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-2d1a654c"
     title = "Reconcile reviewed handbook CLI anchors for the bounded setup command with inherited acp/codescan/op contract drift; preserve provenance and qualify narrow source bindings without automatic whole-manifest restamping."
+    done = true
 
   [[mission.task]]
     id = "t-3ba4b32b"
     title = "Bounded G7 runtime auth alerts: qualify final-owner Claude/Codex/Gemini failures and healthy/recovered/cancelled opposites with proven nonsecret profile binding or explicit unknown attribution; status banner and real OS delivery remain open."
+    done = true
+
+  [[mission.task]]
+    id = "t-ea700816"
+    title = "Bounded G8 vocabulary: publish the ten existing Go permission-state literals in the shared vocabulary with compiled projection and omission/duplicate/unknown controls; actual app writer, file schema and Swift decoding remain open."
+
+  [[mission.task]]
+    id = "t-50ce6bb8"
+    title = "Bounded setup remediation: project a suggested manual profile-specific sign-in command only from admitted Claude/Codex signed-out or attributable auth-failure evidence; healthy, unknown, config-only and unsafe identities get no targeted command."
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18412,6 +18426,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 correction to earlier bounded setup qualification: completeprivacygate check exposed missing newfixedstatus seamregistry row for internal/setupstate/probe.go; exactcleanmainreader FAIL, original94PASS1FAIL normal/race retained. Sourceaudit confirms onlyfixedclaude authstatusJSON/codexloginstatus, noprojectpayload/prompt, purestatusenv. Addoneexplicit reasonrow, keepdetectorunchanged. Matching completeaffected134PASS plus190CLI/27E2E/vet/build/refequality PASS. No realaccount/provider/native/canary or fullGo claim."
     at = "2026-10-18T00:54:12Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded G7 t-3ba4b32b and handbook t-2d1a654c qualified: author167agent+5CLI normal/race each PASS; independent origin/terminal and20 immutable source records exact. Root combined affected1055PASS/6 explicit live-provider SKIP, CLI203PASS/E2E27PASS, vet/build and unchanged generated refs exact. First affected1044PASS/11FAIL/6SKIP retained: exact11 clean-main controls fail in identical long privateTMP and unchanged candidate11PASS with only TMP/GOTMP shortened; no product repair for harness. Scoped handbook10methods/25mutants/15quality/Node PASS,13owned reference findings gone,23 unowned+52 freshness issues remain NONACCEPTING. Broad G7 banner/cache, G8 app report, OS notification/login/provider and whole-handbook review remain open. Normal source hooks PASS; no full repository suite/native/provider/install/push/restart."
+    at = "2026-10-18T02:49:47Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -18587,6 +18605,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-f29ba019"
     title = "Join the owned reminder watcher before notify command return: qualify extracted production lifecycle with a real owned child, attention-return sentinel and parent-live opposite, then cancel only the derived child context and wait; legacy directive sender supervision remains separate."
     done = true
+
+  [[mission.task]]
+    id = "t-bba82fa2"
+    title = "Bounded daemon startup cleanup: qualify injected late initializer failure after an owned reminder child starts, preserving ordinary cancellation and joining exact owned workers before returning; no real daemon/API-incident or global shutdown-bound claim."
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
