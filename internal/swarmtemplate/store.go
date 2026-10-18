@@ -201,6 +201,15 @@ func versionOf(name string, n int, data []byte, at time.Time) Version {
 // Load returns exact stored bytes and pins their revision on the parsed
 // template. Version zero means latest; an absent store is never created.
 func (s *Store) Load(name string, version int) (*Template, Version, []byte, error) {
+	return s.load(name, version, true)
+}
+
+// LoadReadOnly loads a pinned template without quarantining invalid versions.
+func (s *Store) LoadReadOnly(name string, version int) (*Template, Version, []byte, error) {
+	return s.load(name, version, false)
+}
+
+func (s *Store) load(name string, version int, quarantine bool) (*Template, Version, []byte, error) {
 	dir, err := s.directory(name)
 	if err != nil {
 		return nil, Version{}, nil, err
@@ -251,14 +260,16 @@ func (s *Store) Load(name string, version int) (*Template, Version, []byte, erro
 		if _, syntaxErr := toml.Decode(string(data), &generic); syntaxErr == nil && generic["name"] != nil && generic["name"] != "" {
 			return nil, Version{}, nil, fmt.Errorf("template %q version %d is not supported by this binary: %w", name, version, err)
 		}
-		if guardErr := support.GuardTestWrite(path); guardErr != nil {
-			return nil, Version{}, nil, guardErr
-		}
-		// Do not replace an existing quarantine, which may be the only recoverable
-		// copy of a previously damaged version.
-		if _, statErr := os.Lstat(path + ".corrupt"); errors.Is(statErr, os.ErrNotExist) {
-			if _, qerr := store.QuarantineCorrupt(path); qerr != nil {
-				return nil, Version{}, nil, fmt.Errorf("invalid template (%v); quarantine: %w", err, qerr)
+		if quarantine {
+			if guardErr := support.GuardTestWrite(path); guardErr != nil {
+				return nil, Version{}, nil, guardErr
+			}
+			// Do not replace an existing quarantine, which may be the only recoverable
+			// copy of a previously damaged version.
+			if _, statErr := os.Lstat(path + ".corrupt"); errors.Is(statErr, os.ErrNotExist) {
+				if _, qerr := store.QuarantineCorrupt(path); qerr != nil {
+					return nil, Version{}, nil, fmt.Errorf("invalid template (%v); quarantine: %w", err, qerr)
+				}
 			}
 		}
 		return nil, Version{}, nil, fmt.Errorf("invalid template version %d: %w", version, err)
@@ -271,6 +282,15 @@ func (s *Store) Load(name string, version int) (*Template, Version, []byte, erro
 // History is ordered oldest first. Unreadable versions are reported separately
 // so one future or damaged version cannot hide usable history.
 func (s *Store) History(name string) ([]Version, []VersionProblem, error) {
+	return s.history(name, true)
+}
+
+// HistoryReadOnly reports versions without quarantining invalid versions.
+func (s *Store) HistoryReadOnly(name string) ([]Version, []VersionProblem, error) {
+	return s.history(name, false)
+}
+
+func (s *Store) history(name string, quarantine bool) ([]Version, []VersionProblem, error) {
 	dir, err := s.directory(name)
 	if err != nil {
 		return nil, nil, err
@@ -287,7 +307,7 @@ func (s *Store) History(name string) ([]Version, []VersionProblem, error) {
 			continue
 		}
 		previous = n
-		_, v, _, err := s.Load(name, n)
+		_, v, _, err := s.load(name, n, quarantine)
 		if err != nil {
 			problems = append(problems, VersionProblem{Name: name, Version: n, Error: err.Error()})
 			continue
@@ -300,6 +320,16 @@ func (s *Store) History(name string) ([]Version, []VersionProblem, error) {
 // List returns each template's latest usable version, sorted by name.
 // Problems disclose newer unusable versions; Latest is zero when none load.
 func (s *Store) List() ([]Summary, error) {
+	return s.list(true)
+}
+
+// ListReadOnly reports usable summaries without quarantining invalid versions.
+// A summary's Latest is not execution admission; load version zero explicitly.
+func (s *Store) ListReadOnly() ([]Summary, error) {
+	return s.list(false)
+}
+
+func (s *Store) list(quarantine bool) ([]Summary, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []Summary{}, nil
@@ -313,7 +343,7 @@ func (s *Store) List() ([]Summary, error) {
 			continue
 		}
 		name := entry.Name()
-		history, problems, err := s.History(name)
+		history, problems, err := s.history(name, quarantine)
 		if err != nil {
 			result = append(result, Summary{Name: name, Problems: []VersionProblem{{Name: name, Error: err.Error()}}})
 			continue
@@ -323,7 +353,7 @@ func (s *Store) List() ([]Summary, error) {
 		}
 		summary := Summary{Name: name, Problems: problems}
 		if len(history) > 0 {
-			t, v, _, err := s.Load(name, history[len(history)-1].Version)
+			t, v, _, err := s.load(name, history[len(history)-1].Version, quarantine)
 			if err != nil {
 				summary.Problems = append(summary.Problems, VersionProblem{Name: name, Version: history[len(history)-1].Version, Error: err.Error()})
 			} else {
