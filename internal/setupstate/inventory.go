@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -44,6 +46,7 @@ type AgentItem struct {
 	Posture     string       `json:"posture"`
 	Configured  *bool        `json:"configured,omitempty"`
 	Evidence    ItemEvidence `json:"evidence"`
+	Fix         string       `json:"fix,omitempty"`
 }
 type InventoryReport struct {
 	SchemaVersion  int         `json:"schema_version"`
@@ -168,6 +171,7 @@ func Inventory(ctx context.Context, request InventoryRequest, deps InventoryDepe
 				if last.State == "ambiguous" {
 					item.State, item.Reason = "unknown", "last_real_use_ambiguous"
 				}
+				item.Fix = suggestedAgentSignIn(profile, *item)
 			}
 		}()
 	}
@@ -177,6 +181,28 @@ func Inventory(ctx context.Context, request InventoryRequest, deps InventoryDepe
 	close(jobs)
 	wg.Wait()
 	return report, nil
+}
+
+var remediationProfileName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$`)
+
+// suggestedAgentSignIn prints an existing manual command, never executing it or
+// promising that sign-in repairs every native cause. The trusted registry
+// adapter supplies profile identity; inherited/unsafe identities stay unknown.
+func suggestedAgentSignIn(profile AgentProfile, item AgentItem) string {
+	if profile.Agent != "claude" && profile.Agent != "codex" {
+		return ""
+	}
+	name := profile.Profile.Name
+	if profile.InheritedDefault || name == "env" || !remediationProfileName.MatchString(name) ||
+		(name != agentaccount.DefaultName && !filepath.IsAbs(profile.Profile.Home)) {
+		return ""
+	}
+	if (item.State != "needs_setup" || item.Reason != "native_status_signed_out") &&
+		(item.State != "needs_attention" || item.Reason != "last_real_use_auth_failed") {
+		return ""
+	}
+	// No --console or other billing/authentication option is inferred.
+	return fmt.Sprintf("commandem account --agent %s login %s", profile.Agent, name)
 }
 func safeProbeReason(reason string) string {
 	switch reason {
@@ -210,6 +236,9 @@ func (r InventoryReport) Text() string {
 	b.WriteString("Agent setup inventory (permissions and other kinds not checked)\n")
 	for _, i := range r.Items {
 		fmt.Fprintf(&b, "%s: %s (%s; billing %s)\n", i.ID, i.State, i.Reason, i.BillingKind)
+		if i.Fix != "" {
+			fmt.Fprintf(&b, "  Suggested manual action: %s\n", i.Fix)
+		}
 	}
 	return b.String()
 }
