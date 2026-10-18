@@ -491,8 +491,9 @@ mismatch refusals, and 13 red/green fixture pairs through the real
 `gatecontract` evaluator. Those contracts and check scripts are constructed
 by tests: they are not provisioned by production `agents --create
 --template`, `--compile --apply` or `--deploy`. `RenderOutcomeGate` remains
-an unreviewed manual-review skeleton; production callers do not invoke it,
-and `agents --validate` refuses an absent referenced gate. Thus T1 remains
+an unreviewed manual-review skeleton. The explicit stdout export below
+makes it available without provisioning a project contract, and
+`agents --validate` still refuses an absent referenced gate. Thus T1 remains
 pending for usable gate provisioning/adoption. No provider/model readiness,
 live workflow, automatic gate approval or complete T1 acceptance follows
 from these fixture checks. The remaining Bug hunter fan-out/validator
@@ -505,6 +506,13 @@ from the already-loaded definition: outcome gates are
 readiness stay `NOT_CHECKED`. No extra path probe, contract evaluation,
 provisioning or schedule activation follows. See
 [the disclosure evidence](design-778-agent-property-disclosure.md).
+The explicit `--export <name> --to outcome-gate [--json]` target now
+exports the existing renderer's unreviewed manual skeleton to stdout;
+[its measured boundary](design-778-agent-outcome-gate-export.md) does not
+supply the thirteen curated scripts, inspect a declared gate or write
+anything. Explicit empty export values and mixed effect flags refuse
+before mode dispatch; without an export marker, ordinary rename
+destinations retain their semantics.
 The findings library also pins one observed full HEAD commit across all
 blob reads, after a real-Git control convicted mixed-revision admission;
 [that repair](design-778-findings-head-snapshot.md) does not supply the

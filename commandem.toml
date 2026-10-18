@@ -18210,6 +18210,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-25ef0f08"
     title = "S10d bounded read-only branch and advertised-checkout observations for completed workers (no merge)"
+    done = true
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -18318,6 +18319,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded S10c t-851cab21 qualified as an explicit Go API requiring live source checkouts, no public merge caller. Actual R1 original-source mutation, R2 stale-trunk verifier admission, R3 pre-rebase gate delivery, directory/admin-identity omissions and cleanup regressions each have retained semantic negative/matching controls. Author225 package nodes each normal/race, canonical31 each, DecideLand6, docs/vet/build and3 cross-target COMPILE-ONLY checks PASS; independent source/outcome review CLEAR. Root composition26 engine nodes each normal/race plus parser30 each and21 existing template/compiler nodes each PASS. All failures/controller-invalid and conservative regression results retained. Normal final record hooks/integration next. The engine uses current committed guard before gate and ff-merges only tested object, reports partial/unknown outcomes, preserves source, and normally cleans only bound owned scratch. Reservation is same-engine only, not foreign-writer CAS; trusted gates/hooks are not sandboxed and individual hook success stays unknown. Source audit confirms ordinary foreground completion calls Remove after grading, so a branch alone cannot supply the required live SourceBinding.Directory. Branch-only observation/materialization, public authorization/wiring, multi-project transaction and persistent background-hook compatibility remain open; broad Mission stays now. No fullGo/native/provider/install/push/restart."
     at = "2026-10-18T10:31:39Z"
+
+  [[mission.comment]]
+    text = "S10d read-only branch observations qualified. Actual production completion5 nodes proved successful removal retains exact branch, no-change discard, ignored locked Remove retaining checkout, and finite rejected commit retaining dirty checkout; fixture TMPDIR containment amended with original residual claim retained. New wrong-checkout observer semantic RED -> matching; malformed raw framing and actual Mac case-fold stored-ref identity REDs -> exact NUL-framed parser and stored-name/OID/type matching. Author57 observer each normal/race,5 lifecycle each normal/race,vet/build/docs PASS; Linux/Windows3 targets compile-only, not runtime. Final doc-only receipt amendment separately pinned. Root83 observer+existing engine composition and53 command each normal/race PASS. Advertised checkout/raw paths are observations, not global absence, ownership, grade, GateRunnable, DiffKnown or authorization. Complete endpoint observations are not atomic CAS. No registry/receipt reader, materialization, public merge caller, gate or mutation. Protected source pins retained except separately accepted agents help text; broad S10 stays open. Causal docs/design-772-swarm-branch-observation.md."
+    at = "2026-10-18T11:16:57Z"
 
 [[mission]]
   id = "m-58d35481"
@@ -18820,6 +18825,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9024c1a8"
     title = "T1c explicitly export an unreviewed outcome gate draft to stdout without provisioning or readiness claims"
+    done = true
 
   [[mission.task]]
     id = "t-6ec2ca01"
@@ -18950,6 +18956,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "T2d conservative source-examination ceiling qualified: actual real-Git late-line >16MiB and three12MiB paths total36MiB were accepted beforepolicy (1healthyPASS/2intendedleaves+parent3FAIL); same4matchingGREEN after streaming linecounter. No fullbody retained;16MiB/blob32MiB/report EXAMINED bytes shared across uncached paths, received crossingchunk spill separately counted. Cacheduplicate/exactbound/zeroempty/nextnonempty/partialexit/start/precancel boundaries12PASS, final75findings eachnormal/race, vet/build/doc-IDPASS, source/claims independentCLEAR. OwnGit overflowctxcancel+Runwait,1sWaitDelay directstdioonly; no hardpipe/RSS/Start/processgroup/escapeddesc/globalmetadata bound. Parse/HEAD/location bodies exact; metadataOutput/config/publiccaller/flagship stillopen. Newpolicy notprevioussizepromise defect; no fullsuite/provider/native/install. Causal docs/design-778-findings-blob-examination.md."
     at = "2026-10-18T11:09:00Z"
+
+  [[mission.comment]]
+    text = "T1c explicit stdout outcome-gate draft qualified. Real public missing-target and empty-export mixed compile/apply baseline had2 healthy PASS/2 intended leaves+parent3FAIL; mixed mode actually created a private engine artifact. New top selector uses Changed(export)&&to==outcome-gate, strict changed-flag allowlist before effects, preserves legal rename and old Managed export. Actual renderer contract is unreviewed/model-suggested/manual skeleton, no declared path probe/writer/control/approval. Nested reviewed=true omission variant actually RED then restored. Author48 focused E2E,513 libraries and16 helper nodes each normal/race, vet/build/hooks PASS; author stale help_root/help_agents FAILED retained and repaired by root documented regeneration. Composed root550 libraries/83 observer+engine/53 command each normal/race,48 E2E/vet/build PASS. Future-schema transform refuses, quoted paths and existing special gate bytes preserved. No curated13 scripts, installer, scheduling, paid call or broad T1/T2 acceptance. Causal docs/design-778-agent-outcome-gate-export.md."
+    at = "2026-10-18T11:16:56Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
