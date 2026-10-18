@@ -50,3 +50,15 @@ source prose alone is not acceptance. Reader portability and ancestor trust
 remain the accepted library's stated limits. No live browser/provider request,
 new reusable grant, permission persistence, full repository suite or installed
 application behavior is qualified by this adapter.
+
+For an exact approval ID already shown by Commandem, run
+`commandem approvals --explain REQUEST_ID`; append `--json` for the same
+safe projection in machine-readable form. The result reports the recorded
+local outcome and incomplete source coverage without exposing the request
+payload or changing approval state. An unknown result means the retained
+evidence cannot establish an outcome, not that the request was allowed.
+
+This is a historical diagnostic. It does not identify the owner of a browser
+prompt, establish a current pending request, grant consent or create a reusable
+permission. Use the ordinary approval action only when intentionally deciding
+a currently pending request; explanation itself never sends that decision.

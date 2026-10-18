@@ -96,6 +96,7 @@ commandem stream                # NDJSON stream of status + attention deltas
 commandem stream --interval 1s  # custom polling cadence (250ms floor)
 
 # Agent / chat / inspection (also back the desktop window's tabs)
+commandem approvals --explain ID --json # recorded local outcome and evidence limits; historical, not a current grant
 commandem ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
 commandem approve <pat>         # execute the plan a prior `ask` stored
 commandem commit <pat>          # draft a Conventional Commits message from the
