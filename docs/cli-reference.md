@@ -810,6 +810,7 @@ List pending tool approvals across all live chats (cross-project inbox).
 
 | flag | meaning |
 |---|---|
+| `--explain` | Explain one exact recorded approval ID without payloads or state changes. |
 | `--json` | Emit machine-readable JSON. |
 
 ### `commandem approve-tool <id>`
