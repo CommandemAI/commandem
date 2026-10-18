@@ -225,5 +225,17 @@
     "lossy-import",
     "cmd-only",
     "passthrough"
+  ],
+  "permission_states": [
+    "not_needed",
+    "prompt_on_use",
+    "needs_grant",
+    "awaiting_user",
+    "granted",
+    "stale",
+    "needs_relaunch",
+    "denied",
+    "timed_out",
+    "unknown"
   ]
 }
