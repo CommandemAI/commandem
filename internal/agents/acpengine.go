@@ -674,7 +674,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		}
 		if msg.Method == "" && string(msg.ID) == string(promptJSONID) {
 			if msg.Error != nil {
-				return sid, fmt.Errorf("%s ACP prompt: %s", cfg.display, msg.Error.Message)
+				return sid, nativeProviderFailure(fmt.Errorf("%s ACP prompt: %s", cfg.display, msg.Error.Message), msg.Error.Message)
 			}
 			var response struct {
 				StopReason string `json:"stopReason"`
