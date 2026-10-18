@@ -77,6 +77,9 @@ import (
 // (including a bare --create with no --template) delegates to the original
 // cmdAgents in agents.go, unchanged.
 func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
+	if to, _ := cmd.Flags().GetString("to"); cmd.Flags().Changed("export") && to == "outcome-gate" {
+		return cmdAgentsOutcomeGateExport(cmd, args)
+	}
 	if on, _ := cmd.Flags().GetBool("templates"); on {
 		return cmdAgentsTemplates(cmd)
 	}
