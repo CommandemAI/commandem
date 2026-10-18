@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -203,4 +204,68 @@ func write(p string, s *Swarm) error {
 		return fmt.Errorf("swarm: encode %s: %w", s.ID, err)
 	}
 	return store.WriteAtomic(p, b, 0o600)
+}
+
+// MaxReadOnlyBytes bounds only the selected-record observation path. This is
+// a new inspection limit, not a size ceiling on legacy store reads or writes.
+const MaxReadOnlyBytes = 16 << 20
+
+// LoadReadOnly observes one exact full ID without scanning or changing the
+// store. Unknown fields and future schemas remain untouched on disk; callers
+// translating records must separately enforce their schema-admission policy.
+// This does not provide a concurrent snapshot or a parent-path race guarantee.
+func (st *Store) LoadReadOnly(id string) (*Swarm, error) {
+	if !IsID(id) {
+		return nil, fmt.Errorf("%w: read_only_invalid_id", ErrNotFound)
+	}
+	p := filepath.Join(st.dir, id+".json")
+	before, err := os.Lstat(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: read_only_missing_record", ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: read_only_unavailable", ErrNotFound)
+	}
+	if !before.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: read_only_nonregular", ErrNotFound)
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, fmt.Errorf("%w: read_only_unavailable", ErrNotFound)
+	}
+	current, statErr := f.Stat()
+	if statErr != nil || !current.Mode().IsRegular() || !os.SameFile(before, current) {
+		_ = f.Close()
+		return nil, fmt.Errorf("%w: read_only_identity_changed", ErrNotFound)
+	}
+	result, readErr := decodeReadOnlySwarm(f, id)
+	closeErr := f.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("%w: read_only_unavailable", ErrNotFound)
+	}
+	return result, nil
+}
+
+func decodeReadOnlySwarm(r io.Reader, id string) (*Swarm, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxReadOnlyBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: read_only_unavailable", ErrNotFound)
+	}
+	if len(data) > MaxReadOnlyBytes {
+		return nil, fmt.Errorf("%w: read_only_size", ErrNotFound)
+	}
+	var s Swarm
+	if err := json.Unmarshal(data, &s); err != nil || !IsID(s.ID) {
+		return nil, fmt.Errorf("%w: read_only_invalid_record", ErrNotFound)
+	}
+	if s.ID != id {
+		return nil, fmt.Errorf("%w: read_only_identity_mismatch", ErrNotFound)
+	}
+	if s.Workers == nil {
+		s.Workers = []Worker{}
+	}
+	return &s, nil
 }
