@@ -12,8 +12,13 @@ import (
 type OwnershipCheck func(Reminder) string
 type Sender func(Reminder) error
 
+var (
+	ErrNotificationUnavailable    = errors.New("notification adapter unavailable before start")
+	ErrNotificationOutcomeUnknown = errors.New("notification adapter outcome unknown after interruption")
+)
+
 type DeliveryResult struct {
-	Attempted int
+	Attempted int // Sender invocations, NOT OS-process starts or confirmed displays.
 	Delivered int
 	Failed    int
 }
@@ -66,10 +71,16 @@ func (s *Store) DeliverDueContext(ctx context.Context, now time.Time, check Owne
 			}
 			result.Attempted++
 			if err := send(claimed); err != nil {
+				if errors.Is(err, ErrNotificationOutcomeUnknown) {
+					return result, err
+				}
 				if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 					return result, ctx.Err()
 				}
 				reason = "notification_failed"
+				if errors.Is(err, ErrNotificationUnavailable) {
+					reason = "notification_unavailable"
+				}
 			}
 		}
 		if reason == "" {

@@ -585,3 +585,53 @@ func TestOwnedReminderQuarantineHoldsMutationLock(t *testing.T) {
 		t.Fatal("quarantine ran outside the required mutation lock")
 	}
 }
+
+// New typed-outcome instruments: no claim of a historically executed Linux
+// adapter. The pre-start unavailable outcome must never be recorded delivered.
+func TestOwnedReminderUnavailableOutcomeIsFixedFailure(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "owned.json"))
+	fixtureReminder(t, s)
+	result, err := s.DeliverDue(fixtureNow.Add(time.Hour), func(Reminder) string { return "" }, func(Reminder) error { return ErrNotificationUnavailable })
+	if err != nil || result.Attempted != 1 || result.Delivered != 0 || result.Failed != 1 {
+		t.Fatalf("sender calls/result=%+v err=%v", result, err)
+	}
+	rows, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0].State != Failed || rows[0].Reason != "notification_unavailable" {
+		t.Fatalf("unavailable became delivery/generic error: %+v", rows[0])
+	}
+}
+
+func TestOwnedReminderUnknownTransportStopsRemainderWithoutReplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owned.json")
+	s := New(path)
+	fixtureReminder(t, s)
+	fixtureReminder(t, s)
+	calls := 0
+	unknownID := ""
+	result, err := s.DeliverDue(fixtureNow.Add(time.Hour), func(Reminder) string { return "" }, func(r Reminder) error { calls++; unknownID = r.ID; return ErrNotificationOutcomeUnknown })
+	if !errors.Is(err, ErrNotificationOutcomeUnknown) || calls != 1 || result.Delivered != 0 || result.Failed != 0 {
+		t.Errorf("unknown outcome consumed remainder/fabricated failure: %+v calls=%d err=%v", result, calls, err)
+	}
+	rows, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]int{}
+	for _, r := range rows {
+		states[r.State]++
+	}
+	if states[Claimed] != 1 || states[Pending] != 1 || len(states) != 2 {
+		t.Fatalf("unknown/remainder states=%v", states)
+	}
+	if _, err := New(path).DeliverDue(fixtureNow.Add(2*time.Hour), func(Reminder) string { return "" }, func(r Reminder) error {
+		if r.ID == unknownID {
+			t.Error("unknown attempt replayed after restart")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

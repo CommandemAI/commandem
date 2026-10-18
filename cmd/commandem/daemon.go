@@ -170,7 +170,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	if notify {
 		interval := notifyInterval
 		g.Go(func() error {
-			runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, sendNotification, time.Now)
+			runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(gctx), time.Now)
 			return nil
 		})
 		g.Go(func() error {
