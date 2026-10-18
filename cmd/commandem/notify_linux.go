@@ -24,9 +24,8 @@ func sendNotification(projectName, reason string) error {
 			projectName, reason)
 		return nil
 	}
-	title := "Commandem"
-	body := projectName + ": " + reason
-	cmd := exec.Command("notify-send", title, body)
+	spec, _ := desktopNotificationCommandFor("linux", projectName, reason)
+	cmd := exec.Command(spec.program, spec.args...)
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	return cmd.Run()
