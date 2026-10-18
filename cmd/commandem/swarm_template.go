@@ -18,7 +18,7 @@ import (
 )
 
 func init() {
-	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME --file F|rm NAME --yes] [--json]"}
+	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F|--from FULL_ID)|rm NAME --yes] [--json]"}
 	swarmActions["run"] = swarmAction{run: swarmTemplateRun, usage: "swarm run NAME [--version N] [--param k=v ...] [--json] (preview only)"}
 }
 
@@ -29,9 +29,6 @@ func swarmTemplateFlags(cmd *cobra.Command, allowed ...string) error {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("swarm template execution is not implemented (S8b): --%s is unavailable", name)
 		}
-	}
-	if cmd.Flags().Changed("from") {
-		return fmt.Errorf("swarm template save --from is not implemented: source selection needs a read-only swarm resolver")
 	}
 	accept := map[string]bool{"json": true}
 	for _, name := range allowed {
@@ -65,7 +62,7 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 	case "show":
 		allowed = []string{"version"}
 	case "save":
-		allowed = []string{"file"}
+		allowed = []string{"file", "from"}
 	case "rm":
 		allowed = []string{"yes"}
 	default:
@@ -146,10 +143,21 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 			return swarmError(cmd, err)
 		}
 		path, _ := cmd.Flags().GetString("file")
-		if path == "" {
-			return swarmError(cmd, fmt.Errorf("swarm template save requires one explicit --file source"))
+		id, _ := cmd.Flags().GetString("from")
+		fileSet, fromSet := cmd.Flags().Changed("file"), cmd.Flags().Changed("from")
+		if fileSet == fromSet {
+			return swarmError(cmd, fmt.Errorf("swarm template save requires exactly one of --file or --from"))
 		}
-		raw, err := swarmTemplateSource(path)
+		if (fileSet && path == "") || (fromSet && id == "") {
+			return swarmError(cmd, fmt.Errorf("swarm template save source must be nonempty"))
+		}
+		var raw []byte
+		var err error
+		if fromSet {
+			raw, err = swarmTemplateFromSource(args[0], id)
+		} else {
+			raw, err = swarmTemplateSource(path)
+		}
 		if err != nil {
 			return swarmError(cmd, err)
 		}
@@ -214,6 +222,53 @@ func swarmTemplateSource(path string) ([]byte, error) {
 		return nil, fmt.Errorf("template source exceeds %d bytes", swarmtemplate.MaxFileBytes)
 	}
 	return raw, nil
+}
+
+// swarmTemplateFromSource observes exactly one bounded record. Observation can
+// tolerate future schemas; conversion cannot silently reinterpret them.
+func swarmTemplateFromSource(name, id string) ([]byte, error) {
+	s, err := swarm.Open().LoadReadOnly(id)
+	if err != nil {
+		return nil, err
+	}
+	if s.SchemaVersion < 0 || s.SchemaVersion > swarm.CurrentSchemaVersion {
+		return nil, fmt.Errorf("swarm template source schema %d is unsupported (known versions: 0 through %d)", s.SchemaVersion, swarm.CurrentSchemaVersion)
+	}
+	// Removed rows still consume the source-input bound, although conversion
+	// intentionally excludes them from the reusable roster.
+	if len(s.Workers) > swarm.MaxWorkers {
+		return nil, fmt.Errorf("swarm template source exceeds %d workers including removed rows", swarm.MaxWorkers)
+	}
+	surviving := 0
+	for i, w := range s.Workers {
+		switch w.State {
+		case swarm.WorkerRemoved:
+			continue
+		case swarm.WorkerPending, swarm.WorkerLaunched:
+		default:
+			return nil, fmt.Errorf("swarm template source worker %d has an unsupported or missing state", i+1)
+		}
+		surviving++
+		if strings.TrimSpace(w.Project) == "" {
+			return nil, fmt.Errorf("swarm template source worker %d needs a project", i+1)
+		}
+		if strings.TrimSpace(w.Task) == "" || len(w.Task) > swarm.MaxTaskBytes {
+			return nil, fmt.Errorf("swarm template source worker %d needs a nonblank task of at most %d bytes", i+1, swarm.MaxTaskBytes)
+		}
+		if w.Surface != "" && w.Surface != "local" {
+			return nil, fmt.Errorf("swarm template source worker %d uses an unsupported surface (only local is representable)", i+1)
+		}
+		if w.Loadout != "" {
+			return nil, fmt.Errorf("swarm template source worker %d uses an unsupported per-worker loadout", i+1)
+		}
+	}
+	if surviving == 0 {
+		return nil, fmt.Errorf("swarm template source needs at least one surviving worker")
+	}
+	// The shipped converter validates NAME and the final bounded TOML. This is a
+	// declared projection for owner editing, not a run-state backup or a promise
+	// of literal task delivery by a later template renderer.
+	return swarmtemplate.FromSwarm(s, name)
 }
 
 type swarmTemplatePreviewWorker struct {

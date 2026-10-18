@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/Scarcrux/commandem/internal/swarmtemplate"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -241,6 +243,103 @@ func TestSwarmTemplateBinaryGroupSelection(t *testing.T) {
 			}
 			if _, err := os.Stat(marker); !os.IsNotExist(err) {
 				t.Fatal("provider/check launched", err)
+			}
+		})
+	}
+}
+
+func TestSwarmTemplateBinaryFromCapture(t *testing.T) {
+	c, env, support, marker := swarmTemplateE2EFixture(t)
+	s := &swarm.Swarm{SchemaVersion: 1, ID: "sw-1234567890-abcdef012345", Name: "binary-source", Caps: swarm.Caps{MaxTurns: 7, MaxBudgetUSD: 0.75, Fanout: 2}, Verify: "source-check", Workers: []swarm.Worker{
+		{Project: "Fixture", Surface: "local", Task: "first \"quote\"\n{{project}} {{status}} 界", State: swarm.WorkerLaunched, Role: "review", Agent: "codex", Model: "one", Effort: "high", Account: "profile-one", Verify: "gate-one"},
+		{Project: "Fixture", Task: "second", State: swarm.WorkerPending, Agent: "claude", Model: "two", Account: "profile-two"},
+		{Project: "gone", Surface: "remote", Loadout: "removed", Task: "not-copied", State: swarm.WorkerRemoved},
+	}}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	swarmTemplateE2EWrite(t, filepath.Join(support, "swarms", s.ID+".json"), string(b))
+	swarmTemplateE2EWrite(t, filepath.Join(support, "swarms", "sw-1234567899-abcdef012345.json"), "{poison")
+	bin := filepath.Join(c.home, "owned-bin")
+	git := filepath.Join(bin, "git")
+	swarmTemplateE2EWrite(t, git, "#!/bin/sh\necho git >> '"+marker+"'\nexit 93\n")
+	if err := os.Chmod(git, 0700); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	before := swarmTemplateE2ETree(t, filepath.Join(support, "swarms"))
+	out, se, code := c.runEnv(env, "swarm", "template", "save", "captured", "--from", s.ID, "--json")
+	if code != 0 || se != "" {
+		t.Fatalf("capture exit=%d stdout=%s stderr=%s", code, out, se)
+	}
+	meta := swarmTemplateE2EEnvelope(t, out, "template_saved")
+	raw, err := os.ReadFile(filepath.Join(support, "swarm_templates", "captured", "v1.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := swarmtemplate.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta["version"] != float64(1) || meta["revision"] != fmt.Sprintf("%x", sha256.Sum256(raw)) || len(got.Workers) != 2 {
+		t.Fatal("version/roster mismatch", out)
+	}
+	for i, w := range got.Workers {
+		src := s.Workers[i]
+		want := swarmtemplate.Worker{Project: src.Project, Task: src.Task, Role: src.Role, Agent: src.Agent, Model: src.Model, Effort: src.Effort, Account: src.Account, Verify: src.Verify}
+		if !reflect.DeepEqual(w, want) {
+			t.Fatalf("task/routing %d got=%+v want=%+v", i, w, want)
+		}
+	}
+	plan, err := swarmtemplate.Render(got, nil)
+	if err != nil || plan.Caps.MaxTurns != 7 || plan.Caps.MaxBudgetUSD != 0.75 || plan.Caps.Fanout != 2 || plan.Caps.Verify != s.Verify {
+		t.Fatalf("caps %+v %v", plan, err)
+	}
+	if !reflect.DeepEqual(before, swarmTemplateE2ETree(t, filepath.Join(support, "swarms"))) {
+		t.Fatal("source/poison changed")
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("provider/check/Git invoked", err)
+	}
+}
+func TestSwarmTemplateBinaryFromRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason string
+		change       func(*swarm.Swarm)
+		raw          string
+		extra        []string
+	}{
+		{name: "future", reason: "source schema", change: func(s *swarm.Swarm) { s.SchemaVersion = 2 }},
+		{name: "remote", reason: "surface", change: func(s *swarm.Swarm) { s.Workers[0].Surface = "node1" }},
+		{name: "loadout", reason: "loadout", change: func(s *swarm.Swarm) { s.Workers[0].Loadout = "label" }},
+		{name: "malformed", reason: "invalid_record", raw: "{bad"},
+		{name: "unattended", reason: "unattended", extra: []string{"COMMANDEM_AGENT_RUN=1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, env, support, marker := swarmTemplateE2EFixture(t)
+			s := &swarm.Swarm{SchemaVersion: 1, ID: "sw-1234567890-abcdef012345", Workers: []swarm.Worker{{Project: "Fixture", Task: "owned", State: swarm.WorkerPending}}}
+			if tc.change != nil {
+				tc.change(s)
+			}
+			raw, err := json.Marshal(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.raw != "" {
+				raw = []byte(tc.raw)
+			}
+			swarmTemplateE2EWrite(t, filepath.Join(support, "swarms", s.ID+".json"), string(raw))
+			before := swarmTemplateE2ETree(t, c.home)
+			out, se, code := c.runEnv(append(env, tc.extra...), "swarm", "template", "save", "captured", "--from", s.ID, "--json")
+			if code == 0 || out != "" || !strings.Contains(se, tc.reason) {
+				t.Errorf("expected %s refusal exit=%d stdout=%q stderr=%q", tc.reason, code, out, se)
+			}
+			if !reflect.DeepEqual(before, swarmTemplateE2ETree(t, c.home)) {
+				t.Error("refusal changed private tree")
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatal("provider/check invoked", err)
 			}
 		})
 	}

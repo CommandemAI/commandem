@@ -16,6 +16,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/swarmtemplate"
 )
 
@@ -741,5 +742,260 @@ func TestSwarmTemplateStaticGroupBoundaries(t *testing.T) {
 			}
 			templateCLIUnchanged(t, f, before)
 		})
+	}
+}
+
+// templateCLIFromRecord writes a raw fixture without Store.Create's write-side
+// truncation/stamping. Admission must see the exact malformed/boundary source.
+func templateCLIFromRecord(t *testing.T, f templateCLIFixture, s *swarm.Swarm) string {
+	t.Helper()
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(f.support, "swarms", s.ID+".json")
+	templateCLIWrite(t, path, string(raw))
+	return path
+}
+func templateCLIFromSwarm() *swarm.Swarm {
+	return &swarm.Swarm{SchemaVersion: 1, ID: "sw-1234567890-abcdef012345", Name: "from-source", Status: swarm.StatusRunning,
+		Caps: swarm.Caps{MaxTurns: 9, MaxBudgetUSD: 1.25, Fanout: 2}, Verify: "source-gate", Workers: []swarm.Worker{
+			{ID: "w1", Project: "Alpha", Surface: "local", Task: "first \"quoted\"\n{{project}} {{status}} 界", Role: "review", Agent: "codex", Model: "model-one", Effort: "high", Account: "profile-one", Verify: "gate-one", State: swarm.WorkerLaunched, RunID: "not-copied", Branch: "not-copied"},
+			{ID: "w2", Project: "Alpha", Task: "second task", Role: "research", Agent: "claude", Model: "model-two", Effort: "low", Account: "profile-two", Verify: "gate-two", State: swarm.WorkerPending},
+			{ID: "w3", Project: "gone", Surface: "remote", Loadout: "removed-provenance", Task: "removed", State: swarm.WorkerRemoved},
+		}}
+}
+func templateCLIFromRefusal(t *testing.T, f templateCLIFixture, reason string, args ...string) {
+	t.Helper()
+	before := templateCLITree(t, f.root)
+	code, out, se := templateCLICommand(t, append([]string{"template", "save", "captured"}, args...)...)
+	if code == 0 || out != "" || !strings.HasPrefix(se, "commandem:") || !strings.Contains(se, reason) {
+		t.Errorf("expected clean %q refusal, exit=%d stdout=%q stderr=%q", reason, code, out, se)
+	}
+	templateCLIUnchanged(t, f, before)
+}
+func TestSwarmTemplateFromCapture(t *testing.T) {
+	for _, schema := range []int{0, 1} {
+		t.Run(fmt.Sprint(schema), func(t *testing.T) {
+			f := templateCLISetup(t)
+			s := templateCLIFromSwarm()
+			s.SchemaVersion = schema
+			templateCLIFromRecord(t, f, s)
+			poison := filepath.Join(f.support, "swarms", "sw-1234567899-abcdef012345.json")
+			templateCLIWrite(t, poison, "{unselected corrupt")
+			before := templateCLITree(t, filepath.Join(f.support, "swarms"))
+			out := templateCLIOK(t, "template", "save", "captured", "--from", s.ID, "--json")
+			meta := templateCLIJSON(t, out, "template_saved")
+			got, version, raw, err := swarmtemplate.Open().LoadReadOnly("captured", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if meta["version"] != float64(1) || meta["revision"] != fmt.Sprintf("%x", sha256.Sum256(raw)) || version.Revision != meta["revision"] {
+				t.Fatal("published revision", out)
+			}
+			if !bytes.Contains(bytes.SplitN(raw, []byte("\n"), 2)[0], []byte(s.ID)) {
+				t.Fatal("source ID missing")
+			}
+			if len(got.Workers) != 2 || len(got.Params) != 0 || len(got.Targets.Projects) != 0 || got.Targets.Group != "" || got.Targets.Tag != "" {
+				t.Fatalf("projection shape: %+v", got)
+			}
+			for i, w := range got.Workers {
+				src := s.Workers[i]
+				want := swarmtemplate.Worker{Project: src.Project, Task: src.Task, Role: src.Role, Agent: src.Agent, Model: src.Model, Effort: src.Effort, Account: src.Account, Verify: src.Verify}
+				if !reflect.DeepEqual(w, want) {
+					t.Fatalf("worker %d actual=%+v want=%+v", i, w, want)
+				}
+			}
+			rendered, err := swarmtemplate.Render(got, nil)
+			if err != nil || rendered.Caps.MaxTurns != 9 || rendered.Caps.MaxBudgetUSD != 1.25 || rendered.Caps.Fanout != 2 || rendered.Caps.Verify != s.Verify {
+				t.Fatalf("caps: %+v %v", rendered, err)
+			}
+			if bytes.Contains(raw, []byte("not-copied")) || bytes.Contains(raw, []byte("removed-provenance")) {
+				t.Fatal("runtime/removed metadata copied")
+			}
+			v1 := append([]byte(nil), raw...)
+			templateCLIOK(t, "template", "save", "captured", "--from", s.ID, "--json")
+			_, v, again, err := swarmtemplate.Open().LoadReadOnly("captured", 1)
+			if err != nil || !bytes.Equal(v1, again) || v.Revision != version.Revision {
+				t.Fatal("v1 rewritten", err)
+			}
+			_, v2, _, err := swarmtemplate.Open().LoadReadOnly("captured", 2)
+			if err != nil || v2.Version != 2 {
+				t.Fatal("v2", err)
+			}
+			if !reflect.DeepEqual(before, templateCLITree(t, filepath.Join(f.support, "swarms"))) {
+				t.Fatal("source or unselected poison changed")
+			}
+			if _, err := os.Stat(f.marker); !os.IsNotExist(err) {
+				t.Fatal("provider/check invoked", err)
+			}
+		})
+	}
+}
+func TestSwarmTemplateFromSchema(t *testing.T) {
+	for _, schema := range []int{-1, 2} {
+		t.Run(fmt.Sprint(schema), func(t *testing.T) {
+			f := templateCLISetup(t)
+			s := templateCLIFromSwarm()
+			s.SchemaVersion = schema
+			templateCLIFromRecord(t, f, s)
+			templateCLIFromRefusal(t, f, "source schema", "--from", s.ID, "--json")
+		})
+	}
+}
+func TestSwarmTemplateFromShape(t *testing.T) {
+	cases := []struct {
+		name, reason string
+		change       func(*swarm.Swarm)
+	}{
+		{"remote-surface", "surface", func(s *swarm.Swarm) { s.Workers[0].Surface = "node1" }},
+		{"loadout", "loadout", func(s *swarm.Swarm) { s.Workers[0].Loadout = "source-loadout" }},
+		{"unknown-state", "state", func(s *swarm.Swarm) { s.Workers[0].State = "future-state" }},
+		{"missing-state", "state", func(s *swarm.Swarm) { s.Workers[0].State = "" }},
+		{"removed-counts-bound", "workers", func(s *swarm.Swarm) {
+			for len(s.Workers) <= swarm.MaxWorkers {
+				s.Workers = append(s.Workers, swarm.Worker{State: swarm.WorkerRemoved})
+			}
+		}},
+		{"long-task", "task", func(s *swarm.Swarm) { s.Workers[0].Task = strings.Repeat("x", swarm.MaxTaskBytes+1) }},
+		{"blank-task", "task", func(s *swarm.Swarm) { s.Workers[0].Task = " \n " }},
+		{"blank-project", "project", func(s *swarm.Swarm) { s.Workers[0].Project = " " }},
+		{"no-survivors", "surviving", func(s *swarm.Swarm) {
+			for i := range s.Workers {
+				s.Workers[i].State = swarm.WorkerRemoved
+			}
+		}},
+		{"empty-roster", "surviving", func(s *swarm.Swarm) { s.Workers = nil }},
+		{"encoded-size", "template exceeds", func(s *swarm.Swarm) {
+			s.Workers = s.Workers[:1]
+			s.Workers[0].Task = strings.Repeat("x", swarm.MaxTaskBytes)
+			for len(s.Workers) < 9 {
+				s.Workers = append(s.Workers, s.Workers[0])
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := templateCLISetup(t)
+			s := templateCLIFromSwarm()
+			c.change(s)
+			templateCLIFromRecord(t, f, s)
+			templateCLIFromRefusal(t, f, c.reason, "--from", s.ID, "--json")
+		})
+	}
+	t.Run("task-boundary", func(t *testing.T) {
+		f := templateCLISetup(t)
+		s := templateCLIFromSwarm()
+		s.Workers = s.Workers[:1]
+		s.Workers[0].Task = strings.Repeat("界", swarm.MaxTaskBytes/3) + "xx"
+		if len(s.Workers[0].Task) != swarm.MaxTaskBytes {
+			t.Fatal("fixture size")
+		}
+		templateCLIFromRecord(t, f, s)
+		templateCLIOK(t, "template", "save", "captured", "--from", s.ID, "--json")
+	})
+}
+func TestSwarmTemplateFromSourceRefusals(t *testing.T) {
+	cases := []struct {
+		name, ref, reason string
+		change            func(*testing.T, templateCLIFixture, string)
+	}{
+		{"malformed", "sw-1234567890-abcdef012345", "invalid_record", func(t *testing.T, f templateCLIFixture, p string) { templateCLIWrite(t, p, "{bad") }},
+		{"identity-mismatch", "sw-1234567890-abcdef012345", "identity_mismatch", func(t *testing.T, f templateCLIFixture, p string) {
+			s := templateCLIFromSwarm()
+			s.ID = "sw-1234567899-abcdef012345"
+			raw, _ := json.Marshal(s)
+			templateCLIWrite(t, p, string(raw))
+		}},
+		{"short-id", "sw-1234567890", "invalid_id", nil},
+		{"name", "from-source", "invalid_id", nil},
+		{"missing", "sw-1234567899-abcdef012345", "missing_record", nil},
+		{"nonregular", "sw-1234567890-abcdef012345", "nonregular", func(t *testing.T, f templateCLIFixture, p string) {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(p, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"oversized", "sw-1234567890-abcdef012345", "size", func(t *testing.T, f templateCLIFixture, p string) {
+			file, err := os.OpenFile(p, os.O_WRONLY|os.O_TRUNC, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = file.Truncate(swarm.MaxReadOnlyBytes + 1); err != nil {
+				t.Fatal(err)
+			}
+			if err = file.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := templateCLISetup(t)
+			s := templateCLIFromSwarm()
+			p := templateCLIFromRecord(t, f, s)
+			if c.change != nil {
+				c.change(t, f, p)
+			}
+			templateCLIFromRefusal(t, f, c.reason, "--from", c.ref, "--json")
+		})
+	}
+}
+func TestSwarmTemplateFromOwnerAndFlags(t *testing.T) {
+	for _, marker := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
+		t.Run(marker, func(t *testing.T) {
+			f := templateCLISetup(t)
+			s := templateCLIFromSwarm()
+			templateCLIFromRecord(t, f, s)
+			t.Setenv(marker, "1")
+			templateCLIFromRefusal(t, f, "unattended", "--from", s.ID, "--json")
+		})
+	}
+	t.Run("guard-before-source", func(t *testing.T) {
+		f := templateCLISetup(t)
+		t.Setenv("COMMANDEM_PLUGIN", "1")
+		templateCLIFromRefusal(t, f, "unattended", "--from", "not-an-id", "--json")
+	})
+	for _, c := range []struct {
+		name, reason string
+		args         []string
+	}{
+		{"neither", "exactly one", nil}, {"empty-from", "nonempty", []string{"--from="}}, {"both", "exactly one", []string{"--from", "sw-1234567890-abcdef012345", "--file", "unused"}},
+		{"execute-false", "execution", []string{"--from", "sw-1234567890-abcdef012345", "--execute=false"}}, {"detach", "execution", []string{"--from", "sw-1234567890-abcdef012345", "--detach"}},
+		{"extra-argument", "swarm template", []string{"extra", "--from", "sw-1234567890-abcdef012345"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := templateCLISetup(t)
+			templateCLIFromRefusal(t, f, c.reason, append(c.args, "--json")...)
+		})
+	}
+}
+
+func TestSwarmTemplateFromInvalidName(t *testing.T) {
+	f := templateCLISetup(t)
+	s := templateCLIFromSwarm()
+	templateCLIFromRecord(t, f, s)
+	before := templateCLITree(t, f.root)
+	code, out, se := templateCLICommand(t, "template", "save", "../invalid", "--from", s.ID, "--json")
+	if code == 0 || out != "" || !strings.Contains(se, "invalid template name") {
+		t.Errorf("invalid name: %d %q %q", code, out, se)
+	}
+	templateCLIUnchanged(t, f, before)
+}
+
+func TestSwarmTemplateFromRosterBoundary(t *testing.T) {
+	f := templateCLISetup(t)
+	s := templateCLIFromSwarm()
+	s.Workers = s.Workers[:1]
+	for len(s.Workers) < swarm.MaxWorkers {
+		s.Workers = append(s.Workers, swarm.Worker{State: swarm.WorkerRemoved, Surface: "remote", Loadout: "ignored-removed"})
+	}
+	templateCLIFromRecord(t, f, s)
+	before := templateCLITree(t, filepath.Join(f.support, "swarms"))
+	templateCLIOK(t, "template", "save", "boundary", "--from", s.ID, "--json")
+	if !reflect.DeepEqual(before, templateCLITree(t, filepath.Join(f.support, "swarms"))) {
+		t.Fatal("source changed")
 	}
 }

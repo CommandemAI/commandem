@@ -13,7 +13,8 @@ help advertising both. A private build of that exact source exited 0; real
 with an unknown-action error, empty stdout, and an unchanged synthetic home.
 This is evidence of feature absence, not a semantic regression.
 
-This bounded task is `t-0896f405`. Broad S8 `t-dddc04b3` remains open. S8a
+The initial bounded task is `t-0896f405`; exact-source capture is the separate
+follow-up `t-9be6304a`. Broad S8 `t-dddc04b3` remains open. S8a
 adds four files only: the CLI action unit, its focused tests, real-binary
 focused tests, and this document. It does not change dispatch, detach,
 Cobra flags, the existing store/parser/renderer, agent policy, or receipts.
@@ -76,12 +77,13 @@ leave stdout clean and use a `commandem:` stderr prefix with nonzero status.
 The action validates arity and explicitly changed flags, including irrelevant
 shared flags. A default `n=20` is not an explicit count request.
 
-Explicit `--execute` or `--detach` (even explicitly false), `decompose=true`,
-and `save --from` are refused as deferred boundaries. Launch flags refuse
-before source lookup; decomposition necessarily refuses after typed parse.
-`save --from` remains deferred because the existing swarm source resolver
-can quarantine malformed unrelated records. The S8a handlers invoke no provider/model, health/check, queue/swarm/receipt
-writer, worktree, or board post. This is a handler boundary; ordinary CLI
+Explicit `--execute` or `--detach` (even explicitly false) and `decompose=true`
+remain refused as deferred boundaries. Launch flags refuse before source
+lookup; decomposition necessarily refuses after typed parse. The initial S8a
+unit deferred `save --from` because the existing swarm resolver can quarantine
+malformed records. The separate capture follow-up below uses the reviewed
+exact-ID read-only reader. The handlers invoke no provider/model, health/check,
+queue/swarm/receipt writer, worktree, or board post. This is a handler boundary; ordinary CLI
 startup behavior has the separate qualification limit below.
 
 ## Criteria frozen before implementation
@@ -231,3 +233,93 @@ and verifier delivery, a pinned template ref before dispatch/detach, privacy
 and health gates, confirmation, queue-before-spawn, brakes, and receipts over
 the existing launch engine. S10 merge and Agent Builder T2 bug-hunter remain
 dependent work. Neither is implemented or claimed by this preview.
+
+
+## Exact-source capture follow-up (t-9be6304a)
+
+The approved criteria were frozen before implementation as
+`FROM_CRITERIA_FROZEN.md`, SHA256
+`da9ca3723e84478899cf07f4b3a20c35e2d6cefc2e76dce3bf73d3dedb9c9ee9`.
+Source review then amended only destination-name ordering, before controls,
+in `FROM_NAME_ORDER_AMENDMENT.md`, SHA256
+`d2567fcb19847b2935c25284d2bd9d408841f30303bd08443ee56f9d86e97be1`.
+No duplicated validator or synthetic parsing envelope was added: arity,
+source exclusivity, changed flags and owner markers precede observation;
+the shipped converter validates the destination name after the bounded
+selected read, before any publication. An invalid destination may therefore
+observe the selected record; it creates no template version.
+
+`swarm template save NAME --from FULL_ID` is an explicit owner publication.
+It requires exactly one nonempty `--file` or `--from` source. The handler
+uses `swarm.Store.LoadReadOnly` once: exact full ID, selected regular file,
+16 MiB bounded observation, no name/prefix resolution, scan, quarantine,
+repair, source mutation or observation of unselected records. Invalid IDs
+refuse before source IO. Selected identity errors remain named and
+content-free. Schema 0 and the current schema 1 are supported only with the
+required known roster shape; negative and future schemas refuse before
+conversion or `Save`. Unknown additive fields under a known schema remain
+unchanged in the original record, but are not a round-trip promise.
+
+All source rows, including removed rows, count toward the 256-worker input
+bound and must have a known pending/launched/removed state. Removed rows are
+omitted. Surviving rows require nonblank project/task and at most 8 KiB per
+task; at least one must survive. Duplicate projects, order, exact authored
+task strings, role/agent/model/effort/account/verify, current caps and swarm
+verify are preserved in the reusable projection. Surface must be empty
+(legacy local) or exactly `local`; other surfaces refuse. Per-worker Loadout
+is not representable by the current template worker wire, so a nonempty
+surviving label refuses rather than being silently lost. Unsupported fields
+on a removed row do not enter the projection.
+
+Conversion uses the shipped `FromSwarm`, then immutable `Store.Save`. The
+existing 64 KiB final TOML bound and parser refusals remain in force. The
+saved first-line comment identifies the selected full ID; `template_saved`
+reports the immutable version and actual-byte revision. Existing v1 remains
+exact when v2 is published. No project/health/account lookup, Git context,
+model/provider call or live-run control is performed. Unattended/plugin
+markers refuse before observing the source. These markers remain a
+best-effort owner-action boundary, not a sandbox.
+
+This is a declared template projection for owner editing. Runtime state,
+worker IDs, run/branch/outcome, launcher identity, events/timestamps,
+source goal/synthesis, old template/plan pointers and AuthorizedCaps are
+intentionally excluded. Current caps are a declaration, not transferred
+launch authorization. Tasks retain authored placeholders without escaping
+or interpolation; a later template renderer may interpret them. Saving is
+not a promise of literal future delivery, replay/resume, execution readiness,
+or budget enforcement. Existing preview raw-Git refusal remains independent.
+
+### Actual discriminating evidence
+
+The current-main binary first refused `--from` as unsupported with empty
+stdout and exact private tree. That is FEATURE_ABSENCE, not a defect RED.
+New-feature overlay controls then exposed the unsafe alternatives before
+production treatment:
+
+- Legacy resolver: selected malformed and oversized records were actually
+  quarantined; mismatched internal ID, partial ID and name references
+  actually published templates. Healthy exact-ID schema-0/1 captures passed.
+  Missing/nonregular cases also failed named-error assertions, which are
+  vocabulary differences and are not extra mutation convictions.
+- Omitted schema admission: negative and future schema records actually
+  published templates. Both known-schema healthy captures passed.
+- Omitted roster admission: nonlocal surface, per-worker Loadout, unknown
+  state, missing state, and a total roster above 256 with removed rows each
+  actually published. The converter already refused oversized/blank task,
+  blank project and encoded output overflow. Empty/all-removed rosters
+  already refused too; only their error-reason assertions differed. Those
+  are conserved refusals, not newly convicted publication defects.
+- Omitted owner guard: both agent and plugin markers actually published;
+  the malformed-reference opposite also demonstrated ordering. Healthy
+  owner captures and source/flag refusals remained distinct.
+
+Restoring exact-ID observation and the approved guards made the matching
+new public control set pass: 39 test nodes, zero failures/skips. These
+include exact field delivery, immutable versions, unselected corrupt
+record preservation, 8 KiB task and 256-row healthy boundaries, invalid
+name refusal, and clean named errors. The controls used only synthetic
+private homes and owned fake provider/check canaries. Unsafe overlays,
+original test/source pins, stdout/stderr, tree effects and actual process
+closures remain in the private evidence ledger. Broader focused gates are
+reported separately at READY; no full-suite, OS or owner-data verdict is
+implied. Ordinary startup retains the qualification limit above.
