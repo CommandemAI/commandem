@@ -117,7 +117,8 @@ type Result struct {
 }
 
 // ValidateAtHEAD checks every finding's File:Line against workingDir's git
-// HEAD: the file must exist at that revision, and Line must fall within
+// HEAD: a canonical repository-relative path must name a regular blob at
+// that revision, and Line must fall within
 // [1, N] where N is the file's line count at that same revision. Findings
 // citing the same file share one blob read rather than one subprocess per
 // finding. HEAD is resolved once to a full commit ID before any file read;
@@ -126,7 +127,7 @@ type Result struct {
 // It returns an error only for an infrastructure problem (workingDir is not
 // a git repository, or a git invocation itself fails for a reason other
 // than "path does not exist at HEAD", e.g. a corrupt repository) -- a
-// finding citing a real but wrong location is NOT an error, it is a Result
+// finding citing an absent, nonregular or otherwise wrong location is NOT an error, it is a Result
 // with Valid=false, exactly like the structural gate script's own
 // discipline of reporting rather than panicking.
 func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Result, error) {
@@ -139,8 +140,8 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	}
 
 	type fileState struct {
-		lines int
-		err   error // non-nil when the file does not exist at HEAD (or a read genuinely failed)
+		lines  int
+		reason string // known absence, nonregular entry or noncanonical citation
 	}
 	cache := map[string]fileState{}
 
@@ -148,12 +149,22 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	for _, f := range fs {
 		state, cached := cache[f.File]
 		if !cached {
-			n, err := lineCountAtHEAD(ctx, workingDir, revision, f.File)
-			state = fileState{lines: n, err: err}
+			reason, err := classifyHEADLocation(ctx, workingDir, revision, f.File)
+			if err != nil {
+				return nil, err
+			}
+			state.reason = reason
+			if reason == "" {
+				n, err := lineCountAtHEAD(ctx, workingDir, revision, f.File)
+				if err != nil {
+					return nil, fmt.Errorf("read committed finding evidence: %w", err)
+				}
+				state.lines = n
+			}
 			cache[f.File] = state
 		}
-		if state.err != nil {
-			results = append(results, Result{Finding: f, Valid: false, Reason: fmt.Sprintf("%s does not exist at HEAD", f.File)})
+		if state.reason != "" {
+			results = append(results, Result{Finding: f, Valid: false, Reason: fmt.Sprintf("%s %s", f.File, state.reason)})
 			continue
 		}
 		if f.Line > state.lines {
@@ -209,10 +220,9 @@ func resolveHEADCommit(ctx context.Context, workingDir string) (string, error) {
 // lineCountAtHEAD reads path's content at the pinned HEAD commit via `git show`, never the
 // working tree -- an uncommitted edit to the cited file must not change a
 // finding's verdict, since the finding describes HEAD. Returns an error
-// (never a line count) when the path does not resolve at HEAD; ValidateAtHEAD
-// treats any such error as "does not exist," matching git's own "fatal: path
-// ... does not exist in 'HEAD'" without parsing its exact wording, which
-// varies across git versions.
+// (never a line count) when the blob cannot be read. Exact tree inspection
+// established presence first; read failure is unavailable infrastructure,
+// not an observation that the path is absent.
 func lineCountAtHEAD(ctx context.Context, workingDir, revision, path string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
