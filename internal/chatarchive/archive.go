@@ -93,6 +93,8 @@ type Config struct {
 	// Explicit trusted state directory; no implicit owner-home default.
 	StateDir  string
 	Authorize func(context.Context, Scope) error
+	// RequireClaudeIdentity proves provider-recorded ownership on the SAME source descriptor.
+	RequireClaudeIdentity bool
 }
 type limits struct {
 	rows        int
@@ -121,7 +123,8 @@ type Reader struct {
 	limits    limits
 	now       func() time.Time
 	// Test-only observation of actual source ReadAt results, never message bytes.
-	observedRead func(int)
+	observedRead          func(int)
+	requireClaudeIdentity bool
 }
 
 var admissions = make(chan struct{}, 2)
@@ -130,7 +133,7 @@ func NewReader(config Config) (*Reader, error) {
 	if config.Authorize == nil || !filepath.IsAbs(config.StateDir) {
 		return nil, fail("invalid_configuration")
 	}
-	return &Reader{stateDir: filepath.Clean(config.StateDir), authorize: config.Authorize, limits: defaultLimits(), now: time.Now}, nil
+	return &Reader{stateDir: filepath.Clean(config.StateDir), authorize: config.Authorize, limits: defaultLimits(), now: time.Now, requireClaudeIdentity: config.RequireClaudeIdentity}, nil
 }
 
 func canonicalScope(s Scope) (Scope, error) {
@@ -172,6 +175,10 @@ func (r *Reader) ReadPage(ctx context.Context, scope Scope, request Request) (pa
 	var budget *readBudget
 	defer func() {
 		if err != nil {
+			if r.requireClaudeIdentity {
+				page.Messages = []Message{}
+				page.SourceID = ""
+			}
 			page.State = "blocked"
 			page.ReasonCode = reason(err)
 			page.OldestReached = false
@@ -225,11 +232,17 @@ func (r *Reader) ReadPage(ctx context.Context, scope Scope, request Request) (pa
 	default:
 		return page, fail("read_busy")
 	}
-	key, err := r.installationKey(request.Cursor == "")
-	if err != nil {
-		return page, err
+	var key [32]byte
+	var digest string
+	// A first strict page proves source identity before creating cursor state.
+	// Continuations may authenticate an existing key before source reads.
+	if !r.requireClaudeIdentity || request.Cursor != "" {
+		key, err = r.installationKey(request.Cursor == "")
+		if err != nil {
+			return page, err
+		}
+		digest = scopeDigest(key, scope)
 	}
-	digest := scopeDigest(key, scope)
 	var state cursorState
 	if request.Cursor != "" {
 		state, err = r.decodeCursor(key, request.Cursor, digest)
@@ -243,10 +256,31 @@ func (r *Reader) ReadPage(ctx context.Context, scope Scope, request Request) (pa
 	}
 	defer source.close()
 	budget = newBudget(ctx, source.file, r.limits, r.observedRead)
+	var proof *witness
+	if r.requireClaudeIdentity {
+		proof, err = proveClaudeIdentity(source, budget, scope)
+		if err != nil {
+			return page, err
+		}
+		if request.Cursor == "" {
+			key, err = r.installationKey(true)
+			if err != nil {
+				return page, err
+			}
+			digest = scopeDigest(key, scope)
+		}
+	}
 	if request.Cursor == "" {
 		state, err = r.initialState(source, budget, digest)
 		if err != nil {
 			return page, err
+		}
+		if proof != nil {
+			for i := range state.Witnesses {
+				if state.Witnesses[i].Kind == "header" {
+					state.Witnesses[i] = *proof
+				}
+			}
 		}
 	} else {
 		if err = state.validateSource(source); err != nil {
