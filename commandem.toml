@@ -5751,6 +5751,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-197ebb4a"
     title = "Add explicit read-only Refresh models for Local Settings and the cached Model menu while preserving existing Local agent plus model-ID selection"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-26 CLOSED after implementation audit and the missing evidence rung. Trigger: the app already discovered local models, but Settings discarded grade/conformance evidence and retained stale non-empty rows after an empty or unreachable refresh. Mechanism: model --agent local --json returned only model strings, and the Swift catalog ignored valid empty results. Change: added additive server/state/evidence fields, conservative tool-ready classification only for tool grade plus complete escape-free conformance, honest unreachable/no-model states, stale-list clearing, readiness badges, and one-click global/project selection; downloads remain provider-owned. Effect: a local model can now be selected with visible evidence about whether it is measured for chat or verified for tools. Verification: focused Go evidence tests; 19 Swift catalog tests; full Go/e2e and Swift commit gates; 175-view snapshot catalog; inspected 58e-local-model-manager at 920x1050 with verified/chat-only rows visible and unclipped. Confidence high for contract and UI behavior; no live Ollama invocation was claimed in this slice."
@@ -5771,6 +5772,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 bounded explicit Local refresh: original cached menu omission RED retained; actual same-node public Settings press delivers A to B with joined passive fake CLI, while same-instrument external automatic discovery originally left the mounted leaf disabled after joined B and a rebuilt healthy leaf enabled. Narrow treatment publishes existing accepted refresh start/defer completion and subscribes the leaf, preserving cooldown/single-flight/query/preference rules. Actual complete finite Local11 matching PASS0FAIL0SKIP on unchanged-source retry17.062s; prior290s compile-bound SIGTERM/zero IDs is INTERRUPTED with no product verdict. All5/1149 source pins exact, direct groups absent, no signals on matching. Exact five-file current-main projection preserves M801 and all foreign source; combined unfiltered native acceptance and normal commit/land remain pending, so t-197ebb4a stays pending. No installed-app/global AX/HID/real inference/provider/spend claim."
     at = "2026-10-18T22:53:10Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded Local explicit refresh and same-mounted automatic completion child qualified. Original omission/recovery REDs retained; exact Local11 matching plus normal source hooks passed. Current union b0e51096 unfiltered native actual natural0/664.961s:3743 exact IDs3692PASS51same acceptedSKIP0FAIL; all1153native sourcepins exact, baseline3717 retained+15M801+11Local. Independent raw/source grade PASS. Only t-197ebb4a done; broad415 staysnow. Metadata normal commit and real-registry land follow; no installed-app/HID/real inference/provider/spend/restart claim."
+    at = "2026-10-18T23:15:16Z"
 
 [[mission]]
   id = "m-2f81cc45"
@@ -19370,6 +19375,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-3c348eb0"
     title = "P2 One number for 'needs you': bell shows 99+/146 while inbox says 43; converge on one Go-computed count or label them differently"
+    done = true
 
   [[mission.task]]
     id = "t-3f3d688f"
@@ -19441,6 +19447,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 bounded review-count/inlet unit: actual delivered count-loss RED retained; resumed V2 sample15 exact method identities PASS and separate repeated matrix method1 PASS, four original PNGs independently viewed (unknown vs0, normal vsnarrow, review7/attention1/notifications3). Earlier V1 failures, provider trap, interrupted V2 and no full-page/live-app claims retained. Current-main source projection now preserves whole2a0e accepted tooltip and notification state; exact10ownedpayloads/foreignnativeunchanged, protected author untouched. Full unfiltered current-union native acceptance and normal source hooks/land still pending; t-3c348eb0 remains pending until that closure. Causal record docs/design-trustworthy-review-counts.md."
     at = "2026-10-18T22:18:38Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded review-count/Home inlet child qualified. Retained loss RED, source-bound15method sample/repeated matrix and4original PNGs independently reviewed. Normal source hooks passed; current union b0e51096 unfiltered native actual natural0/664.961s:3743 exact IDs3692PASS51same acceptedSKIP0FAIL, baseline3717 retained+26new, all1153native pins exact. Separate screenshot assertion coverage remains sample/matrix, not absent opt-in full methods. Independent full raw/source grade PASS. Only t-3c348eb0 done; broad801 staysnow, notification aggregation remains distinct. Normal metadata/land pending actual receipt; no live/installed/fullpage/HID/provider claim."
+    at = "2026-10-18T23:15:17Z"
 
 [[mission]]
   id = "m-59b6972f"

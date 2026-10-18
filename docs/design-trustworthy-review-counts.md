@@ -133,3 +133,18 @@ Normal commit must retain its real build/test hooks with the separately
 qualified explicit jobs2 prerequisite; no dry-run/skip can substitute. This
 unit has no Go aggregation, wire schema, notification policy, polling,
 provider/spend, push or restart scope.
+
+
+## Actual current-main combined native qualification (2026-10-18)
+
+The historical pending statements above describe their recorded stage. Root projected only the owned payloads into the current-main experience workbench, preserving the accepted sidebar tooltip and notification changes and excluding old author ancestry. Normal source commits `d0680096` (review count/Home) and `b0e51096` (Local refresh) both passed their real focused commit hooks.
+
+The ONE unfiltered combined native run on clean `b0e510960f5019b2baf2138c47eafb1cde1021ee` naturally returned Swift0 in 664.960544s. Exact identity comparison retained all 3,717 accepted baseline statuses and added fifteen review-count/Home methods plus eleven Local methods: **3,743 identities, 3,692 PASS, the same 51 expected SKIP, zero FAIL**, no missing/extra/duplicate identities. All 1,153 native source entries stayed exact through the run; 1,140 accepted baseline entries were unchanged, nine existing paths changed and four files were added. The raw result is `/private/var/tmp/m801-local-full-r1/RESULT.json` (SHA256 `eec533ec55777a759d6c6cb170c6dde3a8362c21d541f6d4a8f69f918ced035b`), with raw stdout/stderr and before/after source manifests beside it.
+
+The direct Swift child was waited; its original group was absent, with no controller signals, interruption or timeout. This is not all-descendant or whole-machine cleanup proof. The two new screenshot methods return without their absent opt-in flags in this full run; their rendered assertions are qualified by the separate source-bound fifteen-method sample and repeated matrix invocation, including four independently viewed original PNGs. The full run does not replace that evidence or create a live/installed-app, complete-page, global AX/HID, actual provider/server, notification delivery or performance claim.
+
+This paragraph records source-local qualification. A metadata-only normal commit and strict normal real-registry land follow; main integration is not inferred from the test exit. Install, push and restart remain outside this unit.
+
+Only bounded M801 `t-3c348eb0` is qualified here: canonical review count presentation, unknown-versus-zero, distinct attention/notification labels and responsive Home inlet controls. The broader Mission remains now; no bell aggregation, notification policy or other backlog task is closed. Protected author files remain unchanged.
+
+Independent raw/source grade: `/private/var/tmp/m801-local-full-r1/INDEPENDENT_GRADE.json`, SHA256 `6ed183fd7e904cfbb28c617463712c3415ff501dc7c97d32b1bd95ba509c7d61`. It independently parsed all starts/terminals and verified accepted/new statuses and current source conservation.
