@@ -57,7 +57,7 @@ func TestAllTemplatesValidateCompileAndGate(t *testing.T) {
 	want := []string{
 		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
 		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"incident-responder", "spec-extractor", "stack-monitor", "swarm-lead",
+		"incident-responder", "owners-eye-doctor", "spec-extractor", "stack-monitor", "swarm-lead",
 		"upstream-watchlist", "weekly-retro",
 	}
 	if len(slugs) != len(want) {
@@ -72,7 +72,7 @@ func TestAllTemplatesValidateCompileAndGate(t *testing.T) {
 	// codexModelPinned: see the function doc above. Pre-existing, landed
 	// before this unit; recorded here so the exception is explicit rather
 	// than a silently-skipped failure.
-	codexModelPinned := map[string]bool{"bug-hunter-auditor": true, "deep-researcher": true}
+	codexModelPinned := map[string]bool{"bug-hunter-auditor": true, "deep-researcher": true, "owners-eye-doctor": true}
 
 	for _, slug := range slugs {
 		t.Run(slug, func(t *testing.T) {
@@ -131,6 +131,13 @@ type gateCase struct {
 }
 
 var gateCases = map[string]gateCase{
+	"owners-eye-doctor": {
+		ext: "json", evidencePath: "owners-eye/doctor-report.json",
+		// Only an explicitly authorized caller captures stdout; the persona
+		// itself has no artifact writer or write permission.
+		mutationAdd: []string{"owners-eye/doctor-report.json"},
+		script:      templates.OwnerEyeDoctorGateScript(),
+	},
 	// deep-researcher and bug-hunter-auditor predate this unit (A3/T1
 	// flagship slice) and already have their OWN dedicated red/green tests
 	// (TestDeepResearcherGateControls, TestBugHunterAuditorGateControls in

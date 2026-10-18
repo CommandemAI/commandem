@@ -1,0 +1,49 @@
+{
+  "schema": "commandem.owners-eye.doctor-report.v1",
+  "command": [
+    "commandem",
+    "doctor",
+    "--owner-eye",
+    "--json"
+  ],
+  "exit_code": 0,
+  "report": {
+    "generated_at": "2026-10-18T00:00:00Z",
+    "status": "pass",
+    "checks": [
+      {
+        "name": "notification_budget",
+        "status": "pass",
+        "message": "synthetic healthy control",
+        "findings": []
+      },
+      {
+        "name": "truthful_status",
+        "status": "pass",
+        "message": "synthetic healthy control",
+        "findings": []
+      },
+      {
+        "name": "render_sentinels",
+        "status": "fail",
+        "message": "1 failing, 0 warning, 0 passing",
+        "findings": [
+          {
+            "name": "zero_time",
+            "status": "fail",
+            "message": "synthetic zero-time in status",
+            "fix": "Fix the synthetic renderer source.",
+            "evidence": {
+              "surface": "synthetic-only",
+              "value": "0001-01-01T00:00:00Z"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "limitations": [
+    "No desktop capture or rendered UI verification.",
+    "Report shape is checked; real input provenance is not independently verified by the artifact gate."
+  ]
+}
