@@ -1222,10 +1222,11 @@ func subcommands() []*cobra.Command {
 				fs.StringP("limit", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
-		withProjectCompletion(leafCobra("activity [flags] [<pattern>]", "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.",
+		withProjectCompletion(leafCobra("activity [flags] [<pattern>]", "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.",
 			func(fs *pflag.FlagSet) {
 				fs.IntP("limit", "n", 30, "Max events to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("news-json", false, "Emit the versioned exact-project news snapshot (default limit 5, max 50); requires one exact name and cannot combine with --json.")
 			}, cmdActivity)),
 		leafCobra("comment [thread <project>|destination [project]|migrate-legacy|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {

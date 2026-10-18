@@ -14,12 +14,13 @@ prefix, then unique substring, case-insensitive). `--json` is always
 
 ### `commandem activity [flags] [<pattern>]`
 
-Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.
+Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.
 
 | flag | meaning |
 |---|---|
 | `--json` | Emit machine-readable JSON. |
 | `-n, --limit` | Max events to show. |
+| `--news-json` | Emit the versioned exact-project news snapshot (default limit 5, max 50); requires one exact name and cannot combine with --json. |
 
 ### `commandem board [flags] [<project>]`
 

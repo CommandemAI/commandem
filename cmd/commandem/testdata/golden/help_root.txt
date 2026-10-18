@@ -22,7 +22,7 @@ Usage:
   commandem [command]
 
 Status & observation:
-  activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.
+  activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.
   board                  Read the cross-project message board (all, or one project's thread + what it's working on).
   chatsearch             Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).
   codescan               Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.
