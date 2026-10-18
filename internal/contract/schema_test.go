@@ -65,6 +65,11 @@ type fixtureCase struct {
 // handlers produce today).
 func validFixtures() []fixtureCase {
 	return []fixtureCase{
+		{"project_news", "normal.json"},
+		{"project_news", "empty.json"},
+		{"project_news", "duplicate_ids.json"},
+		{"project_news", "unknown_fields.json"},
+		{"project_news_unavailable", "normal.json"},
 		{"status", "normal.json"},
 		{"status", "unknown_fields.json"},
 		{"status", "missing_optionals.json"},

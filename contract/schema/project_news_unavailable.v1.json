@@ -1,0 +1,28 @@
+{
+  "$id": "https://commandem.app/contract/project_news_unavailable.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Project-news handler error body; no partial events or successful snapshot. Generated from internal/contract.ProjectNewsUnavailable; do not hand-edit.",
+  "properties": {
+    "checked_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "reason_code": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "checked_at",
+    "error",
+    "project",
+    "reason_code"
+  ],
+  "title": "commandem project news unavailable v1",
+  "type": "object"
+}

@@ -289,6 +289,9 @@ type webConfig struct {
 
 type webServer struct {
 	cfg webConfig
+	// news defaults to process-wide bounded read admission; private test seams
+	// do not add a public configuration or authorization bypass.
+	news projectNewsRuntime
 	// devices authenticates per-device tokens minted by `commandem pair`
 	// (devices.json, hash-only). Additive to the static cfg.Token.
 	devices *deviceAuther
@@ -546,6 +549,7 @@ var webRoutes = []webRoute{
 	{http.MethodPost, "/api/push/test", false, func(s *webServer, w http.ResponseWriter, r *http.Request) { s.push.handleTest(w, r) }},
 	{http.MethodGet, "/api/status", false, (*webServer).handleStatus},
 	{http.MethodGet, "/api/project", false, (*webServer).handleProject},
+	{http.MethodGet, "/api/project/news", false, (*webServer).handleProjectNews},
 	{http.MethodGet, "/api/queue", false, (*webServer).handleQueue},
 	{http.MethodGet, "/api/roadmap", false, (*webServer).handleRoadmap},
 	{http.MethodGet, "/api/comments", false, (*webServer).handleLocalComments},

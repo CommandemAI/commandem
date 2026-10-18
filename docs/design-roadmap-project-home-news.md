@@ -1,6 +1,6 @@
 # Roadmap as a project homepage
 
-Status: owner proposal, design-first. No feed implementation or architecture approval is claimed here.
+Status: owner-approved phased work. Exact-project aggregation is qualified; the bounded v1 API/generated contract is a separate source unit. No Roadmap news UI, older paging or live-update guarantee is claimed. See docs/design-875-project-activity-scope.md and docs/design-875-project-news-contract.md.
 
 The owner wants a scrollable live project-news area at the top of each Roadmap. Make the page answer what changed, what needs attention, and what is next. Preserve the Roadmap route, mission references, clickable pulse, next action and existing engineering-health information.
 
@@ -12,9 +12,9 @@ New updates must preserve the reader's position: show a new-items indicator inst
 
 ## Existing code to reuse and qualify
 
-The existing internal/activity events and native ActivityFeedView provide recorded commits, runs, check transitions and deployments, stable row identities, fixtures, equatable rows and cached date formatting. The current feed loads on mount/manual refresh; it is not a live project-news contract. There is no activity HTTP endpoint/generated cross-client payload yet.
+The existing internal/activity events and native ActivityFeedView provide recorded commits, runs, check transitions and deployments, stable row identities, fixtures, equatable rows and cached date formatting. The current feed loads on mount/manual refresh; it is not a live project-news contract. The project-news v1 transport unit adds a separate exact-project authenticated endpoint and generated payload; mounted client adoption remains pending.
 
-Source audit points to a prerequisite: explicit-project activity narrows Git configurations but can still gather global run/check/directive events, with limiting before final filtering. Qualify this through synthetic mixed-project controls before fixing or embedding it. Do not label the observation a reproduced privacy incident. The refresh path also currently maps failure to an empty list; the homepage must preserve last-good data and show the cause.
+The original source audit identified global run/check/directive reads and source/output limiting before project selection. Synthetic real-CLI controls convicted these mechanisms, and the exact-project GatherProject unit corrected them with bounded reads and whole-result refusal. See docs/design-875-project-activity-scope.md. This is evidence of mixed-project output, not a separately proven privacy incident. The existing native refresh path still maps failure to an empty list; a future homepage must preserve last-good data and show the cause.
 
 Roadmap has a history of ideal-height/nested-lazy layout wedges. Do not drop a large composed Activity list into its scroll hierarchy. Use a bounded independent leaf, retain the outer scroll allocation and lazy/document boundaries, and measure with the real mounted hierarchy. Keep draft, selected mission and reading anchor stable during updates.
 
@@ -25,4 +25,4 @@ Roadmap has a history of ideal-height/nested-lazy layout wedges. Do not drop a l
 3. Prototype the compact native card using synthetic events. Compare short/tall windows, light/dark/authored themes, empty/error/partial/recovery, project-switch races, many updates, scrolling older, reduced motion, editor/selection continuity and request cancellation. New-items delivery must be demonstrated without reader jumps.
 4. Review screenshots and the sample controls before broad rollout to desktop/web/mobile. No provider summary is required for the initial recorded-event feed; routine token/tool output does not become project news automatically.
 
-Confidence: this is a source-grounded proposal, not shipped behavior. The mixed-project and refresh mechanisms still require current-source RED controls. Three independent read-only reviews are retained in local orchestration evidence; no provider calls, live owner-data scan, VM or UI experiment was used for this design discussion.
+Confidence: exact-project aggregation has qualified current-source RED/matching controls. The versioned API unit has a separate real-route baseline and finite matching sample; its focused gates and normal integration remain recorded in its causal document. The homepage view and refresh/reading-position behavior remain unimplemented. Original design reviews and later evidence are retained locally; no provider call, live owner-data scan, VM or UI experiment is required by this transport unit.

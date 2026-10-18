@@ -41,6 +41,16 @@ type PayloadSpec struct {
 func Payloads() []PayloadSpec {
 	return []PayloadSpec{
 		{
+			ID: "project_news", Title: "commandem /api/project/news v1",
+			Description: "Authenticated exact-project recent retained activity snapshot; older paging is not supported. Generated from internal/contract.ProjectNewsResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(ProjectNewsResponse{}),
+		},
+		{
+			ID: "project_news_unavailable", Title: "commandem project news unavailable v1",
+			Description: "Project-news handler error body; no partial events or successful snapshot. Generated from internal/contract.ProjectNewsUnavailable; do not hand-edit.",
+			Type:        reflect.TypeOf(ProjectNewsUnavailable{}),
+		},
+		{
 			ID:          "status",
 			Title:       "commandem /api/status v1",
 			Description: "Body of GET /api/status: every registered project, attention-bucketed. Generated from internal/contract.StatusResponse by `go generate ./internal/contract/...`; do not hand-edit.",
