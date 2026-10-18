@@ -498,6 +498,18 @@ live workflow, automatic gate approval or complete T1 acceptance follows
 from these fixture checks. The remaining Bug hunter fan-out/validator
 wiring is still T2; a strict parser boundary alone does not implement it.
 
+**Bounded follow-up, 2026-10-18.** Create/compile now disclose properties
+from the already-loaded definition: outcome gates are
+`not_provisioned_by_this_command`; schedules are
+`not_installed_or_armed_by_this_command`. Existing gate/schedule state and
+readiness stay `NOT_CHECKED`. No extra path probe, contract evaluation,
+provisioning or schedule activation follows. See
+[the disclosure evidence](design-778-agent-property-disclosure.md).
+The findings library also pins one observed full HEAD commit across all
+blob reads, after a real-Git control convicted mixed-revision admission;
+[that repair](design-778-findings-head-snapshot.md) does not supply the
+remaining production T2 caller or its resource/error guarantees.
+
 Each template sets a role, not a fixed model, where possible. The
 engine comes from the owner's `roles` bindings, which is the
 layer-above posture. Templates that were Console fixtures keep the

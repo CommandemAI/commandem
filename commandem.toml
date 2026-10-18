@@ -18810,6 +18810,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-cb5d70b1"
     title = "T1b disclose unprovisioned outcome gates and schedules in real Agent Builder create/compile output"
+    done = true
 
   [[mission.task]]
     id = "t-539a06ee"
@@ -18923,6 +18924,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "T2b bounded finding snapshot qualified: actual private real-Git A:a10/b1 -> B:a1/b10 advance between reads made legacy ValidateAtHEAD accept impossible a10+b10 (bad leaf+parent FAIL, healthy PASS). Resolve one strict full commit once; identical controls now PASS with both blobs pinned to A; complete findings38 normal+38 race, vet/build/design-ID PASS. Parse EOF bytes preserved. SHA-1 fixture runtime only; 64hex syntax not SHA-256 runtime proof. Blob capture/process configuration/per-file infrastructure taxonomy and production Bug hunter wiring remain open; broad T2 pending. No full suite/provider/native/install. Causal doc docs/design-778-findings-head-snapshot.md; source/receipt independent review CLEAR."
     at = "2026-10-18T10:46:00Z"
+
+  [[mission.comment]]
+    text = "T1b bounded output disclosure qualified through real compiled CLI: unchanged successful create/compile omitted new disclosure (Blank healthy1PASS,3missing-output leaves+parent4FAIL); final pure loaded-Definition projection supplies nested property_disclosures and escaped human paths. Outcome not_provisioned_by_this_command, schedule not_installed_or_armed_by_this_command; existing state/readiness NOT_CHECKED. Zero added path reads/probes/evaluation/provisioning/arming. Current/future/FIFO/symlink gates, preexisting trigger, preview/apply/auth/future-read ceilings preserved; author35 command/391 Agent Builder library checks each normal+race and19 focused E2E/design-ID PASS; references/vet/build/normal hooks PASS. Existing library fixture gates DID run; create/compile did not run declared project gate controls. New feature, not automatic-provision promise defect. Broad T1 and T2 pending; no provider/full repository suite/native/install. Independent review CLEAR; causal docs/design-778-agent-property-disclosure.md."
+    at = "2026-10-18T10:49:27Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
