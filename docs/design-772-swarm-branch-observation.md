@@ -27,8 +27,8 @@ is not global absence, cleanliness, ownership or integration readiness.
 Recorded and current object IDs remain separate; legacy grade is not a
 head-bound verdict. Repeated observations are not atomic snapshots or CAS.
 
-Actual lifecycle/discrimination results and final resource/validation limits
-will be recorded after the frozen controls execute. No completion is claimed.
+Preregistration checkpoint (historical): actual lifecycle/discrimination results
+and final resource/validation limits will be recorded after the frozen controls execute. No completion is claimed.
 
 ## Actual discrimination and corrections
 
@@ -126,3 +126,27 @@ Still unbuilt: branch-only scratch materialization/integration mode, a strict
 raw worker/receipt collector, gate-runnability and head-bound grade evidence,
 public merge authorization/CLI, multi-project integration and automatic merge.
 The earlier live-binding engine has not been silently widened by this unit.
+
+
+## Final focused validation checkpoint
+
+On the committed `05f1b640` source, the 57 NEW observer nodes passed normally
+and with the race detector. The real production lifecycle filter's 5 nodes
+passed normally and with race, including the corrected test-owned TMPDIR.
+Both package vet/build targets and the stable Mission-ID doc check passed.
+Linux amd64 and Windows amd64/arm64 test binaries cross-compiled successfully;
+no target binary ran. Runtime evidence is Darwin arm64 only. Every final
+controller waited its direct child, observed its owned group absent, retained
+exact source pins and recorded no outer timeout/signals. Intended inner process
+cancellation was exercised and is not erased by that outer-signal statement.
+
+This paragraph and the historical-prereg label are a DOC-ONLY receipt amendment
+after those gates. The four Go/test pins remain byte-identical; do not describe
+the amended final doc hash as the runtime-tested five-file checkpoint. The
+stable Mission-ID doc check and normal applicable commit hooks are run for
+this amendment. Existing engine runtime experiments were not replayed: its
+accepted sources remain exact. No full repository or complete CLI/E2E chain ran. Fixtures created only
+synthetic private checkouts; no owner-worktree API call or product
+checkout/materialization/integration mode, native/provider call, installation,
+push or restart was performed by this unit. Root integration and
+roadmap grading remain separate.
