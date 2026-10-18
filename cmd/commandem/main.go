@@ -18,6 +18,10 @@ import (
 )
 
 func main() {
+	if handled, code := tryAgentFindingsCheck(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+
 	if handled, code := tryApprovalsExplain(os.Args[1:]); handled {
 		os.Exit(code)
 	}

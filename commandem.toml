@@ -18891,6 +18891,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "T2e bound retained findings Git metadata with a shared capture ledger"
     done = true
 
+  [[mission.task]]
+    id = "t-76e96e2d"
+    title = "Bounded findings CLI consumer: stdin-only report admission, committed HEAD location checks, read-only startup, discriminating omission control and private CLI evidence; does not grade bug truth or complete T2."
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -19018,6 +19023,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded T2e findings metadata capture qualified: finite injected4MiB stdout before real Git reproduced acceptance of oversized metadata; healthy padded source passed. Matching24 boundary/error controls and complete99 normal/99 race preserve all prior75 IDs; affectedvet/build and normal source hooks passed. Sourcef099bb98 adopted byte-exact as7e2363c0. A1MiB per-command and4MiB per-report shared captured-prefix ledger discards incomplete output instead of interpreting it. This is not a total traffic/heap/CPU/process-tree limit; blob examination and descendant supervision are separate. Original immediate group-postcheck false retained; later actual group absence confirmed without signals. Root593libraries/515CLI/8E2E noFAIL/SKIP and vet/build passed."
     at = "2026-10-18T16:51:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded findings stdin consumer qualified on whole29f: actual99 focusedCLI/E2E and234 command/library race nodes PASS0FAIL/SKIP; bytebound/ordered/head-only/strictEOF/categorical diagnostics and false/empty mixed flags qualified. Bypassing ValidateAtHEAD intentionally admits2 bad citations while healthy1passes; removing both early hooks moves the seeded legacy directory (3 intendedleafFAIL), exactsource restoration and finalmatchingPASS. Five abandoned-state controls preserve state during inspection then ordinaryversion purges SAME synthetic root. Original nilcontextpanic and2 diagnostic-label failures retained/corrected; no unknownflag semanticRED claim. Help goldens/live reference regenerated, vet/build0. Newchildonlydone; broadT2 remains pending; no bugtruth/returnedcommit/globalnowrite/descendantsupervision/fullsuite/native/provider/install claim. Normal coherentcommit/integration follows."
+    at = "2026-10-18T21:47:14Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
