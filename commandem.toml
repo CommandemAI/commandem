@@ -21226,6 +21226,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Generate explicitly selected project-news Swift wire models and qualify nullable fields, duplicate order and exact integers without native transport"
     done = true
 
+  [[mission.task]]
+    id = "t-1a06a7f8"
+    title = "Expose the bounded exact-project news snapshot over activity --news-json using the shared API reader/projection/errors without changing legacy activity or adding native UI"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-18 current-code realCLI synthetic controls convicted exact-project activity isolation and both limit mechanisms on pinnedGo1.27.2: project request returned foreign rows; limit1 returned a foreign row; outputlimit500 returned0target/400foreign after global per-source windows; empty target borrowed foreign rows. Unscoped/missing-project healthy opposites passed. Narrow GatherProject draft keeps legacy all-source path unchanged and finite15-ID resource sample passed; identical CLI matching, normal/race and independent final review remain pending. No feed contract, Roadmap UI or whole-feature completion claim. Evidence: codex-project-feed-20261018."
     at = "2026-10-18T18:40:10Z"
@@ -21241,4 +21246,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 selected Swift wire prerequisite accepted: author8675d818 cherry-only2172b319 on whole4d84b199; exactnine source/generated/Make/doc pins. Existing generator unsupported Swift semantic RED preceded explicit selected-payload emitter;39finiteGo controls and native43 delivered decode assertions PASS with warnings-as-errors and actualgroupclosure. Affected144normal+same144race IDs0FAIL/SKIP, vet/build/realMake generation/normalhooks0;87old generated artifacts and private26schema27C# outputs byte-identical. Complete graph preflight refuses unsupported shapes before selected-output creation; generated decoders retain required-nullable events, absent optional fields reject explicitnull, ordered duplicates/rawRFC3339/Int64. Missing new-doc YAML-header failure retained then header-only matching0. No menubar/CommandemKit migration, native feed transport, Roadmap UI or older-history support; t-b2f8ea24 remainsopen. Primary signed4d84 install is active without restart; this Go-only integration waits its actualclosure."
     at = "2026-10-18T19:58:08Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 owner handoff news CLI accepted from exact10 sourcepins: author0bc53c2f normalhooks0, cherry-onlya931a63a onto whole29f. Historical finite97, matching111 CLI normal/race and39activity normal/race IDs,10E2E,2help,vet/build/reference PASS; fresh normalcommit6.584s/sourceexact/groupabsent. Legacy activity stays unchanged; --news-json uses exact canonical project, default5/max50, same synchronous reader/projection/error framing and per-process admission spanning output. Initial nilcontext/setupname failures retained. Root regenerated gallery CLI JSON from live composed Cobra (prior reference equality covered Markdown only). No native feed UI, transport or app-global crossprocess guard; parentNOW/t-b2f8ea24 remainsopen. Normal integration sourcepostcheck follows, no install/push/restart."
+    at = "2026-10-18T21:45:55Z"
 # <<< commandem roadmap <<<

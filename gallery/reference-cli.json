@@ -31,7 +31,7 @@
     },
     {
       "name": "activity",
-      "short": "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.",
+      "short": "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.",
       "group": "status",
       "group_title": "Status & observation",
       "takes_project": true
