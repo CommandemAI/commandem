@@ -886,15 +886,15 @@ func subcommands() []*cobra.Command {
 				fs.Float64("max-budget-usd", 0, "Set the per-worker budget in USD.")
 				fs.Int("max-turns", 0, "Set the per-worker turn limit.")
 				fs.String("verify", "", "Completion gate for an added worker.")
-				fs.Bool("execute", false, "Execute a run or merge preview.")
-				fs.Bool("assist", false, "Assist with merge conflicts.")
+				fs.Bool("execute", false, "Reserved: template execution and merge execution are unavailable.")
+				fs.Bool("assist", false, "Reserved: merge assistance is unavailable.")
 				fs.StringArray("param", nil, "Template parameter k=v (repeatable).")
-				fs.Bool("detach", false, "Run the launcher in the background.")
+				fs.Bool("detach", false, "Reserved: detached template execution is unavailable.")
 				fs.Bool("yes", false, "Confirm the requested action.")
-				fs.String("from", "", "Save a template from this swarm.")
+				fs.String("from", "", "Reserved: saving a template from a swarm is unavailable; use --file.")
 				fs.String("file", "", "Template input file.")
 				fs.Int("version", 0, "Select a template version.")
-			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), merge (branches), run (template), template (ls/show/save/rm/history).\nControls and templates are provided by their action units. Run/merge default to preview; executing them and add/budget/steer are refused inside unattended agents and plugins."),
+			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), run (template preview), template (ls/show/save/rm/history).\n\nTemplate management reads immutable versions; save accepts --file, and rm requires --yes. Mutations are refused inside unattended agents and plugins. Template run is preview only: it renders ordered tasks for explicitly selected projects without dispatching workers. Routing and loadout are declared, unvalidated inputs, not provider-readiness or budget-enforcement evidence.\n\nTemplate --execute, --detach, decomposition, save --from, and merge are unavailable. Existing add/budget/steer controls remain separate from template preview."),
 		withLong(leafCobra("op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate] ...", "Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tag", "", "op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).")

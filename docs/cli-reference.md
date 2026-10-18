@@ -1433,11 +1433,11 @@ Inspect and control a bounded swarm of worker runs.
 | flag | meaning |
 |---|---|
 | `--all` | List all swarms. |
-| `--assist` | Assist with merge conflicts. |
-| `--detach` | Run the launcher in the background. |
-| `--execute` | Execute a run or merge preview. |
+| `--assist` | Reserved: merge assistance is unavailable. |
+| `--detach` | Reserved: detached template execution is unavailable. |
+| `--execute` | Reserved: template execution and merge execution are unavailable. |
 | `--file` | Template input file. |
-| `--from` | Save a template from this swarm. |
+| `--from` | Reserved: saving a template from a swarm is unavailable; use --file. |
 | `--json` | Emit a named JSON object. |
 | `--max-budget-usd` | Set the per-worker budget in USD. |
 | `--max-turns` | Set the per-worker turn limit. |
