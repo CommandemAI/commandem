@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/ownereye"
 )
 
 // ownerEyeHealthSignal builds the notification-budget check from in-process
-// data only: every board message (any kind) and every inbox item from the
+// data only: notification-eligible board messages and inbox items from the
 // last 7 days, gathered WITHOUT the gh PR fan-out (noPRs=true) so this never
 // blocks on network. It is the same pure scorer `doctor --owner-eye` uses,
 // just fed a cheaper, board+inbox-only slice of events -- activity (the
@@ -33,6 +34,9 @@ func ownerEyeHealthSignal() ownereye.Check {
 				if kind == "" {
 					kind = board.KindNote
 				}
+				if !notifications.ClassifyBoardMessage(kind) {
+					continue
+				}
 				proj := m.From
 				if proj == "" {
 					proj = m.To
@@ -48,6 +52,9 @@ func ownerEyeHealthSignal() ownereye.Check {
 	defer cancel()
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	for _, it := range gatherInbox(ctx, cutoff, "", true /* noPRs: never block health on gh */) {
+		if !it.Notify {
+			continue
+		}
 		events = append(events, ownereye.NotificationEvent{
 			Source: "inbox", Kind: it.Kind, Project: it.Project, Title: it.Title, At: it.Created,
 		})

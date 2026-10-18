@@ -239,3 +239,26 @@ coordinator-scoped "flagship templates" slice -- adding to it here would
 both break that pinned test and risk colliding with concurrent agent-def
 work). Promoting it to a shipped template is a follow-up decision for
 whoever owns that slice, not this Mission.
+
+## 2026-10-18 policy amendment: notification eligibility
+
+The original rubric and real-data observations above are retained as history.
+They counted every board/inbox record. Current notification policy instead
+classifies all board posts as activity-only, and the current inbox wire always
+includes `notify`, whose explicit false also means activity-only. The amended
+doctor and cheap health budget inputs honor that existing classification; they
+do not reinterpret audit-trail volume as notification-eligible volume. Board
+storage, visibility and unread state remain unchanged. Activity-failure handling,
+per-kind budget values and repeat collapsing are unchanged.
+
+For tolerated inbox JSON with missing, null or nonboolean `notify`, doctor conservatively retains
+the row as a provisional budget input and adds a `legacy_inbox_eligibility`
+warning: both eligibility and delivery are UNKNOWN. The check becomes WARN if
+otherwise healthy; an existing over-budget or unmapped-kind FAIL stays FAIL.
+The warning records only the number of unknown rows, not submitted content.
+Current in-process health rows already have the authoritative typed flag.
+
+These budgets measure classified input volume, never proof that an OS alert was
+submitted, presented or acted on. Fixture-only causal evidence and the amended
+criteria are recorded in
+[`design-802-notification-budget-eligibility.md`](design-802-notification-budget-eligibility.md).

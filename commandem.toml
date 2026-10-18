@@ -19455,7 +19455,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
-  status = "next"
+  status = "now"
   note = "Trigger: owner, 2026-10-13, approved building automatic checks after the audits. Evidence: the merged backlog shows the same failure classes recur because tests are added per fix, not per class, and audits checked mechanics instead of what renders (memory: feedback-check-what-owner-sees). Each check runs over REAL local state read-only (doctor-style, never writes or spends) and over fixtures in tests, and each must be seen RED on a seeded bad case before it is trusted."
   issue = 0
   priority = 2
@@ -19485,6 +19485,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-9dd74491"
     title = "Surface it: a doctor signal and a health check that names the failing check and its fix, and an Owner's Eye persona definition once Agent Builder lands"
 
+  [[mission.task]]
+    id = "t-ce495408"
+    title = "Qualify notification-budget eligibility alignment and conservative unknown notify compatibility with synthetic RED/GREEN and affected race checks"
+    done = true
+
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
     at = "2026-10-14T09:45:39Z"
@@ -19492,6 +19497,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Re-run 2026-10-14 after integration batch 2 (uxgob's archive + zero-time fixes) landed: notification_budget 4 failing -> 2 failing (board:handoff, inbox:killed now pass); render_sentinels 2 failing -> 1 failing; truthful_status still failing, 177/471 mislabeled (proportional to corpus growth). Two failure_kind follow-ups remain open: this Mission's truthful-status task plus Mission 800's trace/sessiontrace task (smallfix lane), and a related but distinct gap -- giving a tool REJECTION a neutral failure_kind instead of reading as a real error (toolfail2 lane, not yet landed)."
     at = "2026-10-14T14:41:25Z"
+
+  [[mission.comment]]
+    text = "Bounded eligibility input alignment qualified 2026-10-18: current-policy synthetic board/inbox RED plus missing-flag warning RED; an introduced optional-Boolean mixed-batch regression was convicted and corrected with independently interpreted RawMessage flags. Final22 nodes18leaves PASS; affected cmd race26nodes and complete ownereye/notifications race24tests PASS; scoped vet/design-ID/build PASS. Explicitfalse is activity-only; unknown valid fields stay provisional with count-only UNKNOWN warning; no OS-delivery proof. No full Go suite, live owner audit, provider/native/install. This bounded child closes; original broad notification budget and Mission remain open."
+    at = "2026-10-18T23:20:56Z"
 
 [[mission]]
   id = "m-262fa915"

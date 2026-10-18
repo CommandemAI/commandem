@@ -38,6 +38,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -81,7 +82,7 @@ func cmdDoctorOwnerEye(asJSON bool) int {
 	claims := gatherOwnerEyeCountClaims(surfaces)
 	samples := gatherToolFailureSamples(configs, ownerEyeMaxProjectsScanned, ownerEyeMaxSessionsPerProject, ownerEyeMaxToolFailureSamples)
 
-	budget := ownereye.ScoreNotificationBudget(events, time.Now(), nil)
+	budget := ownerEyeNotificationBudget(events, surfaces, time.Now())
 	truthful := ownereye.ScoreTruthfulStatus(samples, ownerEyeSurfaceDisclosures())
 	sentinels := ownereye.ScoreRenderSentinels(surfaceJSONList(surfaces), claims)
 	for _, e := range gatherErrs {
@@ -234,11 +235,72 @@ func findSurface(surfaces []ownerEyeSurface, name string) []byte {
 
 // --- notification events (board + inbox + activity failures) ---
 
+// Missing or invalid wire flags remain visible conservatively. They establish
+// neither observed eligibility nor proof that an OS notification was delivered.
+func ownerEyeNotificationBudget(events []ownereye.NotificationEvent, surfaces []ownerEyeSurface, now time.Time) ownereye.Check {
+	budget := ownereye.ScoreNotificationBudget(events, now, nil)
+	var inbox inboxWireOwnerEye
+	if raw := findSurface(surfaces, "inbox"); raw == nil || json.Unmarshal(raw, &inbox) != nil {
+		return budget
+	}
+	unknown := 0
+	for _, item := range inbox.Items {
+		if _, known := item.notifyEligibility(); !known {
+			unknown++
+		}
+	}
+	if unknown == 0 {
+		return budget
+	}
+	budget.Findings = append(budget.Findings, ownereye.Finding{
+		Name:    "legacy_inbox_eligibility",
+		Status:  ownereye.StatusWarn,
+		Message: fmt.Sprintf("%d inbox row(s) have missing or invalid notify Boolean: eligibility and delivery UNKNOWN; conservatively included as provisional budget inputs", unknown),
+		Fix:     "Use the current inbox JSON producer so each row records its notify classification.",
+		Evidence: map[string]any{
+			"items": unknown, "eligibility": "unknown", "delivery": "unknown", "count_policy": "conservative",
+		},
+	})
+	// BuildReport consumes the check's status, not its appended findings. Keep
+	// both the status and its summary coherent without downgrading any FAIL.
+	if budget.Status != ownereye.StatusFail {
+		budget.Status = ownereye.StatusWarn
+	}
+	var failed, warned, passed int
+	for _, finding := range budget.Findings {
+		switch finding.Status {
+		case ownereye.StatusFail:
+			failed++
+		case ownereye.StatusWarn:
+			warned++
+		case ownereye.StatusPass:
+			passed++
+		}
+	}
+	budget.Message = fmt.Sprintf("%d failing, %d warning, %d passing", failed, warned, passed)
+	return budget
+}
+
 type inboxItemWire struct {
-	Kind    string    `json:"kind"`
-	Project string    `json:"project"`
-	Title   string    `json:"title"`
-	Created time.Time `json:"created"`
+	Kind    string          `json:"kind"`
+	Project string          `json:"project"`
+	Title   string          `json:"title"`
+	Created time.Time       `json:"created"`
+	Notify  json.RawMessage `json:"notify"`
+}
+
+// Decode this additive field independently: malformed future values must not
+// discard valid siblings. Only an exact JSON false excludes a row; unknown
+// eligibility stays provisional and is disclosed by the actual budget builder.
+func (item inboxItemWire) notifyEligibility() (eligible, known bool) {
+	switch strings.TrimSpace(string(item.Notify)) {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return true, false
+	}
 }
 
 type inboxWireOwnerEye struct {
@@ -261,8 +323,8 @@ type activityWireOwnerEye struct {
 }
 
 // gatherOwnerEyeNotificationEvents builds the NotificationBudget check's
-// input from real local state: every board message (any kind), every
-// inbox item (any kind -- each already needs action), and only the
+// input from real local state: notification-eligible board and inbox rows,
+// with legacy omitted eligibility conservatively retained, and only the
 // FAILING activity events (a successful commit or a passing check is not
 // a notification; a failing check/run/deploy is).
 func gatherOwnerEyeNotificationEvents(surfaces []ownerEyeSurface) []ownereye.NotificationEvent {
@@ -275,6 +337,9 @@ func gatherOwnerEyeNotificationEvents(surfaces []ownerEyeSurface) []ownereye.Not
 				kind := m.Kind
 				if kind == "" {
 					kind = board.KindNote
+				}
+				if !notifications.ClassifyBoardMessage(kind) {
+					continue
 				}
 				proj := m.From
 				if proj == "" {
@@ -291,6 +356,9 @@ func gatherOwnerEyeNotificationEvents(surfaces []ownerEyeSurface) []ownereye.Not
 		var w inboxWireOwnerEye
 		if json.Unmarshal(raw, &w) == nil {
 			for _, it := range w.Items {
+				if eligible, _ := it.notifyEligibility(); !eligible {
+					continue
+				}
 				events = append(events, ownereye.NotificationEvent{
 					Source: "inbox", Kind: it.Kind, Project: it.Project, Title: it.Title, At: it.Created,
 				})
