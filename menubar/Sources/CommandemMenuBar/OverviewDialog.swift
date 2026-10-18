@@ -16,6 +16,7 @@ struct OverviewView: View {
     let onHealth: () -> Void
     let onMonitor: () -> Void
     let onBoard: () -> Void
+    var onReviewQueue: () -> Void = {}
 
     @State private var usageReport: CommandemUsage.Report?
     private var usage: CommandemUsage.Totals? { usageReport?.total }
@@ -57,6 +58,9 @@ struct OverviewView: View {
                     Text(ConnectionStatusBar.text(for: model)).font(.caption).foregroundStyle(.secondary)
                 }
 
+                ReviewQueueSummary(count: model.reviewTotal, onOpen: onReviewQueue)
+                    .equatable()
+
                 if model.projects.isEmpty {
                     VStack(spacing: Space.md) {
                         Image(systemName: "sparkles")
@@ -90,8 +94,9 @@ struct OverviewView: View {
                     // jump to that bucket. Kept at the top so the overview reads
                     // top-down (glance -> act -> what's live) instead of burying
                     // the counts below a long feed.
-                    HStack(spacing: Space.md) {
-                        stat("Needs attention", model.attentionProjects.count, StatusPalette.warn) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.md)],
+                              spacing: Space.md) {
+                        stat("Projects needing attention", model.attentionProjects.count, StatusPalette.warn) {
                             if let p = model.attentionProjects.first { onSelect(p.name) }
                         }
                         stat("Active", model.activeProjects.count, StatusPalette.info) {
@@ -338,6 +343,7 @@ struct OverviewView: View {
                 Text("\(n)").font(.system(.largeTitle, weight: .bold))
                     .foregroundStyle(color)
                 Text(label).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Space.md)
@@ -348,6 +354,40 @@ struct OverviewView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(n)")
         .accessibilityHint(n > 0 ? "Tap to view" : "")
+    }
+}
+
+// One value row; it observes no preferences and starts no fetch or poll.
+struct ReviewQueueSummary: View, Equatable {
+    let count: Int?
+    let onOpen: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.count == rhs.count }
+
+    static func valueLabel(_ count: Int?) -> String { count.map(String.init) ?? "—" }
+    static func accessibleValue(_ count: Int?) -> String {
+        "Review queue excluding pull requests: " + (count.map(String.init) ?? "count unavailable")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.md) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Review queue").font(.caption).foregroundStyle(.secondary)
+                    Text(Self.valueLabel(count)).font(.title2.weight(.semibold))
+                        .accessibilityLabel(Self.accessibleValue(count))
+                }
+                Spacer(minLength: Space.sm)
+                Button("Open inbox", action: onOpen)
+                    .help("Open the full review inbox, which also checks pull requests and may have a different total")
+            }
+            Text("Excludes pull requests. The inbox also checks pull requests.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Space.md)
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
     }
 }
 

@@ -2255,7 +2255,8 @@ struct CommandemWindowView: View {
                      onUsage: { showUsage = true },
                      onHealth: { openMonitor(.projects) },
                      onMonitor: { openMonitor(nil) },
-                     onBoard: { showRoadmapBoard = true })
+                     onBoard: { showRoadmapBoard = true },
+                     onReviewQueue: { showInbox = true })
     }
 
     // homeSuperPane is the command center as an elevated SUPER-PANE over the

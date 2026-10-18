@@ -536,6 +536,11 @@ final class CommandemModel {
         didSet { refreshNotificationCount() }
     }
 
+    // Go's review queue excludes pull-request lookup. This is independent of
+    // project buckets and the locally filtered Notifications count. nil means
+    // the current snapshot did not supply a usable count (including old CLIs).
+    var reviewTotal: Int? = nil
+
     // An undoable action just ran (a bulk dismiss/snooze/group change):
     // shows an "… · Undo" banner that reverses it. Auto-clears after a
     // few seconds. The closure captures whatever's needed to undo.

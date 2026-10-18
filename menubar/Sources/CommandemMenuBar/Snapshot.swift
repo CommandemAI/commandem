@@ -246,6 +246,33 @@ func closeCommandemTerminalWindows(
 
 @MainActor
 enum Snapshot {
+    // Snapshot counts use the production stream decoder; approval items use
+    // their production decoder and notification reducer. All inputs are synthetic.
+    static func reviewQueueFixtureModel(count: Int?) -> CommandemModel {
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        let stream = CommandemStream(model: model)
+        var event: [String: Any] = [
+            "event": "snapshot",
+            "projects": [
+                ["name": "alpha", "working_dir": "/synthetic/alpha", "bucket": "attention"],
+                ["name": "beta", "working_dir": "/synthetic/beta", "bucket": "quiet"]
+            ]
+        ]
+        if let count { event["review_total"] = count }
+        stream.handle(line: try! JSONSerialization.data(withJSONObject: event))
+        let approvals: [[String: Any]] = (1...3).map {
+            ["id": "synthetic-\($0)", "project": "alpha", "tool": "Read", "preview": "Synthetic request \($0)"]
+        }
+        // Sending a live approvals event would also request native banners.
+        // Decode the same domain items and use the normal model reduction only.
+        model.pendingApprovals = try! JSONDecoder().decode(
+            [ApprovalItem].self, from: JSONSerialization.data(withJSONObject: approvals))
+        model.refreshNotificationCount()
+        return model
+    }
+
     // Deterministic fixture: projects across every bucket + an agent
     // "planned" task, so the audit shows real layout with real-ish
     // strings (long names, failing/finished/running states).
@@ -816,6 +843,17 @@ enum Snapshot {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
                          onHealth: {}, onMonitor: {}, onBoard: {})
+        }
+        for (name, count, width) in [
+            ("01r-review-counts", Optional(7), CGFloat(760)),
+            ("01r-review-counts-narrow", Optional(7), CGFloat(390)),
+            ("01r-review-counts-unavailable", Optional<Int>.none, CGFloat(390)),
+            ("01r-review-counts-zero", Optional(0), CGFloat(760))
+        ] {
+            let counts = reviewQueueFixtureModel(count: count)
+            shot(name, into: dir, size: CGSize(width: width, height: 760)) {
+                ReviewQueueSnapshotFixture(model: counts)
+            }
         }
         // Themed variant: light mode + a CB-vermilion accent, to verify the
         // app-wide theme modifiers (.preferredColorScheme / .tint) take effect.
@@ -5135,4 +5173,33 @@ enum Snapshot {
         }
         win.orderOut(nil)
     }
+}
+
+// This wrapper adds only a labelled, real notification badge to the actual
+// Overview. It is synthetic evidence, not a full application-window capture.
+struct ReviewQueueSnapshotFixture: View {
+    let model: CommandemModel
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Synthetic status and local notifications").font(.caption2)
+                Spacer()
+                Text("Notifications").font(.caption)
+                NotificationBadgeIcon(count: model.notificationCount, active: false)
+            }
+            .padding(12)
+            Divider()
+            OverviewView(model: model, chatRegistry: ChatRegistry.shared,
+                         onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                         onHealth: {}, onMonitor: {}, onBoard: {})
+        }
+    }
+}
+
+private final class ReviewQueueFixtureDefaults: NotificationPreferenceStore {
+    private var values: [String: Any] = [:]
+    func object(forKey key: String) -> Any? { values[key] }
+    func string(forKey key: String) -> String? { values[key] as? String }
+    func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+    func set(_ value: Any?, forKey key: String) { values[key] = value }
 }

@@ -317,7 +317,7 @@ final class CommandemStream {
         "approvals", "monitor_snapshot", "monitor_delta", "error",
     ]
 
-    private func handle(line data: Data) {
+    func handle(line data: Data) {
         // Envelope failing to decode == a genuinely unknown transport
         // line: skip for forward-compat. A KNOWN event whose typed
         // payload then fails is a real problem, handled per-case.
@@ -362,6 +362,10 @@ final class CommandemStream {
                 // common no-nodes case: always []) publishes nothing.
                 if snap.fleetAttention != model.fleetAttention {
                     model.fleetAttention = snap.fleetAttention
+                    changed = true
+                }
+                if snap.reviewTotal != model.reviewTotal {
+                    model.reviewTotal = snap.reviewTotal
                     changed = true
                 }
                 // A lossy decode kept the good projects; report any dropped
@@ -527,10 +531,14 @@ private struct SnapshotPayload: Decodable {
     // absent key -> []; a decode failure on this optional field must never
     // blank the whole snapshot, hence the tolerant try?.
     let fleetAttention: [FleetAttnItem]
+    // Missing, malformed or negative optional counts mean unavailable, never
+    // zero. A partial/older server must still deliver its healthy projects.
+    let reviewTotal: Int?
 
     enum CodingKeys: String, CodingKey {
         case projects
         case fleetAttention = "fleet_attention"
+        case reviewTotal = "review_total"
     }
 
     init(from decoder: Decoder) throws {
@@ -539,6 +547,8 @@ private struct SnapshotPayload: Decodable {
         (projects, dropped) = try decodeLossyArray(CommandemProject.self, from: &arr)
         fleetAttention = (try? c.decodeIfPresent([FleetAttnItem].self,
                                                  forKey: .fleetAttention)) ?? []
+        let count = try? c.decodeIfPresent(Int.self, forKey: .reviewTotal)
+        reviewTotal = count.flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
