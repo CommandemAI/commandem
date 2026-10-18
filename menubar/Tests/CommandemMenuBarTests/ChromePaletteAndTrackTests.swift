@@ -66,19 +66,22 @@ final class ChromePaletteAndTrackTests: XCTestCase {
         let surface = try XCTUnwrap(NSColor(hex: "#203040"))
         XCTAssertNotEqual(base, surface, "fixture must distinguish surface from fallback base")
         try assertSameColor(authored.ground, surface)
+        XCTAssertTrue(authored.opaque)
         for candidate in [theme(surface: "invalid"), theme(surface: nil)] {
             let fallback = ChromePalette.resolve(theme: candidate, dark: true, accessibility: standard)
             try assertSameColor(fallback.ground, base)
+            XCTAssertTrue(fallback.opaque)
             XCTAssertNotEqual(fallback.ground, authored.ground)
         }
         let invalid = ChromePalette.resolve(theme: theme(surface: "invalid", background: "invalid"),
                                            dark: false, accessibility: standard)
         try assertSameColor(invalid.ground, nativeGround(under: .aqua))
+        XCTAssertFalse(invalid.opaque)
     }
 
     func testContrastAndOpaqueFlagsHaveDistinctResolverOutcomes() throws {
-        let plain = ChromePalette.resolve(theme: theme(), dark: true, accessibility: standard)
-        let accessible = ChromePalette.resolve(theme: theme(), dark: true,
+        let plain = ChromePalette.resolve(theme: nil, dark: true, accessibility: standard)
+        let accessible = ChromePalette.resolve(theme: nil, dark: true,
             accessibility: ChromeAccessibility(reduceTransparency: true, increaseContrast: true))
         XCTAssertFalse(plain.opaque)
         XCTAssertTrue(accessible.opaque)
@@ -138,4 +141,41 @@ final class ChromePaletteAndTrackTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(capsule.layer?.cornerRadius), 17, accuracy: 0.00001)
         XCTAssertNotEqual(capsule.layer?.cornerRadius, track.layer?.cornerRadius)
     }
+    func testAuthoredTrackUsesExactSurfaceAndResetRestoresNativeMaterial() throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+            throw XCTSkip("native-material opposite control requires system transparency")
+        }
+        let previous = ThemeStore.verificationOverride
+        ThemeStore.verificationOverride = nil
+        defer { ThemeStore.verificationOverride = previous }
+        XCTAssertNil(ThemeStore.current, "isolated test support must have no active theme")
+        let track = ToolbarGlassTrackView(frame: NSRect(x: 0, y: 0, width: 320, height: 34))
+        func materialIsHidden() throws -> Bool {
+            if #available(macOS 26, *) {
+                return try XCTUnwrap(track.subviews.compactMap { $0 as? NSGlassEffectView }.first).isHidden
+            }
+            return try XCTUnwrap(track.subviews.compactMap { $0 as? NSVisualEffectView }.first).isHidden
+        }
+        track.update(accent: .systemBlue, dark: true, accessibility: standard)
+        XCTAssertFalse(try materialIsHidden(), "nil-theme native glass is the opposite control")
+        XCTAssertEqual(try XCTUnwrap(track.layer?.backgroundColor).alpha, 0)
+        for hex in ["#203040", "#902030"] {
+            ThemeStore.verificationOverride = theme(surface: hex)
+            track.update(accent: .systemBlue, dark: true, accessibility: standard)
+            let ground = try XCTUnwrap(track.layer?.backgroundColor)
+            XCTAssertEqual(ground.alpha, 1, "authored theme must own the painted ground")
+            try assertSameColor(XCTUnwrap(NSColor(cgColor: ground)), XCTUnwrap(NSColor(hex: hex)))
+            XCTAssertTrue(try materialIsHidden(), "native material must not recolor authored surfaces")
+            // Existing explicit accessibility rendering is a healthy actual-ground control.
+            track.update(accent: .systemBlue, dark: true,
+                accessibility: ChromeAccessibility(reduceTransparency: true, increaseContrast: false))
+            try assertSameColor(XCTUnwrap(NSColor(cgColor: XCTUnwrap(track.layer?.backgroundColor))),
+                                XCTUnwrap(NSColor(hex: hex)))
+        }
+        ThemeStore.verificationOverride = nil
+        track.update(accent: .systemBlue, dark: true, accessibility: standard)
+        XCTAssertFalse(try materialIsHidden(), "reset must restore the native material on the same view")
+        XCTAssertEqual(try XCTUnwrap(track.layer?.backgroundColor).alpha, 0)
+    }
+
 }
