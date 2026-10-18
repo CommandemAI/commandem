@@ -18167,10 +18167,12 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9be6304a"
     title = "Qualify explicit owner template save-from one exact full Swarm ID: read once without quarantine, refuse future/negative schemas and unrepresentable surviving surface/loadout/state, preserve ordered duplicate roster/caps/authored task bytes as a documented projection; no launch or authorization transfer."
+    done = true
 
   [[mission.task]]
     id = "t-9a6133bc"
     title = "Qualify a pure S10 merge eligibility/order plan from existing Swarm acceptance reports and explicit pinned branch/gate/diff facts: reject unknown evidence/grades and shared-branch ambiguity, sort graded-pass then ungraded/smallest deterministically; no Git effects or merge admission."
+    done = true
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -18263,6 +18265,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18: TemplateRef persistence prerequisite qualified (t-8b8c65c7). Compilable ignored-reference baseline produced exactly1 semantic FAIL/5 healthy PASS in real private beginSwarm records; optional field +4-line value copy gives exact6PASS. Existing launch/detach selected17 normal+17race PASS and stable design-ID1PASS again on wholef8fa; author Swarm42normal/race, template53normal/race,vet/build/hooks PASS. Legacy nil reference omits the JSON field; parentID/header/roster/caps/verifier/plan remain exact, raw launch source reverses byte-exactly. Pin is caller-supplied provenance, not independent authenticity/validation or concurrency proof. No public template execution/detach/provider/native/install/push/restart; broad S8 remains OPEN. Separate startup diagnostic and save-from units remain pending."
     at = "2026-10-18T08:05:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-18: bounded exact-ID save-from and pure S10a merge-plan children qualified together with TemplateRef copy on WHOLE peer13c. Capture uses one readonly selected record; negative/future schemas and unsupported surviving surface/loadout/state actually published in unsafe omission controls, owner-guard and legacy-reader negatives also delivered, then matching39/affected258normal+race/23E2E PASS. Destination-name ordering explicitly amended before tests: name validated by shipped converter after bounded selected read, before publication. Projection preserves supported ordered duplicate roster/caps/authored text, excludes runtime state/authorization and does not promise literal future interpolation. S10a phase-only/input-order baseline38FAIL12PASS; separate fallback+ambiguous-join amendment59PASS6FAIL, global-ID collision59PASS7FAIL, matching66PASS. Planner reuses accepted reports but rejects ambiguous run/latest-receipt/global-worker/shared-branch evidence, supports explicitly observed runnable project-check fallback, orders graded-pass/ungraded by diff then stable identities. It performs NO Git/gate/merge or authenticity certification. Final combined245library normal+245race,278selectedCLI normal+278race,23focusedE2E/vet/build/actualreferences PASS/0FAIL/0SKIP; no full repository/native/provider/install/push/restart. From-help DOC_MISMATCH corrected; onlyone generatedMarkdown flagrow,167verbJSON/rootgolden/HTML exact. Global54docs freshness stays NONACCEPTING. Ordinary startup strict5negative/4healthy remains pending t-56836ec5, no false whole-process readonly claim. Broad S8/S10 execution/detach/decompose/merge and effectful scratch/assist remain OPEN."
+    at = "2026-10-18T08:26:07Z"
 
 [[mission]]
   id = "m-58d35481"
