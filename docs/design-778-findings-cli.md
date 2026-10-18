@@ -192,9 +192,28 @@ the owned repo/support roots, excluding `.git`; the citation test separately
 checks exact HEAD equality. It does not observe all file timestamps, every
 Git internal, arbitrary external paths or a globally write-free CLI.
 
-Normal coherent commit and integration remain PENDING at this documentation
-update. No full repository suite, native/UI/VM action, provider invocation,
-paid run, install, push or restart was performed for this unit.
+Normal source commit `500e593a` passed all applicable hooks and was rebased
+without a conflict as `c2443f55` onto whole accepted news main `d57106c6`.
+The composed candidate retained both independent Cobra/help/reference hunks;
+actual `man` JSON and Markdown regeneration produced byte-identical references.
+Independent source review preserved the news pins, findings pins, native and
+platform trees, both child records and all 873 foreign Mission blocks.
+
+The first composed race command ended exit 1 because root requested nonexistent
+`./internal/findings`; that package setup failure remains in `union-cmd`.
+The command package itself passed all 135 selected nodes with race enabled.
+The corrected actual packages `internal/agentdef/findings` and
+`internal/activity` then passed 138 nodes with race enabled in
+`union-libraries-race`. Composed E2E passed 107 nodes, all goldens passed 29,
+and verb/documentation plus the stable design-ID check passed four. Build and
+focused vet exited 0. These receipts have unchanged watched source pins,
+waited original groups absent, and no controller signals or timeouts. Counts
+are per-run nodes including parents, not distinct test-method totals; the
+failed original aggregate command is not relabelled PASS.
+
+Integration remains PENDING at this documentation update. No full repository
+suite, native/UI/VM action, provider invocation, paid run, install, push or
+restart was performed for this unit.
 
 ## Bounds and remaining work
 
