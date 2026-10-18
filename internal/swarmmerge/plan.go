@@ -1,5 +1,6 @@
-// Package swarmmerge plans integration from explicit observations. It does no IO
-// and neither executes gates nor certifies that supplied Git facts remain live.
+// Package swarmmerge provides integration planning and explicit committed-source
+// guards. BuildPlan does no IO: it neither executes gates nor certifies that
+// supplied Git facts remain live.
 package swarmmerge
 
 import (

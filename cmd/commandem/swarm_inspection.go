@@ -23,7 +23,7 @@ func newSwarmCobra() *cobra.Command {
 			fs.Float64("max-budget-usd", 0, "Set the per-worker budget in USD.")
 			fs.Int("max-turns", 0, "Set the per-worker turn limit.")
 			fs.String("verify", "", "Completion gate for an added worker.")
-			fs.Bool("execute", false, "Reserved: template execution and merge execution are unavailable.")
+			fs.Bool("execute", false, "With run: dispatch confirmed foreground template workers; merge execution is unavailable.")
 			fs.Bool("assist", false, "Reserved: merge assistance is unavailable.")
 			fs.StringArray("param", nil, "Template parameter k=v (repeatable).")
 			fs.Bool("detach", false, "Reserved: detached template execution is unavailable.")
@@ -31,7 +31,7 @@ func newSwarmCobra() *cobra.Command {
 			fs.String("from", "", "With template save: capture a supported local roster from one exact full Swarm ID; mutually exclusive with --file.")
 			fs.String("file", "", "Template input file.")
 			fs.Int("version", 0, "Select a template version.")
-		}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), run (template preview), template (ls/show/save/rm/history).\n\nTemplate management reads immutable versions; save accepts exactly one of --file or --from FULL_ID, and rm requires --yes. Capture is a supported local-roster projection, not transferred launch authorization. Mutations are refused inside unattended agents and plugins. Template run is preview only: it renders ordered tasks for explicitly selected projects without dispatching workers. Routing and loadout are declared, unvalidated inputs, not provider-readiness or budget-enforcement evidence.\n\nTemplate --execute, --detach, decomposition, and merge are unavailable. Existing add/budget/steer controls remain separate from template preview.")
+		}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), run (template preview or explicit foreground execution), template (ls/show/save/rm/history).\n\nTemplate management reads immutable versions; save accepts exactly one of --file or --from FULL_ID, and rm requires --yes. Capture is a supported local-roster projection, not transferred launch authorization. Mutations are refused inside unattended agents and plugins. Without --execute, template run renders ordered tasks and declared routing without dispatching workers. Routes remain unvalidated in preview.\n\nWith --execute, run dispatches the pinned template version and selected project/task snapshot in the foreground after confirmation; JSON or non-interactive execution requires --yes. Omitted defaults resolve at dispatch through existing runtime checks. Declared budgets are per worker, zero is uncapped, and there is no hard aggregate dollar cap. Provider readiness and budget enforcement are not certified by preview.\n\nLoadout execution, detached execution, decomposition, and public merge execution are unavailable. Existing add/budget/steer controls remain separate.")
 }
 
 // swarmInspectionSelection parses without touching process state. A true
