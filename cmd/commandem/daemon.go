@@ -152,77 +152,94 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	g, gctx := errgroup.WithContext(ctx)
+	return runDaemonSubsystems(ctx, func(g *errgroup.Group, gctx context.Context) int {
+		// Subsystem 1: check scheduler (always runs).
+		g.Go(func() error {
+			return sched.Run(gctx, registry.Load)
+		})
 
-	// Subsystem 1: check scheduler (always runs).
-	g.Go(func() error {
-		return sched.Run(gctx, registry.Load)
+		// Subsystem 2: Local Markdown collaboration watcher supervisor. The
+		// daemon's process lock makes this the single durable owner; with no
+		// configured pull bindings it stays idle and creates no filesystem watch.
+		watchManager := collabsync.NewLocalMarkdownWatchManager(
+			collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore())
+		g.Go(func() error { return watchManager.Run(gctx) })
+
+		// Subsystem 3: notification watcher (opt-in via --notify).
+		if notify {
+			interval := notifyInterval
+			g.Go(func() error {
+				runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(gctx), time.Now)
+				return nil
+			})
+			g.Go(func() error {
+				log.Infof("daemon: notification watcher started (interval=%s)", interval)
+				code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
+				if code != 0 {
+					return fmt.Errorf("notify watcher exited with code %d", code)
+				}
+				return nil
+			})
+		}
+
+		// Subsystem 4: web dashboard (opt-in via --web).
+		var httpSrv *http.Server
+		if web {
+			binPath, binErr := os.Executable()
+			if binErr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", binErr)
+				return 1
+			}
+			var buildErr error
+			httpSrv, buildErr = buildWebServer(webListen, webToken, binPath, 5*time.Second, webAllowDispatch)
+			if buildErr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", buildErr)
+				return 1
+			}
+
+			// Graceful shutdown goroutine for the HTTP server.
+			g.Go(func() error {
+				<-gctx.Done()
+				shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+				defer c2()
+				return httpSrv.Shutdown(shutdownCtx)
+			})
+
+			listen := webListen
+			g.Go(func() error {
+				log.Infof("daemon: web dashboard started on %s", listen)
+				if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					return fmt.Errorf("web server: %w", err)
+				}
+				return nil
+			})
+		}
+
+		// Log the consolidated mode summary.
+		if notify && web {
+			log.Infof("daemon: consolidated mode (checks + notify + web)")
+		} else if notify {
+			log.Infof("daemon: checks + notify")
+		} else if web {
+			log.Infof("daemon: checks + web")
+		}
+
+		return 0
 	})
+}
 
-	// Subsystem 2: Local Markdown collaboration watcher supervisor. The
-	// daemon's process lock makes this the single durable owner; with no
-	// configured pull bindings it stays idle and creates no filesystem watch.
-	watchManager := collabsync.NewLocalMarkdownWatchManager(
-		collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore())
-	g.Go(func() error { return watchManager.Run(gctx) })
-
-	// Subsystem 3: notification watcher (opt-in via --notify).
-	if notify {
-		interval := notifyInterval
-		g.Go(func() error {
-			runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(gctx), time.Now)
-			return nil
-		})
-		g.Go(func() error {
-			log.Infof("daemon: notification watcher started (interval=%s)", interval)
-			code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
-			if code != 0 {
-				return fmt.Errorf("notify watcher exited with code %d", code)
-			}
-			return nil
-		})
-	}
-
-	// Subsystem 4: web dashboard (opt-in via --web).
-	var httpSrv *http.Server
-	if web {
-		binPath, binErr := os.Executable()
-		if binErr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", binErr)
-			return 1
-		}
-		var buildErr error
-		httpSrv, buildErr = buildWebServer(webListen, webToken, binPath, 5*time.Second, webAllowDispatch)
-		if buildErr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", buildErr)
-			return 1
-		}
-
-		// Graceful shutdown goroutine for the HTTP server.
-		g.Go(func() error {
-			<-gctx.Done()
-			shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
-			defer c2()
-			return httpSrv.Shutdown(shutdownCtx)
-		})
-
-		listen := webListen
-		g.Go(func() error {
-			log.Infof("daemon: web dashboard started on %s", listen)
-			if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				return fmt.Errorf("web server: %w", err)
-			}
-			return nil
-		})
-	}
-
-	// Log the consolidated mode summary.
-	if notify && web {
-		log.Infof("daemon: consolidated mode (checks + notify + web)")
-	} else if notify {
-		log.Infof("daemon: checks + notify")
-	} else if web {
-		log.Infof("daemon: checks + web")
+// runDaemonSubsystems preserves startup/error grading while joining its workers
+// even when a late initializer fails. Cancellation is scoped to this group;
+// filesystem work and legacy senders remain cooperative, not globally bounded.
+func runDaemonSubsystems(ctx context.Context, start func(*errgroup.Group, context.Context) int) int {
+	childCtx, cancel := context.WithCancel(ctx)
+	g, gctx := errgroup.WithContext(childCtx)
+	defer func() {
+		cancel()
+		_ = g.Wait()
+	}()
+	if code := start(g, gctx); code != 0 {
+		return code
 	}
 
 	if err := g.Wait(); err != nil {
