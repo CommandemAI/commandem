@@ -18586,6 +18586,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-f29ba019"
     title = "Join the owned reminder watcher before notify command return: qualify extracted production lifecycle with a real owned child, attention-return sentinel and parent-live opposite, then cancel only the derived child context and wait; legacy directive sender supervision remains separate."
+    done = true
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -18678,6 +18679,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded transport t-4eb0361a: six intended NEW FEATURE instrument failures become identical matching16PASS; existing package39normal78race/CLI51normal102race/publicjourney1PASS. Exact actualchild Start/Wait/contextcancel is observed; unavailable becomes fixedfailure, started interruption stays unknown and later due remains pending, no replay. Linux/Windows compilation only PASS on pinnedSDK; historical focused toolchain path observed but binary hash not retained at runtime. Root final134affected/190CLI/27E2E plus vet/build/refequality PASS on pinnedcachedGo. Legacy sendNotification behavior unchanged; OSdisplay/Linuxruntime/descendants unqualified. Separate notify-command join child remains pending after actual1earlyreturnRED/3healthy."
     at = "2026-10-18T00:54:09Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded notify-command join t-f29ba019: exact behavior-preserving production extraction had one semantic early-return failure and three healthy controls. Parent stayed live after real child readiness; command returned before owned watcher joined. Minimal derived-child-context cancel/join now passes same four controls, 55 normal and 110 race nodes; exact Start/Wait, unknown first attempt and pending remainder preserved. Root matching 189 affected/194 CLI/27 E2E PASS plus vet/build and unchanged refs. This is cooperative watcher/owned-child shutdown, not a hard filesystem callback bound or legacy directive-sender supervision."
+    at = "2026-10-18T02:21:25Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
@@ -20175,6 +20180,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-71713f11"
     title = "Qualify privacy-receipt installation salt initialization across independent CLI processes before changing first-writer coordination; retain existing receipt contract and log locking, no owner data or raw-salt output."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20235,6 +20241,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 cache child t-e082d300: genuine oldscanner-produced v1cache at unchanged ownedprojectHEAD/policy reports0findings while currentuncached reports1; currentconsumer wronglyreuses0, then exactsameinputs keyv2 matchingfinds1. Derived persistentregression fixture sourcedONLYfromrealcapture independently RED/GREEN; currentcachehit and deliberate unchangedHEAD dirty-edit behavior retained. Normal/race affected94PASS1FAIL each retained: OUR earlier setupstatus seamregistry omission, reproduced on cleanmain, not cache regression. Root fixedoneexplicitstatusonly reasonrow and completeaffected134PASS/190CLI/27E2E plus vet/build/refs PASS. No cache TTL/schema/dirtyeditpolicy change, no broader detector/provider claim."
     at = "2026-10-18T00:54:11Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 salt child t-71713f11: real public DigestFindings API in two independent owned test-helper processes passed missing-state entropy barriers. Original sequentially released writers returned different identifiers; third process matched only second writer. Same oracle now agrees across all three after required publication lock and under-lock winner reread. Separate unavailable-lock defensive requirement also RED then GREEN; existing/empty/distinct-installation healthy controls unchanged. Receipt/store 55 normal and 55 race, CLI3/E2E3 PASS. Root 189 affected/194 CLI/27 E2E plus vet/build/ref equality PASS. No raw salt emitted, no owner receipt, no schema/retention/malformed-state redesign, mixed old/new binary coordination and filesystem timing remain unqualified."
+    at = "2026-10-18T02:21:27Z"
 
 [[mission]]
   id = "m-983a102b"
