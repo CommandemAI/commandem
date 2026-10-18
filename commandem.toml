@@ -18195,6 +18195,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-97482233"
     title = "S8b foreground explicit template execution with pinned confirmation snapshot and fake adapters"
+    done = true
 
   [[mission.task]]
     id = "t-8c4335ae"
@@ -18304,6 +18305,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18: bounded startup repair t-56836ec5 and committed-blob guard t-8c4335ae qualified on wholeb461; foreground t-97482233 stays pending. Original strict startup5failedleaves/4healthy retained; finite template ls/show/history and plain run now use one pure typed shared factory before normal startup, temporary existing inspection-root binding prevents nested migration, dotenv/preferences deliberately skipped with exact env restoration. True execute remains NORMAL startup, no public execution activated. Same9 GREEN; main-hook omission3failedleaves/6healthy and root-binding omission2failedleaves/7healthy; finalauthor273normal+273race,23E2E/doc,6realbinaryPASS. Unscoped handler/global Swarm purity and concurrent env calls are not claimed. Guard real-private-Git wrongAdded baseline admitted old weakened test: badleaf+parentFAIL/2healthyPASS then same4GREEN. Public inspector reads pinned committed regular Go blobs/rawNUL provenance and canonical Scan/Severe; incomplete/oversized/malformed/process errors block. Metadata1MiB/blob1MiB/aggregate16MiB/4096records and30scommand/120scontext/1sdrain explicit, no hardStart/AST wallclock or escapedtree guarantee. Config-fixture setupinvalid and delayed-body missingreceipt negative preserved; corrected FIFO readiness proves parentcancel/pipe treatment, timeout proves directStart/Wait not unobserved body. Author144package+31canonical normal/race; Linuxamd64/Windowsamd64+arm64 build/test-COMPILEONLY, Darwinhost runtime only. Rootcombined354library normal+354race,334selectedCLI normal+334race,24focusedE2E/vet/build PASS0FAIL0SKIP; actual167verb JSON and Markdown refs byte-exact. No full repository/native/provider/sourcegate/mergeengine/install/push/restart. Broad S8/S10 and foreground remain OPEN; initial newforeground verifier-guard omission was independently found/convicted in a PRIVATE candidate, not shipped here."
     at = "2026-10-18T09:21:33Z"
+
+  [[mission.comment]]
+    text = "Bounded S8b t-97482233 foreground unit qualified: actual owned fake delivery, immutable template/project-task confirmation snapshot, whole-roster dispatch preflight and verifier guard. Six semantic omission controls plus typed global-argument and unsupported explicit-Claude-effort negatives failed as intended before matching controls passed. Author command371/library167 nodes each normal and race PASS. Original E2E aggregate FAILED only inherited 746/874 document headers, reproduced from clean doc inputs; root adds canonical frontmatter with bodies exact. Combined root composition133 command nodes each normal/race and29 focused E2E PASS; vet/build and actual help/reference checks PASS. Original failures and invalid harness attempts retained. Normal final hooks/integration remain the next step. This closes only bounded foreground child: omitted effective defaults stay live, budgets are per worker with zero uncapped and no hard aggregate bound; no Loadout/detach/decomposition/public merge/provider-readiness or live spend acceptance. Broad Mission remains now; scratch engine t-851cab21 stays pending."
+    at = "2026-10-18T10:15:59Z"
 
 [[mission]]
   id = "m-58d35481"
@@ -18787,6 +18792,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-bba82fa2"
     title = "Bounded daemon startup cleanup: qualify injected late initializer failure after an owned reminder child starts, preserving ordinary cancellation and joining exact owned workers before returning; no real daemon/API-incident or global shutdown-bound claim."
     done = true
+
+  [[mission.task]]
+    id = "t-8d435008"
+    title = "T2a reject trailing JSON documents or garbage in the public findings parser (no flagship launch)"
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."

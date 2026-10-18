@@ -1435,7 +1435,7 @@ Inspect and control a bounded swarm of worker runs.
 | `--all` | List all swarms. |
 | `--assist` | Reserved: merge assistance is unavailable. |
 | `--detach` | Reserved: detached template execution is unavailable. |
-| `--execute` | Reserved: template execution and merge execution are unavailable. |
+| `--execute` | With run: dispatch confirmed foreground template workers; merge execution is unavailable. |
 | `--file` | Template input file. |
 | `--from` | With template save: capture a supported local roster from one exact full Swarm ID; mutually exclusive with --file. |
 | `--json` | Emit a named JSON object. |
