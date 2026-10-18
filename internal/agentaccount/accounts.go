@@ -169,6 +169,11 @@ func readRegistry(agent string) (registry, error) {
 	if err != nil {
 		return registry{}, err
 	}
+	return decodeRegistry(agent, b)
+}
+
+// decodeRegistry is the shared policy for ordinary and passive account readers.
+func decodeRegistry(agent string, b []byte) (registry, error) {
 	var r registry
 	if json.Unmarshal(b, &r) != nil {
 		return registry{}, fmt.Errorf("cannot decode %s account registry", agent)
