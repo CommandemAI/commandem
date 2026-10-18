@@ -130,7 +130,8 @@ commandem chat <pat> --agent antigravity --mode default # agy native headless pe
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
 commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
-commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not implemented
+commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
+commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
 commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus
 commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; delivery requires notify or daemon --notify
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
