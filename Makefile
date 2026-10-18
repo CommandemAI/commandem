@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -734,9 +734,11 @@ generate-contract-cs:
 	go run ./internal/contract/gen -lang csharp -out windows/Commandem.Contract/Generated
 	@echo "commandem: wrote windows/Commandem.Contract/Generated/*.g.cs"
 
-# Swift codegen (internal/contract/gen -lang swift) is a separate Go-only
-# emitter per docs/design-api-contract.md section 5 and ships with the
-# Shared Swift Package (CommandemKit) unit, not here.
+# Explicit selected Swift slice only; no app/CommandemKit migration and no
+# dependency from generate-clients, go:generate or CLI installation.
+generate-contract-swift-news:
+	go run ./internal/contract/gen -lang swift -payloads project_news,project_news_unavailable -out contract/gen/swift
+
 # Explicit dev-only gate: cached Node generators are required; never a Go
 # build/install prerequisite. Regenerate privately and compare indexed bytes.
 check-contract-clients:

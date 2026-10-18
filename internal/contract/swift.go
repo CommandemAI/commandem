@@ -1,0 +1,256 @@
+package contract
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// GenerateSwiftFiles emits only the explicitly supported project-news slice.
+// Every selected reachable type is validated before any output is returned.
+// Optionality follows the schema: absence and a present null are distinct.
+func GenerateSwiftFiles(ids []string) (map[string][]byte, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("Swift generation requires explicit payload IDs")
+	}
+	specs := map[string]PayloadSpec{}
+	for _, s := range Payloads() {
+		specs[s.ID] = s
+	}
+	seen := map[string]bool{}
+	selected := make([]PayloadSpec, 0, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			return nil, fmt.Errorf("duplicate Swift payload %q", id)
+		}
+		seen[id] = true
+		s, ok := specs[id]
+		if !ok {
+			return nil, fmt.Errorf("unknown Swift payload %q", id)
+		}
+		if id != "project_news" && id != "project_news_unavailable" {
+			return nil, fmt.Errorf("unsupported Swift payload %q", id)
+		}
+		selected = append(selected, s)
+	}
+	return generateSwiftSpecs(selected)
+}
+
+type swiftField struct {
+	name, wire, base   string
+	optional, nullable bool
+}
+type swiftStruct struct {
+	name   string
+	fields []swiftField
+}
+
+var swiftKeywords = strings.Fields("associatedtype borrowing break case catch class consuming continue convenience copy default defer deinit do dynamic else enum extension fallthrough false fileprivate final for func get guard if import in indirect infix init inout internal is isolated lazy let macro mutating nil nonisolated nonmutating open operator optional override package postfix precedencegroup prefix private protocol public repeat required rethrows return self Self set some static struct subscript super switch throws throw true try typealias unowned var weak where while willSet didSet any as await async actor sending")
+
+func swiftIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		if !(r == '_' || unicode.IsLetter(r) || i > 0 && unicode.IsDigit(r)) || r > 127 {
+			return false
+		}
+	}
+	for _, k := range swiftKeywords {
+		if s == k {
+			return false
+		}
+	}
+	return true
+}
+func swiftProperty(s string) string {
+	p := strings.Split(s, "_")
+	for i := 1; i < len(p); i++ {
+		if p[i] != "" {
+			p[i] = strings.ToUpper(p[i][:1]) + p[i][1:]
+		}
+	}
+	return strings.Join(p, "")
+}
+func swiftFile(id string) string {
+	p := strings.Split(id, "_")
+	for i := range p {
+		if p[i] != "" {
+			p[i] = strings.ToUpper(p[i][:1]) + p[i][1:]
+		}
+	}
+	return strings.Join(p, "") + ".g.swift"
+}
+
+func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
+	if len(specs) == 0 {
+		return nil, fmt.Errorf("empty Swift graph")
+	}
+	specs = append([]PayloadSpec(nil), specs...)
+	sort.Slice(specs, func(i, j int) bool { return specs[i].ID < specs[j].ID })
+	marshal := reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	names := map[string]reflect.Type{}
+	owners := map[reflect.Type]string{}
+	files := map[string]bool{}
+	graphs := map[string][]swiftStruct{}
+	for _, spec := range specs {
+		filename := swiftFile(spec.ID)
+		if spec.ID == "" || files[filename] {
+			return nil, fmt.Errorf("ambiguous Swift output %q", filename)
+		}
+		files[filename] = true
+		active := map[reflect.Type]bool{}
+		done := map[reflect.Type]bool{}
+		var graph []swiftStruct
+		var visit func(reflect.Type) error
+		var fieldType func(reflect.Type, bool) (string, bool, error)
+		fieldType = func(t reflect.Type, optional bool) (string, bool, error) {
+			if t == timeType {
+				if optional {
+					return "", false, fmt.Errorf("optional time unsupported")
+				}
+				return "String", false, nil
+			}
+			if t.Implements(marshal) || reflect.PointerTo(t).Implements(marshal) {
+				return "", false, fmt.Errorf("custom JSON marshaler %s", t)
+			}
+			if t.PkgPath() != "" && t.Kind() != reflect.Struct {
+				return "", false, fmt.Errorf("named scalar %s unsupported", t)
+			}
+			switch t.Kind() {
+			case reflect.String:
+				return "String", false, nil
+			case reflect.Bool:
+				return "Bool", false, nil
+			case reflect.Int, reflect.Int64:
+				if optional {
+					return "", false, fmt.Errorf("optional integer unsupported")
+				}
+				return "Int64", false, nil
+			case reflect.Pointer:
+				if optional && t.Elem().Kind() == reflect.Bool && t.Elem().PkgPath() == "" {
+					return "Bool", false, nil
+				}
+				return "", false, fmt.Errorf("unsupported pointer %s", t)
+			case reflect.Slice:
+				if optional || t.Elem().Kind() != reflect.Struct || t.Elem() == timeType {
+					return "", false, fmt.Errorf("unsupported slice %s", t)
+				}
+				if err := visit(t.Elem()); err != nil {
+					return "", false, err
+				}
+				return "[" + t.Elem().Name() + "]", true, nil
+			case reflect.Struct:
+				if optional {
+					return "", false, fmt.Errorf("optional struct unsupported")
+				}
+				if err := visit(t); err != nil {
+					return "", false, err
+				}
+				return t.Name(), false, nil
+			default:
+				return "", false, fmt.Errorf("unsupported Swift kind %s (%s)", t.Kind(), t)
+			}
+		}
+		visit = func(t reflect.Type) error {
+			if t == nil {
+				return fmt.Errorf("nil Swift type")
+			}
+			if t.Kind() != reflect.Struct || t.Name() == "" || !unicode.IsUpper(rune(t.Name()[0])) || !swiftIdentifier(t.Name()) || t.PkgPath() == "" || t.NumField() == 0 {
+				return fmt.Errorf("unsupported Swift struct %s", t)
+			}
+			if t.Implements(marshal) || reflect.PointerTo(t).Implements(marshal) {
+				return fmt.Errorf("custom JSON marshaler %s", t)
+			}
+			if active[t] {
+				return fmt.Errorf("recursive Swift graph at %s", t)
+			}
+			if done[t] {
+				return nil
+			}
+			for _, builtin := range []string{"String", "Bool", "Int64", "Decodable", "Equatable", "CodingKeys", "Decoder", "Foundation"} {
+				if t.Name() == builtin {
+					return fmt.Errorf("reserved Swift type %s", t.Name())
+				}
+			}
+			if prior, ok := names[t.Name()]; ok && prior != t {
+				return fmt.Errorf("colliding Swift type %s", t.Name())
+			}
+			names[t.Name()] = t
+			if owner, ok := owners[t]; ok && owner != spec.ID {
+				return fmt.Errorf("shared Swift type %s unsupported", t)
+			}
+			owners[t] = spec.ID
+			active[t] = true
+			st := swiftStruct{name: t.Name()}
+			used := map[string]bool{}
+			for i := 0; i < t.NumField(); i++ {
+				f := t.Field(i)
+				tag, ok := f.Tag.Lookup("json")
+				p := strings.Split(tag, ",")
+				if f.PkgPath != "" || f.Anonymous || !ok || p[0] == "" || p[0] == "-" || len(p) > 2 || (len(p) == 2 && p[1] != "omitempty") {
+					return fmt.Errorf("unsupported Swift field/tag %s.%s", t, f.Name)
+				}
+				name := swiftProperty(p[0])
+				if !swiftIdentifier(name) || used[name] || strings.Contains(p[0], "__") || strings.HasPrefix(p[0], "_") || strings.HasSuffix(p[0], "_") {
+					return fmt.Errorf("invalid or colliding Swift property %q", p[0])
+				}
+				used[name] = true
+				optional := len(p) == 2
+				base, nullable, err := fieldType(f.Type, optional)
+				if err != nil {
+					return fmt.Errorf("%s.%s: %w", t, f.Name, err)
+				}
+				st.fields = append(st.fields, swiftField{name, p[0], base, optional, nullable})
+			}
+			active[t] = false
+			done[t] = true
+			graph = append(graph, st)
+			return nil
+		}
+		if err := visit(spec.Type); err != nil {
+			return nil, err
+		}
+		graphs[filename] = graph
+	}
+	// All selected graphs have passed; only now construct the complete output.
+	result := map[string][]byte{}
+	for name, graph := range graphs {
+		var b bytes.Buffer
+		b.WriteString("// AUTO-GENERATED by internal/contract/gen -lang swift. Do not hand-edit.\nimport Foundation\n")
+		for _, s := range graph {
+			fmt.Fprintf(&b, "\npublic struct %s: Decodable, Equatable {\n", s.name)
+			for _, f := range s.fields {
+				suffix := ""
+				if f.optional || f.nullable {
+					suffix = "?"
+				}
+				fmt.Fprintf(&b, "    public let %s: %s%s\n", f.name, f.base, suffix)
+			}
+			b.WriteString("\n    private enum CodingKeys: String, CodingKey {\n")
+			for _, f := range s.fields {
+				fmt.Fprintf(&b, "        case %s = %s\n", f.name, strconv.Quote(f.wire))
+			}
+			b.WriteString("    }\n\n    public init(from decoder: Decoder) throws {\n        let values = try decoder.container(keyedBy: CodingKeys.self)\n")
+			for _, f := range s.fields {
+				if f.optional {
+					fmt.Fprintf(&b, "        %s = values.contains(.%s) ? try values.decode(%s.self, forKey: .%s) : nil\n", f.name, f.name, f.base, f.name)
+				} else {
+					typ := f.base
+					if f.nullable {
+						typ += "?"
+					}
+					fmt.Fprintf(&b, "        %s = try values.decode(%s.self, forKey: .%s)\n", f.name, typ, f.name)
+				}
+			}
+			b.WriteString("    }\n}\n")
+		}
+		result[name] = b.Bytes()
+	}
+	return result, nil
+}

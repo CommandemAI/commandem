@@ -1,0 +1,181 @@
+package contract
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+type SwiftGood struct {
+	ID string `json:"id"`
+	OK *bool  `json:"ok,omitempty"`
+}
+type SwiftMap struct {
+	Value map[string]string `json:"value"`
+}
+type SwiftFloat struct {
+	Value float64 `json:"value"`
+}
+type SwiftUnsigned struct {
+	Value uint `json:"value"`
+}
+type SwiftInterface struct {
+	Value any `json:"value"`
+}
+type SwiftBadTag struct {
+	Value string `json:"value,string"`
+}
+type SwiftMissingTag struct{ Value string }
+type SwiftKeyword struct {
+	Value string `json:"class"`
+}
+type SwiftCollision struct {
+	A string `json:"some_id"`
+	B string `json:"someId"`
+}
+type SwiftEmbedded struct{ SwiftGood }
+type SwiftRecursive struct {
+	Next []SwiftRecursive `json:"next"`
+}
+type SwiftRequiredPointer struct {
+	Value *bool `json:"value"`
+}
+type SwiftNestedSlice struct {
+	Value [][]SwiftGood `json:"value"`
+}
+type SwiftMarshal struct {
+	Value string `json:"value"`
+}
+
+func (SwiftMarshal) MarshalJSON() ([]byte, error) { return []byte(`{}`), nil }
+
+func TestSwiftSelectedGraph(t *testing.T) {
+	ids := []string{"project_news", "project_news_unavailable"}
+	a, err := GenerateSwiftFiles(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := GenerateSwiftFiles([]string{ids[1], ids[0]})
+	if err != nil || !reflect.DeepEqual(a, b) {
+		t.Fatalf("not deterministic: %v", err)
+	}
+	if len(a) != 2 {
+		t.Fatal(len(a))
+	}
+	news := string(a["ProjectNews.g.swift"])
+	for _, s := range []string{"public struct ProjectNewsResponse: Decodable, Equatable", "public struct ProjectNewsEvent: Decodable, Equatable", "public let refreshMs: Int64", "public let events: [ProjectNewsEvent]?", "events = try values.decode([ProjectNewsEvent]?.self, forKey: .events)", "values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil", "values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil", `case snapshotId = "snapshot_id"`, "public let observedAt: String"} {
+		if !strings.Contains(news, s) {
+			t.Errorf("missing %q", s)
+		}
+	}
+	if strings.Contains(news, "Identifiable") || strings.Contains(news, "decodeIfPresent") || strings.Contains(news, "Date") {
+		t.Fatal("loosened decoding or business identity")
+	}
+	one, err := GenerateSwiftFiles(ids[:1])
+	if err != nil || len(one) != 1 {
+		t.Fatalf("single selection: %v", err)
+	}
+}
+func TestSwiftSelectionRefusesWithoutOutput(t *testing.T) {
+	for _, ids := range [][]string{nil, {}, {""}, {"unknown"}, {"status"}, {"project_news", "project_news"}, {"project_news", "status"}, {"project_news", ""}} {
+		t.Run(strings.Join(ids, "+"), func(t *testing.T) {
+			out, err := GenerateSwiftFiles(ids)
+			if err == nil || out != nil {
+				t.Fatalf("must refuse atomically: %v %v", out, err)
+			}
+		})
+	}
+}
+func TestSwiftUnsupportedGraphsRefuseWithoutOutput(t *testing.T) {
+	healthy := PayloadSpec{ID: "healthy", Type: reflect.TypeOf(SwiftGood{})}
+	out, err := generateSwiftSpecs([]PayloadSpec{healthy})
+	if err != nil || len(out) != 1 {
+		t.Fatalf("healthy: %v", err)
+	}
+	for _, v := range []any{SwiftMap{}, SwiftFloat{}, SwiftUnsigned{}, SwiftInterface{}, SwiftBadTag{}, SwiftMissingTag{}, SwiftKeyword{}, SwiftCollision{}, SwiftEmbedded{}, SwiftRecursive{}, SwiftRequiredPointer{}, SwiftNestedSlice{}, SwiftMarshal{}} {
+		typ := reflect.TypeOf(v)
+		t.Run(typ.Name(), func(t *testing.T) {
+			out, err := generateSwiftSpecs([]PayloadSpec{healthy, {ID: "unsupported", Type: typ}})
+			if err == nil || out != nil {
+				t.Fatalf("unsupported graph accepted/partial: %v %v", out, err)
+			}
+		})
+	}
+	out, err = generateSwiftSpecs([]PayloadSpec{healthy, {ID: "other", Type: healthy.Type}})
+	if err == nil || out != nil {
+		t.Fatal("shared named graph silently duplicated")
+	}
+}
+
+// Compare the exact selected set, including extras: a stale generated type may
+// compile successfully but no longer represent the selected graph.
+func swiftDirectoryMatches(dir string, want map[string][]byte) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != len(want) {
+		return os.ErrInvalid
+	}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return err
+		}
+		if expected, ok := want[entry.Name()]; !ok || !bytes.Equal(data, expected) {
+			return os.ErrInvalid
+		}
+	}
+	return nil
+}
+func TestContractSwiftNewsInSync(t *testing.T) {
+	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := swiftDirectoryMatches(filepath.Join("..", "..", "contract", "gen", "swift"), files); err != nil {
+		t.Fatal("selected Swift drift; run make generate-contract-swift-news:", err)
+	}
+}
+func TestSwiftDriftDiscriminates(t *testing.T) {
+	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := swiftDirectoryMatches(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	name := "ProjectNews.g.swift"
+	p := filepath.Join(dir, name)
+	bad := bytes.Replace(files[name], []byte("refresh_ms"), []byte("mutant_ms"), 1)
+	if bytes.Equal(bad, files[name]) {
+		t.Fatal("mutant not delivered")
+	}
+	if err := os.WriteFile(p, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if swiftDirectoryMatches(dir, files) == nil {
+		t.Fatal("mutant not rejected")
+	}
+	if err := os.WriteFile(p, files[name], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if swiftDirectoryMatches(dir, files) != nil {
+		t.Fatal("restored output rejected")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Extra.swift"), []byte("// stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if swiftDirectoryMatches(dir, files) == nil {
+		t.Fatal("extra output not rejected")
+	}
+}
