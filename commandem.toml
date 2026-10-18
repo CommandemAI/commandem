@@ -20981,13 +20981,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-6367d005"
   title = "Sidebar hover cards for condensed and expanded project rows"
-  status = "now"
+  status = "done"
   note = "User priority takeover of preserved Claude 91f955db and six staged follow-up files. Current main has no card; qualify local mounted onHover delivery, dwell and healthy pass-through controls before importing owned hunks. Preserve ledger birth/recovery authority and toolbar work. Evidence: codex-sidebar-hover-20261017/PREREGISTRATION_a2.md."
   issue = 0
 
   [[mission.task]]
     id = "t-255ff4b2"
     title = "Remove redundant native row and passive badge tooltips beside the sidebar project hover card; retain accessibility text and action-button hints"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-17 takeover evidence: preserved Claude donor untouched. A6 actual expanded quick-action witness PASS plus compact missing-card RED admitted narrow import. A12 real acquired compact card survived actual row removal RED; A13 unwired default empty card RED. Candidate adds recorded-state bounded detached read, exact row owner and optional-default callback guards. A16 matching compact acquisition/removal GREEN, source stable; A17 short-dwell opposite PASS, then pointer-outside-anchor interrupted default control and remaining five arms were NOT RUN. Physical receiver, stale-owner/fade safety and pixel gates remain open; no installed-app/ledger-writer/recovery changes or feature completion claim."
@@ -21020,6 +21021,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Tooltip-only extraction excludes unaccepted live-theme code. Synthetic native registration control passed in original UI bench and independently on current-main integration after cold native compile; exact legacy AXHelp remains on card-less rows, card-capable rows expose no native help, labels/actions retained. Full unfiltered native gate and standard integration remain pending; no installed-app or owner-sidebar claim. Existing sidebar snapshot cases cover unchanged visual rows."
     at = "2026-10-18T18:08:10Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 tooltip-only acceptance: normal source d4e32c36 hook passed; full unfiltered native natural0/888.884s emitted exact3705 identities,3651PASS54SKIP0FAIL. Three pre-existing appearance probes skipped only because explicit capture flags were absent; frozen-source focused supplement27.103s passed exactly those3. Independent union review3654PASS51standingSKIP, no missing/new identities, all native pins and owned cleanup exact. Native legacy-help positive/card-capable absence and delivered actions qualified; no theme-picker code or owner-sidebar capture. Standard primary integration/install remains pending."
+    at = "2026-10-18T18:40:02Z"
 
 [[mission]]
   id = "m-5a3b8117"
@@ -21081,6 +21086,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "CLI adapter source f1106e3e and docs a64abaf8 qualified and adopted byte-exact: current-code semantic RED plus private built-binary startup mutation controls retained, 49 command normal/race,46 library normal/race,5 actual E2E pass; normal source/docs hooks pass. Root composition46 library/221 CLI/6 actual E2E nodes all PASS0skip, vet/build and generated reference equality pass. Exact-ID --explain branches before recovery/log/dotenv/pending reconciliation; fixed-source local history projection does not prove browser owner, current pending request or reusable authority. Normal primary integration remains pending with isolated tooltip fix; no install/restart/provider action."
     at = "2026-10-18T18:08:13Z"
 
+  [[mission.comment]]
+    text = "2026-10-18 final composition on whole065a plus isolated tooltip/archive units:259 library/221 CLI/6 actual E2E nodes allPASS0FAIL/SKIP, vet/build pass; all source pins exact and owned groups closed. Exact-ID approval explanation CLI remains historical fixed-journal evidence only. Keep actual browser-owner/current-request/reusable-authority task open; no browser or provider permission was exercised. Normal primary integration pending."
+    at = "2026-10-18T18:40:04Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"
@@ -21097,14 +21106,23 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-3aab48da"
     title = "Implement trusted canonical registry/Profile/session authorizer and collision controls before HTTP archive adapter"
+    done = true
 
   [[mission.task]]
     id = "t-d860e66d"
     title = "Integrate stable archive pagination contracts and lazy client scrolling with retained viewport/privacy controls"
 
+  [[mission.task]]
+    id = "t-3d318d58"
+    title = "Implement a host-owned archive-read operation and authenticated HTTP adapter before enabling lazy client paging"
+
   [[mission.comment]]
     text = "2026-10-18 bounded Claude library only: author83ce7a7f integrated2b6128f8 on whole4967508e, exact10sourcepins. 26top-level/71identified testnodes normal+race, affectedvet/build and7omission controls qualified; bothlibrary final gates117PASS0FAIL/SKIP plus CLIbuild. First-use key error shadowing, final-read cancellation andASCII/Unicode aliasREDs preceded narrow repairs. Append-only anchors, not immutable snapshots. Trusted registry/Profile/collision authorizer, HTTP/CLI contracts, clients and other provider codecs remain open. Intentional HTTP RED/WIP excluded and preserved in authorbench. No fullsession UI, liveprovider, ownerhistory or installation claim. Primary landing pending; parent stays NOW."
     at = "2026-10-18T11:26:00Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 trusted authorizer library qualified: authorc89bc1be cherry-picked ALONE asf444aa54, exact11 source/doc pins;213 authornormal+213race0FAIL/SKIP, affectedvet/build+normalhooks+independentreview pass; root combined486 focused checks+vet/build pass. Real encoded-path collision, invalid-registry identity, unresolved late source proof, supported metadata preludes and explicit blank Profile default-fallback REDs preceded narrow fixes. Generic reader compatibility retained; explicit present-null/empty/conflicting metadata refuses, same-frame user/assistant cwd+session proof required, source/policy revalidated perpage. This is not a vendor-authenticity/full-file audit claim. Host TrustedPrivacy context remains required; read-only HTTP policy investigation found no existing server-owned pane attestation. HTTP/CLI adapter, generated contract and lazy clients remain unwired; parent stays NOW."
+    at = "2026-10-18T18:40:08Z"
 
 [[mission]]
   id = "m-3f312136"
@@ -21163,7 +21181,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-5289c6cc"
   design = "docs/design-roadmap-project-home-news.md"
   title = "Make Roadmap a dynamic project homepage with scoped live news"
-  status = "next"
+  status = "now"
   note = "Owner proposal 2026-10-18: add a compact scrollable live project-news area above the roadmap. Design-first: recorded events, source links, stable reading position, urgent decisions, stale/partial states and generated shared clients. Three read-only source reviews identify project filtering before limits and bounded read/refresh controls as prerequisites; no feed implementation or approved architecture is claimed."
   issue = 0
 
@@ -21178,4 +21196,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-b2f8ea24"
     title = "Review the compact native layout and prove stable reading position, drafts and selection before rollout"
+
+  [[mission.comment]]
+    text = "2026-10-18 current-code realCLI synthetic controls convicted exact-project activity isolation and both limit mechanisms on pinnedGo1.27.2: project request returned foreign rows; limit1 returned a foreign row; outputlimit500 returned0target/400foreign after global per-source windows; empty target borrowed foreign rows. Unscoped/missing-project healthy opposites passed. Narrow GatherProject draft keeps legacy all-source path unchanged and finite15-ID resource sample passed; identical CLI matching, normal/race and independent final review remain pending. No feed contract, Roadmap UI or whole-feature completion claim. Evidence: codex-project-feed-20261018."
+    at = "2026-10-18T18:40:10Z"
 # <<< commandem roadmap <<<
