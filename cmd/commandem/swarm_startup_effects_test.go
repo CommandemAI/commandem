@@ -25,7 +25,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// This is the strict intended-negative instrument, not a startup repair.
+// The original strict no-effects assertions remain unchanged after repair.
 // TestMain changes HOME before m.Run. Restore only explicitly named, checked
 // private fixture paths here; never change product startup or its test guard.
 func TestSwarmStartupEffectsChild(t *testing.T) {
@@ -74,6 +74,9 @@ func TestSwarmStartupEffectsChild(t *testing.T) {
 		main()
 		t.Fatal("main unexpectedly returned")
 	}
+	if mode == "execute" {
+		os.Exit(execute(args))
+	}
 	if mode != "handler" || len(args) < 2 || args[0] != "swarm" {
 		t.Fatal("invalid helper mode or action")
 	}
@@ -89,16 +92,17 @@ func TestSwarmStartupEffectsChild(t *testing.T) {
 	cmd.Flags().Bool("detach", false, "")
 	cmd.Flags().String("from", "", "")
 	if args[1] == "run" {
-		os.Exit(swarmTemplateRun(cmd, args[2:]))
+		os.Exit(withSwarmInspectionScope(false, func() int { return swarmTemplateRun(cmd, args[2:]) }))
 	}
 	if args[1] == "template" {
-		os.Exit(swarmTemplateAction(cmd, args[2:]))
+		os.Exit(withSwarmInspectionScope(false, func() int { return swarmTemplateAction(cmd, args[2:]) }))
 	}
 	t.Fatal("unsupported direct handler action")
 }
 
 type startupEffectFixture struct {
 	top, measured, home, support, selected, control, marker, bin string
+	extraEnv, expectedProjects                                   []string
 }
 
 func newStartupEffectFixture(t *testing.T, kind string, legacyPrefs bool) startupEffectFixture {
@@ -144,13 +148,13 @@ func newStartupEffectFixture(t *testing.T, kind string, legacyPrefs bool) startu
 
 func (f startupEffectFixture) childEnv(mode string, args []string) []string {
 	raw, _ := json.Marshal(args)
-	return []string{
+	return append([]string{
 		"HOME=" + filepath.Join(f.control, "bootstrap"), "USERPROFILE=" + filepath.Join(f.control, "bootstrap"),
 		"TMPDIR=" + filepath.Join(f.control, "tmp"), "PATH=" + f.bin + ":/usr/bin:/bin:/usr/sbin:/sbin", "LANG=C", "LC_ALL=C",
 		"CM_STARTUP_EFFECT_MODE=" + mode, "CM_STARTUP_EFFECT_TOP=" + f.top, "CM_STARTUP_EFFECT_HOME=" + f.home,
 		"CM_STARTUP_EFFECT_SUPPORT=" + f.selected, "CM_STARTUP_EFFECT_WITNESS=" + filepath.Join(f.control, "witness.json"),
 		"CM_STARTUP_EFFECT_ARGS=" + string(raw),
-	}
+	}, f.extraEnv...)
 }
 
 type startupEffectNode struct {
@@ -291,8 +295,32 @@ func (f startupEffectFixture) run(t *testing.T, mode string, args []string, expe
 			t.Fatalf("instrument_invalid JSON: %s", stdout.String())
 		}
 		key := "swarm_plan"
-		if len(args) > 2 && args[1] == "template" {
+		_, pos, _, _, _ := swarmInspectionSelection(args)
+		if len(pos) > 0 && pos[0] == "template" {
 			key = "templates"
+			if len(pos) > 1 && pos[1] == "show" {
+				key = "template"
+			}
+			if len(pos) > 1 && pos[1] == "history" {
+				key = "template_history"
+			}
+		}
+		if key == "swarm_plan" && f.expectedProjects != nil {
+			var plan struct {
+				Workers []struct {
+					Project string `json:"project"`
+				} `json:"workers"`
+			}
+			if err := json.Unmarshal(payload[key], &plan); err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			for _, w := range plan.Workers {
+				got = append(got, w.Project)
+			}
+			if !reflect.DeepEqual(got, f.expectedProjects) {
+				t.Fatalf("workspace delivery got %q want %q", got, f.expectedProjects)
+			}
 		}
 		if _, ok := payload[key]; !ok {
 			t.Fatalf("instrument_invalid missing delivered %s: %s", key, stdout.String())
@@ -389,5 +417,298 @@ func TestSwarmStartupEffectsStrictReadOnly(t *testing.T) {
 			}
 			f.run(t, tc.mode, args, !tc.invalid)
 		})
+	}
+}
+
+// Pure typed parsing proves that a value or separator cannot select the
+// inspection path or silently enable a global workspace bypass.
+func TestSwarmInspectionTypedSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		args              []string
+		handled, all, bad bool
+		pos               []string
+	}{
+		{"before", []string{"swarm", "--json", "run", "fixture"}, true, false, false, []string{"run", "fixture"}},
+		{"between", []string{"swarm", "run", "--json", "fixture"}, true, false, false, []string{"run", "fixture"}},
+		{"after", []string{"swarm", "run", "fixture", "--json"}, true, false, false, []string{"run", "fixture"}},
+		{"version", []string{"swarm", "--version", "1", "template", "show", "fixture"}, true, false, false, []string{"template", "show", "fixture"}},
+		{"short-operand", []string{"swarm", "-n", "run", "template", "ls"}, true, false, true, nil},
+		{"short-attached", []string{"swarm", "-nrun", "template", "ls"}, true, false, true, nil},
+		{"param-value", []string{"swarm", "--param", "run", "template", "ls"}, true, false, false, []string{"template", "ls"}},
+		{"worker-value", []string{"swarm", "--worker", "run", "template", "ls"}, true, false, false, []string{"template", "ls"}},
+		{"file-value", []string{"swarm", "--file", "template", "run", "fixture"}, true, false, false, []string{"run", "fixture"}},
+		{"global-param-value", []string{"swarm", "--param", "--all-workspaces", "run", "fixture"}, true, false, false, []string{"run", "fixture"}},
+		{"global-param-equals", []string{"swarm", "--param=x=--all-workspaces", "run", "fixture"}, true, false, false, []string{"run", "fixture"}},
+		{"param-equals", []string{"swarm", "run", "fixture", "--param", "x=later=equals"}, true, false, false, []string{"run", "fixture"}},
+		{"param-newline", []string{"swarm", "run", "fixture", "--param", "x=run\ntemplate save"}, true, false, false, []string{"run", "fixture"}},
+		{"unknown-before", []string{"swarm", "--unknown", "run", "fixture"}, true, false, true, nil},
+		{"unknown-after", []string{"swarm", "run", "fixture", "--unknown"}, true, false, true, nil},
+		{"version-missing", []string{"swarm", "template", "show", "fixture", "--version"}, true, false, true, nil},
+		{"param-missing", []string{"swarm", "run", "fixture", "--param"}, true, false, true, nil},
+		{"save-file-value", []string{"swarm", "--file", "run", "template", "save", "dest"}, false, false, false, nil},
+		{"save-from-value", []string{"swarm", "--from", "template", "template", "save", "dest"}, false, false, false, nil},
+		{"save-file", []string{"swarm", "template", "save", "dest", "--file", "fixture.toml"}, false, false, false, nil},
+		{"save-from", []string{"swarm", "template", "save", "dest", "--from", "sw-1234567890-abcdef012345"}, false, false, false, nil},
+		{"rm", []string{"swarm", "template", "rm", "dest", "--yes"}, false, false, false, nil},
+		{"stop", []string{"swarm", "stop", "fixture"}, false, false, false, nil},
+		{"steer", []string{"swarm", "steer", "fixture", "run", "--yes"}, false, false, false, nil},
+		{"unknown-action", []string{"swarm", "future", "run"}, false, false, false, nil},
+		{"other-verb", []string{"tell", "run", "swarm template"}, false, false, false, nil},
+		{"other-global", []string{"--all-workspaces", "tell", "run", "swarm template"}, false, false, false, nil},
+		{"separator-name", []string{"swarm", "template", "show", "--", "--json"}, true, false, false, []string{"template", "show", "--json"}},
+		{"separator-global", []string{"swarm", "run", "fixture", "--", "--all-workspaces"}, true, false, false, []string{"run", "fixture", "--all-workspaces"}},
+		{"separator-mutation", []string{"swarm", "--", "template", "save", "dest", "--file", "fixture.toml"}, false, false, false, nil},
+		{"separator-read", []string{"swarm", "--", "template", "ls"}, true, false, false, []string{"template", "ls"}},
+		{"global-before", []string{"--all-workspaces", "swarm", "run", "fixture"}, true, true, false, []string{"run", "fixture"}},
+		{"global-between", []string{"swarm", "--all-workspaces", "run", "fixture"}, true, true, false, []string{"run", "fixture"}},
+		{"global-after", []string{"swarm", "run", "fixture", "--all-workspaces"}, true, true, false, []string{"run", "fixture"}},
+		{"global-repeated", []string{"--all-workspaces", "swarm", "run", "fixture", "--all-workspaces"}, true, true, false, []string{"run", "fixture"}},
+		{"global-false", []string{"swarm", "run", "fixture", "--all-workspaces=false"}, true, false, true, nil},
+		{"global-file-value", []string{"swarm", "--file", "--all-workspaces", "template", "save", "dest"}, false, false, false, nil},
+		{"true-execute", []string{"swarm", "run", "fixture", "--execute", "--yes"}, false, false, false, nil},
+		{"explicit-true-execute", []string{"swarm", "run", "fixture", "--execute=true"}, false, false, false, nil},
+		{"false-execute", []string{"swarm", "run", "fixture", "--execute=false"}, true, false, false, []string{"run", "fixture"}},
+		{"invalid-execute", []string{"swarm", "run", "fixture", "--execute=nope"}, true, false, true, nil},
+		{"detach", []string{"swarm", "run", "fixture", "--detach"}, true, false, false, []string{"run", "fixture"}},
+		{"false-detach", []string{"swarm", "run", "fixture", "--detach=false"}, true, false, false, []string{"run", "fixture"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := os.Environ()
+			_, pos, all, handled, err := swarmInspectionSelection(tc.args)
+			if handled != tc.handled || all != tc.all || (err != nil) != tc.bad || !reflect.DeepEqual(pos, tc.pos) {
+				t.Fatalf("handled=%t all=%t error=%v pos=%q", handled, all, err, pos)
+			}
+			if !reflect.DeepEqual(before, os.Environ()) {
+				t.Fatal("pure classifier changed environment")
+			}
+		})
+	}
+}
+
+func TestSwarmInspectionScopeRestoresEnvironment(t *testing.T) {
+	for _, name := range []string{"canonical-workspace", "legacy-workspace", "empty-workspace", "canonical-home", "legacy-home", "all-set", "all-absent-flag", "all-empty-legacy", "error-restoration"} {
+		t.Run(name, func(t *testing.T) {
+			for _, key := range []string{"COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_WORKSPACE", "POLARIS_WORKSPACE", "COMMANDEM_ALL_WORKSPACES", "POLARIS_ALL_WORKSPACES"} {
+				t.Setenv(key, "")
+				_ = os.Unsetenv(key)
+			}
+			base := filepath.Join(t.TempDir(), "commandem")
+			t.Setenv("COMMANDEM_HOME", base)
+			wantWorkspace, all := "", false
+			switch name {
+			case "canonical-workspace":
+				t.Setenv("COMMANDEM_WORKSPACE", "canonical")
+				t.Setenv("POLARIS_WORKSPACE", "legacy")
+				wantWorkspace = "canonical"
+			case "legacy-workspace":
+				t.Setenv("POLARIS_WORKSPACE", "legacy")
+				wantWorkspace = "legacy"
+			case "empty-workspace":
+				t.Setenv("COMMANDEM_WORKSPACE", "")
+				t.Setenv("POLARIS_WORKSPACE", "legacy")
+			case "canonical-home":
+				t.Setenv("POLARIS_HOME", filepath.Join(t.TempDir(), "commandem"))
+			case "legacy-home":
+				_ = os.Unsetenv("COMMANDEM_HOME")
+				t.Setenv("POLARIS_HOME", base)
+			case "all-set":
+				t.Setenv("COMMANDEM_ALL_WORKSPACES", "1")
+				all = true
+			case "all-absent-flag":
+				all = true
+			case "all-empty-legacy":
+				t.Setenv("COMMANDEM_ALL_WORKSPACES", "")
+				t.Setenv("POLARIS_ALL_WORKSPACES", "1")
+			}
+			before := os.Environ()
+			code := withSwarmInspectionScope(all, func() int {
+				if support.Path() != base || os.Getenv("COMMANDEM_WORKSPACE") != wantWorkspace {
+					t.Fatal("inspection root/alias precedence changed")
+				}
+				if all && os.Getenv("COMMANDEM_ALL_WORKSPACES") != "1" {
+					t.Fatal("missing temporary all-workspaces")
+				}
+				if !all && name == "all-empty-legacy" && os.Getenv("COMMANDEM_ALL_WORKSPACES") != "" {
+					t.Fatal("empty canonical lost")
+				}
+				if name == "error-restoration" {
+					cmd := newSwarmCobra()
+					cmd.SetOut(io.Discard)
+					cmd.SetErr(io.Discard)
+					if err := cmd.ParseFlags([]string{"run", "absent-template", "--json"}); err != nil {
+						t.Fatal(err)
+					}
+					if err := cmd.RunE(cmd, cmd.Flags().Args()); err == nil {
+						t.Fatal("missing source unexpectedly succeeded")
+					}
+				}
+				return 37
+			})
+			if code != 37 {
+				t.Fatal("callback status changed")
+			}
+			after := os.Environ()
+			sort.Strings(before)
+			sort.Strings(after)
+			if !reflect.DeepEqual(before, after) {
+				t.Fatal("set/unset environment was not restored")
+			}
+		})
+	}
+}
+
+func TestSwarmInspectionNestedMainAndExecute(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("legacy support-directory contrast requires Darwin")
+	}
+	for _, name := range []string{"list", "show", "history", "recipe", "malformed-recipe-permissive", "missing-recipe", "raw-git-recipe", "static-group", "persisted-workspace", "canonical-workspace", "legacy-workspace", "global-workspace", "corrupt-workspace", "null-workspace", "missing-workspace", "bad-group", "smart-group", "corrupt-template", "future-template", "missing-root", "execute-entry", "leading-global", "dotenv-not-loaded", "false-execute", "false-detach"} {
+		t.Run(name, func(t *testing.T) {
+			f := newStartupEffectFixture(t, "legacy", true)
+			write := func(path, data string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			raw := "name='startup-fixture'\n[targets]\nprojects=['StartupFixture']\n[task]\ntext='startup delivery {{project}}'\n"
+			templatePath := filepath.Join(f.support, "swarm_templates", "startup-fixture", "v1.toml")
+			args, success, mode := []string{"swarm", "run", "startup-fixture", "--json"}, true, "main"
+			switch name {
+			case "list":
+				args = []string{"swarm", "template", "ls", "--json"}
+			case "show":
+				args = []string{"swarm", "--version", "1", "template", "show", "startup-fixture", "--json"}
+			case "history":
+				args = []string{"swarm", "template", "history", "startup-fixture", "--json"}
+			case "recipe", "malformed-recipe-permissive", "missing-recipe", "raw-git-recipe":
+				raw = "name='startup-fixture'\n[targets]\nprojects=['StartupFixture']\n[task]\nrecipe='startup-raw'\n"
+				recipe := "startup delivery {{project}}\n"
+				if name == "malformed-recipe-permissive" {
+					recipe = "---\n: [broken\n---\nstartup delivery {{project}}\n"
+				}
+				if name == "raw-git-recipe" {
+					recipe = "{{status}} startup delivery {{project}}\n"
+					success = false
+				}
+				if name == "missing-recipe" {
+					success = false
+				} else {
+					write(filepath.Join(f.support, "recipes", "startup-raw.md"), recipe)
+				}
+			case "static-group", "persisted-workspace", "canonical-workspace", "legacy-workspace", "global-workspace", "corrupt-workspace", "null-workspace", "missing-workspace", "bad-group", "smart-group":
+				write(filepath.Join(f.support, "projects", "other.toml"), fmt.Sprintf("name='OtherFixture'\nworking_dir=%q\ntags=['review']\n", filepath.Join(f.measured, "other")))
+				write(filepath.Join(f.support, "projects", "fixture.toml"), fmt.Sprintf("name='StartupFixture'\nworking_dir=%q\ntags=['review']\n", filepath.Join(f.measured, "project")))
+				raw = "name='startup-fixture'\n[targets]\ntag='review'\n[task]\ntext='startup delivery {{project}}'\n"
+				write(filepath.Join(f.support, "workspaces.json"), `{"schema_version":1,"active":"narrow","workspaces":[{"name":"narrow","projects":["StartupFixture"]},{"name":"other","projects":["OtherFixture"]}]}`)
+				f.expectedProjects = []string{"StartupFixture"}
+				if name == "static-group" || name == "bad-group" || name == "smart-group" {
+					raw = strings.Replace(raw, "tag='review'", "group='chosen'", 1)
+					group := "name='chosen'\nmembers=['StartupFixture','OtherFixture']\n"
+					if name == "bad-group" {
+						group = "name=["
+						success = false
+					}
+					if name == "smart-group" {
+						group += "filter='dirty'\n"
+						success = false
+					}
+					write(filepath.Join(f.support, "groups", "chosen.toml"), group)
+				}
+				if name == "canonical-workspace" {
+					f.extraEnv = []string{"COMMANDEM_WORKSPACE=narrow", "POLARIS_WORKSPACE=other"}
+				}
+				if name == "legacy-workspace" {
+					f.extraEnv = []string{"POLARIS_WORKSPACE=narrow"}
+				}
+				if name == "global-workspace" {
+					args = append(args, "--all-workspaces")
+					f.expectedProjects = []string{"OtherFixture", "StartupFixture"}
+				}
+				if name == "corrupt-workspace" {
+					write(filepath.Join(f.support, "workspaces.json"), `{"schema_version":`)
+					success = false
+				}
+				if name == "null-workspace" {
+					write(filepath.Join(f.support, "workspaces.json"), `null`)
+					success = false
+				}
+				if name == "missing-workspace" {
+					write(filepath.Join(f.support, "workspaces.json"), `{"schema_version":1,"active":"missing","workspaces":[]}`)
+					success = false
+				}
+			case "corrupt-template":
+				raw = "name=["
+				success = false
+			case "future-template":
+				raw += "[future_v9]\nunknown=true\n"
+				success = false
+			case "execute-entry":
+				mode = "execute"
+			case "leading-global":
+				args = append([]string{"--all-workspaces"}, args...)
+			case "dotenv-not-loaded":
+				write(filepath.Join(f.support, ".env"), "COMMANDEM_WORKSPACE=missing-dotenv-only\n")
+			case "false-execute":
+				args = append(args, "--execute=false")
+				success = false
+			case "false-detach":
+				args = append(args, "--detach=false")
+				success = false
+			}
+			write(templatePath, raw)
+			if name == "missing-root" {
+				if err := os.RemoveAll(f.support); err != nil {
+					t.Fatal(err)
+				}
+				success = false
+			}
+			f.run(t, mode, args, success)
+		})
+	}
+}
+
+func TestSwarmInspectionTrueExecuteRetainsNormalStartup(t *testing.T) {
+	// Execution is still unsupported on this source. The discriminator is that
+	// an explicit TRUE request keeps normal preferences startup, not inspection.
+	for _, mode := range []string{"main", "execute"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newStartupEffectFixture(t, "explicit", true)
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSwarmStartupEffectsChild$")
+			cmd.Env, cmd.Dir = f.childEnv(mode, []string{"swarm", "run", "startup-fixture", "--execute", "--yes", "--json"}), filepath.Join(f.measured, "project")
+			out, err := cmd.CombinedOutput()
+			if ctx.Err() != nil || err == nil || !strings.Contains(string(out), "execution is not implemented") {
+				t.Fatalf("normal unsupported execution delivery invalid: %v %s", err, out)
+			}
+			data, err := os.ReadFile(filepath.Join(f.support, "settings.toml"))
+			if err != nil {
+				t.Fatalf("normal startup not delivered: %v", err)
+			}
+			var prefs support.Preferences
+			if toml.Unmarshal(data, &prefs) != nil || prefs.DefaultMode != "plan" || prefs.Lang != "en" {
+				t.Fatal("normal preferences migration sentinel lost")
+			}
+			if _, err := os.Stat(f.marker); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("forbidden helper ran")
+			}
+		})
+	}
+}
+
+func TestSwarmInspectionParseAndFallthroughLeaveEnvironment(t *testing.T) {
+	for _, args := range [][]string{{"swarm", "run", "fixture", "--unknown"}, {"swarm", "template", "save", "dest", "--file", "run"}, {"swarm", "run", "fixture", "--execute=true"}, {"--all-workspaces", "other", "run"}} {
+		before := os.Environ()
+		_, _ = trySwarmInspection(args)
+		after := os.Environ()
+		sort.Strings(before)
+		sort.Strings(after)
+		if !reflect.DeepEqual(before, after) {
+			t.Fatal("parse/refusal/fallthrough changed environment")
+		}
 	}
 }
