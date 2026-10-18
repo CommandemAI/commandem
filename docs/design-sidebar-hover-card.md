@@ -198,3 +198,27 @@ tests. That instrument does not enable held-right global gestures. The
 hover feature's opt-in pending pair and inspected native component images
 remain separate evidence; no installed-app, physical-pointer or complete
 full-window-gallery claim is added by this integration.
+
+
+## Native project-help coexistence
+
+Trigger: the owner observed both a rich hover card and a native project tooltip.
+Source evidence found independent `.help` on expanded/compact project rows
+and passive terminal/unread information inside the expanded row. Each could
+remain registered while the row's dwell-driven card was available.
+
+The capability-based SidebarProjectTooltip modifier omits this project help
+when `cardModel` is present and retains the exact legacy help on reused rows
+without a card. Action-specific help, accessibility labels, row actions and
+card dwell behavior remain separate and unchanged. The choice does not depend
+on the palette or a transient hover phase.
+
+The mounted synthetic native-provider check requires a real legacy AXHelp
+positive, no registered help on the card-capable arm, equal labels/enabled
+state and one actually delivered native press in both arms. The initial empty
+provider attempt was INVALID, retained, and repaired with a public
+accessibility-publication environment in the fixture. The repaired fixture
+passed; root requalifies the independent extraction and full native suite
+before integration. This proves the modifier's registration behavior, not
+a capture of an owner's live sidebar. Existing 07-series sidebar snapshots
+cover the unchanged visual rows. No theme-picker source is needed by this fix.

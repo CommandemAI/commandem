@@ -5070,7 +5070,7 @@ struct CompactProjectRow: View, Equatable {
         }
         .frame(maxWidth: .infinity, minHeight: 30)
         .contentShape(Rectangle())
-        .help(accessibilityDescription)
+        .sidebarProjectTooltip(showsCard: cardModel != nil, legacyText: accessibilityDescription)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
         // Hover-card wiring (docs/design-sidebar-hover-card.md). This is
@@ -5244,8 +5244,9 @@ struct ProjectRow: View, Equatable {
     // sites (and the snapshot harness) stay valid; the real sidebar passes the
     // bucket-derived text so it's correct under color-blind-safe.
     var statusText: String? = nil
-    // Group membership. Surfaced via `rowTooltip`'s `.help()` text and the
-    // accessibility label, NOT a visible chip on the row's top line anymore
+    // Group membership. Surfaced via the project card (or native help on
+    // reused rows without a card) and the accessibility label, NOT a visible
+    // chip on the row's top line anymore
     // (removed 2026-10-15, owner report: it crowded the board-unread badge
     // and the "N workbenches" chip out of a narrow sidebar). nil/"" =
     // ungrouped. Still drives SECTION grouping elsewhere (groupProjectsByGroup,
@@ -5349,8 +5350,9 @@ struct ProjectRow: View, Equatable {
     // alongside the board-unread badge and the "N workbenches" chip --
     // cramped per the same 2026-10-15 owner report that flagged the hover
     // reflow ("tags should also be moved somewhere else from the expanded
-    // view because it's getting cramped"). It moves here: a mouse tooltip
-    // that costs no row width at all, folded into `rowTooltip` below. The
+    // view because it's getting cramped"). The hover card and accessibility
+    // label now provide the group without a second native tooltip. Reused
+    // rows without a card retain this legacy native-help text. The
     // sidebar's own group filters key off `model.effectiveGroup` directly,
     // not this chip, so removing the chip doesn't touch filtering. Not
     // `private`: ProjectRowHoverReflowTests asserts its exact text.
@@ -5374,13 +5376,13 @@ struct ProjectRow: View, Equatable {
                         Image(systemName: "terminal.fill")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .help("Live terminal session")
+                            .sidebarProjectTooltip(showsCard: cardModel != nil, legacyText: "Live terminal session")
                             .accessibilityLabel("live terminal")
                     }
                     // Group/tag chip intentionally NOT rendered here anymore
                     // -- see rowTooltip's doc comment. It still reaches
-                    // VoiceOver (accessibilityLabel below) and a mouse
-                    // tooltip (.help(rowTooltip)), just not row width.
+                    // VoiceOver (accessibilityLabel below) and the project
+                    // card, or legacy help on a reused row without a card.
                     if boardUnread > 0 {
                         Text("\(boardUnread)")
                             .font(.caption2).fontWeight(.semibold)
@@ -5388,7 +5390,8 @@ struct ProjectRow: View, Equatable {
                             .padding(.horizontal, 5).padding(.vertical, 0.5)
                             .background(Color.accentColor)
                             .clipShape(Capsule())
-                            .help("\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
+                            .sidebarProjectTooltip(showsCard: cardModel != nil,
+                                legacyText: "\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
                             .accessibilityLabel("\(boardUnread) unread board messages")
                     }
                     // "N workbenches": a discoverability chip for the
@@ -5437,7 +5440,7 @@ struct ProjectRow: View, Equatable {
         // or push the leading content -- including the "N workbenches"
         // chip -- regardless of whether the overlay is shown or hidden.
         .overlay(alignment: .bottomTrailing) { actionsOverlay(visible: showActions) }
-        .help(rowTooltip)
+        .sidebarProjectTooltip(showsCard: cardModel != nil, legacyText: rowTooltip)
         .onHover { h in
             withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h }
         }

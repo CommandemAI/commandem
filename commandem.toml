@@ -20981,9 +20981,13 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-6367d005"
   title = "Sidebar hover cards for condensed and expanded project rows"
-  status = "done"
+  status = "now"
   note = "User priority takeover of preserved Claude 91f955db and six staged follow-up files. Current main has no card; qualify local mounted onHover delivery, dwell and healthy pass-through controls before importing owned hunks. Preserve ledger birth/recovery authority and toolbar work. Evidence: codex-sidebar-hover-20261017/PREREGISTRATION_a2.md."
   issue = 0
+
+  [[mission.task]]
+    id = "t-255ff4b2"
+    title = "Remove redundant native row and passive badge tooltips beside the sidebar project hover card; retain accessibility text and action-button hints"
 
   [[mission.comment]]
     text = "2026-10-17 takeover evidence: preserved Claude donor untouched. A6 actual expanded quick-action witness PASS plus compact missing-card RED admitted narrow import. A12 real acquired compact card survived actual row removal RED; A13 unwired default empty card RED. Candidate adds recorded-state bounded detached read, exact row owner and optional-default callback guards. A16 matching compact acquisition/removal GREEN, source stable; A17 short-dwell opposite PASS, then pointer-outside-anchor interrupted default control and remaining five arms were NOT RUN. Physical receiver, stale-owner/fade safety and pixel gates remain open; no installed-app/ledger-writer/recovery changes or feature completion claim."
@@ -21012,6 +21016,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Qualified integration: complete unfiltered Swift599.105s natural0, exact3688 IDs3637PASS51SKIP0FAIL; baseline3640 and48 additions exact, source pins stable/group closed, independent A98. Earlier six-method failed full retained; unchanged first-paint test passed in corrected run without proving earlier cause. Native hover controls/pending pair/component pixels qualified; no installed-app/physical-pointer/full-window-gallery claim. Source7f32d350 +observerf6f44e51 +testfix5db1d935; normal metadata/actual land follows."
     at = "2026-10-18T05:39:58Z"
+
+  [[mission.comment]]
+    text = "Tooltip-only extraction excludes unaccepted live-theme code. Synthetic native registration control passed in original UI bench and independently on current-main integration after cold native compile; exact legacy AXHelp remains on card-less rows, card-capable rows expose no native help, labels/actions retained. Full unfiltered native gate and standard integration remain pending; no installed-app or owner-sidebar claim. Existing sidebar snapshot cases cover unchanged visual rows."
+    at = "2026-10-18T18:08:10Z"
 
 [[mission]]
   id = "m-5a3b8117"
@@ -21055,6 +21063,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9ea03c41"
     title = "Expose exact-ID approvals explanation through isolated read-only CLI startup adapter"
+    done = true
 
   [[mission.task]]
     id = "t-f92d06e4"
@@ -21067,6 +21076,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 bounded library only: author302e633b integrated182b46c1 on whole4967508e; 17focused methods/46identities normal+race, affectedvet/build and7semantic omission controls qualified. Real synthetic metrics-reader controls retain same-key/FIFO reuse-contract RED; draftprivacy andASCII/Unicode aliasREDs preceded fixes. Exact12sourcepins andnormalhooks pass; no ownerjournal/provider/browser grant. CLI --explain/startup isolation remains unimplemented and browserowner/currentgrant unknown. Primary landing pending; keep parent NOW and prior timeout task done."
     at = "2026-10-18T11:25:56Z"
+
+  [[mission.comment]]
+    text = "CLI adapter source f1106e3e and docs a64abaf8 qualified and adopted byte-exact: current-code semantic RED plus private built-binary startup mutation controls retained, 49 command normal/race,46 library normal/race,5 actual E2E pass; normal source/docs hooks pass. Root composition46 library/221 CLI/6 actual E2E nodes all PASS0skip, vet/build and generated reference equality pass. Exact-ID --explain branches before recovery/log/dotenv/pending reconciliation; fixed-source local history projection does not prove browser owner, current pending request or reusable authority. Normal primary integration remains pending with isolated tooltip fix; no install/restart/provider action."
+    at = "2026-10-18T18:08:13Z"
 
 [[mission]]
   id = "m-73663058"
