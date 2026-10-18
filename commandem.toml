@@ -8690,27 +8690,38 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   issue = 0
 
   [[mission.task]]
+    id = "t-0dcbbc71"
     title = "Freeze the shared GateContract and GateResult schema with tolerant fixtures"
     done = true
 
   [[mission.task]]
+    id = "t-b2697015"
     title = "Add CLI show, validate, preflight, and resolve operations"
     done = true
 
   [[mission.task]]
+    id = "t-4d1b6c20"
     title = "Attach the frozen contract revision to guarded runs and the existing verifier"
     done = true
 
   [[mission.task]]
+    id = "t-61963bc6"
     title = "Emit claim-level results into receipts and evidence bundles"
     done = true
 
   [[mission.task]]
+    id = "t-bf6a12ca"
     title = "Add Plan composer/readiness and Monitor gate-result signals"
     done = true
 
   [[mission.task]]
+    id = "t-ae1e9168"
     title = "Verify vacuous, tampered, stale, inconclusive, infrastructure, and legacy states end to end"
+    done = true
+
+  [[mission.task]]
+    id = "t-d830469c"
+    title = "Refuse ambiguous gate schema and provenance JSON selectors before typed interpretation"
     done = true
 
   [[mission.comment]]
@@ -8732,6 +8743,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-09-23 completion. Trigger: Gate contracts executed and reached receipts, but Plan could neither author nor expose readiness and Monitor collapsed typed claim evidence into one sentence. Mechanism: there was no safe Plan-to-project authoring seam or shared inspector payload. Change: added dry-run-first gate draft/list operations, a selected-Mission Composer ordered by claim/evidence/check/protection/preflight/limits/failure, Gate readiness in the Plan table and Gated scope, full typed GateResult projection and Monitor inspection, plus cross-layer fixtures for passed/rejected/tampered/vacuous/inconclusive/infrastructure and legacy/stale handling. Safety: drafts are unreviewed and cannot preflight; existing contracts cannot be replaced implicitly; preflight remains explicit and compare-and-swap guarded. Evidence: focused Go and Swift suites pass; full gates and visual snapshots run before landing. Confidence: high for v1 lifecycle and taxonomy; manual-review coexistence remains a schema-v2 decision."
     at = "2026-09-23T13:20:57Z"
+
+  [[mission.comment]]
+    text = "Owner-directed takeover preserved task t-d830469c and all prior Gate Composer acceptance. Actual duplicate/equivalent schema/provenance controls reproduced semantic decoder and real private CLI failures; matching focused source and race gates qualify the narrow selector refusal. Source remains private pending final composition and normal integration. Generic result/preflight decoders, authorization and policy unchanged."
+    at = "2026-10-18T16:44:47Z"
+
+  [[mission.comment]]
+    text = "Bounded critical-selector refusal qualified: unchanged actual decoder and real private CLI controls reached semantic RED; matching38 selectors normal/race, affected244 gate/operation/integration normal/race,147CLI and8E2E passed. Source6f287367 adopted byte-exact as d8864ae5; root composition593libraries/515CLI/8E2E noFAIL/SKIP plus vet/build passed. Only recognized format/schema/provenance selectors are checked before typed interpretation; singleton aliases/future guards and generic result/preflight/policy semantics preserved. Transient stage lock refusal retained, never removed manually. Normal author hooks passed; no provider/install."
+    at = "2026-10-18T16:51:18Z"
 
 [[mission]]
   id = "m-448a62f5"
@@ -18212,6 +18231,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "S10d bounded read-only branch and advertised-checkout observations for completed workers (no merge)"
     done = true
 
+  [[mission.task]]
+    id = "t-34eff5ad"
+    title = "S10e preserve bounded supplied raw run, worker and receipt evidence without coalescing or admission"
+    done = true
+
+  [[mission.task]]
+    id = "t-e9f5bc30"
+    title = "S10f design and qualify caller-authorized fixed-extent regular-file evidence capture; no admission or public merge"
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
@@ -18323,6 +18351,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "S10d read-only branch observations qualified. Actual production completion5 nodes proved successful removal retains exact branch, no-change discard, ignored locked Remove retaining checkout, and finite rejected commit retaining dirty checkout; fixture TMPDIR containment amended with original residual claim retained. New wrong-checkout observer semantic RED -> matching; malformed raw framing and actual Mac case-fold stored-ref identity REDs -> exact NUL-framed parser and stored-name/OID/type matching. Author57 observer each normal/race,5 lifecycle each normal/race,vet/build/docs PASS; Linux/Windows3 targets compile-only, not runtime. Final doc-only receipt amendment separately pinned. Root83 observer+existing engine composition and53 command each normal/race PASS. Advertised checkout/raw paths are observations, not global absence, ownership, grade, GateRunnable, DiffKnown or authorization. Complete endpoint observations are not atomic CAS. No registry/receipt reader, materialization, public merge caller, gate or mutation. Protected source pins retained except separately accepted agents help text; broad S10 stays open. Causal docs/design-772-swarm-branch-observation.md."
     at = "2026-10-18T11:16:57Z"
+
+  [[mission.comment]]
+    text = "Bounded S10e supplied-byte observer qualified: wrong-new-capability coalescing/skipping controls reached semantic RED; matching raw package372 normal/372 race, immutable input/getter and budget controls, vet/build and normal hooks pass. Source c22b626b adopted byte-exact as e4d4c3ee. No filesystem capture, caller ownership, source snapshot, GateRunnable/DiffKnown, public merge or execution bridge is provided. Root composition593 libraries/515 CLI/8 actual E2E nodes all PASS without skips, vet/build pass on frozen source. Original invalid fixture expectation and failures retained; no owner data/provider/native/install used."
+    at = "2026-10-18T16:51:16Z"
+
+  [[mission.comment]]
+    text = "Next source-only prerequisite reviewed independently: held directory descriptors, explicit trusted caller authorization, no-follow/nonblocking regular-file admission, fixed extents and shared caps, fail-closed replacement/growth/cleanup uncertainty. Durable preregistration and proposed API in codex-swarm-takeover-20261018/gate-selector/capture-design; no repository implementation or runtime grant yet. A first real caller authority contract remains a design decision; current observation/engine completion is not merge eligibility."
+    at = "2026-10-18T16:51:19Z"
 
 [[mission]]
   id = "m-58d35481"
@@ -18837,6 +18873,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "T2d stream findings line counts with explicit per-blob and report examination ceilings"
     done = true
 
+  [[mission.task]]
+    id = "t-8593cbf6"
+    title = "T2e bound retained findings Git metadata with a shared capture ledger"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -18960,6 +19001,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "T1c explicit stdout outcome-gate draft qualified. Real public missing-target and empty-export mixed compile/apply baseline had2 healthy PASS/2 intended leaves+parent3FAIL; mixed mode actually created a private engine artifact. New top selector uses Changed(export)&&to==outcome-gate, strict changed-flag allowlist before effects, preserves legal rename and old Managed export. Actual renderer contract is unreviewed/model-suggested/manual skeleton, no declared path probe/writer/control/approval. Nested reviewed=true omission variant actually RED then restored. Author48 focused E2E,513 libraries and16 helper nodes each normal/race, vet/build/hooks PASS; author stale help_root/help_agents FAILED retained and repaired by root documented regeneration. Composed root550 libraries/83 observer+engine/53 command each normal/race,48 E2E/vet/build PASS. Future-schema transform refuses, quoted paths and existing special gate bytes preserved. No curated13 scripts, installer, scheduling, paid call or broad T1/T2 acceptance. Causal docs/design-778-agent-outcome-gate-export.md."
     at = "2026-10-18T11:16:56Z"
+
+  [[mission.comment]]
+    text = "Bounded T2e findings metadata capture qualified: finite injected4MiB stdout before real Git reproduced acceptance of oversized metadata; healthy padded source passed. Matching24 boundary/error controls and complete99 normal/99 race preserve all prior75 IDs; affectedvet/build and normal source hooks passed. Sourcef099bb98 adopted byte-exact as7e2363c0. A1MiB per-command and4MiB per-report shared captured-prefix ledger discards incomplete output instead of interpreting it. This is not a total traffic/heap/CPU/process-tree limit; blob examination and descendant supervision are separate. Original immediate group-postcheck false retained; later actual group absence confirmed without signals. Root593libraries/515CLI/8E2E noFAIL/SKIP and vet/build passed."
+    at = "2026-10-18T16:51:18Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
