@@ -145,6 +145,7 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 	}
 	cache := map[string]fileState{}
 
+	remainingBlobBytes := int64(maxReportBlobExaminedBytes)
 	results := make([]Result, 0, len(fs))
 	for _, f := range fs {
 		state, cached := cache[f.File]
@@ -155,7 +156,7 @@ func ValidateAtHEAD(ctx context.Context, workingDir string, fs []Finding) ([]Res
 			}
 			state.reason = reason
 			if reason == "" {
-				n, err := lineCountAtHEAD(ctx, workingDir, revision, f.File)
+				n, err := lineCountAtHEAD(ctx, workingDir, revision, f.File, &remainingBlobBytes)
 				if err != nil {
 					return nil, fmt.Errorf("read committed finding evidence: %w", err)
 				}
@@ -215,29 +216,4 @@ func resolveHEADCommit(ctx context.Context, workingDir string) (string, error) {
 		return "", fmt.Errorf("resolve HEAD commit: Git returned an invalid full object ID")
 	}
 	return oid, nil
-}
-
-// lineCountAtHEAD reads path's content at the pinned HEAD commit via `git show`, never the
-// working tree -- an uncommitted edit to the cited file must not change a
-// finding's verdict, since the finding describes HEAD. Returns an error
-// (never a line count) when the blob cannot be read. Exact tree inspection
-// established presence first; read failure is unavailable infrastructure,
-// not an observation that the path is absent.
-func lineCountAtHEAD(ctx context.Context, workingDir, revision, path string) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", workingDir, "show", revision+":"+path)
-	out, err := cmd.Output()
-	if err != nil {
-		return 0, fmt.Errorf("read %s at HEAD: %w", path, err)
-	}
-	text := string(out)
-	if text == "" {
-		return 0, nil
-	}
-	n := strings.Count(text, "\n")
-	if !strings.HasSuffix(text, "\n") {
-		n++ // a final line with no trailing newline still counts
-	}
-	return n, nil
 }
