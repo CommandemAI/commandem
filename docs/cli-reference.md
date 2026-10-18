@@ -759,12 +759,13 @@ Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 rea
 
 ### `commandem agents [<pattern>]`
 
-List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--convert --to <toml|yaml|json>`.
+List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.
 
 | flag | meaning |
 |---|---|
 | `--apply` | With --compile/--import: write the previewed files/definition instead of a dry-run preview. |
 | `--check` | Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift. |
+| `--check-findings` | Read up to 1 MiB from stdin (-), check cited regular-file locations at one observed HEAD; nonzero for invalid report/location or unavailable evidence; no writes or bug-truth grading. |
 | `--compile` | Compile this agent definition for its engine target(s); dry-run preview unless --apply. |
 | `--convert` | Convert this agent definition to a different encoding; requires --to. |
 | `--create` | Create a new agent with this name in the given project. With --template: a commandem.agent v1 definition instead of the legacy frontmatter-only file. |

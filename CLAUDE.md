@@ -1219,6 +1219,12 @@ section above or in `commandem <verb> -h`.
   [--encoding toml|yaml|json] [--force]` instantiates one (+ its compiled
   claude target, legacy `--create` parity); `--validate <name>` checks
   schema + fleet policy + the referenced outcome gate, read-only;
+  `agents <project> --check-findings - [--json]` instead checks an explicit
+  stdin findings report's cited regular-file locations at committed HEAD,
+  with a 1 MiB input ceiling and no definition writes or ordinary startup
+  cleanup/migration. It reports location validity, not bug truth or submitted
+  grades. Only `--json` may accompany this mode; stdin duration and helper
+  descendant supervision are not guaranteed (docs/design-778-findings-cli.md).
   `--compile <name> [--engine claude,codex,gemini,antigravity,local|all]
   [--apply] [--force] [--json]` previews (default) or writes each engine's
   compiled file, refusing a hand-authored (unmarked) target without
