@@ -876,25 +876,7 @@ func subcommands() []*cobra.Command {
 				"Honest cost note: the DEFAULT DRY-RUN already spends a small number of LLM\n"+
 				"tokens (the plan IS model output; --assign spends none). --execute is what\n"+
 				"dispatches the agent fleet."),
-		withLong(leafCobra("swarm [ls|show|report|stop|kill|steer|budget|add|remove|merge|run|template] ...", "Inspect and control a bounded swarm of worker runs.",
-			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit a named JSON object.")
-				fs.IntP("n", "n", 20, "Maximum swarms to list (0 = all).")
-				fs.Bool("all", false, "List all swarms.")
-				fs.Bool("md", false, "Render the report as Markdown.")
-				fs.String("worker", "", "Select one worker id.")
-				fs.Float64("max-budget-usd", 0, "Set the per-worker budget in USD.")
-				fs.Int("max-turns", 0, "Set the per-worker turn limit.")
-				fs.String("verify", "", "Completion gate for an added worker.")
-				fs.Bool("execute", false, "Reserved: template execution and merge execution are unavailable.")
-				fs.Bool("assist", false, "Reserved: merge assistance is unavailable.")
-				fs.StringArray("param", nil, "Template parameter k=v (repeatable).")
-				fs.Bool("detach", false, "Reserved: detached template execution is unavailable.")
-				fs.Bool("yes", false, "Confirm the requested action.")
-				fs.String("from", "", "With template save: capture a supported local roster from one exact full Swarm ID; mutually exclusive with --file.")
-				fs.String("file", "", "Template input file.")
-				fs.Int("version", 0, "Select a template version.")
-			}, cmdSwarm), "Swarm actions: ls (default, newest first), show (record and live workers), report (verdict and totals), stop (swarm brake), kill (one worker), steer (message), budget (worker caps), add (worker), remove (pending worker), run (template preview), template (ls/show/save/rm/history).\n\nTemplate management reads immutable versions; save accepts exactly one of --file or --from FULL_ID, and rm requires --yes. Capture is a supported local-roster projection, not transferred launch authorization. Mutations are refused inside unattended agents and plugins. Template run is preview only: it renders ordered tasks for explicitly selected projects without dispatching workers. Routing and loadout are declared, unvalidated inputs, not provider-readiness or budget-enforcement evidence.\n\nTemplate --execute, --detach, decomposition, and merge are unavailable. Existing add/budget/steer controls remain separate from template preview."),
+		newSwarmCobra(),
 		withLong(leafCobra("op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate] ...", "Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tag", "", "op plan: draw eligible Missions only from projects with this tag (on top of each project's own [op] manifest eligibility).")
@@ -2126,6 +2108,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := trySwarmInspection(args); handled {
+		return code
+	}
 	if handled, code := tryAnnounceLanes(args); handled {
 		return code
 	}
