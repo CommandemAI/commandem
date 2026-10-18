@@ -81,8 +81,8 @@ if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
         exit 0
     fi
     echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the full suite (escape hatch)."
-    ./swiftpm.sh build --build-tests || exit 1
-    exec ./swiftpm.sh test
+    ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    exec ./swiftpm.sh test --jobs 2
 fi
 
 # Changed files: whatever pre-commit (or a manual caller) passed us,
@@ -185,7 +185,7 @@ done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | sort -u)
 
 if [ "$DRYRUN" != "1" ]; then
     echo "swift-test-focused: building (package + test targets)..."
-    ./swiftpm.sh build --build-tests || exit 1
+    ./swiftpm.sh build --build-tests --jobs 2 || exit 1
 fi
 
 if [ "${#FOCUSED[@]}" -eq 0 ]; then
@@ -216,4 +216,4 @@ if [ "$DRYRUN" = "1" ]; then
     exit 0
 fi
 
-./swiftpm.sh test --filter "$FILTER"
+./swiftpm.sh test --jobs 2 --filter "$FILTER"
