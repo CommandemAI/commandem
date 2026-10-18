@@ -16152,6 +16152,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Reconcile eight current declared CLI summary pairs with discriminating source checks while preserving historical Agents baseline/provenance and global review pins; remaining app surface and freshness findings stay open."
     done = true
 
+  [[mission.task]]
+    id = "t-f54d21e3"
+    title = "Qualify seven accepted Settings/roles/Audio source declarations in handbook appendix/search and strictly additive coverage mappings; preserve old review/source metadata, disclose native behavior unknowns and retain honest global freshness failures."
+    done = true
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16203,6 +16208,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded CLI-summary reconciliation t-ebe2e9a1: realquality current16stale summarycopies RED; six malformed/schema/identity cases distinctlyINVALID and Agents historyhealthy. Exact14scoped substitutions+2labelled currentAgents paragraphs preserve oldlabels/oldparagraphs/all sourceprovenance bytes+placement; reverse16operations restores fresh e66 HTML byte-for-byte. Matching7methods/16summarymutants+6INVALID+2historydeletion+2relocation, old10method/25mutants/15quality/Node PASS. Reference23->exact7UI errors; all52freshness issues remain NONACCEPTING, no source/date/manifest restamp, browser/runtime/wholebook claim. Root combined210affected/227CLI/27E2E/vet/build/refequality PASS."
     at = "2026-10-18T03:10:33Z"
+
+  [[mission.comment]]
+    text = "Bounded t-f54d21e3 qualified: actual21 missing mapping/owning-row/typed-search entries and separate5 stale count contexts went RED to matched source-declaration checks. Added seven precise declarations and coverage mappings with all320 previous entries/global review metadata intact; exact raw reversal restores3 originals. Nine accepted Swift inputs preserved, native/installed behavior unqualified. Author8new+32prior methods/search passed, root prior/new checker and newdocID gate PASS. Reference diagnostics7 to0, global freshness54 remains NONACCEPTING (53changed files plus1claimedsource mismatch), no source-date/pin restamp."
+    at = "2026-10-18T06:19:35Z"
 
 [[mission]]
   id = "m-20f68cc5"
@@ -18413,6 +18422,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-056a7045"
     title = "Bounded native Claude status ambiguity: qualify conflicting duplicate loggedIn core fields through the real decoder and private public-CLI receiver; unknown future fields, billing policy, credentials and sign-in behavior remain unchanged."
+    done = true
+
+  [[mission.task]]
+    id = "t-78bcab86"
+    title = "Qualify an internal content-free GitHub CLI free-status decoder and bounded injected runner with pinned upstream JSON fixtures and fake-process delivery/cancellation controls; no setup collector or CLI exposure, real account/provider access or cache/writer contract."
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18453,6 +18467,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded G8 t-ea700816 and setup-remediation t-50ce6bb8 qualified. G8 absentdeclaration actual1semanticRED plus10healthy ->11matching/18normal18race PASS; ten existing Go states added only, no Swift report/schema/writer parity. Setup actual6missingfixleaves plus private Work.1 receiver/tree guard and exact original Textoverlay RED ->114state/18CLI normal/race PASS. Manual fix names admittedprofile only; unknown/healthy/config/inherited unsafe cases no fix, no login efficacy/billing claim. Final corrected pure fixtures use native TempDir; no Windows runtime claim. Root combined210affected/227CLI/27E2E PASS0skip, vet/build and refs exact,14 immutable author records/866 foreign Missions preserved. No fullrepo/provider/native/OSaction/install/push/restart."
     at = "2026-10-18T03:10:33Z"
+
+  [[mission.comment]]
+    text = "Bounded t-056a7045 qualified: synthetic duplicate loggedIn core assertions on the real shared parser and private account/model receiver went RED (8 pure and6 public failing leaves plus parents) to matching22pure/15public PASS; single canonical/case/escaped assertion, explicit false and optional billing/privacy behavior preserved. New real vendor output remains unobserved. Author expanded79agentaccount/114setup/121CLI each normal+race PASS; root193affected/164selectedCLI/24selectedE2E PASS0skip, vet/build and generated references exact. G9 internal-only free gh foundation queued as t-78bcab86; no collector/provider/login/cache/writer claim."
+    at = "2026-10-18T06:19:34Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -20142,6 +20160,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded t-25d92e3a locally qualified on accepted 6a413c14: committed-stack guard current-main RED4 severe wrong merges plus healthy opposite -> matching GREEN, canonical Scan/Severe policy with schema4 typed bounded receipts; actual suite pass retained, severe/unknown requires review. Existing four between-stage brakes already PASS, private condition-removal variants convict coverage; owned SIGINT/SIGTERM delivery/context acknowledgment PASS, invalid first path-alias fixture retained. Public status visibility RED -> named notes GREEN; actual old schema3 CLI refuses schema4 execute/write and preserves receipt bytes. Final affected core race153, CLI/gate/golden/help race137, compiled op E2E4 nodes PASS/0FAIL/0SKIP; focused vet/build0. Counts include parents/subtests. Normal hooks and READY pending coordinator integration; broad Mission remains now. No full suite/Swift/owner app/provider/land/install/push/spend. See docs/design-op-brakes-verifyguard.md for criteria, negatives and limits."
     at = "2026-10-15T22:49:53Z"
+
+  [[mission.comment]]
+    text = "Documentation reconciliation only: dated addenda in design-operation-runner and design-op-mission-gates identify earlier pending-integration wording as historical. Existing t-25d92e3a remains done, accepted8ac3fffc ancestor verified with current tests/source named; no operation code, predicate, gate or test behavior changed and no new runtime/full-suite/unattended acceptance inferred. Removing addenda restores both historical documents byte-exact."
+    at = "2026-10-18T06:20:31Z"
 
 [[mission]]
   id = "m-9a41596e"
