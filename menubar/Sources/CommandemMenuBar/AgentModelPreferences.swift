@@ -170,6 +170,7 @@ struct AgentModelSettingsView: View {
     @State private var localTier = ""
     @State private var localProfileStatus = ""
     @State private var localProfileBusy = false
+    @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 
@@ -443,6 +444,7 @@ struct AgentModelSettingsView: View {
                         Task { await saveLocalProfile() }
                     }
                     .disabled(localProfileBusy || localProfileModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    LocalCatalogRefreshControl(commandemPath: commandemPath)
                     if !localProfileStatus.isEmpty {
                         Text(localProfileStatus).font(.caption).foregroundStyle(.secondary)
                     }

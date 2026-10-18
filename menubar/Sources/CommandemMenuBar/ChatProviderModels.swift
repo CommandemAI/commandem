@@ -12,6 +12,15 @@ extension EnvironmentValues {
     }
 }
 
+/// Passive discovery availability changes only when an accepted refresh starts
+/// or finishes. Settings observes this owner rather than a static Boolean;
+/// failure and successful delivery both leave the same idle state.
+@MainActor
+final class LocalCatalogRefreshState: ObservableObject {
+    static let shared = LocalCatalogRefreshState()
+    @Published fileprivate(set) var isRefreshing = false
+}
+
 /// Codex owns model availability. Read its local discovery cache instead of
 /// shipping a second catalog that drifts from the signed-in account.
 enum ChatProviderModels {
@@ -155,7 +164,11 @@ enum ChatProviderModels {
     @MainActor private static var lastCodexRefresh: [String: Date] = [:]
     @MainActor private static var codexRefreshInFlight: Set<String> = []
     @MainActor private static var lastLocalRefresh: Date?
-    @MainActor private static var localRefreshInFlight = false
+    @MainActor private static var localRefreshInFlight: Bool {
+        get { LocalCatalogRefreshState.shared.isRefreshing }
+        set { LocalCatalogRefreshState.shared.isRefreshing = newValue }
+    }
+    @MainActor static var isRefreshingLocalCatalog: Bool { localRefreshInFlight }
 
     /// The local twin of refreshCodex, through the same Go contract
     /// (`model --agent local --json`). Same discipline: one in flight, one
@@ -257,6 +270,7 @@ struct ChatProviderPicker: View {
     var onOpenSettings: (() -> Void)? = nil
     var leading: () -> AnyView = { AnyView(EmptyView()) }
     var trailing: () -> AnyView = { AnyView(EmptyView()) }
+    @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -286,7 +300,14 @@ struct ChatProviderPicker: View {
                                       ? "Enter Custom \(ChatAgentPrefs.label(agent)) Model…" : nil,
                                   onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
-                                  onSettingsAction: onOpenSettings)
+                                  onSettingsAction: onOpenSettings,
+                                  refreshActionTitle: agent == "local" ? "Refresh models" : nil,
+                                  refreshDisabledWhenOpened: {
+                                      !localRefreshAction.canRefresh(commandemPath: commandemPath)
+                                  },
+                                  onRefreshAction: agent == "local" ? {
+                                      _ = localRefreshAction.refresh(commandemPath: commandemPath)
+                                  } : nil)
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(ChatAgentPrefs.label(agent)) model ID").font(.headline)
@@ -392,6 +413,9 @@ private struct ProviderSelectionMenu: View {
     var handoffAction: ((String) -> Void)? = nil
     var settingsActionTitle: String? = nil
     var onSettingsAction: (() -> Void)? = nil
+    var refreshActionTitle: String? = nil
+    var refreshDisabledWhenOpened: (() -> Bool)? = nil
+    var onRefreshAction: (() -> Void)? = nil
 
     /// Long model ids would otherwise widen the whole row; the full value is
     /// in the menu, the tooltip, and VoiceOver.
@@ -424,6 +448,12 @@ private struct ProviderSelectionMenu: View {
                     submenu: others.map { value in
                         DeferredMenu.Item(title: label(value)) { handoffAction(value) }
                     }))
+            }
+            if let refreshActionTitle, let onRefreshAction {
+                items.append(.separator)
+                items.append(.init(title: refreshActionTitle,
+                                   disabled: refreshDisabledWhenOpened?() ?? false,
+                                   action: onRefreshAction))
             }
             return items
         }
