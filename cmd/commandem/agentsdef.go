@@ -382,9 +382,10 @@ type agentCompileTarget struct {
 }
 
 type agentCompileResult struct {
-	Slug    string               `json:"slug"`
-	Applied bool                 `json:"applied"`
-	Targets []agentCompileTarget `json:"targets"`
+	Slug                string                    `json:"slug"`
+	Applied             bool                      `json:"applied"`
+	Targets             []agentCompileTarget      `json:"targets"`
+	PropertyDisclosures []agentPropertyDisclosure `json:"property_disclosures,omitempty"`
 }
 
 func parseCompileEngines(raw string) ([]agentdef.CompileTarget, error) {
@@ -451,7 +452,7 @@ func cmdAgentsCompile(cmd *cobra.Command, args []string, name string) int {
 		fmt.Fprintf(os.Stderr, "commandem: compile %s: %v\n", slug, err)
 		return 1
 	}
-	result := agentCompileResult{Slug: slug, Applied: apply}
+	result := agentCompileResult{Slug: slug, Applied: apply, PropertyDisclosures: describeAgentProperties(doc.Definition)}
 	refused := false
 	for _, plan := range plans {
 		tr := agentCompileTarget{Target: string(plan.Target)}
@@ -525,6 +526,7 @@ func printAgentCompileResult(result agentCompileResult) {
 			fmt.Printf("    warning: %s: %s\n", w.Field, w.Message)
 		}
 	}
+	printAgentPropertyDisclosures(os.Stdout, result.PropertyDisclosures)
 	if !result.Applied {
 		fmt.Println("(dry run; pass --apply to write)")
 	}
@@ -1031,11 +1033,17 @@ func cmdAgentsCreateFromTemplate(cmd *cobra.Command, args []string, rawName, tem
 		}
 	}
 
+	disclosures := describeAgentProperties(def)
 	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-		return emitJSON(map[string]any{"create": map[string]any{
+		result := map[string]any{
 			"slug": def.Slug, "name": def.Name, "template": templateSlug, "project": hit.Name,
-		}})
+		}
+		if len(disclosures) != 0 {
+			result["property_disclosures"] = disclosures
+		}
+		return emitJSON(map[string]any{"create": result})
 	}
 	fmt.Printf("Created agent %q in %s from template %q (invoke it as `%s`).\n", def.Name, hit.Name, templateSlug, def.Slug)
+	printAgentPropertyDisclosures(os.Stdout, disclosures)
 	return 0
 }
