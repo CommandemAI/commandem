@@ -73,7 +73,7 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go runDirectiveSyncWatcher(ctx, interval, sendNotification)
-	go runOwnedReminderWatcher(ctx, interval, agentreminders.Default(), ownedReminderOwnership, sendNotification, time.Now)
+	go runOwnedReminderWatcher(ctx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(ctx), time.Now)
 	return runNotifyWatcher(ctx, interval, snapshot.Fetch, sendNotification)
 }
 

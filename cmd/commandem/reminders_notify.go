@@ -41,3 +41,9 @@ func runOwnedReminderWatcher(ctx context.Context, interval time.Duration, s *age
 		}
 	}
 }
+
+// Capture only the owned watcher's context; attention/directive notifications
+// keep the legacy sender contract and platform skip behavior.
+func ownedReminderNotificationSender(ctx context.Context) notifySender {
+	return func(project, reason string) error { return sendOwnedNotification(ctx, project, reason) }
+}
