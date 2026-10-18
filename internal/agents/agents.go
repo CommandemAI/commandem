@@ -1431,16 +1431,24 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	RecordMCPTools(sessionID, mcpServers)
 
 	waitErr := cmd.Wait()
+	failure := func(message string) error {
+		// A watchdog or parent cancellation can leave an earlier diagnostic in
+		// the capture. Preserve the returned cause, without paging on that text.
+		if turnCtx.Err() != nil {
+			return fmt.Errorf("claude (%s) failed: %s", mode, message)
+		}
+		return claudeRunFailureAt(mode, message, account, agentHome)
+	}
 	if waitErr != nil {
 		// Surface whatever claude wrote on stderr. mapClaudeEvent's
 		// `error` event message is more specific when claude itself
 		// reports the failure; fall back to stderr for OS-level or
 		// claude-startup failures.
 		if errMsg != "" {
-			return "", sessionID, cost, claudeRunFailure(mode, errMsg)
+			return "", sessionID, cost, failure(errMsg)
 		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return "", sessionID, cost, claudeRunFailure(mode, msg)
+			return "", sessionID, cost, failure(msg)
 		}
 		// Killed with nothing to say why. The stall watchdog names its own
 		// kill precisely; a silent kill from elsewhere (the outer
@@ -1458,10 +1466,10 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 				"claude (%s) was killed after %s with no output or error text (likely hung)",
 				mode, turnTimeout())
 		}
-		return "", sessionID, cost, claudeRunFailure(mode, "")
+		return "", sessionID, cost, failure("")
 	}
 	if errMsg != "" {
-		return "", sessionID, cost, claudeRunFailure(mode, errMsg)
+		return "", sessionID, cost, failure(errMsg)
 	}
 	// claude exited cleanly but we couldn't read its whole stream (e.g. a
 	// line past the 8MB cap): the result is incomplete, so fail loudly

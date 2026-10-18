@@ -249,6 +249,8 @@ const claudeStopRefusal = "refusal"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
+	providerTerminal bool // private native result origin; deliberately absent from JSON
+	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
 	Capabilities []string `json:"capabilities,omitempty"`
 	Provider     string   `json:"provider,omitempty"`
@@ -454,6 +456,7 @@ type ChatOpts struct {
 	WorkingDir           string // claude runs here
 	AgentHome            string // selected account's vendor state root; empty inherits the process default
 	Account              string // non-secret profile name for attribution and slot isolation
+	AccountSource        string // admitted selection provenance; absent or unknown cannot bind a remedy
 	Mode                 string // claude permission mode; "" -> "default"
 	ResumeID             string // optional: resume a prior claude session id
 	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)
@@ -2410,7 +2413,22 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	var scanErr error
 	reconnectAttempt := 0
 	for {
-		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, approvalAwareEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
+		var finalTerminal *ChatEvent
+		lastTerminalNotified := false
+		finalOwnerEmit := func(e ChatEvent) {
+			if e.Event == "error" || e.Event == "result" {
+				if e.ownerTerminal {
+					lastTerminalNotified = false
+				}
+				if e.Event == "error" && e.providerTerminal && ctx.Err() == nil {
+					lastTerminalNotified = emitFinalAuthFailure("claude", opts, e.Message) != nil
+				}
+				copy := e
+				finalTerminal = &copy
+			}
+			approvalAwareEmit(e)
+		}
+		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
 
 		// Drain any in-flight sidecar so a late sidecar_result/error isn't
 		// written to a torn-down stdout after the main loop returns.
@@ -2469,6 +2487,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				failureDetail = werr.Error()
 			}
 		default:
+			if finalTerminal != nil && finalTerminal.Event == "error" && !lastTerminalNotified {
+				emitFinalAuthFailure("claude", opts, finalTerminal.Message)
+			}
 			return nil // clean exit: the user ended the chat normally
 		}
 
@@ -2502,6 +2523,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			resumeTarget = opts.ResumeID
 		}
 		if !transient || resumeTarget == "" || reconnectAttempt >= reconnPolicy.MaxAttempts {
+			if !readFailure && !lastTerminalNotified {
+				emitFinalAuthFailure("claude", opts, classifiedTail)
+			}
 			prefix := "claude exited: "
 			if readFailure {
 				prefix = "chat: reading claude output: "
@@ -3033,6 +3057,13 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 			}
 		}
 		for _, e := range thinkFilter.apply(mapClaudeEventForAccount(raw, time.Now(), account)) {
+			// A native result error that completes an accepted turn is final
+			// while this long-lived process remains open. Model/tool/system
+			// diagnostics are not result frames and cannot acquire this proof.
+			e.ownerTerminal = (e.Event == "error" || e.Event == "result") && pending.Load() > 0
+			if e.Event == "error" && claudeEventType(raw) == "result" && e.ownerTerminal {
+				e.providerTerminal = true
+			}
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 				rec.noteSession(e.Session)

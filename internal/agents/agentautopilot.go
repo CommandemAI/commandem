@@ -61,17 +61,19 @@ func PlanAgentTurnWithAccount(ctx context.Context, agent TurnAgent, project, wor
 
 func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode, account, agentHome string) (result, sessionID string, costUSD float64, err error) {
 	opts := ChatOpts{
-		Project:    project,
-		WorkingDir: workingDir,
-		AgentHome:  agentHome,
-		Account:    account,
-		Mode:       mode,
-		Model:      model,
-		Effort:     effort,
-		Unattended: true,
+		Project:       project,
+		WorkingDir:    workingDir,
+		AgentHome:     agentHome,
+		Account:       account,
+		AccountSource: "registry_home",
+		Mode:          mode,
+		Model:         model,
+		Effort:        effort,
+		Unattended:    true,
 	}
 	var text strings.Builder
 	var turnErr string
+	var finalError bool
 	emit := func(e ChatEvent) {
 		switch e.Event {
 		case "message":
@@ -82,6 +84,7 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 				text.WriteString(e.Text)
 			}
 		case "result":
+			finalError = false
 			costUSD = e.CostUSD
 			// Token totals for the run receipt: cost is zero under a
 			// subscription, so usage is the only size signal there.
@@ -89,10 +92,20 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 		case "tool_result":
 			ScreenForInjection(opts.Project, "tool_result", e.Text)
 		case "error":
+			finalError = true
 			turnErr = e.Message
 		}
 	}
 	sid, err := runAgentTurn(ctx, agent, opts, resumeID, task, emit)
+	if ctx.Err() == nil {
+		if err != nil {
+			if detail := finalProviderDiagnostic(err); detail != "" {
+				emitFinalAuthFailure(agent.Name(), opts, detail)
+			}
+		} else if finalError {
+			emitFinalAuthFailure(agent.Name(), opts, turnErr)
+		}
+	}
 	if err != nil {
 		return text.String(), sid, costUSD, ClassifyQuotaError(agent.Name(), account, err)
 	}

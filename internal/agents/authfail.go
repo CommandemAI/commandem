@@ -57,11 +57,22 @@ var OnAuthFailure func(agent, detail string)
 // claudeRunFailure builds the run error, naming the fix when the cause is a
 // dead sign-in so the queue and receipts explain themselves.
 func claudeRunFailure(mode, msg string) error {
-	if IsAuthFailure(msg) {
-		if OnAuthFailure != nil {
-			OnAuthFailure("claude", msg)
-		}
-		return fmt.Errorf("claude (%s) failed: %s (sign-in expired: %s)", mode, msg, SignInFix("claude"))
+	return claudeRunFailureAt(mode, msg, "", "")
+}
+
+func claudeRunFailureAt(mode, msg, account, home string) error {
+	source := "unknown"
+	// Old headless callers lack provenance. A named registry-selected home is
+	// independently provable, whereas a raw label or default override is not.
+	if account != "" && account != "default" {
+		source = "registry_home"
+	}
+	if n := emitFinalAuthFailure("claude", ChatOpts{Account: account, AccountSource: source, AgentHome: home}, msg); n != nil {
+		fix := n.Remedy()
+		if account == "" {
+			fix = SignInFix("claude")
+		} // legacy error wording
+		return fmt.Errorf("claude (%s) failed: %s (sign-in expired: %s)", mode, msg, fix)
 	}
 	return fmt.Errorf("claude (%s) failed: %s", mode, msg)
 }

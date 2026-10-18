@@ -128,7 +128,9 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	}, nil
 }
 
-func geminiACPRequestError(method, message string) error {
+func geminiACPRequestError(method, message string) (err error) {
+	// This mapper is called only for a matched native JSON-RPC error response.
+	defer func() { err = nativeProviderFailure(err, message) }()
 	detail := oneLineTrunc(message, 1000)
 	lower := strings.ToLower(detail)
 	switch {

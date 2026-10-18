@@ -382,10 +382,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 	})
 	type completion struct {
-		sid        string
-		err        error
-		terminal   *ChatEvent
-		roadmapRef string
+		ownerContext context.Context
+		sid          string
+		err          error
+		terminal     *ChatEvent
+		roadmapRef   string
 	}
 	done := make(chan completion, 1)
 	var cancelTurn context.CancelFunc
@@ -509,7 +510,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				// return (and tests can remove their support dir) while the bridge
 				// is still unlinking its approval entry.
 				bridge.close()
-				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
+				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
 			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
 		}
 		// The queue head stays owned here until its disposition is known. A
@@ -548,6 +549,17 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					finishSteer(reply)
 				default:
 					finishSteer(codexSteerResult{disposition: codexSteerQueued})
+				}
+			}
+			// Only this final current owner sees the post-retry outcome. Stream
+			// diagnostics and superseded/canceled attempts never page the owner.
+			if ctx.Err() == nil && result.ownerContext.Err() == nil {
+				if result.err != nil {
+					if detail := finalProviderDiagnostic(result.err); detail != "" {
+						emitFinalAuthFailure(agent.Name(), opts, detail)
+					}
+				} else if result.terminal != nil && result.terminal.Event == "error" {
+					emitFinalAuthFailure(agent.Name(), opts, result.terminal.Message)
 				}
 			}
 			cancelTurn()
@@ -797,9 +809,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if werr != nil {
 		if terminal != nil && terminal.Event == "error" && terminal.Message != "" {
-			return sessionID, fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(terminal.Message, 1000))
+			return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(terminal.Message, 1000)), terminal.Message)
 		}
-		return sessionID, fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(stderr.String(), 200))
+		return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(stderr.String(), 200)), ChatFailureClassificationText(stderr.String()))
 	}
 	if ctx.Err() != nil {
 		return sessionID, ctx.Err()
