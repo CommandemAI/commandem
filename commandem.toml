@@ -16150,6 +16150,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-ebe2e9a1"
     title = "Reconcile eight current declared CLI summary pairs with discriminating source checks while preserving historical Agents baseline/provenance and global review pins; remaining app surface and freshness findings stay open."
+    done = true
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
@@ -16198,6 +16199,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Task t-95228c10 (native screenshot validation) CLOSED. Third and final pass, landed 124d22d9 (workbench claude-screenshots): resolved the one item a3cb39d9 and 9da1964c deliberately left open, docs/img/roadmap-board.png. Fresh make snapshots build at HEAD, RMSE-compared (ImageMagick) against every committed release-facing image: all 4 other docs/img files, all 6 actively-referenced gallery -current shots, and (after correcting for their legacy 2x scale) all 6 orphaned gallery/shots/* assets matched the fresh render exactly -- confirmed current, no action, per-file git log showing their source views unchanged since the last RMSE-0 pass. Only 23-roadmap-board had genuinely drifted: the pane renamed Roadmap->Plan with its default tab changed Kanban->Table (Mission 532), so re-copying the default render would have traded staleness for a caption/image contradiction against the README's \"cross-project kanban ... Later/Next/Now/Done\" alt text. Fix: RoadmapBoardView already exposed previewPlanMode for exactly this case (added for the snapshot harness, never wired); passed previewPlanMode: \"Board\" to the 23-roadmap-board snapshot case so its output matches its own name again. Regenerated docs/img/roadmap-board.png (1x) and the legacy 2x gallery/shots/23-roadmap-board.png(.webp) pair from it -- Later/Next/Now/Done kanban columns, task checklists, and a linked GitHub issue now visible, matching the caption's substantive claims. Known, accepted, NOT fixed: the caption's \"grouped into Campaigns\" phrase is not visually true of the Board tab (campaigns are search/scope metadata only); this predates the fix and is a caption-wording call, not image-currency, left for a human decision. Verified: scripts/test_site_screenshots.py 10/10; scripts/verify_docs_freshness.py reports pre-existing staleness unrelated to this change (none of the touched files appear in its output, unchanged from unmodified main); make snapshots 296 views, no crash. Full 17-image inventory (surface + verdict + action per file) in docs/website-screenshot-audit-2026-10-12.md."
     at = "2026-10-12T20:43:08Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded CLI-summary reconciliation t-ebe2e9a1: realquality current16stale summarycopies RED; six malformed/schema/identity cases distinctlyINVALID and Agents historyhealthy. Exact14scoped substitutions+2labelled currentAgents paragraphs preserve oldlabels/oldparagraphs/all sourceprovenance bytes+placement; reverse16operations restores fresh e66 HTML byte-for-byte. Matching7methods/16summarymutants+6INVALID+2historydeletion+2relocation, old10method/25mutants/15quality/Node PASS. Reference23->exact7UI errors; all52freshness issues remain NONACCEPTING, no source/date/manifest restamp, browser/runtime/wholebook claim. Root combined210affected/227CLI/27E2E/vet/build/refequality PASS."
+    at = "2026-10-18T03:10:33Z"
 
 [[mission]]
   id = "m-20f68cc5"
@@ -18390,10 +18395,16 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-ea700816"
     title = "Bounded G8 vocabulary: publish the ten existing Go permission-state literals in the shared vocabulary with compiled projection and omission/duplicate/unknown controls; actual app writer, file schema and Swift decoding remain open."
+    done = true
 
   [[mission.task]]
     id = "t-50ce6bb8"
     title = "Bounded setup remediation: project a suggested manual profile-specific sign-in command only from admitted Claude/Codex signed-out or attributable auth-failure evidence; healthy, unknown, config-only and unsafe identities get no targeted command."
+    done = true
+
+  [[mission.task]]
+    id = "t-056a7045"
+    title = "Bounded native Claude status ambiguity: qualify conflicting duplicate loggedIn core fields through the real decoder and private public-CLI receiver; unknown future fields, billing policy, credentials and sign-in behavior remain unchanged."
 
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
@@ -18430,6 +18441,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded G7 t-3ba4b32b and handbook t-2d1a654c qualified: author167agent+5CLI normal/race each PASS; independent origin/terminal and20 immutable source records exact. Root combined affected1055PASS/6 explicit live-provider SKIP, CLI203PASS/E2E27PASS, vet/build and unchanged generated refs exact. First affected1044PASS/11FAIL/6SKIP retained: exact11 clean-main controls fail in identical long privateTMP and unchanged candidate11PASS with only TMP/GOTMP shortened; no product repair for harness. Scoped handbook10methods/25mutants/15quality/Node PASS,13owned reference findings gone,23 unowned+52 freshness issues remain NONACCEPTING. Broad G7 banner/cache, G8 app report, OS notification/login/provider and whole-handbook review remain open. Normal source hooks PASS; no full repository suite/native/provider/install/push/restart."
     at = "2026-10-18T02:49:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded G8 t-ea700816 and setup-remediation t-50ce6bb8 qualified. G8 absentdeclaration actual1semanticRED plus10healthy ->11matching/18normal18race PASS; ten existing Go states added only, no Swift report/schema/writer parity. Setup actual6missingfixleaves plus private Work.1 receiver/tree guard and exact original Textoverlay RED ->114state/18CLI normal/race PASS. Manual fix names admittedprofile only; unknown/healthy/config/inherited unsafe cases no fix, no login efficacy/billing claim. Final corrected pure fixtures use native TempDir; no Windows runtime claim. Root combined210affected/227CLI/27E2E PASS0skip, vet/build and refs exact,14 immutable author records/866 foreign Missions preserved. No fullrepo/provider/native/OSaction/install/push/restart."
+    at = "2026-10-18T03:10:33Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -18609,6 +18624,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-bba82fa2"
     title = "Bounded daemon startup cleanup: qualify injected late initializer failure after an owned reminder child starts, preserving ordinary cancellation and joining exact owned workers before returning; no real daemon/API-incident or global shutdown-bound claim."
+    done = true
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -18705,6 +18721,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded notify-command join t-f29ba019: exact behavior-preserving production extraction had one semantic early-return failure and three healthy controls. Parent stayed live after real child readiness; command returned before owned watcher joined. Minimal derived-child-context cancel/join now passes same four controls, 55 normal and 110 race nodes; exact Start/Wait, unknown first attempt and pending remainder preserved. Root matching 189 affected/194 CLI/27 E2E PASS plus vet/build and unchanged refs. This is cooperative watcher/owned-child shutdown, not a hard filesystem callback bound or legacy directive-sender supervision."
     at = "2026-10-18T02:21:25Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded daemon startup cleanup t-bba82fa2 qualified via actual production lifecycle helper and real owned fake-child PID/argv/StartWait receipts: injected late initializer returned before join (1RED/4healthy) ->same5GREEN;53normal53race PASS. Helper derives childctx and cancels/joins on all startupreturns; exact normal startup and Wait/errorgrade preserved. This is defensive fault injection before realcmd deferredcancel, not observed os.Executable/weberror or actualdaemon incident. Originalparent live, firstclaimedunknown1/pendingtail1, normalcancel and healthyadapter accepted remain. Cooperative FS/legacy boundaries and D6 remain open; no globalfinite shutdown or OSdisplay claim. Root combined210/227/27 PASS; normal sourcehooks PASS."
+    at = "2026-10-18T03:10:33Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
