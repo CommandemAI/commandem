@@ -1229,7 +1229,12 @@ section above or in `commandem <verb> -h`.
   [--output F]` prints (or writes) the Managed wire object for a
   previously-imported definition (not a from-scratch local one -- `export`
   overlays edits onto the imported object, section 1.3); `--export <name>
-  --to managed-agents --deploy [--execute] [--yes]` (M3b, section 5.2's
+  --to outcome-gate [--json]` emits an unreviewed manual-review skeleton
+  to stdout only. It writes no gate/check script, probes no declared gate
+  path, runs no controls and certifies no readiness; future definition
+  schemas and effect/output flags refuse on this target. Existing rename
+  destinations (including `outcome-gate`) keep their old semantics.
+  `--export <name> --to managed-agents --deploy [--execute] [--yes]` (M3b, section 5.2's
   follow-up) is the OTHER half: it ORIGINATES a fresh Managed "create
   agent" request straight from a locally authored definition that was
   never imported (`agentdef.OriginateManaged`, reusing `export`'s own
