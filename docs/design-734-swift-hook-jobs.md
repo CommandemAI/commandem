@@ -86,3 +86,54 @@ build and focused Swift tests under normal hooks. Integration's full native
 suite remains separate. The fake runner is never copied into the real menubar
 package and cannot substitute for those gates. No installation override,
 provider spend, install, push, restart or native-UI verdict is part of this unit.
+
+## Follow-up: serialize the framework's filename batches
+
+The first subsequent ordinary M801 commit exposed a second concurrency layer.
+Pre-commit launched three `swift-test-focused.sh` processes in the same owned
+commit group, each requesting two SwiftPM jobs. Thus a per-invocation jobs
+ceiling did not serialize hook invocations. Root recorded their identities,
+sent SIGTERM only to that exact owned group, waited for child exit -15 and
+verified group absence. HEAD stayed at2a0e3116 and all11 staged paths remained.
+That run is ROOT-CONTROLLED INTERRUPTED with no product-test verdict, not a
+natural gate failure or PASS. The wrapper's empty signals array does not erase
+the separately recorded root signal.
+
+`swift-test-menubar` now sets `require_serial: true`. It still receives the
+filenames needed for selection, executes the actual compile/focused-test
+script, and preserves its jobs2 requests and ordinary failure handling.
+This prevents normal bounded staged-file lists from being split into concurrent
+hook invocations. It is not a machine-wide Swift process semaphore; sufficiently
+large argument lists may still require sequential argument-length partitions.
+
+The additional Go test executes the installed real pre-commit framework in a
+private repository with128 real Swift fixture files. It copies the tracked local
+hook's configuration and substitutes ONLY a finite recording entry: no native
+compiler or fake framework is involved. `TRAVIS=1` explicitly selects the
+framework's two-worker dispatch branch inside this fixture, independent of host
+CPU count. Each invocation records its own PID directory, NUL-delimited argv and
+configured status. Exact multiset equality requires all128 files once, without
+loss or duplication. Entry substitution qualifies framework dispatch, not the
+Swift script's compilation, which remains a separate real gate.
+
+Before treatment, the inherited configuration delivered two actual entries and
+failed only the single-dispatch leaf and its aggregate parent; three healthy
+control leaves passed. The explicit omission arm likewise delivered two
+entries. The explicit serial arm delivered one entry with all128 files. A
+recorded entry exit23 caused the real framework to fail. After treatment, the
+same four arms passed (five Go nodes including the parent), with no skips.
+Baseline exit1/2.681s and matching exit0/1.861s receipts are under
+`/private/var/tmp/cm-swift-hook-serial-20261018/`; these durations are observations,
+not performance claims. The dedicated runner pins the tracked YAML, recording
+test and actual Swift hook before and after each phase. Missing real pre-commit
+is an honest nonqualifying SKIP; a controller deadline is INVALID, not a causal
+dispatch RED or a complete descendant-closure claim.
+
+The race dispatch filter also passed all five nodes (exit0/4.070s, zero skips).
+A separate existing-hook regression filter passed19 nodes (exit0/49.010s),
+including numbered-doc binding, jobs-argv/failure controls, all five dry-run
+selectors, and the existing real tiny SwiftPM smoke discriminator. Unlike the
+recording-dispatch phases, that last method DOES compile and run its private
+three-class Swift fixture: healthy, one deliberately broken selected class,
+then restored healthy. Its one owned jobs2 native chain closed naturally;
+this is neither the real menubar full suite nor fake-only validation.

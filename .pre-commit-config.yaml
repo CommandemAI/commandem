@@ -93,4 +93,5 @@ repos:
         entry: scripts/git-hooks/swift-test-focused.sh
         language: script
         pass_filenames: true
+        require_serial: true
         files: ^menubar/.*\.swift$
