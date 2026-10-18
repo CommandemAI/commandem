@@ -21193,6 +21193,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-366d4df4"
     title = "Define the shared versioned feed, freshness and older-page contract using generated client types"
+    done = true
 
   [[mission.task]]
     id = "t-b2f8ea24"
@@ -21205,4 +21206,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 project-scoped foundation accepted: authorf3735b95, exact6files, actual currentGo1.27.2 CLI isolation/outputlimit/sourcewindow REDs plus unscoped/missing-project opposites precede fix. Scoped GatherProject filters receipt/history/deploy/comment sources before windows/outputcap, excludes projectless directives and leaves legacy global/workspace path unchanged. Finite15-ID resource sample qualified; strengthened actual2s started-child deadline replaced retained25ms INVALID observer. Completeactivity39normal+39race,9CLI/design, vet/build, normalhooks and independentfinalreview pass. Root composition298library/226CLI/14E2E=538PASS0FAIL/SKIP, vet/build0,1147acceptednativefilepins preserved. Physical read/record/output and Git direct-child capture/deadline bounds are explicit, not a hard filesystem or descendant-supervision guarantee. HTTP news contract/API and Roadmap view remain unimplemented, parent stays NOW. Normal Go-only primary integration pending."
     at = "2026-10-18T18:57:58Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 project-news API ready: author99f94325 on wholec0f237ae; exact22 source/generated/doc paths, all76 preexisting generated artifacts byte-exact. Real authenticated missing-route404 baseline plus existing project200/auth401 opposites preceded handler. Escaped canonical-name error response actually exceeded1MiB before narrow framing fix; finite11-ID admitted-read/cancellation/duplicate/source/error-cap sample qualified before expansion. Completecontract104normal+104race and focusedcmd70normal+70race have identical IDs,9 actualCLI/design E2E,31 indexed offline TS/Kotlin drift, vet/build and normalhooks pass; private required-field generator mutant causes exactly2 expected TS/Kotlin comparator failures, restored0. Authenticated GET exactproject recent-retained snapshot, no-store, duplicate rows preserved, fixed safe unavailable body and1MiB success/error cap. Shared process admission4 andone percanonicalproject span actual synchronous activity read/write after registry.Load; not a bound on earlier query/registry, whole-request memory/latency or descendants. New JSON/TS/Kotlin/C# are generated; no Swift client or Roadmap UI. Parent stays NOW and native stable-reader-layout task open. Normal Go-only primary land pending; prior c0f237ae foundation installed with persistent signature/ARM64 and unchanged running app, no restart."
+    at = "2026-10-18T19:28:57Z"
 # <<< commandem roadmap <<<
