@@ -43,15 +43,15 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	for _, want := range []string{
 		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
 		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"incident-responder", "spec-extractor", "stack-monitor", "swarm-lead",
+		"incident-responder", "owners-eye-doctor", "spec-extractor", "stack-monitor", "swarm-lead",
 		"upstream-watchlist", "weekly-retro",
 	} {
 		if !found[want] {
 			t.Errorf("--templates is missing the T1 template %q: %+v", want, resp.Templates)
 		}
 	}
-	if len(resp.Templates) != 14 {
-		t.Errorf("--templates returned %d templates, want all 14 from design doc section 3.2: %+v", len(resp.Templates), resp.Templates)
+	if len(resp.Templates) != 15 {
+		t.Errorf("--templates returned %d templates, want 14 original templates plus the bounded doctor reporter: %+v", len(resp.Templates), resp.Templates)
 	}
 	// --templates needs no project pattern.
 	if _, stderr, code := c.run("agents", "--templates"); code != 0 {
