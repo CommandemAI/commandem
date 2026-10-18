@@ -2,6 +2,7 @@ package swarmtemplate
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/recipe"
@@ -25,6 +26,7 @@ type Plan struct {
 	Workers     []Worker           `json:"workers,omitempty"`
 	Params      map[string]string  `json:"params,omitempty"`
 	Template    *swarm.TemplateRef `json:"template,omitempty"`
+	taskSource  *readOnlyTaskSource
 }
 
 // Render substitutes only decoded values, so quotes and newlines in a
@@ -120,6 +122,7 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	if err := validate(&check); err != nil {
 		return nil, fmt.Errorf("rendered template: %w", err)
 	}
+	p.captureReadOnlyTaskSource(t)
 	return p, nil
 }
 
@@ -208,4 +211,107 @@ func (p *Plan) WorkerTask(i int, project, cwd string) (string, error) {
 		return "", fmt.Errorf("worker index %d out of range", i)
 	}
 	return p.renderTask(p.Workers[i].Task, project, cwd)
+}
+
+// readOnlyTaskSource records raw task provenance separately from the rendered
+// display fields. The snapshot owns its mutable data and has no provenance.
+type readOnlyTaskSource struct {
+	task     string
+	workers  []string
+	rendered Plan
+}
+
+func (p *Plan) captureReadOnlyTaskSource(t *Template) {
+	source := &readOnlyTaskSource{task: t.Task.Text, workers: make([]string, len(t.Workers))}
+	for i, w := range t.Workers {
+		source.workers[i] = w.Task
+	}
+	snapshot := *p
+	snapshot.taskSource = nil
+	if p.Params != nil {
+		snapshot.Params = make(map[string]string, len(p.Params))
+		for k, v := range p.Params {
+			snapshot.Params[k] = v
+		}
+	}
+	if p.Targets.Projects != nil {
+		snapshot.Targets.Projects = make([]string, len(p.Targets.Projects))
+		copy(snapshot.Targets.Projects, p.Targets.Projects)
+	}
+	if p.Workers != nil {
+		snapshot.Workers = make([]Worker, len(p.Workers))
+		copy(snapshot.Workers, p.Workers)
+	}
+	if p.Template != nil {
+		ref := *p.Template
+		snapshot.Template = &ref
+	}
+	source.rendered = snapshot
+	p.taskSource = source
+}
+
+func (p *Plan) checkedReadOnlyTaskSource() (*readOnlyTaskSource, error) {
+	if p == nil || p.taskSource == nil {
+		return nil, fmt.Errorf("read-only task requires original Render provenance")
+	}
+	current := *p
+	current.taskSource = nil
+	if !reflect.DeepEqual(current, p.taskSource.rendered) {
+		return nil, fmt.Errorf("read-only task plan changed after Render")
+	}
+	return p.taskSource, nil
+}
+
+// TaskForReadOnly renders source-aware task text without invoking Git context.
+// A recipe getter is caller-supplied; its own IO remains the caller's duty.
+// Manual, JSON-roundtripped and mutated plans have no admitted provenance.
+func (p *Plan) TaskForReadOnly(project, cwd string, getRecipe func(string) (recipe.Recipe, error)) (string, error) {
+	source, err := p.checkedReadOnlyTaskSource()
+	if err != nil {
+		return "", err
+	}
+	if p.Task.Decompose {
+		return "", fmt.Errorf("decompose tasks are planned by conduct, not rendered")
+	}
+	text := source.task
+	if p.Task.Recipe != "" {
+		if getRecipe == nil {
+			return "", fmt.Errorf("recipe getter is required for %q", p.Task.Recipe)
+		}
+		r, err := getRecipe(p.Task.Recipe)
+		if err != nil {
+			return "", fmt.Errorf("get recipe %q: %w", p.Task.Recipe, err)
+		}
+		if _, err := p.checkedReadOnlyTaskSource(); err != nil {
+			return "", err
+		}
+		text = r.Template
+	}
+	if text == "" {
+		return "", fmt.Errorf("plan has no shared task")
+	}
+	return p.renderReadOnlyTask(text, project, cwd)
+}
+
+// WorkerTaskReadOnly renders one original roster task without Git context.
+func (p *Plan) WorkerTaskReadOnly(i int, project, cwd string) (string, error) {
+	source, err := p.checkedReadOnlyTaskSource()
+	if err != nil {
+		return "", err
+	}
+	if i < 0 || i >= len(source.workers) {
+		return "", fmt.Errorf("worker index %d out of range", i)
+	}
+	return p.renderReadOnlyTask(source.workers[i], project, cwd)
+}
+
+func (p *Plan) renderReadOnlyTask(text, project, cwd string) (string, error) {
+	for _, match := range placeholderRE.FindAllStringSubmatch(text, -1) {
+		key := strings.TrimSpace(match[1])
+		switch key {
+		case "diff", "staged", "status", "files":
+			return "", fmt.Errorf("read-only task cannot request Git context %q", key)
+		}
+	}
+	return p.renderTask(text, project, cwd)
 }
