@@ -30,6 +30,7 @@ struct ComposerField: NSViewRepresentable {
     // A native edit to empty is distinct from a programmatic send/restore/flush
     // clear. Deliver it before the debounced binding can hide the transition.
     var onManualClear: (() -> Void)? = nil
+    var onFocusChange: ((Bool) -> Void)? = nil
     // History ring (shell/Cursor idiom). onRecall fires on Up when the caret is
     // on the FIRST line (walk BACK through prior user messages); onRecallForward
     // on Down while cycling (walk FORWARD); onRecallCancel on Escape (restore the
@@ -72,6 +73,9 @@ struct ComposerField: NSViewRepresentable {
         scroll.borderType = .noBorder
 
         let tv = ComposerTextView()
+        tv.onFocusChange = onFocusChange
+        tv.setAccessibilityLabel("Message")
+        tv.setAccessibilityHelp("Return sends. Shift-Return or Option-Return inserts a new line.")
         tv.delegate = context.coordinator
         tv.onSend = onSend
         tv.onRecall = onRecall
@@ -139,6 +143,7 @@ struct ComposerField: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        (nsView.documentView as? ComposerTextView)?.invalidateFocusPublication()
         if let key = coordinator.registeredKey, let token = coordinator.registrationToken {
             ComposerFlushRegistry.unregister(namespace: key, token: token)
         }
@@ -146,6 +151,7 @@ struct ComposerField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let tv = nsView.documentView as? ComposerTextView else { return }
+        tv.onFocusChange = onFocusChange
         // A legal transfer flushes BEFORE this host can change scope. If a
         // reused host instead changes namespace with unresolved native typing,
         // keep its old binding/work untouched and refuse all transfer flushes
@@ -603,6 +609,46 @@ struct ComposerField: NSViewRepresentable {
 // ComposerTextView adds a placeholder + a send hook to NSTextView, and routes
 // @file / line-start-/command tokens through native completion.
 final class ComposerTextView: NSTextView {
+    var onFocusChange: ((Bool) -> Void)?
+    private var focusRevision: UInt64 = 0
+    private var lastPublishedFocus: Bool?
+
+    private func scheduleFocusPublication() {
+        focusRevision &+= 1
+        let revision = focusRevision
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.focusRevision == revision,
+                  let callback = self.onFocusChange else { return }
+            let focused = self.window?.firstResponder === self
+            guard self.lastPublishedFocus != focused else { return }
+            self.lastPublishedFocus = focused
+            callback(focused)
+        }
+    }
+
+    func invalidateFocusPublication() {
+        focusRevision &+= 1
+        onFocusChange = nil
+        lastPublishedFocus = nil
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { scheduleFocusPublication() }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { scheduleFocusPublication() }
+        return accepted
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleFocusPublication()
+    }
+
     var onSend: (() -> Void)?
     var onRecall: (() -> Void)?
     var onRecallForward: (() -> Void)?

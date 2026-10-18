@@ -20880,4 +20880,35 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   note = "Owner wants to keep scrolling into full sessions. Current UI expands only resident messages; desktop500/provider120-200 tails and clipped bodies prevent archive access. Default renderer is manual Show earlier. API slices rolling capped snapshots and drops some truncation flags; numeric before can drift on append. Add bounded stable archive cursors and automatic older-page loading with reader anchors, privacy/profile fencing and preserved rendering limits; no provider context replay."
   issue = 0
   estimate = "L"
+
+[[mission]]
+  id = "m-3f312136"
+  design = "docs/design-toolbar-composer-surfaces.md"
+  title = "Theme-matched glass toolbars and a coherent modern composer"
+  status = "now"
+  note = "Owner requested committee audit: toolbar icons appear vertically off-center, glass differs from default theme, and input area should share the treatment. Three independent reviewers identified strip height/inset conflict and independent palette/accent resolution. Measure mounted baseline before correction; preserve text input and drag behavior; qualify default light/dark screenshots and full native gate."
+  issue = 0
+  estimate = "M"
+
+  [[mission.task]]
+    id = "t-226aaed2"
+    title = "Committee audit and actual mounted baseline: measure layout and palette causes before treatment"
+    done = true
+
+  [[mission.task]]
+    id = "t-f441955d"
+    title = "Implement shared theme-aware toolbar and composer chrome while preserving input and drag behavior"
+    done = true
+
+  [[mission.task]]
+    id = "t-6369e21b"
+    title = "Grade composed screenshots and native regression/full integration gates, then land and install without restart"
+
+  [[mission.comment]]
+    text = "Three-reviewer audit complete. Baseline glass project allocation28 vs fitting34 produces +3pt center and -3pt margin; actual backing varies by accent; input AX label nil. Raw-frame symbol center checks refuted by healthy alignment-rectangle control. Corrected candidate3 focused cases PASS; composed default light/dark sample and focus/opaque checks still running. Original failed runs preserved."
+    at = "2026-10-18T07:37:11Z"
+
+  [[mission.comment]]
+    text = "Candidate geometry3 PASS, native palette/focus sample12 PASS, expanded current-source41 PASS with4 viewed actual-window default/authored/compact images. Both bars now34 glass/28 compact,28 controls; equal3 margins glass. Expected static-State/capture-size limits and two invalid environment-injection compile attempts retained. Full native integration and no-kill install still pending."
+    at = "2026-10-18T07:43:39Z"
 # <<< commandem roadmap <<<

@@ -2143,6 +2143,20 @@ enum Snapshot {
                 .chatContextHeader
         }
 
+        // Shared neutral glass on the real composer. Only computed composer
+        // content is hosted: no chat-pane lifecycle or provider process runs.
+        trace("21p-chat-composer-surface")
+        shot("21p-chat-composer-surface", into: dir,
+             size: CGSize(width: 980, height: 180)) {
+            ChatPaneView(
+                project: "Synthetic workspace", model: m, chat: CommandemChat(),
+                mode: .constant("default"), chatModel: .constant("default"),
+                chatEffort: .constant("default"), chatAgent: .constant("claude"),
+                chatWorkbench: .constant(false), pick: .constant(.fresh),
+                reloadNonce: .constant(0), findRequest: .constant(0))
+                .composerBox
+        }
+
         // A busy turn keeps its current Profile honest while showing the
         // queued replacement. Render the exact DeferredMenu label shape used by
         // the header so long account names cannot turn the pending state into

@@ -126,6 +126,9 @@ struct ChatPaneView: View {
     /// serve a subtree that must size itself, so the height travels out as a
     /// NUMBER and back in as a definite frame.
     @State var composerHeight: CGFloat = 132
+    // Passed as a Binding to the small background leaf, not captured in an
+    // IsolatedHost key or read by the streaming pane's body.
+    @State var composerFocused = false
 
     // didSet (not a view modifier) so this fires for every assignment site
     // below AND future ones, regardless of which composer-isolation branch

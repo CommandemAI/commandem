@@ -123,107 +123,209 @@ enum ToolbarChromeChip {
     }
 }
 
-/// The ONE translucent capsule behind an entire `.glass`-style strip --
-/// never per-tab. Uses the real system glass effect (`NSGlassEffectView`,
-/// macOS 26+) when available, falling back to `NSVisualEffectView(material:
-/// .popover)` on earlier macOS so the strip still reads as "elevated chrome"
-/// rather than losing the background entirely. Reconfigured on a STYLE or
-/// BOUNDS change only (`layoutTrack`, called from the bar's own `layout()`,
-/// mirroring the existing raw-frame-math drop-indicator views) -- never per
-/// frame, per the render-performance doctrine.
+// One neutral palette for toolbars and the composer; accents belong to
+// selection and focus. Native colors resolve under the explicit appearance.
+struct ChromeAccessibility: Equatable {
+    var reduceTransparency: Bool
+    var increaseContrast: Bool
+
+    func union(_ other: Self) -> Self {
+        Self(reduceTransparency: reduceTransparency || other.reduceTransparency,
+             increaseContrast: increaseContrast || other.increaseContrast)
+    }
+}
+
+struct ChromePaint: Equatable {
+    let appearanceName: NSAppearance.Name
+    let ground: NSColor
+    let border: NSColor
+    let borderWidth: CGFloat
+    let opaque: Bool
+}
+
+@MainActor
+enum ChromePalette {
+    // Theme is an explicit input so tests can qualify nil-theme/default and
+    // authored surfaces without reading the owner's store or preferences.
+    static func resolve(theme: LoadedTheme?, dark: Bool,
+                        accessibility: ChromeAccessibility) -> ChromePaint {
+        let name: NSAppearance.Name
+        if accessibility.increaseContrast {
+            name = dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+        } else {
+            name = dark ? .darkAqua : .aqua
+        }
+        let resolvedAppearance = NSAppearance(named: name)!
+        let themeGround = theme.flatMap { palette -> NSColor? in
+            palette.surfaces.flatMap { NSColor(hex: $0.surface) }
+                ?? NSColor(hex: palette.background)
+        }
+        let themeForeground = theme.flatMap { NSColor(hex: $0.foreground) }
+        var ground = NSColor.clear
+        var border = NSColor.clear
+        resolvedAppearance.performAsCurrentDrawingAppearance {
+            // Convert dynamic native colors while the intended appearance is
+            // current. Stored layer colors must not depend on ambient Aqua.
+            let nativeGround = themeGround ?? .controlBackgroundColor
+            ground = nativeGround.usingColorSpace(.sRGB) ?? nativeGround
+            let nativeBorder = themeForeground ?? NSColor.separatorColor
+            let concreteBorder = nativeBorder.usingColorSpace(.sRGB) ?? nativeBorder
+            border = concreteBorder.withAlphaComponent(
+                accessibility.increaseContrast ? 0.70 : 0.22)
+        }
+        return ChromePaint(appearanceName: name, ground: ground, border: border,
+                           borderWidth: accessibility.increaseContrast ? 1.5 : 1,
+                           opaque: accessibility.reduceTransparency)
+    }
+}
+
 final class ToolbarGlassTrackView: NSView {
     private var glassView: NSView?
     private var legacyEffectView: NSVisualEffectView?
-    // The documented way to put reliably-colored content INSIDE the glass
-    // effect (NSGlassEffectView.contentView: "the glass effect view ONLY
-    // GUARANTEES the contentView will be placed inside the glass effect").
-    // `tintColor` alone measured unreliable (see `update`'s doc comment) --
-    // a plain layer-backed view here supplies theme-colored content to the
-    // effect. Its composed appearance is qualified by the owned-window
-    // rendering instrument; off-screen pixels alone cannot prove it.
     private var glassContentBacking: NSView?
+    private var accessibilityObserver: NSObjectProtocol?
+    private let accessibilityCenter: NotificationCenter
+    private var systemAccessibility: ChromeAccessibility
+    private var requestedAccessibility: ChromeAccessibility?
+    private var lastDark = false
+    private var hasInputs = false
+    private var lastPaint: ChromePaint?
+    private struct Inputs: Equatable {
+        let theme: LoadedTheme?
+        let dark: Bool
+        let accessibility: ChromeAccessibility
+    }
+    private var lastInputs: Inputs?
+    private var requestedCornerRadius: CGFloat?
 
     override init(frame: NSRect) {
+        let workspace = NSWorkspace.shared
+        accessibilityCenter = workspace.notificationCenter
+        systemAccessibility = ChromeAccessibility(
+            reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+            increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast)
         super.init(frame: frame)
         wantsLayer = true
+        layer?.cornerCurve = .continuous
         if #available(macOS 26, *) {
-            let g = NSGlassEffectView()
-            g.style = .regular
-            g.translatesAutoresizingMaskIntoConstraints = true
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.translatesAutoresizingMaskIntoConstraints = true
             let backing = NSView()
             backing.wantsLayer = true
             backing.translatesAutoresizingMaskIntoConstraints = true
-            g.contentView = backing
+            glass.contentView = backing
             glassContentBacking = backing
-            addSubview(g)
-            glassView = g
+            addSubview(glass)
+            glassView = glass
         } else {
-            let v = NSVisualEffectView()
-            v.material = .popover
-            v.blendingMode = .withinWindow
-            v.state = .active
-            v.wantsLayer = true
-            v.translatesAutoresizingMaskIntoConstraints = true
-            addSubview(v)
-            legacyEffectView = v
+            let effect = NSVisualEffectView()
+            effect.material = .popover
+            effect.blendingMode = .withinWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.translatesAutoresizingMaskIntoConstraints = true
+            addSubview(effect)
+            legacyEffectView = effect
+        }
+        accessibilityObserver = accessibilityCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAccessibility() }
         }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Tints the glass toward the theme's own dark/light ground, THEN a
-    /// faint accent wash on top -- mirrors the mockup's own
-    /// `rgba(36,42,59,.55)` / `rgba(255,255,255,.55)` capsule fills
-    /// (toolbar-style-mockups.html), which is why it reads correctly
-    /// regardless of what the glass material's own default disposition
-    /// would otherwise pick. This is DELIBERATE, not decorative: a real
-    /// `NSGlassEffectView`/`NSVisualEffectView` material resolves against
-    /// NSView.effectiveAppearance, which a SwiftUI-only
-    /// `.preferredColorScheme` on an ancestor does NOT retarget (the same
-    /// gap `IsolatedHost.swift`'s `colorScheme` bridge documents and
-    /// exists to close) -- an off-screen or newly-materialized window can
-    /// resolve a "regular" glass style light-biased even under a dark
-    /// theme. Explicitly bridging the appearance closes that gap for the
-    /// legacy NSVisualEffectView fallback; MEASURED FINDING (2026-10-15,
-    /// off-screen snapshot harness): `NSGlassEffectView.tintColor` ALONE
-    /// did not reliably darken the `.regular` style's base material even
-    /// with the appearance bridged and a strong (0.55-alpha) tint -- the
-    /// capsule still rendered light. The additional layer-backed content
-    /// supplies theme-colored pixels inside the effect instead of relying
-    /// only on tintColor. That historical negative does not establish the
-    /// outcome of this backing change; composed-window sample pixels are
-    /// required to qualify the resulting capsule and its bounds.
-    /// `tintColor` is still set too (belt-and-suspenders -- it may yet
-    /// contribute a highlight/specular shift the content backing doesn't).
-    func update(accent: NSColor, dark: Bool) {
-        appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let ground = (dark ? NSColor.black : NSColor.white).withAlphaComponent(0.55)
-        let tint = ground.blended(withFraction: 0.18, of: accent.withAlphaComponent(1)) ?? ground
-        if #available(macOS 26, *), let g = glassView as? NSGlassEffectView {
-            g.tintColor = tint
-            glassContentBacking?.layer?.backgroundColor = tint.withAlphaComponent(0.6).cgColor
-        } else if let v = legacyEffectView {
-            v.appearance = appearance
-            v.layer?.backgroundColor = tint.withAlphaComponent(0.4).cgColor
+    deinit {
+        if let accessibilityObserver {
+            accessibilityCenter.removeObserver(accessibilityObserver)
         }
     }
 
-    /// Sizes the track to the bar's own bounds and re-derives the capsule
-    /// corner radius from the bar's height -- called from the bar's
-    /// `layout()` override, the same raw-frame-math discipline the drop
-    /// indicators already use (no Auto Layout churn on every rebuild).
-    func layoutTrack(in bounds: NSRect) {
-        frame = bounds
-        let inner = self.bounds
-        if #available(macOS 26, *), let g = glassView as? NSGlassEffectView {
-            g.frame = inner
-            g.cornerRadius = inner.height / 2
-            glassContentBacking?.frame = inner
-        } else if let v = legacyEffectView {
-            v.frame = inner
-            v.layer?.cornerCurve = .continuous
-            v.layer?.cornerRadius = inner.height / 2
-            v.layer?.masksToBounds = true
+    // Decorative background only: preserve editor/tab hit-testing and focus.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func update(accent: NSColor, dark: Bool) {
+        update(accent: accent, dark: dark, accessibility: nil)
+    }
+
+    func update(accent: NSColor, dark: Bool, accessibility: ChromeAccessibility?) {
+        // Accent is kept for source/API compatibility; neutral track paint
+        // intentionally does not derive any color from it.
+        lastDark = dark
+        requestedAccessibility = accessibility
+        hasInputs = true
+        applyResolvedPaint()
+    }
+
+    private func refreshAccessibility() {
+        let workspace = NSWorkspace.shared
+        systemAccessibility = ChromeAccessibility(
+            reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+            increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast)
+        if hasInputs { applyResolvedPaint() }
+    }
+
+    private func applyResolvedPaint() {
+        let accessibility = systemAccessibility.union(requestedAccessibility
+            ?? ChromeAccessibility(reduceTransparency: false, increaseContrast: false))
+        let inputs = Inputs(theme: ThemeStore.current, dark: lastDark, accessibility: accessibility)
+        guard inputs != lastInputs else { return }
+        lastInputs = inputs
+        let paint = ChromePalette.resolve(theme: inputs.theme, dark: lastDark,
+                                          accessibility: accessibility)
+        guard paint != lastPaint else { return }
+        lastPaint = paint
+        appearance = NSAppearance(named: paint.appearanceName)
+        layer?.borderColor = paint.border.cgColor
+        layer?.borderWidth = paint.borderWidth
+        // A real opaque fallback: hide the material, paint the root itself.
+        layer?.backgroundColor = (paint.opaque ? paint.ground : .clear).cgColor
+        glassView?.isHidden = paint.opaque
+        legacyEffectView?.isHidden = paint.opaque
+        if #available(macOS 26, *), let glass = glassView as? NSGlassEffectView {
+            glass.appearance = appearance
+            glass.tintColor = paint.ground.withAlphaComponent(0.55)
+            glassContentBacking?.layer?.backgroundColor =
+                paint.ground.withAlphaComponent(0.60).cgColor
+        } else if let effect = legacyEffectView {
+            effect.appearance = appearance
+            effect.layer?.backgroundColor = paint.ground.withAlphaComponent(0.40).cgColor
+        }
+    }
+
+    // Composer wrapper uses this without assigning SwiftUI-owned frame/origin.
+    func setCornerRadius(_ radius: CGFloat?) {
+        guard requestedCornerRadius != radius else { return }
+        requestedCornerRadius = radius
+        needsLayout = true
+    }
+
+    // Existing external toolbar frame API. nil retains the original capsule.
+    func layoutTrack(in bounds: NSRect, cornerRadius: CGFloat? = nil) {
+        if frame != bounds {
+            frame = bounds
+            needsLayout = true
+        }
+        setCornerRadius(cornerRadius)
+    }
+
+    override func layout() {
+        super.layout()
+        let maximum = max(0, min(bounds.width, bounds.height) / 2)
+        let radius = min(maximum, max(0, requestedCornerRadius ?? bounds.height / 2))
+        layer?.cornerRadius = radius
+        if #available(macOS 26, *), let glass = glassView as? NSGlassEffectView {
+            glass.frame = bounds
+            glass.cornerRadius = radius
+            glassContentBacking?.frame = glass.bounds
+        } else if let effect = legacyEffectView {
+            effect.frame = bounds
+            effect.layer?.cornerCurve = .continuous
+            effect.layer?.cornerRadius = radius
+            effect.layer?.masksToBounds = true
         }
     }
 }

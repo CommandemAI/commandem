@@ -41,6 +41,7 @@ struct ChatTabBarHost: View {
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
 
     private var accent: NSColor {
+        if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return color }
         if let c = AccentChoice(rawValue: accentName)?.color { return NSColor(c) }
         return .controlAccentColor
     }
@@ -91,7 +92,8 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarView, context: Context) -> CGSize? {
-        CGSize(width: nsView.fittingSize.width, height: ChatTabBarView.barHeight)
+        let fitting = nsView.fittingSize
+        return CGSize(width: fitting.width, height: max(ChatTabBarView.chipHeight, fitting.height))
     }
 }
 
@@ -105,7 +107,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
 /// invisible to the ObjC runtime and strands every later drag.
 final class ChatTabBarView: NSStackView {
     static let barHeight: CGFloat = 34
-    static let chipHeight: CGFloat = 24
+    static let chipHeight: CGFloat = 28
 
     private(set) var items: [ChatTabStrip.Item] = []
     private(set) var selectedID: Int = -1
@@ -222,6 +224,8 @@ final class ChatTabBarView: NSStackView {
         selectedID = selected
         self.paneKey = paneKey
         self.dark = dark
+
+        glassTrack.update(accent: accent, dark: dark)
 
         // A request returning to the rendered style supersedes any style
         // captured earlier in this press. Keep the pressed chip attached.
