@@ -57,6 +57,10 @@ func path() string { return support.Path("workspaces.json") }
 
 // load reads the store (missing file = empty, not an error).
 func load() (file, error) {
+	return loadWithQuarantine(true)
+}
+
+func loadWithQuarantine(quarantine bool) (file, error) {
 	var f file
 	raw, err := os.ReadFile(path())
 	if err != nil {
@@ -66,9 +70,15 @@ func load() (file, error) {
 		return f, err
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
+		if !quarantine {
+			return f, errors.New("workspace: invalid state")
+		}
 		// Corrupt: quarantine + self-heal empty (state-file doctrine).
 		_, _ = store.QuarantineCorrupt(path())
 		return file{SchemaVersion: schemaVersion}, nil
+	}
+	if !quarantine && strings.TrimSpace(string(raw)) == "null" {
+		return f, errors.New("workspace: invalid state shape")
 	}
 	return f, nil
 }
@@ -266,4 +276,43 @@ func MemberNames() map[string]bool {
 		m[n] = true
 	}
 	return m
+}
+
+// MemberNamesReadOnly resolves explicit workspace membership without repair.
+// Nil members mean no active scope (or an explicit bypass); an empty non-nil
+// map means an active workspace with no explicit members. Errors must never be
+// interpreted as unscoped success. Smartgroup expressions require facts and
+// are not evaluated here, just as in MemberNames.
+func MemberNamesReadOnly() (map[string]bool, error) {
+	if os.Getenv("COMMANDEM_ALL_WORKSPACES") == "1" {
+		return nil, nil
+	}
+	f, err := loadWithQuarantine(false)
+	if err != nil {
+		return nil, errors.New("workspace: state cannot be read or decoded")
+	}
+	name := strings.TrimSpace(os.Getenv("COMMANDEM_WORKSPACE"))
+	if name == "" {
+		name = f.Active
+	}
+	if name == "" {
+		return nil, nil
+	}
+	var selected *Workspace
+	for i := range f.Workspaces {
+		if strings.EqualFold(f.Workspaces[i].Name, name) {
+			if selected != nil {
+				return nil, errors.New("workspace: active scope is ambiguous")
+			}
+			selected = &f.Workspaces[i]
+		}
+	}
+	if selected == nil {
+		return nil, errors.New("workspace: active scope is unresolved")
+	}
+	members := make(map[string]bool, len(selected.Projects))
+	for _, member := range selected.Projects {
+		members[member] = true
+	}
+	return members, nil
 }
