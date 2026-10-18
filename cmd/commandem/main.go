@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if handled, code := tryApprovalsExplain(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if handled, code := trySwarmInspection(os.Args[1:]); handled {
 		os.Exit(code)
 	}

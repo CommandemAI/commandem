@@ -17,7 +17,10 @@ import (
 // cmdApprovals lists pending tool approvals across every live chat
 // proxy (the cross-project inbox). Reconciles away any whose owning
 // proxy has died before printing.
-func cmdApprovals(cmd *cobra.Command, _ []string) int {
+func cmdApprovals(cmd *cobra.Command, args []string) int {
+	if handled, code := dispatchApprovalsExplain(cmd, args); handled {
+		return code
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	list, err := approvals.List()
 	if err != nil {
