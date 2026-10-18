@@ -18133,6 +18133,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-0896f405"
     title = "Expose Swarm template management and zero-spend run previews with exact source revisions, destination tasks and explicit unsupported execute/decompose boundaries; public CLI no-write and mutation/admission controls, keeping S8 execution open."
+    done = true
 
   [[mission.task]]
     id = "t-bfe57554"
@@ -18142,6 +18143,29 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-7be26da8"
     title = "Qualify additive one-pass read-only template task rendering with private source provenance: preserve opaque inline/roster parameters and refuse active Git context without subprocesses, retaining legacy mutable Plan methods unchanged."
+    done = true
+
+  [[mission.task]]
+    id = "t-3e039bb9"
+    title = "Qualify exact-full-ID read-only Swarm record observation for future template save-from: bounded selected regular-file read, identity match and no quarantine/list/resolver side effects, preserving all legacy APIs and export schema ceiling."
+    done = true
+
+  [[mission.task]]
+    id = "t-b0e58927"
+    title = "Qualify optional initial-worker routing through the existing shared dispatch core: per-assignment agent/profile/model/effort/verify delivery with duplicate-project fake workers, unchanged nil/global and A6 added-worker/brake behavior; no public execution admission."
+    done = true
+
+  [[mission.task]]
+    id = "t-8b8c65c7"
+    title = "Qualify exact template provenance persistence through beginSwarm: copy the existing immutable TemplateRef into real private records, preserving nil callers, parent-supplied identity, roster/caps/verifier and legacy launch semantics; no public execution or detach admission."
+
+  [[mission.task]]
+    id = "t-56836ec5"
+    title = "Discriminate ordinary Swarm preview startup housekeeping in synthetic legacy-only homes: source audit finds pre-handler recovery/preferences and nested support-directory migration outside handler-only no-write evidence; qualify before any behavior change, preserving normal commands."
+
+  [[mission.task]]
+    id = "t-9be6304a"
+    title = "Qualify explicit owner template save-from one exact full Swarm ID: read once without quarantine, refuse future/negative schemas and unrepresentable surviving surface/loadout/state, preserve ordered duplicate roster/caps/authored task bytes as a documented projection; no launch or authorization transfer."
 
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
@@ -18226,6 +18250,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 S8 read-only prerequisites qualified, not public execution: template Store.LoadReadOnly/HistoryReadOnly/ListReadOnly share existing parser/version/locking with explicit no-quarantine mode; six actual legacy-delegating new-feature malformed/empty rename RED leaves then matching18PASS, complete library53normal/53race0skip, legacy body reversal exact. Workspace MemberNamesReadOnly avoids corrupt-state repair and unresolved/ambiguous unscoping; initial delegate RED7 then pre-treatment null/missing-override amendment RED8 with7 healthy/opposites, matching complete19normal/19race0skip and independent legacy reversal. Close only t-d1ea437d/t-bfe57554. CLI preview t-0896f405 and additive opaque read-only task delivery t-7be26da8 remain pending; their actual public fake-Git/two-pass and guard negatives are not completion. Broad S8 t-dddc04b3, execution/decompose/save-from and merge remain open. Normal source hooks/vet/build passed; root combined focused gates/normal land follow. No real agents/providers/native/owner settings/full repository suite/install/push/restart."
     at = "2026-10-18T07:30:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-18: bounded S8 preview foundations qualified together on whole8e82. Source-aware one-pass task APIs preserve opaque inserted values/no Git; exact-full-ID Swarm reader observes one bounded selected record without quarantine; management/preview CLI has actual loader/mutation/delivery/static-group omission REDs and matching GREEN; optional initial routes have 5 failed nodes/3 healthy in ignored-route baseline then distinct fake agent/profile/model/Claude-effort/verifier delivery with nil/global+A6 preserved. Combined179 library normal+179race,232 selected CLI normal+232race,16 focusedE2E PASS/0FAIL/0SKIP; affected vet/build0, actual generated references exact and global reference_errors0. Swarm help DOC_MISMATCH -> actual corrected help PASS; only4 generated Markdown flag rows changed,167verb JSON/rootgolden/HTML unchanged. Ordinary startup housekeeping remains UNQUALIFIED with separate pending t-56836ec5; declared preview routes are unvalidated, no public execute/detach/decompose/from/merge admission. Broad S8 remains OPEN. Future provenance t-8b8c65c7 and explicit capture t-9be6304a pending. No full repository suite/native/provider/install/push/restart; historical global54docs freshness remains NONACCEPTING."
+    at = "2026-10-18T08:00:03Z"
 
 [[mission]]
   id = "m-58d35481"
