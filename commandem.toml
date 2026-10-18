@@ -19499,6 +19499,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify notification-budget eligibility alignment and conservative unknown notify compatibility with synthetic RED/GREEN and affected race checks"
     done = true
 
+  [[mission.task]]
+    id = "t-7e029f20"
+    title = "Qualify doctor gather-warning verdict and summary consistency with semantic RED, exact omission and affected race controls"
+    done = true
+
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
     at = "2026-10-14T09:45:39Z"
@@ -19510,6 +19515,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded eligibility input alignment qualified 2026-10-18: current-policy synthetic board/inbox RED plus missing-flag warning RED; an introduced optional-Boolean mixed-batch regression was convicted and corrected with independently interpreted RawMessage flags. Final22 nodes18leaves PASS; affected cmd race26nodes and complete ownereye/notifications race24tests PASS; scoped vet/design-ID/build PASS. Explicitfalse is activity-only; unknown valid fields stay provisional with count-only UNKNOWN warning; no OS-delivery proof. No full Go suite, live owner audit, provider/native/install. This bounded child closes; original broad notification budget and Mission remain open."
     at = "2026-10-18T23:20:56Z"
+
+  [[mission.comment]]
+    text = "Bounded doctor gather-warning verdict qualified 2026-10-18: real command assembly appended warnings after scorer roll-up, leaving a PASS or stale summary despite delivered findings. Semantic1healthyPASS/5leafFAIL control ->6matchingPASS; exact treatment omission reproduces RED and restoration passes. Narrow helper recomputes its own severity/summary only, preserves original FAIL/Evidence/order and no-gather exact result. Affectedcmdrace33nodes and completeownereyerace16tests PASS; vet/design-ID/privatebuild PASS. Pure fixture assembly and source wiring only, not live doctor/gather or notification delivery; no full Go/native/provider/install. This bounded child done; broad render sentinel task/Mission remain open."
+    at = "2026-10-18T23:31:41Z"
 
 [[mission]]
   id = "m-262fa915"

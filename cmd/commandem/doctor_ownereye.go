@@ -84,12 +84,7 @@ func cmdDoctorOwnerEye(asJSON bool) int {
 
 	budget := ownerEyeNotificationBudget(events, surfaces, time.Now())
 	truthful := ownereye.ScoreTruthfulStatus(samples, ownerEyeSurfaceDisclosures())
-	sentinels := ownereye.ScoreRenderSentinels(surfaceJSONList(surfaces), claims)
-	for _, e := range gatherErrs {
-		sentinels.Findings = append(sentinels.Findings, ownereye.Finding{
-			Name: "gather", Status: ownereye.StatusWarn, Message: e,
-		})
-	}
+	sentinels := ownerEyeRenderSentinels(surfaceJSONList(surfaces), claims, gatherErrs)
 
 	report := ownereye.BuildReport(time.Now(), budget, truthful, sentinels)
 
@@ -120,6 +115,38 @@ func cmdDoctorOwnerEye(asJSON bool) int {
 		return 1
 	}
 	return 0
+}
+
+// Assemble only already-gathered sentinel evidence; gather warnings participate
+// in this check's verdict without altering the shared scorer or report builder.
+func ownerEyeRenderSentinels(surfaces []ownereye.SurfaceJSON, claims []ownereye.CountClaim, gatherErrs []string) ownereye.Check {
+	check := ownereye.ScoreRenderSentinels(surfaces, claims)
+	if len(gatherErrs) == 0 {
+		return check
+	}
+	for _, e := range gatherErrs {
+		check.Findings = append(check.Findings, ownereye.Finding{
+			Name: "gather", Status: ownereye.StatusWarn, Message: e,
+		})
+	}
+	var failed, warned int
+	for _, finding := range check.Findings {
+		switch finding.Status {
+		case ownereye.StatusFail:
+			failed++
+		case ownereye.StatusWarn:
+			warned++
+		}
+	}
+	passed := len(check.Findings) - failed - warned
+	if failed > 0 {
+		check.Status = ownereye.StatusFail
+		check.Message = fmt.Sprintf("%d failing, %d warning, %d passing", failed, warned, passed)
+	} else {
+		check.Status = ownereye.StatusWarn
+		check.Message = fmt.Sprintf("%d warning, %d passing", warned, passed)
+	}
+	return check
 }
 
 // ownerEyeSurfaceDisclosures states, as a plain fact about the real
