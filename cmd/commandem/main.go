@@ -70,5 +70,6 @@ func main() {
 		}
 	}
 	agents.OnAuthFailure = alertAuthFailure
+	agents.OnAuthFailureNotice = alertAuthFailureNotice
 	os.Exit(execute(os.Args[1:]))
 }

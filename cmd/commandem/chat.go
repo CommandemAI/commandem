@@ -142,6 +142,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	}
 	agentName = chatTransportAccountAgent(cmd, agentName)
 	var agentHome, accountIdentityHome string
+	accountSource := "unknown"
 	if agentaccount.Supports(agentName) {
 		account, err := agentaccount.Resolve(agentName, accountName)
 		if err != nil {
@@ -150,6 +151,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		accountName, agentHome = account.Name, account.RuntimeHome(agentName)
 		accountIdentityHome = account.Home
+		accountSource = chatAuthAccountSource(agentName, account, cmd.Flags().Changed("account"))
 	} else if accountName != "" && accountName != agentaccount.DefaultName {
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentName)
 		return 2
@@ -283,6 +285,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			WorkingDir:          cfg.WorkingDir,
 			AgentHome:           agentHome,
 			Account:             accountName,
+			AccountSource:       accountSource,
 			Mode:                mode,
 			ResumeID:            resume,
 			Model:               model,
@@ -313,15 +316,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	}
 
 	opts := agents.ChatOpts{
-		Project:    cfg.Name,
-		WorkingDir: cfg.WorkingDir,
-		AgentHome:  agentHome,
-		Account:    accountName,
-		Mode:       mode,
-		ResumeID:   resume,
-		Fork:       fork,
-		Model:      model,
-		Effort:     effort,
+		Project:       cfg.Name,
+		WorkingDir:    cfg.WorkingDir,
+		AgentHome:     agentHome,
+		Account:       accountName,
+		AccountSource: accountSource,
+		Mode:          mode,
+		ResumeID:      resume,
+		Fork:          fork,
+		Model:         model,
+		Effort:        effort,
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
 		// commandem binary errors on an unknown --flag (Go's flag pkg
@@ -360,4 +364,17 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// chatAuthAccountSource records provenance without changing selected homes or
+// the existing account/session identity. The notice resolver separately proves
+// any inherited named-profile match, and otherwise reports unknown.
+func chatAuthAccountSource(agent string, p agentaccount.Profile, explicit bool) string {
+	if explicit {
+		return "flag"
+	}
+	if _, inherited := envSelectedAccount(agent, p.RuntimeHome(agent)); inherited {
+		return "env"
+	}
+	return "default"
 }
