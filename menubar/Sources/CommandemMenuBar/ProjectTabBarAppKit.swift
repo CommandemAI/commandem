@@ -66,6 +66,7 @@ struct ProjectGroupBarHost: View {
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
 
     private var accent: NSColor {
+        if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return color }
         if let c = AccentChoice(rawValue: accentName)?.color { return NSColor(c) }
         return .controlAccentColor
     }
@@ -152,7 +153,8 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProjectGroupChipBarView,
                       context: Context) -> CGSize? {
-        CGSize(width: nsView.fittingSize.width, height: ProjectGroupChipBarView.barHeight)
+        let fitting = nsView.fittingSize
+        return CGSize(width: fitting.width, height: max(ProjectGroupChipBarView.barHeight, fitting.height))
     }
 }
 
@@ -277,6 +279,8 @@ final class ProjectGroupChipBarView: NSStackView {
         self.iconsOnly = iconsOnly
         self.accent = accent
         self.dark = dark
+
+        glassTrack.update(accent: accent, dark: dark)
 
         // Returning to the rendered style cancels an obsolete request
         // deferred during this press; release must apply the latest request.

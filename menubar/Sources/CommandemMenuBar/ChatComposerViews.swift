@@ -396,6 +396,7 @@ extension ChatPaneView {
                           agentMentions: MentionRoute.agents,
                           onSend: submit,
                           onManualClear: chat.abandonSuggestionOnManualDraftClear,
+                          onFocusChange: { composerFocused = $0 },
                           onRecall: historyPrev,
                           onRecallForward: historyNext,
                           onRecallCancel: historyCancel,
@@ -439,11 +440,11 @@ extension ChatPaneView {
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame
                 // negotiation that stormed (see ComposerField.sizeThatFits).
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.top, Space.sm)
                 .padding(.bottom, Space.xs)
 
-            Divider().opacity(0.6)
+            Divider().opacity(0.25).padding(.horizontal, 12)
 
             // The bottom bar behind an ISOLATION BOUNDARY (phase 18,
             // probe-convicted): its Menus/Pickers are eager AppKit pop-ups
@@ -471,18 +472,7 @@ extension ChatPaneView {
                 bottomBar(canSend: canSend)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Radius.lg)
-                // The composer is the chat pane's largest persistent inset.
-                // Reading the palette directly also works across the nested
-                // IsolatedHost boundaries, whose SwiftUI environment does not
-                // inherit the window root's theme modifiers.
-                .fill(Surface.inset.color ?? Color(nsColor: .textBackgroundColor))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.lg)
-                        .strokeBorder(.secondary.opacity(0.25))
-                )
-        )
+        .background(ComposerChromeBackground(focused: $composerFocused))
         .padding(Space.sm)
     }
 
@@ -537,7 +527,7 @@ extension ChatPaneView {
             }
             composerActionButton(canSend: canSend)
         }
-        .padding(.horizontal, Space.sm)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
     }
 

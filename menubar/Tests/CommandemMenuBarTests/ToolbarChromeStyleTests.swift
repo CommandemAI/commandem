@@ -16,6 +16,15 @@ import XCTest
 @MainActor
 final class ToolbarChromeStyleTests: XCTestCase {
 
+    private func assertRenderedGeometry(_ bar: NSStackView, style: ToolbarChromeStyle,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(bar.fittingSize.height, style == .glass ? 34 : 28, accuracy: 0.5,
+                       "natural height follows rendered style", file: file, line: line)
+        XCTAssertEqual(bar.edgeInsets.top, style == .glass ? 3 : 0, file: file, line: line)
+        XCTAssertEqual(bar.edgeInsets.bottom, style == .glass ? 3 : 0, file: file, line: line)
+    }
+
+
     // MARK: ToolbarChromeStyle.resolve -- precedence
 
     func testResolveFollowsExplicitOverrideEvenWhenThemeDiffers() {
@@ -179,6 +188,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         guard let pressedChip = bar.chipView(for: 0) else {
             return XCTFail("chip 0 should exist after the glass apply()")
         }
+        assertRenderedGeometry(bar, style: .glass)
         bar.chipPressBegan() // simulates mouseDown on a chip -- a press is now in flight
         bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .underline,
                   dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
@@ -187,9 +197,11 @@ final class ToolbarChromeStyleTests: XCTestCase {
         XCTAssertTrue(bar.chipView(for: 0) === pressedChip,
                       "a style-only rebuild must be DEFERRED while a chip reports a press in flight, "
                       + "exactly the detachment risk Codex's fix closes for selection")
+        assertRenderedGeometry(bar, style: .glass)
         bar.chipPressEnded() // simulates mouseUp/drag-end -- the deferred rebuild should now fire
         XCTAssertFalse(bar.chipView(for: 0) === pressedChip,
                        "the deferred style rebuild must replay the instant the last press ends")
+        assertRenderedGeometry(bar, style: .underline)
     }
 
     private let fixtureGroups: [ProjectTabBar.Group] = [
@@ -252,6 +264,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
                   onMoveGroup: { _, _ in }, onSetIconsOnly: { _ in }, onSetIconSizeRaw: { _ in },
                   onReset: {})
         let pressed = projectGroupChips(bar).map(ObjectIdentifier.init)
+        assertRenderedGeometry(bar, style: .glass)
         bar.chipPressBegan() // simulates mouseDown on a group chip -- a drag may be starting
         bar.apply(allGroups: fixtureGroups, visibleGroups: fixtureGroups, activeTab: .chat,
                   hiddenRaw: "", iconsOnly: false, iconPointSize: 13, iconSizeRaw: "medium",
@@ -261,9 +274,11 @@ final class ToolbarChromeStyleTests: XCTestCase {
                   onReset: {})
         XCTAssertEqual(projectGroupChips(bar).map(ObjectIdentifier.init), pressed,
                        "a style-only rebuild must be DEFERRED while a group chip is mid-press/drag")
+        assertRenderedGeometry(bar, style: .glass)
         bar.chipPressEnded()
         XCTAssertNotEqual(projectGroupChips(bar).map(ObjectIdentifier.init), pressed,
                           "the deferred style rebuild must replay the instant the last press ends")
+        assertRenderedGeometry(bar, style: .underline)
     }
 
     // Latest-request controls: actual bar/chip identities and rendered fills,
@@ -277,12 +292,16 @@ final class ToolbarChromeStyleTests: XCTestCase {
                     closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
             }
             apply(initial)
+            assertRenderedGeometry(bar, style: initial)
             let original = try XCTUnwrap(bar.chipView(for: 0))
             bar.chipPressBegan()
             apply(initial == .glass ? .underline : .glass)
+            assertRenderedGeometry(bar, style: initial)
             apply(initial)
+            assertRenderedGeometry(bar, style: initial)
             XCTAssertTrue(bar.chipView(for: 0) === original, "pending style must not detach pressed chip")
             bar.chipPressEnded()
+            assertRenderedGeometry(bar, style: initial)
             XCTAssertTrue(bar.chipView(for: 0) === original, "reversed style request must cancel its superseded rebuild")
             let tracks = bar.subviews.compactMap { $0 as? ToolbarGlassTrackView }
             XCTAssertEqual(tracks.filter { !$0.isHidden }.count, initial == .glass ? 1 : 0)
@@ -300,13 +319,17 @@ final class ToolbarChromeStyleTests: XCTestCase {
                     onMoveGroup: { _, _ in }, onSetIconsOnly: { _ in }, onSetIconSizeRaw: { _ in }, onReset: {})
             }
             apply(initial)
+            assertRenderedGeometry(bar, style: initial)
             let original = projectGroupChips(bar).map(ObjectIdentifier.init)
             XCTAssertEqual(original.count, 2)
             bar.chipPressBegan()
             apply(initial == .glass ? .underline : .glass)
+            assertRenderedGeometry(bar, style: initial)
             apply(initial)
+            assertRenderedGeometry(bar, style: initial)
             XCTAssertEqual(projectGroupChips(bar).map(ObjectIdentifier.init), original)
             bar.chipPressEnded()
+            assertRenderedGeometry(bar, style: initial)
             XCTAssertEqual(projectGroupChips(bar).map(ObjectIdentifier.init), original,
                            "returning to the rendered style must cancel the old deferred request")
             let tracks = bar.subviews.compactMap { $0 as? ToolbarGlassTrackView }
