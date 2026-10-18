@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Scarcrux/commandem/internal/setupstate"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +17,13 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: setup currently provides a read-only agent inventory; use --json or --check (see account, doctor --deps, clis and provider).")
 		return 2
 	}
-	report, err := collectSetupAgentInventory(cmd.Context(), only)
+	var report setupstate.InventoryReport
+	var err error
+	if only == "gh" {
+		report = collectSetupGHInventory(cmd.Context())
+	} else {
+		report, err = collectSetupAgentInventory(cmd.Context(), only)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		if failure, ok := err.(*setupInventoryError); ok {
@@ -28,6 +35,8 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		if code := emitJSON(report); code != 0 {
 			return code
 		}
+	} else if only == "gh" {
+		fmt.Print(setupGHInventoryText(report))
 	} else {
 		fmt.Print(report.Text())
 	}
