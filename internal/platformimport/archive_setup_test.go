@@ -225,8 +225,21 @@ func TestArchiveSetupUnsafeObjectsRemainUnchanged(t *testing.T) {
 			return filepath.Join(name, "archive")
 		}},
 		{"parent_setgid", "mode", func(t *testing.T, base string) string {
+			// A successful Chmod can drop setgid when the inherited group is
+			// not our effective group. Deliver the unsafe fixture, then verify it.
+			if err := os.Chown(base, -1, os.Getegid()); err != nil {
+				t.Fatal("private setgid fixture group preparation failed")
+			}
 			name := filepath.Join(base, "parent")
 			archiveSetupDirectory(t, name, os.ModeSetgid|0o700)
+			info, err := os.Lstat(name)
+			if err != nil {
+				t.Fatal("private setgid fixture observation failed")
+			}
+			stat, ok := info.Sys().(*syscall.Stat_t)
+			if !ok || stat == nil || stat.Gid != uint32(os.Getegid()) || info.Mode()&os.ModeSetgid == 0 {
+				t.Fatal("private setgid fixture was not delivered")
+			}
 			return filepath.Join(name, "archive")
 		}},
 		{"git_directory", "git", func(t *testing.T, base string) string {
