@@ -230,3 +230,42 @@ right-button strip are unchanged. No installed owner-app action, global input,
 permission/signing change, provider call, install, restart or push was performed.
 Normal full-suite acceptance of this test/report unit is separate from this
 inconclusive native result and must not reclassify it.
+
+### Actual engine lifecycle observation prerequisite (2026-10-18)
+
+The held-right adapter needs the existing engine's actual lifecycle, while the
+existing recognizer, profile and action dispatch remain the single authority.
+A13's diagnostic AppKit receiver demonstrated empty restoration, recognized
+release and cancellation after framework recognition. In the cancellation arm,
+the pass-through event witness saw the original UP but the cancelled framework
+wrapper did not receive it. A future adapter must therefore retire the retained
+engine latch using the existing pass-through release observation, bound to the
+exact captured cycle/window/button identity. This is cleanup only: no replay,
+second classification, duplicate dispatch or current-hover retargeting.
+
+The A15 pre-began-cancellation baseline returned the desired no-native-action
+result before this observation instrument was applied. The framework remained
+possible through the observation and reset after window closure. That result
+neither convicted unsafe native fallback nor proved true discard versus retained
+buffering, later-stream recovery or supported global hierarchy. The earlier
+A13/A15 fixtures also recorded an unsupported NSHostingView subview warning.
+Those limitations remain; the observation seam is not a fix for an observed
+unsafe-fallback defect and does not activate held-right input.
+
+`DesktopGesturePadNSView.cycleObserver` is nil by default. Its transient typed
+accepted-start/context/cycle and actual first terminal result are not encoded,
+logged or exported. Clock and move can emit a terminal before their cleanup
+`cancel` returns nil, so the instrument retains that actual result and reason.
+Release latches its first result before native/action callbacks can reenter
+cancellation, then notifies only after its existing cleanup returns. Observers
+never dispatch actions. Each cycle captures its observer and prevents duplicate
+notification before invoking it; consumers must weakly capture UI owners and
+reject late old-cycle observations. The legacy unconditional cleanup's behavior
+for a synchronously reentrant new DOWN is not changed or claimed fixed.
+
+Focused actual-engine tests use plain NSView/window fixtures and inert callbacks
+to check all four terminal emission sites, context/reason retention, release
+cleanup ordering, captured cycle identity, reentrant once-only delivery and
+unchanged nil-default effects. Global right-button routing, all six region
+admissions, child arbitration, real sidebar/native-text context preservation and
+supported production hierarchy remain separate acceptance work.

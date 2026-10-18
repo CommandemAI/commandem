@@ -169,6 +169,17 @@ struct DesktopGesturePad: NSViewRepresentable {
     static func dismantleNSView(_ view: DesktopGesturePadNSView, coordinator: ()) { view.cancel(.viewRemoved) }
 }
 
+/// Optional observation of the actual engine cycle; observers never dispatch.
+/// Cycle identity belongs to accepted DOWN, not the current pane after a rebind.
+struct DesktopGestureCycleObservation {
+    enum Event {
+        case started(InvocationContext)
+        case terminal(GestureRelease)
+    }
+    let cycle: UInt64
+    let event: Event
+}
+
 /// Only this visible pane-chrome strip owns secondary-button capture. Ordinary
 /// controls/editors/transcripts never participate in this view's hit region.
 @MainActor
@@ -193,8 +204,44 @@ final class DesktopGesturePadNSView: NSView {
     private var timer: Timer?
     private var terminal = false
     private var didDraw = false
+    /// Historical stroke observation; active/current ownership is checked separately.
+    var hasDrawnStroke: Bool { didDraw }
     private var lastDirections: [GestureDirection] = []
     private var previewAction: DesktopGestureAction?
+    // Nil preserves the existing middle/strip callback behavior. The adapter
+    // receives actual results, never a classification inferred from UI text.
+    var cycleObserver: ((DesktopGestureCycleObservation) -> Void)?
+    private var nextObservationCycle: UInt64 = 0
+    private var observedCycle: ObservedCycle?
+
+    @MainActor
+    private final class ObservedCycle {
+        let id: UInt64
+        let observer: (DesktopGestureCycleObservation) -> Void
+        private var firstTerminal: GestureRelease?
+        private var terminalDelivered = false
+        var releaseDeferrals = 0
+        init(id: UInt64, observer: @escaping (DesktopGestureCycleObservation) -> Void) {
+            self.id = id; self.observer = observer
+        }
+        func latch(_ result: GestureRelease) {
+            // Release can dispatch a callback that synchronously calls cancel;
+            // the local recognizer copy may not yet be stored. First wins.
+            if firstTerminal == nil { firstTerminal = result }
+        }
+        func notifyIfReady() {
+            guard releaseDeferrals == 0, !terminalDelivered, let firstTerminal else { return }
+            terminalDelivered = true // Before observer reentrancy.
+            observer(DesktopGestureCycleObservation(cycle: id, event: .terminal(firstTerminal)))
+        }
+    }
+    private func beginObservation(context: InvocationContext) {
+        guard let cycleObserver else { observedCycle = nil; return }
+        nextObservationCycle &+= 1
+        let cycle = ObservedCycle(id: nextObservationCycle, observer: cycleObserver)
+        observedCycle = cycle
+        cycle.observer(DesktopGestureCycleObservation(cycle: cycle.id, event: .started(context)))
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         // A user who never turned gestures on, and isn't practicing, gets no
@@ -267,16 +314,25 @@ final class DesktopGesturePadNSView: NSView {
                 guard let self, !self.terminal, var recognizer = self.recognizer else { return }
                 let result = recognizer.advanceClock(to: ProcessInfo.processInfo.systemUptime, currentContext: self.context())
                 self.recognizer = recognizer
-                if result != nil { self.cancel(.timeout) }
+                if let result {
+                    // advanceClock already emitted this real terminal result;
+                    // the cleanup cancel below may return nil. Keep its reason.
+                    self.observedCycle?.latch(result)
+                    self.cancel(.timeout)
+                }
             }
         }
+        beginObservation(context: origin)
     }
     override func rightMouseDragged(with event: NSEvent) {
         guard down != nil, !terminal, var recognizer else { return }
         guard event.windowNumber == window?.windowNumber else { cancel(.windowChanged); return }
         let result = recognizer.move(sample(event), currentContext: context())
         self.recognizer = recognizer
-        if result != nil { cancel(.platformCancelled); return }
+        if let result {
+            observedCycle?.latch(result) // move already emitted the actual result.
+            cancel(.platformCancelled); return
+        }
         lastDirections = recognizer.directions
         didDraw = didDraw || !lastDirections.isEmpty
         updatePreview()
@@ -311,10 +367,17 @@ final class DesktopGesturePadNSView: NSView {
     }
     override func rightMouseUp(with event: NSEvent) {
         guard let down else { return }
-        defer { finish() }
+        let cycle = observedCycle
+        cycle?.releaseDeferrals += 1
+        defer {
+            finish()
+            cycle?.releaseDeferrals -= 1
+            cycle?.notifyIfReady() // Native restoration only after cleanup.
+        }
         guard !terminal, var recognizer, event.windowNumber == window?.windowNumber else { return }
         let result = recognizer.release(sample(event), currentContext: context())
         guard let result else { return }
+        cycle?.latch(result) // BEFORE nativeClick/perform and possible reentry.
         switch result.result {
         case .empty:
             if !didDraw {
@@ -340,9 +403,14 @@ final class DesktopGesturePadNSView: NSView {
     }
     func cancel(_ reason: GestureCancellationReason) {
         guard down != nil else { return }
-        terminal = true; _ = recognizer?.cancel(reason)
+        let cycle = observedCycle
+        terminal = true
+        if let result = recognizer?.cancel(reason) { cycle?.latch(result) }
         previewText = ""; previewAction = nil; overlay?.removeFromSuperview(); overlay = nil
         timer?.invalidate(); timer = nil
+        // Retained button/key latch is intentionally not called fully finished.
+        // A reentrant release defers this observer until its cleanup returns.
+        cycle?.notifyIfReady()
         // Keep the original-button latch until its release. Late drags cannot
         // resurrect the action or reinterpret this owned sequence as a click.
     }
