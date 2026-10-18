@@ -18377,6 +18377,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-2d1a654c"
     title = "Reconcile reviewed handbook CLI anchors for the bounded setup command with inherited acp/codescan/op contract drift; preserve provenance and qualify narrow source bindings without automatic whole-manifest restamping."
 
+  [[mission.task]]
+    id = "t-3ba4b32b"
+    title = "Bounded G7 runtime auth alerts: qualify final-owner Claude/Codex/Gemini failures and healthy/recovered/cancelled opposites with proven nonsecret profile binding or explicit unknown attribution; status banner and real OS delivery remain open."
+
   [[mission.comment]]
     text = "2026-10-13 15:5x: Q1 landed (acctquick 98e2dfd1/0c91368f/671eccae, after an Opus review fixed personal-org-name leakage and API-key billing precedence) and Q3 landed (slackhyg 2723448d/adf27817: webhook URL out of the plist into a 0600 file, slack_webhook_url/linear_team_id real prefs, https enforced). Stacked final tree passed full cmd/e2e."
     at = "2026-10-13T19:53:35Z"
@@ -18404,6 +18408,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded G5 t-8d3d4fd4 sourcece43d80b: current-source5 negative leaves/7 assertions convict substring false readiness, unconfirmed-to-signout mapping and guarded status writes; matching81normal81race plus actual receipt-wiring3normal3race and2 E2E pass. Combined first CLI retained159PASS/1 inherited order-assumption FAIL: both exact profile homes arrived reversed from2worker collector. Exact whole-line multiplicity repair preserves routing requirement; matching160CLI/27E2E/75privacy PASS, affected vet/build and unchanged generated refs exact. No production change for test repair, no live account/Claude canary/fullGo/native/provider/install claims. Broad G5 and wizard/cache/permissions remain open."
     at = "2026-10-17T22:59:20Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 correction to earlier bounded setup qualification: completeprivacygate check exposed missing newfixedstatus seamregistry row for internal/setupstate/probe.go; exactcleanmainreader FAIL, original94PASS1FAIL normal/race retained. Sourceaudit confirms onlyfixedclaude authstatusJSON/codexloginstatus, noprojectpayload/prompt, purestatusenv. Addoneexplicit reasonrow, keepdetectorunchanged. Matching completeaffected134PASS plus190CLI/27E2E/vet/build/refequality PASS. No realaccount/provider/native/canary or fullGo claim."
+    at = "2026-10-18T00:54:12Z"
 
 [[mission]]
   id = "m-ad137ec2"
@@ -18570,6 +18578,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Bounded D6 runtime: qualify opt-in --include-owned CLI listing/create/cancel plus durable one-attempt delivery through existing notify watcher; preserve legacy default JSON and keep native reminder-panel/inbox parity open."
     done = true
 
+  [[mission.task]]
+    id = "t-4eb0361a"
+    title = "Qualify owned reminder notification transport unavailable/unknown outcomes and finite context-bound exact-child Start/Wait; preserve legacy attention notifier semantics, pending remainder and no-replay behavior; real OS display remains unobserved."
+    done = true
+
+  [[mission.task]]
+    id = "t-f29ba019"
+    title = "Join the owned reminder watcher before notify command return: qualify extracted production lifecycle with a real owned child, attention-return sentinel and parent-live opposite, then cancel only the derived child context and wait; legacy directive sender supervision remains separate."
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -18657,6 +18674,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 bounded reminder child t-df39301a: source9d00bb42 qualified actual two-due shutdown RED->GREEN, durable pre-send one-attempt claim with interrupted delivery_unknown, process/thread claim exclusion, current ownership recheck, future preservation and serialized quarantine controls. Package37 normal/111 race-repeat PASS,37 focused CLI/74 race-repeat PASS and compiled create/list/cancel journey PASS. Combined146 CLI/26 E2E nodes plus affected vet/build PASS on whole89581046. --include-owned preserves old default panel rows. Real OS delivery/Linux transport, native panel, Inbox, recurring schedules and broad D6 remain open; no real notification/provider call was made."
     at = "2026-10-17T22:27:20Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 bounded transport t-4eb0361a: six intended NEW FEATURE instrument failures become identical matching16PASS; existing package39normal78race/CLI51normal102race/publicjourney1PASS. Exact actualchild Start/Wait/contextcancel is observed; unavailable becomes fixedfailure, started interruption stays unknown and later due remains pending, no replay. Linux/Windows compilation only PASS on pinnedSDK; historical focused toolchain path observed but binary hash not retained at runtime. Root final134affected/190CLI/27E2E plus vet/build/refequality PASS on pinnedcachedGo. Legacy sendNotification behavior unchanged; OSdisplay/Linuxruntime/descendants unqualified. Separate notify-command join child remains pending after actual1earlyreturnRED/3healthy."
+    at = "2026-10-18T00:54:09Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
@@ -20149,6 +20170,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-e082d300"
     title = "Invalidate persisted workspace privacy scans across scanner contract changes: qualify genuine legacy-cache output against current uncached same-input scan, preserving deliberate unchanged-HEAD dirty-edit cache behavior."
+    done = true
+
+  [[mission.task]]
+    id = "t-71713f11"
+    title = "Qualify privacy-receipt installation salt initialization across independent CLI processes before changing first-writer coordination; retain existing receipt contract and log locking, no owner data or raw-salt output."
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20205,6 +20231,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 scanner followup: b21c1920 physical budget instrument convicts3 negative/5 healthy original outcomes; identical8 matching cases preserve healthy observations and public counters, package64normal64race PASS. a7477abc exact filename identity convicts7 actual realGit/explicit selection failures with3 healthy; identical10 matching and75normal75race PASS. Final combined75privacy/160CLI/27E2E plus affected vet/build and unchanged generated refs PASS. Only physical content-read accounting and exact whitespace filename identity changed; passive observer not shipped, filename unit does not rerun physical counts, full37-row corpus outcomes unchanged. Future cache-contract task is source-only, not included; native privacy acknowledgement/preview remain open."
     at = "2026-10-17T22:59:20Z"
+
+  [[mission.comment]]
+    text = "2026-10-17 cache child t-e082d300: genuine oldscanner-produced v1cache at unchanged ownedprojectHEAD/policy reports0findings while currentuncached reports1; currentconsumer wronglyreuses0, then exactsameinputs keyv2 matchingfinds1. Derived persistentregression fixture sourcedONLYfromrealcapture independently RED/GREEN; currentcachehit and deliberate unchangedHEAD dirty-edit behavior retained. Normal/race affected94PASS1FAIL each retained: OUR earlier setupstatus seamregistry omission, reproduced on cleanmain, not cache regression. Root fixedoneexplicitstatusonly reasonrow and completeaffected134PASS/190CLI/27E2E plus vet/build/refs PASS. No cache TTL/schema/dirtyeditpolicy change, no broader detector/provider claim."
+    at = "2026-10-18T00:54:11Z"
 
 [[mission]]
   id = "m-983a102b"

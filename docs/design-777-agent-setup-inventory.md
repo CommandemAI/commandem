@@ -112,3 +112,29 @@ grant, UI, cache, notification, all-infrastructure inventory or interactive
 setup was qualified. Broad G2/G3 remain open. Actual vendor CLI side effects
 remain outside the fake read-only qualification; this implementation does not
 claim an OS sandbox around a vendor executable.
+
+
+## Subsequent privacy seam-registry reconciliation
+
+The later cache-contract unit's complete privacygate run found our earlier
+setup probe missing from the source-owned provider-spawn registry. Both normal
+and race affected runs retained 94 passing nodes and one
+`TestPrivacyGateSeamCoverage` failure; an exact-ID clean-main source-reader
+control failed on the same missing `internal/setupstate/probe.go` entry. This
+was an omission in this setup unit, not a cache-key regression. Earlier focused
+CLI/E2E qualification did not execute this complete static registry guard.
+
+Source review confirms the production factory admits only fixed
+`claude auth status --json` and `codex login status` commands, with no project
+payload or prompt and pure status environments. Gemini reads configuration and
+creates no provider process here. The registry now records precisely that
+reason, alongside the existing doctor/account/model fixed-status entries.
+The detector and its missing-seam failure remain unchanged; no provider query
+or project-content path is exempted. Vendor internals and real network/account
+behavior remain unqualified. Matching complete affected checks are recorded at
+integration, with the original failing runs retained.
+
+Matching integration now passes all 134 nodes across privacy, privacygate and
+agentreminders, plus 190 selected CLI nodes and 27 public E2E nodes, with no
+failures/skips. Affected vet/build pass and generated CLI references are exact.
+This is focused affected-package acceptance, not a full repository test run.

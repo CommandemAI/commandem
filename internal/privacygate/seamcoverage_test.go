@@ -53,6 +53,8 @@ var spawnSeams = map[string]seamStatus{
 		reason: "auth status and login; no project context"},
 	"cmd/commandem/model.go": {
 		reason: "login status and model listing; no project context"},
+	"internal/setupstate/probe.go": {
+		reason: "bounded profile health only: fixed claude auth status --json or codex login status argv, no project payload or prompt; pure status environments, Gemini configuration read without a provider spawn"},
 }
 
 var (
