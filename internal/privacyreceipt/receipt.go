@@ -73,7 +73,22 @@ func DigestFindings(findings []privacy.Finding) ([]string, error) {
 	if os.IsNotExist(err) {
 		salt = make([]byte, 32)
 		if _, err = rand.Read(salt); err == nil {
-			err = store.WriteAtomic(saltPath, salt, 0o600)
+			// Separate processes may both have observed absence. Serialize the
+			// publication and re-read so every caller uses the first winner.
+			var release func()
+			release, err = store.Lock(saltPath)
+			if err == nil {
+				persisted, readErr := os.ReadFile(saltPath)
+				switch {
+				case readErr == nil:
+					salt = persisted
+				case os.IsNotExist(readErr):
+					err = store.WriteAtomic(saltPath, salt, 0o600)
+				default:
+					err = readErr
+				}
+				release()
+			}
 		}
 	}
 	if err != nil {
