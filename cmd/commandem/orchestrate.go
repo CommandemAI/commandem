@@ -973,8 +973,36 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 
 // projectAssignment is one (project, task) pair for a cross-project fan-out.
 type projectAssignment struct {
-	proj registry.ProjectConfig
-	task string
+	proj  registry.ProjectConfig
+	task  string
+	route *initialWorkerRoute
+}
+
+// initialWorkerRoute changes only declared initial-worker routing. Empty fields
+// inherit shared options; nil keeps every established caller unchanged.
+type initialWorkerRoute struct {
+	role, agent, account, model, effort, verify string
+}
+
+func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (acrossRunOpts, error) {
+	if route == nil {
+		return opts, nil
+	}
+	if route.role != "" && !roles.Role(route.role).Valid() {
+		return opts, fmt.Errorf("invalid initial worker role %q", route.role)
+	}
+	for _, field := range []struct {
+		dst   *string
+		value string
+	}{
+		{&opts.role, route.role}, {&opts.agent, route.agent}, {&opts.account, route.account},
+		{&opts.model, route.model}, {&opts.effort, route.effort}, {&opts.verifyCmd, route.verify},
+	} {
+		if field.value != "" {
+			*field.dst = field.value
+		}
+	}
+	return opts, nil
 }
 
 // acrossRunOpts carries the dispatch knobs shared by the cross-project
@@ -1038,6 +1066,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		return nil, fmt.Errorf("load limit settings: %w", prefsErr)
 	}
 	resolveAssignment := func(id int, a projectAssignment, opts acrossRunOpts) error {
+		var routeErr error
+		opts, routeErr = initialAssignmentOptions(opts, a.route)
+		if routeErr != nil {
+			return fmt.Errorf("%s: %w", a.proj.Name, routeErr)
+		}
 		o := opts
 		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
 		var err error
@@ -1109,12 +1142,13 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		roster := make([]swarm.Worker, len(assignments))
 		for i, a := range assignments {
 			b := bindings[i+1]
-			effort := o.effort
+			initialOpts := workerOptions[i+1]
+			effort := initialOpts.effort
 			if effort == "" {
 				effort = b.Effort
 			}
 			roster[i] = swarm.Worker{Project: a.proj.Name, Task: a.task, Role: string(b.Role),
-				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account}
+				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account, Verify: initialOpts.verifyCmd}
 		}
 		l, err := beginSwarm(o.swarm, roster, swarm.Caps{MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget, Fanout: o.fanout}, o.verifyCmd)
 		if err != nil {
