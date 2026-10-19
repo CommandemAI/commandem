@@ -41,6 +41,10 @@ func dispatchSavedLocalMarkdownCommentPreview(cmd *cobra.Command) (bool, int) {
 		fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment:", savedLocalMarkdownCommentPreviewDiagnostic(err))
 		return true, 1
 	}
+	if err := collabsync.ValidateSavedLocalMarkdownCommentRequest(request); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment:", savedLocalMarkdownCommentPreviewDiagnostic(err))
+		return true, 1
+	}
 	plan, err := collabsync.InspectSavedLocalMarkdownComment(collabsync.DefaultOperationsStore(), request)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment:", savedLocalMarkdownCommentPreviewDiagnostic(err))
