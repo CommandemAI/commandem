@@ -21389,4 +21389,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   status = "done"
   note = "Owner explicitly requested website/preprint publication. Landed80b54563 and deployed exact narrow packagea458f646-3063-4f45-9dc5-36f37b744edd to commandem.app. Current13-page PDF hash91c19256 matches live. Research hub/report/Journal link added;74baseline static files and Functions preserved. All6live desktop/mobile checks pass with0JS/CSP/resource errors.77custom-domain assets exact; robots has hosting-managed content signals while immutable robots matches source. Correct3registry v1 GET/HEAD endpoints200. Repo independently verified PRIVATE; planned open-source release not performed. Broad current-checkout documentation drift recorded and not restamped or published."
   issue = 0
+
+[[mission]]
+  id = "m-e5f68f58"
+  title = "Publish the owner-authorized named manuscript byline"
+  status = "now"
+  note = "Owner requested both manuscript authors by name. Update visible PDF byline, contributions, PDF metadata and existing research report/card. Use the verified production package with only3changedpublicfiles; preserve all other static assets and Functions. Scoped correction does not change private source access, scientific results or repository visibility. Exact manuscript verified in mids-capstone9f89557; live exact-byte/name checks required after deployment."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -61,3 +61,33 @@ is separately inspected in desktop and narrow browser renders. Deployment and
 live byte/route checks are recorded on the roadmap and in private release
 receipts. Website publication does not change GitHub visibility or profile
 settings and does not submit the fellowship application.
+
+## Named authorship correction
+
+The owner explicitly requested both named authors in the manuscript and
+corresponding website byline, superseding the generic project-team attribution
+for this exact paper. Source revision `mids-capstone` `9f89557` retains 13 pages;
+new PDF SHA256 is `6f1b5d5e79f73d6177872143a028e5ae76c9935c1d5505069f58d28049968415`. Named PDF author metadata and visible
+attributions agree. The existing manuscript verifier passes 22 controls,
+three SciPy comparisons, 15 source hashes, numeric readback and text bounds.
+All 13 rendered pages were inspected; 14 scientific artifacts, including all
+data/results/figures, remain byte-identical. No model run or independent label
+adjudication occurred.
+
+The scoped publication replaces only the report HTML, research-hub HTML and
+PDF in the previously reviewed 80-file production package. All other static
+files and Functions are preserved. Before changing it, 77 served files match
+the prior release; the custom-domain robots response matches its archived
+Cloudflare-generated content (not the uploaded robots file). All 80 local
+baseline files match the prior manifest. The deployment-only hostname returns
+403 in this session; custom-domain checks and the canonical Pages deployment
+list identify the production baseline. This does not certify unrelated newer
+product/docs changes or change repository visibility.
+
+The current-source `test_verify_site.py` was run for this correction and fails
+on the same four activity/agents reference-summary mismatches as unmodified
+primary; the Python 3.14 failure formatter then errors. A separate Python 3.13
+readback confirms identical four-item error lists. This is not reported as a
+passing broad source gate. The scoped 80-file package passes all local links,
+source/PDF bindings, exact three-file inventory and negative contamination
+controls; the desktop author byline and download link were browser reviewed.
