@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "mission_id": "m-914cd4b5",
-  "status": "original_pixels_and_privacy_independently_reviewed; responsive_site_rendering_pending",
+  "status": "Commandem_Home_Table_published_and_live_verified; portfolio_candidates_local_only",
   "capture_driver_sha256": "f43a833d76b75fe645e605e09fddee337703cd107210d6ec4f66b68294531e94",
   "assets": [
     {
@@ -61,5 +61,7 @@
     "menubar/Sources/CommandemMenuBar/OverviewDialog.swift": "b5a30a8c12d1dbef97ee65955bb242dcdbda28d17688cba2049283f98ccb62ad",
     "menubar/Sources/CommandemMenuBar/HomeCommandCenter.swift": "391c61d571031c71c3821c53ffe542294522adc4453b0776ce449fdc006480ce",
     "menubar/Sources/CommandemMenuBar/RoadmapBoardView.swift": "09ee6a12c27e8df1addae87a8305a68637d228bbb0326d7ec71dcc197545c461"
-  }
+  },
+  "commandem_deployment": "e2c71fcf",
+  "responsive_scope": "Actual default desktop1366CSS pixels and narrow312CSS pixels; loaded actual image dimensions/aspect ratios and no horizontal overflow. Not whole-site certification."
 }

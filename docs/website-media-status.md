@@ -8,17 +8,17 @@ Last checked: 2026-10-19. Controlling Mission: 697 (`m-914cd4b5`).
 Machine-readable consumer inventory: [website-media-inventory.json](website-media-inventory.json).
 Capture history: [website source refresh](design-697-website-source-refresh.md).
 
-## What is stale
+## Findings and remaining stale media
 
 The live marketing screenshots on **commandem.app**, **scarcrux.com** and
-**scarpelli.ai** were confirmed stale. A new Home/Table bundle is now qualified
-and replaced in Commandem source; publication and portfolio transfer are
-tracked separately below.
+**scarpelli.ai** were confirmed stale. The new Home/Table bundle is now published on Commandem. Both portfolio
+source candidates are committed but not landed or deployed; their blockers
+are recorded below.
 A filename containing “current” is not evidence of current product appearance.
 
-- Commandem's homepage hero lacks the separate Review queue row present in the
-  current Home component. The Plan image also needs an explicit Table/Board
-  binding; do not relabel a Board capture as Table.
+- Before this refresh, Commandem's homepage hero lacked the separate Review
+  queue row present in the current Home component. Home and an explicitly
+  selected Table are now replaced; never relabel a Board capture as Table.
 - Scarcrux's homepage and `/projects/commandem` import four marketing captures
   whose source README records October 7 capture from an October 5 debug build:
   overview, saved views, planning and routing. Fresh live HTTPS reads on
@@ -75,7 +75,7 @@ to the screenshot issue is unproven and it must not be silently regraded.
 6. Record source integration, local build, browser rendering and deployment
    separately for each site. Publication on one site does not update the others.
 
-## Current release state
+## Earlier footer/source release
 
 The owner-approved Commandem website source corrections, footer Marketplace
 consolidation and tagline are live in Cloudflare Pages deployment `90206365`,
@@ -85,9 +85,8 @@ contains two hosting-control files and `robots.txt`; the latter is overridden
 by hosting. Live Chrome confirms the footer. This publication did **not**
 refresh the screenshots or change either portfolio site.
 
-Cross-site replacement remains pending consumer integration and live
-verification; two new originals are qualified below. Mission 697 stays `now`;
-the broader media task remains pending.
+Two new originals are qualified below. Mission 697 stays `now`; the broader
+media task remains pending for portfolio publication and remaining view review.
 
 ## Qualified October 19 Home/Table bundle
 
@@ -110,3 +109,42 @@ alt text and visible synthetic/capture captions. Its other four screenshot
 families remain in the inventory for separate freshness review. The Swift
 fixture drafts remain private/uncommitted pending their own full native
 acceptance; this static media unit does not merge app or test code.
+
+## Live media release and portfolio handoff
+
+Commandem media deployment **e2c71fcf**, source **57f66f86**, is live. The
+homepage uses these exact content-addressed WebP URLs, both checked HTTP200
+and byte-equal to the reviewed bundle (PNG fallback aliases also match):
+
+- `/shots/01-command-center-current.ed092e645d18b51a.webp`
+- `/shots/23-plan-current.5e04ed39b2039b6f.webp`
+
+The unchanged research PDF hash also matches. Fresh Chrome verifies loaded
+760×760 Home and980×620 Table originals, the new captions, preserved aspect
+ratios and no horizontal page overflow at the normal desktop viewport and
+a narrower312CSS-pixel viewport (requested390device pixels in the current
+zoomed profile). This is a focused media geometry/visual check, not a new
+Lighthouse, whole-site accessibility or installed-app certificate.
+
+**Cache trap:** legacy unversioned `*-current.png/.webp` URLs still returned
+older cached bytes on the custom domain, even with a no-cache request. Those
+were preserved as a failed equality result. The actual new homepage markup
+selects the verified content-hash URLs above. Check `currentSrc`/`srcset`, not
+a filename or an old bookmark, when diagnosing currency. No broad cache-rule
+or credential change was attempted.
+
+Portfolio candidates, each with exact shared Home WebP bytes:
+
+| Site | Candidate | Verified locally | Publication state |
+| --- | --- | --- | --- |
+| scarcrux.com | `e05ff0d0` in `portfolio-scarcrux-com-codex` |76unit tests, changed-file ESLint, production build/budgets, built home/detail hashes/dimensions/captions; two-image Home/Table gallery |Blocked by pre-existing primary guidance changes; preserved unchanged |
+| scarpelli.ai | `7e0cad0b` in `scarpelli-ai-codex-media` |98unit tests, ESLint, production build/budget,13SSR routes+404 and built image hash/dimensions/caption |Blocked by pre-existing dirty guidance/untracked manifest; preserved unchanged |
+
+Scarcrux's earlier audit-fix commit `dc619c9` remains underneath its candidate.
+Its old saved-views/routing files remain historical, unreferenced assets.
+Scarpelli's roadmap command resolves the correct project but refuses edits
+without a tracked manifest in the workbench; its unknown primary manifest
+was not adopted or overwritten. Both candidates are local only: no portfolio
+push/deployment, no responsive browser clearance or changes to protected
+research/decorative assets. These blockers require reconciliation through the
+normal repository integration path, not a forced land or stash.

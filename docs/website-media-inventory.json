@@ -14,7 +14,7 @@
         "gallery/shots/23-plan-current.png",
         "gallery/shots/23-plan-current.webp"
       ],
-      "status": "Home_and_Table_replaced_in_source; live_verification_pending",
+      "status": "Home_and_Table_live_verified; other_view_freshness_review_pending",
       "finding": "Home hero lacks current Review queue; Plan mode must be explicitly bound",
       "scope": "Complete tracked screenshot reference inventory; only Home/Plan are confirmed replacement targets. Other views retained, current-render freshness not yet qualified.",
       "screenshot_references": [
@@ -24,7 +24,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "new_original_qualified; source_updated; live_verification_pending"
+          "status": "new_original_and_actual_live_alias_verified"
         },
         {
           "asset": "gallery/shots/01-command-center-current.webp",
@@ -32,7 +32,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "new_original_qualified; source_updated; live_verification_pending"
+          "status": "new_original_and_actual_live_alias_verified"
         },
         {
           "asset": "gallery/shots/23-plan-current.png",
@@ -41,7 +41,7 @@
             "gallery/reference-planning.html",
             "gallery/reference-project.html"
           ],
-          "status": "new_original_qualified; source_updated; live_verification_pending"
+          "status": "new_original_and_actual_live_alias_verified"
         },
         {
           "asset": "gallery/shots/23-plan-current.webp",
@@ -50,7 +50,7 @@
             "gallery/reference-planning.html",
             "gallery/reference-project.html"
           ],
-          "status": "new_original_qualified; source_updated; live_verification_pending"
+          "status": "new_original_and_actual_live_alias_verified"
         },
         {
           "asset": "gallery/shots/44-context-current.png",
@@ -116,6 +116,11 @@
           ],
           "status": "retained_freshness_not_yet_qualified"
         }
+      ],
+      "deployment": "e2c71fcf",
+      "live_aliases": [
+        "/shots/01-command-center-current.ed092e645d18b51a.webp",
+        "/shots/23-plan-current.5e04ed39b2039b6f.webp"
       ]
     },
     {
@@ -163,7 +168,9 @@
       ],
       "capture_provenance": "README: October 7 captures from October 5 debug build, synthetic data",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "replacement_pending"
+      "status": "replacement_committed_locally; primary_guidance_blocker; not_deployed",
+      "candidate_commit": "e05ff0d06603c0b325d5f8d983b592427250ad48",
+      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e"
     },
     {
       "site": "https://scarpelli.ai/",
@@ -180,7 +187,9 @@
       },
       "shared_with": "scarcrux.com overview",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "replacement_pending"
+      "status": "replacement_committed_locally; primary_guidance_blocker; not_deployed",
+      "candidate_commit": "7e0cad0b0034bcb83ecf8ef08c776ca3e532f286",
+      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e"
     }
   ],
   "protected": [
@@ -189,5 +198,5 @@
     "portfolio-scarcrux-com/app/assets/tex-commandem.webp"
   ],
   "replacement_bundle": "website-media-bundle-20261019.json",
-  "replacement_scope": "New Home and Table only; other Commandem views retained for separate freshness review. Portfolio source transfer pending."
+  "replacement_scope": "Home/Table live on Commandem; both portfolio replacements committed but not landed/deployed. Four other Commandem screenshot families retained with freshness review pending."
 }
