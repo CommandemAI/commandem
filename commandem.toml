@@ -16347,6 +16347,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Owner-requested durable media record updated after deployment. Home/Table media live e2c71fcf/source57f66f86; actual hashed PNG/WebP URLs all HTTP200 and exact, live Chrome loaded correct760x760/980x620 images with captions and bounded desktop/narrow geometry. Legacy stable current URLs still stale-cached; recorded, do not infer currency from filename. Scarcrux e05ff0d0 (76tests/build) and Scarpelli7e0cad0b (98tests/build/13SSR) are local committed candidates blocked by preserved primary guidance/untracked manifest. Broad media remains pending; no force/stash, portfolio deploy or research edits."
     at = "2026-10-19T11:49:12Z"
 
+  [[mission.comment]]
+    text = "Owner explicitly requested posting replacements over older images. Published exact tested committed builds directly: scarcrux-com ec8aa9e5/sourcee05ff0d0, portfolio(sc…ai)73b4811b/source7e0cad0b. All3public pages and selected new Home/Table assets HTTP200/exact, dimensions/alt correct; project OG points new Home. Protected illustrations and unrelated primary guidance/manifest byte-exact. Source Git main integration remains pending; no force/stash/reset/push. Media-status/inventory/bundle updated; four other Commandem view families still await freshness review."
+    at = "2026-10-19T19:28:47Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"

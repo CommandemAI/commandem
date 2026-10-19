@@ -12,8 +12,8 @@ Capture history: [website source refresh](design-697-website-source-refresh.md).
 
 The live marketing screenshots on **commandem.app**, **scarcrux.com** and
 **scarpelli.ai** were confirmed stale. The new Home/Table bundle is now published on Commandem. Both portfolio
-source candidates are committed but not landed or deployed; their blockers
-are recorded below.
+replacements are now published from their reviewed commits; their separate
+Git integration state is recorded below.
 A filename containing “current” is not evidence of current product appearance.
 
 - Before this refresh, Commandem's homepage hero lacked the separate Review
@@ -137,14 +137,41 @@ Portfolio candidates, each with exact shared Home WebP bytes:
 
 | Site | Candidate | Verified locally | Publication state |
 | --- | --- | --- | --- |
-| scarcrux.com | `e05ff0d0` in `portfolio-scarcrux-com-codex` |76unit tests, changed-file ESLint, production build/budgets, built home/detail hashes/dimensions/captions; two-image Home/Table gallery |Blocked by pre-existing primary guidance changes; preserved unchanged |
-| scarpelli.ai | `7e0cad0b` in `scarpelli-ai-codex-media` |98unit tests, ESLint, production build/budget,13SSR routes+404 and built image hash/dimensions/caption |Blocked by pre-existing dirty guidance/untracked manifest; preserved unchanged |
+| scarcrux.com | `e05ff0d0` in `portfolio-scarcrux-com-codex` |76unit tests, changed-file ESLint, production build/budgets, built home/detail hashes/dimensions/captions; two-image Home/Table gallery |Published `ec8aa9e5` from candidate; Git integration pending, guidance preserved |
+| scarpelli.ai | `7e0cad0b` in `scarpelli-ai-codex-media` |98unit tests, ESLint, production build/budget,13SSR routes+404 and built image hash/dimensions/caption |Published `73b4811b` from candidate; Git integration pending, guidance/manifest preserved |
 
 Scarcrux's earlier audit-fix commit `dc619c9` remains underneath its candidate.
 Its old saved-views/routing files remain historical, unreferenced assets.
 Scarpelli's roadmap command resolves the correct project but refuses edits
 without a tracked manifest in the workbench; its unknown primary manifest
-was not adopted or overwritten. Both candidates are local only: no portfolio
-push/deployment, no responsive browser clearance or changes to protected
-research/decorative assets. These blockers require reconciliation through the
-normal repository integration path, not a forced land or stash.
+was not adopted or overwritten. The Git integration blockers still require reconciliation through the normal
+repository path. They do not require changing the reviewed deployment package.
+No responsive browser clearance or changes to protected research/decorative
+assets are inferred; no forced land, stash or push occurred.
+
+## Owner-authorized direct portfolio publication
+
+The owner requested posting the replacements over the older images. The exact
+reviewed, committed workbench builds were deployed directly, preserving all
+unrelated primary edits and keeping Git main integration separate:
+
+- **scarcrux.com**: deployment `ec8aa9e5`, source `e05ff0d0`; homepage and
+  `/projects/commandem` now select the new Home image, and the project gallery
+  also selects the new Plan Table image. The gallery contains these two
+  reviewed images instead of the four older active captures.
+- **scarpelli.ai**: deployment `73b4811b`, source `7e0cad0b`; the homepage
+  Products preview now uses the identical new760×760 Home image.
+
+All three public page responses returned200. Every observed marketing image
+byte-matches the reviewed package; intrinsic dimensions/alt text are correct.
+Scarcrux's project OG image also selects the new Home asset. Protected
+decorative/research images matched their exact existing package hashes. The
+first verification selector overselected those illustrations and incorrectly
+compared them to Home; both instrument failures were retained, then corrected
+using exact package-path/hash comparisons. No product failure was inferred.
+
+The primary guidance files/untracked manifest remain byte-identical to their
+pre-publication state. Git main remains behind these deployed candidate
+commits: integrate those commits normally before a future main-based release
+to avoid restoring older marketing images. No repository visibility change,
+source push, live contact submission or app installation occurred.

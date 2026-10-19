@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "mission_id": "m-914cd4b5",
-  "status": "Commandem_Home_Table_published_and_live_verified; portfolio_candidates_local_only",
+  "status": "reviewed_Home_Table_live_on_Commandem_and_Scarcrux; shared_Home_live_on_Scarpelli",
   "capture_driver_sha256": "f43a833d76b75fe645e605e09fddee337703cd107210d6ec4f66b68294531e94",
   "assets": [
     {
@@ -63,5 +63,17 @@
     "menubar/Sources/CommandemMenuBar/RoadmapBoardView.swift": "09ee6a12c27e8df1addae87a8305a68637d228bbb0326d7ec71dcc197545c461"
   },
   "commandem_deployment": "e2c71fcf",
-  "responsive_scope": "Actual default desktop1366CSS pixels and narrow312CSS pixels; loaded actual image dimensions/aspect ratios and no horizontal overflow. Not whole-site certification."
+  "responsive_scope": "Actual default desktop1366CSS pixels and narrow312CSS pixels; loaded actual image dimensions/aspect ratios and no horizontal overflow. Not whole-site certification.",
+  "portfolio_deployments": {
+    "scarcrux.com": {
+      "deployment": "ec8aa9e5",
+      "source": "e05ff0d0",
+      "git_main_integration": "pending"
+    },
+    "scarpelli.ai": {
+      "deployment": "73b4811b",
+      "source": "7e0cad0b",
+      "git_main_integration": "pending"
+    }
+  }
 }

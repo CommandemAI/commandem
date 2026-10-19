@@ -168,9 +168,15 @@
       ],
       "capture_provenance": "README: October 7 captures from October 5 debug build, synthetic data",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "replacement_committed_locally; primary_guidance_blocker; not_deployed",
+      "status": "reviewed_replacement_live_verified; deployed_candidate_not_yet_integrated_to_git_main",
       "candidate_commit": "e05ff0d06603c0b325d5f8d983b592427250ad48",
-      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e"
+      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e",
+      "deployment": "ec8aa9e5",
+      "live_verification": "2026-10-19: public pages and selected marketing assets HTTP200; exact reviewed package hashes and dimensions",
+      "live_marketing_urls": [
+        "https://scarcrux.com/assets/commandem-overview-B_EoHdu6.webp",
+        "https://scarcrux.com/assets/commandem-planning-DUZK_sEB.webp"
+      ]
     },
     {
       "site": "https://scarpelli.ai/",
@@ -187,9 +193,14 @@
       },
       "shared_with": "scarcrux.com overview",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "replacement_committed_locally; primary_guidance_blocker; not_deployed",
+      "status": "reviewed_replacement_live_verified; deployed_candidate_not_yet_integrated_to_git_main",
       "candidate_commit": "7e0cad0b0034bcb83ecf8ef08c776ca3e532f286",
-      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e"
+      "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e",
+      "deployment": "73b4811b",
+      "live_verification": "2026-10-19: public pages and selected marketing assets HTTP200; exact reviewed package hashes and dimensions",
+      "live_marketing_urls": [
+        "https://scarpelli.ai/assets/commandem-overview-B_EoHdu6.webp"
+      ]
     }
   ],
   "protected": [
@@ -198,5 +209,5 @@
     "portfolio-scarcrux-com/app/assets/tex-commandem.webp"
   ],
   "replacement_bundle": "website-media-bundle-20261019.json",
-  "replacement_scope": "Home/Table live on Commandem; both portfolio replacements committed but not landed/deployed. Four other Commandem screenshot families retained with freshness review pending."
+  "replacement_scope": "Reviewed Home/Table replacements live on Commandem and Scarcrux; shared Home live on Scarpelli. Portfolio Git main integration pending; four other Commandem screenshot families retained with freshness review pending."
 }
