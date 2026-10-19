@@ -2125,6 +2125,10 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --inspect-native-catalog is only used with sync collaboration")
 		return 2
 	}
+	if cmd.Flags().Changed("inspect-native-comment-inventory") && (len(args) == 0 || args[0] != "collaboration") {
+		fmt.Fprintln(os.Stderr, "commandem: --inspect-native-comment-inventory is only used with sync collaboration")
+		return 2
+	}
 	if cmd.Flags().Changed("inspect-native-note-inventory") && (len(args) == 0 || args[0] != "collaboration") {
 		fmt.Fprintln(os.Stderr, "commandem: --inspect-native-note-inventory is only used with sync collaboration")
 		return 2

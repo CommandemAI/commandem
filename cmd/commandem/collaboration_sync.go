@@ -39,6 +39,7 @@ type collaborationSyncResponse struct {
 	NativeSourceCapture                   *collabsync.NativeSourceCapture                   `json:"native_source_capture,omitempty"`
 	NativeNoteInventory                   *collabsync.NativeNoteInventory                   `json:"native_note_inventory,omitempty"`
 	NativeCatalog                         *collabsync.NativeCatalogInspection               `json:"native_catalog,omitempty"`
+	NativeCommentInventory                *collabsync.NativeCommentInventory                `json:"native_comment_inventory,omitempty"`
 	NoteResolutionPlan                    *collabsync.NoteResolutionPlan                    `json:"note_resolution_plan,omitempty"`
 	NoteResolution                        *collabsync.NoteConflictResolution                `json:"note_resolution,omitempty"`
 	DeliveryRetryPlan                     *collabsync.DeliveryRetryPlan                     `json:"delivery_retry_plan,omitempty"`
@@ -47,7 +48,7 @@ type collaborationSyncResponse struct {
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-git-delivery FILE | --apply-git-delivery FILE --approve-digest DIGEST | --pull-git-binding ID | --preview-webdav-delivery FILE | --apply-webdav-delivery FILE --approve-digest DIGEST | --pull-webdav-binding ID | --retry-webdav-delivery OP_ID | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-native-note-inventory FILE | --inspect-native-catalog FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-mission-comment FILE | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-git-delivery FILE | --apply-git-delivery FILE --approve-digest DIGEST | --pull-git-binding ID | --preview-webdav-delivery FILE | --apply-webdav-delivery FILE --approve-digest DIGEST | --pull-webdav-binding ID | --retry-webdav-delivery OP_ID | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-native-note-inventory FILE | --inspect-native-catalog FILE | --inspect-native-comment-inventory FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-mission-comment FILE | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	if handled, code := dispatchCollaborationRecoveryInbox(cmd); handled {
@@ -75,6 +76,9 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if handled, code := dispatchNativeCatalog(cmd); handled {
+		return code
+	}
+	if handled, code := dispatchNativeCommentInventory(cmd); handled {
 		return code
 	}
 	if handled, code := dispatchMissionCommentPreview(cmd); handled {
@@ -308,7 +312,7 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		}
 		return 0
 	}
-	if printGitDeliveryText(response) || printWebDAVDeliveryText(response) || printNativeNoteInventoryText(response) || printNativeCatalogText(response) || printNativeSavedCommentDeliveryText(response) || printNativeSourceCaptureText(response) || printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printSavedLocalMarkdownCommentDeliveryText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
+	if printGitDeliveryText(response) || printWebDAVDeliveryText(response) || printNativeNoteInventoryText(response) || printNativeCatalogText(response) || printNativeCommentInventoryText(response) || printNativeSavedCommentDeliveryText(response) || printNativeSourceCaptureText(response) || printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printSavedLocalMarkdownCommentDeliveryText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {
