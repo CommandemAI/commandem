@@ -86,6 +86,9 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	if to, _ := cmd.Flags().GetString("to"); cmd.Flags().Changed("export") && to == "outcome-gate" {
 		return cmdAgentsOutcomeGateExport(cmd, args)
 	}
+	if to, _ := cmd.Flags().GetString("to"); cmd.Flags().Changed("export") && to == "schedule-rule" {
+		return cmdAgentsScheduleRuleExport(cmd, args)
+	}
 	if on, _ := cmd.Flags().GetBool("templates"); on {
 		return cmdAgentsTemplates(cmd)
 	}
