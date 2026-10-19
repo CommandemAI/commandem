@@ -18968,6 +18968,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Export an explicit stdout-only unreviewed stage schedule-rule draft through agents without installing, arming or executing triggers"
     done = true
 
+  [[mission.task]]
+    id = "t-3299ec00"
+    title = "A4 follow-up: report definition load/default all-target compile inspection failures as non-success in agents --check, with fixed error reasons and genuine drift preserved"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -19123,6 +19128,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 bounded t-770357b8 qualified: explicit agents --export --to schedule-rule emits stdout-only unreviewed stage-rule draft through unchanged renderer; no install/arm/enqueue/provider. Current-source C0/C1 healthy+absence characterization naturalPASS first. Matching375PASS/57tops; selector-only omission exact2named misrouteFAIL and status-only promotion exact2named trustFAIL, both healthy actualpayload consumers and exact5156pin restore independently graded. Restored normal375/race375PASS, scopedvet/build,29golden/48surface guards and typedgallery parityPASS. Generated only2help/2reference usage lines. Supplemental baseline shell sequencing and hash-prefix classifier defects retained with corrected same-raw audits, no replay. Ordinary startup, substring matcher, unbound profile/task and disabledfalse adoption limits disclosed in docs/design-778-agent-schedule-rule-export.md. Broad t-facb3efd and Mission OPEN/NOW; hosted/adopted scheduling not certified. Normal commit/land follows; not inferred from test passage."
     at = "2026-10-19T02:03:05Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded t-3299ec00 started after actualcurrent-source discrimination on b9de8602: C0 natural0/16PASS/28commands covers7healthy/oppositecases acrossCobra+binary; separatelyreleased C1 naturalGo1/10FAIL with8specific false-success leaves/16commands. Each real load/default-compile diagnostic coexisted with JSONoktrue and human no-drift/exit0. Both independentlyrawgraded, same5156sourcepins/cleanHEAD and exactclosedownedgroups. Criteria first; no productfix mounted yet. Minimal truthful inspection-errors projection planned; genuine markerdrift, missing/unmarked files, future-reader policy and target-I/O limits remain. No provider/native/fullGo/install/push/restart."
+    at = "2026-10-19T02:19:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded t-3299ec00 qualified: actualcleanb9 C0=16PASS/28commands; separatelyreleased current-sourceC1=10FAIL/8specificfalse-successleaves/16commands proves load/defaultcompile errors were discarded while realJSONoktrue+human no-drift+exit0. Minimalcheckonly repair adds fixed inspection_errors and failureexit, preserves genuine markerdrift/defaultfirstrefusal/missing-unmarked/self-current/future semantics. SAME26controlnodesGREEN plus33newcontractnodes+prior375=434PASS normal/race,72tops/4packages; independentraw82newcommands identical eachrun, encoderassertion-only evidence explicit. Scopedvet/build+48surfaceguards/typedgalleryPASS, help/reference unchanged. Firstlauncher missingprivateparent stopped beforePopen/noGo; retained setupfailure, actualr2sourceunchanged. No fullGo/native/provider/install/restart/push. Target-I/O and ordinary-startup limits disclosed in docs/design-778-agent-check-inspection-errors.md. A4originalt-faa3937e remainsDONE/MissionOPENNOW; normalcommit/land follows, not inferred."
+    at = "2026-10-19T02:32:49Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
