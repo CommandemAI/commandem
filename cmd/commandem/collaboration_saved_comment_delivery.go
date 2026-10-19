@@ -58,6 +58,10 @@ func dispatchSavedLocalMarkdownCommentDelivery(cmd *cobra.Command) (bool, int) {
 			fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment delivery:", savedLocalMarkdownCommentDeliveryDiagnostic(err))
 			return true, 1
 		}
+		if err := collabsync.ValidateSavedLocalMarkdownCommentRequest(request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment delivery:", savedLocalMarkdownCommentDeliveryDiagnostic(err))
+			return true, 1
+		}
 		plan, err := collabsync.InspectSavedLocalMarkdownCommentDelivery(collabsync.DefaultOperationsStore(), request)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: preview saved Local Markdown Comment delivery:", savedLocalMarkdownCommentDeliveryDiagnostic(err))
@@ -67,6 +71,10 @@ func dispatchSavedLocalMarkdownCommentDelivery(cmd *cobra.Command) (bool, int) {
 	} else {
 		var plan collabsync.SavedLocalMarkdownCommentDeliveryPlan
 		if err := decodeLocalMarkdownSetupInput(path, &plan); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: apply saved Local Markdown Comment delivery:", savedLocalMarkdownCommentDeliveryDiagnostic(err))
+			return true, 1
+		}
+		if err := collabsync.ValidateSavedLocalMarkdownCommentDeliveryApproval(plan, approved); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: apply saved Local Markdown Comment delivery:", savedLocalMarkdownCommentDeliveryDiagnostic(err))
 			return true, 1
 		}

@@ -147,6 +147,14 @@ func InspectSavedLocalMarkdownComment(store *OperationsStore, request SavedLocal
 	return plan, nil
 }
 
+// ValidateSavedLocalMarkdownCommentRequest checks only the captured request's
+// pure admission prefix. It does not establish current binding eligibility or
+// authorize outbound delivery.
+func ValidateSavedLocalMarkdownCommentRequest(request SavedLocalMarkdownCommentRequest) error {
+	_, err := validateSavedLocalMarkdownCommentRequest(request)
+	return err
+}
+
 func validateSavedLocalMarkdownCommentRequest(request SavedLocalMarkdownCommentRequest) (privacy.Mode, error) {
 	if !savedLocalMarkdownCommentUTF8(reflect.ValueOf(request), 0) {
 		return "", errors.New("saved Local Markdown Comment preview request contains invalid UTF-8")
