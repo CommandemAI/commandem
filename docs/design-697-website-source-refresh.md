@@ -164,7 +164,22 @@ The private preview package built successfully; its earlier freshness baseline
 remains explicitly nonaccepting until the separately reviewed metadata commit.
 The existing design-ID guard also passed, and rebuilt static verification passed
 41 pages plus the exact tracked-input packaging check (5.586-second wrapper).
-Normal hooks/integration and final freshness source checks are recorded
-by the scoped closeout rather than presumed here. No full Go,
+The source unit then passed normal commit hooks and normal workbench land
+(exit 0, 3.222 seconds), producing accepted source `bbce11fa`. Primary and
+workbench were clean and equal; all 1,153 pre-existing native byte/link pins and
+foreign Mission blocks were preserved. Installation was suppressed.
+
+The separate metadata unit binds this reviewed source to 136 source contracts
+and 187 reviewed paths, including the previously omitted, already approved
+publication page. It updates only global documentation-review spans; study dates,
+scientific prose, manuscript bytes and historical source-specific notes remain
+unchanged. The initial documented `make site-verify` run failed on mismatched
+top-level coverage review metadata. Aligning those two fields and their one
+manifest hash preserves all 327 coverage records; no checker was changed.
+The unchanged documented target then passed (51.022 seconds): 65 reference
+checks, 16 freshness tests, eight packaging tests, 41 static pages, the exact
+tracked-input package and the real source/date freshness guard. Both actual
+runs are retained. Normal metadata hooks and land remain a separate closeout.
+No full Go,
 full native, Lighthouse, comprehensive WCAG, screen-reader, public deployment,
 contact submission or provider-spend claim is made by this source unit.
