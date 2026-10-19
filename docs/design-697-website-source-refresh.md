@@ -200,3 +200,36 @@ third attempt, capture phase, deadline widening or weakened assertion followed.
 The two fixture source drafts and original receipts are preserved for a later
 bounded build review. The media child remains pending. No portfolio replacement
 bundle or browser-crop/publication clearance is released.
+
+## Resumed build and pixel-control results
+
+The owner requested immediate resumption. Root found an instrument mistake:
+media commands bypassed `menubar/swiftpm.sh`, selecting a different build engine
+and output/cache layout. The real wrapper's Metal-routing fallback was verified;
+the corrected native-engine build passed in 152.588 seconds. Later test-only
+rebuilds passed in roughly 23–27 seconds. Earlier timeouts remain inconclusive.
+
+The first three controls actually ran: two passed, while the mounted healthy
+Plan row was absent from the AX reader. Four host-configuration arms did not
+resolve it. A single private diagnostic original visibly contained the row;
+public navigation-order traversal then hit an AppKit array-bridging fatal error.
+These observer approaches were retired and preserved, not called product bugs.
+One intermediate typed-selector compile failure is also retained as an
+instrument failure, never a semantic RED.
+
+A preregistered local Vision pixel observer then qualified the real healthy
+row and rendered canary delivery/refusal, with the original differing record
+controls intact. The final same-source build passed in 26.825 seconds and all
+three controls passed in 57.700 seconds. Final capture still failed in 58.460
+seconds: the Home Review queue label was not recognized before any PNG or
+sidecar was written. No Home original was graded, so layout versus OCR remains
+unknown; no screenshot set or replacement bundle is accepted. No deadline or
+failed observation was retrospectively regraded.
+
+The owner warned of low quota. Exact source, raw results and a concrete next
+Home diagnostic are preserved in the private screenshot handoff; further native
+attempts stopped. All owned children were waited and original groups absent,
+with zero named native roots in the final census, not a whole-machine claim.
+The two fixture drafts remain uncommitted pending qualification/full native
+acceptance. Portfolio marketing and all archival research media are unchanged;
+browser crops and publication remain unqualified.
