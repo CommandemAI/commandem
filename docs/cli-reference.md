@@ -777,7 +777,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--engine` | With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override. |
 | `--evidence-path` | With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler. |
 | `--execute` | With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute). |
-| `--export` | Export this agent definition; --to managed-agents, or --to outcome-gate for a stdout-only unreviewed manual draft. |
+| `--export` | Export this agent definition; --to managed-agents, --to outcome-gate for a stdout-only unreviewed manual draft, or --to schedule-rule for an unreviewed stage-rule draft (not installed or armed). |
 | `--force` | With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file. |
 | `--import` | Import a Managed Agents definition from this file (- for stdin) into the project. |
 | `--instructions` | With --create/--edit: the agent's instructions body (Markdown). |
@@ -790,7 +790,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--template` | With --create: instantiate this built-in template slug as the new agent definition. |
 | `--template-gate` | Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler. |
 | `--templates` | List built-in Agent Builder templates (commandem.agent v1). No project pattern needed. |
-| `--to` | New name for --rename; target for --export (managed-agents|outcome-gate) or --convert (toml|yaml|json). |
+| `--to` | New name for --rename; target for --export (managed-agents|outcome-gate|schedule-rule) or --convert (toml|yaml|json). |
 | `--tools` | With --create/--edit: comma-separated tool allowlist. |
 | `--validate` | Validate this agent definition's schema, fleet policy, and outcome gate (if any). |
 | `--yaml` | With --export --to managed-agents: emit YAML instead of JSON. |
