@@ -12874,6 +12874,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Inspect current project-local native Note and Comment selectors through bounded literal-query CLI catalog with explicit private inclusion"
     done = true
 
+  [[mission.task]]
+    id = "t-38f46e50"
+    title = "Bounded query-free current native Comment selector inventory: explicit local metadata, actual stored thread identity and default private exclusion, qualified through real consumed-output Source recapture"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -13137,6 +13142,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Final pre-land compatibility review found the finite startup operand inventory missing inspect-native-catalog: existing contract RED1 with four healthy selection cases PASS. The exact one-row operand registration restored all392 affected CLI race cases (prior387 conserved), zero failures/skips; API restored race11PASS and final design-ID PASS. Earlier successful catalog checks did not cover the startup contract. Documentation now explicitly limits native-state preservation to the catalog API/handler: inherited normal startup cleanup/preferences/support migration remain, so global CLI no-write is not qualified. Synthetic fixture preservation only; no provider/live/native/full-Go/install proof. Only bounded t-1002e821 is done; broad t-999d4829/Mission615 remains open."
     at = "2026-10-19T00:12:36Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 source-only prereg frozen before implementation (d2b5e186): known-query catalog and exact Source capture are healthy, but no query-free Comment selector exists. Actual v2C0 existing Source/catalog+stale opposites PASS4nodes, natural0/18.317s; v2C1 exactunknownflag on realCobra and binary FAIL4nodes (2leaves+parents), naturalGo1/7.440s/source5145exact/groupclosed. This is an optional-entrypoint gap, not a regression. V1C1 wholeINVALID retained: old testhelper dropped actual returned Cobra parsererror; privatev2 preserves it separatelyfromstderr, no productfix. Rootassigns new API+CLI selector with exact storedThreadID/private/current metadata and 256/1MiBwholepayload refusal, existing strictreader8MiB limits unchanged. Joint sourcefreeze/matching/privateguardomission and normal integration pending. No body export, Matrix/context admission, realownerdata, provider/native/fullGo/install/push."
+    at = "2026-10-19T01:05:20Z"
+
+  [[mission.comment]]
+    text = "2026-10-18 bounded t-38f46e50 qualified: explicit query-free current Comment metadata uses actual stored thread identity and default private exclusion; actual returned rows recapture current Source. Corrected current-source absence baseline retained; first candidate natural1/1786PASS14FAIL was newtest planning-refusal expectation mismatch, only newtest causes repaired. Matching1800PASS; privateguard-only omission actual5PASS6FAIL named privateleaks with explicit-private opposites healthy; exact bytes restored; normal1800/race1800PASS, scopedvet/build,29golden/48surface guards PASS. No fullGo/native/provider/install/publication. Source reader/time/atomicity and E2E nested nonraceCLI limits disclosed in docs/design-615-native-comment-inventory.md. Broad t-999d4829 and Mission stay OPEN/NOW; no Matrix/context or outbound grant. Normal commit/land follows immediately; not inferred from test passage."
+    at = "2026-10-19T01:24:57Z"
 
 [[mission]]
   id = "m-fdfba2a1"
