@@ -91,3 +91,11 @@ readback confirms identical four-item error lists. This is not reported as a
 passing broad source gate. The scoped 80-file package passes all local links,
 source/PDF bindings, exact three-file inventory and negative contamination
 controls; the desktop author byline and download link were browser reviewed.
+
+Named-authorship correction is now public: production deployment
+`493795a3-51cf-4068-acd8-e4c638e38661`, source `a7d47850`. All 78 fetched
+HTTP assets match the scoped package or archived hosting-generated robots
+response. The live PDF matches SHA256 `6f1b5d5e79f73d6177872143a028e5ae76c9935c1d5505069f58d28049968415`
+and carries both visible names and named author metadata. A live Chrome check
+confirms the byline, contribution attribution, correct PDF link and no desktop
+horizontal overflow. No source repository, companion or new study released.

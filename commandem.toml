@@ -21393,7 +21393,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-e5f68f58"
   title = "Publish the owner-authorized named manuscript byline"
-  status = "now"
+  status = "done"
   note = "Owner requested both manuscript authors by name. Update visible PDF byline, contributions, PDF metadata and existing research report/card. Use the verified production package with only3changedpublicfiles; preserve all other static assets and Functions. Scoped correction does not change private source access, scientific results or repository visibility. Exact manuscript verified in mids-capstone9f89557; live exact-byte/name checks required after deployment."
   issue = 0
+
+  [[mission.comment]]
+    text = "Named manuscript correction deployed493795a3-51cf-4068-acd8-e4c638e38661froma7d47850. Both author names appear on the live research page, contributions and exact13pagePDFmetadata/byline.78HTTPassetsmatch reviewed package or archived hostingrobots;77uploadedfilesunchanged;Functionsunchanged. Scoped links/inventory/source/PDF checks and negativecontrols pass. Broad current-source site test retains4inherited reference-summary failures, independently identical in primary; not called passing. No private source/companion release or science changes."
+    at = "2026-10-19T02:33:07Z"
 # <<< commandem roadmap <<<
