@@ -151,9 +151,9 @@
 <link rel="stylesheet" href="./site.css" />
 <script src="./site.js"></script>
 </head>
-<body>
+<body><a class="site-skip" href="#main">Skip to content</a>
 <nav class="site-nav" aria-label="Primary navigation"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="26" height="26">Commandem</a><div class="site-links"><a href="./docs.html">Docs</a><a href="./reference.html">Reference</a><a href="./releases.html">Releases</a><a href="./capabilities.html">Capabilities</a><a href="./research.html">Research</a><a href="./journal.html">Journal</a><a href="./storefront.html" aria-current="page">Marketplace</a></div></nav>
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
   <header>
     <div class="hero-row">
       <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg>
@@ -174,9 +174,9 @@
 
   <p id="catalog-status" role="status">Showing the bundled catalog. Community freshness is unknown.</p>
   <noscript><p class="notice">Catalog search needs JavaScript. Use <code>commandem recipe ls</code>, <code>commandem plugins --help</code> or <code>commandem skills --help</code> to inspect your installed capabilities. No installation occurs on this page.</p></noscript>
-  <main id="grid" class="grid" aria-live="polite"></main>
+  <div id="grid" class="grid" aria-live="polite"></div>
   <p class="empty" id="empty" hidden></p>
-</div>
+</main>
 
 <dialog id="detail" aria-labelledby="dlg-title">
   <div class="dlg-head">

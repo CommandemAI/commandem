@@ -16241,6 +16241,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-d61afc5c"
     title = "Qualify a current-source publication-safe cross-site media sample and reviewed asset inventory before replacing marketing screenshots; preserve archival research media."
 
+  [[mission.task]]
+    id = "t-7c11805e"
+    title = "Repair verified release-copy and accessibility gaps, review changed handbook contracts, and qualify a current local website package without publishing unreviewed source."
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16300,6 +16304,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner-requested cross-site audit t-bfd8fb6b complete: 103 bounded Commandem GETs passed; measured 390px home/detail layouts and portfolio dialog/menu keyboard paths checked. Current-source comparison convicts stale hero/copy/CLI currency; 56 review hashes require review, not restamping. React hydration signal remains cause-unknown. Report docs/design-697-cross-site-media-audit-20261018.md; existing named design-ID guard PASS. Only audit child closes; new media sample, M637 handbook and M647 versioned media remain open. No site HTML/media change, deployment, publication, provider, app install or native capture."
     at = "2026-10-19T03:27:48Z"
+
+  [[mission.comment]]
+    text = "Owner-authorized source repair t-7c11805e: six missing bypasses9intended structural failures ->4methodsPASS; actual4HTMLsummary mismatches ->0; historicalAgents source notes preserved. Initial173site tests retained5single-initializer failures; exact prose fixes yield173PASS,11semantic subsetPASS. Reviewed22Go+26Swift+8web deltas and missingapprovedpublicationpage; sourcecopy corrections include Windows scopes, primary installation and API-source precedence. Static41pages/exactpackage anddesignID gatesPASS. Normal sourcecommit/land then explicit187-entry freshness update are next; browserpreview blocked by URL policy, no crop/render/publication verdict. Native media controls run separately; no image replacement/deploy/provider/install."
+    at = "2026-10-19T03:52:26Z"
 
 [[mission]]
   id = "m-20f68cc5"
