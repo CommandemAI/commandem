@@ -552,6 +552,15 @@ type agentDriftEntry struct {
 	Path   string `json:"path"`
 }
 
+// agentInspectionError is a failed definition inspection, never synthetic
+// target drift. Closed stage/reason codes avoid echoing parser input, source
+// paths or model identifiers into this new result or its diagnostics.
+type agentInspectionError struct {
+	Slug   string `json:"slug"`
+	Stage  string `json:"stage"`
+	Reason string `json:"reason"`
+}
+
 func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if len(args) == 0 {
@@ -569,15 +578,18 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	drift := make([]agentDriftEntry, 0)
+	inspectionErrors := make([]agentInspectionError, 0)
 	for _, slug := range slugs {
 		doc, err := defStore.LoadProject(slug)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", slug, err)
+			inspectionErrors = append(inspectionErrors, agentInspectionError{Slug: slug, Stage: "load", Reason: "definition_load_failed"})
+			fmt.Fprintf(os.Stderr, "commandem: agent check could not load definition %q (definition_load_failed).\n", slug)
 			continue
 		}
 		plans, err := compile.CompileMany(doc.Definition, nil, hit.WorkingDir)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: compile %s: %v\n", slug, err)
+			inspectionErrors = append(inspectionErrors, agentInspectionError{Slug: slug, Stage: "compile", Reason: "definition_compile_failed"})
+			fmt.Fprintf(os.Stderr, "commandem: agent check default all-target compile attempt failed for %q (definition_compile_failed).\n", slug)
 			continue
 		}
 		for _, plan := range plans {
@@ -593,9 +605,9 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 			}
 		}
 	}
-	ok := len(drift) == 0
+	ok := len(drift) == 0 && len(inspectionErrors) == 0
 	if asJSON {
-		if code := emitJSON(map[string]any{"check": map[string]any{"ok": ok, "drift": drift}}); code != 0 {
+		if code := emitJSON(map[string]any{"check": map[string]any{"ok": ok, "drift": drift, "inspection_errors": inspectionErrors}}); code != 0 {
 			return code
 		}
 	} else if ok {
