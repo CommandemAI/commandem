@@ -16,6 +16,7 @@ Flags:
       --edit string             Edit this existing agent's frontmatter/instructions in the given project.
       --encoding string         With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).
       --engine string           With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.
+      --evidence-path string    With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.
       --execute                 With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).
       --export string           Export this agent definition; --to managed-agents, or --to outcome-gate for a stdout-only unreviewed manual draft.
       --force                   With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.
@@ -29,6 +30,7 @@ Flags:
       --rename string           Rename this agent (by name/filename) in the given project.
       --show string             Print just this agent's instructions body (no frontmatter), read-only.
       --template string         With --create: instantiate this built-in template slug as the new agent definition.
+      --template-gate string    Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.
       --templates               List built-in Agent Builder templates (commandem.agent v1). No project pattern needed.
       --to string               New name for --rename; target for --export (managed-agents|outcome-gate) or --convert (toml|yaml|json).
       --tools string            With --create/--edit: comma-separated tool allowlist.

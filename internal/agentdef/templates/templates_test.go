@@ -133,6 +133,10 @@ func TestDeepResearcherSystemPromptContainsFixtureMethod(t *testing.T) {
 // itself catches a gate that no longer tells red from green, not just a
 // gate that runs. Reverting red.md to its real content made it PASS again.
 func TestDeepResearcherGateControls(t *testing.T) {
+	command, err := DeepResearcherGateScript("research/report.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	greenHash := copyFixture(t, "testdata/gates/deep-researcher/green.md", filepath.Join(root, "fixtures", "green.md"))
 	redHash := copyFixture(t, "testdata/gates/deep-researcher/red.md", filepath.Join(root, "fixtures", "red.md"))
@@ -156,14 +160,14 @@ func TestDeepResearcherGateControls(t *testing.T) {
 			}},
 			Checks: []gatecontract.GateCheck{{
 				ID: "structure-and-citations", Kind: gatecontract.CheckCommand, EvidenceIDs: []string{"report"},
-				Command: deepResearcherCheckScript, WorkingDirectory: ".", TimeoutSeconds: 30,
+				Command: command, WorkingDirectory: ".", TimeoutSeconds: 30,
 				Expected:        gatecontract.CheckExpectation{ExitCode: &exit},
 				NegativeControl: &gatecontract.ControlSpec{Fixture: "fixtures/red.md", FixtureSHA256: redHash, Expected: gatecontract.ControlRed},
 				PositiveControl: &gatecontract.ControlSpec{Fixture: "fixtures/green.md", FixtureSHA256: greenHash, Expected: gatecontract.ControlGreen},
 			}},
 		}},
 	}
-	contract, err := contract.WithRevision()
+	contract, err = contract.WithRevision()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,47 +192,6 @@ func TestDeepResearcherGateControls(t *testing.T) {
 		t.Fatalf("positive control (complete report) did not pass the gate: %#v", check.Positive)
 	}
 }
-
-// deepResearcherCheckScript is the command the gate above runs. It reads
-// the file named by $COMMANDEM_GATE_FIXTURE (set by gatecontract's real
-// runner during a control; a real run would default to the rendered
-// artifact path instead) and checks: at least 2 "## "-headed sub-question
-// sections, a "Confidence & gaps" section, and at least one non-aggregator
-// https:// citation per sub-question section.
-const deepResearcherCheckScript = `python3 - <<'PY'
-import os, re, sys
-path = os.environ.get("COMMANDEM_GATE_FIXTURE", "research/report.md")
-if not os.path.isfile(path):
-    print("missing report: " + path)
-    sys.exit(1)
-text = open(path, encoding="utf-8").read()
-parts = re.split(r"(?m)^## ", text)[1:]
-if not parts:
-    print("report has no '## ' sections")
-    sys.exit(1)
-confidence = [p for p in parts if p.strip().lower().startswith("confidence & gaps")]
-subquestions = [p for p in parts if not p.strip().lower().startswith("confidence & gaps")]
-if not confidence:
-    print("missing a 'Confidence & gaps' section")
-    sys.exit(1)
-if len(subquestions) < 2:
-    print("need at least 2 sub-question sections, found " + str(len(subquestions)))
-    sys.exit(1)
-aggregators = ["wikipedia.org", "medium.com", "reddit.com", "quora.com"]
-url_re = re.compile(r"https?://\S+")
-for p in subquestions:
-    title = p.splitlines()[0].strip()
-    urls = url_re.findall(p)
-    if not urls:
-        print("section '" + title + "' has no citation")
-        sys.exit(1)
-    for u in urls:
-        if any(a in u for a in aggregators):
-            print("bare aggregator cite in '" + title + "': " + u)
-            sys.exit(1)
-print("ok")
-PY
-`
 
 // TestBugHunterAuditorGateControls is the same real-evaluator discipline as
 // the deep-researcher test above, for the auditor's findings gate. The
