@@ -183,3 +183,20 @@ runs are retained. Normal metadata hooks and land remain a separate closeout.
 No full Go,
 full native, Lighthouse, comprehensive WCAG, screen-reader, public deployment,
 contact submission or provider-spend claim is made by this source unit.
+
+## Bounded media-control outcome
+
+Both independent native-control attempts ended before any XCTest started: the
+first exceeded its 600-second compile/test bound, and the sole preregistered
+same-source retry also exceeded 600 seconds (600.234 seconds). The retry's
+direct Swift child received the controller's owned-group TERM, was waited, and
+its original group was absent. Its final named native-build census observed
+zero roots; this is not an all-descendant or whole-machine quiet certificate.
+Source and candidate pins remained exact. Neither attempt produced an image.
+
+These are INCONCLUSIVE instrument outcomes, not semantic test failures and not
+proof of a site or UI defect. No cause of the build delay is established. No
+third attempt, capture phase, deadline widening or weakened assertion followed.
+The two fixture source drafts and original receipts are preserved for a later
+bounded build review. The media child remains pending. No portfolio replacement
+bundle or browser-crop/publication clearance is released.
