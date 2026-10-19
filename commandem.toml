@@ -21343,4 +21343,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 owner handoff news CLI accepted from exact10 sourcepins: author0bc53c2f normalhooks0, cherry-onlya931a63a onto whole29f. Historical finite97, matching111 CLI normal/race and39activity normal/race IDs,10E2E,2help,vet/build/reference PASS; fresh normalcommit6.584s/sourceexact/groupabsent. Legacy activity stays unchanged; --news-json uses exact canonical project, default5/max50, same synchronous reader/projection/error framing and per-process admission spanning output. Initial nilcontext/setupname failures retained. Root regenerated gallery CLI JSON from live composed Cobra (prior reference equality covered Markdown only). No native feed UI, transport or app-global crossprocess guard; parentNOW/t-b2f8ea24 remainsopen. Normal integration sourcepostcheck follows, no install/push/restart."
     at = "2026-10-18T21:45:55Z"
+
+[[mission]]
+  id = "m-d69295ac"
+  title = "Publish the coding-agent preprint on the research website"
+  status = "done"
+  note = "Owner explicitly requested website/preprint publication. Landed80b54563 and deployed exact narrow packagea458f646-3063-4f45-9dc5-36f37b744edd to commandem.app. Current13-page PDF hash91c19256 matches live. Research hub/report/Journal link added;74baseline static files and Functions preserved. All6live desktop/mobile checks pass with0JS/CSP/resource errors.77custom-domain assets exact; robots has hosting-managed content signals while immutable robots matches source. Correct3registry v1 GET/HEAD endpoints200. Repo independently verified PRIVATE; planned open-source release not performed. Broad current-checkout documentation drift recorded and not restamped or published."
+  issue = 0
 # <<< commandem roadmap <<<
