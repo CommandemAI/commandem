@@ -142,15 +142,14 @@ var gateCases = map[string]gateCase{
 	// flagship slice) and already have their OWN dedicated red/green tests
 	// (TestDeepResearcherGateControls, TestBugHunterAuditorGateControls in
 	// ../templates/templates_test.go, against the exact same fixture files
-	// this table reuses). They are included here too, with the identical
-	// check scripts duplicated from that file, so THIS table test is a
+	// this table reuses). They are included here too; Deep researcher uses
+	// its shipped checker and the auditor retains its test copy, so this is a
 	// complete, single source of "every template's gate was proven red and
 	// green" -- the guard above (a gated template with no gateCases entry
 	// fails loudly) would otherwise never fire for these two, since they
 	// predate the guard.
 	"deep-researcher": {
 		ext: "md", evidencePath: "research/report.md", mutationAdd: []string{"research/**"},
-		script: deepResearcherAllTemplatesCheckScript,
 	},
 	"bug-hunter-auditor": {
 		ext: "json", evidencePath: "findings.json", mutationAdd: []string{"findings.json"},
@@ -210,6 +209,14 @@ var gateCases = map[string]gateCase{
 // incomplete/absent one, not merely that the command runs.
 func assertGateDiscriminates(t *testing.T, slug string, gc gateCase) {
 	t.Helper()
+	command := gc.script
+	if slug == "deep-researcher" {
+		var err error
+		command, err = templates.DeepResearcherGateScript(gc.evidencePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	root := t.TempDir()
 	fixtureDir := filepath.Join("..", "templates", "testdata", "gates", slug)
 	redHash := copyGateFixture(t, filepath.Join(fixtureDir, "red."+gc.ext), filepath.Join(root, "fixtures", "red."+gc.ext))
@@ -234,7 +241,7 @@ func assertGateDiscriminates(t *testing.T, slug string, gc gateCase) {
 			}},
 			Checks: []gatecontract.GateCheck{{
 				ID: "check", Kind: gatecontract.CheckCommand, EvidenceIDs: []string{"deliverable"},
-				Command: gc.script, WorkingDirectory: ".", TimeoutSeconds: 30,
+				Command: command, WorkingDirectory: ".", TimeoutSeconds: 30,
 				Expected:        gatecontract.CheckExpectation{ExitCode: &exit},
 				NegativeControl: &gatecontract.ControlSpec{Fixture: "fixtures/red." + gc.ext, FixtureSHA256: redHash, Expected: gatecontract.ControlRed},
 				PositiveControl: &gatecontract.ControlSpec{Fixture: "fixtures/green." + gc.ext, FixtureSHA256: greenHash, Expected: gatecontract.ControlGreen},
@@ -282,46 +289,8 @@ func copyGateFixture(t *testing.T, src, dst string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// deepResearcherAllTemplatesCheckScript and
-// bugHunterAuditorAllTemplatesCheckScript are verbatim copies of
-// deepResearcherCheckScript / bugHunterCheckScript in
-// ../templates/templates_test.go, against the same fixture files -- see the
-// gateCases comment above for why the duplication is deliberate.
-const deepResearcherAllTemplatesCheckScript = `python3 - <<'PY'
-import os, re, sys
-path = os.environ.get("COMMANDEM_GATE_FIXTURE", "research/report.md")
-if not os.path.isfile(path):
-    print("missing report: " + path)
-    sys.exit(1)
-text = open(path, encoding="utf-8").read()
-parts = re.split(r"(?m)^## ", text)[1:]
-if not parts:
-    print("report has no '## ' sections")
-    sys.exit(1)
-confidence = [p for p in parts if p.strip().lower().startswith("confidence & gaps")]
-subquestions = [p for p in parts if not p.strip().lower().startswith("confidence & gaps")]
-if not confidence:
-    print("missing a 'Confidence & gaps' section")
-    sys.exit(1)
-if len(subquestions) < 2:
-    print("need at least 2 sub-question sections, found " + str(len(subquestions)))
-    sys.exit(1)
-aggregators = ["wikipedia.org", "medium.com", "reddit.com", "quora.com"]
-url_re = re.compile(r"https?://\S+")
-for p in subquestions:
-    title = p.splitlines()[0].strip()
-    urls = url_re.findall(p)
-    if not urls:
-        print("section '" + title + "' has no citation")
-        sys.exit(1)
-    for u in urls:
-        if any(a in u for a in aggregators):
-            print("bare aggregator cite in '" + title + "': " + u)
-            sys.exit(1)
-print("ok")
-PY
-`
-
+// The auditor retains its dedicated test copy; Deep researcher now uses
+// the one shipped authored checker via DeepResearcherGateScript.
 const bugHunterAuditorAllTemplatesCheckScript = `python3 - <<'PY'
 import json, os, sys
 path = os.environ.get("COMMANDEM_GATE_FIXTURE", "findings.json")

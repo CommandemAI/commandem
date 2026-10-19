@@ -1,5 +1,24 @@
 # Agent Builder: Console-compatible agent definitions
 
+Bounded T1 follow-up, 2026-10-18 (Mission `m-ad137ec2`, child
+`t-05a5fb9e`): the optional `agents PROJECT --template-gate deep-researcher
+--evidence-path RELATIVE` candidate exports the immutable builtin's authored,
+unreviewed command/control bundle, with exact template/checker provenance and
+an explicit literal report path. It does not replace the existing
+`--export SLUG --to outcome-gate` manual draft from an editable local
+definition. The actual baseline characterized that manual draft and the absent
+optional entrypoint; it did not certify a checker or establish a regression.
+The actual exported checker has qualified red/green delivery, production-guard
+omission, exact restoration and affected-package race evidence. Its bounded
+qualification and limits are recorded in the linked causal design. Rendering reads registry metadata
+and shipped payloads, without evidence/source lookup, review, gate installation,
+or command execution by the handler. Ordinary CLI startup still applies; this
+is not a whole-process no-write guarantee. The strict bounded reader belongs to
+this checker; existing Preflight first reads fixture bytes through its own
+reader, so its tests use only owned regular small fixtures. Broad T1 template
+coverage, project-specific gate review and runtime agent research remain open.
+See [the bounded causal design](design-778-deep-researcher-gate-bundle.md).
+
 Design, 2026-10-13. Status: draft, planning only. No product code ships
 with this document. The Mission is "Agent Builder (Console-compatible agent
 definitions)".
