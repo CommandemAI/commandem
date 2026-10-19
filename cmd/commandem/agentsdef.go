@@ -80,6 +80,9 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("check-findings") {
 		return cmdAgentsFindingsCheck(cmd, args)
 	}
+	if cmd.Flags().Changed("template-gate") || cmd.Flags().Changed("evidence-path") {
+		return cmdAgentsTemplateGate(cmd, args)
+	}
 	if to, _ := cmd.Flags().GetString("to"); cmd.Flags().Changed("export") && to == "outcome-gate" {
 		return cmdAgentsOutcomeGateExport(cmd, args)
 	}

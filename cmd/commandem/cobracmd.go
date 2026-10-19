@@ -1269,6 +1269,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("templates", false, "List built-in Agent Builder templates (commandem.agent v1). No project pattern needed.")
 				fs.String("template", "", "With --create: instantiate this built-in template slug as the new agent definition.")
 				fs.String("check-findings", "", "Read up to 1 MiB from stdin (-), check cited regular-file locations at one observed HEAD; nonzero for invalid report/location or unavailable evidence; no writes or bug-truth grading.")
+				fs.String("template-gate", "", "Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.")
+				fs.String("evidence-path", "", "With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.")
 				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
 				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
 				fs.String("engine", "", "With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.")

@@ -775,6 +775,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--edit` | Edit this existing agent's frontmatter/instructions in the given project. |
 | `--encoding` | With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference). |
 | `--engine` | With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override. |
+| `--evidence-path` | With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler. |
 | `--execute` | With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute). |
 | `--export` | Export this agent definition; --to managed-agents, or --to outcome-gate for a stdout-only unreviewed manual draft. |
 | `--force` | With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file. |
@@ -787,6 +788,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--rename` | Rename this agent (by name/filename) in the given project. |
 | `--show` | Print just this agent's instructions body (no frontmatter), read-only. |
 | `--template` | With --create: instantiate this built-in template slug as the new agent definition. |
+| `--template-gate` | Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler. |
 | `--templates` | List built-in Agent Builder templates (commandem.agent v1). No project pattern needed. |
 | `--to` | New name for --rename; target for --export (managed-agents|outcome-gate) or --convert (toml|yaml|json). |
 | `--tools` | With --create/--edit: comma-separated tool allowlist. |
