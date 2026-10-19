@@ -69,6 +69,7 @@ var adapterPreviewSyncOperands = map[string]struct{}{
 	"inspect-native-source":                          {},
 	"inspect-native-note-inventory":                  {},
 	"inspect-native-catalog":                         {},
+	"inspect-native-comment-inventory":               {},
 	"preview-note-resolution":                        {},
 	"apply-note-resolution":                          {},
 	"preview-delivery-retry":                         {},
