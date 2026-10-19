@@ -1258,7 +1258,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
-				fs.String("to", "", "New name for --rename; target for --export (managed-agents|outcome-gate) or --convert (toml|yaml|json).")
+				fs.String("to", "", "New name for --rename; target for --export (managed-agents|outcome-gate|schedule-rule) or --convert (toml|yaml|json).")
 				fs.String("show", "", "Print just this agent's instructions body (no frontmatter), read-only.")
 				fs.String("create", "", "Create a new agent with this name in the given project. With --template: a commandem.agent v1 definition instead of the legacy frontmatter-only file.")
 				fs.String("edit", "", "Edit this existing agent's frontmatter/instructions in the given project.")
@@ -1279,7 +1279,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.")
 				fs.Bool("check", false, "Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift.")
 				fs.String("import", "", "Import a Managed Agents definition from this file (- for stdin) into the project.")
-				fs.String("export", "", "Export this agent definition; --to managed-agents, or --to outcome-gate for a stdout-only unreviewed manual draft.")
+				fs.String("export", "", "Export this agent definition; --to managed-agents, --to outcome-gate for a stdout-only unreviewed manual draft, or --to schedule-rule for an unreviewed stage-rule draft (not installed or armed).")
 				fs.Bool("yaml", false, "With --export --to managed-agents: emit YAML instead of JSON.")
 				fs.String("output", "", "With --export --to managed-agents: write to this file instead of stdout.")
 				fs.Bool("deploy", false, "With --export --to managed-agents: originate a fresh Managed Agents create-agent request from this LOCAL definition (never an imported one) instead of printing the export; dry-run preview unless --execute.")
