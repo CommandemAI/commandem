@@ -10,8 +10,10 @@ Capture history: [website source refresh](design-697-website-source-refresh.md).
 
 ## What is stale
 
-The marketing screenshots on **commandem.app**, **scarcrux.com** and
-**scarpelli.ai** have not yet been replaced by an accepted new media bundle.
+The live marketing screenshots on **commandem.app**, **scarcrux.com** and
+**scarpelli.ai** were confirmed stale. A new Home/Table bundle is now qualified
+and replaced in Commandem source; publication and portfolio transfer are
+tracked separately below.
 A filename containing “current” is not evidence of current product appearance.
 
 - Commandem's homepage hero lacks the separate Review queue row present in the
@@ -83,5 +85,28 @@ contains two hosting-control files and `robots.txt`; the latter is overridden
 by hosting. Live Chrome confirms the footer. This publication did **not**
 refresh the screenshots or change either portfolio site.
 
-New screenshot replacement remains pending qualification and separate consumer
-integration. Mission 697 stays `now`; the media task remains pending.
+Cross-site replacement remains pending consumer integration and live
+verification; two new originals are qualified below. Mission 697 stays `now`;
+the broader media task remains pending.
+
+## Qualified October 19 Home/Table bundle
+
+[Bundle manifest](website-media-bundle-20261019.json) binds the exact original
+PNG and lossless WebP hashes, source revision/fixture hash, test binary and
+capture interval. All three controls and the bounded three-image capture
+passed after enabling Vision language correction with the actual product
+label as vocabulary. The unrelated Table control confirms the observer does
+not invent a Review queue label. No product layout or count rule changed.
+
+Root and independent original-pixel reviews pass the known Home7/1/3 and
+selected Table cases; no personal data or secrets are visible. Narrow Home
+correctly shows an unavailable count as a dash, but its lower viewport is
+clipped; it remains private validation evidence and is not in the marketing
+bundle. The public selection is two synthetic component originals, not a
+full installed-window or connected-provider demonstration.
+
+Commandem source now uses these two images with matching dimensions, truthful
+alt text and visible synthetic/capture captions. Its other four screenshot
+families remain in the inventory for separate freshness review. The Swift
+fixture drafts remain private/uncommitted pending their own full native
+acceptance; this static media unit does not merge app or test code.

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "mission_id": "m-914cd4b5",
+  "status": "original_pixels_and_privacy_independently_reviewed; responsive_site_rendering_pending",
+  "capture_driver_sha256": "f43a833d76b75fe645e605e09fddee337703cd107210d6ec4f66b68294531e94",
+  "assets": [
+    {
+      "case": "home-known-desktop",
+      "png": "commandem-home.png",
+      "png_sha256": "d2600a957a82cfa06b56f7135f0e0d7656316e9babce850495809a9e8424017f",
+      "webp": "commandem-home.webp",
+      "webp_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e",
+      "pixels": [
+        760,
+        760
+      ],
+      "caption": "Home overview with synthetic data: review queue 7, one project needing attention and three local notifications.",
+      "capture": "Offscreen production component with synthetic data and nil CLI; not a full installed application window",
+      "captured_utc_interval": [
+        "2026-10-19T11:37:02.843864+00:00",
+        "2026-10-19T11:38:02.463749+00:00"
+      ],
+      "source_revision": "8f06da0323cce75866008e30f0e03ae8cd17554e",
+      "fixture_source_sha256": "0661da096bf1148ab5f4d99c8411fbdc157abcf7e40341a803d5130b209011d0",
+      "test_binary_sha256": "f8f42550a121a9723ca00d9246ee36770a7be02eb471affe7048d230b0fe5573"
+    },
+    {
+      "case": "plan-table-desktop",
+      "png": "commandem-plan-table.png",
+      "png_sha256": "f14dfae7855b98fc3c4b6df6813669d46ad3ae1e6736ebc085a5dec4b629f753",
+      "webp": "commandem-plan-table.webp",
+      "webp_sha256": "5e04ed39b2039b6f26b6e976b1bdc78defee1a3f551fd759ca3704981c29818b",
+      "pixels": [
+        980,
+        620
+      ],
+      "caption": "Plan Table component with two synthetic Missions; workflow actions were not exercised.",
+      "capture": "Offscreen production component with synthetic data and nil CLI; not a full installed application window",
+      "captured_utc_interval": [
+        "2026-10-19T11:37:02.843864+00:00",
+        "2026-10-19T11:38:02.463749+00:00"
+      ],
+      "source_revision": "8f06da0323cce75866008e30f0e03ae8cd17554e",
+      "fixture_source_sha256": "0661da096bf1148ab5f4d99c8411fbdc157abcf7e40341a803d5130b209011d0",
+      "test_binary_sha256": "f8f42550a121a9723ca00d9246ee36770a7be02eb471affe7048d230b0fe5573"
+    }
+  ],
+  "excluded_from_marketing": {
+    "home-unavailable-narrow": "Correct unavailable count control; lower viewport clipped. Retained privately, no marketing replacement."
+  },
+  "limits": [
+    "Synthetic component fixtures, not a connected/live fleet or full installed app",
+    "Unknown capacity and missing gate are deliberately visible in Table",
+    "No workflow actions exercised",
+    "Fixture Swift drafts remain private/uncommitted pending full native acceptance; no Swift source included in static media unit"
+  ],
+  "reviewed": "2026-10-19",
+  "fixture_status": "Capture-only Swift fixture drafts are uncommitted; actual fixture hash is recorded per original. Production view code is unchanged.",
+  "independent_original_review_sha256": "51fc5ad4e866c01163a464736e787a404c02034d91b53f80ca44c38b82bfdc8b",
+  "current_production_component_hashes": {
+    "menubar/Sources/CommandemMenuBar/OverviewDialog.swift": "b5a30a8c12d1dbef97ee65955bb242dcdbda28d17688cba2049283f98ccb62ad",
+    "menubar/Sources/CommandemMenuBar/HomeCommandCenter.swift": "391c61d571031c71c3821c53ffe542294522adc4453b0776ce449fdc006480ce",
+    "menubar/Sources/CommandemMenuBar/RoadmapBoardView.swift": "09ee6a12c27e8df1addae87a8305a68637d228bbb0326d7ec71dcc197545c461"
+  }
+}

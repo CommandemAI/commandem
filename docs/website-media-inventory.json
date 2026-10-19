@@ -14,8 +14,109 @@
         "gallery/shots/23-plan-current.png",
         "gallery/shots/23-plan-current.webp"
       ],
-      "status": "replacement_pending",
-      "finding": "Home hero lacks current Review queue; Plan mode must be explicitly bound"
+      "status": "Home_and_Table_replaced_in_source; live_verification_pending",
+      "finding": "Home hero lacks current Review queue; Plan mode must be explicitly bound",
+      "scope": "Complete tracked screenshot reference inventory; only Home/Plan are confirmed replacement targets. Other views retained, current-render freshness not yet qualified.",
+      "screenshot_references": [
+        {
+          "asset": "gallery/shots/01-command-center-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "new_original_qualified; source_updated; live_verification_pending"
+        },
+        {
+          "asset": "gallery/shots/01-command-center-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "new_original_qualified; source_updated; live_verification_pending"
+        },
+        {
+          "asset": "gallery/shots/23-plan-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-planning.html",
+            "gallery/reference-project.html"
+          ],
+          "status": "new_original_qualified; source_updated; live_verification_pending"
+        },
+        {
+          "asset": "gallery/shots/23-plan-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-planning.html",
+            "gallery/reference-project.html"
+          ],
+          "status": "new_original_qualified; source_updated; live_verification_pending"
+        },
+        {
+          "asset": "gallery/shots/44-context-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-context.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/44-context-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-context.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/44-experiments-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/44-experiments-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/44-replay-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-context.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/44-replay-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-context.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/60-monitor-current.png",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        },
+        {
+          "asset": "gallery/shots/60-monitor-current.webp",
+          "consumers": [
+            "gallery/index.html",
+            "gallery/reference-workspaces.html"
+          ],
+          "status": "retained_freshness_not_yet_qualified"
+        }
+      ]
     },
     {
       "site": "https://scarcrux.com/",
@@ -87,5 +188,6 @@
     "portfolio-scarpelli-ai/app/assets/commandem-research.svg",
     "portfolio-scarcrux-com/app/assets/tex-commandem.webp"
   ],
-  "replacement_bundle": null
+  "replacement_bundle": "website-media-bundle-20261019.json",
+  "replacement_scope": "New Home and Table only; other Commandem views retained for separate freshness review. Portfolio source transfer pending."
 }
