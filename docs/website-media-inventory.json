@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "mission_id": "m-914cd4b5",
+  "checked": "2026-10-19",
+  "scope": "Known local website consumers; not an exhaustive internet search",
+  "consumers": [
+    {
+      "site": "https://commandem.app/",
+      "repo": "Commandem",
+      "consumer": "gallery/index.html",
+      "assets": [
+        "gallery/shots/01-command-center-current.png",
+        "gallery/shots/01-command-center-current.webp",
+        "gallery/shots/23-plan-current.png",
+        "gallery/shots/23-plan-current.webp"
+      ],
+      "status": "replacement_pending",
+      "finding": "Home hero lacks current Review queue; Plan mode must be explicitly bound"
+    },
+    {
+      "site": "https://scarcrux.com/",
+      "detail_url": "https://scarcrux.com/projects/commandem",
+      "repo": "portfolio-scarcrux-com",
+      "consumer": "app/data/projects.js",
+      "renderers": [
+        "app/routes/home/home.jsx",
+        "app/routes/projects.$slug/route.jsx"
+      ],
+      "assets": [
+        {
+          "path": "app/assets/gallery/commandem-overview.webp",
+          "pixels": [
+            1440,
+            1520
+          ],
+          "sha256": "4659d84c4fcfafe6a17818d1cc678acf46cba3da6e143aabefbc97c79cfeabee"
+        },
+        {
+          "path": "app/assets/gallery/commandem-saved-views.webp",
+          "pixels": [
+            1080,
+            620
+          ],
+          "sha256": "0d21ece3c08dd927135ec7c4a15731236cc2aae69727939ecd6799a55b4c3b45"
+        },
+        {
+          "path": "app/assets/gallery/commandem-planning.webp",
+          "pixels": [
+            1600,
+            1012
+          ],
+          "sha256": "a2f44498eceea6845b88704754e563676ca6a4f95f7b492116bd7431e803056d"
+        },
+        {
+          "path": "app/assets/gallery/commandem-routing.webp",
+          "pixels": [
+            1529,
+            1600
+          ],
+          "sha256": "0be5298ed90326d820ea08192286e20a1137e11b97fda3a6b8b71ac6d8303344"
+        }
+      ],
+      "capture_provenance": "README: October 7 captures from October 5 debug build, synthetic data",
+      "live_verified": "2026-10-19; HTTP200 and exact local bytes",
+      "status": "replacement_pending"
+    },
+    {
+      "site": "https://scarpelli.ai/",
+      "repo": "portfolio-scarpelli-ai",
+      "registry_project": "scarpelli.ai",
+      "consumer": "app/routes/home/products.jsx",
+      "asset": {
+        "path": "app/assets/products/commandem-overview.webp",
+        "pixels": [
+          1440,
+          1520
+        ],
+        "sha256": "4659d84c4fcfafe6a17818d1cc678acf46cba3da6e143aabefbc97c79cfeabee"
+      },
+      "shared_with": "scarcrux.com overview",
+      "live_verified": "2026-10-19; HTTP200 and exact local bytes",
+      "status": "replacement_pending"
+    }
+  ],
+  "protected": [
+    "Historical research figures and manuscripts/PDFs",
+    "portfolio-scarpelli-ai/app/assets/commandem-research.svg",
+    "portfolio-scarcrux-com/app/assets/tex-commandem.webp"
+  ],
+  "replacement_bundle": null
+}

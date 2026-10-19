@@ -16331,6 +16331,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Footer follow-up: current homepage and playground retained standalone Recipes links beside Marketplace. Removed those two links, preserved the legacy catalog route, and changed the rejected footer tagline to Your agents. One command center. Parsed footer checks PASS; make site-verify PASS 30.980s (65 static, 16 freshness, 8 package tests; 41 pages verified). Source/local package only; no browser-rendering or public-deployment claim, no media changes."
     at = "2026-10-19T06:11:58Z"
 
+  [[mission.comment]]
+    text = "Owner explicitly authorized website publication. Production Pages deployment 90206365 serves reviewed source 0c83e74e; 101 fetchable static files match the exact verified local package, including the unchanged named-author research PDF. Live Chrome confirms new footer tagline and single Marketplace link. Screenshot media remain historical; new media capture/audit is resumed separately, not inferred complete from publication."
+    at = "2026-10-19T11:29:33Z"
+
+  [[mission.comment]]
+    text = "Owner requested durable media knowledge. Added docs/website-media-status.md plus website-media-inventory.json, linked from causal design. Fresh live reads confirm stale marketing captures on Commandem, Scarcrux and Scarpelli; portfolio overview is shared. Private Home diagnostic visibly has review7/attention1/notifications3; exact-image Vision readback misreads Review as Revlew, convicting an observer false-negative, not a missing product row. Replacement remains pending, research assets protected."
+    at = "2026-10-19T11:34:38Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"

@@ -251,3 +251,12 @@ The complete `make site-verify` passed in 30.980 seconds: 65 static, 16
 freshness and 8 package tests, plus local-reference verification of 41 pages.
 Browser rendering and public deployment remain separate, unqualified steps.
 No marketing or archival image was changed.
+
+## Durable cross-site media record
+
+The owner requested that the stale-image findings and capture mechanism remain
+known across sessions. [Website media status](website-media-status.md) and its
+[consumer inventory](website-media-inventory.json) record the three live sites,
+exact portfolio hashes/dimensions, observed OCR substitution, publication state
+and protected research assets. Keep these records current with each accepted
+bundle; pending replacement must not be confused with completed source fixes.
