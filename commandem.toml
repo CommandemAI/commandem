@@ -12869,6 +12869,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Refuse incomplete or ambiguous desktop Note-resolution proofs and wrongly correlated keep_local receipts while preserving reviewed payload bytes and existing snapshot coverage."
     done = true
 
+  [[mission.task]]
+    id = "t-1002e821"
+    title = "Inspect current project-local native Note and Comment selectors through bounded literal-query CLI catalog with explicit private inclusion"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -13124,6 +13129,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded Note-resolution consumer admission accepted: complete typed binding/evidence proof, exact original reviewed payload bytes, and keep_local receipt correlated to the reviewed local revision. Original compiled baseline retained 6 healthy PASS/6 qualifying RED; restored 13 tests PASS. Normal full unfiltered Swift hook PASS, source d5158774 normally DRYRUN landed; core/shared parser/layout/provider policies unchanged. Existing snapshot literal admission PASS; visual render NOT RUN. Broad adapter/authentication/catalog objectives remain open."
     at = "2026-10-13T14:38:16Z"
+
+  [[mission.comment]]
+    text = "Bounded current native catalog slice qualified: synthetic healthy inventory/source prerequisites PASS while the new optional entrypoint baseline compiled and failed expected selectors. After initial matching, a separate wrong-target control exposed the new-flag routing omission; eight exact negative leaves convicted it, the adjacent four-line target guard restored all114 catalog nodes. Deliberately omitted private guard made the API selector and both real Cobra/binary consumers fail while the independent API admission/empty opposite passed; exact GOOD source restored. API restored race11PASS and final affected CLI race387PASS0SKIP (43 methods, previous114 catalog IDs conserved), normal generators/help/reference/vet/build and normal hooks govern completion. E2E separately built CLI is not race instrumented. The caller-query field, bodies and snippets are absent; legitimate titles/IDs may contain the same query bytes; current exact-project local metadata only, private inclusion is not sharing/context authorization, digest is correlation only. Request stream has no hostile path/elapsed-I/O guarantee, compact payload bound differs from pretty envelope, optional-null inherited defaults disclosed. See docs/design-615-native-catalog.md. Only this child closes; broad t-999d4829 and Mission615 indexing/Matrix/context/provider/mobile objectives remain open. No provider/native/full-Go/live-data scan/install/push/restart."
+    at = "2026-10-19T00:03:25Z"
+
+  [[mission.comment]]
+    text = "Final pre-land compatibility review found the finite startup operand inventory missing inspect-native-catalog: existing contract RED1 with four healthy selection cases PASS. The exact one-row operand registration restored all392 affected CLI race cases (prior387 conserved), zero failures/skips; API restored race11PASS and final design-ID PASS. Earlier successful catalog checks did not cover the startup contract. Documentation now explicitly limits native-state preservation to the catalog API/handler: inherited normal startup cleanup/preferences/support migration remain, so global CLI no-write is not qualified. Synthetic fixture preservation only; no provider/live/native/full-Go/install proof. Only bounded t-1002e821 is done; broad t-999d4829/Mission615 remains open."
+    at = "2026-10-19T00:12:36Z"
 
 [[mission]]
   id = "m-fdfba2a1"

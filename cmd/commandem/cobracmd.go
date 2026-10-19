@@ -337,6 +337,7 @@ func subcommands() []*cobra.Command {
 				fs.String("retry-webdav-delivery", "", "With collaboration: retry one exact saved WebDAV operation through its existing approved outbox; preserves retry deadlines and delivery identity.")
 				fs.String("inspect-native-source", "", "With collaboration: capture one exact current native Note or Comment (`-` reads stdin); no writes or delivery approval. JSON includes selected content for private review.")
 				fs.String("inspect-native-note-inventory", "", "With collaboration: inspect current native Note identities for one exact project (`-` reads stdin); no native writes or delivery approval. JSON includes private titles.")
+				fs.String("inspect-native-catalog", "", "With collaboration: explicitly search current native Note/Comment selectors for one exact project (`-` reads stdin); local metadata only, private excluded unless requested, no context admission.")
 				fs.String("preview-note-resolution", "", "With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches.")
 				fs.String("apply-note-resolution", "", "With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write.")
 				fs.String("preview-delivery-retry", "", "With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes.")
