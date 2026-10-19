@@ -68,6 +68,7 @@ var adapterPreviewSyncOperands = map[string]struct{}{
 	"retry-webdav-delivery":                          {},
 	"inspect-native-source":                          {},
 	"inspect-native-note-inventory":                  {},
+	"inspect-native-catalog":                         {},
 	"preview-note-resolution":                        {},
 	"apply-note-resolution":                          {},
 	"preview-delivery-retry":                         {},
