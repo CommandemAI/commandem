@@ -84,19 +84,28 @@ func savedLocalMarkdownCommentDeliveryPlan(inspection SavedLocalMarkdownCommentP
 	return plan, nil
 }
 
+// ValidateSavedLocalMarkdownCommentDeliveryApproval checks the captured plan
+// and approval prefix only. It does not establish current saved state, grant
+// delivery authority, or access the operations store or destination.
+func ValidateSavedLocalMarkdownCommentDeliveryApproval(plan SavedLocalMarkdownCommentDeliveryPlan, approvedDigest string) error {
+	if !validProofDigest(approvedDigest) {
+		return errors.New("saved Local Markdown Comment delivery requires an explicit delivery approval digest")
+	}
+	if err := validateSavedLocalMarkdownCommentDeliveryPlan(plan); err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare([]byte(plan.Digest), []byte(approvedDigest)) != 1 {
+		return errors.New("saved Local Markdown Comment delivery approval does not match the complete delivery plan")
+	}
+	return nil
+}
+
 // ApplySavedLocalMarkdownCommentDelivery persists one exact proof atomically,
 // then routes only its selected operation through the shared delivery worker.
 // A completed replay returns historical evidence without opening a destination.
 func ApplySavedLocalMarkdownCommentDelivery(ctx context.Context, store *OperationsStore, plan SavedLocalMarkdownCommentDeliveryPlan, approvedDigest string) (LocalMarkdownWriteResult, error) {
-	// Approval and Incognito are pure early refusals, before any store access.
-	if !validProofDigest(approvedDigest) {
-		return LocalMarkdownWriteResult{}, errors.New("saved Local Markdown Comment delivery requires an explicit delivery approval digest")
-	}
-	if err := validateSavedLocalMarkdownCommentDeliveryPlan(plan); err != nil {
+	if err := ValidateSavedLocalMarkdownCommentDeliveryApproval(plan, approvedDigest); err != nil {
 		return LocalMarkdownWriteResult{}, err
-	}
-	if subtle.ConstantTimeCompare([]byte(plan.Digest), []byte(approvedDigest)) != 1 {
-		return LocalMarkdownWriteResult{}, errors.New("saved Local Markdown Comment delivery approval does not match the complete delivery plan")
 	}
 	op, created, err := enqueueSavedLocalMarkdownCommentDelivery(store, plan)
 	if err != nil {
