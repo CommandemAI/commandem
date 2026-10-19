@@ -11,11 +11,12 @@ CONTENT_PAGES = (
     "guide-first-project", "guide-accounts", "guide-saved-views", "guide-verified-run",
     "guide-conversations", "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
     "troubleshooting", "support", "contribute", "research", "research-codex-pilot",
-    "research-scoring-audit", "journal",
+    "research-scoring-audit", "research-completion-integrity", "journal",
     "reference", "reference-workspaces", "reference-project", "reference-planning",
     "reference-context", "reference-profiles", "reference-collaboration", "reference-navigation",
     "reference-settings", "reference-preferences", "reference-cli",
 )
+RESEARCH_ASSETS = ("papers/commandem-completion-integrity-2026-10-18.pdf",)
 ORIGIN = "https://commandem.app"
 
 

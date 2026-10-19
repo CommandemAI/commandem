@@ -48,7 +48,7 @@ import os
 import pathlib
 import re
 import tomllib
-from site_content import pages, feed, sitemap, clean_route_headers
+from site_content import pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -399,3 +399,13 @@ for _name, _content in (("feed.xml", feed(root)), ("sitemap.xml", sitemap(root))
 
 community = sum(1 for r in recipes if r.get("source") == "community")
 print("recipes: %d builtin + %d community" % (len(recipes) - community, community))
+
+# Research downloads are exact reviewed inputs, never a private-tree glob.
+for name in RESEARCH_ASSETS:
+    source = root / "gallery" / name
+    target = root / "dist" / name
+    if source.is_symlink() or not source.is_file():
+        raise SystemExit("Required reviewed research asset missing or linked: " + name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    print("copied reviewed research asset " + name)
