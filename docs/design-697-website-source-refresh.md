@@ -233,3 +233,21 @@ with zero named native roots in the final census, not a whole-machine claim.
 The two fixture drafts remain uncommitted pending qualification/full native
 acceptance. Portfolio marketing and all archival research media are unchanged;
 browser crops and publication remain unqualified.
+
+## Footer navigation and copy follow-up
+
+The owner noticed the standalone Recipes footer link after navigation had
+already consolidated recipes, plugins and skills into Marketplace. The
+homepage and playground retained their own handwritten legacy footer links;
+the current source, independently of deployment age, therefore exposed both
+destinations. Remove only those two redundant footer links, retaining the
+legacy catalog route and the single Marketplace link on each page.
+
+The owner also rejected the jargon-heavy footer tagline. Replace it with
+“Commandem · Your agents. One command center.” This is a copy change, not a
+new product capability claim. Parsed footer checks confirm exactly one
+Marketplace destination and no standalone recipe destination on both pages.
+The complete `make site-verify` passed in 30.980 seconds: 65 static, 16
+freshness and 8 package tests, plus local-reference verification of 41 pages.
+Browser rendering and public deployment remain separate, unqualified steps.
+No marketing or archival image was changed.

@@ -16246,6 +16246,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Repair verified release-copy and accessibility gaps, review changed handbook contracts, and qualify a current local website package without publishing unreviewed source."
     done = true
 
+  [[mission.task]]
+    id = "t-0a03fe3b"
+    title = "Remove redundant Recipes footer links in favor of Marketplace and replace jargon-heavy footer tagline; verify locally without publication."
+    done = true
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16321,6 +16326,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Resumedmediaunit: rootdirectSwiftwrapperomissionconvicted/corrected; realrepositorywrapper buildPASS152.588s. MountedAX healthyrowfail and4armnegative/privatePlanpixelpositive/publicnavbridgecrash retained, no productbugconvicted. LocalVisionpixelprivacy healthy/canary controlsgenuinelydiscriminate; latestbuild26.825s/3controls57.700sPASS. CaptureFAIL58.460s atHomeReviewqueuelabelbefore0PNG0sidecars; Homepixelsungraded/layoutvsOCRunknown. Userlowquota, stoppedfurthernativework, exact2dirtyexperiencepins/rawresults preserved inprivate CURRENT_HANDOFF/HANDOFF_SCREENSHOTS. Mediataskt-d61afc5cpending,broad697NOW; no bundle/deploy/install/provider or publicimagechange."
     at = "2026-10-19T05:08:45Z"
+
+  [[mission.comment]]
+    text = "Footer follow-up: current homepage and playground retained standalone Recipes links beside Marketplace. Removed those two links, preserved the legacy catalog route, and changed the rejected footer tagline to Your agents. One command center. Parsed footer checks PASS; make site-verify PASS 30.980s (65 static, 16 freshness, 8 package tests; 41 pages verified). Source/local package only; no browser-rendering or public-deployment claim, no media changes."
+    at = "2026-10-19T06:11:58Z"
 
 [[mission]]
   id = "m-20f68cc5"
