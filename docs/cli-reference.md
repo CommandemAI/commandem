@@ -2053,6 +2053,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--github-login` | With --discover-github: select and verify a stored github.com login without switching the active gh account. |
 | `--github-repository` | With --migrate-github or --discover-github: exact owner/repo (required). |
 | `--inspect-git-workspace` | With collaboration: inspect local Git branch/path prerequisites (`-` reads stdin); no writes, synchronization or remote authentication. |
+| `--inspect-native-catalog` | With collaboration: explicitly search current native Note/Comment selectors for one exact project (`-` reads stdin); local metadata only, private excluded unless requested, no context admission. |
 | `--inspect-native-note-inventory` | With collaboration: inspect current native Note identities for one exact project (`-` reads stdin); no native writes or delivery approval. JSON includes private titles. |
 | `--inspect-native-source` | With collaboration: capture one exact current native Note or Comment (`-` reads stdin); no writes or delivery approval. JSON includes selected content for private review. |
 | `--inspect-obsidian-vault` | With collaboration: inspect an existing Obsidian vault's dedicated Markdown folder; no files are created or read for content. |
