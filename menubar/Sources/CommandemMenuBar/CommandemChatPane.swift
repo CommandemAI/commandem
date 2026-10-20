@@ -268,7 +268,7 @@ struct ChatPaneView: View {
     // mismatch on its own dimension and also settles silently).
     @State var settledModelWatch: (project: String, agent: String, model: String, effort: String)?
     @State var privacyMode: PrivacyMode = .standard
-    @State private var privacyPreflight: PrivacyPreflight?
+    @State private var privacyPreview = PrivacyPreviewState()
     // Explicit per-pane spoken conversation. It never persists or crosses a
     // project switch; recognition only fills the draft and the user still owns
     // the Send action.
@@ -522,32 +522,15 @@ struct ChatPaneView: View {
         .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
     }
 
+    private var privacyRequest: PrivacyPreviewRequest {
+        PrivacyPreviewRequest(commandemPath: model.commandemPath, project: project,
+                              agent: chatAgent, account: agentAccount, privacyMode: privacyMode)
+    }
+
     var privacyHeaderControl: some View {
-        DeferredMenu(title: privacyPreflight?.toolbarLabel(for: privacyMode) ?? privacyMode.label,
-                     symbolName: "lock.shield",
-                     accessibilityLabel: "Privacy preflight",
-                     tint: privacyPreflight?.allows(privacyMode) == false
-                         ? NSColor.systemOrange : ComposerChip.foreground,
-                     contextItems: {
-                         [.init(title: "Privacy Settings…") {
-                             model.openSettings(.security)
-                         }]
-                     }) {
-            PrivacyMode.allCases.map { candidate in
-                DeferredMenu.Item(
-                    title: candidate.label,
-                    checked: candidate == privacyMode,
-                    disabled: chat.busy || !(privacyPreflight?.allows(candidate)
-                        ?? candidate.isSupported(agent: chatAgent))) {
-                        setPrivacyMode(candidate)
-                    }
-            }
-        }
-        .fixedSize()
-        .composerChip()
-        .help((privacyPreflight.map {
-            "Privacy preflight: \($0.compactLabel). \($0.explanation(for: privacyMode))"
-        } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
+        PrivacyPreflightHeader(status: privacyPreview.presentation(for: privacyRequest),
+            mode: privacyMode, agent: chatAgent, busy: chat.busy,
+            onSelect: { setPrivacyMode($0) }, onSettings: { model.openSettings(.security) })
     }
 
     /// Shown whenever the agent supports Profiles, default included. Hiding
@@ -1408,10 +1391,13 @@ struct ChatPaneView: View {
                                                       account: agentAccount)
             }
         }
-        .task(id: "privacy-preflight|\(project)|\(chatAgent)|\(agentAccount)|\(privacyMode.rawValue)|\(model.commandemPath ?? "")") {
-            privacyPreflight = await PrivacyPreflight.fetch(
-                commandemPath: model.commandemPath, project: project,
-                agent: chatAgent, account: agentAccount, privacyMode: privacyMode)
+        .task(id: privacyRequest) {
+            let request = privacyRequest
+            let ticket = privacyPreview.begin(request)
+            let result = await PrivacyPreflight.fetch(
+                commandemPath: request.commandemPath, project: request.project,
+                agent: request.agent, account: request.account, privacyMode: request.privacyMode)
+            privacyPreview.finish(result, for: request, ticket: ticket, cancelled: Task.isCancelled)
         }
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
