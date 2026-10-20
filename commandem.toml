@@ -21062,25 +21062,29 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-fcee5dd0"
   design = "docs/design-audit-validation-tools.md"
   title = "Committee audit validation: model budgets, CLI delivery, disclosed skips and bundle agent routing"
-  status = "now"
+  status = "done"
   note = "Owner-approved follow-up to docs/audit-validation-sample-RESULTS.md. Reproduce current-source truncation/timeout/privacy-outcome and MCP bundle-agent defects with fake executables, then qualify minimal fixes. No paid calls or cadence scaling here; coordinator owns full integration."
   issue = 0
 
   [[mission.task]]
     id = "t-3149bdc9"
     title = "Qualify model-specific audit input budgets and large-prompt Claude delivery with current-source RED/GREEN; preserve conservative unknowns and option safety."
+    done = true
 
   [[mission.task]]
     id = "t-5f8b5530"
     title = "Make CLI-provider timeout strict and configurable with a ten-minute default and delivered fake-process controls."
+    done = true
 
   [[mission.task]]
     id = "t-40e27cd3"
     title = "Expose typed privacy-gate audit skips in human/JSON/persisted outcomes without retrying blocked seats or weakening enforcement."
+    done = true
 
   [[mission.task]]
     id = "t-54524e7e"
     title = "Preserve --agent on MCP bundle preview/apply and auth follow-ups; qualify selected-agent/no-write opposites and retain secret canaries."
+    done = true
 
   [[mission.comment]]
     text = "Bounded qualification complete: actual context/truncation, exec E2BIG, partial stdin success, timeout, typed privacy/artifact/seat-selection, default-reporting and bundle-agent negatives retained with matching GREEN. Final focused matching 168 Go test nodes and selected race 145 nodes PASS/0FAIL/0SKIP; golden help and two metadata E2E checks PASS; gofmt, focused vet and private CLI build PASS. No paid calls. Built-in exact model pins change versions versus the alias-based sample; budget/price estimates do not certify entitlement or billing. Four tasks remain pending full integration; coordinator owns full suite and product land."
@@ -21089,6 +21093,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Integration10 caught an authored fixture regression: SmartReply model/fallback witnesses still inspected argv after Claude one-shot input moved to stdin. Local unchanged candidate reproduces both exact content failures; only the receipt filename changed, with all assertions retained. Matching4PASS, receipt-omission contrast fails both model arms as intended, finalfixture restored exact. Requested broader E2E28PASS and focusedCLI66PASS, zeroFAIL/SKIP; native agent/chat transports unaffected. Original full integration failure remains recorded; coordinator grading/land pending. Audio planning checkpoint separate; no Audio execution or paid calls."
     at = "2026-10-15T14:00:47Z"
+
+  [[mission.comment]]
+    text = "Accepted integration10 reconciliation 2026-10-20: originalaudit e9bfaea4 became21a7e319; originalstdin witnessrepair93425aa2 becameaad4ea40; integratedSHAs currentmainancestors, all20 originalGo source/testpins andcorrectedE2Efixture exact. Fourboundedtasks already qualified/landed: retained168matching/145selectedrace PASS, static/metadata andnormalhooks; authoredreceiptregression andomissionRED retained withmatching4/broaderE2E28/CLI66PASS. Strict10m positivepercalltimeout runtimequalifiedonly fakeClaude; otherlegs source-shareparser, HTTPunchanged. Designaddendum+all4tasks/parentclosure only, no reimplementation/rerun/provider/install/cadence/accuracy/currentpricing/entitlement claim. InitialINVALIDs andfailedintegrationraw remainhistory; acceptedancestry closes stalependinglabels."
+    at = "2026-10-20T20:39:41Z"
 
 [[mission]]
   id = "m-1bb2bf99"

@@ -205,3 +205,40 @@ Read-only scans found no other affected one-shot Claude argv-content fixture.
 Native agent and streaming-chat transports remain separate and unchanged.
 The original full-run failure remains recorded; these are focused corrections,
 not a replacement full-suite verdict. No paid calls or installed-app actions.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The pending-integration labels above are preserved historical state. The
+qualified audit repairs were cherry-picked from original author commit
+`e9bfaea40f3a813d74e98353ad937e771c5743a7` into integration10 as
+`21a7e319ab9d65286f48a164c40cebbd180e454f`. The SmartReply input-receipt repair
+`93425aa2efa223154ea3a6b51b757a89c7b0bbb5` followed as
+`aad4ea40e09722a0e4b14a6b59de4b89eff621d3`. Both integrated commits are current-main
+ancestors. The original author hashes need not be ancestors after a cherry-pick.
+All twenty original Go source/test hashes still match the retained READY
+packet; the corrected E2E receipt fixture also matches its accepted bytes.
+
+| Bounded task closed | Accepted behavior and evidence boundary |
+| --- | --- |
+| `t-3149bdc9` | Explicit-model input budgets and real large-input stdin delivery have the retained RED/matching controls above. Unresolved aliases remain conservative; account entitlement, model understanding and real billing were not certified. |
+| `t-5f8b5530` | Strict positive per-call duration parsing and a ten-minute unset default are shipped. Entered fake-Claude timeout, longer-budget healthy child and invalid-before-launch controls qualified this boundary. Other CLI legs share the parser, but were not individually runtime-certified; HTTP timeouts are unchanged. |
+| `t-40e27cd3` | Typed privacy skips are disclosed and blocked seats are not retried; question omission and lookalike-error opposites remain tested. No scanner-policy relaxation or arbitrary-error redaction is implied. |
+| `t-54524e7e` | Selected-agent MCP bundle preview/apply and auth follow-ups preserve targets and no-write/secret-canary opposites. These are private configuration controls, not live authentication or atomic multi-target writes. |
+
+Retained `cm-audit-toolfix-20261015/READY.json` binds 168 focused matching
+identities, 145 selected race identities, static/metadata checks and the normal
+commit receipt. Its `reply-regression/READY.json` binds the authored fixture
+regression, four matching nodes, intended receipt-omission failures, 28 broader
+E2E nodes and 66 focused CLI nodes. Those counts include parents/subtests and
+overlap; they are not independent experiment samples. Original failed and
+INVALID runs remain distinct. In particular, the integration regression is not
+erased by the passing receipt repair.
+
+Accepted ancestry closes the four task records and their bounded Mission.
+No implementation, test/experiment rerun, provider call, installation or
+nightly audit cadence was performed for this reconciliation. This is not a
+new full-suite or current-model-capacity/pricing certification, nor evidence
+that audit accuracy or false-positive rates improved. The exact-model pin
+change versus the alias-based validation sample and every confidence limit
+above continue to apply.
