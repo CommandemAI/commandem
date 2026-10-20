@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -115,6 +116,26 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")
+	// Canonical TMPDIR: macOS /var/folders is a symlink to /private/var, and
+	// swarm/template fixtures compare t.TempDir() against git's resolved
+	// paths (and production refuses symlinked repository paths), so they
+	// failed on a real Mac while passing in a sandbox with a canonical TMPDIR.
+	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
+		os.Setenv("TMPDIR", dir)
+	}
+	// Pin the REAL Go caches before HOME moves. A test that runs `go build`
+	// (activity_news_test) otherwise populates a fresh module cache under its
+	// temp HOME: a network download per run, and read-only module files that
+	// make t.TempDir cleanup fail with "permission denied".
+	for _, k := range []string{"GOMODCACHE", "GOCACHE"} {
+		if os.Getenv(k) == "" {
+			if out, err := exec.Command("go", "env", k).Output(); err == nil {
+				if v := strings.TrimSpace(string(out)); v != "" {
+					os.Setenv(k, v)
+				}
+			}
+		}
+	}
 	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
 	if err == nil {
 		os.Setenv("HOME", tmp)
