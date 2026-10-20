@@ -734,6 +734,43 @@ which Missions already exist before proposing new ones.
 - acceptance: a test rule with `event = "run_failed"` fires `notify` exactly once when a seeded `AgentRun` transitions to `failed`, and does not re-fire on a second poll of the same terminal state; a second test confirms `approval_pending` with `for = "10m"` does not fire before the threshold and does fire after, identically to how `For` already gates attention/stalled/idle events. Fails today: none of these three `Event` values exist, and `measure`/`thresholdEvents` have no run-store-backed case.
 - depends: none (complements, does not duplicate, "Scheduled nudge" m-2d675ee1)
 
+#### Accepted lifecycle integration reconciliation (2026-10-20)
+
+The `status: next` and “fails today” statements above describe the October 14
+proposal and remain historical context. Mission `m-99d5cafe` and its remaining
+task `t-9dd1f438` are implemented and integrated. Initial lifecycle commit
+`f490d208ee40ff518c61c192f7190c372cc5da30` added run events and their existing
+closed actions. Follow-up `a77e51ad0de598ebc1044832e4fd891c47ea3ee2` added
+`verify_failed`; it entered the integration branch through merge
+`482049a8407776243c8675a868df321b68bafb94` and accepted integrate6
+`13a77d24e1cc1d182e615d0091d13fdbc85d518f`. All are current-main ancestors.
+
+The follow-up adds the optional `AgentRun.VerifyFailed` field, sets it at the
+queue and runner's own failing verify-command branches, and carries it through
+`runStatesFromStore`. `MatchRuns` requires both phase `failed` and that flag.
+An ordinary agent failure, a gate-contract failure, or a successful phase with
+the flag cannot become this event. The existing watcher deduplicates firings
+per rule, project and run; the action vocabulary remains notify/slack/enqueue.
+
+The accepted matcher, adapter, run-schema and queue source files and their
+focused tests remain byte-identical to the follow-up. Its runner verify path
+and `TestTriggersLifecycle` body also remain exact; subsequent edits elsewhere
+in those files concern a Managed Agents help string and Windows fixture
+portability. The E2E fixture seeds the real run store with one verify-gated
+failure and one ordinary failure, then checks the real JSON trigger preview
+selects only the former. Existing source tests retain phase/flag opposites,
+unknown-event rejection, closed actions and repeated-poll deduplication.
+
+The original commit reports passing focused trigger/CLI/E2E tests and a build.
+Its stated pre-change RED was a missing-field/event compilation failure, not
+a semantic runtime negative; this reconciliation does not upgrade that claim.
+No original standalone READY/raw test packet was located in the scoped retained
+evidence search, so no exact historical run counts, hook timings or fresh test
+verdict are asserted here. Accepted Git ancestry establishes delivery to main.
+This documentary closure performs no rerun or source treatment and certifies
+neither OS notification delivery, provider behavior, installed-runtime uptake
+nor new approval authority.
+
 ### Borrow Playwright/Chrome DevTools' structural inspection signals for `analyze --against`
 - status: later
 - estimate: M

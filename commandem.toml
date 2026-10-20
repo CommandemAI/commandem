@@ -20613,7 +20613,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-99d5cafe"
   title = "Core: Agent-run-lifecycle trigger events (borrowed from Paseo's lifecycle/heartbeat event taxonomy)"
-  status = "now"
+  status = "done"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-mcp.md. Why: Paseo's plugin lifecycle hooks (`agent.turn_started/turn_ended/permission_requested/permission_resolved`) name a taxonomy Commandem's own `internal/triggers` doesn't have on the EVENT side — today's `Event` field (`internal/triggers/triggers.go:43-45,85-128`) covers only `rules.Bucket` attention state (`\"\"`/`attention`/`stalled`/`idle`) and four `measured >= count` threshold events (`failing_checks`/`unpushed`/`behind`/`dirty_files`), all sourced from the snapshot. The already-staged \"scheduled nudge\" Mission (m-2d675ee1) adds a fourth ACTION (`do = \"nudge\"`) but doesn't touch events; this Mission is the event-side complement, and it stays inside the doctrine precedent the threshold events already set: no new event SOURCE, just new fields read off data commandem already computes (`agents.json`/the agent run store), reacting the same closed notify/slack/enqueue(/nudge) action set. Scope: add `run_finished`, `run_failed`, and `approval_pending` as new `triggers.Event` values, each reading the existing `agents.Store`'s run/approval state (the same source `commandem queue`/`commandem approvals` already read) rather than inventing anything. `run_finished`/`run_failed` fire once per run reaching that terminal phase (dedup by run id, mirroring the threshold events' re-arm-on-drop discipline); `approval_pending` fires when a run has a pending tool approval older than `For` (reusing the existing duration-threshold mechanism). This gives a genuinely new, useful trigger shape (\"notify me when any fleet run fails\" or \"enqueue a follow-up task when a run finishes\") that today requires manually watching `commandem queue`. Acceptance: a test rule with `event = \"run_failed\"` fires `notify` exactly once when a seeded `AgentRun` transitions to `failed`, and does not re-fire on a second poll of the same terminal state; a second test confirms `approval_pending` with `for = \"10m\"` does not fire before the threshold and does fire after, identically to how `For` already gates attention/stalled/idle events. Fails today: none of these three `Event` values exist, and `measure`/`thresholdEvents` have no run-store-backed case. Depends: none (complements, does not duplicate, \"Scheduled nudge\" m-2d675ee1)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
@@ -20623,6 +20623,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9dd1f438"
     title = "Support the verify_failed event (the remaining lifecycle event from Paseo's taxonomy not yet in the initial batch)."
+    done = true
 
   [[mission.comment]]
     text = "op-readiness CORRECTION (wave 3, 2026-10-14, coordinator review): removed from Mission 850's [op] eligibility table for the first dry-run -- an in-flight lane already built this (claude-g3-lifecycle), landing via integrate4/5, so the op planner doesn't need to dispatch it. Gate m847-lifecycle-triggers (.commandem/gates/) is kept as the deliverable's definition-of-done and stays preflighted red against main until that lane actually lands."
@@ -20631,6 +20632,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "integrate4 (f490d208): shipped run_started/finished/failed/killed, awaiting_approval, and budget_capped as new Rule.Event values reading internal/agents' run store (no new event source; same closed notify/slack/enqueue action set, never execute). run_killed excludes a deliberate commandem kill/swarm kill by default. Load() now refuses an unrecognized event value instead of silently going inert. verify_failed was NOT included in this batch -- added as a follow-up task, Mission stays 'now'."
     at = "2026-10-14T22:48:40Z"
+
+  [[mission.comment]]
+    text = "Accepted-integration reconciliation 2026-10-20: initial lifecycle f490d208e and verify_failed follow-up a77e51ad0 entered main through merge482049a84/integrate6 13a77d24, all current ancestors. Current phase+flag matcher, two producers, adapter, closed actions and retained tests preserve the accepted behavior. Historical focused test/build success is commit-reported; original pre-change RED was compilation-only and no standalone raw READY was located, so no new count/runtime/countercontrol claim. Documentary closure only; no rerun, provider/native/notification or installed-runtime certification. See accepted-integration addendum in docs/plans/2026-10-14-plugin-deepdive-mcp.md."
+    at = "2026-10-20T20:55:54Z"
 
 [[mission]]
   id = "m-ac4e4de8"
