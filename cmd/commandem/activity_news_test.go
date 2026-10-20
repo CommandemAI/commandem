@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,49 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
+
+var (
+	activityNewsBinaryOnce sync.Once
+	activityNewsBinaryPath string
+	activityNewsBinaryErr  error
+)
+
+// activityNewsRealBinary builds the real commandem binary ONCE for the whole
+// package-test process and reuses the result on every call (including a
+// repeat -count=N invocation of the same test).
+//
+// Trigger: `go build -o binary .` here recompiles this exact "." (package
+// main) a SECOND time -- go test's own build cache already compiled this
+// package once to link commandem.test -- and that second compile is a plain
+// subprocess the test shells itself, so it is never covered by go test's
+// build cache. Evidence: measured ~12s paid on every single run, never a
+// cache hit, even when every other package/test was otherwise a cache hit.
+// Mechanism: a per-call rebuild rather than a per-process one. Change:
+// collapse it to one build per test-binary process via sync.Once; every
+// caller after the first gets the already-built path for free.
+func activityNewsRealBinary(t *testing.T) string {
+	t.Helper()
+	activityNewsBinaryOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "commandem-activity-news-bin-*")
+		if err != nil {
+			activityNewsBinaryErr = err
+			return
+		}
+		binary := filepath.Join(dir, "commandem")
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		build := exec.CommandContext(ctx, "go", "build", "-o", binary, ".")
+		if out, err := build.CombinedOutput(); err != nil {
+			activityNewsBinaryErr = fmt.Errorf("%w: %s", err, out)
+			return
+		}
+		activityNewsBinaryPath = binary
+	})
+	if activityNewsBinaryErr != nil {
+		t.Fatalf("INVALID fixture build: %v", activityNewsBinaryErr)
+	}
+	return activityNewsBinaryPath
+}
 
 // This real-binary baseline deliberately used only existing legacy flags
 // before the additive news mode was implemented. It contrasts that transport
@@ -38,13 +82,7 @@ func TestActivityNewsEnvelopeRealCLI(t *testing.T) {
 			t.Errorf("read mutated fixture: %v", err)
 		}
 	})
-	binary := filepath.Join(t.TempDir(), "commandem")
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("INVALID fixture build: %v %s", err, out)
-	}
+	binary := activityNewsRealBinary(t)
 	home := os.Getenv("COMMANDEM_HOME")
 	runCode := func(t *testing.T, args ...string) ([]byte, int) {
 		t.Helper()
