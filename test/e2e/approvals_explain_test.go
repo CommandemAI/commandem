@@ -73,6 +73,7 @@ func runExplanationBinary(t *testing.T, home, override string, args ...string) (
 }
 
 func TestApprovalsExplainBinaryReadOnly(t *testing.T) {
+	t.Parallel()
 	modes := []string{"override"}
 	if runtime.GOOS == "darwin" {
 		modes = append(modes, "legacy")
@@ -140,6 +141,7 @@ func TestApprovalsExplainBinaryReadOnly(t *testing.T) {
 }
 
 func TestApprovalsExplainBinaryMalformedIsReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"approvals", "--explain="}, {"approvals", "--explain"},
 		{"approvals", "--explain=PRIVATE_QUERY", "--explain=PRIVATE_SECOND"},
@@ -166,6 +168,7 @@ func TestApprovalsExplainBinaryMalformedIsReadOnly(t *testing.T) {
 }
 
 func TestApprovalsExplainBinaryDefaultListCompatible(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	state := filepath.Join(home, "private-state")
 	if err := os.MkdirAll(state, 0700); err != nil {

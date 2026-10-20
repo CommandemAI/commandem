@@ -27,6 +27,7 @@ func (campaignDiscoveryFixture) Run(_ context.Context, args ...string) ([]byte, 
 }
 
 func TestGitHubCampaignBindingPrepareAndSharedSave(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("CampaignDemo")
 	if _, stderr, code := c.run("roadmap", "CampaignDemo", "--add-campaign", "Release"); code != 0 {

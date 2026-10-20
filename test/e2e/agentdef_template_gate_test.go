@@ -74,6 +74,7 @@ func actualTemplateGateBundle(t *testing.T, out, path string) agentdeftemplates.
 }
 
 func TestAgentTemplateGateBinaryAuthoredNoHandlerExecution(t *testing.T) {
+	t.Parallel()
 	c, dir, _ := outcomeDraftFixture(t, "deep-researcher")
 	// Edited local outcome fields must not redefine the immutable builtin bundle.
 	before := propertyDisclosureTree(t, dir)
@@ -112,6 +113,7 @@ func TestAgentTemplateGateBinaryAuthoredNoHandlerExecution(t *testing.T) {
 }
 
 func TestAgentTemplateGateBinaryExportedCheckerDiscriminates(t *testing.T) {
+	t.Parallel()
 	// Availability is a prerequisite, not a skipped semantic control.
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Fatal("INVALID_INSTRUMENT: python3 required for real exported checker", err)
@@ -204,6 +206,7 @@ func TestAgentTemplateGateBinaryExportedCheckerDiscriminates(t *testing.T) {
 }
 
 func TestAgentTemplateGateBinaryAdmissionAndSelectorOwnership(t *testing.T) {
+	t.Parallel()
 	c, dir := propertyDisclosureProject(t)
 	before := propertyDisclosureTree(t, dir)
 	for _, flags := range [][]string{{"--apply=false"}, {"--deploy=false"}, {"--execute=false"}, {"--export="}, {"--create="}, {"--template=blank"}, {"--to="}, {"--output="}} {

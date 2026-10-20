@@ -270,17 +270,22 @@ func checkTruthContractArguments778(t *testing.T, create func(*testing.T) checkT
 }
 
 func TestAgentCheckTruthBinaryErrorContract(t *testing.T) {
+	t.Parallel()
 	checkTruthContractErrors778(t, checkTruthNewBinary778)
 }
 func TestAgentCheckTruthBinaryHealthySchema(t *testing.T) {
+	t.Parallel()
 	checkTruthContractHealthy778(t, checkTruthNewBinary778)
 }
 func TestAgentCheckTruthBinaryMixedAndDrift(t *testing.T) {
+	t.Parallel()
 	checkTruthContractMixed778(t, checkTruthNewBinary778)
 }
 func TestAgentCheckTruthBinaryDetails(t *testing.T) {
+	t.Parallel()
 	checkTruthContractDetails778(t, checkTruthNewBinary778)
 }
 func TestAgentCheckTruthBinaryArguments(t *testing.T) {
+	t.Parallel()
 	checkTruthContractArguments778(t, checkTruthNewBinary778)
 }

@@ -13,6 +13,7 @@ import (
 )
 
 func TestSetupHealthDoctorSharesOneReadOnlyReport(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX free-status fixtures; Windows-native status commands not qualified")
 	}

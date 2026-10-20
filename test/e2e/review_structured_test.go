@@ -15,6 +15,7 @@ import (
 // CACHE-FIRST, before any provider resolution, proving the spend-once
 // ordering without any model anywhere.
 func TestReviewStructuredContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("structproj")
 	// An uncommitted change: the thing the structured review analyzes.

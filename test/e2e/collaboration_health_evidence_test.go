@@ -12,6 +12,7 @@ import (
 )
 
 func TestCollaborationHealthEvidenceCLIIsLocalAndReadOnly(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	support := filepath.Join(c.home, "support")
 	store := collabsync.NewOperationsStore(filepath.Join(support, "collaboration-operations.json"), collabsync.ClockFunc(func() time.Time { return time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC) }))

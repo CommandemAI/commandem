@@ -144,6 +144,7 @@ func (f *workerPoolPreferencesCLI) requireJSONCapacity(want int) {
 }
 
 func TestWorkerPoolPreferencesCLIUnsetAndExistingEnvironmentControls(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	f.requireJSONCapacity(0)
 	f.requireDryPlan(nil, 16, 6)
@@ -164,6 +165,7 @@ func TestWorkerPoolPreferencesCLIUnsetAndExistingEnvironmentControls(t *testing.
 }
 
 func TestWorkerPoolPreferencesCLISavedValueReachesMainStartup(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\nmax_fanout = 16\n")
 	// This intentionally hand-written setting bypasses prefsSet, isolating
@@ -173,6 +175,7 @@ func TestWorkerPoolPreferencesCLISavedValueReachesMainStartup(t *testing.T) {
 }
 
 func TestWorkerPoolPreferencesCLISetRoundTripPreservesSettingsAndClear(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	const unrelated = "# fixture settings comment\nfuture_capacity_note = \"preserve fixture value\"\npower_mode = false\n\n[fixture_metadata]\naccount_reference = \"OPAQUE_FIXTURE_REFERENCE\"\n"
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\n"+unrelated)
@@ -218,6 +221,7 @@ func TestWorkerPoolPreferencesCLISetRoundTripPreservesSettingsAndClear(t *testin
 }
 
 func TestWorkerPoolPreferencesCLIExplicitEnvironmentWinsOverSavedCapacity(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		env  string
 		want int
@@ -231,6 +235,7 @@ func TestWorkerPoolPreferencesCLIExplicitEnvironmentWinsOverSavedCapacity(t *tes
 }
 
 func TestWorkerPoolPreferencesCLIInvalidSavedCapacityDoesNotSeed(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"0", "-1", "17", "99"} {
 		t.Run(value, func(t *testing.T) {
 			f := newWorkerPoolPreferencesCLI(t)
@@ -268,6 +273,7 @@ func (f *workerPoolPreferencesCLI) refusalTree(t *testing.T) map[string]collabor
 }
 
 func TestWorkerPoolPreferencesCLIRefusalsDoNotWriteSettings(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\n# refusal fixture\nmax_fanout = 16\n")
 	for _, value := range []string{"-1", "0", "17", "1.5", "invalid", "99999999999999999999999999999999999999999999"} {
@@ -294,6 +300,7 @@ func TestWorkerPoolPreferencesCLIRefusalsDoNotWriteSettings(t *testing.T) {
 }
 
 func TestWorkerPoolPreferencesCLIRefusalWitnessLockCreation(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\nmax_fanout = 16\n")
 	beforeRaw := collaborationFileModesTree(t, f.home)
@@ -330,6 +337,7 @@ func TestWorkerPoolPreferencesCLIRefusalWitnessLockCreation(t *testing.T) {
 }
 
 func TestWorkerPoolPreferencesCLIRefusalWitnessMutationControls(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		"settings_bytes", "settings_mode", "settings_mtime", "settings_deleted",
 		"unexpected_file", "unrelated_lock", "wrong_directory_lock", "nonempty_lock",
@@ -409,6 +417,7 @@ func TestWorkerPoolPreferencesCLIRefusalWitnessMutationControls(t *testing.T) {
 }
 
 func TestWorkerPoolPreferencesCLIRefusalWitnessProviderTripwire(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	f.write(filepath.Join(f.support, "settings.toml"), "schema_version = 1\nmax_fanout = 16\n")
 	before := f.refusalTree(t)
@@ -433,6 +442,7 @@ func TestWorkerPoolPreferencesCLIRefusalWitnessProviderTripwire(t *testing.T) {
 }
 
 func TestWorkerPoolPreferencesCLITripwireAndFilesystemWitnessControls(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolPreferencesCLI(t)
 	before := collaborationFileModesTree(t, f.home)
 	f.write(filepath.Join(f.home, "controlled-file-mutation"), "local witness\n")

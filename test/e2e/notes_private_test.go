@@ -9,6 +9,7 @@ import (
 )
 
 func TestNotesPrivatePermissionLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("private-notes")
 	supportDir := filepath.Join(c.home, "support")
@@ -64,6 +65,7 @@ func TestNotesPrivatePermissionLifecycle(t *testing.T) {
 }
 
 func TestNotesPrivateAliasesRefused(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []string{"symlink", "hardlink"} {
 		t.Run(alias, func(t *testing.T) {
 			c := newCLI(t)

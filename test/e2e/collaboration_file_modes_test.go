@@ -17,6 +17,7 @@ import (
 )
 
 func TestCollaborationFileModesCLIAbsentStateIsReadOnlyAndStable(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	env := []string{"COMMANDEM_HOME=" + filepath.Join(c.home, "absent-support")}
 	before := collaborationFileModesTree(t, c.home)
@@ -31,6 +32,7 @@ func TestCollaborationFileModesCLIAbsentStateIsReadOnlyAndStable(t *testing.T) {
 }
 
 func TestCollaborationFileModesCLIPopulatedStatePreservesPrivateEvidence(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	supportDir := filepath.Join(c.home, "support")
 	vault := filepath.Join(c.home, "vault-path-canary")

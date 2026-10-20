@@ -27,6 +27,7 @@ import (
 // `op plan --stage` and `op start --yes` both succeed and the marker never
 // appears, so nothing in either command path ever shelled out to an agent.
 func TestOpPlanDispatchesNothingAndStartAuthorizesOnly(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	repo := filepath.Join(c.home, "Code", "op-e2e")
@@ -145,6 +146,7 @@ func TestOpPlanDispatchesNothingAndStartAuthorizesOnly(t *testing.T) {
 // dependency-ordered, cross-project, multi-stage scenario in-process; this
 // is the single-stage real-binary contract check).
 func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	repo := filepath.Join(c.home, "Code", "op-e2e-exec")

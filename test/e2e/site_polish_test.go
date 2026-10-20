@@ -17,6 +17,7 @@ import (
 // Computed-style checks complement screenshot inspection. The deliberate
 // regressions must fail in Chrome, not merely match a CSS source string.
 func TestSitePolishBrowser(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") != "1" {
 		t.Skip("build the site and opt in with COMMANDEM_SITE_DOCS_BROWSER=1")
 	}

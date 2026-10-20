@@ -14,6 +14,7 @@ import (
 // read. The harness HOME is hermetic, so the reader's ~/.codex fallback lands
 // inside it.
 func TestModelAgentCodexListsTheVendorCatalog(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := filepath.Join(c.home, ".codex")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -49,6 +50,7 @@ func TestModelAgentCodexListsTheVendorCatalog(t *testing.T) {
 }
 
 func TestModelAgentMissingCacheIsEmptyJSONNotError(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, _, code := c.run("model", "--agent", "codex", "--json")
 	if code != 0 {
@@ -60,6 +62,7 @@ func TestModelAgentMissingCacheIsEmptyJSONNotError(t *testing.T) {
 }
 
 func TestModelAgentUnsupportedProviderTeaches(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	_, errb, code := c.run("model", "--agent", "gemini")
 	if code == 0 {

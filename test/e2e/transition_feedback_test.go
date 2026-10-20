@@ -9,6 +9,7 @@ import (
 )
 
 func TestTransitionFeedbackUsesDeliveredManifestAndSeparateLedger(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	supportDir := filepath.Join(c.home, "support")
 	manifestPath := filepath.Join(supportDir, "context_manifests", "run-e2e", "1.json")
@@ -54,6 +55,7 @@ func TestTransitionFeedbackUsesDeliveredManifestAndSeparateLedger(t *testing.T) 
 }
 
 func TestTransitionFeedbackRelationshipIsSeparateAndReachesMetrics(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	supportDir := filepath.Join(c.home, "support")
 	manifestPath := filepath.Join(supportDir, "context_manifests", "run-e2e-rel", "1.json")
@@ -144,6 +146,7 @@ func TestTransitionFeedbackRelationshipIsSeparateAndReachesMetrics(t *testing.T)
 }
 
 func TestTransitionDeliverRequiresAVersionedRequestBoundaryArtifact(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("transition", "deliver", "--json")
 	if code != 2 || stderr != "" || !strings.Contains(out, `"code": "delivery_file_required"`) {

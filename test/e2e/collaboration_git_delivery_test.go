@@ -29,6 +29,7 @@ func localGitReceiptHasPrivateContent610(out string) bool {
 }
 
 func TestLocalGitReceiptPrivacyObserverRejectsEscapedBodyOnlyLeak(t *testing.T) {
+	t.Parallel()
 	healthy := string(localAdapterJSON610(t, map[string]any{
 		"schema_version": 1, "action": "apply", "collaboration_sync": nil,
 		"git_delivery": map[string]string{"binding_id": "local-git-cli", "state": "done"},
@@ -204,6 +205,7 @@ func ordinaryGitTree610(t *testing.T, root string) map[string]collaborationFileM
 }
 
 func TestLocalGitDeliveryCLIRealBinaryRoundTripAndReplay(t *testing.T) {
+	t.Parallel()
 	f := newLocalGitDelivery610(t)
 	before := collaborationFileModesTree(t, f.c.home)
 	plan := f.preview(t)
@@ -266,6 +268,7 @@ func TestLocalGitDeliveryCLIRealBinaryRoundTripAndReplay(t *testing.T) {
 }
 
 func TestLocalGitDeliveryCLIRefusesWrongApprovalAndChangedPlan(t *testing.T) {
+	t.Parallel()
 	f := newLocalGitDelivery610(t)
 	plan := f.preview(t)
 	for _, changed := range []bool{false, true} {
@@ -288,6 +291,7 @@ func TestLocalGitDeliveryCLIRefusesWrongApprovalAndChangedPlan(t *testing.T) {
 }
 
 func TestLocalGitDeliveryCLIStaleApprovedUpdatePreservesRemoteWinner(t *testing.T) {
+	t.Parallel()
 	f := newLocalGitDelivery610(t)
 	create := f.preview(t)
 	out, stderr, code := f.run(t, localAdapterJSON610(t, create), "sync", "collaboration", "--apply-git-delivery", "-", "--approve-digest", create.Digest, "--json")
@@ -351,6 +355,7 @@ func TestLocalGitDeliveryCLIStaleApprovedUpdatePreservesRemoteWinner(t *testing.
 }
 
 func TestLocalGitDeliveryCLIInvalidFlagsRefuseBeforeCallableGit(t *testing.T) {
+	t.Parallel()
 	f := newLocalGitDelivery610(t)
 	tools := filepath.Join(f.c.home, "tripwire-tools")
 	marker := filepath.Join(f.c.home, "git-called")
@@ -399,6 +404,7 @@ func seedAbandonedAdapterFixture610(t *testing.T, support string) string {
 }
 
 func TestLocalAdapterPreviewsPreserveUnrelatedIncognitoStartupArtifacts(t *testing.T) {
+	t.Parallel()
 	// Opposite real-main control: the exact fixture must be eligible for normal
 	// crash cleanup. A marker outside the real support path would be INVALID.
 	c := newCLI(t)

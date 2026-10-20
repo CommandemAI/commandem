@@ -17,6 +17,7 @@ import (
 // shape and honesty, never about which apps happen to be installed.
 
 func TestPressureReportsAccessibilityClients(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, errb, code := c.run("pressure")
 	if code != 0 {
@@ -38,6 +39,7 @@ func TestPressureReportsAccessibilityClients(t *testing.T) {
 // never state that a listed app IS reading us. If someone later rewords this
 // into an accusation, this fails.
 func TestAccessibilitySectionNeverAccuses(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("accessibility grants are macOS-only")
 	}
@@ -69,6 +71,7 @@ func TestAccessibilitySectionNeverAccuses(t *testing.T) {
 }
 
 func TestPressureJSONCarriesAccessibilityContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, errb, code := c.run("pressure", "--json")
 	if code != 0 {

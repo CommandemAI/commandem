@@ -14,6 +14,7 @@ import (
 )
 
 func TestSmartReplyActualGenerationBranchEvidence(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("reply-evidence")
 	fakeDir := filepath.Join(c.home, "fake-bin")
@@ -102,6 +103,7 @@ if [ "$REPLY_TEST_FAILURE" = 1 ]; then exit 1; fi
 }
 
 func TestSuggestionMetricsReadsProducerFamiliesAndResolvedEligibility(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	store := filepath.Join(c.home, "event-home")
 	if err := os.MkdirAll(store, 0o700); err != nil {

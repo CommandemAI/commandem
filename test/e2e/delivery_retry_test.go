@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeliveryRetryCLIReopensOriginalOutboxAndRequiresExactReview(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := filepath.Join(c.home, "Library", "Application Support", "commandem")
 	if runtime.GOOS != "darwin" {

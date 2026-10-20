@@ -12,6 +12,7 @@ import (
 )
 
 func TestCollaborationCLIApplyDeliversOnlyItsReviewedOperation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	supportDir := filepath.Join(c.home, "support")
 	store := collabsync.NewOperationsStore(filepath.Join(supportDir, "collaboration-operations.json"), nil)

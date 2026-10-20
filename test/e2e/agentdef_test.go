@@ -16,6 +16,7 @@ import (
 )
 
 func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("agents", "--templates", "--json")
 	if code != 0 {
@@ -67,6 +68,7 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 // second --apply is idempotent (no file rewritten, every status "current");
 // and --check exits 1 only after a file drifts from its own marker.
 func TestAgentdefCreateCompileCheckLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("agentdef-demo")
 
@@ -215,6 +217,7 @@ func TestAgentdefCreateCompileCheckLifecycle(t *testing.T) {
 // marker) is refused, and a file left untouched proves nothing was written
 // over it.
 func TestAgentdefCompileRefusesUnmarkedFileWithoutForce(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("agentdef-unmarked")
 	if _, stderr, code := c.run("agents", "agentdef-unmarked", "--create", "Legacy Bot", "--template", "blank"); code != 0 {
@@ -260,6 +263,7 @@ func TestAgentdefCompileRefusesUnmarkedFileWithoutForce(t *testing.T) {
 // acceptance: COMMANDEM_AGENT_RUN=1 refuses both --compile --apply and
 // --create --template, before any write.
 func TestAgentdefSelfGateRefusesApplyAndCreate(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("agentdef-gate")
 	if _, stderr, code := c.run("agents", "agentdef-gate", "--create", "Gate Bot", "--template", "blank"); code != 0 {
@@ -293,6 +297,7 @@ func TestAgentdefSelfGateRefusesApplyAndCreate(t *testing.T) {
 // maps the Managed wire object into preview rows without writing anything,
 // then that --apply saves the resulting definition.
 func TestAgentdefImportManagedFixtureMapsRows(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("agentdef-import")
 	fixture, err := filepath.Abs(filepath.Join("..", "..", "internal", "agentdef", "testdata", "managed", "blank-agent.json"))
@@ -371,6 +376,7 @@ func TestAgentdefImportManagedFixtureMapsRows(t *testing.T) {
 // --convert switching encodings (which must leave exactly one source file
 // behind -- never the ambiguous toml+yaml pair section 1.1 refuses).
 func TestAgentdefValidateExportConvert(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("agentdef-vec")
 	if _, stderr, code := c.run("agents", "agentdef-vec", "--create", "Valid Bot", "--template", "blank"); code != 0 {

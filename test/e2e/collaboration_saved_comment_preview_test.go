@@ -86,6 +86,7 @@ func savedCommentPreviewCLIUnchanged615(t *testing.T, f *bindingSetupCLI, before
 }
 
 func TestSavedLocalMarkdownCommentPreviewCLIFileStdinAndPackageParity(t *testing.T) {
+	t.Parallel()
 	f, request, binding := newSavedCommentPreviewCLI615(t)
 	input := bindingSetupJSON(t, request)
 	path := filepath.Join(f.c.home, "saved-comment-request.json")
@@ -126,8 +127,10 @@ func TestSavedLocalMarkdownCommentPreviewCLIFileStdinAndPackageParity(t *testing
 }
 
 func TestSavedLocalMarkdownCommentPreviewCLIChangedFlagsAndRoutingAreReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, extra := range [][]string{{"--apply-local-markdown="}, {"--preview-binding-removal="}, {"--approve-digest="}, {"--apply-migration=false"}, {"--connection-profile="}, {"--preview-task="}} {
 		t.Run(strings.Join(extra, " "), func(t *testing.T) {
+			t.Parallel()
 			f := newBindingSetupCLI(t)
 			before := collaborationFileModesTree(t, f.c.home)
 			args := append([]string{"sync", "collaboration", savedCommentPreviewCLIFlag615, "PRIVATE_INPUT_PATH_CANARY_615"}, extra...)
@@ -146,6 +149,7 @@ func TestSavedLocalMarkdownCommentPreviewCLIChangedFlagsAndRoutingAreReadOnly(t 
 	}
 	for _, target := range []string{"planning", "notion", "linear"} {
 		t.Run(target, func(t *testing.T) {
+			t.Parallel()
 			f := newBindingSetupCLI(t)
 			before := collaborationFileModesTree(t, f.c.home)
 			out, stderr, code := f.run(nil, "sync", target, savedCommentPreviewCLIFlag615+"=")
@@ -156,6 +160,7 @@ func TestSavedLocalMarkdownCommentPreviewCLIChangedFlagsAndRoutingAreReadOnly(t 
 }
 
 func TestSavedLocalMarkdownCommentPreviewCLIDispatchPrecedesLegacyApply(t *testing.T) {
+	t.Parallel()
 	f, request, _ := newSavedCommentPreviewCLI615(t)
 	directory := filepath.Join(f.c.home, "legacy-guard-only-destination")
 	if err := os.Mkdir(directory, 0700); err != nil {
@@ -177,6 +182,7 @@ func TestSavedLocalMarkdownCommentPreviewCLIDispatchPrecedesLegacyApply(t *testi
 }
 
 func TestSavedLocalMarkdownCommentPreviewCLIStrictInputsDoNotLeakOrWrite(t *testing.T) {
+	t.Parallel()
 	f, request, _ := newSavedCommentPreviewCLI615(t)
 	raw := bindingSetupJSON(t, request)
 	for _, control := range []struct {
@@ -203,8 +209,10 @@ func TestSavedLocalMarkdownCommentPreviewCLIStrictInputsDoNotLeakOrWrite(t *test
 }
 
 func TestSavedLocalMarkdownCommentPreviewCLIPrivacyAndUnsafeStateRemainReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"private-default", "scan-no-ack", "credential-block", "incognito-corrupt", "corrupt", "old", "future", "missing", "future-request", "wrong-digest"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f, request, _ := newSavedCommentPreviewCLI615(t)
 			statePath := filepath.Join(f.support, "collaboration-operations.json")
 			isReview := false

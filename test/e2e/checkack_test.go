@@ -69,6 +69,7 @@ type checkAckResult struct {
 }
 
 func TestPerCheckAck(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	name := "cardem"
 	dir := filepath.Join(c.home, "Code", name)
