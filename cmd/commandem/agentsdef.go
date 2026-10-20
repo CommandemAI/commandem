@@ -597,7 +597,12 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 				full := filepath.Join(hit.WorkingDir, f.Path)
 				existing, readErr := os.ReadFile(full)
 				if readErr != nil {
-					continue // StatusNew: nothing on disk to drift from.
+					if os.IsNotExist(readErr) {
+						continue // StatusNew: nothing on disk to drift from.
+					}
+					inspectionErrors = append(inspectionErrors, agentInspectionError{Slug: slug, Stage: "artifact", Reason: "target_read_failed"})
+					fmt.Fprintf(os.Stderr, "commandem: agent check could not read generated target for %q (target_read_failed).\n", slug)
+					continue
 				}
 				if compile.ClassifyExisting(existing, true) == compile.StatusDrifted {
 					drift = append(drift, agentDriftEntry{Slug: slug, Target: string(plan.Target), Path: f.Path})
