@@ -21383,6 +21383,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify bounded host-owned exact-session archive browse-policy resolution with fresh principal, identity, state-root and expiry checks; no issuer, HTTP or pane attestation"
     done = true
 
+  [[mission.task]]
+    id = "t-f48a48cb"
+    title = "Compose immutable exact-session host policy and scoped lazy-key authority; qualify selection, continuation and unsafe-bridge controls before HTTP"
+
   [[mission.comment]]
     text = "2026-10-18 bounded Claude library only: author83ce7a7f integrated2b6128f8 on whole4967508e, exact10sourcepins. 26top-level/71identified testnodes normal+race, affectedvet/build and7omission controls qualified; bothlibrary final gates117PASS0FAIL/SKIP plus CLIbuild. First-use key error shadowing, final-read cancellation andASCII/Unicode aliasREDs preceded narrow repairs. Append-only anchors, not immutable snapshots. Trusted registry/Profile/collision authorizer, HTTP/CLI contracts, clients and other provider codecs remain open. Intentional HTTP RED/WIP excluded and preserved in authorbench. No fullsession UI, liveprovider, ownerhistory or installation claim. Primary landing pending; parent stays NOW."
     at = "2026-10-18T11:26:00Z"
@@ -21394,6 +21398,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 host-policy internal capability accepted: author9ee12e74 cherry-onlyeeae8d0b, exactsix paths, old protected HTTP draft/design retained outside integration. Fixed private0600 host JSON under owner0700 canonical roots,64KiB+1/32grants/depth8/per-field bounds, strict schemas and trusted exact-session principal/project/Profile/source selectors; no writes or migration. New24h grant-format limit is not configured owner policy or authentication. Clearly artificial wrong-capability omission discriminator preceded finite matching; current-source StateParent replacement and final-clock exact-expiry controls each produced semanticRED before narrow final rechecks. Expanded finite17PASS; complete73normal+73race identical IDs/0FAIL/SKIP, affected authority/archive/account vet/build and LinuxARM64/unsupportedWindowsARM64 compile-only pass. Normal sourcehooks pass; immediate group observation false retained with later independent naturalclosure. Native1149pins remain exact to full Q2 tree. Host issuer, actual policy configuration, operation/HTTP wrapper, cursor integration and lazy clients remainUNWIRED; original HTTP/client tasks remainopen, no permanentidentity/hardrace or runtimeplatform certificate."
     at = "2026-10-18T19:51:56Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded prerequisite author57771a54 adopted as9b762f17: immutable selection facade through real policy, explicit NewScoped/v2oneleafnamespace, entry-only checks. Finite34PASS with two raw omission-child semanticRED controls+healthyA;231normal231race/vet/build/normalhooksPASS. Immediate recorder group-presence assertion failed; later independent natural group absence retained. No issuer/HTTP/client/currentpaneattestation or final-return revocation guarantee; parent HTTP and lazyclient tasks remain open. Integration pending."
+    at = "2026-10-20T07:20:19Z"
 
 [[mission]]
   id = "m-3f312136"
