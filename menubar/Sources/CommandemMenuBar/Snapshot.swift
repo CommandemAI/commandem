@@ -5213,7 +5213,18 @@ enum Snapshot {
         win.setIsVisible(true)
         win.makeFirstResponder(nil)
         // Let SwiftUI lay out and async work (.task/.onAppear) finish.
-        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        //
+        // This used to be an UNCONDITIONAL
+        // `RunLoop.current.run(until: Date().addingTimeInterval(0.8))`,
+        // paid once per shot() call (~320 calls) regardless of whether the
+        // view needed any settle time at all -- measured as 256-262s,
+        // ~48% of total Swift test-execution time, in
+        // SnapshotTests.testRenderAllProducesExpectedPNGs (2026-10-20
+        // causal audit). settleUntilStable keeps the same WORST case (the
+        // 0.8s hard cap below is unchanged, so a view whose .task/.onAppear
+        // genuinely needs the full window still gets it) but exits as soon
+        // as the rendered pixels stop changing, which is the common case.
+        settleUntilStable(host: host)
         win.makeFirstResponder(nil)
         host.layoutSubtreeIfNeeded()
         // POLARIS_SNAPSHOT_SCALE=2 renders at 2x pixel density (crisp on retina
@@ -5243,6 +5254,77 @@ enum Snapshot {
             try? png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
         }
         win.orderOut(nil)
+    }
+
+    // settleUntilStable spins the run loop in short slices, capturing an
+    // unscaled comparison bitmap after each slice, and returns once the
+    // rendered pixels have been UNCHANGED for a full `requiredQuiet`
+    // window -- not merely unchanged across one pair of samples. It never
+    // spins past `hardCap` wall time, which is the ORIGINAL fixed-delay
+    // value, so a view whose .task/.onAppear work genuinely keeps
+    // changing (or starts changing late) still gets exactly the same
+    // total wait it got before this change; it just no longer forces
+    // every OTHER view to pay for it too.
+    //
+    // A naive "two consecutive identical frames" check was tried first
+    // and is NOT sufficient: a view can sit visually static for a short
+    // lull -- not because it has finished, but because its `.task` work
+    // (a `CommandemExec.capture` round trip through
+    // DispatchQueue.global -> a checked continuation -> a MainActor hop)
+    // simply hasn't been scheduled back yet, which measurably lags under
+    // machine load even when the call itself resolves instantly (e.g.
+    // GateComposerCard's `refresh()` with no real subprocess to run --
+    // `commandemPath == nil` in the snapshot fixture short-circuits
+    // `CommandemExec.capture` to an immediate failure result, yet the
+    // `loading` flag still only flips once that result is marshaled back
+    // to the view). A 2-sample check caught exactly this: comparing
+    // dir-A (unconditional 0.8s wait, this repo's pre-change baseline)
+    // against an early build of this function with minSlices=2 showed 25
+    // views -- every one embedding a `.task`-driven async refresh
+    // (GateComposerCard's Gate badge, RoadmapBoardView's Timeline/
+    // Capacity/Scenario panes, several chat panes) -- captured in a
+    // transient mid-refresh state (e.g. the Gate row's ProgressView still
+    // showing, "Commit to Week" present because the taller "no contract
+    // attached" copy that pushes it out of the scrollview's visible frame
+    // hadn't rendered yet). Requiring a full `requiredQuiet` window of
+    // continuous non-change (not just the presence of a brief lull)
+    // gives that hop time to land before stability is declared.
+    private static func settleUntilStable(host: NSHostingView<AnyView>,
+                                           sliceInterval: TimeInterval = 0.04,
+                                           requiredQuiet: TimeInterval = 0.4,
+                                           hardCap: TimeInterval = 0.8) {
+        let start = Date()
+        let deadline = start.addingTimeInterval(hardCap)
+        var previous: Data?
+        var lastChanged = start
+        while true {
+            let now = Date()
+            guard now < deadline else { return }
+            RunLoop.current.run(until: min(deadline, now.addingTimeInterval(sliceInterval)))
+            host.layoutSubtreeIfNeeded()
+            let current = comparisonBitmapData(of: host)
+            if previous == nil || current == nil || previous != current {
+                lastChanged = Date()
+            }
+            previous = current
+            if Date().timeIntervalSince(lastChanged) >= requiredQuiet {
+                return
+            }
+        }
+    }
+
+    // comparisonBitmapData renders the host's CURRENT pixels (the same
+    // unscaled bitmapImageRepForCachingDisplay the scale==1 final-output
+    // path below uses -- cheap, and representative of what actually
+    // ships for the common, non -SNAPSHOT_SCALE case) and returns its raw
+    // plane bytes for byte-equality comparison. Returns nil for a
+    // not-yet-laid-out zero-size frame; settleUntilStable then simply
+    // keeps spinning until the hard cap, same as if nothing ever matched.
+    private static func comparisonBitmapData(of host: NSHostingView<AnyView>) -> Data? {
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let plane = rep.bitmapData else { return nil }
+        return Data(bytes: plane, count: rep.bytesPerRow * rep.pixelsHigh)
     }
 }
 
