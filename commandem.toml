@@ -20776,10 +20776,12 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-1a833fba"
     title = "Merge claude-flake2 after comparing with Codex's swarm-progress flake fix"
+    done = true
 
   [[mission.task]]
     id = "t-6c46fcf9"
     title = "Triage claude-resumepin (peer identity, notes index, sync history, certification registry, Windows port)"
+    done = true
 
   [[mission.task]]
     id = "t-332f8d72"
@@ -20855,6 +20857,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-589d18cf"
     title = "Bound optional persisted workspace privacy-cache reads: qualify delivered FIFO, static symlink and serialized-size negatives; preserve authoritative fallback, cache v2, memo and deliberate unchanged-HEAD behavior."
     done = true
+
+  [[mission.task]]
+    id = "t-9bd8bb84"
+    title = "Recover the archived pure ReconcileFields planner as a tested standalone library on current canonical types, without inbound protocol, runtime wiring or authority-policy changes."
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20935,6 +20941,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 t-653a6687 KEEP/ADAPT: archived35d1101a Go set_model control and dirty ChatTierRouting/CommandemChat/ChatTierSwitchPlanTests are absent from main81d4; preserve current final-auth-owner/reconnect loop and lane-ledger stop paths rather than replay obsolete files/roadmap. Real Chat unchanged-source finite receiving baseline fails missing set_model capability while interrupt remains healthy; same receiving control and unit opposites GREEN. Added single-pending/identity bound and teardown handling. Archived family equivalence independently fails2 explicit-version assertions; alias-only equivalence repairs them. Final affected Go race82PASS0SKIP; native39PASS0FAIL0unexpected; scoped vet and CLIbuild PASS. No provider call/current vendor probe/install/restart/primary land. Review task closes for source recovery, coordinator sign-off/full merge/distribution remain pending. Causal docs/design-852-archived-tier-switch.md and immutable archive/source receipts at codex-archive-recovery-20261020."
     at = "2026-10-20T20:30:06Z"
+
+  [[mission.comment]]
+    text = "Oct20 t-1a833fba CLOSED/SUPERSEDED, not blind-merged: preserved CLEAN claude-flake2 tipd64467690 has497e647fd/d35bf4307, but reachablemain ea349f679 already observes exactly the newly accepted broker request reaching decode before unchanged1s wirebudget and96f587c3c retains real150ms gracewaits while observing all progress/typedrefusal/actualstart. Archived helper accepted anynew/finished request and its Swarm hook skipped waits; replay would duplicate/weaken current controls. Original5file series/source/negative historicalreceipts retained, no new timing/load/runtime verdict. Sourceevidence docs/design-852-preserved-flake2-resumepin-review.md and codex-archive-recovery-20261020/next-two."
+    at = "2026-10-20T21:27:43Z"
+
+  [[mission.comment]]
+    text = "Oct20 t-6c46fcf9 TRIAGE DONE only: CLEAN claude-resumepin tip9043f4360/12commits/42paths compared againstmain3b2c49ba, exactseries andtiphashes saved. Health7b7b446f9 andMissioncomment6d9b9e321 are patch-equivalent landed; main bf5194217/7ca52f133 add import-only refusal/pollhealth. Portablefilelocks/priority alreadye81936439; Windowsliveness exists but unverifiedtree-signaling doesnot. KEEP-DRAFT UNBUILT collabcatalog/history/index/peer+peerdesigndoc andWindowsTaskScheduler/terminal/groupkill; no transport/durable replay/revocation andno VM verification, never replacefailclosedstubs. Coordinator78dd explicitly excludes these now. Recover ONLY pureReconcileFields as separatelytested unwiredlibrary, notInboundObservation orruntime. Feature/certification/Windowsparents remainopen. Full42-file table andgaplist in design-852-preserved-flake2-resumepin-review.md."
+    at = "2026-10-20T21:27:46Z"
 
 [[mission]]
   id = "m-983a102b"
