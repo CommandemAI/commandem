@@ -251,6 +251,7 @@ menubar-test:
 # menubar-test today; kept as its own name so the merge-batch step reads
 # as what it is, independent of whatever the commit-time hook does next.
 swift-test-full: menubar-test
+	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the

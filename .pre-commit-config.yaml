@@ -37,7 +37,7 @@ repos:
       # corruption class; full story in scripts/git-hooks/pre-push).
       - id: go-test-all
         name: go test ./...
-        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; go test ./...'
+        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; go test -timeout 30m ./...'
         language: system
         pass_filenames: false
         types: [go]

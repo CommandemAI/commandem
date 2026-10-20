@@ -307,8 +307,15 @@ func newDiscriminationFixture(t *testing.T) string {
 // "Validate discrimination, not plumbing" standard this repo holds
 // experiments to): the SAME hook invocation must PASS against passing
 // smoke tests and FAIL once one of the exact tests it selected is
-// deliberately broken. Slow (a real swift build); skipped without Xcode.
+// deliberately broken. Slow (a real swift build), so it runs only when
+// COMMANDEM_E2E_SWIFT=1 (set by `make swift-test-full`, the merge-batch
+// Swift gate) and is skipped without Xcode. Under load its real Swift build
+// pushed test/e2e past go test's 10-minute default in the pre-push Go suite
+// (2026-10-20: timed out at 608s with this test 1m28s in).
 func TestSwiftTestFocusedDiscriminationControl(t *testing.T) {
+	if os.Getenv("COMMANDEM_E2E_SWIFT") != "1" {
+		t.Skip("real Swift build; runs in make swift-test-full (COMMANDEM_E2E_SWIFT=1)")
+	}
 	if !swiftAvailable(t) {
 		t.Skip("Xcode Swift not available; skipping like the hook itself does")
 	}
