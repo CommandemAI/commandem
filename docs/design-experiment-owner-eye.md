@@ -153,3 +153,38 @@ Evidence is retained privately under `cm-experiment-owner-eye-20261015`:
 command, source hashes, child exit, private environment, explicit 022 umask,
 joined leader and deadline outcome. These receipts do not certify research
 results, study approval beyond the recorded scope, or observed billing.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The pending-integration statements above describe the original handoff. Author
+commit `fb465251084fd9972992dff07ba59498df356b06` was accepted as cherry-pick
+`f03ee977ab79919f13592f07ed29eff0484d1895`, an ancestor of current main.
+The owner-eye lifecycle/CLI functions and their dedicated E2E fixture remain
+unchanged. Later VAKRA approval-phase tests and shared CLI/reference additions
+are preserved; the entire current manifest or shared files are not claimed
+byte-identical to this historical handoff.
+
+Retained `cm-experiment-owner-eye-20261015` receipts and
+`codex-experiment-owner-eye-handoff.json` bind the actual baseline negatives,
+matching controls and wrong-document binding countercontrol. The complete
+experiment package passed 115 race-test nodes; final focused core/CLI race
+passed 158, and corrected real-binary/contract acceptance passed 12. The first
+real-binary attempt executed zero tests because of an unused import and stays
+INSTRUMENT_INVALID. The original coherent normal commit completed naturally
+in 18.805 seconds with its required hooks passing. Counts include parents and
+subtests, overlap across runs, and are not independent study samples.
+
+This closes `t-05134ee8` and the bounded Go tracker Mission `m-c97f5acf`, whose
+other three tasks were already complete. The parent definition covers the
+lifecycle ledger/backfill and Mission/Campaign/Week/operation planning hooks.
+**Native Research presentation is a later Swift unit and is not covered by
+this closure. No paid study or accuracy certification is covered.** Theater
+storage, live billing enforcement, provider entitlement, observed spend and
+research validity are also not established by this documentary reconciliation.
+
+No source/test change, experiment or test rerun, provider call, installation
+or publication was performed for this closure. Unknown historical approvals,
+conditional scopes, later source-qualified VAKRA phases and the scientific
+negative/caveat records remain intact. Accepted ancestry repairs the missing
+land record; it is not a fresh full-suite or installed-runtime certification.

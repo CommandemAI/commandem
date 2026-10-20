@@ -21138,7 +21138,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-c97f5acf"
   design = "docs/design-experiment-tracker.md"
   title = "Track experiment lifecycle, evidence and planning spend"
-  status = "now"
+  status = "done"
   note = "Owner approved 2026-10-15: build the experiment lifecycle tracker and documentation-only backfill using existing experiment declarations, linked Mission/Campaign/Week planning. Preserve unknowns, research negatives and native suites compatibility. Findings are nonblocking; explicit paid-study scheduling requires recorded preregistration and approval. No study/provider runs or spend in this unit."
   issue = 0
 
@@ -21160,6 +21160,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-05134ee8"
     title = "Reconcile owner-scoped approvals, identifiable criterion findings, explicit manifest selection and source-qualified statistical preregistration bindings with focused RED/GREEN."
+    done = true
 
   [[mission.comment]]
     text = "Lifecycle tracker focused READY: current-source ledger/planning/views REDs retained; four required finding omissions and real opPlan caller omission discriminated. Focused core race67, CLI/op/Week race95, operation race42, real-binary lifecycle6, backfill12, generated golden/parity/design33 nodes passed. Eleven documentation phases retain unknowns, M4 contradiction, Matrix NO-GO and assignment vs observed provenance. No provider/native/full Go/land here. Coordinator full integration pending; global handbook freshness/20 inherited summary mismatches remain separate."
@@ -21168,6 +21169,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Owner-eye follow-up READY, pending coordinator integration: exact supplied approvals and two distinct documentary phases; identifiable criterion findings; explicit --list --manifest exact-source selection; seven source-qualified statistical prereg links, two deliberately UNKNOWN. Actual current-source RED retained, final focused core/CLI race 158 PASS, real-binary/contract 12 PASS after unused-import instrument refusal. Original ten statistical inputs, old backfill and VAKRA approved/not-started correction preserved. No paid run or full-suite claim. Causal record: docs/design-experiment-owner-eye.md."
     at = "2026-10-15T17:50:46Z"
+
+  [[mission.comment]]
+    text = "Accepted-land reconciliation 2026-10-20: owner-eye authorfb465251 becamef03ee977, actualmainancestor; retained raw baseline/matching/wrongbinding controls,115package race/158finalfocusedrace/12correctedrealCLI PASS andnormalhook0/18.805s verified. FirstrealCLI zero-test unusedimport INVALID preserved. t051 done; all4boundedGo tasks/parentdone. NativeResearchpresentation islaterSwiftunit NOTcovered; no paidstudy oraccuracycertification, Theaterstorage/livebillingenforcement/providerentitlement/observedspend orresearchvalidity claim. LaterVAKRA approvaltest/manifest andsharedCLI descendants preserved, no whole-file equalityclaim. Designaddendum+selectedrecordonly, no newcode/tests/rerun/provider/install/publication."
+    at = "2026-10-20T20:53:41Z"
 
 [[mission]]
   id = "m-22f667f4"
