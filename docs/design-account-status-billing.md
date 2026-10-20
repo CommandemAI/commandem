@@ -1,5 +1,5 @@
 ---
-status: implementing
+status: complete
 mission_id: m-29151c24
 task_id: t-86fc0a8d
 ---
@@ -282,3 +282,43 @@ unchanged within each baseline/treatment chain. The baseline failure remains
 retained; it is not replaced by the GREEN result. No full Go/CLI/E2E suite,
 live provider request, native action, installation or landing was performed
 by this lane. The coordinator owns integration and any batch acceptance.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The pending-integration statements above preserve the original handoff state.
+The bounded reconciliation task `t-86fc0a8d` was subsequently accepted and
+integrated: commit `8c69b9ad31fa4f4986aca565207bc504f05ed594` entered
+integrate7 through `73fad68c11cabddcf8e5465ae2113c0a772bbf69` and accepted
+main `865335c8393ed236c064201850bd56c208c83ccf`. All three are current-main
+ancestors. The original unit and actual-CLI E2E test files still match the
+accepted commit's bytes.
+
+`cm-billing-reconcile-20261015/FINAL_READY.json` and the retained baseline/green
+results bind the actual optional-metadata negatives and matching controls.
+The unchanged-source baseline had 13 unit and 16 E2E semantic refusal leaves,
+plus their parents; matching produced 62 unit and 93 E2E passing nodes with
+no failures or skips. The original normal hook exited 0, as recorded in that
+READY packet; its output was captured in the tool transcript, not a separately
+retained raw hook log. The author did not run a full suite or land the unit.
+Later accepted integration is established by ancestry, not converted into a
+new author full-suite result.
+
+The original `model.go` implementation is not byte-identical today. Later
+accepted agent-setup work moved the selected Claude projection into
+`internal/agentaccount/claude_status.go`, with `model.go` calling
+`agentaccount.ClaudeStatus`. Read-only inspection confirms that the shared
+parser still decodes API-source and organization metadata independently from
+strict core admission, preserves API-key billing precedence and personal-org
+filtering, and emits only the selected report fields. Subsequent explicit-login
+and duplicate-login guards are later protections, not new observations from
+the 2026-10-15 control. No current test execution is implied by this source
+continuity check.
+
+This closes only `m-29151c24 / t-86fc0a8d`. The broad accounts/permissions
+Mission remains `now`; G5, G7, G8 and the wizard/producer/banner work remain
+open. The historical draft and its superseded policy, all raw REDs, and the
+original coverage limits remain preserved. No live Claude response schema,
+authentication, account identity, organization identity, credit balance, billing
+meter or quota is certified. No implementation, test rerun, native action,
+provider request, installation or publication occurred for this reconciliation.

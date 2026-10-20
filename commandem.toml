@@ -18747,6 +18747,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-86fc0a8d"
     title = "Reconcile retained billing draft with shipped Q1; qualify independent malformed optional billing/organization metadata without changing API-key precedence, private organization filtering or core authentication refusal."
+    done = true
 
   [[mission.task]]
     id = "t-e28439b3"
@@ -18866,6 +18867,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 Q2 native authorization implementation accepted: author93694929 cherry-only97846ef3 on wholeAPI2cef74b2, exactfive source/doc paths. Actual old fake bootstrap/settings/plist baseline had3semanticFAIL/3healthyPASS; matching12PASS plus normalhooks0. Locked primitive authorization state preserves off-main RenderWatch getter, authorized/provisional initial settings, request Bool semantics, final passive observation and late-initial generation fence; no lock held across callbacks. Source Info.plist carries factual Automation purpose; no actual OS consent, notification, AppleEvents or TCC grant exercised. Root full unfiltered3717IDs3666PASS51standingSKIP0FAIL natural0/867.570s, all1149nativepins and independent old3705qualified outcomes exact plus12newPASS. Prior immediate post-Git group observation false retained with later natural groupabsence corroborated. Normal integration and signed packaged verification queued; broader wizard remainsopen."
     at = "2026-10-18T19:51:50Z"
+
+  [[mission.comment]]
+    text = "Accepted-land reconciliation 2026-10-20: optional billing metadata fix 8c69b9ad entered integrate7 via 73fad68c / main 865335c8, all current ancestors. Original actual unit/E2E tests remain exact; retained 13 unit + 16 E2E semantic RED leaves and matching 62/93 PASS, 0 FAIL/SKIP, plus original normal hook exit 0. Later shared agentaccount.ClaudeStatus retains independent optional decoding and strict core/API-first/privacy policy; whole model.go byte equality is not claimed. Close only t-86fc0a8d; parent M777 remains now with G5/G7/G8 and wizard/producer/banner work open. Historical draft, raw failures and coverage limits retained; no new run, provider, live account/billing certification or install."
+    at = "2026-10-20T20:57:39Z"
 
 [[mission]]
   id = "m-ad137ec2"
