@@ -3,7 +3,7 @@ package brief
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -32,8 +32,8 @@ func IsAgentWorkbenchConfig(c registry.ProjectConfig) bool {
 // current directives source.
 type SyncStatus struct {
 	Project string
-	// OutOfDate is true when at least one target file would change under
-	// `commandem brief --apply` (ActionCreate/ActionAppend/ActionUpdate).
+	// OutOfDate is true for directive/module drift. Rotating history alone
+	// never requests an automatic write; Health reports its freshness separately.
 	OutOfDate bool
 	// Conflicted is true when at least one target file has hand-edited
 	// markers brief cannot surgically fix (ActionSkip) -- brief --apply
@@ -47,14 +47,9 @@ type SyncStatus struct {
 // GEMINI.md block would change under `commandem brief --apply` with
 // directives as the current source -- i.e. whether the project is stale
 // relative to a directives/modules change the owner just made.
-// Composition and diffing go through the EXACT SAME ComposeForProject +
-// Merge primitives `commandem brief` itself uses (never a second diff
-// algorithm), so this can never disagree with what --apply would actually
-// do, and a project this reports clean stays clean on a repeat call with
-// unchanged inputs (see TestOutOfDateProjectsCleanAfterApply -- the
-// stability property the "brief keeps reporting changed right after an
-// apply" instability violated upstream in post-commit memory capture, not
-// here; see isBriefOnlyCommit in cmd/commandem/hooks.go).
+// The source projection uses the same composer and Merge as explicit brief,
+// preserving the target's existing generated lessons. Explicit brief can also
+// refresh history; that intentional difference is not directive drift.
 //
 // groupDirectives resolves a project's group-specific directives text (may
 // be nil to mean "no project has group directives"), mirroring
@@ -76,7 +71,8 @@ func OutOfDateProjects(configs []registry.ProjectConfig, directives string, mirr
 			name, _ := groupDirectives(c.Name)
 			group = name
 		}
-		composed := ComposeForProject(c.Name, c.WorkingDir, group, directives)
+		composed := ComposeForProjectWithoutLessons(c.Name, c.WorkingDir, group, directives)
+		fullComposed := ComposeForProject(c.Name, c.WorkingDir, group, directives)
 		status := SyncStatus{Project: c.Name}
 		for _, name := range Targets(c.WorkingDir, mirrors) {
 			path := filepath.Join(c.WorkingDir, name)
@@ -86,7 +82,7 @@ func OutOfDateProjects(configs []registry.ProjectConfig, directives string, mirr
 			} else if !os.IsNotExist(e) {
 				continue // unreadable target: neither stale nor conflicted, just unknown
 			}
-			_, action := Merge(existing, RenderBlock(composed))
+			action, _ := GuidanceFreshness(existing, composed, fullComposed)
 			switch action {
 			case ActionSkip:
 				status.Conflicted = true
@@ -101,35 +97,25 @@ func OutOfDateProjects(configs []registry.ProjectConfig, directives string, mirr
 	return out, nil
 }
 
-// ApplyProject writes project's composed managed block into every target
-// file that needs it (ActionCreate/ActionAppend/ActionUpdate), silently
-// skipping ActionSkip (hand-edited conflict) and ActionInSync (nothing to
-// do) -- a caller that needs to know about a conflict should consult
-// OutOfDateProjects first (its Conflicted field). Returns how many files it
-// wrote. This is the same per-target write cmdBrief's briefSyncOne performs
-// (AtomicWrite into the project's own CLAUDE.md/AGENTS.md/GEMINI.md), kept
-// here so an unattended caller (the directive-sync "auto" mode) can apply
-// without the CLI's printed status lines.
+// ApplyProject is the unattended directive-sync writer. It uses the same
+// project-wide preflight/receipt boundary as CLI and Health, preserving existing
+// lessons rather than selecting new memory. Any dirty tracked guidance target
+// prevents all planned writes. The count reports actual replacements if a later
+// I/O error occurs; three separate renames are not a filesystem transaction.
 func ApplyProject(c registry.ProjectConfig, directives, group string, mirrors bool) (written int, err error) {
-	composed := ComposeForProject(c.Name, c.WorkingDir, group, directives)
-	for _, name := range Targets(c.WorkingDir, mirrors) {
-		path := filepath.Join(c.WorkingDir, name)
-		existing := ""
-		if b, e := os.ReadFile(path); e == nil {
-			existing = string(b)
-		} else if !os.IsNotExist(e) {
-			return written, fmt.Errorf("read %s: %w", path, e)
-		}
-		next, action := Merge(existing, RenderBlock(composed))
-		if action != ActionCreate && action != ActionAppend && action != ActionUpdate {
-			continue
-		}
-		if err := AtomicWrite(path, []byte(next)); err != nil {
-			return written, fmt.Errorf("write %s: %w", path, err)
-		}
-		written++
+	composed := ComposeForProjectWithoutLessons(c.Name, c.WorkingDir, group, directives)
+	plan, err := PlanGuidance(c.WorkingDir, composed, mirrors, false)
+	if err != nil {
+		return 0, err
 	}
-	return written, nil
+	written, err = plan.Apply(WriteOrigin{Writer: "directive_sync_auto", Trigger: "notify_tick"})
+	var refusal *GuidanceWriteError
+	if written == 0 && errors.As(err, &refusal) && refusal.Reason == "marker_conflict" {
+		// Retain the direct wrapper's established no-write/no-error contract for
+		// malformed markers. The watcher already discloses conflicted status.
+		return 0, nil
+	}
+	return written, err
 }
 
 // ContentHash returns a stable sha256 of everything that can change a
