@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -106,6 +107,12 @@ func (r AWSProbeRunner) Probe(parent context.Context) AWSStatusEvidence {
 			return awsUnknown("aws_probe_cancelled")
 		}
 		return awsUnknown("aws_probe_timeout")
+	}
+	// See internal/setupstate/probe.go's matching comment: ErrWaitDelay only
+	// ever fires after a successful exit, so under load it is a scheduling
+	// delay signaling "done", not a real AWS failure.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
 	}
 	if err != nil {
 		return awsUnknown("aws_probe_failed")
