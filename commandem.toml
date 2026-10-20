@@ -18568,6 +18568,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     text = "Next source-only prerequisite reviewed independently: held directory descriptors, explicit trusted caller authorization, no-follow/nonblocking regular-file admission, fixed extents and shared caps, fail-closed replacement/growth/cleanup uncertainty. Durable preregistration and proposed API in codex-swarm-takeover-20261018/gate-selector/capture-design; no repository implementation or runtime grant yet. A first real caller authority contract remains a design decision; current observation/engine completion is not merge eligibility."
     at = "2026-10-18T16:51:19Z"
 
+  [[mission.comment]]
+    text = "2026-10-20 source-only scratch-engine compatibility disclosure: git_exec effective config name probe refuses any filter.* clean/smudge/process/required key, including unrelated global git-lfs settings; it does not first determine path applicability. Accepted Mac fixture TestMain documents private HOME isolation, not a product repair. design-772-swarm-merge-execute.md now states current conservative executable_filter_unsupported boundary and guidance check-attr as a candidate-only scoped refinement requiring separate design/controls. No code, Git settings, engine/test run or policy change; current refusal and existing tasks/status preserved. Normal docs hooks/integration remain separate."
+    at = "2026-10-20T21:43:41Z"
+
 [[mission]]
   id = "m-58d35481"
   title = "Spend the $300 API credit allocation (+ $170 cloud-session credit)"

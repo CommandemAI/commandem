@@ -155,3 +155,44 @@ wiring. It is not a regression of the stated live-binding contract, and this
 unit does not claim a real completed-Swarm-to-owner-trunk merge. Public merge
 execution remains unavailable; no owner repository was integrated by these
 private engine tests.
+
+## Effective Git-filter compatibility boundary, 2026-10-20
+
+The current scratch engine conservatively refuses a repository when its
+effective Git configuration contains any key matching
+`filter.*.clean`, `.smudge`, `.process` or `.required`. The observation in
+[`git_exec.go`](../internal/swarmmerge/git_exec.go) uses normal configuration
+discovery and returns `executable_filter_unsupported` when any matching name
+is present; it does not first ask whether an attribute applies that filter to
+a path involved in this merge. This is a name-presence refusal, not proof that
+the configured command would execute or that every matching value is active.
+Unknown config observation separately refuses as `filter_config_unknown`.
+
+Consequently an otherwise clean repository can be refused merely because
+the user's global configuration contains Git LFS filter settings, even if
+the selected repository does not use LFS attributes. The accepted
+[`TestMain` fixture isolation](../internal/swarmmerge/testmain_test.go)
+explicitly records that a developer's global Git LFS configuration made the
+Mac fixtures return `executable_filter_unsupported`; it gives fixtures a
+private HOME, while filter controls configure their own repository. That
+is fixture isolation, not a product compatibility repair. This source review
+runs no engine against an owner repository and changes no Git configuration.
+
+The narrower pattern in
+[`guidance_write.go`](../internal/brief/guidance_write.go) observes
+`git check-attr -z filter` for exactly its three canonical guidance targets.
+It refuses an applied or unknown filter rather than rejecting unrelated
+configured filter names. That pattern is a **candidate refinement only** for
+the scratch engine. Its three-file scope cannot simply be transplanted into
+a merge which may check out and rebase other paths. Any future refinement
+needs a reviewed definition of the relevant paths and attribute state at
+each effect boundary, plus current-source refusal/healthy controls and a
+control proving an actually applied helper is not executed. It must retain
+unknown-state refusal and the existing source/identity/hook boundaries.
+
+No filter admission policy or engine code changes in this addendum. The
+current conservative refusal remains in force. Configured-filter usability,
+including Git LFS on a real owner checkout, is not newly qualified; existing
+private tests and their historical outcomes remain the evidence for their
+original scopes. Normal documentation hooks and coordinator integration are
+separate receipts, with no runtime, installation or public merge claim here.
