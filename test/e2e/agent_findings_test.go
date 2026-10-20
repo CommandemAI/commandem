@@ -145,6 +145,7 @@ func assertAgentFindingsJSON(t *testing.T, raw string, line int, valid bool) {
 }
 
 func TestAgentFindingsCommittedEvidence(t *testing.T) {
+	t.Parallel()
 	f := newAgentFindingsFixture(t)
 	beforeHead := f.git("rev-parse", "HEAD")
 	args := []string{"agents", "FindingsFixture", "--check-findings", "-", "--json"}
@@ -180,6 +181,7 @@ func TestAgentFindingsCommittedEvidence(t *testing.T) {
 }
 
 func TestAgentFindingsInputAdmission(t *testing.T) {
+	t.Parallel()
 	f := newAgentFindingsFixture(t)
 	good := agentFindingsReport(1)
 	for _, tc := range []struct{ name, stdin string }{
@@ -230,6 +232,7 @@ func TestAgentFindingsInputAdmission(t *testing.T) {
 }
 
 func TestAgentFindingsMixedActionsNoWrite(t *testing.T) {
+	t.Parallel()
 	f := newAgentFindingsFixture(t)
 	for _, tc := range []struct {
 		name  string
@@ -318,6 +321,7 @@ func (f *agentFindingsFixture) assertUnchanged(t *testing.T, before map[string]s
 }
 
 func TestAgentFindingsRealBinaryPreservesLegacySupport(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("legacy Application Support migration is Darwin-specific")
 	}

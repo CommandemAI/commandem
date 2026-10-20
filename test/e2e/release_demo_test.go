@@ -12,6 +12,7 @@ import (
 // builds an isolated CLI, newCLI scrubs credentials and pins a temporary HOME,
 // and the turn executable is a local script with no network or model calls.
 func TestOfflineReleaseDemoFixture(t *testing.T) {
+	t.Parallel()
 	type receipt struct {
 		Project       string  `json:"project"`
 		Task          string  `json:"task"`

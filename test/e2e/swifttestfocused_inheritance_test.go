@@ -143,6 +143,7 @@ func inheritanceWant(extra ...string) []string {
 }
 
 func TestSwiftTestFocusedInheritanceOwnFileAndStem(t *testing.T) {
+	t.Parallel()
 	universe := append(inheritanceWant("OwnIndirect", "StemIndirect", "StemDirect", "DirectControl"),
 		"BaseFixture", "MidFixture", "Plain", "Unrelated", "CycleA", "CycleB", "ProtocolDecoy", "NegativeDirect")
 	for _, tc := range []struct {
@@ -173,6 +174,7 @@ func TestSwiftTestFocusedInheritanceOwnFileAndStem(t *testing.T) {
 }
 
 func TestSwiftTestFocusedInheritanceLexicalAndGenericHeaders(t *testing.T) {
+	t.Parallel()
 	root := inheritanceFixture(t)
 	writeFixtureFile(t, root, "menubar/Tests/FeatureTests/GenericBase.swift", `class GenericFixture<T>: XCTest.XCTestCase, FixtureProtocol {}
 `)
@@ -199,6 +201,7 @@ class GenericArgumentDecoy: Plain<XCTestCase> {}
 }
 
 func TestSwiftTestFocusedInheritanceStaysWithinTargetAndRejectsAmbiguity(t *testing.T) {
+	t.Parallel()
 	root := inheritanceFixture(t)
 	writeFixtureFile(t, root, "menubar/GestureSupport/Tests/OtherTests/Base.swift", "class BaseFixture: NSObject {}\n")
 	writeFixtureFile(t, root, "menubar/GestureSupport/Tests/OtherTests/OtherTests.swift", "class OtherLeaf: BaseFixture {}\n")
@@ -217,6 +220,7 @@ func TestSwiftTestFocusedInheritanceStaysWithinTargetAndRejectsAmbiguity(t *test
 }
 
 func TestSwiftTestFocusedInheritanceRejectsOverselectingObserverControl(t *testing.T) {
+	t.Parallel()
 	universe := inheritanceWant("DirectControl", "Unrelated", "CycleA", "CycleB", "ProtocolDecoy")
 	want := inheritanceWant("DirectControl")
 	good := "(" + strings.Join(want, "|") + ")"
@@ -230,6 +234,7 @@ func TestSwiftTestFocusedInheritanceRejectsOverselectingObserverControl(t *testi
 }
 
 func TestSwiftTestFocusedInheritancePropagatesSelectedFakeFailure(t *testing.T) {
+	t.Parallel()
 	// The production hook intentionally skips without Xcode. This only finds
 	// the existing tool; no Swift executable is invoked by these test cases.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

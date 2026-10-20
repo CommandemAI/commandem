@@ -192,6 +192,7 @@ exit "${HOOK_FAKE_EXIT:-0}"
 }
 
 func TestSwiftFocusedHookFrameworkSerialDispatch(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX hook fixture; native Windows dispatch not qualified")
 	}

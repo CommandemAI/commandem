@@ -376,6 +376,7 @@ func siteDocs637NoticeContract(body []byte, review siteDocs637Review) error {
 // Only the primary notice and the affected HTML content pin are in scope.
 // This deliberately does not restamp inherited code-contract freshness drift.
 func TestSiteDocs637PrimarySourceNotice(t *testing.T) {
+	t.Parallel()
 	body, review := siteDocs637NoticeFixture(t)
 	if err := siteDocs637NoticeContract(body, review); err != nil {
 		t.Fatal(err)
@@ -383,6 +384,7 @@ func TestSiteDocs637PrimarySourceNotice(t *testing.T) {
 }
 
 func TestSiteDocs637PrimarySourceNoticeControl(t *testing.T) {
+	t.Parallel()
 	body, review := siteDocs637NoticeFixture(t)
 	pattern := regexp.MustCompile(`(?s)(<header>.*?<p class="notice">.*?<code>)([^<]+)(</code>.*?</p>.*?</header>)`)
 	indices := pattern.FindSubmatchIndex(body)
@@ -466,6 +468,7 @@ func siteDocs637NoticeFixture(t *testing.T) ([]byte, siteDocs637Review) {
 // Verify handbook command spellings against the actual CLI in an empty HOME.
 // Dependency preflight is help-only so no installed provider auth probe runs.
 func TestSiteDocsCLIExamples(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	for _, args := range [][]string{
 		{"version"}, {"--help"}, {"doctor", "--help"},
@@ -517,6 +520,7 @@ status = "next"
 // Run the first-project guide's create-only examples with fictional local
 // state. These must not need provider authentication or a language toolchain.
 func TestSiteDocsWorkspaceExamples(t *testing.T) {
+	t.Parallel()
 	counter := newCLI(t)
 	marker, fake := siteDocs637WorkspaceCalibrateCounter(t, counter)
 	for _, example := range []struct{ name, template string }{

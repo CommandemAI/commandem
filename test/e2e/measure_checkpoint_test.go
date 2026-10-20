@@ -41,6 +41,7 @@ func onlyCheckpointRun(t *testing.T, root string) (checkpointRunState, string) {
 }
 
 func TestMeasureCheckpointsBeforeNextQueryAndStopsWithoutLeakingError(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "study")
 	const privateFragment = "provider-error-prompt-fragment-must-not-persist"
@@ -83,6 +84,7 @@ func TestMeasureCheckpointsBeforeNextQueryAndStopsWithoutLeakingError(t *testing
 }
 
 func TestMeasureStopsOnHistoryWriteFailureWithJournalRetained(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "study")
 	if err := os.MkdirAll(filepath.Join(root, "measurements.jsonl"), 0o700); err != nil {
@@ -110,6 +112,7 @@ func TestMeasureStopsOnHistoryWriteFailureWithJournalRetained(t *testing.T) {
 }
 
 func TestMeasureCheckpointPreflightFailureSpendsNothing(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "study")
 	if err := os.MkdirAll(root, 0o700); err != nil {
@@ -127,6 +130,7 @@ func TestMeasureCheckpointPreflightFailureSpendsNothing(t *testing.T) {
 }
 
 func TestMeasureHardInterruptionKeepsOutcomeAndUnfinalizedQuery(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "study")
 	secondQuery := make(chan struct{})

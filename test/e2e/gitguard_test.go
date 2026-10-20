@@ -10,6 +10,7 @@ import (
 // shared config and index -- for a registered git repo, and refuse cleanly
 // with nothing to watch.
 func TestGitguardOnceBaseline(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("guardproj")
 
@@ -25,6 +26,7 @@ func TestGitguardOnceBaseline(t *testing.T) {
 }
 
 func TestGitguardEmptyRegistryRefuses(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	_, errb, code := c.run("gitguard", "--once")
 	if code == 0 {

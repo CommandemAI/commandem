@@ -105,6 +105,7 @@ func (c *cli) roadmapState(t *testing.T, project string) roadmapJSON {
 }
 
 func TestRoadmapGitHubSync(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("alpha")
 	ghDir, ghEnv := fakeGH(t)
@@ -224,6 +225,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 }
 
 func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("taskids")
 	legacy := registry.Roadmap{Missions: []registry.Mission{{
@@ -304,6 +306,7 @@ func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
 // the edit through to the linked issue. Proven end-to-end by watching the fake
 // gh's log for the child's `issue edit`.
 func TestRoadmapAutoSyncAfterMutation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("beta")
 	ghDir, ghEnv := fakeGH(t)

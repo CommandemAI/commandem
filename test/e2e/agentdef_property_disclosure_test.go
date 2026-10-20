@@ -85,6 +85,7 @@ func propertyDisclosureTree(t *testing.T, root string) map[string]string {
 }
 
 func TestAgentdefPropertyDisclosurePreservesDeclaredResources(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"current-gate", "future-gate", "fifo-gate", "symlink-gate"} {
 		t.Run(kind, func(t *testing.T) {
 			if runtime.GOOS == "windows" && (kind == "fifo-gate" || kind == "symlink-gate") {
@@ -157,6 +158,7 @@ func TestAgentdefPropertyDisclosurePreservesDeclaredResources(t *testing.T) {
 }
 
 func TestAgentdefPropertyDisclosureTextScheduleAndAuthorization(t *testing.T) {
+	t.Parallel()
 	c, dir := propertyDisclosureProject(t)
 	support := filepath.Join(c.home, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(support, 0700); err != nil {
@@ -203,6 +205,7 @@ func TestAgentdefPropertyDisclosureTextScheduleAndAuthorization(t *testing.T) {
 }
 
 func TestAgentdefPropertyDisclosureFutureSourceAndApplySemantics(t *testing.T) {
+	t.Parallel()
 	c, dir := propertyDisclosureProject(t)
 	if out, se, code := propertyDisclosureRun(c, nil, "agents", "property-project", "--create", "Future Bot", "--template", "deep-researcher", "--encoding", "json", "--json"); code != 0 {
 		t.Fatal("INVALID_FUTURE_SOURCE_FIXTURE", code, out, se)
@@ -275,6 +278,7 @@ func requirePropertyDisclosure(t *testing.T, rows []map[string]any, kind, path, 
 }
 
 func TestAgentdefPropertyDisclosureCLI(t *testing.T) {
+	t.Parallel()
 	t.Run("outcome-create", func(t *testing.T) {
 		c, dir := propertyDisclosureProject(t)
 		out, se, code := propertyDisclosureRun(c, nil, "agents", "property-project", "--create", "Outcome Bot", "--template", "deep-researcher", "--json")

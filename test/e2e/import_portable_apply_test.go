@@ -196,6 +196,7 @@ func portableApplyAssertArchives(c *portablePreviewCLI, store *platformimport.Ar
 }
 
 func TestImportPortableApplyStartupPrivateArchives(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct{ name, startup, mode, order string }{
 		{"canonical_standard", "canonical", "standard", "import_first"},
 		{"canonical_strict", "canonical", "strict", "json_prefix"},
@@ -236,6 +237,7 @@ func TestImportPortableApplyStartupPrivateArchives(t *testing.T) {
 // Compiling out only the outer token comparison must make this actual tree
 // assertion RED: this otherwise healthy request is eligible to create archives.
 func TestImportPortableApplyWrongReviewDigestNoWrites(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	review := fixture.preview(nil, "import", "--preview-portable", fixture.requestPath, "--json")
 	wrong := strings.Repeat("0", 64)
@@ -248,6 +250,7 @@ func TestImportPortableApplyWrongReviewDigestNoWrites(t *testing.T) {
 }
 
 func TestImportPortableApplyFamilyOperandsKeepPreviewReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"review-digest", "privacy"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -265,6 +268,7 @@ func TestImportPortableApplyFamilyOperandsKeepPreviewReadOnly(t *testing.T) {
 }
 
 func TestImportPortableApplyInvocationAndPrivacyRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_digest", "short_digest", "uppercase_digest", "missing_privacy", "blank_privacy", "missing_json", "extra_apply", "extra_positional", "incognito", "unknown", "ambient_incognito", "ambient_unknown", "ambient_strict_standard", "chat_incognito"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -306,6 +310,7 @@ func TestImportPortableApplyInvocationAndPrivacyRefusals(t *testing.T) {
 }
 
 func TestImportPortableApplyStaleSelectionRefusals(t *testing.T) {
+	t.Parallel()
 	for _, drift := range []string{"source_bytes_rehashed", "source_hash", "artifact", "mapping", "source_inode", "artifact_inode", "archive_root", "root_inode", "destination"} {
 		t.Run(drift, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -377,6 +382,7 @@ func TestImportPortableApplyStaleSelectionRefusals(t *testing.T) {
 }
 
 func TestImportPortableApplyFreshNoopAndStaleReplay(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	first := fixture.preview(nil, "import", "--preview-portable", fixture.requestPath, "--json")
 	store, input, plan := fixture.archivePlan()
@@ -411,6 +417,7 @@ func TestImportPortableApplyFreshNoopAndStaleReplay(t *testing.T) {
 }
 
 func TestImportPortableApplyForeignOccupancyAndMissingRoot(t *testing.T) {
+	t.Parallel()
 	for _, condition := range []string{"foreign_equal_bytes", "missing_root"} {
 		t.Run(condition, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -435,6 +442,7 @@ func TestImportPortableApplyForeignOccupancyAndMissingRoot(t *testing.T) {
 }
 
 func TestImportPortableApplyWriterFailureReceipt(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	obstruction := filepath.Join(fixture.store, platformimport.PrivateArchiveNamespace, "_staging")
 	portablePreviewWrite(t, obstruction, []byte("synthetic ordinary-file staging obstruction"), 0o600)
@@ -459,6 +467,7 @@ func TestImportPortableApplyWriterFailureReceipt(t *testing.T) {
 }
 
 func TestImportPortableApplyDelimiterAndPreviewIsolation(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, startup)

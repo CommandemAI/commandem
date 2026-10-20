@@ -55,6 +55,7 @@ func m4RegistrationE2ENodes(t *testing.T, raw []byte) []map[string]any {
 }
 
 func TestManagedM4RegistrationE2EZeroToLinked(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	fake := newFakeManagedAPI()
 	srv := fake.server(t)
@@ -110,6 +111,7 @@ func TestManagedM4RegistrationE2EZeroToLinked(t *testing.T) {
 }
 
 func TestManagedM4RegistrationE2EFailedDeployPreservesBytes(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"provider-error", "response-without-id", "response-with-blank-id"} {
 		t.Run(name, func(t *testing.T) {
 			c := newCLI(t)

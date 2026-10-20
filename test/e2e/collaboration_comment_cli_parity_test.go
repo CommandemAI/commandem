@@ -19,6 +19,7 @@ import (
 // already has a bounded thread sheet for all three; this is the equivalent
 // proof for `commandem comment thread`.
 func TestCommentThreadCLILocalRoundTripAcrossProjectCampaignMission(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("ThreadDemo")
 	if _, stderr, code := c.run("roadmap", "ThreadDemo", "--add-campaign", "Ship the thing", "--status", "now"); code != 0 {
@@ -141,6 +142,7 @@ func forgeCommentCLISource(project string, comment collabsync.CommentEntry) coll
 // mirror would have mirrored must be completely unaffected -- it was already
 // durable before the (unavailable) external destination was ever considered.
 func TestForgeCommentWriteCLIRefusesForgeNoneAndPreservesLocalComment(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("ForgeNoneDemo")
 
@@ -229,6 +231,7 @@ func TestForgeCommentWriteCLIRefusesForgeNoneAndPreservesLocalComment(t *testing
 // still exercising the real classifyGHResult error path end to end through
 // the built binary.
 func TestForgeCommentWriteCLITransientNetworkFailureRetainsLocalCommentAndRecordsRetry(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("ForgeOfflineDemo")
 

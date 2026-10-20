@@ -82,6 +82,7 @@ func (c *cli) stalledStateFor(project string) string {
 // idle_after_reply -- the case the old boolean classified parked, which is why
 // auto-continue could never see the sessions it exists to un-stick.
 func TestStalledStateIdleAfterReply(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("idler")
 	c.seedIdleSession(dir, "sess-idle", "I moved the first three call sites onto the new matcher and the package still builds.")
@@ -95,6 +96,7 @@ func TestStalledStateIdleAfterReply(t *testing.T) {
 // matters for trust: a tail handing a DECISION back to the user must never be
 // flagged, because nudging it would answer on the user's behalf.
 func TestStalledStateOptionsFenceParks(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("asker")
 	c.seedIdleSession(dir, "sess-ask", "Which order should I take these in?\n\n```options\nTests first\nRefactor first\n```")

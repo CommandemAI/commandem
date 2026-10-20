@@ -34,6 +34,7 @@ import (
 //
 // Pre-registered expectations: status finished, verdict partial, 3 passed.
 func TestSwarmSmoke(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("swarm smoke harness spawns a real fan-out")
 	}

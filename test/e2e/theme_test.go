@@ -8,6 +8,7 @@ import (
 )
 
 func TestThemeImportActivateAndListEndToEnd(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	source := filepath.Join(c.home, "audit-theme.json")
 	writeF(t, source, `{

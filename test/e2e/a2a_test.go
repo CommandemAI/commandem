@@ -11,6 +11,7 @@ import (
 // record + an audited ledger entry, and the bus is CLOSED so nothing is
 // delivered from the CLI. Blackbox on the real binary.
 func TestA2AStagesAndAudits(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("peerproj")
 
@@ -49,6 +50,7 @@ func filepathGlobJSON(dir string) ([]string, error) {
 // read-only from fleet state; a question CARRYING A DIRECTIVE is echoed in
 // the audit but never executed -- there is no interpreter for it to reach.
 func TestA2AAskNeverTasks(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("askproj")
 
@@ -80,6 +82,7 @@ func TestA2AAskNeverTasks(t *testing.T) {
 // Phase 153: `check --last` is a stored-report READ -- with no stored report
 // it errors cleanly and, critically, RUNS NOTHING.
 func TestCheckLastReadsNeverRuns(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("lastproj")
 	_, errb, code := c.run("check", "lastproj", "--last")
@@ -91,6 +94,7 @@ func TestCheckLastReadsNeverRuns(t *testing.T) {
 // Phase 136: `cap exec` outside a run (no broker) refuses cleanly and runs
 // nothing; `cap suggest` prints the exact-argv grant; `cap test` matches.
 func TestCapVerbContracts(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// exec with no broker in the env -> clean refusal, non-zero, no execution.

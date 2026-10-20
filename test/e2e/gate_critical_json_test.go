@@ -15,6 +15,7 @@ import (
 )
 
 func TestGateCriticalJSONActualPreflight(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"reviewed", "unreviewed", "future", "ambiguous"} {
 		t.Run(kind, func(t *testing.T) {
 			c, dir := propertyDisclosureProject(t)

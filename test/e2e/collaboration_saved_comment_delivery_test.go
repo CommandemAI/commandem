@@ -60,6 +60,7 @@ func savedCommentDeliveryCLIPreview615(t *testing.T, f *bindingSetupCLI, request
 }
 
 func TestSavedLocalMarkdownCommentDeliveryCLIReviewFileStdinLegacyAndPlain(t *testing.T) {
+	t.Parallel()
 	f, request, binding := newSavedCommentPreviewCLI615(t)
 	path := filepath.Join(f.c.home, "delivery-request.json")
 	f.write(path, bindingSetupJSON(t, request))
@@ -95,8 +96,10 @@ func TestSavedLocalMarkdownCommentDeliveryCLIReviewFileStdinLegacyAndPlain(t *te
 }
 
 func TestSavedLocalMarkdownCommentDeliveryCLIApprovedApplyFileStdinExactlyOnce(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"file", "stdin"} {
 		t.Run(input, func(t *testing.T) {
+			t.Parallel()
 			f, request, binding := newSavedCommentPreviewCLI615(t)
 			plan := savedCommentDeliveryCLIPreview615(t, f, request)
 			path := filepath.Join(f.c.home, "approved-delivery.json")
@@ -175,6 +178,7 @@ func TestSavedLocalMarkdownCommentDeliveryCLIApprovedApplyFileStdinExactlyOnce(t
 }
 
 func TestSavedLocalMarkdownCommentDeliveryCLIEarlyFlagsApprovalAndTargets(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"collaboration", savedCommentDeliveryPreviewCLIFlag615 + "="},
 		{"collaboration", savedCommentDeliveryApplyCLIFlag615, "UNREAD_DELIVERY_PATH_CANARY_615"},
@@ -192,6 +196,7 @@ func TestSavedLocalMarkdownCommentDeliveryCLIEarlyFlagsApprovalAndTargets(t *tes
 		{savedCommentDeliveryPreviewCLIFlag615 + "="},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
 			f := newBindingSetupCLI(t)
 			before := collaborationFileModesTree(t, f.c.home)
 			out, stderr, code := f.run(nil, append([]string{"sync"}, args...)...)
@@ -205,8 +210,10 @@ func TestSavedLocalMarkdownCommentDeliveryCLIEarlyFlagsApprovalAndTargets(t *tes
 }
 
 func TestSavedLocalMarkdownCommentDeliveryCLIStalePrivacyAndStrictInputRefusals(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []string{"wrong-approval", "inspection-approval", "privacy-approval", "stale-timestamp", "private", "credential", "incognito", "future-state", "corrupt-state", "duplicate-plan", "unknown-plan", "case-plan", "trailing-plan", "invalid-utf8-plan", "malformed-surrogate-plan", "depth-plan", "oversized-plan"} {
 		t.Run(treatment, func(t *testing.T) {
+			t.Parallel()
 			f, request, _ := newSavedCommentPreviewCLI615(t)
 			if treatment == "private" {
 				request.Source.Visibility = collabsync.VisibilityPrivate

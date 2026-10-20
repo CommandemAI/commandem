@@ -108,6 +108,7 @@ exit 0
 }
 
 func TestSwiftHookJobsBoundedRealExecution(t *testing.T) {
+	t.Parallel()
 	swiftHookJobsRequireActualXcode(t)
 	for _, tc := range []struct {
 		name string
@@ -173,6 +174,7 @@ func containsSwiftHookArg(args []string, want string) bool {
 }
 
 func TestSwiftHookJobsRecordingPreservesGateFailures(t *testing.T) {
+	t.Parallel()
 	swiftHookJobsRequireActualXcode(t)
 	for _, tc := range []struct {
 		name string

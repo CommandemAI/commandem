@@ -69,6 +69,7 @@ func announceLanesBinaryWrite(t *testing.T, path, raw string) {
 }
 
 func TestAnnounceLanesBinaryStartupReadOnly(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, raw, status                string
 		legacy, exists, invalid, guarded bool

@@ -44,6 +44,7 @@ type profileStatus777Receipt struct {
 }
 
 func TestProfileStatus777PublicCodex(t *testing.T) {
+	t.Parallel()
 	for _, route := range []struct {
 		name string
 		args []string
@@ -87,6 +88,7 @@ func TestProfileStatus777PublicCodex(t *testing.T) {
 }
 
 func TestProfileStatus777PublicGemini(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body, method string
 	}{
@@ -133,6 +135,7 @@ func TestProfileStatus777PublicGemini(t *testing.T) {
 }
 
 func TestProfileStatus777PublicLegacy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body string
 		exit       int

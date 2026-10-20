@@ -162,8 +162,10 @@ func targetIOCases778(t *testing.T, create func(*testing.T) checkTruthFixture778
 }
 
 func TestAgentCheckTargetIOBinaryHealthy(t *testing.T) {
+	t.Parallel()
 	targetIOCases778(t, checkTruthNewBinary778, []string{"absent", "unmarked", "clean", "drift"})
 }
 func TestAgentCheckTargetIOBinaryDirectory(t *testing.T) {
+	t.Parallel()
 	targetIOCases778(t, checkTruthNewBinary778, []string{"directory", "directory-plus-drift"})
 }

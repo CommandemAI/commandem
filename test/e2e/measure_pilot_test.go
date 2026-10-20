@@ -15,6 +15,7 @@ const calibrationPilotIDs = "directive-finish-ladder-1,directive-finish-ladder-2
 	"directive-commit-offtopic,directive-finish-multiturn"
 
 func TestMeasureStaticPrivacyPreflightIsReadOnlyAndCannotGenerate(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	marker := filepath.Join(c.home, "helper-called")
 	helper := filepath.Join(c.home, "fake-helper")
@@ -64,6 +65,7 @@ func TestMeasureStaticPrivacyPreflightIsReadOnlyAndCannotGenerate(t *testing.T) 
 }
 
 func TestMeasureOfflineCalibrationPilot(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	marker := filepath.Join(c.home, "helper-called")
 	helper := filepath.Join(c.home, "fake-helper")
@@ -123,6 +125,7 @@ func TestMeasureOfflineCalibrationPilot(t *testing.T) {
 }
 
 func TestMeasureMultiturnExecutionUsesCountedBudget(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "study")
 	marker := filepath.Join(c.home, "query-calls")
@@ -172,6 +175,7 @@ func TestMeasureMultiturnExecutionUsesCountedBudget(t *testing.T) {
 }
 
 func TestMeasurePilotRejectsUnsafeArgumentsBeforeProbing(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	marker := filepath.Join(c.home, "helper-called")
 	helper := filepath.Join(c.home, "fake-helper")

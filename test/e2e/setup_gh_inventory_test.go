@@ -13,6 +13,7 @@ import (
 )
 
 func TestSetupGHInventoryBinary(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX fake free-status executable; Windows native probe not qualified")
 	}

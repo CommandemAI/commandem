@@ -10,6 +10,7 @@ import (
 )
 
 func TestReleaseExportContracts(t *testing.T) {
+	t.Parallel()
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("release-export fixture checks require Python 3; no publication is performed")

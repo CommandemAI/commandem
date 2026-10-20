@@ -13,6 +13,7 @@ import (
 // stdout, and enforces its usage/argument errors. Delivery itself is covered
 // by the autopilot package's loop tests (TestSteerNotesRideEveryContinuation).
 func TestSteerStagesANote(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("steerable")
 
@@ -53,6 +54,7 @@ func TestSteerStagesANote(t *testing.T) {
 
 // Phase 381.5: run-scoped addressing contract on the real binary.
 func TestSteerRunScopedContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("steerproj2")
 
