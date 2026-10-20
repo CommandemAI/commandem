@@ -171,8 +171,11 @@ struct LocalModelActionsRow: View {
                 .disabled(trying || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if let tryResult {
                 Divider()
+                // Fixed height, not maxHeight: a max-only frame must measure the
+                // model's (unbounded) reply on every proposal pass -- the
+                // nested-scroller wedge class NestedScrollGuardTests bans.
                 ScrollView { Text(tryResult.reply).textSelection(.enabled) }
-                    .frame(maxHeight: 180)
+                    .frame(height: 180)
                 Text(tryResult.caption).font(.caption).foregroundStyle(.secondary)
             } else if !tryError.isEmpty {
                 Text(tryError).font(.caption).foregroundStyle(.red)
