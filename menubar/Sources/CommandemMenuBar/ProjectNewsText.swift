@@ -47,4 +47,3 @@ enum ProjectNewsText {
         return url
     }
 }
-
