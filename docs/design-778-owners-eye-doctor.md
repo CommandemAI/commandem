@@ -101,3 +101,22 @@ enforcement. No agent, doctor, desktop snapshot, provider or paid call was run
 to qualify this addition. Focused Go tests used synthetic projects, private
 HOME/TMP/cache, offline dependencies, jobs 2 and nice 15. No full-suite,
 installed-app, scheduling, broader persona or team-status claim follows.
+
+
+## 2026-10-20 accepted descendant note
+
+The original gather-warning limitation above records the source inspected
+when this template was qualified. Accepted descendant `7a5e4eb6` now rolls
+appended doctor gather warnings into the sentinel check status and summary;
+its causal qualification remains in Mission `m-59b6972f` child `t-7e029f20`.
+The earlier limitation and negative controls are retained as history, rather
+than evidence that the current descendant still has that known defect.
+
+This note reviews accepted ancestry/source at
+`cb7680756d6e8f64c6f8259a883efc43f147408f`; it runs no new doctor, model or tests.
+The narrow embedded template (`e6831881`) is distinct from the preserved broad
+Owner's Eye draft. Its stdout-only declaration and report-shape gate still do
+not prove delivery, a real registry match, agent/model availability, scheduling,
+artifact capture or rendered-UI correctness. All six broad Owner's-eye tasks
+remain open and their parent stays `now`. See the accepted-capability
+reconciliation in [Owner's-eye checks](owners-eye.md).

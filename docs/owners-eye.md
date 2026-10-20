@@ -39,7 +39,13 @@ cmd/commandem/
                           only, in-process, no subprocess fan-out)
 ```
 
-## The three checks
+## The three checks (original 2026-10-14 audit)
+
+The observations and initial implementation descriptions in this section are
+historical. The accepted-capability addendum below reconciles them with the
+current source; original counts and negative observations are retained.
+
+## Original check descriptions
 
 ### 1. Notification budget (`notification_budget`)
 
@@ -96,15 +102,16 @@ ordinary failures in the sample)? A surface that paints every failed
 `tool_result` identically AND has ordinary failures in its real sample
 fails, naming the real ordinary/alarming split as evidence.
 
-Today the only surface checked is `trace / sessiontrace.Trace.Errors`
-(`commandem trace`, `trace --stats`): `internal/sessiontrace.Event` carries
+At the original 2026-10-14 baseline, the only surface checked was
+`trace / sessiontrace.Trace.Errors`
+(`commandem trace`, `trace --stats`): `internal/sessiontrace.Event` carried
 only a bare `IsError bool`, no `failure_kind` at all, so `trace`'s
 `"(N errored)"` count and its `x` mark paint an ordinary `Exit code 1` the
-same as a sandbox denial. This is a STATIC fact about the type (verified by
+same as a sandbox denial. This was a STATIC fact about the type (verified at that baseline by
 reading `internal/sessiontrace/sessiontrace.go`), not something inferred
-from data. The live chat transcript (`ChatEvent.FailureKind`) is NOT
-re-checked here -- it's the surface `877f660b` already fixed; this check is
-about the surfaces that haven't caught up.
+from data. The live chat transcript (`ChatEvent.FailureKind`) was not
+re-checked there -- it was the surface `877f660b` had already fixed. The
+accepted-capability addendum records the later trace/sessiontrace repair.
 
 The transcript sample is bounded, not exhaustive (`gatherToolFailureSamples`
 in `doctor_ownereye.go`): up to 15 of the most recently active registered
@@ -232,7 +239,7 @@ that runs `commandem doctor --owner-eye --json` plus `make live-snapshots`
 and files its findings as a JSON artifact under
 `.commandem/gates/owners-eye-auditor.json`. It is read-only by design
 (`permissions.mode = "plan"`, no edit/write tool) -- it observes and files
-findings, it never fixes anything itself. It is a DRAFT: it is not wired
+findings, it never fixes anything itself. That particular broad declaration remains a DRAFT: it is not wired
 into the shipped `internal/agentdef/templates` embed (that directory's
 template count is pinned by `TestTemplatesValidate`, part of a separate,
 coordinator-scoped "flagship templates" slice -- adding to it here would
@@ -262,3 +269,70 @@ These budgets measure classified input volume, never proof that an OS alert was
 submitted, presented or acted on. Fixture-only causal evidence and the amended
 criteria are recorded in
 [`design-802-notification-budget-eligibility.md`](design-802-notification-budget-eligibility.md).
+
+
+## 2026-10-20 accepted-capability reconciliation
+
+This is an ancestry and source review at `cb7680756d6e8f64c6f8259a883efc43f147408f`,
+not a new live-owner audit or a new test run. The original dated samples, failed
+runs and broad draft above remain historical evidence. All six original tasks
+under Mission `m-59b6972f` remain open and the parent remains `now`.
+
+**Notification inputs.** The later eligibility amendment above supersedes the
+original every-board-record budget description. `720b2846` is accepted ancestry:
+classified activity-only board posts and explicit `notify:false` inbox items
+are excluded. Missing, null or nonboolean inbox flags remain provisional and
+produce a count-only warning. The existing per-kind 24h/7d budgets, title-prefix
+repeat collapsing, mapped actions and unknown-kind failure remain. These are
+input-volume checks; they do not certify OS submission, display, action or
+that the current installation is under budget. The already-completed bounded
+child `t-ce495408` remains distinct from broad task `t-37f3cd60`.
+
+**Truthful trace status.** `648726fb` and `4e4791ae` are accepted ancestry.
+`internal/sessiontrace.Event` now carries `FailureKind`, and trace text/summary
+and JSON distinguish ordinary `exit`, `not_found` and `usage` from real
+failures. `TestTraceDistinguishesOrdinaryExitsFromRealFailures` and the pure
+scorer fixtures name the discriminator. The doctor's static capability list
+currently contains only `trace / sessiontrace.Trace.Errors`, now marked as
+supporting the distinction; the transcript sample remains bounded to 15
+projects, two sessions each, and 2000 classified failures. This does not
+re-audit every client label/color or prove that an arbitrary surface is truthful.
+
+**Sentinel and count scope.** The self-executed wire inputs remain `status`,
+`inbox --no-prs`, `queue`, `activity -n 500`, and `roadmap`; status covers the
+shared snapshot data model also consumed by stream. This is a finite set,
+not a claim that every JSON endpoint consumed by every app is covered.
+`99faece0` adds `status.summary.review_total` versus `inbox.total` to the
+within-payload claims described above. Those two values come from separate
+subprocess snapshots with common no-PR aggregation semantics; this does not
+certify a mounted bell/sidebar or an atomic cross-process snapshot. No new
+mismatch or timing cause is asserted by this source review.
+
+`7a5e4eb6` repairs the doctor's gather-warning roll-up: appended warning
+findings now affect the check status and message without erasing prior
+failures. The completed bounded child `t-7e029f20` and its retained negative
+controls are not universal coverage certification.
+
+**Reporting and persona.** The full doctor prints named findings and fixes,
+and its JSON retains them. Health exposes an informational, in-process
+notification-budget subset; human output shows its summary and the full
+doctor command, while JSON carries the check findings. Health is not the full
+transcript/sentinel audit and its added signal does not gate health's exit code.
+The broad `docs/owners-eye-persona.toml` remains an unembedded draft. A distinct
+narrow `owners-eye-doctor` template was accepted in `e6831881`; see
+[its causal design and limitations](design-778-owners-eye-doctor.md). It declares
+only doctor JSON reporting on stdout, not desktop snapshots, fixes, scheduling
+or artifact persistence. Its fixture/CLI qualification does not mean an agent,
+model, doctor or desktop workflow was actually invoked.
+
+**Still open.** The six task scopes are not interchangeable with these bounded
+capabilities: `t-37f3cd60` remains the broad notification-budget obligation;
+`t-e38236aa` remains the broad truthful-status obligation; `t-37448c23` calls
+for every app-consumed JSON surface and visible count consistency;
+`t-374787bf` requires assembled-window capture/review/evidence automation;
+`t-9f51b19c` requires a complete mapping from owner issues repeated three or
+more times to class regression qualification; and `t-9dd74491` includes the
+broader discoverable reporting/persona workflow. Individual session, roadmap
+and second-pane tests are not a complete ledger-derived coverage proof. No
+Swift, live-UI, OS-notification, model, installed-app or broad runtime claim
+follows from this reconciliation.
