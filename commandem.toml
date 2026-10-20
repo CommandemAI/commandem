@@ -21720,4 +21720,21 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "M881 separate source qualification: unchanged hook0c4d produced3healthy/5intended semanticRED including actual fake direct bad23 versus omitted indirect bad0 and XCTestCaseLike false selection; same8 candidate controls pass. Focused nice10 Go/-p2 actual18 JSON nodes/16leaf PASS0FAIL0SKIP, natural24.662s, ownedgroupabsent/sourcepins exact; real Swift test excluded. Actual routing source dryrun selects exact Mounted/Draft/IsolatedHostKey+3smoke, no root writes/native. Static selector only; raw-string/qualified-external ancestor edges and automatic descendant selection from base edits are outside contract. Protected original7 source bytes and old author archives preserved; normal source commit/root integration are separate gates, no install or full-suite claim."
     at = "2026-10-20T14:25:40Z"
+[[mission]]
+  id = "m-77df8e59"
+  design = "docs/design-guidance-writer-audit.md"
+  title = "Audit generated guidance rewrites before choosing a safe refresh policy"
+  status = "done"
+  note = "Trigger: coordinator saved a lessons-only rewrite of all three tracked guidance files that blocked fast-forward integration. Investigate renderer selection and every source writer in isolated synthetic fixtures; preserve owner files and dirty guidance preimages. Report proven mechanism, historical caller uncertainty, and a proposed guard/refresh policy; no product behavior change before coordinator relays the proposal to owner."
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-f6785338"
+    title = "Qualify deterministic lesson selection and all writer/opposite paths in private fixtures; report proposed safety policy without changing behavior"
+    done = true
+
+  [[mission.comment]]
+    text = "Audit source at aa6afaf9: ProjectLessons uses active same-project newest-three memory; frozen composition100x stable, foreign memory inert, new own memory changes only lessons while directive hash stays fixed. Private source overlays observed real AtomicWrite stacks for explicit brief apply, Health Fix and opt-in notify auto source-change; all3 write all3 tracked guide files despite one already dirty (nine intended safety RED assertions). Five read-only/disabled/same-source controls preserve all guide bytes. Saved18:12 IDs have newer commit-capture timestamps, but exact historical caller remains UNKNOWN; default ask/no current auto receipts and untimestamped app perf row cannot identify it. Proposed shared dirty-target preflight and explicit reviewed refresh for tracked primary, plus source write receipts; behavior unchanged pending owner review."
+    at = "2026-10-16T04:10:22Z"
 # <<< commandem roadmap <<<
