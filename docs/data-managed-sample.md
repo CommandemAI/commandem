@@ -636,3 +636,50 @@ value cannot pass both. R2b's prior error string is recorded verbatim in
 if cumulative spend exceeds $0.60. A failed criterion is recorded, not
 patched around; nothing is retried without a fresh owner decision. Any
 session left non-terminal is archived with `kill --run`.
+
+### 7.3 Results (run 2026-10-20 20:23-20:31 UTC)
+
+Agent `agent_019QkbjQaZ1gxqAgWbASnCMM` (created by commandem itself),
+surface `anthropic-m4r`, scratch `COMMANDEM_HOME=/tmp/commandem-m4-recheck`.
+Costs are `session.usage.list_cost.amount`, read off `GET
+/v1/sessions/{id}`; the field is an integer string, read as US cents
+(it matches the \S6 dollar figures for the identical controls).
+
+| ID | Verdict | Evidence |
+|---|---|---|
+| R0a | **PASS** | `--deploy --execute`: "created Managed Agents agent ... (id=agent_019QkbjQaZ1gxqAgWbASnCMM, version=1) on "anthropic-m4r" and linked it as the surface's default agent", exit 0; `fleet --json` shows the id. The surface was registered with no `--agent-id` (Fix 5). The request body carried named tool configs and a string advisor model (Fix 3). |
+| R0b | **PASS** (preview only) | stderr: "warning: mcp_servers: omitted commandem stdio MCP server "commandem" because Managed Agents cannot reach local stdio; ...", exit 0, no `mcp_servers` in the body. |
+| R1 | **PASS** | `sesn_018YcnuDyVNwtmUrQdbNeqyP`: last `session.status_idle` stop_reason `budget_reached`; `queue --json` `phase: failed`, `err: budget`; activity "managed budget", `ok: false`. Cost $0.10. |
+| R2a, R2b | **NOT TESTED** | `sesn_01LXLhGpJufr3QQWbNtiDsEz` answered from memory: `end_turn`, zero tool events, $0.02. The precondition (a pending tool confirmation) never occurred, so the deny path was not exercised. Not a pass and not a fail. |
+| R3 | **PASS** | `sesn_01NzaiWEi37ZAsRKuWpnAqs4`: `end_turn`; `queue --json` `phase: done`; activity "managed done", `ok: true` (the \S6.5 doubled title is gone). Cost $0.01. Control (b)'s `end_turn` also mapped to `done`. |
+| S | **PASS** | Total $0.13 of the $1.20 cap. |
+
+**Discrimination held:** R1 (`failed`/budget) and R3 (`done`) came out of
+the same mapping with different outcomes. The fixed code also reclassified
+the two still-listed 2026-10-15 sessions: `sesn_01Homru1GciGKHWqpAJ9BrJt`
+now `failed`/budget, `sesn_01Ug39v5EvPnYzTwtr25Fsbh` now `done`. On
+2026-10-15 both showed `failed`.
+
+**Deviations, disclosed:**
+1. The saved scratch definition resolved its advisor by role only. Fix 3
+   now refuses that ("has no multiagent.advisor.model ... set
+   [multiagent.advisor] model explicitly before --deploy") rather than
+   sending a body the API rejects. I set `model = "claude-opus-5-5"`, the
+   value the 2026-10-15 run patched into its request by hand.
+2. That saved TOML lacked the `[[mcp_servers]]` block its compiled
+   Markdown showed. I added the deep-researcher template's block for the
+   R0b preview, after the agent had been created. The created agent
+   differs only by that omitted server.
+
+**New findings:**
+- The `budget_reached` overrun reproduced: $0.10 spent against a $0.05
+  `max_list_cost`, same as \S6.3. A configured Managed budget is not a
+  worst-case spend bound at very small values.
+- The LOCAL dispatch row for a Managed run reports `phase: done` with
+  "review the diff; push is yours" at session creation, while the
+  surface's own row for the same session reports the real outcome
+  (`failed` for R1). Two rows for one run disagree.
+
+**Still open:** the approve/deny path (Fix 2) has no live evidence.
+Exercising it needs a task that forces a tool call, which changes this
+preregistered question and needs an owner decision.
