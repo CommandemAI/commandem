@@ -36,9 +36,7 @@ func TestSiteDocsBrowser(t *testing.T) {
 	if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") != "1" {
 		t.Skip("build with make site-verify, then set COMMANDEM_SITE_DOCS_BROWSER=1")
 	}
-	if _, ok := webshot.ChromePath(); !ok {
-		t.Fatal("opt-in browser check requires installed Chrome")
-	}
+	siteBrowserChrome(t)
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -182,9 +180,7 @@ func TestSiteDocs637LocalStarterSearch(t *testing.T) {
 	if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") != "1" {
 		t.Skip("build the offline site, then set COMMANDEM_SITE_DOCS_BROWSER=1")
 	}
-	if _, ok := webshot.ChromePath(); !ok {
-		t.Fatal("opt-in browser check requires installed Chrome")
-	}
+	siteBrowserChrome(t)
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
