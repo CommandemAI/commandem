@@ -33,10 +33,13 @@ fi
 # Detect the routing mismatch itself rather than guessing from an Xcode
 # version. Once Apple/SwiftPM route the default engine to the downloaded
 # cryptex toolchain correctly, this fallback switches off automatically.
+# Ignore a custom TOOLCHAINS only for this automatic downloaded-Metal lookup.
+# Explicitly pinning Metal to XcodeDefault misses the working cryptex toolchain;
+# final Swift below still pins XcodeDefault and keeps the caller's environment.
 if [[ "${ARGS[0]:-}" == "build" || "${ARGS[0]:-}" == "test" ]] \
     && [ -x "${DEFAULT_METAL}" ] \
     && ! "${DEFAULT_METAL}" --version >/dev/null 2>&1 \
-    && /usr/bin/xcrun metal --version >/dev/null 2>&1; then
+    && (unset TOOLCHAINS; /usr/bin/xcrun metal --version >/dev/null 2>&1); then
   echo "Using SwiftPM native build engine (downloaded Metal toolchain routing workaround)."
   ARGS+=(--build-system native)
 fi
