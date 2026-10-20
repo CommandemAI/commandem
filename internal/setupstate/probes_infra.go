@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -173,6 +174,12 @@ func (r GHProbeRunner) Probe(parent context.Context) GHStatusEvidence {
 			return ghUnknown("gh_probe_cancelled")
 		}
 		return ghUnknown("gh_probe_timeout")
+	}
+	// See internal/setupstate/probe.go's matching comment: ErrWaitDelay only
+	// ever fires after a successful exit, so under load it is a scheduling
+	// delay signaling "done", not a real gh failure.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
 	}
 	if err != nil {
 		return ghUnknown("gh_probe_failed")
