@@ -21578,4 +21578,19 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 distribution actually verified from clean main3fb7d088: one standard no-kill app plus universal CLI install, all four stages natural0. Installed/package89entry manifests exact;6MachO components ARM64; persistent deep/strict signature and designated requirements match; CLI VCS3fb7d088 modifiedfalse. Running app PID+birth preserved; owner chooses relaunch, no hot-update/HID/provider claim. Extra prebuild did not reuse cache in standard packager; duplicate compilation retained, invalidation cause UNKNOWN. Durable receipt: orchestration/evidence/codex-first-tab-parity-20261020/install-3fb7d0880230/. This following record changes roadmap metadata only, not installed code."
     at = "2026-10-20T08:36:29Z"
+[[mission]]
+  id = "m-b68983ca"
+  title = "Cap standard macOS build jobs without a separate prebuild"
+  status = "next"
+  note = "Oct20 standard no-kill install ran a capped release prebuild633.684s then standard build.sh recompiled the same source. Exact cache-invalidation cause remains UNKNOWN. Standard script has no jobs passthrough. External exact-source controls: unsethealthyPASS; proposed env2 forwarding and3invalidrefusals RED. Private positive-decimal/fixedargv candidate16controls PASS, no native compiler/signing/install or repository product changes. Implement and integrate the opt-in only with matching committed tests; unset/empty preserve defaults. Goal one directly capped standard call, not a cache or measured performance claim. Evidence: codex-build-jobs-20261020 and codex-swift-jobs-cap-20261020."
+  issue = 0
+  estimate = "XS"
+
+  [[mission.task]]
+    id = "t-3ce859af"
+    title = "Implement validated opt-in COMMANDEM_SWIFT_JOBS with fixed --jobs argv; retain legacy defaults, invalid-value refusal, injection and worktree-install controls"
+
+  [[mission.task]]
+    id = "t-51797318"
+    title = "Qualify the committed wrapper and standard single-call capped installation through normal gates; preserve no-kill packaging, signing and ARM64 verification without claiming cache-cause diagnosis"
 # <<< commandem roadmap <<<
