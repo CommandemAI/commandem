@@ -575,3 +575,64 @@ registry). No file from this sample's scratch work
 (`/tmp/m4-sample/`, `/tmp/commandem-m4-sample/`) is committed; this
 document transcribes every figure and event excerpt needed to verify
 the results independently via the agent/session/run ids named above.
+
+## 7. Live recheck after the 2026-10-15 repairs (PREREGISTRATION, written before any spend)
+
+### 7.0 Trigger and approval
+
+The \S6 findings were repaired source-side on 2026-10-15 (7a24602d,
+9c538b3b event-derived outcomes; 8d071f0f D4 MCP omission with warning;
+51864633 explicit deploy linking; see
+`docs/design-managed-m4-reconciliation.md`), qualified only against
+injected HTTP fakes. That doc states that a live recheck needs separate
+owner authorization. Owner, 2026-10-20, verbatim: "do all of those and
+approve experimental progress", covering "Approve the Managed Agents live
+recheck (up to ~$1.20 API credits)". Billing: console API credits only
+(Keychain item `Claude Code-381bdace`, exported for one command at a
+time), never the Max subscription.
+
+Treatment delivered: the installed `~/go/bin/commandem` is built from
+main 81d4eb30, which contains all five fixes. Before writing this, the
+READY coordinator acceptance commands
+(`internal/managedagents|agentdef|fleet -race`, execsurface `TestManaged*`,
+cmd `TestManagedM4*`, the e2e Managed/AgentDeploy set) all passed on the
+host, 2026-10-20.
+
+### 7.1 Design
+
+Same environment (`env_01HWKAjdg249WDyYw7BjTha9`), same question, same
+run order (cheapest first), a fresh scratch `COMMANDEM_HOME=/tmp/commandem-m4-recheck`.
+One change: this time commandem itself creates the agent (R0), which is
+the path \S2.1-\S2.3 blocked.
+
+- **R0 (no session, no spend):** `fleet add anthropic-m4r --kind
+  managed-agents` WITHOUT `--agent-id`, then `agents <scratch project>
+  --export m4-researcher --to managed-agents --deploy --execute --yes`.
+- **R1 control (a), budget $0.05.**
+- **R2 control (b), budget $0.10**, parked at `requires_action`, denied.
+- **R3 primary, budget $0.40** (lowered from \S3.1's $1.00 because \S6.3
+  measured a 2x overrun of `max_list_cost`; 2x of $0.05 + $0.10 + $0.40
+  is $1.10, inside the $1.20 cap. The 2026-10-15 primary cost $0.02).
+
+### 7.2 Criteria (pass/fail per row, graded in \S7.3 from real evidence)
+
+| ID | Criterion | Would show the repair is broken |
+|---|---|---|
+| R0a | Deploy returns a real agent id and links it as the surface default | refusal, a 400, or an unlinked id |
+| R0b | The commandem stdio MCP server is omitted with a visible warning | refusal, or silent omission |
+| R1 | Session ends `budget_reached`; `queue --json` shows `failed` with a reason naming budget | any reason not naming budget |
+| R2a | Session parks at `requires_action`; `inbox --json` shows it awaiting approval with an `approve --run` action | `failed`/`run` kind, as in \S6.4 |
+| R2b | `approve --run anthropic-m4r:<id> --deny --reason control` exits 0 | the \S6.4 "not awaiting a tool confirmation" error |
+| R3 | Session ends `end_turn`; `queue --json` shows `done` (not `failed`); `activity --json` shows `ok: true` | `failed`, as in \S6.5 |
+| S  | Total `session.usage.list_cost` <= $1.20 | any excess |
+
+**Discrimination:** R1 and R3 run through the same mapping and must
+produce different phases (`failed` vs `done`). On the 2026-10-15 code all
+three sessions produced `failed`, so a mapping that always returns one
+value cannot pass both. R2b's prior error string is recorded verbatim in
+\S6.4, so a regression is distinguishable from a pass.
+
+**Stop rules:** after each session read its `list_cost`. Stop before R3
+if cumulative spend exceeds $0.60. A failed criterion is recorded, not
+patched around; nothing is retried without a fresh owner decision. Any
+session left non-terminal is archived with `kill --run`.
