@@ -58,11 +58,23 @@ if [ "${DO_INSTALL}" = "install" ]; then
   fi
 fi
 
+# Optional per-invocation SwiftPM concurrency cap. Keep a nonempty argument
+# array for Bash 3.2 nounset compatibility; unset/empty retains legacy argv.
+SWIFT_BUILD_ARGS=(build -c "${CONFIG}")
+if [ -n "${COMMANDEM_SWIFT_JOBS:-}" ]; then
+  # Decimal digits with at least one nonzero digit; no arithmetic or evaluation.
+  if ! [[ "${COMMANDEM_SWIFT_JOBS}" =~ ^0*[1-9][0-9]*$ ]]; then
+    echo "build.sh: COMMANDEM_SWIFT_JOBS must be a positive decimal integer." >&2
+    exit 1
+  fi
+  SWIFT_BUILD_ARGS+=(--jobs "${COMMANDEM_SWIFT_JOBS}")
+fi
+
 echo "Building (config=${CONFIG})..."
 # Keep the compiler and linker matched to the selected Xcode SDK. A bare
 # `swift` can resolve through swiftly to an older standalone toolchain whose
 # linker cannot read the SDK's libSystem.tbd ("unsupported tapi file type").
-./swiftpm-build-guard.sh ./swiftpm.sh build -c "${CONFIG}"
+./swiftpm-build-guard.sh ./swiftpm.sh "${SWIFT_BUILD_ARGS[@]}"
 
 echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
