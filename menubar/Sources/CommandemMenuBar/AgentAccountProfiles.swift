@@ -225,7 +225,7 @@ enum AgentAccountPrefs {
     static func supports(_ agent: String) -> Bool { AgentAccountProfiles.supports(agent) }
 
     static func global(agent: String) -> String {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         let value = defaults.string(forKey: globalKey(agent))
             ?? (agent == "codex" ? defaults.string(forKey: legacyCodexGlobal) : nil)
             ?? "default"
@@ -234,7 +234,7 @@ enum AgentAccountPrefs {
     static func setGlobal(_ name: String, agent: String,
                           callerFile: String = #fileID, callerLine: Int = #line) {
         trace("SET-GLOBAL agent=\(agent) account=\(name)", callerFile, callerLine)
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         // A shipped Codex-only key may still carry the old selection. Once the
         // generic control is touched, retire it so selecting default cannot
         // fall through and resurrect the legacy account.
@@ -244,7 +244,7 @@ enum AgentAccountPrefs {
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
     static func account(agent: String, for project: String, preferenceKey: String? = nil) -> String {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         if let value = defaults.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
             ?? (agent == "codex" ? defaults.string(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) : nil) {
             return value
@@ -257,22 +257,22 @@ enum AgentAccountPrefs {
         return global(agent: agent)
     }
     static func hasOverride(agent: String, for project: String, preferenceKey: String? = nil) -> Bool {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         return defaults.object(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey)) != nil
             || (agent == "codex" && defaults.object(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) != nil)
     }
     static func set(_ name: String, agent: String, for project: String, preferenceKey: String? = nil,
                     callerFile: String = #fileID, callerLine: Int = #line) {
-        let previous = UserDefaults.standard.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
+        let previous = TestPrefsOverride.defaults.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
         trace("SET agent=\(agent) project=\(project) key=\(preferenceKey ?? project) \(previous ?? "(unset)")->\(name)",
               callerFile, callerLine)
-        UserDefaults.standard.set(name, forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
+        TestPrefsOverride.defaults.set(name, forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
     static func clear(agent: String, for project: String, preferenceKey: String? = nil,
                       callerFile: String = #fileID, callerLine: Int = #line) {
         trace("CLEAR agent=\(agent) project=\(project) key=\(preferenceKey ?? project)", callerFile, callerLine)
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         defaults.removeObject(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
         if agent == "codex" { defaults.removeObject(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) }
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
@@ -287,7 +287,7 @@ enum AgentAccountPrefs {
     }
 
     static func removeReferences(to name: String, agent: String) {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         let prefix = "commandem.agentAccount.\(agent).project."
         for (key, value) in defaults.dictionaryRepresentation()
             where (key == globalKey(agent) || key.hasPrefix(prefix)

@@ -42,11 +42,18 @@ final class CrossAgentHandoffTests: XCTestCase {
 
     @MainActor
     func testGraphSelectionMovesToOwningProviderSession() {
+        // ISOLATION: ProjectViewState's underlying pref stores have no
+        // injectable `defaults` parameter -- routed through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
+        let suiteName = "commandem-cross-agent-handoff-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         let project = "graph-handoff-" + UUID().uuidString
         defer {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
         let state = ProjectViewState(project: project)
         state.selectSession("codex-child", agent: "codex", account: "work")

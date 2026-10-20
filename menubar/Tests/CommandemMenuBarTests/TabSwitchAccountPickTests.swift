@@ -53,20 +53,23 @@ final class TabSwitchAccountPickTests: XCTestCase {
     }
 
     private func checkTabSwitch(firstAgent: String, otherAgent: String, otherAccount named: String) async throws {
-        let renderer = UserDefaults.standard.object(forKey: AppKitTranscriptView.defaultsKey)
-        UserDefaults.standard.set(true, forKey: AppKitTranscriptView.defaultsKey)
+        // ISOLATION: AppKitTranscriptView.defaultsKey is a GLOBAL key with no
+        // injectable `defaults` parameter -- routed through TestPrefsOverride
+        // into an isolated suite instead of racing other `swift test`
+        // processes on the real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-tab-switch-account-pick-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defaults.set(true, forKey: AppKitTranscriptView.defaultsKey)
         defer {
-            if let renderer { UserDefaults.standard.set(renderer, forKey: AppKitTranscriptView.defaultsKey) }
-            else { UserDefaults.standard.removeObject(forKey: AppKitTranscriptView.defaultsKey) }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
         let project = "tab-account-switch-" + UUID().uuidString
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(project)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer {
             try? FileManager.default.removeItem(at: root)
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
         }
         // Replay only the exact requested thread. A fresh start has no rows,
         // so clearing the pin must visibly empty the returning tab.
@@ -153,12 +156,12 @@ final class TabSwitchAccountPickTests: XCTestCase {
         XCTAssertTrue(otherChat.messages.contains { $0.text == "Saved reply from thread-b" })
         XCTAssertTrue(renderedText(in: hosting).contains("Saved reply from thread-b"))
         if named != "default" {
-            XCTAssertNil(UserDefaults.standard.string(forKey:
+            XCTAssertNil(defaults.string(forKey:
                 "commandem.chatPickByProvider.codex." + AgentAccountPrefs.sessionPreferenceKey(
                     firstNS, agent: "codex", account: named)),
                 "no pick may be written for the tab being left under the arriving tab's Profile")
         } else if otherAgent != firstAgent {
-            XCTAssertNil(UserDefaults.standard.string(forKey:
+            XCTAssertNil(defaults.string(forKey:
                 "commandem.chatPickByProvider.\(otherAgent).\(firstNS)"),
                 "a tab switch must not create a provider pick in the departing namespace")
         }

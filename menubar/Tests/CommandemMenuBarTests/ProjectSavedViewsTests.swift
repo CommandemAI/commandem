@@ -201,15 +201,20 @@ final class ProjectSavedViewsTests: XCTestCase {
         XCTAssertThrowsError(try file.validate(projects: ["Demo"], agents: ["codex"], accounts: ["codex": ["work"]], busyPanes: []))
     }
     func testSameProviderPanesKeepIndependentModelsEffortAndAccounts() {
+        // ISOLATION: ProjectViewState's underlying pref stores have no
+        // injectable `defaults` parameter -- routed through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
+        let suiteName = "commandem-project-saved-views-isolation-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolatedDefaults
+        defer {
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
+        }
         let project = "saved-view-isolation-" + UUID().uuidString
         let secondaryKey = ChatRegistry.storageKey(for: project, secondary: true)
-        let keysBefore = Set(UserDefaults.standard.dictionaryRepresentation().keys)
-        defer {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
-                where !keysBefore.contains(key) && key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
-        }
         let primary = ProjectViewState(project: project)
         let secondary = ProjectViewState(project: project, prefKey: secondaryKey)
         let first = SavedChatConfiguration(agent: "codex", account: "work", model: "gpt-first",

@@ -4,14 +4,23 @@ import XCTest
 /// A "New conversation" pick is one-shot per launch. One persisted by an
 /// EARLIER launch must not override the slot's recorded conversation -- the
 /// dragged codex tab that reopened blank on every relaunch (owner 2026-10-08).
+// ISOLATION: ChatPickPrefs/ChatLiveSessionPrefs/PrivacyModePrefs have no
+// injectable `defaults` parameter -- routed through TestPrefsOverride into a
+// per-test isolated suite instead of racing other `swift test` processes on
+// the real, shared UserDefaults.standard domain.
 @MainActor
 final class StaleFreshPickTests: XCTestCase {
     private let agent = "codex"
     private var slot = ""
     private var keys: [String] = []
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
+        suiteName = "commandem-stale-fresh-pick-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         let p = "stalefresh-\(UUID().uuidString.prefix(8))"
         slot = p + "\u{1}secondary"
         keys = ["commandem.chatPickByProvider.\(agent).\(slot)",
@@ -20,14 +29,17 @@ final class StaleFreshPickTests: XCTestCase {
     }
 
     override func tearDown() {
-        keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
     /// Simulates a previous launch: the raw value is on disk but this process
     /// never chose it.
     private func persistStaleFresh() {
-        UserDefaults.standard.set("fresh", forKey: keys[0])
+        defaults.set("fresh", forKey: keys[0])
     }
 
     func testStaleFreshWithRecordedSessionResumesIt() {
@@ -75,13 +87,19 @@ final class StaleFreshPickTests: XCTestCase {
 // next time anything reassigned it -- undoing the repin a turn or two later
 // (field trace, chat_events.log 2026-10-09: RESUME-REPIN a7ecfd87->dfd9ee3e,
 // then PICK-SET dfd9ee3e->a7ecfd87 24s later with no user action).
+// ISOLATION: see StaleFreshPickTests' header comment.
 final class RepinLiveStateTests: XCTestCase {
     @MainActor
     func testRepinUpdatesALiveViewStateNotOnlyDisk() async throws {
         let pane = "repin-live-\(UUID().uuidString.prefix(8))"
         let keys = ["commandem.chatPickByProvider.claude.\(pane)"]
+        let suiteName = "commandem-repin-live-state-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         addTeardownBlock { @MainActor in
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            keys.forEach { defaults.removeObject(forKey: $0) }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
 
         // Simulate the pane already being open with the OLD id pinned, exactly
@@ -105,17 +123,22 @@ final class RepinLiveStateTests: XCTestCase {
         // The regression itself: something later reassigns chatPick to the
         // (now matching) current value -- must be a no-op, not a redundant
         // persist that could race a second repin.
-        let before = UserDefaults.standard.string(forKey: keys[0])
+        let before = defaults.string(forKey: keys[0])
         live.chatPick = .resume("new-id")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: keys[0]), before,
+        XCTAssertEqual(defaults.string(forKey: keys[0]), before,
                        "a same-value reassignment must not re-persist")
     }
 
     @MainActor
     func testRepinNeverClobbersAPinTheUserChangedMeanwhile() async throws {
         let pane = "repin-live-userpin-\(UUID().uuidString.prefix(8))"
+        let suiteName = "commandem-repin-live-state-userpin-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         addTeardownBlock { @MainActor in
-            UserDefaults.standard.removeObject(forKey: "commandem.chatPickByProvider.claude.\(pane)")
+            defaults.removeObject(forKey: "commandem.chatPickByProvider.claude.\(pane)")
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
         let live = ChatRegistry.shared.viewState(project: pane, key: pane)
         live.chatPick = .resume("mine")  // the user picked something else meanwhile

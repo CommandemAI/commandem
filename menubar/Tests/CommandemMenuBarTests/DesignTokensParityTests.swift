@@ -12,7 +12,29 @@ import DesignTokens
 // not derived from DesignTokens) and asserts the generated token set still
 // resolves to them -- so the AppTheme.swift/StatusPalette.swift edits in
 // this commit could not have silently changed a rendered color.
+// ISOLATION: StatusPalette.styleKey is GLOBAL; StatusPalette.style already
+// takes an injectable `defaults:` parameter (default TestPrefsOverride.
+// defaults) -- armed here so withStatusStyle's writes land in an isolated
+// suite instead of racing other `swift test` processes on the real, shared
+// UserDefaults.standard domain.
 final class DesignTokensParityTests: XCTestCase {
+    private var suiteName: String!
+    private var isolatedDefaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-design-tokens-parity-test-\(UUID().uuidString)"
+        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = isolatedDefaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        isolatedDefaults.removePersistentDomain(forName: suiteName)
+        isolatedDefaults = nil
+        super.tearDown()
+    }
+
     // The exact strings AppTheme.swift's StatusPalette.stoplight case used
     // to hard-code, before this commit.
     func testStoplightMatchesThePreviouslyHandCopiedHex() {
@@ -62,13 +84,8 @@ final class DesignTokensParityTests: XCTestCase {
     // AppKit/UserDefaults-backed prefs (e.g. ChatCapacityErrorTests),
     // saving and restoring the prior value.
     private func withStatusStyle(_ style: StatusPaletteStyle, _ body: () -> Void) {
-        let defaults = UserDefaults.standard
-        let saved = defaults.string(forKey: StatusPalette.styleKey)
-        defaults.set(style.rawValue, forKey: StatusPalette.styleKey)
-        defer {
-            if let saved { defaults.set(saved, forKey: StatusPalette.styleKey) }
-            else { defaults.removeObject(forKey: StatusPalette.styleKey) }
-        }
+        isolatedDefaults.set(style.rawValue, forKey: StatusPalette.styleKey)
+        defer { isolatedDefaults.removeObject(forKey: StatusPalette.styleKey) }
         body()
     }
 

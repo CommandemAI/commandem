@@ -1,7 +1,28 @@
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: KeyBindingsPrefs/KBCommandPrefs have no injectable `defaults`
+// parameter -- routed through TestPrefsOverride into a per-test isolated
+// suite instead of racing other `swift test` processes on the real, shared
+// defaults domain (these are GLOBAL keys, e.g. .ackSelected's
+// own shortcut, not per-project).
 final class KeyBindingsTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-key-bindings-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
 
     func testSerializeParseRoundTrip() {
         let b = KeyBinding(key: "d", cmd: true, opt: true)
@@ -41,7 +62,7 @@ final class KeyBindingsTests: XCTestCase {
 
     func testPrefsFallBackToDefaultWhenUnset() {
         // With nothing stored, the binding is the action's default.
-        UserDefaults.standard.removeObject(forKey: KeyBindingsPrefs.storeKey(.ackSelected))
+        defaults.removeObject(forKey: KeyBindingsPrefs.storeKey(.ackSelected))
         XCTAssertEqual(KeyBindingsPrefs.binding(for: .ackSelected), KBAction.ackSelected.defaultBinding)
     }
 
@@ -56,7 +77,7 @@ final class KeyBindingsTests: XCTestCase {
     func testUnassignedCommandCanBeEnabledDisabledAndReset() {
         let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
         let key = KBCommandPrefs.storeKey(action)
-        UserDefaults.standard.removeObject(forKey: key)
+        defaults.removeObject(forKey: key)
         XCTAssertNil(KBCommandPrefs.binding(for: action))
         let assigned = KeyBinding(key: "u", cmd: true, opt: true)
         KBCommandPrefs.set(assigned, for: action)
@@ -79,15 +100,15 @@ final class KeyBindingsTests: XCTestCase {
     func testShortcutHintForUnassignedCommandReturnsSentinel() {
         let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
         let key = KBCommandPrefs.storeKey(action)
-        UserDefaults.standard.removeObject(forKey: key)
-        defer { UserDefaults.standard.removeObject(forKey: key) }
+        defaults.removeObject(forKey: key)
+        defer { defaults.removeObject(forKey: key) }
         XCTAssertEqual(KBShortcutHint.display(forCommandID: action.id), KBShortcutHint.unassigned)
     }
 
     func testShortcutHintForAssignedCommandReturnsItsGlyph() {
         let action = try! XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
         let key = KBCommandPrefs.storeKey(action)
-        defer { UserDefaults.standard.removeObject(forKey: key) }
+        defer { defaults.removeObject(forKey: key) }
         let binding = KeyBinding(key: "u", cmd: true, opt: true)
         KBCommandPrefs.set(binding, for: action)
         XCTAssertEqual(KBShortcutHint.display(forCommandID: action.id), binding.display)
@@ -99,8 +120,8 @@ final class KeyBindingsTests: XCTestCase {
 
     func testShortcutHintForActionIDReturnsItsCurrentBinding() {
         let key = KeyBindingsPrefs.storeKey(.ackSelected)
-        UserDefaults.standard.removeObject(forKey: key)
-        defer { UserDefaults.standard.removeObject(forKey: key) }
+        defaults.removeObject(forKey: key)
+        defer { defaults.removeObject(forKey: key) }
         XCTAssertEqual(KBShortcutHint.display(forActionID: KBAction.ackSelected.rawValue),
                        KBAction.ackSelected.defaultBinding.display)
     }

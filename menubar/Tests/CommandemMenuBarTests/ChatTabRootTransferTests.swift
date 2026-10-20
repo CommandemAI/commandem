@@ -16,15 +16,28 @@ import XCTest
 /// Several of these FAIL without the source change: `moveRoot` would not exist,
 /// `normalized` would resurrect a colliding id 0, and `closing` would allow
 /// emptying a vacated pane.
+// ISOLATION: ChatTabStore.defaultsKey and ChatTabFallbackPrefs.key have no
+// injectable `defaults` parameter -- routed through TestPrefsOverride into a
+// per-test isolated suite instead of racing other `swift test` processes on
+// the real, shared defaults domain.
 @MainActor
 final class ChatTabRootTransferTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
     override func setUp() {
         super.setUp()
+        suiteName = "commandem-chat-tab-root-transfer-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
     }
 
     override func tearDown() {
         ChatTabStore.resetForTesting()
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -153,7 +166,7 @@ final class ChatTabRootTransferTests: XCTestCase {
 
     func testBackfillWitnessIsTransientAndReloadDoesNotEmitADeparture() {
         XCTAssertTrue(ChatTabStore.moveRoot(from: "A", to: "B", before: nil))
-        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? ""
+        let raw = defaults.string(forKey: ChatTabStore.defaultsKey) ?? ""
         XCTAssertFalse(raw.contains("lastBackfill"))
         ChatTabStore.reloadForTesting()
         XCTAssertEqual(ChatTabStore.lastBackfillID(for: "A"), 1)
@@ -173,11 +186,11 @@ final class ChatTabRootTransferTests: XCTestCase {
     }
 
     private func verifyMountedFallback(_ mode: ChatTabFallbackPrefs.Mode) async throws {
-        let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
-        UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+        let priorFallback = defaults.object(forKey: ChatTabFallbackPrefs.key)
+        defaults.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
         defer {
-            if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
-            else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+            if let priorFallback { defaults.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
+            else { defaults.removeObject(forKey: ChatTabFallbackPrefs.key) }
         }
         let priorSoak = ProcessInfo.processInfo.environment["COMMANDEM_SOAK"]
         setenv("COMMANDEM_SOAK", "1", 1)
@@ -214,7 +227,7 @@ final class ChatTabRootTransferTests: XCTestCase {
             for id in first...(first + 3) {
                 ChatRegistry.shared.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: name, tab: id))
             }
-            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(name)")
+            defaults.removeObject(forKey: "commandem.tab.\(name)")
         }
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
@@ -246,10 +259,10 @@ final class ChatTabRootTransferTests: XCTestCase {
         state.tab = .chat
         // Changing Settings affects only the next action, never the current
         // pane. Flip away and back while mounted to make that distinction real.
-        UserDefaults.standard.set(mode == .chat ? "roadmap" : "chat", forKey: ChatTabFallbackPrefs.key)
+        defaults.set(mode == .chat ? "roadmap" : "chat", forKey: ChatTabFallbackPrefs.key)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(state.tab, .chat, "a preference write is not a last-tab departure")
-        UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+        defaults.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
         ChatTabStore.addTab(to: name)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(state.tab, .chat)
@@ -280,7 +293,7 @@ final class ChatTabRootTransferTests: XCTestCase {
         restoredState.tab = .chat
         defer {
             ChatRegistry.shared.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: restoredName, tab: 1))
-            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(restoredName)")
+            defaults.removeObject(forKey: "commandem.tab.\(restoredName)")
         }
         host.rootView = ProjectDetailView(project: restoredProject, model: model,
             chat: CommandemChat(), state: restoredState, chatRegistry: ChatRegistry.shared,
@@ -364,7 +377,7 @@ final class ChatTabRootTransferTests: XCTestCase {
         ChatTabStore.addTab(to: "A")   // A: [0, 1]
         ChatTabStore.addTab(to: "B")   // B: [0, 1]
 
-        let persistedBefore = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey)
+        let persistedBefore = defaults.string(forKey: ChatTabStore.defaultsKey)
         let namespacesBefore = [
             ChatTabStore.resolvedNamespace(forLocalID: 0, inPane: "A"),
             ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A"),
@@ -376,7 +389,7 @@ final class ChatTabRootTransferTests: XCTestCase {
         // A same-pane root "move" is refused.
         XCTAssertFalse(ChatTabStore.moveRoot(from: "A", to: "A", before: nil))
 
-        XCTAssertEqual(UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+        XCTAssertEqual(defaults.string(forKey: ChatTabStore.defaultsKey),
                        persistedBefore, "a refused move writes nothing")
         let namespacesAfter = [
             ChatTabStore.resolvedNamespace(forLocalID: 0, inPane: "A"),
@@ -425,7 +438,7 @@ final class ChatTabRootTransferTests: XCTestCase {
 
     func testOldJSONWithoutRootMovedDecodesAsANormalPane() {
         let json = #"{"A":{"ids":[0,1],"selected":0,"next":2}}"#
-        UserDefaults.standard.set(json, forKey: ChatTabStore.defaultsKey)
+        defaults.set(json, forKey: ChatTabStore.defaultsKey)
         ChatTabStore.reloadForTesting()
 
         let a = ChatTabStore.state(for: "A")
@@ -435,7 +448,7 @@ final class ChatTabRootTransferTests: XCTestCase {
 
     func testANeverMovedPaneDoesNotGrowARootMovedKey() {
         ChatTabStore.addTab(to: "A")   // A: [0, 1], never moved
-        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? ""
+        let raw = defaults.string(forKey: ChatTabStore.defaultsKey) ?? ""
         XCTAssertFalse(raw.contains("rootMoved"),
                        "the persisted shape stays byte-compatible for the common case")
     }

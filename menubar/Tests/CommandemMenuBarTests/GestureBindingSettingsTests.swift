@@ -561,13 +561,36 @@ import SwiftUI
 /// Actual offscreen Settings controls with explicit private support state.
 /// Native field editing and button actions prove application wiring, without
 /// claiming physical input, capture activation, or action dispatch.
+// ISOLATION: CommandemModel.openSettings writes "commandem.settingsTab" via
+// TestPrefsOverride (no injectable `defaults` parameter); SettingsWindowView
+// itself reads/writes that same key (and every other Settings preference)
+// via @AppStorage, which resolves its store from the SwiftUI environment's
+// `\.defaultAppStorage` rather than through TestPrefsOverride -- so
+// SettingsHost below ALSO applies `.defaultAppStorage(TestPrefsOverride.
+// defaults)` when mounting the view. Together these redirect this whole
+// class off the real, shared UserDefaults.standard domain.
 @MainActor
 final class GestureBindingSettingsHostedTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-gesture-settings-hosted-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
     func testHostedNativeSavePersistsDraftThroughActualSettingsControl() async throws {
         let fixture = try HostedFixture()
         defer { fixture.remove() }
-        let priorTab = UserDefaults.standard.object(forKey: "commandem.settingsTab")
-        defer { restoreTab(priorTab) }
         fixture.app.openSettings(.keyboard)
         XCTAssertTrue(fixture.model.loadForEditing())
         XCTAssertTrue(fixture.model.disable(fixture.input))
@@ -607,8 +630,6 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
     func testActualSettingsNavigationAndNativeSearchRetainDraftAndRevisionAcrossRemount() async throws {
         let fixture = try HostedFixture()
         defer { fixture.remove() }
-        let priorTab = UserDefaults.standard.object(forKey: "commandem.settingsTab")
-        defer { restoreTab(priorTab) }
         fixture.app.openSettings(.keyboard)
         XCTAssertTrue(fixture.model.loadForEditing())
         XCTAssertTrue(fixture.model.disable(fixture.input))
@@ -633,7 +654,7 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
         let searched = await eventually { host.saveButton()?.isEnabled == true }
         XCTAssertTrue(searched, "Native search must reveal Input even while Projects is selected")
         XCTAssertEqual(search.stringValue, "gestures", "The text edit must actually reach the native field")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "commandem.settingsTab"), "projects")
+        XCTAssertEqual(defaults.string(forKey: "commandem.settingsTab"), "projects")
         XCTAssertEqual(fixture.model.exportData(), pending)
         XCTAssertEqual(fixture.model.loadedRevision, revision)
         try host.editSearch(search, text: "")
@@ -660,8 +681,6 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
     func testHostedProtectedImportHasDisabledNativeSaveAndPreservesSourceAndOwnedBytes() async throws {
         let fixture = try HostedFixture()
         defer { fixture.remove() }
-        let priorTab = UserDefaults.standard.object(forKey: "commandem.settingsTab")
-        defer { restoreTab(priorTab) }
         fixture.app.openSettings(.keyboard)
         XCTAssertTrue(fixture.model.loadForEditing())
         let owned = try Data(contentsOf: fixture.main)
@@ -698,11 +717,6 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
         XCTAssertTrue(SettingsWindowView.matchesSection("audio", query: "input"),
                       "The existing Audio input alias remains valid")
         XCTAssertFalse(SettingsWindowView.matchesSection("keyboard", query: "projects"))
-    }
-
-    private func restoreTab(_ value: Any?) {
-        if let value { UserDefaults.standard.set(value, forKey: "commandem.settingsTab") }
-        else { UserDefaults.standard.removeObject(forKey: "commandem.settingsTab") }
     }
 
     /// LOAD-INDEPENDENT BY DESIGN (2026-10-12): this used to compute a fixed
@@ -742,7 +756,13 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
 
         init(app: CommandemModel, manager: GestureBindingSettingsModel) {
             _ = NSApplication.shared
-            host = NSHostingView(rootView: AnyView(SettingsWindowView(model: app, gestureBindings: manager)))
+            // ISOLATION: every @AppStorage in SettingsWindowView resolves its
+            // store from this environment key -- without it, mounting the
+            // real Settings view would read/write the real, shared
+            // UserDefaults.standard domain regardless of TestPrefsOverride.
+            host = NSHostingView(rootView: AnyView(
+                SettingsWindowView(model: app, gestureBindings: manager)
+                    .defaultAppStorage(TestPrefsOverride.defaults)))
             host.frame = NSRect(x: 0, y: 0, width: 640, height: 1200)
             window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 640, height: 1200),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -782,7 +802,9 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
         }
 
         func remount(app: CommandemModel, manager: GestureBindingSettingsModel) {
-            host.rootView = AnyView(SettingsWindowView(model: app, gestureBindings: manager))
+            host.rootView = AnyView(
+                SettingsWindowView(model: app, gestureBindings: manager)
+                    .defaultAppStorage(TestPrefsOverride.defaults))
             host.layoutSubtreeIfNeeded()
         }
 
