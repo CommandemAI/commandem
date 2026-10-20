@@ -114,7 +114,13 @@ func TestSwarmTemplateExecuteAgentProcess(t *testing.T) {
 		fail("swarm before output")
 	}
 	cwd, _ := os.Getwd()
-	rel, err = filepath.Rel(root, cwd)
+	// cwd and git report resolved paths; macOS TMPDIR roots sit under the
+	// /var -> /private/var symlink, so compare against the resolved root.
+	realRoot := root
+	if r, rerr := filepath.EvalSymlinks(root); rerr == nil {
+		realRoot = r
+	}
+	rel, err = filepath.Rel(realRoot, cwd)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
 		fail("cwd containment")
 	}
@@ -127,7 +133,7 @@ func TestSwarmTemplateExecuteAgentProcess(t *testing.T) {
 		fail("actual worktree binding")
 	}
 	gitDir := strings.TrimSpace(strings.TrimPrefix(string(gitBinding), "gitdir: "))
-	relative, gerr := filepath.Rel(root, gitDir)
+	relative, gerr := filepath.Rel(realRoot, gitDir)
 	if gerr != nil || relative == ".." || strings.HasPrefix(relative, "../") {
 		fail("owned gitdir binding")
 	}

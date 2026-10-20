@@ -19,7 +19,7 @@ import (
 const swarmExecutionE2EFake = `import json,os,sys,pathlib,hashlib
 root=pathlib.Path(sys.argv[1]);args=sys.argv[2:];state=root/'support'/'commandem';cwd=pathlib.Path.cwd()
 assert root.is_absolute() and os.environ['COMMANDEM_HOME']==str(state)
-assert str(cwd).startswith(str(root)+os.sep)
+assert str(cwd).startswith(str(root.resolve())+os.sep)
 i=len(args)-2
 assert args[i]=='--'
 prompt=args[i+1]
