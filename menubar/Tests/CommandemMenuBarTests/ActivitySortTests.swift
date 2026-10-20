@@ -93,9 +93,9 @@ final class ActivitySortTests: XCTestCase {
     }
 
     func testNonClaudeChatWaitingInputOutranksFresherButInactiveCommit() {
-        let waiting = proj(name: "codex-waiting", noClaudeStatus: true,
-                           chatWaitingInput: true, chatWaitingAgent: "codex",
-                           lastActionTime: iso(20 * 60))
+        let waiting = proj(name: "codex-waiting", lastActionTime: iso(20 * 60),
+                           noClaudeStatus: true,
+                           chatWaitingInput: true, chatWaitingAgent: "codex")
         let busyElsewhere = proj(name: "quiet-but-fresher-commit",
                                  gitLastCommit: iso(2 * 60),
                                  lastActionTime: iso(2 * 60))
