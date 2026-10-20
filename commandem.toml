@@ -19092,6 +19092,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "A4 follow-up: report definition load/default all-target compile inspection failures as non-success in agents --check, with fixed error reasons and genuine drift preserved"
     done = true
 
+  [[mission.task]]
+    id = "t-2642f1a1"
+    title = "A4 bounded target-I/O truth: report non-missing generated artifact read failures without false clean success; preserve missing/unmarked/drift behavior through synthetic real Cobra and CLI controls"
+    done = true
+
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
     at = "2026-10-13T19:28:52Z"
@@ -19255,6 +19260,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-18 bounded t-3299ec00 qualified: actualcleanb9 C0=16PASS/28commands; separatelyreleased current-sourceC1=10FAIL/8specificfalse-successleaves/16commands proves load/defaultcompile errors were discarded while realJSONoktrue+human no-drift+exit0. Minimalcheckonly repair adds fixed inspection_errors and failureexit, preserves genuine markerdrift/defaultfirstrefusal/missing-unmarked/self-current/future semantics. SAME26controlnodesGREEN plus33newcontractnodes+prior375=434PASS normal/race,72tops/4packages; independentraw82newcommands identical eachrun, encoderassertion-only evidence explicit. Scopedvet/build+48surfaceguards/typedgalleryPASS, help/reference unchanged. Firstlauncher missingprivateparent stopped beforePopen/noGo; retained setupfailure, actualr2sourceunchanged. No fullGo/native/provider/install/restart/push. Target-I/O and ordinary-startup limits disclosed in docs/design-778-agent-check-inspection-errors.md. A4originalt-faa3937e remainsDONE/MissionOPENNOW; normalcommit/land follows, not inferred."
     at = "2026-10-19T02:32:49Z"
+
+  [[mission.comment]]
+    text = "Bounded target-I/O truth t-2642f1a1 qualified on Oct20: actual current-source Cobra/realCLI baseline16identities had10PASS plus4intended directory/mixed failure leaves+2parents, with24actual commands. Minimal os.IsNotExist-preserving artifact inspection repair gives exactsame16PASS; focused existing+new check regressions75PASS/19tops under race,106actual commands, scopedvet/privatebuildPASS. Race qualifies test harnesses; nested E2E CLI is ordinary build. Only target-read truth task closes; missing/unmarked semantics and genuine drift retained, all broaderAgentBuilder/provider/native/ordinary-startup claims stayopen. Normalhooks/sourceREADY/rootreview/land remain separate pending gates; no install/provider/push/restart. See docs/design-778-agent-check-target-io.md."
+    at = "2026-10-20T18:52:29Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
