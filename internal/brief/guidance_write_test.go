@@ -136,13 +136,14 @@ func TestGuidancePlanCoreDirtyTrackedSet(t *testing.T) {
 				t.Logf("HIDDEN_FLAG_DELIVERY arm=%s flag=%c status_empty=true", arm, flag[0])
 			}
 			before := guidanceCoreCapture(t, root)
-			// false ensures a deleted AGENTS.md is not in Targets, but is
-			// still included in the complete tracked-guidance preflight.
+			// false omits a deleted mirror from the requested write set, but
+			// the full tracked-guidance guard must still catch it. Preview
+			// now refuses this state before Apply; retain the exact reason.
 			plan, err := PlanGuidance(root, "new directives", false, true)
-			if err != nil {
-				t.Fatal("INVALID plan:", err)
+			written := 0
+			if err == nil {
+				written, err = plan.Apply(WriteOrigin{Writer: "brief_apply", Trigger: "explicit"})
 			}
-			written, err := plan.Apply(WriteOrigin{Writer: "brief_apply", Trigger: "explicit"})
 			want := "dirty_tracked_guidance"
 			if arm == "assume_unchanged" || arm == "skip_worktree" {
 				want = "guidance_git_state_unknown"
@@ -306,10 +307,10 @@ func TestGuidancePlanCoreFiltersNeverExecute(t *testing.T) {
 			}
 			before := guidanceCoreCapture(t, root)
 			plan, err := PlanGuidance(root, "new directives", true, true)
-			if err != nil {
-				t.Fatal("INVALID plan:", err)
+			written := 0
+			if err == nil {
+				written, err = plan.Apply(WriteOrigin{Writer: "brief_apply", Trigger: "explicit"})
 			}
-			written, err := plan.Apply(WriteOrigin{Writer: "brief_apply", Trigger: "explicit"})
 			if applied {
 				if written != 0 || GuidanceWriteReason(err) != "guidance_git_state_unknown" {
 					t.Errorf("applied filter wrote=%d reason=%s", written, GuidanceWriteReason(err))

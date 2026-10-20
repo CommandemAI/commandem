@@ -578,8 +578,9 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 	// Directive freshness is independent of rotating historical lessons.
 	// The shared comparator preserves only an unambiguous recorded section;
 	// authored directive input is composed separately and never stripped.
+	directiveComposed := expectedBriefContentWithoutLessons(name, workingDir, directives)
 	action, lessonsOnly := brief.GuidanceFreshness(string(existing),
-		expectedBriefContentWithoutLessons(name, workingDir, directives),
+		directiveComposed,
 		expectedBriefContent(name, workingDir, directives))
 
 	switch action {
@@ -595,6 +596,18 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 		r.FixHint = "review the managed block manually, then run `commandem brief --apply`"
 	default:
 		r.Status = StatusFail
+		plan, err := brief.PlanGuidance(workingDir, directiveComposed, false, false)
+		if err != nil {
+			r.Message = "brief sync deferred: " + err.Error()
+			return r
+		}
+		for _, target := range plan.Targets {
+			if target.Action == brief.ActionSkip {
+				r.Message = "managed block has malformed markers or ambiguous historical lessons"
+				r.FixHint = "review the managed block manually, then run `commandem brief --apply`"
+				return r
+			}
+		}
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
 		r.Fixable = true
 		r.FixHint = "run `commandem health --apply`"

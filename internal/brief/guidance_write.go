@@ -115,6 +115,24 @@ func PlanGuidance(workingDir, composed string, mirrors, refreshLessons bool) (*G
 		p.files = append(p.files, file)
 		p.Targets = append(p.Targets, GuidanceTarget{Name: name, Action: action, Changed: guidanceChanged(action)})
 	}
+	// A blocked marker projection takes precedence over pending writes, just
+	// as it does in Apply. Preserve its named, manual-repair preview.
+	for _, target := range p.Targets {
+		if target.Action == ActionSkip {
+			return p, nil
+		}
+	}
+	for _, target := range p.Targets {
+		if target.Changed {
+			// Preview must not offer writes that the current tracked state
+			// already forbids. This is only a point-in-time check: Apply
+			// still rechecks Git and preimages before any replacement.
+			if err := guidanceCheckGit(root); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
 	return p, nil
 }
 
