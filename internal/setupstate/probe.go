@@ -2,6 +2,7 @@ package setupstate
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"sync"
 	"time"
@@ -108,6 +109,20 @@ func (r ProbeRunner) Probe(parent context.Context, p AgentProfile) ProbeResult {
 	if output.overflow || !utf8.Valid(output.data) {
 		unknown.Reason = "probe_output_invalid"
 		return unknown
+	}
+	// exec.ErrWaitDelay is returned ONLY when the process has already exited
+	// successfully but the io-copy goroutine hadn't signaled completion within
+	// WaitDelay (os/exec's own doc guarantee: "the process exits with a
+	// successful status code but its output pipes are not closed before the
+	// command's WaitDelay expires"). Under heavy CPU contention that goroutine
+	// can be scheduled late even though it already drained the (small, bounded)
+	// output into `output` before the deadline -- a probe that printed "Logged
+	// in" and exited 0 was observed classified as probe_failed purely from
+	// scheduling delay, never a real auth failure. Treat it like a clean exit;
+	// the captured output is trustworthy because the data race (if any) is
+	// against *signaling* done, not against writes already delivered to Write.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
 	}
 	// A command failure alone is not sign-out proof. Claude may explicitly
 	// report false with nonzero exit; parse that core assertion before grading.
