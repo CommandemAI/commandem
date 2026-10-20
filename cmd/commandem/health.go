@@ -270,8 +270,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		fmt.Println("commandem: --apply: nothing fixable to apply.")
 	}
 
-	fmt.Printf("\nowner's-eye (notification budget): %s -- %s (full audit: `commandem doctor --owner-eye`)\n",
-		colorizeGlyph(glyphFor(string(ownerEye.Status)), string(ownerEye.Status)), ownerEye.Message)
+	printOwnerEyeHealth(os.Stdout, ownerEye)
 
 	if anyFail {
 		return 1
