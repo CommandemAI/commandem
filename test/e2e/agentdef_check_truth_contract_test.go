@@ -94,7 +94,7 @@ func checkTruthContractDecode778(t *testing.T, out string) checkTruthContractRes
 		if err := json.Unmarshal(raw, &row); err != nil {
 			t.Fatal(err)
 		}
-		if !agentdef.IsSlug(row.Slug) || !((row.Stage == "load" && row.Reason == "definition_load_failed") || (row.Stage == "compile" && row.Reason == "definition_compile_failed")) {
+		if !agentdef.IsSlug(row.Slug) || !((row.Stage == "load" && row.Reason == "definition_load_failed") || (row.Stage == "compile" && row.Reason == "definition_compile_failed") || (row.Stage == "artifact" && row.Reason == "target_read_failed")) {
 			t.Fatal("CHECK_ERROR_SCHEMA_778: nonclosed reason/stage or invalid metadata slug", row)
 		}
 		result.Errors = append(result.Errors, row)
@@ -106,6 +106,8 @@ func checkTruthFixedDiagnostics778(rows []checkTruthContractError778) string {
 	for _, row := range rows {
 		if row.Stage == "load" {
 			fmt.Fprintf(&text, "commandem: agent check could not load definition %q (definition_load_failed).\n", row.Slug)
+		} else if row.Stage == "artifact" {
+			fmt.Fprintf(&text, "commandem: agent check could not read generated target for %q (target_read_failed).\n", row.Slug)
 		} else {
 			fmt.Fprintf(&text, "commandem: agent check default all-target compile attempt failed for %q (definition_compile_failed).\n", row.Slug)
 		}
