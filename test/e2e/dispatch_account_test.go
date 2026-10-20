@@ -81,6 +81,7 @@ func (c *cli) receipts() []e2eReceipt {
 // quota paid for this, chosen how, and how big was it". Unit tests pin each
 // seam; only this proves the seams are wired together in the shipped binary.
 func TestAutopilotRecordsAccountAndTokens(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("acct")
 
@@ -143,6 +144,7 @@ func TestAutopilotRecordsAccountAndTokens(t *testing.T) {
 // and then ends the turn with NO error result, so without the conversion this
 // run would receipt as an ordinary completion with empty output.
 func TestAutopilotReceiptsQuotaExhaustion(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("spent")
 

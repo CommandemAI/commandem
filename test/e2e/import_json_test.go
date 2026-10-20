@@ -177,6 +177,7 @@ func (c *importCLI) registryEntry(name, repo string) []byte {
 }
 
 func TestImportJSONApplyRegistersAndRepeats(t *testing.T) {
+	t.Parallel()
 	c := newImportCLI(t)
 	repo := c.project("json-demo", 1)
 	beforeSource := importTreeBytes(t, filepath.Join(c.home, "Code"))
@@ -207,6 +208,7 @@ func TestImportJSONApplyRegistersAndRepeats(t *testing.T) {
 }
 
 func TestImportPreviewAndTextApply(t *testing.T) {
+	t.Parallel()
 	c := newImportCLI(t)
 	repo := c.project("text-demo", 1)
 	beforeSource := importTreeBytes(t, filepath.Join(c.home, "Code"))
@@ -259,6 +261,7 @@ func TestImportPreviewAndTextApply(t *testing.T) {
 }
 
 func TestImportLaunchDetectorControl(t *testing.T) {
+	t.Parallel()
 	c := newImportCLI(t)
 	child := exec.Command(c.fake)
 	child.Env = []string{"IMPORT_LAUNCH_MARK=" + c.launchMark}
@@ -272,6 +275,7 @@ func TestImportLaunchDetectorControl(t *testing.T) {
 }
 
 func TestImportRefusesExistingBasenameCollision(t *testing.T) {
+	t.Parallel()
 	c := newImportCLI(t)
 	original := c.project("first/same-demo", 1)
 	if output, stderr, code := c.runImport("--apply"); code != 0 {
@@ -295,6 +299,7 @@ func TestImportRefusesExistingBasenameCollision(t *testing.T) {
 }
 
 func TestImportRefusesSlugCollisions(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"existing-alias", "existing-name-with-drifted-file", "within-batch"} {
 		t.Run(mode, func(t *testing.T) {
 			c := newImportCLI(t)
@@ -326,6 +331,7 @@ func TestImportRefusesSlugCollisions(t *testing.T) {
 }
 
 func TestImportRefusesOccupiedTargets(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"invalid-toml", "drifted-name", "directory", "dangling-symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			c := newImportCLI(t)
@@ -369,6 +375,7 @@ func TestImportRefusesOccupiedTargets(t *testing.T) {
 }
 
 func TestImportRegistrationFailureIsTruthful(t *testing.T) {
+	t.Parallel()
 	for _, jsonOut := range []bool{true, false} {
 		for _, partial := range []bool{true, false} {
 			t.Run(fmt.Sprintf("json=%t/partial=%t", jsonOut, partial), func(t *testing.T) {
@@ -430,6 +437,7 @@ func TestImportRegistrationFailureIsTruthful(t *testing.T) {
 }
 
 func TestImportRegistryReadFailureRefuses(t *testing.T) {
+	t.Parallel()
 	c := newImportCLI(t)
 	c.project("read-failure-demo", 1)
 	if err := os.MkdirAll(c.state, 0o700); err != nil {
@@ -451,6 +459,7 @@ func TestImportRegistryReadFailureRefuses(t *testing.T) {
 }
 
 func TestImportInvalidDestinationRefusesBeforeWrites(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"---", strings.Repeat("a", 255)} {
 		t.Run(fmt.Sprintf("name-length-%d", len(name)), func(t *testing.T) {
 			c := newImportCLI(t)

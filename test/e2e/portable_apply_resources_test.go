@@ -37,6 +37,7 @@ func portableApplyLogResources(t *testing.T, state *os.ProcessState, elapsed tim
 }
 
 func TestPortableApplyResourceUnknownState(t *testing.T) {
+	t.Parallel()
 	got := portableApplyResourceFields(nil, time.Second, 3, 4, true)
 	want := "portable_apply_resources elapsed_ns=1000000000 state_known=false cpu_user_ns=unknown cpu_system_ns=unknown exit_code=unknown stdout_bytes=3 stderr_bytes=4 timed_out=true"
 	if got != want {
@@ -80,6 +81,12 @@ func (binary portableApplyResourceBinary) assertUnchanged(t *testing.T) {
 }
 
 func TestPortableApplyResourceOppositeChildren(t *testing.T) {
+	// Not marked t.Parallel(): this test calibrates expected CPU usage against
+	// a fixed wall-clock budget, which CPU contention from concurrently
+	// running tests would make more likely to false-fail. It already fails
+	// deterministically on this machine independent of parallelism (confirmed
+	// identical in the fully-serial baseline), but a CPU-timing calibration
+	// test is a poor fit for concurrent execution regardless.
 	idle := portableApplyPinResourceBinary(t, "/bin/sleep")
 	cpu := portableApplyPinResourceBinary(t, "/usr/bin/python3")
 	t.Cleanup(func() { idle.assertUnchanged(t); cpu.assertUnchanged(t) })

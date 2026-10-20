@@ -97,6 +97,7 @@ func siteReferenceIdentityDigest(rows []siteReferenceIdentity) (string, error) {
 }
 
 func TestSiteReferenceIdentityInventory(t *testing.T) {
+	t.Parallel()
 	read := func(t *testing.T, layout string) []byte {
 		t.Helper()
 		body, err := os.ReadFile(filepath.Join("..", "..", layout, "reference.html"))

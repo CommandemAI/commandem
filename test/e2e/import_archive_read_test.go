@@ -75,6 +75,7 @@ func archiveReadCLIRecord(c *portablePreviewCLI, env []string, receipt platformi
 }
 
 func TestImportArchiveReadExactRecords(t *testing.T) {
+	t.Parallel()
 	c := newPortablePreviewCLI(t, "canonical")
 	c.calibrateDetectors()
 	_, plan, receipt := archiveInspectCLIApply(c)
@@ -95,6 +96,7 @@ func TestImportArchiveReadExactRecords(t *testing.T) {
 }
 
 func TestImportArchiveReadStartupBoundaryControls(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			c := newPortablePreviewCLI(t, startup)
@@ -110,6 +112,7 @@ func TestImportArchiveReadStartupBoundaryControls(t *testing.T) {
 }
 
 func TestImportArchiveReadRefusals(t *testing.T) {
+	t.Parallel()
 	c := newPortablePreviewCLI(t, "canonical")
 	review, plan, receipt := archiveInspectCLIApply(c)
 	for _, index := range []string{"", "-1", "+0", "00", " 0", "256", "0.0", "import"} {

@@ -20,6 +20,7 @@ import (
 // registers projects. Only the dry-run default stood between a typo and a
 // fleet-wide write.
 func TestFleetVerbsRefuseAStrayPattern(t *testing.T) {
+	t.Parallel()
 	for _, verb := range []string{"doctor", "import"} {
 		t.Run(verb, func(t *testing.T) {
 			c := newCLI(t)
@@ -44,6 +45,7 @@ func TestFleetVerbsRefuseAStrayPattern(t *testing.T) {
 // The legitimate fleet-wide forms must keep working and stay DRY RUNS -- a verb
 // that can write every repo never acts without --apply.
 func TestFleetVerbsBareStillDryRun(t *testing.T) {
+	t.Parallel()
 	for _, verb := range []string{"brief", "doctor"} {
 		t.Run(verb, func(t *testing.T) {
 			c := newCLI(t)
@@ -61,6 +63,7 @@ func TestFleetVerbsBareStillDryRun(t *testing.T) {
 }
 
 func TestBriefProjectUpdatesExistingMirrorsOnly(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	project := c.gitRepo("parity")
 	other := c.gitRepo("untouched")

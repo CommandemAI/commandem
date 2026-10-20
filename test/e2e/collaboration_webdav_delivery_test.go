@@ -162,6 +162,7 @@ func (f *localDAVDelivery610) preview(t *testing.T) collabsync.WebDAVDeliveryPla
 }
 
 func TestLocalWebDAVDeliveryCLIRealTLSRoundTripReplayRetryAndPull(t *testing.T) {
+	t.Parallel()
 	f := newLocalDAVDelivery610(t)
 	before := collaborationFileModesTree(t, f.c.home)
 	plan := f.preview(t)
@@ -235,6 +236,7 @@ func TestLocalWebDAVDeliveryCLIRealTLSRoundTripReplayRetryAndPull(t *testing.T) 
 }
 
 func TestLocalWebDAVDeliveryCLINegativeInputsHaveNoHTTPOrPersistentWrites(t *testing.T) {
+	t.Parallel()
 	f := newLocalDAVDelivery610(t)
 	plan := f.preview(t)
 	for _, changed := range []bool{false, true} {

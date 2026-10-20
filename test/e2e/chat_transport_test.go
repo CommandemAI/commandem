@@ -121,6 +121,7 @@ func (f *chatTransportCLI) assertNoProviderOrPublication() {
 }
 
 func TestChatTransportBuiltCLIHelpDeclaresOptInAndNoDesktopAdoption(t *testing.T) {
+	t.Parallel()
 	f := newChatTransportCLI(t)
 	stdout, stderr, code := f.run(nil, "chat", "--help")
 	if code != 0 || stderr != "" {
@@ -135,6 +136,7 @@ func TestChatTransportBuiltCLIHelpDeclaresOptInAndNoDesktopAdoption(t *testing.T
 }
 
 func TestChatTransportBuiltCLIRejectsBeforeSDKAndPublication(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name        string
 		flags       func(string) []string
@@ -173,6 +175,7 @@ func TestChatTransportBuiltCLIRejectsBeforeSDKAndPublication(t *testing.T) {
 // proof of a privacy bug. The standard control must publish through the same
 // instrument. No peer attaches, so none of these children may invoke the SDK.
 func TestChatTransportBuiltCLIPrivateFlagsRefuseBeforePublication(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("positive endpoint control requires the kernel's Darwin identity implementation")
 	}

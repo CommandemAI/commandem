@@ -14,6 +14,7 @@ import (
 // The public binary traverses actual startup/Cobra/registry/store paths. It
 // never starts notify/daemon; every provider override is a fail-if-called fake.
 func TestOwnedRemindersPublicCLILifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	supportDir := filepath.Join(c.home, "owned-support")
 	projectDir := filepath.Join(c.home, "owned-project")

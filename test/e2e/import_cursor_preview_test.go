@@ -177,6 +177,7 @@ func cursorPreviewArgs(path string) []string {
 // leaf RED on the actual abandoned-session filesystem mutation. A correctly
 // routed main bypasses execute; execute-only omission is covered by cmd tests.
 func TestImportCursorPreviewStartupReadOnlyControls(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name, startup string
 		environment   []string
@@ -212,6 +213,7 @@ func TestImportCursorPreviewStartupReadOnlyControls(t *testing.T) {
 }
 
 func TestImportCursorPreviewActualMapperAndStdin(t *testing.T) {
+	t.Parallel()
 	fixture := newCursorPreviewCLI(t, "canonical")
 	first := fixture.preview(nil, nil, cursorPreviewArgs(fixture.requestPath)...)
 	prefix := fixture.preview(nil, nil, "--json", "import", "--preview-cursor="+fixture.requestPath)
@@ -275,6 +277,7 @@ func (c *cursorPreviewCLI) expectedPreview() (platformimport.Artifact, platformi
 }
 
 func TestImportCursorPreviewStrictRequestRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"duplicate", "unknown", "missing", "null", "case", "future", "wrong_type", "unicode", "surrogate", "trailing", "oversized", "depth", "empty_sources", "source_count", "duplicate_source", "unreviewed", "identity", "source_kind", "traversal", "absolute_source", "source_depth", "source_root_relative"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -351,6 +354,7 @@ func TestImportCursorPreviewStrictRequestRefusals(t *testing.T) {
 }
 
 func TestImportCursorPreviewInvocationAndFamilyOperandRefusals(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name string
 		args func(string) []string
@@ -387,6 +391,7 @@ func TestImportCursorPreviewInvocationAndFamilyOperandRefusals(t *testing.T) {
 }
 
 func TestImportCursorPreviewSelectedFileRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_store", "store_mode", "source_root_alias", "request_alias", "file_alias", "parent_alias", "directory", "fifo", "missing_source", "oversized_rule", "oversized_chat", "aggregate", "invalid_rule", "invalid_chat", "known_credential"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -486,6 +491,7 @@ func TestImportCursorPreviewExactSourceBoundsAndUnselectedPoison(t *testing.T) {
 }
 
 func TestImportCursorPreviewDigestBindsSelectionAndDestination(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"source_bytes", "mapping", "physical_inode", "foreign_destination"} {
 		t.Run(change, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")

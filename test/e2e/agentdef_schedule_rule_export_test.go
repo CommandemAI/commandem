@@ -516,6 +516,7 @@ func TestScheduleRuleExportBinaryVariantsAndExistingProjectSemantics(t *testing.
 	}
 }
 func TestScheduleRuleExportBinaryCleanRefusalsAndDeliveredSource(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"missing-schedule", "invalid-cron", "nonstage", "future-version", "missing-source", "corrupt-source", "ambiguous-source"} {
 		t.Run(name, func(t *testing.T) {
 			h := scheduleRuleCLINewBinary778(t)
@@ -588,6 +589,7 @@ func TestScheduleRuleExportBinaryCleanRefusalsAndDeliveredSource(t *testing.T) {
 	}
 }
 func TestScheduleRuleExportBinaryBadrouteOwnership(t *testing.T) {
+	t.Parallel()
 	h := scheduleRuleCLINewBinary778(t)
 	code, stdout, stderr := h.invoke("agents", scheduleRuleCLIProject778, "--compile", "schedule-fixture", "--engine", "local", "--apply=false", "--json")
 	if code != 0 || stderr != "" {
@@ -615,6 +617,7 @@ func TestScheduleRuleExportBinaryTrustProjection(t *testing.T) {
 	scheduleRuleCLIConsumeJSON778(t, stdout, scheduleRuleCLIExpectedRule778(), scheduleRuleCLIExpectedTOML778)
 }
 func TestScheduleRuleExportBinaryEveryChangedFlagAndEarlierSelectors(t *testing.T) {
+	t.Parallel()
 	h := scheduleRuleCLINewBinary778(t)
 	inventory := scheduleRuleCLIFlags778(t, h)
 	if !reflect.DeepEqual(inventory, scheduleRuleCLIExpectedFlags778()) {
@@ -654,6 +657,7 @@ func TestScheduleRuleExportBinaryEveryChangedFlagAndEarlierSelectors(t *testing.
 	})
 }
 func TestScheduleRuleExportBinaryValuedOperandsAndExactTarget(t *testing.T) {
+	t.Parallel()
 	h := scheduleRuleCLINewBinary778(t)
 	code, stdout, stderr := h.invoke("agents", scheduleRuleCLIProject778, "--export=schedule-fixture", "--to=schedule-rule", "--json=false")
 	if code != 0 || stderr != "" || !strings.HasSuffix(stdout, scheduleRuleCLIExpectedTOML778) {
@@ -669,6 +673,7 @@ func TestScheduleRuleExportBinaryValuedOperandsAndExactTarget(t *testing.T) {
 	}
 }
 func TestScheduleRuleExportBinaryInheritedProjectFailures(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"missing", "ambiguous"} {
 		t.Run(name, func(t *testing.T) {
 			h := scheduleRuleCLINewBinary778(t)

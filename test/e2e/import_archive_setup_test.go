@@ -156,6 +156,7 @@ func archiveSetupCLIRefused(c *portablePreviewCLI, environment []string, categor
 }
 
 func TestImportArchiveSetupCreatesOnlyEmptyPrivateLeaf(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name, privacy, order string
 		parentMode           os.FileMode
@@ -192,6 +193,7 @@ func TestImportArchiveSetupCreatesOnlyEmptyPrivateLeaf(t *testing.T) {
 // existing-root admission authorizes no writes, so ordinary abandoned-session
 // cleanup cannot hide behind an expected setup directory creation.
 func TestImportArchiveSetupStartupBoundaryControls(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			for _, order := range []string{"import_first", "prefix"} {
@@ -215,6 +217,7 @@ func TestImportArchiveSetupStartupBoundaryControls(t *testing.T) {
 }
 
 func TestImportArchiveSetupInvocationAndPrivacyRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_root", "blank_root", "missing_privacy", "blank_privacy", "missing_json", "false_json", "unknown_flag", "extra_positional", "native_apply", "review_digest", "explicit_unknown", "explicit_incognito", "ambient_incognito", "ambient_unknown", "ambient_strict_downgrade", "chat_incognito"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -258,6 +261,7 @@ func TestImportArchiveSetupInvocationAndPrivacyRefusals(t *testing.T) {
 }
 
 func TestImportArchiveSetupOperandAndMixedModeBoundary(t *testing.T) {
+	t.Parallel()
 	for _, operand := range []string{"-", "--", "import"} {
 		t.Run("literal_root_"+strings.ReplaceAll(operand, "-", "dash"), func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -282,6 +286,7 @@ func TestImportArchiveSetupOperandAndMixedModeBoundary(t *testing.T) {
 }
 
 func TestImportArchiveSetupUnsafeRootsRemainUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"public_existing_root", "foreign_file", "symlink_root", "fifo_root", "missing_parent", "writable_parent", "special_parent_mode", "git_parent", "git_ancestor", "symlink_parent", "git_leaf", "root_directory", "noncanonical", "control_character", "existing_auth_file"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -346,6 +351,7 @@ func TestImportArchiveSetupUnsafeRootsRemainUnchanged(t *testing.T) {
 }
 
 func TestImportArchiveSetupEnablesSeparateFreshImportPreviews(t *testing.T) {
+	t.Parallel()
 	for _, family := range []string{"portable", "cursor"} {
 		t.Run(family, func(t *testing.T) {
 			var fixture *portablePreviewCLI

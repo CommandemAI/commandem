@@ -15,6 +15,7 @@ import (
 )
 
 func TestCodexSteeringCLIProviderFixture(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") != "1" {
 		return
 	}
@@ -59,6 +60,7 @@ func TestCodexSteeringCLIProviderFixture(t *testing.T) {
 }
 
 func TestCodexSteeringRealCLI(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("steering-demo")
 	exe, err := os.Executable()

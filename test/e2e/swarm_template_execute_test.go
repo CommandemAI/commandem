@@ -33,6 +33,7 @@ print(json.dumps({'type':'result','subtype':'success','result':'AUTOPILOT_DONE',
 `
 
 func TestSwarmTemplateExecuteBinaryDelivery(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX owned Python adapter fixture; Windows foreground runtime unqualified")
 	}
@@ -189,6 +190,7 @@ func TestSwarmTemplateExecuteBinaryDelivery(t *testing.T) {
 	})
 }
 func TestSwarmTemplateExecuteBinaryParsingRefusals(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"run", "missing", "--execute=false", "--yes"}, {"run", "missing", "--execute", "--json"}, {"run", "missing", "--execute", "--yes", "--detach=false"}, {"run", "missing", "--execute=invalid"}, {"run", "missing", "--execute", "--yes", "--force"}} {
 		c, env, _, marker := swarmTemplateE2EFixture(t)
 		out, _, code := c.runEnv(env, append([]string{"swarm"}, args...)...)

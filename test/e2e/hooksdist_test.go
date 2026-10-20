@@ -14,6 +14,7 @@ import (
 )
 
 func TestRedactCheckGate(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := filepath.Join(c.home, "scanwork")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -88,6 +89,7 @@ func healthCheckStatus(t *testing.T, raw, project, check string) (status string,
 }
 
 func TestHealthDistributesEnforcementHooks(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("fleetproj")
 

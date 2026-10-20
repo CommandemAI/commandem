@@ -81,6 +81,7 @@ func experimentLifecycleE2EFindings(row experimentLifecycleE2ERow) map[string]bo
 }
 
 func TestExperimentLifecycleListNamedLedgerKeepsLegacyAndUnknownZero(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	env, marker := experimentLifecycleE2EEnv(t, c)
 	t.Cleanup(func() { experimentLifecycleE2ENoProvider(t, marker) })
@@ -228,6 +229,7 @@ cap_usd = 3
 }
 
 func TestExperimentLifecycleShowMetadataOnlyAndMalformedExplicitManifest(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	env, marker := experimentLifecycleE2EEnv(t, c)
 	t.Cleanup(func() { experimentLifecycleE2ENoProvider(t, marker) })

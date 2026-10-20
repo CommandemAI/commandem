@@ -13,6 +13,7 @@ import (
 // cmd/commandem/acp_test.go, proving the shipped binary (not just the
 // handler) parses the flags, validates, persists, and lists correctly.
 func TestAcpVerb(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	bin := filepath.Join(t.TempDir(), "mycli")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
@@ -76,6 +77,7 @@ func TestAcpVerb(t *testing.T) {
 // like a built-in agent, verified via --print (which emits the launch line
 // and spawns nothing, so the test never actually opens a Terminal).
 func TestAcpOpenPrintRoutesDeclaredAgent(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	bin := filepath.Join(t.TempDir(), "mycli")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {

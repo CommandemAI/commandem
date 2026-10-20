@@ -16,6 +16,7 @@ import (
 
 // These exercise template discovery/instantiation, never the persona or doctor.
 func TestOwnerEyeDoctorTemplateListed(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("agents", "--templates", "--json")
 	if code != 0 {
@@ -40,6 +41,7 @@ func TestOwnerEyeDoctorTemplateListed(t *testing.T) {
 }
 
 func TestOwnerEyeDoctorTemplateCreate(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("owner-eye-template")
 	if _, stderr, code := c.run("agents", "owner-eye-template", "--create", "Healthy Blank", "--template", "blank"); code != 0 {
@@ -110,6 +112,7 @@ func TestOwnerEyeDoctorTemplateCreate(t *testing.T) {
 }
 
 func TestOwnerEyeDoctorTemplateRefusalOpposites(t *testing.T) {
+	t.Parallel()
 	for _, extra := range [][]string{{"COMMANDEM_AGENT_RUN=1"}, {"COMMANDEM_PLUGIN=1"}} {
 		t.Run(strings.SplitN(extra[0], "=", 2)[0], func(t *testing.T) {
 			c := newCLI(t)

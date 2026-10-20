@@ -102,6 +102,7 @@ func cursorApplyDecode(c *cursorPreviewCLI, output, diagnostics string, code int
 // independent protected-tree assertion. The request and token are healthy;
 // ordinary startup would purge the calibrated abandoned Incognito evidence.
 func TestImportCursorApplyStartupPrivateArchives(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct{ name, mode, order string }{
 		{"canonical_standard", "standard", "import_first"},
 		{"canonical_strict", "strict", "prefix_stdin"},
@@ -145,6 +146,7 @@ func TestImportCursorApplyStartupPrivateArchives(t *testing.T) {
 // control. Omitting only constant-time token comparison must create archives
 // and fail the full-tree assertion before any output assertion is considered.
 func TestImportCursorApplyWrongReviewDigestNoWrites(t *testing.T) {
+	t.Parallel()
 	fixture := newCursorPreviewCLI(t, "canonical")
 	fixture.calibrateDetectors()
 	review := fixture.preview(nil, nil, cursorPreviewArgs(fixture.requestPath)...)
@@ -158,6 +160,7 @@ func TestImportCursorApplyWrongReviewDigestNoWrites(t *testing.T) {
 }
 
 func TestImportCursorApplyInvocationAndPrivacyRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_digest", "malformed_digest", "missing_privacy", "blank_privacy", "missing_json", "native_apply", "extra_positional", "incognito", "unknown", "ambient_incognito", "ambient_unknown", "ambient_blank", "ambient_strict_standard", "chat_incognito"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -201,6 +204,7 @@ func TestImportCursorApplyInvocationAndPrivacyRefusals(t *testing.T) {
 }
 
 func TestImportCursorApplyFamilyOperandsAndMixedModesRefuseBeforeStartup(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"apply-cursor", "review-digest", "privacy", "preview-cursor", "apply-portable", "preview-portable"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -244,6 +248,7 @@ func TestImportCursorApplyFamilyOperandsAndMixedModesRefuseBeforeStartup(t *test
 }
 
 func TestImportCursorApplyStaleSelectionRefusals(t *testing.T) {
+	t.Parallel()
 	for _, drift := range []string{"source_bytes", "source_inode", "mapping", "source_root_inode", "archive_root", "archive_root_inode", "destination"} {
 		t.Run(drift, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -315,6 +320,7 @@ func TestImportCursorApplyStaleSelectionRefusals(t *testing.T) {
 }
 
 func TestImportCursorApplyFreshNoopAndUsedReview(t *testing.T) {
+	t.Parallel()
 	fixture := newCursorPreviewCLI(t, "canonical")
 	first := fixture.preview(nil, nil, cursorPreviewArgs(fixture.requestPath)...)
 	store, input, plan := cursorApplyArchivePlan(fixture)
@@ -356,6 +362,7 @@ func TestImportCursorApplyFreshNoopAndUsedReview(t *testing.T) {
 }
 
 func TestImportCursorApplyForeignOccupancyAndMissingRoot(t *testing.T) {
+	t.Parallel()
 	for _, condition := range []string{"foreign_equal_bytes", "missing_root", "known_credential"} {
 		t.Run(condition, func(t *testing.T) {
 			fixture := newCursorPreviewCLI(t, "canonical")
@@ -386,6 +393,7 @@ func TestImportCursorApplyForeignOccupancyAndMissingRoot(t *testing.T) {
 }
 
 func TestImportCursorApplyWriterFailureReceipt(t *testing.T) {
+	t.Parallel()
 	fixture := newCursorPreviewCLI(t, "canonical")
 	obstruction := filepath.Join(fixture.store, platformimport.PrivateArchiveNamespace, "_staging")
 	portablePreviewWrite(t, obstruction, []byte("synthetic ordinary-file staging obstruction"), 0o600)

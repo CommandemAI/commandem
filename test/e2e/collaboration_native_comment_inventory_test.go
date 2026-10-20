@@ -394,10 +394,12 @@ func ciMatchingArgs615(path string) []string {
 }
 
 func TestNativeCommentInventoryMatchingFileStdinPrivacyAndActualRecapture(t *testing.T) {
+	t.Parallel()
 	for _, include := range []bool{false, true} {
 		for _, mode := range []string{"", "standard", "strict"} {
 			for _, file := range []bool{false, true} {
 				t.Run(fmt.Sprintf("private=%t/mode=%s/file=%t", include, mode, file), func(t *testing.T) {
+					t.Parallel()
 					h := ciMatchingNew615(t)
 					request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: "p-ci615", PrivacyMode: mode, IncludePrivate: include}
 					raw := ciMatchingJSON615(t, request)
@@ -418,16 +420,19 @@ func TestNativeCommentInventoryMatchingFileStdinPrivacyAndActualRecapture(t *tes
 	}
 }
 func TestNativeCommentInventoryMatchingDefaultPrivacyOmissionDiscriminator(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: "p-ci615"}
 	ciMatchingConsume615(t, h, request, ciMatchingJSON615(t, request), ciMatchingArgs615("-")...)
 }
 func TestNativeCommentInventoryMatchingExplicitPrivateControl(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: "p-ci615", IncludePrivate: true}
 	ciMatchingConsume615(t, h, request, ciMatchingJSON615(t, request), ciMatchingArgs615("-")...)
 }
 func TestNativeCommentInventoryMatchingExactProjectEmptyAndText(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	for _, project := range []string{"P-ci615", " p-ci615", "p-ci615 ", "p-ci615\u00e9", "p-ci615e\u0301"} {
 		request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: project}
@@ -454,6 +459,7 @@ func TestNativeCommentInventoryMatchingExactProjectEmptyAndText(t *testing.T) {
 	}
 }
 func TestNativeCommentInventoryMatchingSourceOpposites(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: "p-ci615"}
 	got := ciMatchingConsume615(t, h, request, ciMatchingJSON615(t, request), ciMatchingArgs615("-")...)
@@ -471,6 +477,7 @@ func TestNativeCommentInventoryMatchingSourceOpposites(t *testing.T) {
 	}
 }
 func TestNativeCommentInventoryMatchingStrictDecoder(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	cases := []struct {
 		name  string
@@ -504,6 +511,7 @@ func TestNativeCommentInventoryMatchingStrictDecoder(t *testing.T) {
 	}
 }
 func TestNativeCommentInventoryMatchingWrongTargetAndOperands(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	missing := filepath.Join(h.root, "CI615_SECRET_CANARY")
 	for _, target := range []string{"", "planning", "Collaboration", "collaboration "} {
@@ -524,6 +532,7 @@ func TestNativeCommentInventoryMatchingWrongTargetAndOperands(t *testing.T) {
 	ciMatchingRefuse615(t, h, nil, 1, "cannot open", ciMatchingArgs615(missing)...)
 }
 func TestNativeCommentInventoryMatchingStrictUnavailableAndEmpty(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid_empty", "foreign_only", "missing", "malformed", "future_schema", "wrong_schema", "foreign_invalid", "duplicate", "missing_thread", "history_mismatch", "symlink", "directory"} {
 		t.Run(name, func(t *testing.T) {
 			h := ciMatchingNew615(t)
@@ -626,6 +635,7 @@ func ciMatchingRawConsume615(t *testing.T, h ciMatchingHarness615, request ciMat
 	return got
 }
 func TestNativeCommentInventoryMatchingCountBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{256, 257} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			h := ciMatchingNew615(t)
@@ -660,6 +670,7 @@ func TestNativeCommentInventoryMatchingCountBoundaries(t *testing.T) {
 	}
 }
 func TestNativeCommentInventoryMatchingEncodedPayloadBoundaries(t *testing.T) {
+	t.Parallel()
 	const limit = 1 << 20
 	row := ciMatchingRow615{Kind: collabsync.ArtifactComment, ID: "payload-comment", Target: collabsync.TargetRef{Kind: collabsync.TargetMission, ProjectID: "p-ci615", ObjectID: "m-payload"}, Revision: "r-payload", Visibility: collabsync.VisibilityProject}
 	wire := ciMatchingInventory615{SchemaVersion: 1, NativeSchemaVersion: 2, ProjectID: "p-ci615", StateDigest: "sha256:" + strings.Repeat("0", 64), Comments: []ciMatchingRow615{row}, Limits: ciMatchingLimits615}
@@ -691,6 +702,7 @@ func TestNativeCommentInventoryMatchingEncodedPayloadBoundaries(t *testing.T) {
 	}
 }
 func TestNativeCommentInventoryMatchingRequestAndSourceByteBoundaries(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	request := ciMatchingRequest615{SchemaVersion: 1, ProjectID: "p-ci615"}
 	raw := ciMatchingJSON615(t, request)
@@ -728,6 +740,7 @@ func ciMatchingNew615(t *testing.T) ciMatchingHarness615 {
 	return h
 }
 func TestNativeCommentInventoryMatchingEveryAdvertisedChangedFlagRefusesBeforeRead(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	code, help, diagnostic := h.invoke(nil, "sync", "--help")
 	if code != 0 || diagnostic != "" {
@@ -790,6 +803,7 @@ func TestNativeCommentInventoryMatchingEveryAdvertisedChangedFlagRefusesBeforeRe
 	ciMatchingRefuse615(t, h, nil, 1, "cannot open", ciMatchingArgs615(missing)...)
 }
 func TestNativeCommentInventoryMatchingOlderStandaloneModesRejectChangedNewFlag(t *testing.T) {
+	t.Parallel()
 	h := ciMatchingNew615(t)
 	for _, old := range []string{"inspect-native-source", "inspect-native-note-inventory", "inspect-native-catalog", "preview-mission", "preview-mission-plan", "preview-campaign", "preview-task", "preview-local-markdown-setup", "preview-binding-removal", "inspect-obsidian-vault", "inspect-git-workspace", "preview-git-delivery", "preview-webdav-delivery"} {
 		cause := "standalone"
@@ -803,6 +817,7 @@ func TestNativeCommentInventoryMatchingOlderStandaloneModesRejectChangedNewFlag(
 	}
 }
 func TestNativeCommentInventoryMatchingBinaryStartupOperandParity(t *testing.T) {
+	t.Parallel()
 	// No new startup suppression: the same existing real-main abandoned marker
 	// is removed unless an actual adapter preview survives operand parsing.
 	for _, c := range []struct {
@@ -840,6 +855,7 @@ func TestNativeCommentInventoryMatchingBinaryStartupOperandParity(t *testing.T) 
 	}
 }
 func TestNativeCommentInventoryMatchingBinaryIncognitoBeforeMissingNative(t *testing.T) {
+	t.Parallel()
 	cli := newBindingSetupCLI(t)
 	// Explicit COMMANDEM_HOME is nonexistent, so handler cannot read native state.
 	// This assertion concerns support/native effects only. main still owns normal
@@ -856,6 +872,7 @@ func TestNativeCommentInventoryMatchingBinaryIncognitoBeforeMissingNative(t *tes
 }
 
 func TestNativeCommentInventoryMatchingResolvedReplies(t *testing.T) {
+	t.Parallel()
 	for _, include := range []bool{false, true} {
 		t.Run(fmt.Sprint(include), func(t *testing.T) {
 			h := ciMatchingNew615(t)

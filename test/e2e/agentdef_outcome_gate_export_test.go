@@ -71,6 +71,7 @@ func actualOutcomeDraft(t *testing.T, out string) gatecontract.GateContract {
 }
 
 func TestAgentOutcomeGateExportCLI(t *testing.T) {
+	t.Parallel()
 	t.Run("actual-current-definition-draft", func(t *testing.T) {
 		c, dir, _ := outcomeDraftFixture(t, "deep-researcher")
 		before := propertyDisclosureTree(t, dir)
@@ -138,6 +139,7 @@ func rewriteOutcomeDraftSource(t *testing.T, path string, change func(map[string
 }
 
 func TestAgentOutcomeGateExportAdmission(t *testing.T) {
+	t.Parallel()
 	for _, flags := range [][]string{{"--deploy=false"}, {"--execute=false"}, {"--apply=false"}, {"--force=false"}, {"--yaml=false"}, {"--output="}, {"--compile=draft-bot", "--apply"}, {"--create=New", "--template=blank"}, {"--import=private-do-not-read"}, {"--convert=draft-bot"}, {"--rename=draft-bot"}, {"--templates=false"}} {
 		t.Run(strings.Join(flags, "_"), func(t *testing.T) {
 			c, dir, _ := outcomeDraftFixture(t, "deep-researcher")
@@ -162,6 +164,7 @@ func TestAgentOutcomeGateExportAdmission(t *testing.T) {
 }
 
 func TestAgentOutcomeGateExportFutureSourceAndCompile(t *testing.T) {
+	t.Parallel()
 	c, dir, path := outcomeDraftFixture(t, "deep-researcher")
 	rewriteOutcomeDraftSource(t, path, func(d map[string]any) { d["version"] = 2; d["future_field"] = map[string]any{"keep": true} })
 	before := propertyDisclosureTree(t, dir)
@@ -176,6 +179,7 @@ func TestAgentOutcomeGateExportFutureSourceAndCompile(t *testing.T) {
 }
 
 func TestAgentOutcomeGateExportDeclaredResources(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"current", "future", "fifo", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			c, dir, _ := outcomeDraftFixture(t, "deep-researcher")
@@ -227,6 +231,7 @@ func TestAgentOutcomeGateExportDeclaredResources(t *testing.T) {
 }
 
 func TestAgentOutcomeGateExportHumanPathAndStructuralValidation(t *testing.T) {
+	t.Parallel()
 	c, dir, path := outcomeDraftFixture(t, "deep-researcher")
 	weird := ".commandem/gates/a\nreviewed=true\t\x1b.json"
 	rewriteOutcomeDraftSource(t, path, func(d map[string]any) { d["properties"].(map[string]any)["outcome"].(map[string]any)["gate"] = weird })
@@ -266,6 +271,7 @@ func TestAgentOutcomeGateExportHumanPathAndStructuralValidation(t *testing.T) {
 }
 
 func TestAgentOutcomeGateExportInvalidSelection(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"missing-source", "missing-project", "invalid-declared-path"} {
 		t.Run(kind, func(t *testing.T) {
 			c, dir, path := outcomeDraftFixture(t, "deep-researcher")

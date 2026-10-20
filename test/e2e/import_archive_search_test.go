@@ -100,6 +100,7 @@ func archiveSearchCLIRead(c *portablePreviewCLI, env []string, plan platformimpo
 }
 
 func TestImportArchiveSearchExactLiteralLocators(t *testing.T) {
+	t.Parallel()
 	c := newPortablePreviewCLI(t, "canonical")
 	c.calibrateDetectors()
 	_, plan, receipt := archiveInspectCLIApply(c)
@@ -141,6 +142,7 @@ func TestImportArchiveSearchExactLiteralLocators(t *testing.T) {
 // S5 qualifying main omission selector: malformed search with no operation ID
 // cannot fall into the pre-existing early inspector. Tree checks occur first.
 func TestImportArchiveSearchStartupBoundaryControls(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			c := newPortablePreviewCLI(t, startup)
@@ -156,6 +158,7 @@ func TestImportArchiveSearchStartupBoundaryControls(t *testing.T) {
 }
 
 func TestImportArchiveSearchCurrentOwnershipSkips(t *testing.T) {
+	t.Parallel()
 	c := newPortablePreviewCLI(t, "canonical")
 	_, plan, receipt := archiveInspectCLIApply(c)
 	query := "body-canary"
@@ -186,6 +189,7 @@ func TestImportArchiveSearchCurrentOwnershipSkips(t *testing.T) {
 }
 
 func TestImportArchiveSearchRefusals(t *testing.T) {
+	t.Parallel()
 	c := newPortablePreviewCLI(t, "canonical")
 	review, _, receipt := archiveInspectCLIApply(c)
 	for _, query := range []string{"", strings.Repeat("x", 513)} {
@@ -201,6 +205,7 @@ func TestImportArchiveSearchRefusals(t *testing.T) {
 }
 
 func TestImportArchiveSearchFamilyStringOperands(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"search-archive", "query", "read-archive", "item-index", "inspect-archive", "operation-id",
 		"setup-archive", "preview-portable", "apply-portable", "preview-cursor", "apply-cursor", "review-digest", "privacy"} {
 		t.Run(name, func(t *testing.T) {

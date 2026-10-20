@@ -145,6 +145,7 @@ func nativeSourceCLIRefusal615(t *testing.T, f *bindingSetupCLI, payload []byte,
 }
 
 func TestNativeSourceCaptureCLIFileStdinCurrentKindsAndPackageParity(t *testing.T) {
+	t.Parallel()
 	fixture := newNativeSourceCLI615(t)
 	for _, kind := range []collabsync.ArtifactKind{collabsync.ArtifactNote, collabsync.ArtifactComment} {
 		for _, mode := range []privacy.Mode{"", privacy.ModeStrict} {
@@ -185,6 +186,7 @@ func TestNativeSourceCaptureCLIFileStdinCurrentKindsAndPackageParity(t *testing.
 }
 
 func TestNativeSourceCaptureCLIPlainQuotedMetadataOmitsContent(t *testing.T) {
+	t.Parallel()
 	fixture := newNativeSourceCLI615(t)
 	for _, kind := range []collabsync.ArtifactKind{collabsync.ArtifactNote, collabsync.ArtifactComment} {
 		t.Run(string(kind), func(t *testing.T) {
@@ -218,6 +220,7 @@ func TestNativeSourceCaptureCLIPlainQuotedMetadataOmitsContent(t *testing.T) {
 }
 
 func TestNativeSourceCaptureCLIExactSelectorsRefuseWithHealthyOpposite(t *testing.T) {
+	t.Parallel()
 	fixture := newNativeSourceCLI615(t)
 	for _, kind := range []collabsync.ArtifactKind{collabsync.ArtifactNote, collabsync.ArtifactComment} {
 		for _, treatment := range []string{"stale", "missing", "wrong-kind", "wrong-target-kind", "wrong-project", "wrong-object", "padded-id"} {
@@ -254,6 +257,7 @@ func TestNativeSourceCaptureCLIExactSelectorsRefuseWithHealthyOpposite(t *testin
 }
 
 func TestNativeSourceCaptureCLINativeStateRefusalsPreserveOriginal(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []string{"corrupt", "old", "future", "missing", "directory", "symlink", "oversize"} {
 		t.Run(treatment, func(t *testing.T) {
 			fixture := newNativeSourceCLI615(t)
@@ -293,6 +297,7 @@ func TestNativeSourceCaptureCLINativeStateRefusalsPreserveOriginal(t *testing.T)
 }
 
 func TestNativeSourceCaptureCLIIncognitoAndUnknownPrivacyRefuse(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []string{"directory", "broken-symlink", "unknown-mode"} {
 		t.Run(treatment, func(t *testing.T) {
 			fixture := newNativeSourceCLI615(t)
@@ -321,6 +326,7 @@ func TestNativeSourceCaptureCLIIncognitoAndUnknownPrivacyRefuse(t *testing.T) {
 }
 
 func TestNativeSourceCaptureCLIChangedFlagsTargetsAndMissingSelectorAreEarly(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"collaboration", nativeSourceCLIFlag615 + "="},
 		{"collaboration", nativeSourceCLIFlag615, "UNREAD_NATIVE_INPUT_615", "--approve-digest="},
@@ -350,6 +356,7 @@ func TestNativeSourceCaptureCLIChangedFlagsTargetsAndMissingSelectorAreEarly(t *
 }
 
 func TestNativeSourceCaptureCLIStrictImportedJSONRefusalsDoNotEcho(t *testing.T) {
+	t.Parallel()
 	fixture := newNativeSourceCLI615(t)
 	base := bindingSetupJSON(t, fixture.request(collabsync.ArtifactComment))
 	for _, treatment := range []string{"unknown", "duplicate", "case-alias", "trailing", "array", "invalid-utf8", "unpaired-surrogate", "oversize"} {
@@ -379,6 +386,7 @@ func TestNativeSourceCaptureCLIStrictImportedJSONRefusalsDoNotEcho(t *testing.T)
 }
 
 func TestNativeSourceCaptureCLIUnusableOperationsStateDoesNotAffectCapture(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []string{"corrupt", "future", "directory", "broken-symlink"} {
 		t.Run(treatment, func(t *testing.T) {
 			fixture := newNativeSourceCLI615(t)

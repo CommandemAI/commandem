@@ -16,6 +16,7 @@ import (
 )
 
 func TestScanJSON_DiscoversAndClassifiesCandidates(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRoot")
 
@@ -119,6 +120,7 @@ func TestScanJSON_DiscoversAndClassifiesCandidates(t *testing.T) {
 }
 
 func TestScanOnly_RegistersExactlyTheSelection(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRoot2")
 
@@ -166,6 +168,7 @@ func TestScanOnly_RegistersExactlyTheSelection(t *testing.T) {
 // caller that checks only the exit code (the common case) must never read
 // "0" as "every selection was registered."
 func TestScanOnlyJSON_ExitCodeReflectsPerItemFailures(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootFail")
 
@@ -211,6 +214,7 @@ func TestScanOnlyJSON_ExitCodeReflectsPerItemFailures(t *testing.T) {
 // end up registered. This test pins "never silent data loss", not
 // "auto-disambiguate".
 func TestScanOnly_DistinctFoldersSameBasenameDoNotCollide(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootCollide")
 
@@ -271,6 +275,7 @@ func TestScanOnly_DistinctFoldersSameBasenameDoNotCollide(t *testing.T) {
 }
 
 func TestScanSelectFile_ReadsPathsFromStdin(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRoot3")
 	alpha := filepath.Join(root, "repo-alpha")
@@ -312,6 +317,7 @@ func TestScanSelectFile_ReadsPathsFromStdin(t *testing.T) {
 // not silently registered + manifested, just because a caller named it
 // explicitly.
 func TestScanOnlyJSON_PlainDirectoryRefused(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootPlain")
 	plain := filepath.Join(root, "just-a-folder")
@@ -358,6 +364,7 @@ func TestScanOnlyJSON_PlainDirectoryRefused(t *testing.T) {
 // code would wrongly read that as full success. It must now land in
 // `failed` and force a non-zero exit.
 func TestScanOnlyJSON_NonexistentPathIsFailedNotDropped(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	nope := filepath.Join(c.home, "definitely-does-not-exist")
 
@@ -385,6 +392,7 @@ func TestScanOnlyJSON_NonexistentPathIsFailedNotDropped(t *testing.T) {
 // []string fields so a MISSING key (the pre-fix `omitempty` behavior) is
 // distinguishable from a PRESENT-but-null one.
 func TestScanOnlyJSON_ResultArraysAlwaysPresentEvenEmpty(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootArrays")
 	alpha := filepath.Join(root, "repo-alpha")
@@ -425,6 +433,7 @@ func TestScanOnlyJSON_ResultArraysAlwaysPresentEvenEmpty(t *testing.T) {
 // the path as already_registered instead of creating a duplicate registry
 // entry for the same project.
 func TestScanOnlySymlink_DedupesAgainstItsRealPath(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootSymlinkDedupe")
 	real := filepath.Join(root, "real-repo")
@@ -499,6 +508,7 @@ func TestScanOnlySymlink_DedupesAgainstItsRealPath(t *testing.T) {
 // absolute half of issue 2: the SAME repo named once by a relative path and
 // once by its absolute path must dedupe exactly like the symlink case.
 func TestScanOnlySymlink_RelativeAndAbsoluteDedupe(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootRelDedupe")
 	repo := filepath.Join(root, "rel-repo")
@@ -530,6 +540,7 @@ func TestScanOnlySymlink_RelativeAndAbsoluteDedupe(t *testing.T) {
 // TestScanOnlyJSON_HomeDirectoryRefused verifies the hard safety guard end
 // to end: --only given $HOME itself must be refused, never registered.
 func TestScanOnlyJSON_HomeDirectoryRefused(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	out, stderr, code := c.run("scan", "--only", c.home, "--json")
@@ -557,6 +568,7 @@ func TestScanOnlyJSON_HomeDirectoryRefused(t *testing.T) {
 // selection OUTSIDE that scope is refused, while one inside it still
 // registers normally.
 func TestScanOnlyJSON_OutsidePathScopeRefused(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	scopeRoot := filepath.Join(c.home, "ScopedRoot")
 	inside := filepath.Join(scopeRoot, "inside-repo")

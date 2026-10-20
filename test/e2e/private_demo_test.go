@@ -57,6 +57,7 @@ func privateDemoCLI(t *testing.T) (*cli, string, []string, string) {
 }
 
 func TestPrivateDemoActualLocalLifecycle(t *testing.T) {
+	t.Parallel()
 	c, root, env, sentinel := privateDemoCLI(t)
 	for _, template := range []string{"documents", "simple", "blank"} {
 		name := "demo-" + template
@@ -202,6 +203,7 @@ func TestPrivateDemoActualLocalLifecycle(t *testing.T) {
 }
 
 func TestPrivateDemoActualRefusalsNoWrites(t *testing.T) {
+	t.Parallel()
 	c, root, env, sentinel := privateDemoCLI(t)
 	for _, args := range [][]string{{"runner"}, {"approve", "--all"}, {"chat", "demo"}, {"usage", "--fleet", "--json"}, {"tokens", "--json"}, {"route", "task"}, {"enqueue", "--all", "task"}, {"enqueue", "--all"}, {"enqueue", "--all", "   "}, {"enqueue", "--group", "missing", "task"}, {"enqueue", "demo", "task", "--mode", "default"}, {"new", filepath.Join(c.home, "owner-project"), "--template", "documents"}, {"new", filepath.Join(root, "workspaces", "unsafe"), "--template", "owner/repo"}} {
 		out, stderr, code := c.runEnv(env, args...)
@@ -237,6 +239,7 @@ func TestPrivateDemoActualRefusalsNoWrites(t *testing.T) {
 }
 
 func TestPrivateDemoStreamReflectsRealEnqueue(t *testing.T) {
+	t.Parallel()
 	c, root, env, sentinel := privateDemoCLI(t)
 	dir := filepath.Join(root, "workspaces", "demo-live")
 	if _, stderr, code := c.runEnv(env, "new", dir, "--template", "blank"); code != 0 {

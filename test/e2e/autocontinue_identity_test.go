@@ -9,6 +9,7 @@ import (
 )
 
 func TestStalledOutcomesPreservesGUIAttributionAndDoesNotRewriteLegacyRows(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	support := t.TempDir()
 	path := filepath.Join(support, "autocontinue_outcomes.jsonl")

@@ -92,6 +92,7 @@ func swarmTemplateE2EEnvelope(t *testing.T, raw, key string) map[string]any {
 }
 
 func TestSwarmTemplateBinaryManagementAndPreview(t *testing.T) {
+	t.Parallel()
 	c, env, support, marker := swarmTemplateE2EFixture(t)
 	raw := "# exact file comment\nname='binary-preview'\n[params]\nx={default='default'}\n[targets]\nprojects=['fixture']\n[task]\ntext='Inspect {{project}} at {{cwd}}: {{x}}'\n[routing]\nagent='codex'\naccount='declared-only'\nloadout='review-context'\n"
 	path := filepath.Join(c.home, "template.toml")
@@ -161,6 +162,7 @@ func TestSwarmTemplateBinaryManagementAndPreview(t *testing.T) {
 }
 
 func TestSwarmTemplateBinaryRefusalsWriteNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		args, extra []string
@@ -206,6 +208,7 @@ func TestSwarmTemplateBinaryRefusalsWriteNothing(t *testing.T) {
 }
 
 func TestSwarmTemplateBinaryGroupSelection(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"static", "smart", "duplicate"} {
 		t.Run(kind, func(t *testing.T) {
 			c, env, support, marker := swarmTemplateE2EFixture(t)
@@ -249,6 +252,7 @@ func TestSwarmTemplateBinaryGroupSelection(t *testing.T) {
 }
 
 func TestSwarmTemplateBinaryFromCapture(t *testing.T) {
+	t.Parallel()
 	c, env, support, marker := swarmTemplateE2EFixture(t)
 	s := &swarm.Swarm{SchemaVersion: 1, ID: "sw-1234567890-abcdef012345", Name: "binary-source", Caps: swarm.Caps{MaxTurns: 7, MaxBudgetUSD: 0.75, Fanout: 2}, Verify: "source-check", Workers: []swarm.Worker{
 		{Project: "Fixture", Surface: "local", Task: "first \"quote\"\n{{project}} {{status}} 界", State: swarm.WorkerLaunched, Role: "review", Agent: "codex", Model: "one", Effort: "high", Account: "profile-one", Verify: "gate-one"},
@@ -304,6 +308,7 @@ func TestSwarmTemplateBinaryFromCapture(t *testing.T) {
 	}
 }
 func TestSwarmTemplateBinaryFromRefusals(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, reason string
 		change       func(*swarm.Swarm)

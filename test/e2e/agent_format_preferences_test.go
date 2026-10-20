@@ -8,6 +8,7 @@ import (
 )
 
 func TestAgentFormatPreferenceCLILifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	if _, errout, code := c.run("prefs", "default_mode", "plan"); code != 0 {
 		t.Fatalf("healthy seed: %d %s", code, errout)

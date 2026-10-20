@@ -44,6 +44,7 @@ func bindingRemovalCLIPreview(t *testing.T, f *bindingSetupCLI, request collabsy
 }
 
 func TestCollaborationBindingRemovalCLIReadOnlyPreviewAndExactApply(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	request := bindingRemovalCLIRequest(t, f)
 	requestPath := filepath.Join(f.c.home, "remove-request.json")
@@ -88,6 +89,7 @@ func TestCollaborationBindingRemovalCLIReadOnlyPreviewAndExactApply(t *testing.T
 }
 
 func TestCollaborationBindingRemovalCLIRefusalPreservesExactState(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"stale checkpoint", "credential reference", "retained receipt", "future", "corrupt", "unknown", "temporary", "wrong approved digest", "duplicate plan", "false removed intent"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newBindingSetupCLI(t)

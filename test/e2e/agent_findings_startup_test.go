@@ -31,6 +31,7 @@ func agentFindingsWaitedFixturePID(t *testing.T, f *agentFindingsFixture) int {
 }
 
 func TestAgentFindingsRealBinaryPreservesAbandonedState(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, input    string
 		extra          []string

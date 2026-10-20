@@ -61,6 +61,7 @@ const stampManifest = `name = "stampproj"
 `
 
 func TestTicketStampHook(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newHookRepo(t, home, "stampproj", stampManifest)
 	installTicketStamp(t, work)
@@ -105,6 +106,7 @@ func TestTicketStampHook(t *testing.T) {
 }
 
 func TestTicketStampFallbackAndSilence(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	// Manifest-less repo: no phase source, and the pre-push binding passes
 	// silently there too -- the coherent home for the config fallback.

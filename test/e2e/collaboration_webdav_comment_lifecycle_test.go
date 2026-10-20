@@ -135,6 +135,7 @@ func localDAVCommentInboxIdentities610(events []collabsync.CapabilityInboxEvent,
 }
 
 func TestLocalWebDAVCommentCLIObserverOpposites(t *testing.T) {
+	t.Parallel()
 	metadata := localDAVCommentMetadata610{
 		SchemaVersion: 1, BindingID: "observer-binding", Provider: collabsync.WebDAVManagedFilesProvider, Account: "observer-account", RemoteID: "observer-child",
 		Kind: collabsync.ArtifactComment, SourceID: "observer-source", SourceRevision: "observer-r1",
@@ -326,6 +327,7 @@ func localDAVCommentPrivateState610(entries map[string]collaborationFileModesEnt
 }
 
 func TestLocalWebDAVCommentCLIStateModesOpposites(t *testing.T) {
+	t.Parallel()
 	scoped := filepath.Join("webdav-delivery", strings.Repeat("a", 64), "webdav-revisions.json")
 	healthy := map[string]collaborationFileModesEntry{
 		"collaboration-operations.json":                   {Mode: 0600, Content: "synthetic private operations"},
@@ -374,6 +376,7 @@ func TestLocalWebDAVCommentCLIStateModesOpposites(t *testing.T) {
 }
 
 func TestLocalWebDAVCommentCLILifecycle(t *testing.T) {
+	t.Parallel()
 	f := newLocalDAVDelivery610(t)
 	parent := f.request.Source
 	parent.ID, parent.Revision, parent.Body = "dav-lifecycle-parent", "parent-r1", localDAVParentBody610

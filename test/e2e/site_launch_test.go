@@ -121,6 +121,7 @@ func TestSiteLaunchBrowser(t *testing.T) {
 }
 
 func TestSiteLaunchVerificationExampleFlags(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("autopilot", "--help")
 	if code != 0 {

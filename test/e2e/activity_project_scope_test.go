@@ -126,6 +126,7 @@ func activityFixtureEvents(t *testing.T, out, stderr string, code int) []struct 
 }
 
 func TestActivityExactProjectScopeRealCLI(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		foreign int
@@ -166,6 +167,7 @@ func TestActivityExactProjectScopeRealCLI(t *testing.T) {
 }
 
 func TestActivityProjectScopeHealthyOppositesRealCLI(t *testing.T) {
+	t.Parallel()
 	t.Run("unscoped_keeps_both_projects", func(t *testing.T) {
 		f := newProjectActivityFixture(t)
 		f.seed(t, true, 1)

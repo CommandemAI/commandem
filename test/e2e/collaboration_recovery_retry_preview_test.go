@@ -178,6 +178,7 @@ func TestRecoveryRetryPreviewActualCLIBatchAndNoWriteControls(t *testing.T) {
 }
 
 func TestRecoveryRetryPreviewActualCLILegacySupportNeverMigrates(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("legacy support migration is macOS-only")
 	}

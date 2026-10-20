@@ -10,6 +10,7 @@ import (
 // distinguishes notification-worthy remote decisions from ordinary running
 // sessions, and keeps both reads free of mutating API calls.
 func TestManagedRemoteInboxNotificationEpisodes(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	mf.fake.mu.Lock()

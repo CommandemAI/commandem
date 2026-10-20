@@ -139,6 +139,7 @@ func requireCapabilityInspectionRefusal753(t *testing.T, out, diagnostics string
 }
 
 func TestClisCapabilityInspectionRealBinaryMetadata(t *testing.T) {
+	t.Parallel()
 	f := newCapabilityInspectionCLI753(t)
 	before := collaborationFileModesTree(t, f.c.home)
 	for _, source := range []string{"files", "declaration-stdin", "request-stdin"} {
@@ -175,6 +176,7 @@ func TestClisCapabilityInspectionRealBinaryMetadata(t *testing.T) {
 }
 
 func TestClisCapabilityInspectionIndependentScope(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"engine", "vendor_version", "transport", "protocol_version", "adapter_revision", "profile", "platform"} {
 		t.Run(name, func(t *testing.T) {
 			f := newCapabilityInspectionCLI753(t)
@@ -197,6 +199,7 @@ func TestClisCapabilityInspectionIndependentScope(t *testing.T) {
 }
 
 func TestClisCapabilityInspectionAdmissionRefusal(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"fixture-to-live", "undeclared", "degraded", "unknown-grade", "invalid-unrelated-claim", "duplicate-declaration-key"} {
 		t.Run(name, func(t *testing.T) {
 			f := newCapabilityInspectionCLI753(t)
@@ -231,6 +234,7 @@ func TestClisCapabilityInspectionAdmissionRefusal(t *testing.T) {
 }
 
 func TestClisCapabilityInspectionRequestAndInputRefusal(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"duplicate-request", "escaped-duplicate", "unknown-key", "unknown-capability", "scope-null", "invalid-utf8", "surrogate", "trailing", "request-cap-plus-one", "declaration-cap-plus-one", "symlink", "fifo", "directory", "missing"} {
 		t.Run(name, func(t *testing.T) {
 			f := newCapabilityInspectionCLI753(t)
@@ -303,6 +307,7 @@ func TestClisCapabilityInspectionRequestAndInputRefusal(t *testing.T) {
 }
 
 func TestClisCapabilityInspectionStartupPreservation(t *testing.T) {
+	t.Parallel()
 	// This fixture is demonstrably eligible for the real main's normal cleanup.
 	opposite := newCapabilityInspectionCLI753(t)
 	root := seedAbandonedAdapterFixture610(t, opposite.support)

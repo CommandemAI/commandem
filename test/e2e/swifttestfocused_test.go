@@ -129,6 +129,7 @@ final class ChatFooExtraTests: XCTestCase {
 // RoadmapSearchTests -- and must NOT select the unrelated class, proving
 // the selection discriminates rather than just running everything.
 func TestSwiftTestFocusedSelectsStemMatchedClasses(t *testing.T) {
+	t.Parallel()
 	root := newSelectionFixture(t)
 	out, errb, code := runSwiftTestFocused(t, root,
 		[]string{"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1"},
@@ -169,6 +170,7 @@ func TestSwiftTestFocusedSelectsStemMatchedClasses(t *testing.T) {
 // stem with the file itself, proving rule 1 parses real class
 // declarations rather than guessing from the filename.
 func TestSwiftTestFocusedSelectsOwnTestFileClasses(t *testing.T) {
+	t.Parallel()
 	root := newSelectionFixture(t)
 	out, errb, code := runSwiftTestFocused(t, root,
 		[]string{"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1"},
@@ -191,6 +193,7 @@ func TestSwiftTestFocusedSelectsOwnTestFileClasses(t *testing.T) {
 // run SOMETHING -- the smoke set alone -- and the hook must say so
 // explicitly rather than silently selecting zero tests.
 func TestSwiftTestFocusedFallsBackToSmokeSetWhenNothingMatches(t *testing.T) {
+	t.Parallel()
 	root := newSelectionFixture(t)
 	out, errb, code := runSwiftTestFocused(t, root,
 		[]string{"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1"},
@@ -219,6 +222,7 @@ func TestSwiftTestFocusedFallsBackToSmokeSetWhenNothingMatches(t *testing.T) {
 // path) must behave identically to the no-match case above -- the smoke
 // set, never an empty filter.
 func TestSwiftTestFocusedNoChangesIsSmokeOnly(t *testing.T) {
+	t.Parallel()
 	root := newSelectionFixture(t)
 	out, errb, code := runSwiftTestFocused(t, root,
 		[]string{"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1"})
@@ -234,6 +238,7 @@ func TestSwiftTestFocusedNoChangesIsSmokeOnly(t *testing.T) {
 // select the full suite instead of computing a focused filter, regardless
 // of what changed.
 func TestSwiftTestFocusedFullEscapeHatch(t *testing.T) {
+	t.Parallel()
 	root := newSelectionFixture(t)
 	out, errb, code := runSwiftTestFocused(t, root,
 		[]string{"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=1", "COMMANDEM_FULL_SWIFT_TEST=1"},
@@ -313,6 +318,7 @@ func newDiscriminationFixture(t *testing.T) string {
 // pushed test/e2e past go test's 10-minute default in the pre-push Go suite
 // (2026-10-20: timed out at 608s with this test 1m28s in).
 func TestSwiftTestFocusedDiscriminationControl(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("COMMANDEM_E2E_SWIFT") != "1" {
 		t.Skip("real Swift build; runs in make swift-test-full (COMMANDEM_E2E_SWIFT=1)")
 	}

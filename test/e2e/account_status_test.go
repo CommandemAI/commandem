@@ -24,6 +24,7 @@ func accountStatusPublicRoutes() []struct {
 }
 
 func TestAccountStatusClaudeBillingProjection(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		body string
@@ -61,6 +62,7 @@ func TestAccountStatusClaudeBillingProjection(t *testing.T) {
 }
 
 func TestAccountStatusModelRouteUsesSameSafeProjection(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	stdout, stderr, code := c.accountStatusFixture(`{"loggedIn":true,"authMethod":"fixture-method","subscriptionType":null,"apiKeySource":"/login managed key","orgName":"Fixture organization","email":"synthetic-email-canary","orgId":"synthetic-org-id-canary"}`, 0, "model", "--agent", "claude", "--check-account", "--json")
 	assertAccountStatusProjection(t, stdout, stderr, code, "api_credits", "", "Fixture organization")
@@ -70,6 +72,7 @@ func TestAccountStatusModelRouteUsesSameSafeProjection(t *testing.T) {
 // core metadata must survive; a blanket failure or blanket metadata drop cannot
 // satisfy these controls. Values are synthetic and never sent to a provider.
 func TestAccountStatusClaudeOptionalMetadataDoesNotInvalidateCore(t *testing.T) {
+	t.Parallel()
 	values := []struct {
 		name string
 		json string
@@ -103,6 +106,7 @@ func TestAccountStatusClaudeOptionalMetadataDoesNotInvalidateCore(t *testing.T) 
 }
 
 func TestAccountStatusClaudeFailuresDoNotExposeNativeBody(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		body string

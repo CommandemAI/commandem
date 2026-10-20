@@ -313,6 +313,7 @@ func gitCommentReplayTransportControl610(t *testing.T, f localGitDelivery610, pl
 }
 
 func TestLocalGitCommentLifecycleCLI(t *testing.T) {
+	t.Parallel()
 	f := newLocalGitDelivery610(t)
 	ordinary := ordinaryGitTree610(t, f.checkout)
 	head := string(f.gitBytes(t, f.checkout, "rev-parse", "HEAD"))

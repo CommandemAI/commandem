@@ -12,6 +12,7 @@ import (
 )
 
 func TestPlanningGitHubCLIRejectsPartialProjectEvidenceWithoutLosingMilestones(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("Invalid Discovery")
 	binDir := t.TempDir()

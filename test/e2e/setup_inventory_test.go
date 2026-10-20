@@ -14,6 +14,7 @@ import (
 )
 
 func TestSetupAgentInventoryCLIReadOnlyProfileEvidence(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX fake status executable; Windows-native status fixture not qualified by this unit")
 	}

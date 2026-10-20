@@ -12,6 +12,7 @@ import (
 )
 
 func TestVoiceAppProducerMetricsKeepIncompleteAndReleaseBoundaries(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "producer-events")
 	if err := os.MkdirAll(root, 0700); err != nil {

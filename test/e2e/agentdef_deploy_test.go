@@ -51,6 +51,7 @@ func writeDeployableAgentDef(t *testing.T, projectDir, slug string, allow []stri
 // reachable. Seen RED before this unit: --deploy did not exist as a flag
 // ("unknown flag: --deploy").
 func TestAgentDeployDryRunPreviewNoHTTP(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("deploy-proj")
 	writeDeployableAgentDef(t, dir, "valid-bot", []string{"read", "grep", "glob"}, "plan")
@@ -86,6 +87,7 @@ func TestAgentDeployDryRunPreviewNoHTTP(t *testing.T) {
 // no --execute flag, and OriginateManaged did not exist to build the body
 // from a local (never-imported) definition at all.
 func TestAgentDeployExecuteCreatesAgent(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("deploy-proj")
 	writeDeployableAgentDef(t, dir, "valid-bot", []string{"read", "grep", "glob"}, "plan")
@@ -125,6 +127,7 @@ func TestAgentDeployExecuteCreatesAgent(t *testing.T) {
 // gating it would be inconsistent with every other dry-run-first verb in
 // this codebase.
 func TestAgentDeployExecuteGatedForUnattendedAndPlugin(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("deploy-proj")
 	writeDeployableAgentDef(t, dir, "valid-bot", []string{"read"}, "plan")
@@ -150,6 +153,7 @@ func TestAgentDeployExecuteGatedForUnattendedAndPlugin(t *testing.T) {
 // confirmYes reads as EOF -> not affirmative) rather than silently
 // proceeding.
 func TestAgentDeployExecuteRequiresConfirmation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("deploy-proj")
 	writeDeployableAgentDef(t, dir, "valid-bot", []string{"read"}, "plan")
@@ -173,6 +177,7 @@ func TestAgentDeployExecuteRequiresConfirmation(t *testing.T) {
 // clear, actionable refusal in BOTH the preview and --execute forms, never
 // a request sent with a missing/guessed model.
 func TestAgentDeployRequiresModelID(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("deploy-proj")
 	mf := newManagedFixture(t, c, "anthropic")
@@ -196,6 +201,7 @@ func TestAgentDeployRequiresModelID(t *testing.T) {
 // refuses cleanly (never panics, never silently no-ops as success) when no
 // Managed Agents fleet surface is registered at all.
 func TestAgentDeployRefusedWithNoManagedSurfaceRegistered(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("deploy-proj")
 	writeDeployableAgentDef(t, dir, "valid-bot", []string{"read"}, "plan")
@@ -215,6 +221,7 @@ func TestAgentDeployRefusedWithNoManagedSurfaceRegistered(t *testing.T) {
 // instead, so the two paths can never silently produce two different
 // answers for what Export already treats as an edit.
 func TestAgentDeployRefusedForImportedDefinition(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("deploy-proj")
 	mf := newManagedFixture(t, c, "anthropic")

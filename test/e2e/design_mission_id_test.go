@@ -15,6 +15,7 @@ import (
 // mission_id or (for an umbrella document) a mission_ids list. Roadmap-linked
 // designs must name the exact Mission that links them.
 func TestNumberedDesignDocsCarryStableMissionID(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)

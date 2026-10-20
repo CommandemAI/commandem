@@ -11,6 +11,7 @@ import (
 // The real binary must expose app-side announce outcomes without treating the
 // original message as history. Watcher routing itself is pinned by Swift tests.
 func TestAnnounceHistoryRealBinary(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := filepath.Join(c.home, "Library", "Application Support", "commandem", "announce_receipts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -107,6 +107,7 @@ func nativeSavedCommentDeliveryCLIRefusal615(t *testing.T, fixture nativeSavedCo
 }
 
 func TestNativeSavedLocalMarkdownCommentDeliveryCLIFileStdinExactSourceAndPlain(t *testing.T) {
+	t.Parallel()
 	fixture := newNativeSavedCommentDeliveryCLI615(t)
 	payload := bindingSetupJSON(t, fixture.request)
 	path := filepath.Join(fixture.f.c.home, "native-delivery-request.json")
@@ -148,6 +149,7 @@ func TestNativeSavedLocalMarkdownCommentDeliveryCLIFileStdinExactSourceAndPlain(
 }
 
 func TestNativeSavedLocalMarkdownCommentDeliveryCLIActualPlanApplySnapshotExactlyOnce(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"file", "stdin"} {
 		t.Run(input, func(t *testing.T) {
 			fixture := newNativeSavedCommentDeliveryCLI615(t)
@@ -232,6 +234,7 @@ func TestNativeSavedLocalMarkdownCommentDeliveryCLIActualPlanApplySnapshotExactl
 }
 
 func TestNativeSavedLocalMarkdownCommentDeliveryCLIEarlyAllFlagsAndWrongTargets(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	help, stderr, code := f.run(nil, "sync", "--help")
 	if code != 0 || stderr != "" {
@@ -289,6 +292,7 @@ func TestNativeSavedLocalMarkdownCommentDeliveryCLIEarlyAllFlagsAndWrongTargets(
 }
 
 func TestNativeSavedLocalMarkdownCommentDeliveryCLISelectorSchemaPrivacyStateRefusals(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []struct{ name, cause string }{
 		{"stale", "native-source capture expected revision is stale"},
 		{"target", "native-source capture target does not match the native artifact"},

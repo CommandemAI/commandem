@@ -212,6 +212,7 @@ func (c *cli) gitRepo(name string) string {
 }
 
 func TestPlanningSyncContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("sync", "planning", "--json")
 	if code != 0 {
@@ -246,6 +247,7 @@ func TestPlanningSyncContract(t *testing.T) {
 }
 
 func TestPlanningSyncDurableReviewLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	binding := planningsync.Binding{ID: "binding-1", Connection: planningsync.ConnectionRef{Provider: "fake", Account: "work", Profile: "default"}, LocalProject: "project-1", RemoteContainer: "private-board", Direction: planningsync.DirectionBidirectional, Authority: planningsync.AuthorityLocalPrimary, Mapping: planningsync.MappingProfile{Version: "mapping-1", Kinds: map[planningsync.ObjectKind]planningsync.KindMapping{planningsync.KindMission: {RemoteKind: "work_item", ProjectionMode: planningsync.ProjectionObject, Fields: map[planningsync.Field]string{planningsync.FieldTitle: "title"}}}}}
 	caps := planningsync.Capabilities{Provider: "fake", EvidenceRevision: "caps-1", Kinds: map[planningsync.ObjectKind]planningsync.KindCapability{planningsync.KindMission: {RemoteKinds: []string{"work_item"}, ProjectionModes: []planningsync.ProjectionMode{planningsync.ProjectionObject}, Operations: []planningsync.Operation{planningsync.OperationUpdate}, WritableFields: []string{"title"}, PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported}}}}
@@ -305,6 +307,7 @@ func writeJSONFile(t *testing.T, path string, value any) {
 }
 
 func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("privacy-demo")
 	manifest := "name = \"privacy-demo\"\n\n[privacy]\nclassification = \"confidential\"\nrestricted_paths = [\"private/**\"]\n"
@@ -328,6 +331,7 @@ func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {
 }
 
 func TestPrivacyEvaluatePreviewsModeAndRetentionCapability(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("privacy-mode-demo")
 
@@ -413,6 +417,7 @@ func writeF(t *testing.T, path, content string) {
 // --- the actual end-to-end checks ---
 
 func TestHelpAndUnknownVerb(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, _, code := c.run("--help")
 	if code != 0 {
@@ -429,6 +434,7 @@ func TestHelpAndUnknownVerb(t *testing.T) {
 }
 
 func TestVersionAndEmptyRegistry(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	if out, _, code := c.run("version"); code != 0 || !strings.Contains(strings.ToLower(out), "commandem") {
 		t.Errorf("version exit %d out=%q", code, out)
@@ -440,6 +446,7 @@ func TestVersionAndEmptyRegistry(t *testing.T) {
 }
 
 func TestAddAndProjects(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	out, _, code := c.run("projects")
@@ -452,6 +459,7 @@ func TestAddAndProjects(t *testing.T) {
 }
 
 func TestStatusSince(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	// --since reads the durable logs (history/receipts), not the registry, so a
 	// fresh HOME has nothing to report -- and must NOT error.
@@ -465,6 +473,7 @@ func TestStatusSince(t *testing.T) {
 }
 
 func TestStatusRuns(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	if _, stderr, code := c.run("status"); code != 0 {
@@ -485,6 +494,7 @@ func TestStatusRuns(t *testing.T) {
 // observation verb's --json contract and the nudge verb's honest boundary (it
 // refuses a session polaris does not own, never injecting).
 func TestStalledAndNudge(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -525,6 +535,7 @@ func TestStalledAndNudge(t *testing.T) {
 // addressed note from one repo to another, read the recipient's thread, confirm
 // unread accounting excludes the sender's own posts, and mark-read clears it.
 func TestBoardAndTell(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	c.gitRepo("beta")
@@ -595,6 +606,7 @@ func TestBoardAndTell(t *testing.T) {
 // is renamed (file + `name:` frontmatter) in one command, prose preserved -- how
 // the Computer orchestrator gets a name of the user's choosing.
 func TestAgentsRename(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	agentsDir := filepath.Join(repo, ".claude", "agents")
@@ -639,6 +651,7 @@ func TestAgentsRename(t *testing.T) {
 
 // Unknown providers fail; Gemini owns validation of cached login or API keys.
 func TestChatAgentGating(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -660,6 +673,7 @@ func TestChatAgentGating(t *testing.T) {
 // TestEnvVerb covers the .env trust verb's empty states + JSON contract on a
 // fresh HOME (the trust round-trip is unit-tested in internal/support).
 func TestEnvVerb(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	// --list on a fresh HOME: no trusted dirs, exit 0.
 	if out, _, code := c.run("env", "--list"); code != 0 || !strings.Contains(out, "No trusted") {
@@ -680,6 +694,7 @@ func TestEnvVerb(t *testing.T) {
 // starters + the general owner/repo syntax (the fetch itself is unit-tested in
 // internal/scaffold; e2e stays offline).
 func TestNewListTemplates(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, _, code := c.run("new", "--list")
 	if code != 0 {
@@ -693,6 +708,7 @@ func TestNewListTemplates(t *testing.T) {
 }
 
 func TestRecipe(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	_ = repo
@@ -743,6 +759,7 @@ func TestRecipe(t *testing.T) {
 // TestManifestReadWrite drives the convention editor's CLI backend end to
 // end: read the fields as JSON, apply a patch from stdin, confirm it landed.
 func TestManifestReadWrite(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha") // writes commandem.toml with name = "alpha"
 
@@ -770,6 +787,7 @@ func TestManifestReadWrite(t *testing.T) {
 // TestPRVerbValidation exercises the PR verbs' argument contracts (which run
 // before any gh call), so they're covered without a GitHub remote.
 func TestPRVerbValidation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -792,6 +810,7 @@ func TestPRVerbValidation(t *testing.T) {
 }
 
 func TestRouteDeterministic(t *testing.T) {
+	t.Parallel()
 	// Requires codex to NOT be on PATH: if it is, openai is available
 	// (codex needs no API key), so the "only claude available" invariant
 	// doesn't hold and the chosen provider is legitimately not claude.
@@ -824,6 +843,7 @@ func TestRouteDeterministic(t *testing.T) {
 }
 
 func TestContextRetrieval(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha") // main.go mentions "single-flight lock ... mutex ... concurrent"
 	out, _, code := c.run("context", "alpha", "concurrent mutex lock", "-k", "3")
@@ -836,6 +856,7 @@ func TestContextRetrieval(t *testing.T) {
 }
 
 func TestSuggestFromHistory(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha")
@@ -867,6 +888,7 @@ func TestSuggestFromHistory(t *testing.T) {
 }
 
 func TestTraceAndImport(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha")
@@ -1004,6 +1026,7 @@ func TestTriggersLifecycle(t *testing.T) {
 // before anything runs, and a hard-floor request is refused (logged, then the
 // run aborts at the unanswered confirmation prompt with no stdin).
 func TestAutopilotAllowEscapeHatch(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1030,6 +1053,7 @@ func TestAutopilotAllowEscapeHatch(t *testing.T) {
 }
 
 func TestOrchestrateDryRunAndGuards(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1052,6 +1076,7 @@ func TestOrchestrateDryRunAndGuards(t *testing.T) {
 // call (the plan is model output), so a hermetic test must never reach
 // Decompose. Every guard below bails out before the router is even consulted.
 func TestConductGuards(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// No goal -> usage error (exit 2).
@@ -1108,6 +1133,7 @@ func TestConductGuards(t *testing.T) {
 // the harness stays hermetic. It proves node clones -> scaffolds a manifest ->
 // registers, and that the guard rails (no repos, missing token) fire.
 func TestNodeBootstrap(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// A bare-ish local repo to act as the clone source (git can clone a normal
@@ -1159,6 +1185,7 @@ func TestNodeBootstrap(t *testing.T) {
 // node, list it as reachable, confirm its run folds into `commandem queue`
 // namespaced, kill it through the node's dispatch API, then unregister.
 func TestFleetLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	const tok = "fleet-node-token-abcdefgh"
 	var killed, enqProject, enqTask string
@@ -1284,6 +1311,7 @@ func TestFleetLifecycle(t *testing.T) {
 // `roadmap --add` (the real bug grew 36 phases to 258). Exercises the full verb
 // path (resolve -> LoadManifest -> WriteMissions) against the shipped binary.
 func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := filepath.Join(c.home, "Code", "legacy")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -1338,6 +1366,7 @@ func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
 // --- core / pre-existing verb coverage ---
 
 func TestStateLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1361,6 +1390,7 @@ func TestStateLifecycle(t *testing.T) {
 }
 
 func TestTagsLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1380,6 +1410,7 @@ func TestTagsLifecycle(t *testing.T) {
 // fresh HOME, a set that writes TOML, --json reflecting it, and --edit seeding
 // a documented template via a no-op $EDITOR.
 func TestPrefsSettingsFile(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	settingsPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "settings.toml")
 
@@ -1436,6 +1467,7 @@ func TestPrefsSettingsFile(t *testing.T) {
 // by the recipehub httptest handler test; a serve loop would add port/timing
 // flakiness against the e2e no-network doctrine).
 func TestRegistryCLIContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// Client verbs refuse cleanly with no registry configured.
@@ -1463,6 +1495,7 @@ func TestRegistryCLIContract(t *testing.T) {
 // installed plugin actually RUNS via dispatch -> verify passes -> a tampered
 // script refuses to run. Slow-ish but this is the security-critical surface.
 func TestPluginMarketplaceLoop(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// Admin token for moderation.
@@ -1616,6 +1649,7 @@ func mustRead(t *testing.T, path string) string {
 // TestMCPInstallDesktop covers the Claude Desktop wiring surface: --print-config
 // emits the block, and --install-desktop writes it under the isolated HOME.
 func TestMCPInstallDesktop(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	out, _, code := c.run("mcp", "--print-config")
@@ -1645,6 +1679,7 @@ func TestMCPInstallDesktop(t *testing.T) {
 // enqueue stages a plan-only run, queue lists it, kill --clear is clean. No
 // tokens, no spawned agent.
 func TestAgentQueueNoExecution(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1665,6 +1700,7 @@ func TestAgentQueueNoExecution(t *testing.T) {
 // attached, posts a board handoff note origin->target, and refuses a
 // self-handoff. Pull-based (nothing runs).
 func TestHandoff(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	c.gitRepo("beta")
@@ -1692,6 +1728,7 @@ func TestHandoff(t *testing.T) {
 // A purpose-scoped workspace narrows the VIEW (status) to its members while the
 // management verb (projects) still sees all; --all-workspaces bypasses.
 func TestWorkspaceScoping(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	c.gitRepo("beta")
@@ -1733,6 +1770,7 @@ func TestWorkspaceScoping(t *testing.T) {
 }
 
 func TestMemoryRoundTrip(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1750,6 +1788,7 @@ func TestMemoryRoundTrip(t *testing.T) {
 // the usage contract. --execute is deliberately not driven here (it spends
 // provider tokens; the A/B loop is unit-tested with a fake provider).
 func TestMeasure(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// Dry-run: the battery plan, free, exit 0.
@@ -1859,6 +1898,7 @@ func TestMeasure(t *testing.T) {
 }
 
 func TestObservationVerbs(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -1877,6 +1917,7 @@ func TestObservationVerbs(t *testing.T) {
 }
 
 func TestHealthAudit(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	// A bare fixture fails some hygiene checks, so health exits non-zero -- but
@@ -1892,6 +1933,7 @@ func TestHealthAudit(t *testing.T) {
 }
 
 func TestDeployReadinessGate(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	name := "shippable"
 	dir := filepath.Join(c.home, "Code", name)
@@ -1958,6 +2000,7 @@ func TestDeployReadinessGate(t *testing.T) {
 }
 
 func TestCommitNoStaged(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	name := "committer"
 	c.gitRepo(name) // clean tree -> nothing staged
@@ -1972,6 +2015,7 @@ func TestCommitNoStaged(t *testing.T) {
 }
 
 func TestSessionsAndStats(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha")
@@ -2014,6 +2058,7 @@ func TestSessionsAndStats(t *testing.T) {
 // transcript: a hit, the empty-query usage error, the --role filter, and the
 // --json object shape.
 func TestChatsearch(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha") // user turn: "please run the tests"
@@ -2104,6 +2149,7 @@ func TestChatsearch(t *testing.T) {
 // --json object shape, --kind validation, and the behavior that a merely
 // QUEUED run (not yet needing review) does not pollute the inbox.
 func TestInbox(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -2150,6 +2196,7 @@ func TestInbox(t *testing.T) {
 }
 
 func TestExitCodeContracts(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -2170,6 +2217,7 @@ func TestExitCodeContracts(t *testing.T) {
 // BEFORE resolving a project or spawning claude -- exit 2 with no claude
 // call, proven hermetically (no claude binary needed on PATH for this test).
 func TestOpenCloudTeleportMutualExclusion(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -2192,6 +2240,7 @@ func TestOpenCloudTeleportMutualExclusion(t *testing.T) {
 // stdout (the old behavior printed the interactive confirm INTO the JSON
 // stream). Bails before any store/provider work, so hermetic + zero spend.
 func TestOrchestrateJSONConfirmRule(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("orchestrate", "--goal", "g", "--all", "--execute", "--json")
 	if code != 2 {
@@ -2211,6 +2260,7 @@ func TestOrchestrateJSONConfirmRule(t *testing.T) {
 // {"project","subtasks","dry_run"} plan shape. Hermetic: guards + dry-run
 // only, no agent ever spawns, zero LLM spend.
 func TestOrchestrateSingleProjectJSON(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
@@ -2258,6 +2308,7 @@ func TestOrchestrateSingleProjectJSON(t *testing.T) {
 // LLM): a local mockup is copied into design/, a plan-only run is staged and
 // visible in the queue, and the guards hold (no args -> 2; junk ref -> 2).
 func TestDesignIntake(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("alpha")
 
@@ -2291,6 +2342,7 @@ func TestDesignIntake(t *testing.T) {
 // non-hermetic): an unreachable --url fails cleanly rather than silently
 // "succeeding", and --clear is a safe no-op that persists.
 func TestModelPicker(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	// A dead server is a clean, actionable error -- never a false success.
@@ -2321,6 +2373,7 @@ func TestModelPicker(t *testing.T) {
 // HOME: the shipped floor denies, unsafe-allow lifts WITH the disclosure
 // warning, ask folds to deny for unattended, and rm restores the floor.
 func TestPolicyVerb(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 
 	out, _, code := c.run("policy", "test", "git push origin dev")
@@ -2367,6 +2420,7 @@ func TestPolicyVerb(t *testing.T) {
 // repo manifest's [policy] table section-scoped -- the manifest's own keys
 // survive, the rule is honored per-project, and rm cleans up the section.
 func TestPolicyProjectWrites(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("polproj")
 	if out, _, code := c.run("add", dir); code != 0 {
@@ -2409,6 +2463,7 @@ func TestPolicyProjectWrites(t *testing.T) {
 // `commandem skills` enumerates .claude/skills packages (dir + SKILL.md
 // frontmatter) per project; a repo without any lists as empty, not an error.
 func TestSkillsListsSkillPackages(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("skillproj")
 	if _, errOut, code := c.run("add", dir); code != 0 {
@@ -2440,6 +2495,7 @@ func TestSkillsListsSkillPackages(t *testing.T) {
 // `skills install <proj:name> <target>` copies the package; re-running is
 // in-sync; a diverged copy shows DRIFT in the listing.
 func TestSkillsInstallAndDrift(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	src := c.gitRepo("skillsrc")
 	dst := c.gitRepo("skilldst")
@@ -2477,6 +2533,7 @@ func TestSkillsInstallAndDrift(t *testing.T) {
 // second --apply refuses to overwrite, and an invalid name is rejected
 // before anything is written.
 func TestSkillsNewScaffoldsSkillPackage(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("skillauthor")
 
@@ -2553,6 +2610,7 @@ func TestSkillsNewScaffoldsSkillPackage(t *testing.T) {
 // applicability CHANGE (a repo gains a Dockerfile) is picked up on the next
 // apply.
 func TestBriefConditionalAndLessons(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	alpha := c.gitRepo("alpha") // plain repo: no iCloud, no containers
 	beta := c.gitRepo("beta")   // container repo
@@ -2625,6 +2683,7 @@ func TestBriefConditionalAndLessons(t *testing.T) {
 // it. Three contracts pinned here: a remoteless git repo is flagged, adding
 // a remote clears it, and forge = "none" is the disclosed local-only opt-out.
 func TestDoctorNoRemote(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("alpha")
 
@@ -2661,6 +2720,7 @@ func TestDoctorNoRemote(t *testing.T) {
 }
 
 func TestSessionsProviderListingAndSelectedView(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("history-provider")
 	c.seedClaudeSession(repo, "claude-thread")
@@ -2701,6 +2761,7 @@ func TestSessionsProviderListingAndSelectedView(t *testing.T) {
 // through to normal startup, which migrates a legacy ~/Library/Application
 // Support/polaris dir to commandem (2026-10-09 audit + fix).
 func TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("the legacy polaris->commandem migration is darwin-only")
 	}

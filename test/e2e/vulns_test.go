@@ -13,6 +13,7 @@ import (
 // false "clean". If the host happens to have osv-scanner installed we can't
 // assert absence, so those assertions are guarded.
 func TestVulnsNoScanner(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("vulndemo")
 
@@ -50,6 +51,7 @@ func TestVulnsNoScanner(t *testing.T) {
 // finding, then asserts the project enters `commandem status`'s attention
 // bucket -- the monitor-modeled wiring, proven end to end with no network.
 func TestVulnsCriticalRaisesAttention(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("vulndemo")
 

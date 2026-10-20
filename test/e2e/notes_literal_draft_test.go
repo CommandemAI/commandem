@@ -6,6 +6,7 @@ import (
 )
 
 func TestNotesComposerArgumentsPreserveFlagShapedDrafts(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("LiteralNotes")
 	for _, text := range []string{"Previously saved", "--clear", "--json", "--help"} {

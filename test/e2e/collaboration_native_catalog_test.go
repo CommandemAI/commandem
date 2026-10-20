@@ -17,6 +17,7 @@ import (
 // Exercise the actual binary with native records, available fake providers and
 // no catalog production symbols. No provider, adapter, native app or owner data.
 func TestNativeCatalogBinaryCurrentSourceBaseline(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	if err := os.MkdirAll(f.support, 0o700); err != nil {
 		t.Fatal(err)
@@ -208,6 +209,7 @@ func decodeCatalogBinary615(t *testing.T, out string) collabsync.NativeCatalogIn
 }
 
 func TestNativeCatalogBinaryPrivateLiteralSelectorsAndNoSideEffects(t *testing.T) {
+	t.Parallel()
 	f, store, request := newCatalogBinaryFixture615(t)
 	inspect := func(r collabsync.NativeCatalogRequest, file bool) (collabsync.NativeCatalogInspection, string) {
 		t.Helper()
@@ -275,6 +277,7 @@ func TestNativeCatalogBinaryPrivateLiteralSelectorsAndNoSideEffects(t *testing.T
 }
 
 func TestNativeCatalogBinaryStrictRefusalsAndBrokenState(t *testing.T) {
+	t.Parallel()
 	f, store, request := newCatalogBinaryFixture615(t)
 	healthy := bindingSetupJSON(t, request)
 	for _, test := range []struct {
@@ -321,6 +324,7 @@ func TestNativeCatalogBinaryStrictRefusalsAndBrokenState(t *testing.T) {
 }
 
 func TestNativeCatalogBinaryOperandsRefuseWithoutReadingInput(t *testing.T) {
+	t.Parallel()
 	f, _, _ := newCatalogBinaryFixture615(t)
 	missing := filepath.Join(f.c.home, catalogBinaryCanary615)
 	for _, tail := range [][]string{{catalogBinaryCanary615}, {"--", "--inspect-native-catalog", catalogBinaryCanary615}} {
@@ -338,6 +342,7 @@ func TestNativeCatalogBinaryOperandsRefuseWithoutReadingInput(t *testing.T) {
 }
 
 func TestNativeCatalogBinaryWrongTargetRefuses(t *testing.T) {
+	t.Parallel()
 	f, _, _ := newCatalogBinaryFixture615(t)
 	for _, target := range []string{"planning", ""} {
 		for _, input := range []string{filepath.Join(f.c.home, catalogBinaryCanary615), ""} {

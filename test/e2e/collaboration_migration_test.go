@@ -18,6 +18,7 @@ type collaborationMigrationResponse struct {
 }
 
 func TestCollaborationLegacyMigrationCLIPlansPreservesAndReplays(t *testing.T) {
+	t.Parallel()
 	c, supportDir, sources := collaborationMigrationCLI(t)
 	env := []string{"COMMANDEM_HOME=" + supportDir}
 	before := collaborationMigrationFiles(t, c.home)
@@ -156,6 +157,7 @@ func TestCollaborationLegacyMigrationCLIPlansPreservesAndReplays(t *testing.T) {
 }
 
 func TestCollaborationLegacyMigrationCLIPreviewRefusesCorruptAndFutureState(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name, state, want string
 	}{

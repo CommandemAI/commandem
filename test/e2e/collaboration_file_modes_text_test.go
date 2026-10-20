@@ -17,6 +17,7 @@ import (
 )
 
 func TestCollaborationFileModesTextCLIShowsCompleteStaticEvidenceWithoutWrites(t *testing.T) {
+	t.Parallel()
 	for _, populated := range []bool{false, true} {
 		t.Run(fmt.Sprintf("populated=%t", populated), func(t *testing.T) {
 			c := newCLI(t)
@@ -91,6 +92,7 @@ func TestCollaborationFileModesTextCLIShowsCompleteStaticEvidenceWithoutWrites(t
 }
 
 func TestCollaborationFileModesTextCLIRefusesBeforePrintingPartialCatalog(t *testing.T) {
+	t.Parallel()
 	for _, corrupt := range []bool{false, true} {
 		t.Run(fmt.Sprintf("corrupt=%t", corrupt), func(t *testing.T) {
 			c := newCLI(t)

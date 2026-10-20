@@ -435,6 +435,7 @@ func (mf *managedFixture) run(c *cli, args ...string) (string, string, int) {
 // through to resolveConfig("anthropic") as a local project pattern and
 // exited 1 ("no project named anthropic:demo-project").
 func TestManagedAgentsEnqueueStagesWithNoPOST(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 
@@ -483,6 +484,7 @@ func TestManagedAgentsEnqueueStagesWithNoPOST(t *testing.T) {
 // projectByName with "project no longer in registry" and nothing was ever
 // POSTed.
 func TestManagedAgentsRunnerDispatchesWithBudget(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 
@@ -564,6 +566,7 @@ func TestManagedAgentsRunnerDispatchesWithBudget(t *testing.T) {
 // /api/dispatch (the Outpost node protocol) -- a 404 against this fake
 // server, and neither interrupt nor archive would ever be recorded.
 func TestManagedAgentsKillInterruptsThenArchives(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 
@@ -597,6 +600,7 @@ func TestManagedAgentsKillInterruptsThenArchives(t *testing.T) {
 // try an HTTP GET against its empty BaseURL and fail in a way never routed
 // through the offline-tolerant unreachable-note path this test checks.
 func TestManagedAgentsUnreachableSurfaceNeverBlocks(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	// `commandem status` refuses outright with no project source at all
 	// (internal/snapshot, unrelated to fleet surfaces) -- register one
@@ -643,6 +647,7 @@ func TestManagedAgentsUnreachableSurfaceNeverBlocks(t *testing.T) {
 }
 
 func TestManagedAgentsDefaultRunnerNeverSpends(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "fixture task"); code != 0 {
@@ -674,6 +679,7 @@ func TestManagedAgentsDefaultRunnerNeverSpends(t *testing.T) {
 }
 
 func TestManagedAgentsExplicitApproveDispatchesOnce(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	if _, stderr, code := mf.run(c, "enqueue", "anthropic:demo-project", "fixture task"); code != 0 {
@@ -773,6 +779,7 @@ func liveManagedRun(t *testing.T, c *cli, mf *managedFixture) string {
 // ManagedSurface session, so it printed "no run \"anthropic:sess_1\"" and
 // exited 1 with zero HTTP calls.
 func TestManagedAgentsApproveAnswersToolConfirmation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	runID := liveManagedRun(t, c, mf)
@@ -846,6 +853,7 @@ func TestManagedAgentsApproveAnswersToolConfirmation(t *testing.T) {
 // --run` answers all of them in exactly ONE POST, never one request per
 // call.
 func TestManagedAgentsApproveSendsExactlyOneRequestForSeveralCalls(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	runID := liveManagedRun(t, c, mf)
@@ -882,6 +890,7 @@ func TestManagedAgentsApproveSendsExactlyOneRequestForSeveralCalls(t *testing.T)
 // deny_message (events-and-streaming.md "Confirm a tool call": "Use
 // deny_message... to explain a denial").
 func TestManagedAgentsApproveDenySendsDenyMessage(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	runID := liveManagedRun(t, c, mf)
@@ -912,6 +921,7 @@ func TestManagedAgentsApproveDenySendsDenyMessage(t *testing.T) {
 // approval case TestManagedAgentsExplicitApproveDispatchesOnce already
 // pins.
 func TestManagedAgentsApproveToolConfirmationGated(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	runID := liveManagedRun(t, c, mf)
@@ -934,6 +944,7 @@ func TestManagedAgentsApproveToolConfirmationGated(t *testing.T) {
 // running (never paused) must be refused, not silently POST an empty or
 // stale confirmation.
 func TestManagedAgentsApproveRefusesWhenNotAwaitingConfirmation(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	mf := newManagedFixture(t, c, "anthropic")
 	runID := liveManagedRun(t, c, mf) // still "running"; never parked at requires_action

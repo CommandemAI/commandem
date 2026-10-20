@@ -11,6 +11,7 @@ import (
 )
 
 func TestPlanningGitHubDiscoveryAccountSelectionThroughRealBinary(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("Account Discovery")
 	binDir := t.TempDir()

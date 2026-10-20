@@ -18,6 +18,7 @@ import (
 // prove DecideLand; only this proves the verb wires resolution, the registry
 // entry, and the git plumbing together.
 func TestWorkbenchLifecycle(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 
@@ -172,6 +173,7 @@ func TestWorkbenchLifecycle(t *testing.T) {
 // under COMMANDEM_HOOK_DRYRUN=1 (no build ever actually runs), asserting the
 // installer's own "would run: make install" line reaches land's own stdout.
 func TestWorkbenchLandRelaysInstallHookOutput(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("hookland")
 	// The real hook admits primary main; name the fixture before copying hooks.
@@ -227,6 +229,7 @@ func TestWorkbenchLandRelaysInstallHookOutput(t *testing.T) {
 // TestWorkbenchRefusesDirtyLand pins the rule that we never move an agent's
 // uncommitted work: a dirty workbench is refused, not stashed.
 func TestWorkbenchRefusesDirtyLand(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("beta")
 	if _, stderr, code := c.run("workbench", "new", "gemini", "beta"); code != 0 {
@@ -261,6 +264,7 @@ func TestWorkbenchRefusesDirtyLand(t *testing.T) {
 // removeWorkbenchState's wrapping error and land --rm exited 1 even though
 // the land (and the worktree/branch cleanup) both genuinely succeeded.
 func TestWorkbenchLandRmSucceedsWhenRegistryEntryAlreadyAbsent(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("gamma")
 	if out, stderr, code := c.run("workbench", "new", "codex", "gamma"); code != 0 {
@@ -325,6 +329,7 @@ func e2eBackdateDir(t *testing.T, dir string, age time.Duration) {
 // workbench that is clean, fully landed, and idle past --older-than, never
 // one with unlanded commits.
 func TestWorkbenchPruneRemovesOnlyIdleEligible(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	repo := c.gitRepo("prunable")
 	// Backdate the repo's own base commit BEFORE any workbench branches off
@@ -412,6 +417,7 @@ func TestWorkbenchPruneRemovesOnlyIdleEligible(t *testing.T) {
 // default, show a per-base count/field instead, and `--include-workbenches`
 // brings the lane back in both.
 func TestWorkbenchLanesHiddenByDefault(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("gamma")
 	if out, stderr, code := c.run("workbench", "new", "codex", "gamma"); code != 0 {

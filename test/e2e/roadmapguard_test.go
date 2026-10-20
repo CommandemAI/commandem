@@ -108,6 +108,7 @@ status = "next"
 // would miss this (2 missions -> 2 missions), which is exactly the
 // same-count identity loss mission 542's 2026-09-23 hazard warned about.
 func TestRoadmapGuardRejectsIDDrop(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newGuardRepo(t, home, "guardproj", guardFixture)
 	staged := `name = "guardproj"
@@ -135,6 +136,7 @@ status = "next"
 }
 
 func TestRoadmapGuardRejectsCampaignIDDrop(t *testing.T) {
+	t.Parallel()
 	head := `name = "guardcampaign"
 
 [[campaign]]
@@ -163,6 +165,7 @@ status = "now"
 // every id in place -- otherwise every ordinary `commandem roadmap --set`
 // commit would be blocked.
 func TestRoadmapGuardAllowsOrdinaryEdit(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newGuardRepo(t, home, "guardproj2", guardFixture)
 	staged := `name = "guardproj2"
@@ -192,6 +195,7 @@ status = "now"
 // COMMANDEM_ALLOW_ROADMAP_SHRINK lever rather than adding a second
 // overlapping override variable.
 func TestRoadmapGuardIDDropEscapeHatch(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newGuardRepo(t, home, "guardproj3", guardFixture)
 	staged := `name = "guardproj3"

@@ -141,6 +141,7 @@ func commitFile(t *testing.T, home, work, file, content, msg string) {
 // exact fixture shapes -- then asserts the environment arrived scrubbed and
 // the repo's metadata survived untouched.
 func TestPrePushScrubsGitEnv(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newHookRepo(t, home, "scrubproj", "") // chore pushes pass the binding
 	wt := filepath.Join(home, "Code", "scrubproj-wt")
@@ -210,6 +211,7 @@ func TestPrePushScrubsGitEnv(t *testing.T) {
 }
 
 func TestPrePushRoadmapBinding(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := newHookRepo(t, home, "hookproj", prePushManifest)
 
@@ -316,6 +318,7 @@ func TestPrePushRoadmapBinding(t *testing.T) {
 }
 
 func TestPrePushRoadmapBindingNoManifest(t *testing.T) {
+	t.Parallel()
 	// (6) a repo with NO manifest passes silently, feat commits and all --
 	// the hook must be fleet-distributable to repos commandem doesn't manage.
 	home := t.TempDir()

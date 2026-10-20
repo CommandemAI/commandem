@@ -217,8 +217,10 @@ func (f *gitWorkspaceCLI610) packageReport() collabsync.GitWorkspaceInspection {
 }
 
 func TestGitWorkspaceInspectionCLIFileStdinCoreParityAndPlain(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		t.Run(fmt.Sprintf("missing_namespace_%t", missing), func(t *testing.T) {
+			t.Parallel()
 			f := newGitWorkspaceCLI610(t)
 			if missing {
 				f.request.Namespace = "missing-private-scope-canary-610/notes"
@@ -258,8 +260,10 @@ func TestGitWorkspaceInspectionCLIFileStdinCoreParityAndPlain(t *testing.T) {
 }
 
 func TestGitWorkspaceInspectionCLIBlockedAndUnrelatedDirtyParity(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"managed-dirty", "wrong-branch", "detached", "filter", "repository-alias", "managed-symlink", "unrelated-dirty"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newGitWorkspaceCLI610(t)
 			reason := "local_prerequisite_only"
 			switch kind {
@@ -309,8 +313,10 @@ func TestGitWorkspaceInspectionCLIBlockedAndUnrelatedDirtyParity(t *testing.T) {
 }
 
 func TestGitWorkspaceInspectionCLIChangedFlagsAndRoutingPrecedeInput(t *testing.T) {
+	t.Parallel()
 	for _, extra := range []string{"--apply-local-markdown=", "--preview-binding-removal=", "--preview-saved-local-markdown-comment=", "--approve-digest=", "--apply-migration=false", "--inspect-obsidian-vault=", "--connection-profile=", "--preview-task="} {
 		t.Run(extra, func(t *testing.T) {
+			t.Parallel()
 			f := newGitWorkspaceCLI610(t)
 			before := collaborationFileModesTree(t, f.root)
 			out, diagnostic, code := f.run(nil, "sync", "collaboration", gitWorkspaceCLIFlag610, "PRIVATE_IMPORTED_CANARY_610-nonexistent-input", extra)
@@ -334,6 +340,7 @@ func TestGitWorkspaceInspectionCLIChangedFlagsAndRoutingPrecedeInput(t *testing.
 		{"sync", "collaboration", gitWorkspaceCLIFlag610, "PRIVATE_IMPORTED_CANARY_610", "extra"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
 			f := newGitWorkspaceCLI610(t)
 			before := collaborationFileModesTree(t, f.root)
 			out, diagnostic, code := f.run(nil, args...)
@@ -348,6 +355,7 @@ func TestGitWorkspaceInspectionCLIChangedFlagsAndRoutingPrecedeInput(t *testing.
 }
 
 func TestGitWorkspaceInspectionCLIStrictInputsAreContentFreeAndPreGit(t *testing.T) {
+	t.Parallel()
 	f := newGitWorkspaceCLI610(t)
 	raw := bindingSetupJSON(t, f.request)
 	controls := []struct {
@@ -394,6 +402,7 @@ func TestGitWorkspaceInspectionCLIStrictInputsAreContentFreeAndPreGit(t *testing
 }
 
 func TestGitWorkspaceInspectionCLITripwireAndTreeWitnessDiscriminate(t *testing.T) {
+	t.Parallel()
 	f := newGitWorkspaceCLI610(t)
 	witnessBefore := collaborationFileModesTree(t, f.root)
 	for _, arguments := range [][]string{

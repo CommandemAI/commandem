@@ -11,6 +11,7 @@ import (
 // Structural regression guard, not an anonymous full-build certificate.
 // Live fresh resolution and native tests are separate release evidence.
 func TestNativeRelaunchDependencyIsRepositoryOwned(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..", "menubar")
 	manifest, err := os.ReadFile(filepath.Join(root, "Package.swift"))
 	if err != nil {

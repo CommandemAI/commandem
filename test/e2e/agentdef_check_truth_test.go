@@ -376,5 +376,11 @@ func checkTruthNewBinary778(t *testing.T) checkTruthFixture778 {
 	}
 	return f
 }
-func TestAgentCheckTruthBinaryC0(t *testing.T) { checkTruthC0Cases778(t, checkTruthNewBinary778) }
-func TestAgentCheckTruthBinaryC1(t *testing.T) { checkTruthC1Cases778(t, checkTruthNewBinary778) }
+func TestAgentCheckTruthBinaryC0(t *testing.T) {
+	t.Parallel()
+	checkTruthC0Cases778(t, checkTruthNewBinary778)
+}
+func TestAgentCheckTruthBinaryC1(t *testing.T) {
+	t.Parallel()
+	checkTruthC1Cases778(t, checkTruthNewBinary778)
+}

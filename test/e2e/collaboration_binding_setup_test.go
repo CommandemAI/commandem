@@ -155,6 +155,7 @@ func bindingSetupRequireRefusal(t *testing.T, stdout, stderr string, code, wantC
 }
 
 func TestCollaborationBindingSetupCLIPreviewFileAndStdinAreExactAndReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, posture := range []string{"allowed", "missing_acknowledgement", "incognito"} {
 		t.Run(posture, func(t *testing.T) {
 			f := newBindingSetupCLI(t)
@@ -193,6 +194,7 @@ func TestCollaborationBindingSetupCLIPreviewFileAndStdinAreExactAndReadOnly(t *t
 }
 
 func TestCollaborationBindingSetupCLIApplyCreatesOnlyApprovedMetadata(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	// Unrelated stores are deliberately not valid for their respective readers.
 	// Setup must neither load/quarantine them nor change their bytes or mtimes.
@@ -256,6 +258,7 @@ func TestCollaborationBindingSetupCLIApplyCreatesOnlyApprovedMetadata(t *testing
 }
 
 func TestCollaborationBindingSetupCLIReplayPreservesBytesAndMtimes(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	_, plan := f.preview(f.request)
 	if result := f.apply(plan); !result.Created {
@@ -273,6 +276,7 @@ func TestCollaborationBindingSetupCLIReplayPreservesBytesAndMtimes(t *testing.T)
 }
 
 func TestCollaborationBindingSetupCLITamperingAndDigestRefuseBeforeState(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name   string
 		mutate func(*collabsync.LocalMarkdownBindingSetupPlan)
@@ -311,6 +315,7 @@ func TestCollaborationBindingSetupCLITamperingAndDigestRefuseBeforeState(t *test
 }
 
 func TestCollaborationBindingSetupCLIBlockedPlansCannotConfigure(t *testing.T) {
+	t.Parallel()
 	for _, posture := range []string{"missing_acknowledgement", "incognito"} {
 		t.Run(posture, func(t *testing.T) {
 			f := newBindingSetupCLI(t)
@@ -332,6 +337,7 @@ func TestCollaborationBindingSetupCLIBlockedPlansCannotConfigure(t *testing.T) {
 }
 
 func TestCollaborationBindingSetupCLIOccupiedIdentityIsNotReplaced(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	_, original := f.preview(f.request)
 	f.apply(original)
@@ -347,6 +353,7 @@ func TestCollaborationBindingSetupCLIOccupiedIdentityIsNotReplaced(t *testing.T)
 }
 
 func TestCollaborationBindingSetupCLIRefusesIncompatibleStoresWithoutRecovery(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct{ name, raw string }{
 		{"corrupt", `{"schema_version":6,"capability_bindings":[`},
 		{"future", `{"schema_version":99,"future-canary":"retained-state-canary"}`},
@@ -372,6 +379,7 @@ func TestCollaborationBindingSetupCLIRefusesIncompatibleStoresWithoutRecovery(t 
 }
 
 func TestCollaborationBindingSetupCLIDestinationCannotContainItsState(t *testing.T) {
+	t.Parallel()
 	for _, nested := range []bool{false, true} {
 		t.Run(fmt.Sprintf("nested_%t", nested), func(t *testing.T) {
 			f := newBindingSetupCLI(t)
@@ -391,6 +399,7 @@ func TestCollaborationBindingSetupCLIDestinationCannotContainItsState(t *testing
 }
 
 func TestCollaborationBindingSetupCLIStrictInputRejectsLossyOrAmbiguousJSON(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"preview", "apply"} {
 		t.Run(action, func(t *testing.T) {
 			f := newBindingSetupCLI(t)
@@ -495,6 +504,7 @@ func TestCollaborationBindingSetupCLIStrictInputRejectsLossyOrAmbiguousJSON(t *t
 }
 
 func TestCollaborationBindingSetupCLIArgumentErrorsPrecedeInput(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name string
 		args []string
@@ -530,6 +540,7 @@ func TestCollaborationBindingSetupCLIArgumentErrorsPrecedeInput(t *testing.T) {
 }
 
 func TestCollaborationBindingSetupCLIValidUnicodeIsNotLossyOrRejected(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct{ name, account, escaped string }{
 		{"literal_replacement_character", "literal-\ufffd", ""},
 		{"valid_surrogate_pair", "paired-\U00010437", `\ud801\udc37`},
@@ -557,6 +568,7 @@ func TestCollaborationBindingSetupCLIValidUnicodeIsNotLossyOrRejected(t *testing
 }
 
 func TestCollaborationBindingSetupCLITextDescribesConfigurationNotDelivery(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	request := bindingSetupJSON(t, f.request)
 	out, stderr, code := f.run(request, "sync", "collaboration", "--preview-local-markdown-setup", "-")

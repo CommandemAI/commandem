@@ -30,6 +30,7 @@ func ownerEyeE2ERun(c *cli, env []string, args ...string) (string, string, int) 
 }
 
 func TestExperimentOwnerEyeCriterionTextNamesVerdicts(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	env, marker := experimentLifecycleE2EEnv(t, c)
 	t.Cleanup(func() { experimentLifecycleE2ENoProvider(t, marker) })
@@ -108,6 +109,7 @@ func ownerEyeE2ESource(project, headline, cap string) string {
 }
 
 func TestExperimentOwnerEyeExplicitListUsesExactSource(t *testing.T) {
+	t.Parallel()
 	for _, linked := range []bool{false, true} {
 		name := "same_name_other_source"
 		if linked {

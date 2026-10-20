@@ -6,6 +6,7 @@ import (
 )
 
 func TestProviderVerb(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	run := func(args ...string) map[string]json.RawMessage {
 		t.Helper()

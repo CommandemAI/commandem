@@ -18,6 +18,7 @@ import (
 // Uses the same production man JSON consumed by the app. No indexed command
 // is executed, no account is contacted and no installed CLI is replaced.
 func TestSiteReferenceCLIContract(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	out, stderr, code := c.run("man", "--json")
 	if code != 0 {

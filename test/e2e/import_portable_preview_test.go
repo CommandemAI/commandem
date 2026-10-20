@@ -387,6 +387,7 @@ func (c *portablePreviewCLI) calibrateDetectors() {
 // assertion: ordinary startup otherwise purges the selected abandoned fixture
 // and, in the legacy-only case, renames the old application-support tree.
 func TestImportPortablePreviewStartupReadOnlyControls(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			for _, order := range []string{"import_first", "prefix_stdin"} {
@@ -417,6 +418,7 @@ func TestImportPortablePreviewStartupReadOnlyControls(t *testing.T) {
 }
 
 func TestImportPortablePreviewFlagOrderAndStdin(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	first := fixture.preview(nil, "import", "--preview-portable", fixture.requestPath, "--json")
 	second := fixture.preview(nil, "--json", "import", "--preview-portable="+fixture.requestPath)
@@ -428,6 +430,7 @@ func TestImportPortablePreviewFlagOrderAndStdin(t *testing.T) {
 }
 
 func TestImportPortablePreviewDelimiterValueStartupControl(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, startup)
@@ -443,6 +446,7 @@ func TestImportPortablePreviewDelimiterValueStartupControl(t *testing.T) {
 }
 
 func TestImportPortablePreviewStrictRequestRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"duplicate", "unknown", "missing", "null", "case", "future", "wrong_type", "unicode", "surrogate", "trailing", "oversized", "depth", "mapping_count"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -508,6 +512,7 @@ func TestImportPortablePreviewStrictRequestRefusals(t *testing.T) {
 }
 
 func TestImportPortablePreviewModeRefusalsBeforeStartup(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		args func(string) []string
@@ -531,6 +536,7 @@ func TestImportPortablePreviewModeRefusalsBeforeStartup(t *testing.T) {
 }
 
 func TestImportPortablePreviewSelectedFileRefusals(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_store", "source_alias", "artifact_alias", "source_file_alias", "source_file_directory", "traversal", "oversized_artifact", "oversized_source", "source_hash", "invalid_artifact", "private_store_mode", "request_alias"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -597,6 +603,7 @@ func TestImportPortablePreviewSelectedFileRefusals(t *testing.T) {
 }
 
 func TestImportPortablePreviewDigestBindsSelection(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"source_bytes", "artifact_text", "mapping", "physical_inode"} {
 		t.Run(change, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -670,6 +677,7 @@ func (c *portablePreviewCLI) archivePlan() (*platformimport.ArchiveStore, platfo
 }
 
 func TestImportPortablePreviewActualDestinationOwnership(t *testing.T) {
+	t.Parallel()
 	for _, occupancy := range []string{"foreign_equal_bytes", "committed_owned"} {
 		t.Run(occupancy, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -701,6 +709,7 @@ func TestImportPortablePreviewActualDestinationOwnership(t *testing.T) {
 }
 
 func TestImportPortablePreviewTextDoesNotHijackOtherVerbs(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "ordinary")
 	out, stderr, code := fixture.run(nil, "tell", "portable-registry-project", "--from=you", "--", "--preview-portable")
 	if code != 0 || stderr != "" || !strings.Contains(out, "Posted note") || strings.Contains(out, "review_digest") {

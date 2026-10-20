@@ -12,6 +12,7 @@ import (
 )
 
 func TestObsidianCLIInspectsAndAppliesOnlyAnExactReviewedVaultPlan(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	vault := filepath.Join(c.home, "vault")
 	if err := os.MkdirAll(filepath.Join(vault, ".obsidian"), 0o700); err != nil {
@@ -79,6 +80,7 @@ func TestObsidianCLIInspectsAndAppliesOnlyAnExactReviewedVaultPlan(t *testing.T)
 }
 
 func TestObsidianCLIRealBinaryDurableSetupRefusalAndReplay(t *testing.T) {
+	t.Parallel()
 	f := newBindingSetupCLI(t)
 	vault := filepath.Join(f.c.home, "configured-vault")
 	marker := filepath.Join(vault, ".obsidian")

@@ -15,6 +15,7 @@ import (
 )
 
 func TestMessagingHistoryCLIExactReplyAndReadOnlyPrivacy(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	c.gitRepo("beta")
@@ -105,6 +106,7 @@ func TestMessagingHistoryCLIExactReplyAndReadOnlyPrivacy(t *testing.T) {
 	}
 }
 func TestMessagingHistoryCLIProviderFilterAndSourceIdentity(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	root := filepath.Join(c.home, "Library", "Application Support", "commandem")

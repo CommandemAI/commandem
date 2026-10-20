@@ -108,6 +108,7 @@ func archiveInspectCLIRefused(c *portablePreviewCLI, exit int, args ...string) {
 
 // canonical/import_first is the qualifying real-main omission selector.
 func TestImportArchiveInspectStartupBoundaryControls(t *testing.T) {
+	t.Parallel()
 	for _, startup := range []string{"canonical", "legacy"} {
 		t.Run(startup, func(t *testing.T) {
 			for _, order := range []string{"import_first", "prefix"} {
@@ -136,6 +137,7 @@ func TestImportArchiveInspectStartupBoundaryControls(t *testing.T) {
 }
 
 func TestImportArchiveInspectReadOnlyRetentionEnvironments(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	fixture.calibrateDetectors()
 	_, _, receipt := archiveInspectCLIApply(fixture)
@@ -151,6 +153,7 @@ func TestImportArchiveInspectReadOnlyRetentionEnvironments(t *testing.T) {
 }
 
 func TestImportArchiveInspectCurrentOwnershipNotHistoricalCompletion(t *testing.T) {
+	t.Parallel()
 	for _, treatment := range []string{"changed_same_inode", "equal_bytes_new_inode", "absent", "malformed_proof"} {
 		t.Run(treatment, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -206,6 +209,7 @@ func TestImportArchiveInspectCurrentOwnershipNotHistoricalCompletion(t *testing.
 }
 
 func TestImportArchiveInspectSelectorDomainAndSourceIndependence(t *testing.T) {
+	t.Parallel()
 	fixture := newPortablePreviewCLI(t, "canonical")
 	review, _, receipt := archiveInspectCLIApply(fixture)
 	output, diagnostics, code := portableApplyRun(fixture, nil, nil, archiveSetupCLIArgs(fixture.store, "standard")...)
@@ -232,6 +236,7 @@ func TestImportArchiveInspectSelectorDomainAndSourceIndependence(t *testing.T) {
 }
 
 func TestImportArchiveInspectInvocationAndMissingEvidenceAreReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, defect := range []string{"missing_root", "missing_id", "missing_mode", "short_id", "uppercase_id", "missing_json", "false_json", "privacy", "apply", "setup", "review", "portable", "cursor", "extra_positional", "unknown_flag", "missing_lock", "missing_root_directory"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newPortablePreviewCLI(t, "canonical")
@@ -278,6 +283,7 @@ func TestImportArchiveInspectInvocationAndMissingEvidenceAreReadOnly(t *testing.
 }
 
 func TestImportArchiveInspectStringOperandsDoNotFallThrough(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"inspect-archive", "operation-id", "setup-archive", "preview-portable", "apply-portable", "preview-cursor", "apply-cursor", "review-digest", "privacy"} {
 		t.Run(name, func(t *testing.T) {
 			for _, value := range []string{"-", "--", "import"} {

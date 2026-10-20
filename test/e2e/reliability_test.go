@@ -12,6 +12,7 @@ import (
 )
 
 func TestReliabilityCLIReportsIncompleteSamplesAndPrivacyWithoutWrites(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "Library", "Application Support", "commandem")
 	if runtime.GOOS != "darwin" {

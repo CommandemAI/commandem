@@ -150,6 +150,7 @@ support.html
 troubleshooting.html`
 
 func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
+	t.Parallel()
 	actual := strings.Fields(siteLaunchObserved41HTML)
 	if len(actual) != 41 {
 		t.Fatal("INVALID: recorded actual dist fixture lost a filename")

@@ -15,6 +15,7 @@ import (
 // proven at the CLI (not just internal/codescan.Check) level. No network, no
 // fake binary needed (codescan is a pure Go content scan).
 func TestCodescanFindsVulnerablePattern(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("codescandemo")
 
@@ -122,6 +123,7 @@ func TestCodescanFindsVulnerablePattern(t *testing.T) {
 // clean and must NOT enter attention -- the sibling control to the positive
 // case above (a detector that only ever fires is not measured, it's asserted).
 func TestCodescanCleanRepoNoAttention(t *testing.T) {
+	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("codescanclean")
 

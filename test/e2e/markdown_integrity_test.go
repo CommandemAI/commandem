@@ -13,6 +13,7 @@ import (
 )
 
 func TestCollaborationCLIProtectsEditedMarkdownMetadata(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unknown_metadata", "missing_header", "crlf_header", "duplicate_metadata", "duplicate_nested", "duplicate_escaped", "case_alias", "nested_case_alias", "unicode_case_alias"} {
 		t.Run(mode, func(t *testing.T) {
 			c := newCLI(t)
