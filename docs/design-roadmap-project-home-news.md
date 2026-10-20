@@ -1,6 +1,6 @@
 # Roadmap as a project homepage
 
-Status: owner-approved phased work. Exact-project aggregation, the bounded v1 API/generated contract and native receiver are qualified prerequisites. The bounded native Roadmap news source and its finite synthetic mounted qualification are recorded below; final full-application, handbook and integration/install acceptance remain pending. Older paging and a universal live-update guarantee remain outside this slice. See docs/design-875-project-activity-scope.md and docs/design-875-project-news-contract.md.
+Status: owner-approved phased work. Exact-project aggregation, the bounded v1 API/generated contract and native receiver are qualified prerequisites. The bounded native Roadmap news source, finite synthetic mounted qualification and final unfiltered application suite are accepted below; handbook browser acceptance and normal integration/install remain pending. Older paging and a universal live-update guarantee remain outside this slice. See docs/design-875-project-activity-scope.md and docs/design-875-project-news-contract.md.
 
 The owner wants a scrollable live project-news area at the top of each Roadmap. Make the page answer what changed, what needs attention, and what is next. Preserve the Roadmap route, mission references, clickable pulse, next action and existing engineering-health information.
 
@@ -25,7 +25,7 @@ Roadmap has a history of ideal-height/nested-lazy layout wedges. Do not drop a l
 3. Prototype the compact native card using synthetic events. Compare short/tall windows, light/dark/authored themes, empty/error/partial/recovery, project-switch races, many updates, scrolling older, reduced motion, editor/selection continuity and request cancellation. New-items delivery must be demonstrated without reader jumps.
 4. Review screenshots and the sample controls before broad rollout to desktop/web/mobile. No provider summary is required for the initial recorded-event feed; routine token/tool output does not become project news automatically.
 
-Confidence: exact-project aggregation, the versioned API and native receiver have separate source-bound controls and receipts. The private native leaf has reviewed source, mounted news/mission reading-position observations and root-reviewed synthetic images; its narrowly scoped draft qualification is recorded below with the matching three-case result. Those observations do not substitute for the pending final unfiltered application suite, handbook verification, normal integration or install verification. Original failed and invalid runs remain retained. No owner-history or provider validation is claimed.
+Confidence: exact-project aggregation, the versioned API and native receiver have separate source-bound controls and receipts. The private native leaf has reviewed source, mounted news/mission reading-position observations and root-reviewed synthetic images; its narrowly scoped draft qualification is recorded below with the matching three-case result. The final unfiltered application suite is accepted with its exact scope below. These finite observations do not substitute for the still-pending handbook browser gates, normal integration or install verification. Original failed and invalid runs remain retained. No owner-history or provider validation is claimed.
 
 ## Native visible slice: source and finite qualification (2026-10-20)
 
@@ -134,10 +134,21 @@ field/editor identity, selection and first responder are observed separately
 from task backing restoration through the installed `mission/1` and `mission/0` links;
 Glance uses actual Add-enabled empty/text/whitespace opposites. This result does
 not cover comment/title/due drafts, submission, or explicit apply with a live
-draft. The final unfiltered application batch, handbook gates, normal integration
-and install verification remain pending. Scripted closed results do not
+draft. The final unfiltered application batch is accepted below; the original
+handbook browser accessibility/richness gates, normal integration and install
+verification remain pending. Scripted closed results do not
 establish child/FD ownership; that claim belongs to the separate real transport
 controls. M875's visible-layout task remains open until its remaining gates
 complete. Preregistration, source pins, raw failed controls and subsequent
 results are retained under the local orchestration evidence directory for
 `codex-project-news-native-ui-20261020`.
+
+## Final native batch and remaining browser gate
+
+The normal d1ca source on whole903 completed the unfiltered native suite naturally in 969.083 seconds: exactly 3,867 method identities, 3,809 passes, the 58 expected skips, and zero failures. All 1,183 native source paths and hashes stayed exact. An independent parser checked starts, terminal statuses, the full identity set and every ID-bound skip reason; root reviewed the reasons, including the unchanged disconnected-device category without exporting its identity. The four new skips are explicit lifecycle/capture opt-ins, not passes. The separately admitted sample images and strong three-case draft controls remain independent receipts.
+
+Buffered output paused before the snapshot test footer. A one-second sample identified XCTest waiting for its render subprocess; that unchanged test had previously passed in 271.107 seconds. The helper finished naturally in this batch, with all three observed owned native processes absent afterward. No deadlock, source regression or performance improvement is attributed from that observation.
+
+The source-bound handbook amendment preserves 187 prior review keys, all 327 old surface records and historical citations, adding ten explicit contracts and six controls. Site verification and reference unit/search gates pass. The original local browser accessibility gate twice timed out during its first Page.navigate, after its planted-defect self-test but before handbook assertions; reference richness was not reached. These failures remain evidence. The retry's immediate resource check found a remaining owned process group; a later check recorded its natural disappearance without changing the original receipt.
+
+A separately admitted finite contrast delivered the same 157-byte healthy fixture through a data URL, with a real wrong-marker opposite rejected by the same observer. Its HTTP counterpart passed Node preflight with the exact bytes and emitted the intended CDP Network request, but the owned HTTP server received no browser request and Page.navigate did not reply within the unchanged 30-second bound. Guarded samples of the owned browser and network helper passed their identity opposites; their stacks showed generic waits and stripped offsets, so the specific cause remains unknown. The diagnostic closed its servers and joined its owned browsers after targeted termination; this is scoped cleanup, not natural browser acceptance. It neither changes nor passes the original handbook assertions. The original docs-a11y and browser-richness gates, normal integration and the standard no-kill install remain pending.

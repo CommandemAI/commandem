@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-18",
-  "source": "0a41b4e9b71679021f6cb8f4bdf14bc2a3458991",
+  "source": "d1ca2d14a46a91a7d8c9478123c28cb59758bb90",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -2941,6 +2941,60 @@
         "type": "Button"
       },
       "target": "reference-preferences.html#refresh-voices-declaration"
+    },
+    "control:ProjectNewsRegion:Button:Retry": {
+      "evidence": {
+        "kind": "control",
+        "key": "Retry",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "control:ProjectNewsRegion:Button:View updates": {
+      "evidence": {
+        "kind": "control",
+        "key": "View updates",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "control:ProjectNewsRegion:Button:Refresh": {
+      "evidence": {
+        "kind": "control",
+        "key": "Refresh",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "control:ProjectNewsRegion:Button:Show latest updates": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show latest updates",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "control:ProjectNewsRegion:Button:Open recorded source": {
+      "evidence": {
+        "kind": "control",
+        "key": "Open recorded source",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "control:ProjectNewsRegion:Button:Done": {
+      "evidence": {
+        "kind": "control",
+        "key": "Done",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
     }
   }
 }

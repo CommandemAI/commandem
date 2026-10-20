@@ -136,6 +136,16 @@ CONTRACTS = tuple(dict.fromkeys((
     "internal/collabsync/recovery_inbox.go",
     "menubar/Sources/CommandemMenuBar/LocalCommentsThread.swift",
     "menubar/Sources/CommandemMenuBar/SecondaryPanePreview.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsText.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectRoadmapCompanion.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsSessions.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsVisibilityProbe.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsReader.swift",
+    "menubar/Sources/CommandemMenuBar/ProjectNewsTransport.swift",
+    "contract/Package.swift",
+    "contract/gen/swift/ProjectNews.g.swift",
+    "contract/gen/swift/ProjectNewsUnavailable.g.swift",
 ) + SOURCES + ("cmd/commandem/man.go",)))
 ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
 REVIEW_FILES = ("scripts/site_styles.py", "scripts/site_screenshots.py", "scripts/build-gallery.py", "gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
