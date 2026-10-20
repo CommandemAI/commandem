@@ -2,19 +2,29 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// seedDirectiveSyncProject registers one project (a real git-ish dir with no
-// CLAUDE.md yet, so it starts out of date) under a temp HOME's registry.
+// seedDirectiveSyncProject registers one real Git project with no CLAUDE.md
+// yet, so it starts out of date, under a temp HOME's registry.
 func seedDirectiveSyncProject(t *testing.T, name string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
+	// The shared guidance writer refuses an unverifiable .git marker. Use a
+	// real repository while keeping fixture config and hooks private.
+	for _, args := range [][]string{
+		{"init", "--quiet", "-b", "main", "--template=" + t.TempDir()},
+		{"config", "--local", "core.hooksPath", t.TempDir()},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture git %v: %v\n%s", args, err, out)
+		}
 	}
 	if code, out := execVerb(t, "init", dir, "--name", name); code != 0 {
 		t.Fatalf("init %s failed: %s", name, out)

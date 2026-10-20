@@ -150,6 +150,11 @@ func checkDirectiveSync(send notifySender) error {
 				}
 				group, _ := groupDirectivesFor(gmap)(c.Name)
 				n, aerr := brief.ApplyProject(c, directives, group, false)
+				if aerr != nil {
+					// A dirty target or unavailable write receipt is a disclosed
+					// refusal, never a silently successful automatic refresh.
+					fmt.Fprintf(os.Stderr, "commandem: directive-sync incomplete for %s (written=%d): %v\n", st.Project, n, aerr)
+				}
 				if aerr == nil && n > 0 {
 					applied = append(applied, st.Project)
 				}

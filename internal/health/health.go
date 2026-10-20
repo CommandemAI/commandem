@@ -528,6 +528,8 @@ func checkGitClean(workingDir string) Result {
 	return r
 }
 
+const briefLessonsOnlyCurrentMessage = "brief directives current; recorded lessons differ (refresh explicitly with commandem brief --apply)"
+
 // Keep the stable check ID for existing clients, while auditing every mirror.
 func checkCLAUDEMDBrief(name, workingDir string) Result {
 	result := Result{Name: "claudemd_brief", Status: StatusSkip, Message: "no CLAUDE.md"}
@@ -541,7 +543,9 @@ func checkCLAUDEMDBrief(name, workingDir string) Result {
 			r.Status = StatusFail
 			return r
 		}
-		if r.Status == StatusPass {
+		if r.Status == StatusPass && (result.Message != briefLessonsOnlyCurrentMessage || r.Message == briefLessonsOnlyCurrentMessage) {
+			// Preserve a history-only note from an earlier mirror. A later
+			// fully current mirror must not silently hide that distinction.
 			result = r
 		}
 	}
@@ -571,21 +575,24 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 		r.Message = "could not load directives"
 		return r
 	}
-	// Compose through the SAME per-project path `brief --apply` writes
-	// (modules + conditionally filtered prose + group + lessons) --
-	// comparing against a partial composition flagged every briefed repo
-	// permanently "out of date".
-	block := brief.RenderBlock(expectedBriefContent(name, workingDir, directives))
-	_, action := brief.Merge(string(existing), block)
+	// Directive freshness is independent of rotating historical lessons.
+	// The shared comparator preserves only an unambiguous recorded section;
+	// authored directive input is composed separately and never stripped.
+	action, lessonsOnly := brief.GuidanceFreshness(string(existing),
+		expectedBriefContentWithoutLessons(name, workingDir, directives),
+		expectedBriefContent(name, workingDir, directives))
 
 	switch action {
 	case brief.ActionInSync:
 		r.Status = StatusPass
 		r.Message = "brief current"
+		if lessonsOnly {
+			r.Message = briefLessonsOnlyCurrentMessage
+		}
 	case brief.ActionSkip:
 		r.Status = StatusFail
-		r.Message = "managed block has malformed markers"
-		r.FixHint = "fix the markers manually, then run `commandem brief --apply`"
+		r.Message = "managed block has malformed markers or ambiguous historical lessons"
+		r.FixHint = "review the managed block manually, then run `commandem brief --apply`"
 	default:
 		r.Status = StatusFail
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
@@ -1496,38 +1503,38 @@ func expectedBriefContent(name, workingDir, directives string) string {
 	return brief.ComposeForProject(name, workingDir, gmap[name], directives)
 }
 
+func expectedBriefContentWithoutLessons(name, workingDir, directives string) string {
+	gmap, _ := registry.GroupMap()
+	return brief.ComposeForProjectWithoutLessons(name, workingDir, gmap[name], directives)
+}
+
 func applyFixBrief(name, workingDir string, c *Result) bool {
 	directives, _, err := brief.LoadOrScaffoldDirectives()
 	if err != nil {
 		return false
 	}
-	block := brief.RenderBlock(expectedBriefContent(name, workingDir, directives))
-	changed := false
-	for _, filename := range brief.Targets(workingDir, false) {
-		path := filepath.Join(workingDir, filename)
-		existing, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			*c = checkCLAUDEMDBrief(name, workingDir)
-			return false
-		}
-		next, action := brief.Merge(string(existing), block)
-		if action == brief.ActionSkip {
-			*c = checkCLAUDEMDBrief(name, workingDir)
-			return false
-		}
-		if action == brief.ActionInSync {
-			continue
-		}
-		if err := brief.AtomicWrite(path, []byte(next)); err != nil {
-			c.Status = StatusFail
-			c.Message = fmt.Sprintf("write %s: %v", filename, err)
-			return false
-		}
-		changed = true
+	plan, err := brief.PlanGuidance(workingDir,
+		expectedBriefContentWithoutLessons(name, workingDir, directives), false, false)
+	if err != nil {
+		*c = Result{Name: "claudemd_brief", Status: StatusFail, Message: "brief sync deferred: " + err.Error()}
+		return false
+	}
+	written, err := plan.Apply(brief.WriteOrigin{Writer: "health_claudemd_fix", Trigger: "health_fix"})
+	if err != nil {
+		// Retain the shared fixed refusal instead of recomputing generic
+		// stale/fixable state. A later error can follow successful renames;
+		// failure is still failure, with its actual write count disclosed.
+		*c = Result{Name: "claudemd_brief", Status: StatusFail,
+			Message: fmt.Sprintf("brief sync deferred (written=%d): %v", written, err)}
+		return false
 	}
 	*c = checkCLAUDEMDBrief(name, workingDir)
-	if changed && c.Status == StatusPass {
-		c.Message = "brief synced (applied)"
+	if written > 0 && c.Status == StatusPass {
+		if c.Message == briefLessonsOnlyCurrentMessage {
+			c.Message = "brief synced (applied); recorded lessons retained (refresh explicitly with commandem brief --apply)"
+		} else {
+			c.Message = "brief synced (applied)"
+		}
 		return true
 	}
 	return false

@@ -29,15 +29,41 @@ func TestAgentWorkbenchConfigIsDerivedBriefTarget(t *testing.T) {
 	}
 }
 
-// briefSyncOne is what powers the AGENTS.md/GEMINI.md mirrors (and the
-// CLAUDE.md write): it creates the file with the managed block, is in-sync
-// on a re-run, and preserves user prose around the block on an update.
+// Project-level shared planning powers the mirror tests as well as the CLI.
+// Keep every receipt/state path private; no standalone AtomicWrite helper may
+// bypass the project-wide guidance write policy.
+func briefTestProjectSync(t *testing.T, dir, composed string, apply bool) (changed, errored bool) {
+	t.Helper()
+	plan, err := brief.PlanGuidance(dir, composed, true, true)
+	if err != nil {
+		return false, true
+	}
+	for _, target := range plan.Targets {
+		changed = changed || target.Changed
+	}
+	if apply {
+		if _, err := plan.Apply(brief.WriteOrigin{Writer: "brief_apply", Trigger: "explicit"}); err != nil {
+			return changed, true
+		}
+	}
+	return changed, false
+}
+
+func briefTestProjectIsolate(t *testing.T) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+}
+
 func TestBriefSyncOneCreatePreserveResync(t *testing.T) {
+	briefTestProjectIsolate(t)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "AGENTS.md")
 
 	// Create.
-	changed, errored := briefSyncOne("proj (AGENTS.md)", p, "## Test\n\nrule one.", true)
+	changed, errored := briefTestProjectSync(t, dir, "## Test\n\nrule one.", true)
 	if !changed || errored {
 		t.Fatalf("create: changed=%v errored=%v, want true/false", changed, errored)
 	}
@@ -47,7 +73,7 @@ func TestBriefSyncOneCreatePreserveResync(t *testing.T) {
 	}
 
 	// Re-sync is a no-op.
-	if changed, _ := briefSyncOne("proj (AGENTS.md)", p, "## Test\n\nrule one.", true); changed {
+	if changed, _ := briefTestProjectSync(t, dir, "## Test\n\nrule one.", true); changed {
 		t.Error("identical re-sync should report no change (in-sync)")
 	}
 
@@ -55,7 +81,7 @@ func TestBriefSyncOneCreatePreserveResync(t *testing.T) {
 	if err := os.WriteFile(p, []byte("# My Agents\n\nmy prose.\n\n"+string(got)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	briefSyncOne("proj (AGENTS.md)", p, "## Test\n\nrule TWO.", true)
+	briefTestProjectSync(t, dir, "## Test\n\nrule TWO.", true)
 	updated, _ := os.ReadFile(p)
 	if !strings.Contains(string(updated), "my prose.") {
 		t.Error("user prose was not preserved across an update")
@@ -67,9 +93,10 @@ func TestBriefSyncOneCreatePreserveResync(t *testing.T) {
 
 // Dry-run writes nothing but reports the file WOULD change.
 func TestBriefSyncOneDryRun(t *testing.T) {
+	briefTestProjectIsolate(t)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "GEMINI.md")
-	changed, _ := briefSyncOne("proj", p, "## X\n\nrule.", false)
+	changed, _ := briefTestProjectSync(t, dir, "## X\n\nrule.", false)
 	if !changed {
 		t.Error("dry-run on a missing file should report it WOULD change")
 	}

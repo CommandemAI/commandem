@@ -43,46 +43,6 @@ func briefEdit() int {
 	return 0
 }
 
-// cmdBrief propagates commandem-awareness + the standing directives into
-// each registered project's CLAUDE.md, inside a delimited managed
-// block (everything the user wrote is preserved). Dry-run by default
-// (it writes into N committed repos - the blast radius must be
-// visible first); `--apply` performs the writes. Mirrors the
-// ask/approve dry-run-first safety posture.
-// briefSyncOne merges the managed directives block into one agent-context
-// file (CLAUDE.md / AGENTS.md / GEMINI.md), preserving any user prose, and
-// prints the per-file status line. It honors dry-run (apply=false writes
-// nothing). Returns whether the file changed and whether it errored. label
-// is the display name (the project, plus the filename for mirrors).
-func briefSyncOne(label, path, composed string, apply bool) (changed, errored bool) {
-	existing := ""
-	if b, e := os.ReadFile(path); e == nil {
-		existing = string(b)
-	} else if !os.IsNotExist(e) {
-		fmt.Printf("  error     %s  (%v)\n", label, e)
-		return false, true
-	}
-	next, action := brief.Merge(existing, brief.RenderBlock(composed))
-	switch action {
-	case brief.ActionInSync:
-		fmt.Printf("  in-sync   %s\n", label)
-		return false, false
-	case brief.ActionSkip:
-		fmt.Printf("  skip      %s  (hand-edited markers - fix manually)\n", label)
-		return false, true
-	}
-	if !apply {
-		fmt.Printf("  %-9s %s  (would write %s)\n", action, label, path)
-		return true, false
-	}
-	if e := brief.AtomicWrite(path, []byte(next)); e != nil {
-		fmt.Printf("  error     %s  (%v)\n", label, e)
-		return true, true
-	}
-	fmt.Printf("  %-9s %s\n", action, label)
-	return true, false
-}
-
 // isAgentWorkbenchConfig identifies the synthetic registry entries created by
 // `commandem workbench new`. Their instruction files are versioned content
 // inherited from trunk: rewriting them during a fleet brief sweep dirties an
@@ -98,6 +58,9 @@ func isAgentWorkbenchConfig(c registry.ProjectConfig) bool {
 	return brief.IsAgentWorkbenchConfig(c)
 }
 
+// cmdBrief propagates commandem-awareness and standing directives into each
+// registered project's guidance files. Preview is the default; explicit apply
+// uses one shared project plan, so every target passes the same safety policy.
 func cmdBrief(cmd *cobra.Command, args []string) int {
 	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: brief accepts at most one exact project name")
@@ -217,23 +180,51 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		// conditionally filtered global prose (C5: iCloud/container
 		// sections render only where the repo's Facts say they apply) +
 		// the group section + the project's own memory lessons (C1).
-		// health's claudemd_brief check composes through the same
-		// function, so the two can never drift.
+		// This explicit command refreshes lessons. Health and unattended
+		// sync use the shared planner without refreshing recorded history.
 		composed := brief.ComposeForProject(c.Name, c.WorkingDir, gmap[c.Name], directives)
-		for _, name := range brief.Targets(c.WorkingDir, mirrors) {
-			ch, er := briefSyncOne(c.Name+" ("+name+")", filepath.Join(c.WorkingDir, name), composed, apply)
-			if ch {
-				changed++
+		plan, err := brief.PlanGuidance(c.WorkingDir, composed, mirrors, true)
+		if err != nil {
+			fmt.Printf("  deferred  %s  (%v)\n", c.Name, err)
+			errs++
+			continue
+		}
+		blocked := false
+		for _, target := range plan.Targets {
+			if target.Action == brief.ActionSkip {
+				fmt.Printf("  skip      %s (%s)  (marker_conflict; project not written)\n", c.Name, target.Name)
+				blocked = true
 			}
-			if er {
+		}
+		if blocked {
+			errs++
+			continue
+		}
+		if apply {
+			written, err := plan.Apply(brief.WriteOrigin{Writer: "brief_apply", Trigger: "explicit"})
+			changed += written
+			if err != nil {
+				fmt.Printf("  deferred  %s  (%v)\n", c.Name, err)
 				errs++
+				continue
+			}
+		}
+		for _, target := range plan.Targets {
+			label := c.Name + " (" + target.Name + ")"
+			if !target.Changed {
+				fmt.Printf("  in-sync   %s\n", label)
+			} else if !apply {
+				changed++
+				fmt.Printf("  %-9s %s  (would write %s)\n", target.Action, label, filepath.Join(c.WorkingDir, target.Name))
+			} else {
+				fmt.Printf("  %-9s %s\n", target.Action, label)
 			}
 		}
 	}
 
 	fmt.Println()
 	if errs > 0 {
-		fmt.Fprintf(os.Stderr, "commandem: %d file(s) errored.\n", errs)
+		fmt.Fprintf(os.Stderr, "commandem: %d project(s) deferred or errored.\n", errs)
 	}
 	if !apply {
 		fmt.Printf("commandem: dry run - %d file(s) would change. "+

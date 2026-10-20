@@ -10,11 +10,9 @@ import (
 
 func writeProjectDir(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return dir
+	// Freshness and apply stability do not require Git. A bare .git directory
+	// is an unverifiable repository, so use an ordinary project folder.
+	return t.TempDir()
 }
 
 // TestOutOfDateProjectsDetectsMissingBlock: a project with no CLAUDE.md at

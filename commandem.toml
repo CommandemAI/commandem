@@ -21747,9 +21747,9 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-77df8e59"
   design = "docs/design-guidance-writer-audit.md"
-  title = "Audit generated guidance rewrites before choosing a safe refresh policy"
-  status = "done"
-  note = "Trigger: coordinator saved a lessons-only rewrite of all three tracked guidance files that blocked fast-forward integration. Investigate renderer selection and every source writer in isolated synthetic fixtures; preserve owner files and dirty guidance preimages. Report proven mechanism, historical caller uncertainty, and a proposed guard/refresh policy; no product behavior change before coordinator relays the proposal to owner."
+  title = "Protect guidance writes and keep lesson refresh explicit"
+  status = "now"
+  note = "Owner approved 2026-10-20 after the retained writer audit. Current-source fixtures convicted dirty tracked guidance overwrites and automatic lesson rewrites. Shared preflight, explicit lesson refresh and content-free write receipts are qualified in private fixtures; coordinator full suites and integration remain pending. Historical mystery caller remains unknown; no live guidance rewrite or install."
   issue = 0
   estimate = "S"
 
@@ -21758,7 +21758,20 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify deterministic lesson selection and all writer/opposite paths in private fixtures; report proposed safety policy without changing behavior"
     done = true
 
+  [[mission.task]]
+    id = "t-d41fd244"
+    title = "Guard all guidance writers against dirty tracked targets; preserve automatic lesson snapshots and add content-free write-origin receipts, qualified by current-source real-writer controls"
+    done = true
+
   [[mission.comment]]
     text = "Audit source at aa6afaf9: ProjectLessons uses active same-project newest-three memory; frozen composition100x stable, foreign memory inert, new own memory changes only lessons while directive hash stays fixed. Private source overlays observed real AtomicWrite stacks for explicit brief apply, Health Fix and opt-in notify auto source-change; all3 write all3 tracked guide files despite one already dirty (nine intended safety RED assertions). Five read-only/disabled/same-source controls preserve all guide bytes. Saved18:12 IDs have newer commit-capture timestamps, but exact historical caller remains UNKNOWN; default ask/no current auto receipts and untimestamped app perf row cannot identify it. Proposed shared dirty-target preflight and explicit reviewed refresh for tracked primary, plus source write receipts; behavior unchanged pending owner review."
     at = "2026-10-16T04:10:22Z"
+
+  [[mission.comment]]
+    text = "Owner approval relayed verbatim by coordinator 2026-10-20: do all of those and approve experimental progress, including this guidance-writer fix. Audit doc landed 3d47572e. Current-source dirty baseline R2 yields three writer failures/nine file assertions; separate policy/receipt R2 has eleven PASS/ten intended FAIL nodes, including healthy read/clean/explicit opposites. First two fixture runs were INVALID due to unrelated untracked seed files and are retained; no product inference from them. Shared project preflight, explicit-only lessons refresh and content-free origin receipts now under implementation; no live guidance writes/provider/native/install."
+    at = "2026-10-20T19:57:26Z"
+
+  [[mission.comment]]
+    text = "Source READY: three real writers overwrote nine guidance files despite tracked dirt on unchanged product source. Shared guard now refuses tracked dirt, unknown Git and malformed mirrors; automatic writers retain recorded lessons and origin receipts disclose actual hashes/counts. Additional candidate casefold and malformed-preview negatives were qualified then matched. Exact 92 matching identities PASS; same 220 library and 66 CLI/E2E race identities PASS after documented dummy-Git fixture repairs with original assertions retained; scoped vet/build PASS. Normal hook result is recorded separately in the READY packet. Audit child preserved done; parent remains now pending coordinator full suites/integration. No full suite, live project apply, install, provider or historical-caller claim."
+    at = "2026-10-20T20:24:59Z"
 # <<< commandem roadmap <<<
