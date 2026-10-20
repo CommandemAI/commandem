@@ -807,6 +807,17 @@ finally:
  print(json.dumps(result))
 `
 
+// The owned PTY controller uses the Python 3 standard library, not a
+// Homebrew installation or a particular Python minor version.
+func templateExecutionPython(t *testing.T) string {
+	t.Helper()
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python 3 is required for the owned Swarm PTY controller fixture")
+	}
+	return python
+}
+
 func TestSwarmTemplateExecuteSnapshotDuringConfirmation(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("private Darwin PTY instrument; no other-host qualification")
@@ -815,10 +826,7 @@ func TestSwarmTemplateExecuteSnapshotDuringConfirmation(t *testing.T) {
 		t.Run(answer, func(t *testing.T) {
 			f := newTemplateExecutionFixture(t)
 			self, _ := os.Executable()
-			python := "/opt/homebrew/opt/python@3.14/bin/python3.14"
-			if _, err := os.Stat(python); err != nil {
-				t.Fatal("INVALID_S8E_PTY_PYTHON", err)
-			}
+			python := templateExecutionPython(t)
 			replacement := filepath.Join(f.root, "replacement")
 			if err := os.Mkdir(replacement, 0700); err != nil {
 				t.Fatal(err)
@@ -953,7 +961,7 @@ func TestSwarmTemplateExecutePTYErrorCleanup(t *testing.T) {
 	}
 	f := newTemplateExecutionFixture(t)
 	self, _ := os.Executable()
-	python := "/opt/homebrew/opt/python@3.14/bin/python3.14"
+	python := templateExecutionPython(t)
 	script := filepath.Join(f.root, "foreground_controller.py")
 	if err := os.WriteFile(script, []byte(templateExecutionPTYController), 0600); err != nil {
 		t.Fatal(err)
@@ -1041,7 +1049,7 @@ func TestSwarmTemplateExecuteInheritedDefaultsAtDispatch(t *testing.T) {
 	}
 	t.Setenv("S8E_DEFAULTS_MUTATION", "1")
 	self, _ := os.Executable()
-	python := "/opt/homebrew/opt/python@3.14/bin/python3.14"
+	python := templateExecutionPython(t)
 	script := filepath.Join(f.root, "foreground_controller.py")
 	if err = os.WriteFile(script, []byte(templateExecutionPTYController), 0600); err != nil {
 		t.Fatal(err)
