@@ -20798,6 +20798,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-37a01800"
     title = "Diagnose unmodified AppKit transcript initial-bottom/readiness variability with delivered geometry controls; retain Oct20 full pending636-to401 and class initial-distance848 failures, do not label inherited or change scroll policy without causal evidence"
 
+  [[mission.task]]
+    id = "t-589d18cf"
+    title = "Bound optional persisted workspace privacy-cache reads: qualify delivered FIFO, static symlink and serialized-size negatives; preserve authoritative fallback, cache v2, memo and deliberate unchanged-HEAD behavior."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
     at = "2026-10-17T12:01:03Z"
@@ -20865,6 +20870,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 shortcut/tab union full1 failed pending option offset636->401; unchanged class passed pending but failed AtBottomOnly initial distance848. Clean-main working-source class10PASS and unchanged full rerun3730PASS54SKIP0FAIL do not establish inheritance. Private three-arm readiness instrument passes healthy-follow, intentional scrolled-up and pending, but does not reproduce636; source observer compile R1 invalid retained. Mechanism UNKNOWN; open task is diagnosis, not shipped scroll fix. Durable codex-native-shortcut-union-20261020 and codex-first-tab-parity-20261020/scroll-readiness evidence."
     at = "2026-10-20T08:02:26Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded cache-reader task t-589d18cf: unchanged source admitted a static cache symlink and valid16MiB+1 entry; owned FIFO handshake/kernel rendezvous/full synthetic delivery/natural join returned cachehit7. Three semantic RED leaves plus byte parent retained. Descriptor nofollow/nonblock, captured-size16MiB admission/read and observed metadata/close failure misses repair SAME12IDs to12PASS. Scoped cache family normal20/race20 identicalPASS0SKIP incl2inerthelpers; actual cachehit/dirtyHEAD, legacy/malformed fallback and memo retained; vet/build PASS. WindowsARM64+LinuxARM64 test binaries compile only, NOT runtime evidence; unsupported diskcache miss/authoritative fallback tests remain unexecuted. Writer/v2/memo/scanner/gate predicates unchanged, no ancestry/authenticity/global-memory/all-race claims. Parent staysNOW; normal hooks and root integration remain separate pending gates. See design-852-workspace-cache-reader.md."
+    at = "2026-10-20T18:54:40Z"
 
 [[mission]]
   id = "m-983a102b"

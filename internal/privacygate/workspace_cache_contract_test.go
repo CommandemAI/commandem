@@ -196,6 +196,9 @@ func TestWorkspaceCacheLegacyContractMiss(t *testing.T) {
 }
 
 func TestWorkspaceCacheCurrentContractHitAndDirtyLimit(t *testing.T) {
+	if _, supported := workspaceCacheOpenFlags(); !supported {
+		t.Skip("optional disk-cache hits require a qualified nonblocking no-follow open; unsupported fallback is tested separately")
+	}
 	root := workspaceContractFixture(t, workspaceContractMarker)
 	policy := workspaceContractPolicy()
 	first, err := WorkspaceScan(root, policy)
