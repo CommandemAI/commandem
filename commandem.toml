@@ -20659,16 +20659,29 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-ef24fde3"
   title = "Core: Recipe TOML frontmatter facets: mcp_servers and globs (borrowed from Gemini CLI bundling + Cursor rule a"
-  status = "later"
+  status = "now"
   note = "Owner request 2026-10-14: check the most-installed plugins for implementation ideas. Plan: docs/plans/2026-10-14-plugin-deepdive-mcp.md. Why: ties Part 1 and Part 2 together. Gemini CLI's extension manifest bundles MCP servers + commands + context under one declaration; Cursor's `.mdc` rules auto-attach via a `globs` pattern match against files in context. Both are additive, execution-free DATA facets — exactly the risk class `internal/recipe/recipe.go`'s existing `tags`/`stack`/`level` frontmatter facets already occupy (parsed, never executed, surfaced in `recipe ls --json`). Today a recipe that genuinely needs, say, the `playwright` MCP preset to do its job (a visual-regression recipe, a scraping recipe) has no way to declare that dependency; `commandem suggest` also has no way to know a recipe is relevant to the specific files currently dirty in a project, the way Cursor's `globs` auto-attach works for its rules. Scope: add two optional fields to `recipeFacets` (`internal/recipe/recipe.go:92-95`): `mcp_servers []string` (catalog preset names this recipe expects, e.g. `[\"playwright\"]`) and `globs []string` (path-glob patterns; a non-empty, matching glob against the project's current dirty files nudges `commandem suggest`'s ranking, mirroring Cursor's auto-attach-on-matching-files behavior, never auto-wiring or auto-executing anything). `recipe run` prints a one-line note (\"this recipe expects MCP server(s): playwright -- not currently added; `commandem mcp add <project> playwright` to add it\") when a declared `mcp_servers` entry is missing from the project's `.mcp.json`, but never adds it automatically (recipes stay prompt templates, not a dispatch mechanism). Acceptance: a golden-output test asserts a recipe fixture with `mcp_servers = [\"playwright\"]` and no `.mcp.json` entry prints the missing-preset note verbatim; a second test asserts `commandem suggest`'s ranking for a project with dirty files matching a recipe's `globs` pattern surfaces that recipe above an equally-recent but non-matching one. Fails today: `recipeFacets` has no `mcp_servers`/`globs` fields, and `recipe run`/`suggest` have no code path reading them. Depends: MCP catalog concrete presets Mission above (the missing-preset note needs real preset names to check against)"
   campaign = "Superior on every surface (2026-10-14 plan)"
   issue = 0
   priority = 60
   estimate = "S"
 
+  [[mission.task]]
+    id = "t-115171f0"
+    title = "Qualify recipe dependency-facet parsing and Markdown/bundle/version round trips with existing-API semantic RED/GREEN; preserve old fields/body and malformed/legacy controls, without runtime MCP attachment, glob evaluation or ranking."
+    done = true
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): gate m849-recipe-frontmatter-facets asserts internal/recipe parses an mcp_servers frontmatter facet; preflighted red against today's main. EXCLUDED from the [op] table for the first dry-run: status is 'later'."
     at = "2026-10-14T19:29:09Z"
+
+  [[mission.comment]]
+    text = "Coordinator approved bounded parsing/roundtrip child on 2026-10-20; this records the assignment, not owner design approval. Current-source existing-API baseline ran 24 named identities: 4 healthy PASS, 20 intended missing-facet/roundtrip/type/identity FAIL, no INVALID or skips. Preserve legacy body/header/bundle/version contracts. Runtime MCP warnings, preset lookup, glob evaluation, suggest ranking and auto-wiring stay deferred; broader Mission remains unfinished."
+    at = "2026-10-20T20:59:09Z"
+
+  [[mission.comment]]
+    text = "Bounded parse/roundtrip child t-115171f0 qualified on whole b6a2db01. Existing-API baseline compiled: 24 identities, 4 healthy PASS / 20 intended semantic FAIL, no INVALID; SAME24 matching PASS. Complete recipe package normal/race SAME57 PASS including 33 old identities, no FAIL/SKIP; scoped vet and private CLI build exit 0. Two production files add inert typed declarations and canonical/portable mappings; version.go, module files and test assertions remain exact. Original raw RED retained; normal hooks and coordinator integration are separate receipts. Parent stays now: runtime dependency warnings, glob evaluation, ranking and attachment remain deferred; no provider/network/native/full-suite/install claim."
+    at = "2026-10-20T21:08:08Z"
 
 [[mission]]
   id = "m-1d558e10"
