@@ -21621,7 +21621,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-3e49ff57"
   title = "Diagnose Codex pending-event overflow with phase-safe telemetry"
-  status = "now"
+  status = "done"
   note = "The owner reported Codex initialization event limit exceeded. Commandem buffers at most 64 unmatched RPC events and 16 MiB of Params+Result while awaiting a reply. The same helper runs during startup and steering, so the label can be misleading. The scoped log audit found no exact receipt; the historical phase and trigger remain unknown. Another Codex lane owns fake-server qualification and bounded phase/count/byte diagnostics, with no prompt contents or threshold increase. The budget is not a total wire/memory limit."
   issue = 0
   estimate = "XS"
@@ -21629,6 +21629,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-c00ef94d"
     title = "Qualify fake-server count/byte/start/steer boundaries and add payload-free phase diagnostics; preserve existing caps until actual cause is known"
+    done = true
 
   [[mission.comment]]
     text = "Read-only protocol review complete. Basic 64/65 and exact-byte/+1 boundaries are existing healthy/refusal contracts, not invented regressions. Expected failures to qualify: runtime overflow mislabeled initialization, raw stderr decoration leaking canaries, and an increment-pause path possibly swallowing an overflow after consuming a lifecycle event. Narrow source scope approved only after matching fake controls; preserve reply priority, FIFO, existing bounds, rejection versus held semantics and no automatic resend. Actual owner incident remains unclassified."
@@ -21637,4 +21638,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "M880 fake-only qualification: unchanged-source baseline reproduced three mechanisms (steering mislabeled initialization, raw stderr canary decoration, pause overflow continuing to a card). Separate matching treatments passed. Final focused race run passed 76 test nodes (66 substantive leaf outcomes), zero failures/skips/race warnings, natural 68.811s; owned process group absent. Existing 64-event/16MiB Params+Result accounting, matching reply priority, FIFO, rejection-vs-held and no-resend semantics preserved. Source candidate awaiting normal commit/integration review; no full suite, live provider, install or historical-cause claim. Causal doc docs/design-880-codex-rpc-backlog-guard.md; durable evidence codex-rpc-backlog-guard-20261020."
     at = "2026-10-20T11:15:33Z"
+
+  [[mission.comment]]
+    text = "M880 source and integration grade accepted by peer ac00a386. Final fake race controls passed 66 substantive leaves (76 JSON nodes), selected actual cmd16/e2e3 nodes passed including real CLI steering against a fake provider, and affected vet/build passed. Normal source hooks passed. Distinct typed guard fixes phase attribution, typed-only stderr privacy and pause terminality while preserving caps, Params+Result, FIFO, rejection/held and no replay. Normal Go-only land plus one CLI install are authorized next; running app/proxies stay untouched, distribution proof recorded separately. No full-suite, live provider or historical-cause claim."
+    at = "2026-10-20T11:20:57Z"
 # <<< commandem roadmap <<<

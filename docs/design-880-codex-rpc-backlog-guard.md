@@ -257,3 +257,25 @@ cards were source-reviewed but not independently exercised by the new
 fixture. No live provider call, spend, native run or install was performed.
 The historical trigger and cause remain **UNKNOWN**; the original negatives
 remain retained.
+
+## Selected CLI integration checks
+
+After source review, the integration owner authorized selected CLI
+regressions, affected vet/build, normal Go-only integration and one CLI
+installation. `cli-focused-r1` passed naturally in 26.607 s: 16 cmd test
+nodes across 11 top-level tests and 3 e2e tests, with no failures or skips.
+The selection includes the actual `TestCodexSteeringRealCLI`, which builds
+and drives the real CLI against a fake app-server, and its no-op provider
+helper. Cmd controls exercise approval hooks, transport capability, event
+contract, auth provenance and mobile steering acceptance/rejection/uncertain
+delivery. This was a nonempty, source-discovered selection, not a full CLI
+or e2e suite.
+
+Affected `go vet ./internal/agents ./cmd/commandem` passed in 0.812 s;
+`go build` of those two packages passed in 3.007 s. All three commands used
+private support roots and jobs 2; their source pins remained unchanged and
+their owned groups were absent after natural completion. The first source
+commit's normal fmt/vet/tidy/secret/roadmap/workbench gates passed in
+7.218 s. Later metadata gates, primary integration and installed CLI
+identity have separate durable receipts. Existing app processes and chat
+proxies are not hot-upgraded by replacing the CLI binary.
