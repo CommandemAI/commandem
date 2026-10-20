@@ -8,6 +8,13 @@
 # Go change silently keeps running the OLD logic in the app until
 # someone remembers `make install`. This hook closes that gap.
 #
+# Go installs via `make install-native` (single native-arch build), not
+# the universal `make install` -- this hook only ever needs to refresh
+# the Mac it is running on, and the amd64 cross-compile slice `make
+# install` also builds is pure overhead here (measured ~7-19s; see
+# install-native's Makefile comment). `make install` stays the universal,
+# distribution-facing target and is unaffected by this hook.
+#
 # Install with `make hooks` (copies this into .git/hooks/post-commit).
 # It is intentionally hand-installed + local: the pre-commit framework
 # manages only the pre-commit hook, so the two never conflict.
@@ -18,7 +25,7 @@ set -uo pipefail
 
 # Sanitize the hook environment BEFORE any git call or spawned build: git
 # exports an absolute GIT_DIR to hooks, which overrides -C/cwd discovery in
-# every child (make install, build.sh's SwiftPM git ops, commandem
+# every child (make install-native, build.sh's SwiftPM git ops, commandem
 # post-commit) -- the git-metadata corruption class of 2026-08-13. Full
 # rationale in scripts/git-hooks/pre-push, which shares this block.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
@@ -186,7 +193,7 @@ fi
 
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
-    [ "$go_changed" = 1 ] && echo "  would run: make install"
+    [ "$go_changed" = 1 ] && echo "  would run: make install-native"
     if [ "$swift_changed" = 1 ]; then
         if [ -e "$hookstate/native-hold" ]; then
             hold_holder="$(sed -n 's/^holder=//p' "$hookstate/native-hold" 2>/dev/null | head -1)"
@@ -199,22 +206,23 @@ if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
 fi
 
 # Go change -> install synchronously. It's the common case, it's fast
-# (~10-20s universal build), and finishing before the prompt returns
-# guarantees the next `commandem chat` the app spawns is the new binary.
+# (native-arch build only -- see the header comment), and finishing
+# before the prompt returns guarantees the next `commandem chat` the app
+# spawns is the new binary.
 if [ "$go_changed" = 1 ]; then
     if is_stale last-installed-go-sha; then
-        echo "post-commit: this tree does not contain the last-installed commit ($last) -- skipping make install so it doesn't regress the running binary. Sync past it (land/rebase), or run 'make install' yourself if this is deliberate." >&2
+        echo "post-commit: this tree does not contain the last-installed commit ($last) -- skipping make install-native so it doesn't regress the running binary. Sync past it (land/rebase), or run 'make install-native' yourself if this is deliberate." >&2
     else
-        echo "post-commit: Go change -> make install (refreshing ~/go/bin/commandem)..."
-        if make install; then
+        echo "post-commit: Go change -> make install-native (refreshing ~/go/bin/commandem)..."
+        if make install-native; then
             echo "post-commit: installed $(commandem version 2>/dev/null | head -1)"
             git rev-parse HEAD > "$hookstate/last-installed-go-sha" 2>/dev/null
         else
-            echo "post-commit: WARNING 'make install' failed — run it manually before testing." >&2
+            echo "post-commit: WARNING 'make install-native' failed — run it manually before testing." >&2
             # A stderr warning scrolls away, and AppUpdateWatch stays silent on a
             # FAILED install (the binary mtime never moved) -- exactly the
             # nine-hours-stale class. Notify like the swift path already does.
-            osascript -e 'display notification "make install FAILED — the running binary is stale. Run make install." with title "commandem post-commit"' >/dev/null 2>&1
+            osascript -e 'display notification "make install-native FAILED — the running binary is stale. Run make install-native." with title "commandem post-commit"' >/dev/null 2>&1
         fi
     fi
 fi
