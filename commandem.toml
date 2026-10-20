@@ -21578,19 +21578,34 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 distribution actually verified from clean main3fb7d088: one standard no-kill app plus universal CLI install, all four stages natural0. Installed/package89entry manifests exact;6MachO components ARM64; persistent deep/strict signature and designated requirements match; CLI VCS3fb7d088 modifiedfalse. Running app PID+birth preserved; owner chooses relaunch, no hot-update/HID/provider claim. Extra prebuild did not reuse cache in standard packager; duplicate compilation retained, invalidation cause UNKNOWN. Durable receipt: orchestration/evidence/codex-first-tab-parity-20261020/install-3fb7d0880230/. This following record changes roadmap metadata only, not installed code."
     at = "2026-10-20T08:36:29Z"
+
 [[mission]]
   id = "m-b68983ca"
-  title = "Cap standard macOS build jobs without a separate prebuild"
-  status = "next"
-  note = "Oct20 standard no-kill install ran a capped release prebuild633.684s then standard build.sh recompiled the same source. Exact cache-invalidation cause remains UNKNOWN. Standard script has no jobs passthrough. External exact-source controls: unsethealthyPASS; proposed env2 forwarding and3invalidrefusals RED. Private positive-decimal/fixedargv candidate16controls PASS, no native compiler/signing/install or repository product changes. Implement and integrate the opt-in only with matching committed tests; unset/empty preserve defaults. Goal one directly capped standard call, not a cache or measured performance claim. Evidence: codex-build-jobs-20261020 and codex-swift-jobs-cap-20261020."
+  title = "Bound standard macOS build jobs and isolate Metal capability discovery"
+  status = "now"
+  note = "Oct20 same-source capped prebuild633.684s then standard build636.86s each compiled29targets+2plugins. Original invalidation cause UNKNOWN: missing first plan; tiny controlled sample reused objects across resolution-flag removal and jobs2->1, so jobs-induced rebuild hypothesis not supported. Proven independent gaps: build.sh ignores an explicit jobs env; TOOLCHAINS can influence capability probe while final Swift pins XcodeDefault. Actual automatic Metal version0 vs explicitDefault1 REFUTES explicitly pinning Metal. Add opt-in fixedargv jobs and probe-only TOOLCHAINS clearing, preserving automatic downloaded lookup. No cache/performance/CPU-thread hard-cap claim."
   issue = 0
   estimate = "XS"
 
   [[mission.task]]
     id = "t-3ce859af"
     title = "Implement validated opt-in COMMANDEM_SWIFT_JOBS with fixed --jobs argv; retain legacy defaults, invalid-value refusal, injection and worktree-install controls"
+    done = true
 
   [[mission.task]]
     id = "t-51797318"
     title = "Qualify the committed wrapper and standard single-call capped installation through normal gates; preserve no-kill packaging, signing and ARM64 verification without claiming cache-cause diagnosis"
+
+  [[mission.task]]
+    id = "t-dfaeb7e9"
+    title = "Isolate TOOLCHAINS only in automatic Metal capability probe; retain downloaded cryptex lookup and final pinned Swift environment, with healthy/opposite controls"
+    done = true
+
+  [[mission.comment]]
+    text = "Qualified jobs controls: unchanged committed16 produced4healthyPASS/12intendedFAIL; exact treatment16PASS, normal hooksPASS. Corrected three-capability Metal fixture baseline6PASS2intendedFAIL; candidate8PASS and deliberately wrong explicit pin fails healthy fallback. Tiny real Swift sample stopped at jobs-plan delivery admission after5natural0 phases; -j2 coexists with16WMOthreads. Original failures and invalid Python3.14 formatter/initial sample preserved. Source integration/full acceptance/single standard capped installation remain pending."
+    at = "2026-10-20T09:01:19Z"
+
+  [[mission.comment]]
+    text = "Oct20 assembled source0a41b4e9 on whole76cc: exact jobs16 and corrected Metal8 controlsPASS, normal authorhooksPASS; handbook binds source0a41 with187hashes/327surfaces/date preserved. Site verificationPASS. First full natural1/861.494s3727PASS54sameSKIP3failedmethods/3784exactIDs: scroll viewportjump and2pinnedlinksemptyJSONreads. Only2shellwrappers differ; no Swift/testbyte changes. Unchanged affected15 subsequentlyPASS; cause UNKNOWN, not inheritance proof. One unmodified full rerun pending, no failures excluded/softened and no install/land yet."
+    at = "2026-10-20T10:07:47Z"
 # <<< commandem roadmap <<<

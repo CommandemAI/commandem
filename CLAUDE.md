@@ -2137,6 +2137,15 @@ menubar/
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Commandem.app` (run with `open menubar/.build/Commandem.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Commandem.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
+To request two SwiftPM jobs through that same standard invocation, use
+`COMMANDEM_SWIFT_JOBS=2 ./menubar/build.sh release install`; do not add a separate
+prebuild and assume the installer will reuse it. Unset or empty preserves the
+default arguments; a nonempty value must be a positive decimal integer. This
+limits the requested SwiftPM jobs, not frontend-internal WMO threads or measured
+CPU/memory use. The wrapper's downloaded-Metal capability probe ignores
+`TOOLCHAINS` locally while preserving automatic cryptex discovery; the final
+Swift invocation still selects `XcodeDefault` and retains the caller's environment.
+
 **build.sh ad-hoc CODESIGNS the assembled bundle (`codesign --force --deep
 --sign -`), and this is load-bearing, not cosmetic.** `swift build` only
 LINKER-signs the executable, which leaves the wrapped `.app` with
