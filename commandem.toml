@@ -19822,6 +19822,7 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.task]]
     id = "t-b9607776"
     title = "Show each owner-eye health finding and its JSON fix in human output (bounded notification-budget projection)"
+    done = true
 
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
@@ -19850,6 +19851,10 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.comment]]
     text = "2026-10-20 bounded Week-wire coverage child t-047d726a qualified: source consumer WeekView fetches exact week --json, absent from prior five-input gather. Existing-API actual gather/scorer baseline8IDs2healthyPASS5omissionFAIL+parent; SAME8 matchingPASS, affected SAME59 normal/race across25topsPASS, scopedvet/privatebuildPASS. Normal sourcehook6PASS2no-nativeSKIP; whole22598157 adoption preserved5ownednonroadmap pins/all881foreign Missions/nonmission keys, skipped ONLY proven already-accepted C0 duplicate. Rebased source995b4419 finalexact design-ID1PASS pluschangeddependencyvet/privatebuildPASS. Outer/finalexplicitSDK27.2; unused E2ETestMain childGoPATH27.1 route disclosed, no rerun/verdict invented. Onlyboundedchilddone; original6tasksOPEN,parentNOW. Finiteinputcatalog is not universalendpoint/renderedcount/OSdelivery/liveWeek/provider/fullsuite/installedproof. No install/land/push/restart in authorlane; coordinator integration remains separate."
     at = "2026-10-20T22:21:40Z"
+
+  [[mission.comment]]
+    text = "Bounded health human-output projection qualified 2026-10-20: real Cobra/health JSON delivered finding names, counts and fixes while human output discarded them. Corrected fixture baseline5 IDs had healthy PASS and three semantic leaf FAILs; SAME5 then PASS. Affected race68 IDs/27 groups, scoped vet/private build PASS; safely adopted 7c85f300 and final SAME5 plus stable design-ID gate6 PASS. Original wrong-arity fixture compile retained INVALID. Narrow printer only: scorer/collector/JSON/exit unchanged; private fixture health.json writes disclosed. New t-b9607776 done; six original tasks and parent NOW stay OPEN. Focused source qualification, no full suite, live audit, OS notification, native/provider/install; coordinator integration separate."
+    at = "2026-10-20T22:32:57Z"
 
 [[mission]]
   id = "m-262fa915"

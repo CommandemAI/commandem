@@ -44,8 +44,12 @@ vet passed (11.846 seconds), and a private CLI build passed (22.815 seconds).
 Every process was waited naturally, its group was absent afterward, source
 pins remained unchanged and no signal, invalid fixture or race warning was
 observed. These are focused checks, not a full suite or installed-app claim.
-The exact documentation-ID gate on the safely adopted main remains required
-before READY and bounded task closure.
+After a normal source commit and safe rebase onto `7c85f300`, the unchanged
+five-case fixture and exact numbered-design-ID gate passed together: six
+identities, zero failures or skips (113.176 seconds), with unchanged source
+pins and natural process-group closure. The baseline compile failure and
+semantic RED remain retained. This closes only the new bounded child; the
+coordinator still performs integration and full-suite qualification.
 
 ## Limits
 
