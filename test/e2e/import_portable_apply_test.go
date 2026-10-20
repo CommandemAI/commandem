@@ -32,9 +32,22 @@ func portableApplyArgs(request, digest, mode string) []string {
 	return []string{"import", "--apply-portable", request, "--review-digest", digest, "--privacy", mode, "--json"}
 }
 
+// portableApplyFixtureBudget bounds the real compiled binary against an
+// actual hang, not against ordinary scheduling delay. Measured under heavy
+// machine load (2026-10-20, load avg ~70-95 on 16 cores): a single
+// --preview-cursor invocation over this fixture's near-max-size (64KiB
+// rule + 2MiB Markdown) content needed only ~1.8s of actual CPU
+// (cpu_user_ns=1720892000) yet was starved past the previous 10s bound
+// without producing a single byte of output (stdout_bytes=0,
+// elapsed_ns=10002857250) -- a scheduling-contention false timeout, not a
+// hang. A deadline that exists only to catch a genuine infinite loop should
+// be generous, not a tight SLA; this leaves ~50x the observed CPU need as
+// headroom.
+const portableApplyFixtureBudget = 90 * time.Second
+
 func portableApplyRun(c *portablePreviewCLI, stdin []byte, environment []string, args ...string) (string, string, int) {
 	c.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), portableApplyFixtureBudget)
 	defer cancel()
 	command := exec.CommandContext(ctx, binPath, args...)
 	command.Dir, command.Env = c.source, append(c.env(), environment...)
