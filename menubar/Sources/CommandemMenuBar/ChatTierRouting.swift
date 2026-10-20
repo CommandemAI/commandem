@@ -126,6 +126,71 @@ enum ChatTierRouting {
         return !lhs.isEmpty && !rhs.isEmpty && family(lhs) == family(rhs)
     }
 
+    /// What a tier-routing decision must do to the live session to land on
+    /// the target binding.
+    enum SwitchPlan: Equatable {
+        /// Already on the target (or the binding has no opinion on what differs).
+        case none
+        /// Same claude process, new model via the proxy's set_model control.
+        case liveModel(String)
+        /// Stop + respawn with --resume (agent or effort change, or no live path).
+        case restart
+    }
+
+    /// "" and "default" both mean "no explicit value".
+    static func normalizedSetting(_ value: String?) -> String {
+        let v = (value ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        return v == "default" ? "" : v
+    }
+
+    /// Decides restart vs live switch vs nothing (2026-10-13 diagnosis: 63
+    /// tier-route restarts in 24h). Two convicted causes are handled here:
+    ///
+    /// 1. The old check compared model AND effort as exact strings, so a pane
+    ///    on opus@high routed to the super binding opus (no effort) RESTARTED
+    ///    onto the same model just to drop the user's effort to default --
+    ///    once per pane start, even under demotion_mode=never. A binding with
+    ///    no effort has no opinion on effort, and a same-family model
+    ///    (`opus` vs `claude-opus-5-5`, or an unset pick whose session
+    ///    resolved to the target family) is not a change.
+    /// 2. A same-agent claude model change does not need a new process: the
+    ///    installed CLI applies stdin `set_model` live (probe 2026-10-13).
+    ///    Effort stays a restart: `apply_flag_settings{effortLevel}` acks,
+    ///    but nothing proves it applied.
+    static func switchPlan(currentAgent: String, currentModel: String, currentEffort: String,
+                           sessionModel: String, targetAgent: String, targetModel: String,
+                           targetEffort: String?, liveModelSwitch: Bool) -> SwitchPlan {
+        guard currentAgent == targetAgent else { return .restart }
+        let cm = normalizedSetting(currentModel)
+        let tm = normalizedSetting(targetModel)
+        // A family alias may resolve to a versioned ID. Two different
+        // explicit IDs are actual changes even when their family is shared.
+        func equivalent(_ lhs: String, _ rhs: String) -> Bool {
+            if lhs == rhs { return true }
+            let aliases = ["opus", "sonnet", "haiku", "fable"]
+            return (aliases.contains(lhs) || aliases.contains(rhs)) && sameModel(lhs, rhs)
+        }
+        let modelSame = equivalent(cm, tm)
+            || (cm.isEmpty && equivalent(normalizedSetting(sessionModel), tm))
+        let te = normalizedSetting(targetEffort)
+        let effortSame = te.isEmpty || te == normalizedSetting(currentEffort)
+        if modelSame && effortSame { return .none }
+        if !effortSame { return .restart }
+        if targetAgent == "claude", liveModelSwitch, !tm.isEmpty { return .liveModel(targetModel) }
+        return .restart
+    }
+
+    /// The effort a tier RESTART should carry: the binding's when it names
+    /// one; otherwise, on the same agent, the pane's own (an unset binding
+    /// effort must not silently downgrade the user's pick). Across agents the
+    /// vocabularies differ, so the binding (or the default) applies.
+    static func restartEffort(currentAgent: String, currentEffort: String,
+                              targetAgent: String, targetEffort: String?) -> String {
+        let te = targetEffort ?? ""
+        if normalizedSetting(te).isEmpty && currentAgent == targetAgent { return currentEffort }
+        return te
+    }
+
     static func decide(model: String, tier: String, floor: String, draft: String) -> String {
         let summons = draft.range(of: #"(?i)(?<!\w)@super\b"#, options: .regularExpression) != nil
             || CommanderSummon.parse(draft, agentName: AgentIdentityPrefs.name) != nil

@@ -57,6 +57,41 @@ final class CommandemChat {
     private(set) var adapterCapabilities: [String]?
     private(set) var capabilityProvider: String?
 
+    /// Live model switch (proxy `set_model`, internal/agents/chat_setmodel.go).
+    /// Requires an EXPLICIT capability: unlike the established Claude actions,
+    /// an older proxy without it must keep the restart path.
+    var supportsLiveModelSwitch: Bool {
+        capabilityProvider == "claude" && adapterCapabilities?.contains("set_model") == true
+    }
+    @ObservationIgnored private var modelSwitchWaiters: [String: CheckedContinuation<Bool, Never>] = [:]
+
+    /// Asks the running claude process to switch models between turns and
+    /// waits for claude's own confirmation (claude applies set_model
+    /// asynchronously, so the routed turn must not be written before the ack).
+    /// false on any refusal, error, timeout, or teardown -- the caller then
+    /// falls back to the restart path, so a failed switch never loses a turn.
+    func liveSwitchModel(_ model: String, timeoutSeconds: Double = 8) async -> Bool {
+        guard !busy, modelSwitchWaiters.isEmpty, let stdin, process?.isRunning == true, supportsLiveModelSwitch else { return false }
+        let id = UUID().uuidString
+        guard var line = try? JSONSerialization.data(
+            withJSONObject: ["type": "set_model", "model": model, "id": id]) else { return false }
+        line.append(0x0A)
+        return await withCheckedContinuation { cont in
+            modelSwitchWaiters[id] = cont
+            let fh = stdin
+            stdinQueue.async { try? fh.write(contentsOf: line) }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+                self?.resolveModelSwitch(id, ok: false)
+            }
+        }
+    }
+
+    func resolveModelSwitch(_ id: String, ok: Bool) {
+        guard let cont = modelSwitchWaiters.removeValue(forKey: id) else { return }
+        cont.resume(returning: ok)
+    }
+
     func supportsAction(_ action: String, agent: String) -> Bool {
         if capabilityProvider == agent, let adapterCapabilities {
             return adapterCapabilities.contains(action)
@@ -2992,7 +3027,11 @@ final class CommandemChat {
             self.tierDemotionDraft = nil
             self.tierReaskContext = nil
         }
-        if args.agent == target.agent && args.model == target.model && args.effort == (target.effort ?? "") {
+        let plan = ChatTierRouting.switchPlan(
+            currentAgent: args.agent, currentModel: args.model, currentEffort: args.effort,
+            sessionModel: self.sessionModel, targetAgent: target.agent, targetModel: target.model,
+            targetEffort: target.effort, liveModelSwitch: self.supportsLiveModelSwitch)
+        if plan == .none {
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
                       force: force, tierRouted: true)
             return
@@ -3006,6 +3045,31 @@ final class CommandemChat {
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
                       force: force, tierRouted: true)
             return
+        }
+        let fromLabel = "\(args.agent)/\(args.model.isEmpty ? "default" : args.model)@\(args.effort.isEmpty ? "default" : args.effort)"
+        let toEffort = ChatTierRouting.restartEffort(currentAgent: args.agent, currentEffort: args.effort,
+                                                     targetAgent: target.agent, targetEffort: target.effort)
+        let toLabel = "\(target.agent)/\(target.model.isEmpty ? "default" : target.model)@\(toEffort.isEmpty ? "default" : toEffort)"
+        // Same-agent claude model change: switch the LIVE process instead of
+        // a cold respawn + --resume (the frequent "resuming" the owner saw).
+        if case .liveModel(let liveModel) = plan {
+            let switched = await self.liveSwitchModel(liveModel)
+            guard self.generation == gen else {
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                return
+            }
+            ChatTrace.note("TIER-LIVE-SWITCH \(self.traceProject) role=\(role) from=\(fromLabel) to=\(toLabel) ok=\(switched)")
+            if switched {
+                self.applyLiveModelSwitch(liveModel)
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
+                return
+            }
+            guard !self.busy else {
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
+                return
+            }
         }
         // Provider session IDs are never passed across providers. Remember
         // each provider's own session when returning after a worker turn.
@@ -3038,16 +3102,28 @@ final class CommandemChat {
         self.pendingTierWire = wire
         self.pendingImages = images
         self.noteTurnQueued(self.turnEvidenceCarry, outcome: "tier_route", transition: true)
+        ChatTrace.note("TIER-RESTART \(self.traceProject) role=\(role) from=\(fromLabel) to=\(toLabel) plan=\(plan)")
         self.evidenceStopReason = "restart"
         self.stop()
         let restartGeneration = self.generation
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard self.generation == restartGeneration else { return }
         self.start(commandemPath: path, project: args.project, mode: args.mode,
-                   resume: resume, model: target.model, effort: target.effort ?? "",
+                   resume: resume, model: target.model, effort: toEffort,
                    agent: target.agent, account: args.agent == target.agent ? args.account : "default",
                    workbench: args.workbench, noSeed: args.noSeed,
                    privacyMode: args.privacyMode)
+    }
+
+    /// Records a confirmed live model switch as the session's start args, so
+    /// the next routing decision compares against the model actually running
+    /// (and a later restart of this pane resumes on it).
+    private func applyLiveModelSwitch(_ model: String) {
+        guard let a = lastStartArgs else { return }
+        lastStartArgs = StartArgs(commandemPath: a.commandemPath, project: a.project, mode: a.mode,
+                                  model: model, effort: a.effort, agent: a.agent, account: a.account,
+                                  workbench: a.workbench, noSeed: a.noSeed, privacyMode: a.privacyMode)
+        sessionModel = model
     }
 
     /// "ask"-mode banner: the countdown expired, or the user tapped
@@ -3716,6 +3792,7 @@ final class CommandemChat {
         laneLedgerBinding?.close()
         laneLedgerBinding = nil
         laneLifecycle = nil
+        for id in Array(modelSwitchWaiters.keys) { resolveModelSwitch(id, ok: false) }
         // An armed review may ride the existing stop/start that creates its
         // fresh destination. Once bytes were written, however, a restart must
         // never bind that old request to the new provider session.
@@ -4951,6 +5028,13 @@ final class CommandemChat {
                let i = messages.firstIndex(where: {
                    $0.role == "sidecar" && $0.sidecarID == id }) {
                 messages[i].sidecarStarted = true
+            }
+        case "model_set", "model_set_failed":
+            if ev.event == "model_set_failed" {
+                ChatTrace.note("TIER-LIVE-SWITCH-FAILED \(traceProject) model=\(ev.model ?? "?") reason=\(ev.message ?? "?")")
+            }
+            if let id = ev.sidecarID, !id.isEmpty {
+                resolveModelSwitch(id, ok: ev.event == "model_set")
             }
         case "sidecar_result":
             if let id = ev.sidecarID, !id.isEmpty {

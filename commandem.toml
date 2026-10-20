@@ -20784,6 +20784,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-332f8d72"
     title = "Review archived: codexcap (likely superseded by Codex capacity 3c83a8a4)"
+    done = true
 
   [[mission.task]]
     id = "t-35994b12"
@@ -20793,6 +20794,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-653a6687"
     title = "Review archived: tierswap mid-session model switch"
+    done = true
 
   [[mission.task]]
     id = "t-6b40e1da"
@@ -20925,6 +20927,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 bounded cache-reader task t-589d18cf: unchanged source admitted a static cache symlink and valid16MiB+1 entry; owned FIFO handshake/kernel rendezvous/full synthetic delivery/natural join returned cachehit7. Three semantic RED leaves plus byte parent retained. Descriptor nofollow/nonblock, captured-size16MiB admission/read and observed metadata/close failure misses repair SAME12IDs to12PASS. Scoped cache family normal20/race20 identicalPASS0SKIP incl2inerthelpers; actual cachehit/dirtyHEAD, legacy/malformed fallback and memo retained; vet/build PASS. WindowsARM64+LinuxARM64 test binaries compile only, NOT runtime evidence; unsupported diskcache miss/authoritative fallback tests remain unexecuted. Writer/v2/memo/scanner/gate predicates unchanged, no ancestry/authenticity/global-memory/all-race claims. Parent staysNOW; normal hooks and root integration remain separate pending gates. See design-852-workspace-cache-reader.md."
     at = "2026-10-20T18:54:40Z"
+
+  [[mission.comment]]
+    text = "Oct20 archive review t-332f8d72: SUPERSEDED committed codexcap capacity retry by main590949faa, the integrated counterpart of3c83a8a4 (3c itself is not main ancestry). Current turnretry.go pins rejected vs admitted turn/start and fails closed on uncertain admission; archived6a8df270 lacked that distinction. Archived27fc230a Full-autonomy patch is patch-equivalent to main9e027b981; codexguarded.go/codexapproval.go/tests also carry later a228553d,1f4585db,d50b66f7,5da70700 hardening. DROP six dirty Swift changes in ChatActions/ChatModelCapacityBanner/ChatPrefs/CommandemChatPane/Snapshot/ChatCapacityErrorTests: absent on main but unqualified. In particular lower(minimal) returns default although default is provider-selected, not a measured lower effort; no retained evidence proves capacity relief from effort reduction. Keep that idea as unqualified, not implemented, and retain all original archive bytes. Coordinator78dd accepted verdict; review task done only, no replay of old Mission773/774 records or production changes. File hashes/reconstruction inventory in orchestration/evidence/codex-archive-recovery-20261020/INVENTORY.json."
+    at = "2026-10-20T20:18:58Z"
+
+  [[mission.comment]]
+    text = "Oct20 t-653a6687 KEEP/ADAPT: archived35d1101a Go set_model control and dirty ChatTierRouting/CommandemChat/ChatTierSwitchPlanTests are absent from main81d4; preserve current final-auth-owner/reconnect loop and lane-ledger stop paths rather than replay obsolete files/roadmap. Real Chat unchanged-source finite receiving baseline fails missing set_model capability while interrupt remains healthy; same receiving control and unit opposites GREEN. Added single-pending/identity bound and teardown handling. Archived family equivalence independently fails2 explicit-version assertions; alias-only equivalence repairs them. Final affected Go race82PASS0SKIP; native39PASS0FAIL0unexpected; scoped vet and CLIbuild PASS. No provider call/current vendor probe/install/restart/primary land. Review task closes for source recovery, coordinator sign-off/full merge/distribution remain pending. Causal docs/design-852-archived-tier-switch.md and immutable archive/source receipts at codex-archive-recovery-20261020."
+    at = "2026-10-20T20:30:06Z"
 
 [[mission]]
   id = "m-983a102b"

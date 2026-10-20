@@ -1144,6 +1144,10 @@ var knownClaudeTypes = map[string]bool{
 	// message (queued/started/completed/cancelled/...). Informational; the
 	// turn's own frames already carry the content, so it maps to nothing.
 	"command_lifecycle": true,
+	// control_response answers a control_request the proxy wrote (set_model,
+	// chat_setmodel.go). Ours are consumed before the mapper; anything else
+	// maps to nothing and is not schema drift.
+	"control_response": true,
 }
 
 // claudeEventType returns a line's top-level `type`, or "" if the line
@@ -2166,6 +2170,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
 	}
 
+	// Live model switch (chat_setmodel.go): advertised only when this spawn
+	// carries no tier hook bound to the spawn model, so an older app (or a
+	// hooked session) keeps the restart path.
+	liveOK, liveWhy := liveModelSwitchAvailability(opts.WorkingDir)
+	switcher := newModelSwitcher(opts.Model, liveOK, liveWhy)
+
 	emit(ChatEvent{
 		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),
 		Schema: ChatSchemaVersion, Mode: opts.Mode,
@@ -2176,7 +2186,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// These names are the negotiated rich-action contract consumed by
 		// every client. Keep them explicit even though older desktop builds
 		// treated a missing Claude list as full legacy support.
-		Capabilities: []string{"interrupt", "images", "compact", "fork", "quick_answer"},
+		Capabilities: claudeChatCapabilities(switcher.available()),
 		Project:      opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
 		SkippedResume: oversizeRedirectFrom,
 		// ContinuityReason names why THIS spawn does not carry forward the
@@ -2336,7 +2346,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// each time claude is respawned.
 	claudeWriter := &swappableWriter{w: stdin}
 	retryNow := make(chan struct{}, 1)
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow)
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow, switcher)
 
 	// senderCtx/senderCancel own the CURRENTLY-LIVE sendTurns goroutine's
 	// lifetime. A reconnect respawn starts a NEW sendTurns bound to the new
@@ -2428,7 +2438,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 			approvalAwareEmit(e)
 		}
-		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
+		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
+		switcher.setEnabled(false, "provider process is reconnecting")
+		for _, ev := range switcher.failPending(time.Now(), "claude exited before confirming the model switch") {
+			emit(ev)
+		}
 
 		// Drain any in-flight sidecar so a late sidecar_result/error isn't
 		// written to a torn-down stdout after the main loop returns.
@@ -2562,6 +2576,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// retrying up to the bound.
 		senderCancel()
 		opts.ResumeID = resumeTarget
+		opts.Model = switcher.current(opts.Model)
 		var fellBack bool
 		for {
 			reconnectAttempt++
@@ -2618,6 +2633,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				continue
 			}
 			cmd, stdin, stdoutReader = newCmd, newStdin, newStdoutReader
+			switcher.setEnabled(liveModelSwitchAvailability(opts.WorkingDir))
 			break
 		}
 		claudeWriter.swap(stdin)
@@ -2689,7 +2705,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder, retryNow chan<- struct{}) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder, retryNow chan<- struct{}, switchers ...*modelSwitcher) {
+	var switcher *modelSwitcher
+	if len(switchers) > 0 {
+		switcher = switchers[0]
+	}
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -2748,6 +2768,27 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 				select {
 				case retryNow <- struct{}{}:
 				default:
+				}
+			}
+			continue
+		}
+		// Live model switch (chat_setmodel.go): forward as claude's
+		// set_model control_request between turns; the ack (model_set /
+		// model_set_failed) comes back through pumpOutput. A refusal is
+		// answered here so the app never waits on an ack that cannot come.
+		if sm, ok := parseSetModelLine(line); ok {
+			ctlLine, why := switcher.request(sm, pending.Load() > 0)
+			if why != "" {
+				emit(ChatEvent{Event: "model_set_failed", Ts: time.Now().UTC().Format(time.RFC3339),
+					SidecarID: sm.ID, Model: sm.Model, Message: why})
+				continue
+			}
+			stdinMu.Lock()
+			n, err := claudeIn.Write(ctlLine)
+			stdinMu.Unlock()
+			if err != nil || n != len(ctlLine) {
+				for _, ev := range switcher.failPending(time.Now(), "model-switch write failed") {
+					emit(ev)
 				}
 			}
 			continue
@@ -3019,7 +3060,11 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder, switchers ...*modelSwitcher) (string, error) {
+	var switcher *modelSwitcher
+	if len(switchers) > 0 {
+		switcher = switchers[0]
+	}
 	var thinkFilter liveThinkingFilter // per proxy session: live turns only (replay never runs through here)
 	var liveSessionID string
 	storeProject := project
@@ -3031,6 +3076,10 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	for sc.Scan() {
 		raw := sc.Bytes()
+		if ev, ok := switcher.handleResponse(raw, time.Now()); ok {
+			emit(ev)
+			continue
+		}
 		// Compaction re-seed (roadmap phase 31): claude just (auto-)compacted.
 		// Distill the dropped window in the background and stash it for the next
 		// turn; the session id is already known (the session event precedes any
@@ -3338,4 +3387,15 @@ func liveSizeOf(path string) int64 {
 func resumePickPrefersRecent() bool {
 	return strings.EqualFold(strings.TrimSpace(
 		os.Getenv("COMMANDEM_CHAT_RESUME_PICK")), "recent")
+}
+
+// claudeChatCapabilities is the hello capability list for the persistent
+// claude proxy. set_model is advertised only when a live switch is safe
+// for this spawn (chat_setmodel.go).
+func claudeChatCapabilities(liveModelSwitch bool) []string {
+	caps := []string{"interrupt", "images", "compact", "fork", "quick_answer"}
+	if liveModelSwitch {
+		caps = append(caps, "set_model")
+	}
+	return caps
 }
