@@ -72,6 +72,39 @@ func EstimateWeightsGB(model string) float64 {
 	return float64(b)*bytesPerParam(m) + 1.5
 }
 
+// ParamBillions parses the parameter count named in a model string
+// ("...:32b", "llama3.2:3b" -> 3, true). false when the name encodes nothing
+// usable, so a caller can fall back rather than print a 0 it never measured.
+func ParamBillions(model string) (int, bool) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if mt := localSizeRE.FindStringSubmatch(m); mt != nil {
+		if b, err := strconv.Atoi(mt[1]); err == nil {
+			return b, true
+		}
+	}
+	return 0, false
+}
+
+// quantTagRE pulls a full quantization tag (q4_K_M, q8_0, ...) out of a model
+// name for DISPLAY. bytesPerParam above only needs the leading digit to
+// estimate size; this is the human-readable label a "Local models" list
+// shows next to a model.
+var quantTagRE = regexp.MustCompile(`(?i)q\d(?:_[a-z0-9]+)*`)
+
+// QuantTag returns the quantization tag named in a model string ("" when
+// none is named -- an f16/fp16 full-precision pull, or a name that simply
+// omits it).
+func QuantTag(model string) string {
+	m := strings.ToLower(model)
+	switch {
+	case strings.Contains(m, "fp16"):
+		return "fp16"
+	case strings.Contains(m, "f16"):
+		return "f16"
+	}
+	return quantTagRE.FindString(m)
+}
+
 // FitVerdict classifies a model's estimated footprint against a RAM budget.
 // On Apple Silicon the GPU shares unified memory with everything else, so a
 // model near total RAM starves the system before it fails outright.

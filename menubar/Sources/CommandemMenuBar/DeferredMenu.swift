@@ -31,6 +31,12 @@ struct DeferredMenu: NSViewRepresentable {
         // composer's slash-command list). Built at click time like the rest.
         var submenu: [Item]? = nil
         var action: (() -> Void)?
+        // Per-row SF Symbol (the shared LOCAL badge on a local model's row),
+        // its accessibility description, and a descriptive tooltip. All optional and additive --
+        // every existing Item literal compiles unchanged.
+        var symbolName: String? = nil
+        var symbolAccessibilityLabel: String? = nil
+        var toolTip: String? = nil
         static let separator = Item(title: "", isSeparator: true)
     }
 
@@ -203,6 +209,11 @@ struct DeferredMenu: NSViewRepresentable {
                 }
                 let mi = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
                 mi.state = item.checked ? .on : .off
+                if let symbolName = item.symbolName {
+                    mi.image = NSImage(systemSymbolName: symbolName,
+                                        accessibilityDescription: item.symbolAccessibilityLabel)
+                }
+                if let toolTip = item.toolTip { mi.toolTip = toolTip }
                 if let sub = item.submenu {
                     mi.submenu = build(sub)
                 } else if let action = item.action, !item.disabled {
