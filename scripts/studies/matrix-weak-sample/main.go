@@ -14,14 +14,16 @@ import (
 
 	core "github.com/Scarcrux/commandem/internal/matrixtraining"
 	"github.com/Scarcrux/commandem/internal/matrixtraining/extract"
+	"github.com/Scarcrux/commandem/internal/matrixtraining/participation"
 	"github.com/Scarcrux/commandem/internal/matrixtraining/report"
 )
 
 type frozenInput struct {
-	SchemaVersion int            `json:"schema_version"`
-	Spec          core.RunSpec   `json:"spec"`
-	Extraction    extract.Input  `json:"extraction"`
-	Gold          []core.GoldRow `json:"gold"`
+	SchemaVersion       int                     `json:"schema_version"`
+	Spec                core.RunSpec            `json:"spec"`
+	Extraction          extract.Input           `json:"extraction"`
+	Gold                []core.GoldRow          `json:"gold"`
+	ParticipationConfig *participation.Snapshot `json:"participation_config,omitempty"`
 }
 
 func main() {
@@ -61,6 +63,10 @@ func run(args []string, stdout io.Writer) error {
 		return errors.New("frozen input hash does not match input bytes")
 	}
 	frozen.Spec.InputHashes["frozen_input"] = inputHash
+	participationResolution, err := freezeParticipation(&frozen)
+	if err != nil {
+		return err
+	}
 	featureHash, err := core.Digest(featureInputs(frozen.Extraction))
 	if err != nil || (frozen.Spec.FeatureHash != "" && frozen.Spec.FeatureHash != featureHash) {
 		return errors.New("feature evidence hash does not match frozen snapshots")
@@ -86,7 +92,14 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return errors.New("export evidence could not be bound to the frozen run")
 	}
-	encoded, err := json.MarshalIndent(export, "", "  ")
+	var exportValue any = export
+	if participationResolution != nil {
+		exportValue = struct {
+			report.Export
+			ParticipationResolution *participation.Resolution `json:"participation_resolution"`
+		}{export, participationResolution}
+	}
+	encoded, err := json.MarshalIndent(exportValue, "", "  ")
 	if err != nil {
 		return errors.New("cannot encode metadata-only export")
 	}

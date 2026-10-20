@@ -10940,6 +10940,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Ship frozen Matrix weak-label extraction, event ordering and refusal controls without training"
     done = true
 
+  [[mission.task]]
+    id = "t-b66be680"
+    title = "Qualify an explicit frozen Matrix-training participation config and deterministic resolver into the offline weak-mining input; keep live prefs, UI, training and graph routing out of scope."
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -11007,6 +11012,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Independent frozen-input Matrix foundation: exact18 final17d paths, no old Windows/Android ancestry. Fresh focused four-package gate on main d7171583 passes153 nodes/40 parents, zero failures/skips; all33 source/dependency pins unchanged. Prior actual core/extractor/driver chronology REDs and engineered feature/rank/leakage refusal controls retained; independent latest judgment wins, W2 outranks W1 only for the same sealed event. Private grader controls reject nonzero exit, missing chronology, SKIP and pin drift. Real driver always exports qualification UNKNOWN with training/evaluation/readiness/promotion false. No historical mining, learner or provider run; report.Qualify checks supplied numerical evidence only, not execution. Parent t-d84a509f remains OPEN for historical sample/training; W2 explicit_handoff rejection and positive-only W2/W3 degeneration tension remain disclosed, plus separate participation/GOLD/product A/B tasks unchanged. Prior unlanded t-b89942a5 preserved as provenance, not restored wholesale. Evidence: orchestration/evidence/codex-matrix-weak-20261015/fresh-main-gate/current-main-run-1 and retained RED roots."
     at = "2026-10-15T17:30:40Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 bounded t-b66be680 qualification: actual old decoder feature-absence RED (legacy healthy), confirmed five-rule copied-config contract OWNER_REVIEW_PENDING; own candidate Cardem alias report/map defect convicted then fixed to existing core normalization, no admission escape. SAME16 matching PASS, five semantic omission negatives with exact restoration, complete resolver/offline-driver SAME62 normal+race PASS0FAIL/SKIP, scoped vet/private driver build PASS. Only explicit frozen snapshots; safe deterministic decisions/hash enter existing training RunSpec map. Live prefs/manifest/UI, graph/recall, training/provider/native/installation remain out of scope. Parent t-89d9607d stays OPEN; normal commit/integration separate. docs/design-592-training-participation.md; private cm-matrix-participation-20261020."
+    at = "2026-10-20T21:21:26Z"
 
 [[mission]]
   id = "m-cc030d2b"
