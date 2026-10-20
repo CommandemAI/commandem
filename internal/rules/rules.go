@@ -420,8 +420,11 @@ func Bucket(p project.Project) string {
 	}
 	// A live chat waiting for the user to type is "active" (you're
 	// in a conversation), not "quiet". Ambient, like Focus: never
-	// attention, never notifies.
-	if b == BucketQuiet && p.Claude != nil && p.Claude.WaitingInput {
+	// attention, never notifies. Provider-neutral (Mission 111 follow-up):
+	// p.Claude.WaitingInput covers claude; p.ChatWaitingInput covers every
+	// agent including claude (codex/gemini/local have no commandem-parsed
+	// transcript the way claude does, so it is their ONLY path here).
+	if b == BucketQuiet && hasWaitingChat(p) {
 		return BucketActive
 	}
 	return b
@@ -979,6 +982,12 @@ func Hash(p project.Project) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// hasWaitingChat covers ambient waiting metadata only. Claude transcript
+// stall detection intentionally keeps its separate, provider-specific inputs.
+func hasWaitingChat(p project.Project) bool {
+	return p.ChatWaitingInput || (p.Claude != nil && p.Claude.WaitingInput)
+}
+
 // WaitingInputTag returns the chat-level status annotation: "(stalled Nm)" when
 // the session has stalled (aged past the window), else "(waiting for input)"
 // for a fresh live chat waiting on you. Empty otherwise. Stall takes precedence
@@ -988,7 +997,7 @@ func WaitingInputTag(p project.Project) string {
 	if stalledSession(p, now) {
 		return "  (stalled " + CompactSince(stallElapsed(p, now)) + ")"
 	}
-	if p.Claude != nil && p.Claude.WaitingInput {
+	if hasWaitingChat(p) {
 		return "  (waiting for input)"
 	}
 	return ""

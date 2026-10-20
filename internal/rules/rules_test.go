@@ -617,6 +617,39 @@ func TestBucketWaitingInputPromotion(t *testing.T) {
 	}
 }
 
+// TestBucketChatWaitingInputPromotion is the provider-neutral sibling of
+// TestBucketWaitingInputPromotion (Mission 111 follow-up): a codex/gemini/
+// local chat has no claude transcript, so p.Claude is nil and only
+// p.ChatWaitingInput can promote it. Red before the fix (Bucket only
+// checked p.Claude.WaitingInput).
+func TestBucketChatWaitingInputPromotion(t *testing.T) {
+	waiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(true),
+		ChatWaitingInput: true, ChatWaitingAgent: "codex",
+	}
+	if got := Bucket(waiting); got != "active" {
+		t.Errorf("Bucket(codex waiting, no claude status) = %q, want active", got)
+	}
+
+	// An attention project with ChatWaitingInput=true stays attention
+	// (actionable wins, same as the claude case).
+	attWaiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(false),
+		ChatWaitingInput: true, ChatWaitingAgent: "gemini",
+	}
+	if got := Bucket(attWaiting); got != "attention" {
+		t.Errorf("Bucket(attention+codex-waiting) = %q, want attention", got)
+	}
+
+	// ChatWaitingInput=false should NOT promote.
+	notWaiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(true),
+	}
+	if got := Bucket(notWaiting); got != "quiet" {
+		t.Errorf("Bucket(no chat waiting) = %q, want quiet", got)
+	}
+}
+
 func TestBucketRuntimePhases(t *testing.T) {
 	mk := func(ph string) project.Project {
 		return project.Project{Name: "P", Agent: &project.AgentStatus{Phase: ph, Task: "t"}}

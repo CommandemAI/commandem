@@ -240,6 +240,43 @@ func TestFetchWithConfigs_MergesLegacyAgentState(t *testing.T) {
 	}
 }
 
+// TestFetchWithConfigs_MergesChatWaitingInputForNonClaudeAgent is the
+// provider-neutral sibling of TestFetchWithConfigs_MergesLegacyAgentState
+// (Mission 111 follow-up): a codex-only project has NO claude transcript, so
+// Claude.WaitingInput can never carry the signal (nothing sets p.Claude for
+// it at all). ChatWaitingInput/ChatWaitingAgent must still surface at the
+// top level. Red before the fix (the field did not exist / was never
+// stamped).
+func TestFetchWithConfigs_MergesChatWaitingInputForNonClaudeAgent(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	registerFixture(t, "Beta", t.TempDir())
+
+	as, err := agents.LoadStore()
+	if err != nil {
+		t.Fatalf("agents.LoadStore: %v", err)
+	}
+	if err := as.SetChatWaitingInput("Beta", "codex", true); err != nil {
+		t.Fatalf("SetChatWaitingInput: %v", err)
+	}
+
+	ps, _, err := FetchWithConfigs(context.Background())
+	if err != nil {
+		t.Fatalf("FetchWithConfigs: %v", err)
+	}
+	if len(ps) != 1 {
+		t.Fatalf("want 1 project, got %d", len(ps))
+	}
+	p := ps[0]
+	if !p.ChatWaitingInput || p.ChatWaitingAgent != "codex" {
+		t.Errorf("ChatWaitingInput/Agent = %v/%q, want true/codex", p.ChatWaitingInput, p.ChatWaitingAgent)
+	}
+	// Claude.WaitingInput must stay false/nil: a codex wait is not a claude
+	// wait, and this project has no claude session at all.
+	if p.Claude != nil && p.Claude.WaitingInput {
+		t.Errorf("Claude.WaitingInput should stay false for a codex-only wait, got %+v", p.Claude)
+	}
+}
+
 func TestFetchWithConfigs_NoAgentStateIsNoOp(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	registerFixture(t, "Alpha", t.TempDir())
