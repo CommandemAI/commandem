@@ -38,10 +38,46 @@ fi
 # final Swift below still pins XcodeDefault and keeps the caller's environment.
 if [[ "${ARGS[0]:-}" == "build" || "${ARGS[0]:-}" == "test" ]] \
     && [ -x "${DEFAULT_METAL}" ] \
-    && ! "${DEFAULT_METAL}" --version >/dev/null 2>&1 \
-    && (unset TOOLCHAINS; /usr/bin/xcrun metal --version >/dev/null 2>&1); then
-  echo "Using SwiftPM native build engine (downloaded Metal toolchain routing workaround)."
-  ARGS+=(--build-system native)
+    && ! "${DEFAULT_METAL}" --version >/dev/null 2>&1; then
+  if (unset TOOLCHAINS; /usr/bin/xcrun metal --version >/dev/null 2>&1); then
+    echo "Using SwiftPM native build engine (downloaded Metal toolchain routing workaround)."
+    ARGS+=(--build-system native)
+  elif (unset TOOLCHAINS; /usr/bin/xcrun --kill-cache >/dev/null 2>&1 || true; /usr/bin/xcrun metal --version >/dev/null 2>&1); then
+    # STALE XCRUN LOOKUP CACHE (2026-10-20 audit): on this host the probe
+    # above failed not because the downloaded toolchain was actually
+    # missing, but because xcrun's own lookup cache was stale --
+    # `xcrun --kill-cache` followed by the SAME probe succeeded by hand
+    # (`xcodebuild -showComponent MetalToolchain` reported the toolchain
+    # as installed the whole time). Retry once, best-effort (the kill-cache
+    # call's own exit status is ignored; only the re-probe decides).
+    echo "Using SwiftPM native build engine (downloaded Metal toolchain routing workaround, recovered via xcrun --kill-cache)."
+    ARGS+=(--build-system native)
+  else
+    # Still failing after the retry. A real Metal toolchain MAY be
+    # installed and selectable by its own identifier
+    # (`xcodebuild -showComponent MetalToolchain` reports a
+    # "Toolchain Identifier:"), but whether SwiftPM's native engine
+    # actually honors a TOOLCHAINS override scoped to just its Metal
+    # compile step is UNVERIFIED -- confirming that needs a real build,
+    # which this script cannot run to find out (see
+    # docs/design-swift-toolchain-probe.md's own refuted-first-proposal
+    # history: a previous guess about Metal toolchain pinning was flatly
+    # wrong when checked against the real tool). Per the project's causal
+    # doctrine ("if you cannot name the mechanism, ship the INSTRUMENT that
+    # will name it instead of a guess"), this stays a DISCLOSED, UNACTED
+    # diagnostic -- it reports what it found and falls through to the
+    # known XcodeDefault-stub failure mode rather than silently guessing a
+    # route change that might build something subtly wrong.
+    toolchain_id=""
+    toolchain_id="$(/usr/bin/xcodebuild -showComponent MetalToolchain 2>/dev/null \
+      | sed -n 's/^[[:space:]]*Toolchain Identifier:[[:space:]]*//p' | head -1)" || true
+    if [ -n "${toolchain_id}" ] \
+        && (unset TOOLCHAINS; /usr/bin/xcrun --toolchain "${toolchain_id}" metal --version >/dev/null 2>&1); then
+      echo "Automatic downloaded-Metal routing still failed after xcrun --kill-cache; found an installed Metal toolchain (${toolchain_id}) selectable by its own identifier, but explicit-identifier native routing is unverified (no real build available here to confirm SwiftPM honors a step-scoped TOOLCHAINS) and is deliberately NOT taken -- see docs/design-swift-toolchain-probe.md. Falling back to XcodeDefault."
+    else
+      echo "Automatic downloaded-Metal routing still failed after xcrun --kill-cache, and no alternate Metal toolchain route was available. Falling back to XcodeDefault."
+    fi
+  fi
 fi
 
 exec /usr/bin/xcrun --toolchain XcodeDefault swift "${ARGS[@]}"
