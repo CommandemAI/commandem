@@ -337,11 +337,22 @@ func Compose(in ComposeInput) string {
 // directives is the already-loaded global directives.md source (callers own
 // scaffolding + messaging); groupName may be "" (no group).
 func ComposeForProject(name, workingDir, groupName, directives string) string {
+	return composeForProject(name, workingDir, groupName, directives, ProjectLessons(name))
+}
+
+// ComposeForProjectWithoutLessons is the directive/module source projection.
+// Automatic writers preserve each target's existing history snapshot; only an
+// explicit brief --apply opts into refreshing that snapshot from memory.
+func ComposeForProjectWithoutLessons(name, workingDir, groupName, directives string) string {
+	return composeForProject(name, workingDir, groupName, directives, nil)
+}
+
+func composeForProject(name, workingDir, groupName, directives string, lessons []string) string {
 	in := ComposeInput{
 		Modules:    LoadModuleConfig(),
 		Directives: directives,
 		Facts:      GatherFacts(workingDir),
-		Lessons:    ProjectLessons(name),
+		Lessons:    lessons,
 	}
 	if groupName != "" {
 		if gd := LoadGroupDirectives(groupName); gd != "" {
