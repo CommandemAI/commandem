@@ -21633,4 +21633,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Read-only protocol review complete. Basic 64/65 and exact-byte/+1 boundaries are existing healthy/refusal contracts, not invented regressions. Expected failures to qualify: runtime overflow mislabeled initialization, raw stderr decoration leaking canaries, and an increment-pause path possibly swallowing an overflow after consuming a lifecycle event. Narrow source scope approved only after matching fake controls; preserve reply priority, FIFO, existing bounds, rejection versus held semantics and no automatic resend. Actual owner incident remains unclassified."
     at = "2026-10-20T11:01:29Z"
+
+  [[mission.comment]]
+    text = "M880 fake-only qualification: unchanged-source baseline reproduced three mechanisms (steering mislabeled initialization, raw stderr canary decoration, pause overflow continuing to a card). Separate matching treatments passed. Final focused race run passed 76 test nodes (66 substantive leaf outcomes), zero failures/skips/race warnings, natural 68.811s; owned process group absent. Existing 64-event/16MiB Params+Result accounting, matching reply priority, FIFO, rejection-vs-held and no-resend semantics preserved. Source candidate awaiting normal commit/integration review; no full suite, live provider, install or historical-cause claim. Causal doc docs/design-880-codex-rpc-backlog-guard.md; durable evidence codex-rpc-backlog-guard-20261020."
+    at = "2026-10-20T11:15:33Z"
 # <<< commandem roadmap <<<

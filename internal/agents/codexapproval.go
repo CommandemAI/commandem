@@ -144,7 +144,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		_ = cmd.Cancel()
 		_ = stdout.Close()
 		_ = cmd.Wait()
-		if retErr != nil && len(stderr.data) > 0 {
+		var backlogLimit *codexRPCBacklogLimitError
+		if retErr != nil && len(stderr.data) > 0 && !errors.As(retErr, &backlogLimit) {
 			retErr = fmt.Errorf("%w (%s)", retErr, oneLineTrunc(string(stderr.data), 500))
 		}
 	}()
@@ -215,8 +216,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				for _, old := range backlog {
 					backlogBytes += len(old.Params) + len(old.Result)
 				}
-				if len(backlog) >= 64 || backlogBytes > 16*1024*1024 {
-					return nil, fmt.Errorf("Codex initialization event limit exceeded")
+				if len(backlog) >= codexRPCBacklogEvents || backlogBytes > codexRPCBacklogBytes {
+					return nil, &codexRPCBacklogLimitError{method: method, proposedCount: len(backlog) + 1, proposedBytes: backlogBytes}
 				}
 				backlog = append(backlog, msg)
 			}
@@ -780,6 +781,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			}
 			card.ConfirmID = evidenceID
 			paused, pauseErr := setElicitationPaused(true)
+			var backlogLimit *codexRPCBacklogLimitError
+			if errors.As(pauseErr, &backlogLimit) {
+				// The crossing event was consumed without retention. Continuing
+				// could present a card after losing lifecycle state. This request
+				// is not in pending yet, so resolve its journal exactly once here;
+				// the defer still owns any older pending requests.
+				recordApproval(evidence, "resolved", "cancelled", "session_end", "", "provider")
+				return sid, pauseErr
+			}
 			if pauseErr != nil || !paused {
 				if pauseErr != nil {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex could not pause its provider deadline while waiting for approval: " + pauseErr.Error()})
