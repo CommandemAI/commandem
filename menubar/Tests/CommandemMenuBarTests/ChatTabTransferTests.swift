@@ -39,9 +39,14 @@ final class ChatTabTransferTests: XCTestCase {
         XCTAssertEqual(s.reordering(1, before: nil).ids, [0, 2, 3, 1])
     }
 
-    func testReorderingTabZeroIsRefused() {
+    func testReorderingTabZeroMovesItsPositionWithoutChangingIdentity() {
         let s = ChatTabState().adding().state
-        XCTAssertEqual(s.reordering(0, before: 1), s)
+        let moved = s.reordering(0, before: nil)
+        XCTAssertEqual(moved.ids, [1, 0])
+        XCTAssertEqual(moved.normalized.ids, [1, 0], "reload must retain the requested order")
+        XCTAssertEqual(moved.home(of: 0, pane: "A"), TabRef(pane: "A", id: 0))
+        XCTAssertEqual(moved.selected, s.selected)
+        XCTAssertNil(moved.externalRefs)
     }
 
     // MARK: Tab drag-reorder Mission (2026-10-12): dropping onto yourself
@@ -60,19 +65,11 @@ final class ChatTabTransferTests: XCTestCase {
                        "dropping a tab onto its own pill must not relocate it")
     }
 
-    /// The SAME mechanism is reachable from "Move Left" on the tab
-    /// immediately after the pinned tab 0: there is nothing left to move
-    /// past, so `ChatTabStrip.dropInsertionPoint`'s tab-0 redirect resolves
-    /// `beforeID` back to that tab's own id. Pinned here at the store layer
-    /// (the one place both the drop path and the menu-action path funnel
-    /// through); `ChatTabStrip`'s own test below pins that the UI further
-    /// hides the action so it never even offers this no-op.
-    func testReorderingTheTabAfterPinnedTabZeroBlockedByItselfIsANoOp() {
+    /// Self-drop remains a no-op for every identity, including the root.
+    func testReorderingRootOntoItselfIsANoOp() {
         var s = ChatTabState()
-        for _ in 0..<2 { s = s.adding().state }   // [0,1,2]
-        // Simulates ChatTabStrip.moveAction(1, offset: -1): dropInsertionPoint
-        // for items[0] (tab 0) redirects to items[1].id, which IS tab 1 itself.
-        XCTAssertEqual(s.reordering(1, before: 1).ids, [0, 1, 2])
+        for _ in 0..<2 { s = s.adding().state }
+        XCTAssertEqual(s.reordering(0, before: 0), s)
     }
 
     // MARK: AppKit drag port -- insertion-index math
@@ -80,24 +77,24 @@ final class ChatTabTransferTests: XCTestCase {
     // turns a drop point's x-coordinate into a raw ARRANGEMENT slot (0 =
     // before every chip, items.count = append); `ChatTabStrip.beforeID(in:forSlot:)`
     // is the pure function that turns that slot into the `beforeID` the
-    // production move/reorder path expects, sharing the exact tab-0 redirect
-    // `dropInsertionPoint(in:for:)` always used. These pin the slot-to-beforeID
+    // production move/reorder path expects, sharing
+    // `dropInsertionPoint(in:for:)` for every identity. These pin the slot-to-beforeID
     // math WITHOUT mounting any view -- the geometry (midpoint comparisons)
     // is exercised separately by the live probe, which no hermetic test can
     // drive (CGEventPost needs real HID input).
 
-    func testDropInsertionPointRedirectsTabZeroToTheSecondTab() {
+    func testDropInsertionPointOnTabZeroReturnsItsIdentity() {
         let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
                      ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false),
                      ChatTabStrip.Item(id: 2, title: "Gemini", agent: "gemini", busy: false)]
-        XCTAssertEqual(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]), 1,
-                       "a drop resolving to the pinned tab 0 redirects to whatever sits second")
+        XCTAssertEqual(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]), 0,
+                       "insertion before the root is literal, just as for every other tab")
     }
 
-    func testDropInsertionPointOnTabZeroAloneAppends() {
+    func testDropInsertionPointOnTabZeroAloneReturnsItsIdentity() {
         let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false)]
-        XCTAssertNil(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]),
-                     "tab 0 with no siblings has nothing to redirect to -- append")
+        XCTAssertEqual(ChatTabStrip.dropInsertionPoint(in: items, for: items[0]), 0,
+                       "the only tab is still a literal insertion target")
     }
 
     func testDropInsertionPointOnANonZeroTabReturnsItself() {
@@ -115,14 +112,14 @@ final class ChatTabTransferTests: XCTestCase {
                      "a slot past the end is still append, never out of bounds")
     }
 
-    func testBeforeIDForSlotZeroRedirectsPastThePinnedFirstTab() {
+    func testBeforeIDForSlotZeroTargetsTheFirstDisplayedTab() {
         let items = [ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false),
                      ChatTabStrip.Item(id: 1, title: "Codex", agent: "codex", busy: false),
                      ChatTabStrip.Item(id: 2, title: "Gemini", agent: "gemini", busy: false)]
-        // Slot 0 ("before every chip") lands on items[0], which IS tab 0 --
-        // must agree with dropInsertionPoint's own redirect, never insert
-        // literally before the pinned tab.
-        XCTAssertEqual(ChatTabStrip.beforeID(in: items, forSlot: 0), 1)
+        XCTAssertEqual(ChatTabStrip.beforeID(in: items, forSlot: 0), 0)
+        let reordered = [items[1], items[0], items[2]]
+        XCTAssertEqual(ChatTabStrip.beforeID(in: reordered, forSlot: 0), 1,
+                       "slot is a display position rather than a conversation identity")
     }
 
     func testBeforeIDForAnInteriorSlotMatchesTheTargetChipsID() {

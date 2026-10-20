@@ -66,69 +66,127 @@ struct SavedProjectPane: Codable, Equatable {
     /// The pane's tabs after its own chat, in order. nil = a view saved
     /// before chat tabs existed: applying it leaves the pane's tabs alone.
     var extraTabs: [SavedChatTab]? = nil
-    /// Index of the selected tab: 0 is the pane's own chat, n is extraTabs[n-1].
+    /// Full display order for newly captured views. Configuration only, not
+    /// namespace/session identity. Absent on legacy root-first views.
+    var orderedTabs: [SavedChatTab]? = nil
+    /// Display index in orderedTabs, or the legacy root-plus-extraTabs list.
     var selectedTab: Int? = nil
 
     static let maxExtraTabs = 20
 
     @MainActor init(state: ProjectViewState) {
         project = state.project; tab = state.tab.rawValue
-        chat = SavedChatConfiguration(state: state)
-        let captured = Self.captureTabs(project: state.project, paneKey: state.prefKey)
-        extraTabs = captured.tabs
-        selectedTab = captured.selected
+        let ordered = Self.captureOrderedTabs(project: state.project, paneKey: state.prefKey)
+        orderedTabs = ordered
+        chat = ordered.compactMap(\.chat).first
+        extraTabs = Array(ordered.dropFirst())
+        let topology = ChatTabStore.state(for: state.prefKey)
+        selectedTab = topology.ids.firstIndex(of: topology.selected) ?? 0
     }
     init(project: String, tab: String, chat: SavedChatConfiguration? = nil,
-         extraTabs: [SavedChatTab]? = nil, selectedTab: Int? = nil) {
+         extraTabs: [SavedChatTab]? = nil, selectedTab: Int? = nil,
+         orderedTabs: [SavedChatTab]? = nil) {
         self.project = project; self.tab = tab; self.chat = chat
         self.extraTabs = extraTabs; self.selectedTab = selectedTab
+        self.orderedTabs = orderedTabs
     }
 
     var summary: String {
+        if let orderedTabs {
+            let count = " · \(orderedTabs.count) tabs"
+            guard let chat = orderedTabs.compactMap(\.chat).first else {
+                return "\(project) · \(tab) · files only\(count)"
+            }
+            return "\(project) · \(tab) · \(chat.agent) / \(chat.account) / \(chat.model)\(count)"
+        }
         guard let chat else { return "\(project) · \(tab) · legacy configuration" }
         let tabs = (extraTabs?.isEmpty == false) ? " · \(extraTabs!.count + 1) tabs" : ""
         return "\(project) · \(tab) · \(chat.agent) / \(chat.account) / \(chat.model)\(tabs)"
     }
 
-    /// The pane's open tabs as configuration (never session identity).
+    /// The legacy root-plus-extras projection, retained for v1 readers.
     @MainActor static func captureTabs(project: String, paneKey: String)
         -> (tabs: [SavedChatTab], selected: Int) {
         let state = ChatTabStore.state(for: paneKey)
-        let tabs: [SavedChatTab] = state.ids.dropFirst().map { id in
-            if let f = state.fileTab(id) { return .file(project: f.project, path: f.path) }
-            return .chat(SavedChatConfiguration(state: ChatRegistry.shared.viewState(
-                project: project, key: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id))))
-        }
-        return (tabs, state.ids.firstIndex(of: state.selected) ?? 0)
+        return (Array(captureOrderedTabs(project: project, paneKey: paneKey).dropFirst()),
+                state.ids.firstIndex(of: state.selected) ?? 0)
     }
 
-    /// Restores this pane's saved tabs. A manual apply replaces the pane's
-    /// tabs (busy chats were already refused by the caller); an AUTOMATIC
-    /// project-default apply re-runs on every return to the project, so it
-    /// only fills a pane that has just its own chat open and never closes a
-    /// tab the user opened since.
+    /// Capture every displayed slot through its true namespace, including a
+    /// moved conversation. Position is never interpreted as local tab ID.
+    @MainActor private static func captureOrderedTabs(project: String, paneKey: String) -> [SavedChatTab] {
+        let state = ChatTabStore.state(for: paneKey)
+        return state.ids.map { id in
+            if let file = state.fileTab(id) { return .file(project: file.project, path: file.path) }
+            return .chat(SavedChatConfiguration(state: ChatRegistry.shared.viewState(
+                project: project, key: ChatTabStore.resolvedNamespace(forLocalID: id, inPane: paneKey))))
+        }
+    }
+
+    /// Automatic defaults fill only a pristine root-only pane. Explicit
+    /// restore replaces configuration/layout, never copies provider sessions.
     @MainActor func restoreTabs(paneKey: String, automatic: Bool) {
-        guard let extraTabs else { return }
         let current = ChatTabStore.state(for: paneKey)
         if automatic && current.ids != [0] { return }
-        for id in current.ids.dropFirst() {
-            ChatTabStore.closeTab(id, in: paneKey)
-            ChatRegistry.shared.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id))
+        if let orderedTabs {
+            restoreOrderedTabs(orderedTabs, paneKey: paneKey)
+            return
         }
-        var ids = [0]
-        for tab in extraTabs.prefix(Self.maxExtraTabs) {
-            if let fp = tab.fileProject, let path = tab.filePath {
-                ids.append(ChatTabStore.openFile(project: fp, path: path, in: paneKey).selected)
-            } else {
-                let id = ChatTabStore.addTab(to: paneKey).selected
-                ids.append(id)
-                tab.chat?.apply(to: ChatRegistry.shared.viewState(
-                    project: project, key: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id)))
+        guard let extraTabs else { return }
+        // v1 names the first conversation implicitly. If its old root has
+        // left/closed, retain another existing chat or allocate a fresh one.
+        let firstChat = current.ids.first { current.fileTab($0) == nil }
+        let fallback = firstChat.map {
+            SavedChatConfiguration(state: ChatRegistry.shared.viewState(
+                project: project, key: ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: paneKey)))
+        }
+        let configuration = chat ?? fallback ?? SavedChatConfiguration(
+            state: ChatRegistry.shared.viewState(project: project, key: paneKey))
+        restoreOrderedTabs([.chat(configuration)] + Array(extraTabs.prefix(Self.maxExtraTabs)),
+                           paneKey: paneKey)
+    }
+
+    /// Build the complete target before retiring old tabs so an all-file
+    /// composition can remove its original chat without ever emptying a pane.
+    @MainActor private func restoreOrderedTabs(_ tabs: [SavedChatTab], paneKey: String) {
+        guard !tabs.isEmpty, tabs.count <= Self.maxExtraTabs + 1 else { return }
+        var files = Set<String>()
+        for tab in tabs {
+            if let project = tab.fileProject, let path = tab.filePath, tab.chat == nil {
+                guard files.insert(project + "\u{1}" + path).inserted else { return }
+            } else if tab.chat == nil || tab.fileProject != nil || tab.filePath != nil {
+                return
             }
         }
-        let index = min(max(selectedTab ?? 0, 0), ids.count - 1)
-        ChatTabStore.select(ids[index], in: paneKey)
+        let current = ChatTabStore.state(for: paneKey)
+        var anchor: Int? = current.ids.contains(0) ? 0
+            : current.ids.first { current.fileTab($0) == nil }
+        var desired: [Int] = []
+        for tab in tabs {
+            if let fileProject = tab.fileProject, let path = tab.filePath {
+                desired.append(ChatTabStore.openFile(project: fileProject, path: path, in: paneKey).selected)
+            } else if let configuration = tab.chat {
+                let id: Int
+                if let existing = anchor { id = existing; anchor = nil }
+                else { id = ChatTabStore.addTab(to: paneKey).selected }
+                desired.append(id)
+                configuration.apply(to: ChatRegistry.shared.viewState(
+                    project: project, key: ChatTabStore.resolvedNamespace(forLocalID: id, inPane: paneKey)))
+            }
+        }
+        let keep = Set(desired)
+        for id in current.ids where !keep.contains(id) {
+            let namespace = ChatTabStore.resolvedNamespace(forLocalID: id, inPane: paneKey)
+            ChatTabStore.closeTab(id, in: paneKey)
+            ChatRegistry.shared.closeChatTab(namespace: namespace)
+        }
+        // Appending each desired ID in order gives the exact layout without
+        // assigning a new identity to any reused chat or file slot.
+        for id in desired { ChatTabStore.reorder(id, in: paneKey, before: nil) }
+        let index = min(max(selectedTab ?? 0, 0), desired.count - 1)
+        ChatTabStore.select(desired[index], in: paneKey)
     }
+
 }
 
 struct ProjectSavedView: Codable, Equatable, Identifiable {
@@ -145,12 +203,16 @@ struct ProjectSavedView: Codable, Equatable, Identifiable {
     /// each one's accounts are verified before anything is applied.
     var configuredAgents: Set<String> {
         let panes = [primary, secondary].compactMap { $0 }
-        return Set(panes.compactMap { $0.chat?.agent }
-            + panes.flatMap { ($0.extraTabs ?? []).compactMap { $0.chat?.agent } })
+        return Set(panes.flatMap { pane in
+            if let ordered = pane.orderedTabs { return ordered.compactMap { $0.chat?.agent } }
+            return [pane.chat?.agent].compactMap { $0 }
+                + (pane.extraTabs ?? []).compactMap { $0.chat?.agent }
+        })
     }
 
     var isLegacy: Bool {
-        primary.chat == nil || (secondary != nil && secondary?.chat == nil)
+        (primary.orderedTabs == nil && primary.chat == nil)
+            || (secondary.map { $0.orderedTabs == nil && $0.chat == nil } ?? false)
     }
 
     /// Pure, fail-closed validation; account catalogs supplied by the caller.
@@ -173,7 +235,27 @@ struct ProjectSavedView: Codable, Equatable, Identifiable {
             guard !busyPanes.contains(key) else {
                 throw SavedViewError.invalid("\(pane.project) has an active turn. Apply the view after it finishes.")
             }
-            if let tabs = pane.extraTabs {
+            if let tabs = pane.orderedTabs {
+                guard !tabs.isEmpty, tabs.count <= SavedProjectPane.maxExtraTabs + 1,
+                      (0..<tabs.count).contains(pane.selectedTab ?? 0),
+                      pane.chat == tabs.compactMap(\.chat).first else {
+                    throw SavedViewError.invalid("Saved ordered tabs are invalid; re-save this view.")
+                }
+                var files = Set<String>()
+                for tab in tabs {
+                    if let fp = tab.fileProject {
+                        guard tab.chat == nil, projects.contains(fp), let path = tab.filePath, !path.isEmpty,
+                              !path.hasPrefix("/"), !path.split(separator: "/").contains(".."),
+                              files.insert(fp + "\u{1}" + path).inserted else {
+                            throw SavedViewError.invalid("A saved file tab is unavailable or invalid.")
+                        }
+                    } else if let chat = tab.chat, tab.filePath == nil {
+                        try Self.validate(chat, agents: agents, accounts: accounts)
+                    } else {
+                        throw SavedViewError.invalid("A saved chat tab is empty; re-save this view.")
+                    }
+                }
+            } else if let tabs = pane.extraTabs {
                 guard tabs.count <= SavedProjectPane.maxExtraTabs,
                       (0...tabs.count).contains(pane.selectedTab ?? 0) else {
                     throw SavedViewError.invalid("Saved chat tabs are invalid; re-save this view.")
@@ -191,7 +273,7 @@ struct ProjectSavedView: Codable, Equatable, Identifiable {
                     }
                 }
             }
-            if let chat = pane.chat {
+            if pane.orderedTabs == nil, let chat = pane.chat {
                 guard agents.contains(chat.agent), !chat.model.isEmpty,
                       ChatEffortPrefs.all(for: chat.agent).contains(chat.effort),
                       ChatModePrefs.modes(for: chat.agent).contains(chat.mode) else {
@@ -261,7 +343,7 @@ final class ProjectSavedViewsStore: ObservableObject {
         self.preferences = preferences
         if let data = preferences.data(forKey: Self.key) {
             if let decoded = try? JSONDecoder().decode(Document.self, from: data),
-               decoded.version == 1, decoded.views.count <= 100,
+               (1...2).contains(decoded.version), decoded.views.count <= 100,
                Set(decoded.views.map(\.id)).count == decoded.views.count {
                 document = decoded; loadError = nil
             } else {
@@ -319,6 +401,13 @@ final class ProjectSavedViewsStore: ObservableObject {
     }
     private func persist(_ next: Document) throws {
         guard loadError == nil else { throw SavedViewError.invalid(loadError!) }
+        var next = next
+        // v1 writers reject v2 instead of silently erasing full display order.
+        // Keep legacy-only storage byte-compatible; never downgrade an
+        // already-upgraded document after its last ordered view is deleted.
+        if document.version == 2 || next.views.contains(where: {
+            $0.primary.orderedTabs != nil || $0.secondary?.orderedTabs != nil
+        }) { next.version = 2 }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         preferences.set(try encoder.encode(next), forKey: Self.key)
         document = next

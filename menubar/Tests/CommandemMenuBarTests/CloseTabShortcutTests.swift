@@ -190,7 +190,7 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertEqual(window.nativeCloses, 0)
     }
 
-    private func mountProject(name: String) throws -> (Window, ProjectViewState) {
+    private func mountProject(name: String, initialTab: ProjectDetailView.Tab = .chat) throws -> (Window, ProjectViewState) {
         let project = CommandemProject(name: name, workingDir: "", isPeriodic: true,
             checkOK: true, checkResults: nil, error: nil, runningPID: nil,
             lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
@@ -198,7 +198,7 @@ final class CloseTabShortcutTests: XCTestCase {
         let model = CommandemModel()
         model.commandemPath = "/usr/bin/true"
         let state = ProjectViewState(project: name)
-        state.tab = .chat
+        state.tab = initialTab
         let chat = ChatRegistry.shared.chat(for: name, agent: state.chatAgent)
         let view = ProjectDetailView(project: project, model: model, chat: chat,
             state: state, chatRegistry: ChatRegistry.shared, previewLocalCommentCount: 0)
@@ -224,8 +224,9 @@ final class CloseTabShortcutTests: XCTestCase {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
-        XCTAssertEqual(CloseTabTargetNSView.all(in: try XCTUnwrap(window.contentView)).count, 1,
-                       "the production ProjectDetailView must mount its close endpoint")
+        XCTAssertEqual(CloseTabTargetNSView.all(in: try XCTUnwrap(window.contentView)).count,
+                       initialTab == .chat ? 1 : 0,
+                       "only a production Chat pane mounts its close endpoint")
         return (window, state)
     }
 
@@ -263,13 +264,7 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertEqual(window.nativeCloses, 0)
     }
 
-    func testMountedProtectedRootUsesFallbackAndPreservesBusyConversationAndSibling() throws {
-        let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
-        UserDefaults.standard.set(ChatTabFallbackPrefs.Mode.roadmap.rawValue, forKey: ChatTabFallbackPrefs.key)
-        defer {
-            if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
-            else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
-        }
+    func testMountedBusyRootWithSiblingPresentsTheSameConfirmationAsOtherTabs() throws {
         let name = "close-root-fixture-" + UUID().uuidString
         ChatTabStore.addTab(to: name)
         let before = ChatTabStore.select(0, in: name)
@@ -279,10 +274,156 @@ final class CloseTabShortcutTests: XCTestCase {
         defer { root.busy = false }
         try click(NSPoint(x: 400, y: 200), in: window)
         XCTAssertNil(FindShortcutController.shared.handle(try key(window), in: window))
-        XCTAssertEqual(state.tab, .roadmap)
+        settle(window)
+        XCTAssertEqual(state.tab, .chat, "a busy root with siblings follows normal tab close")
         XCTAssertEqual(ChatTabStore.state(for: name), before)
         XCTAssertTrue(root.busy)
+        XCTAssertNotNil(window.attachedSheet, "the root must ask before stopping its busy conversation")
+        XCTAssertEqual(window.nativeCloses, 0)
+    }
+
+    func testMountedRootCloseAndUndoPreserveSiblingDraftAndOriginalIdentity() throws {
+        let name = "close-root-undo-fixture-" + UUID().uuidString
+        let sibling = ChatTabStore.addTab(to: name).selected
+        let siblingNamespace = ChatTabStore.resolvedNamespace(forLocalID: sibling, inPane: name)
+        ChatDraftPrefs.setDraft("Root fixture draft", for: name)
+        ChatDraftPrefs.setDraft("Sibling fixture draft", for: siblingNamespace)
+        let before = ChatTabStore.select(0, in: name)
+        let (window, state) = try mountProject(name: name)
+        try click(NSPoint(x: 400, y: 200), in: window)
+        XCTAssertNil(FindShortcutController.shared.handle(try key(window), in: window))
+        settle(window)
+        let closed = ChatTabStore.state(for: name)
+        XCTAssertEqual(closed.ids, [sibling], "root close removes only that conversation when a sibling remains")
+        XCTAssertEqual(closed.selected, sibling)
+        XCTAssertEqual(state.tab, .chat)
         XCTAssertNil(window.attachedSheet)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: siblingNamespace), "Sibling fixture draft")
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: sibling, inPane: name), siblingNamespace)
+        XCTAssertEqual(window.nativeCloses, 0)
+
+        let undo = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "t",
+            charactersIgnoringModifiers: "t", isARepeat: false, keyCode: 17))
+        XCTAssertNil(FindShortcutController.shared.handle(undo, in: window))
+        settle(window)
+        let restored = ChatTabStore.state(for: name)
+        XCTAssertEqual(restored.ids, before.ids)
+        XCTAssertEqual(restored.selected, 0)
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 0, inPane: name), name)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: name), "Root fixture draft")
+        XCTAssertEqual(ChatDraftPrefs.draft(for: siblingNamespace), "Sibling fixture draft")
+        XCTAssertEqual(window.nativeCloses, 0)
+    }
+
+    func testMountedPendingDraftTargetsAnOpenChatWhenRootIsRetiredAndAFileIsSelected() throws {
+        let name = "pending-retired-root-fixture-" + UUID().uuidString
+        let companion = name + "\u{1}secondary"
+        let existingChatID = ChatTabStore.addTab(to: name).selected
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: existingChatID, inPane: name)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try "Fixture file".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let fileID = ChatTabStore.openFile(project: name, path: file.path, in: name).selected
+        XCTAssertTrue(ChatTabStore.moveRoot(from: name, to: companion, before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: name).selected, fileID)
+        XCTAssertFalse(ChatTabStore.state(for: name).ids.contains(0))
+        let (window, state) = try mountProject(name: name)
+        cleanup.append {
+            if let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+               var map = try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8)) {
+                map.removeValue(forKey: companion)
+                if let data = try? JSONEncoder().encode(map), let text = String(data: data, encoding: .utf8) {
+                    UserDefaults.standard.set(text, forKey: ChatTabStore.defaultsKey)
+                    ChatTabStore.reloadForTesting()
+                }
+            }
+        }
+        let legacyPaneChat = ChatRegistry.shared.chat(for: name, agent: state.chatAgent)
+        legacyPaneChat.pendingDraft = "Incoming fixture task after root retirement"
+        var deliveredEditor: ComposerTextView?
+        for _ in 0..<50 {
+            settle(window)
+            var views = window.contentView.map { [$0] } ?? []
+            while let view = views.popLast() {
+                if let editor = view as? ComposerTextView,
+                   editor.string == "Incoming fixture task after root retirement" {
+                    deliveredEditor = editor
+                }
+                views.append(contentsOf: view.subviews)
+            }
+            if deliveredEditor != nil { break }
+        }
+        XCTAssertEqual(ChatTabStore.state(for: name).selected, existingChatID)
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: existingChatID, inPane: name), namespace)
+        XCTAssertNotNil(deliveredEditor, "the real selected composer must receive the incoming task")
+        XCTAssertNil(legacyPaneChat.pendingDraft, "the retired pane carrier must not retain a duplicate task")
+        XCTAssertFalse(ChatTabStore.state(for: name).ids.contains(0))
+        XCTAssertEqual(window.nativeCloses, 0)
+    }
+
+    // The selected conversation can exist in topology without a registry
+    // object while Roadmap is showing. Incoming delivery must prepare it,
+    // even though selecting its already-selected ID is a normal no-op.
+    func testMountedPendingDraftPreparesAnAlreadySelectedUnmountedChat() throws {
+        try verifyPendingDraftWithUnmountedSelectedChat(hasQueuedDraft: false)
+    }
+
+    func testMountedPendingDraftPreservesBothMessagesWhenTheTargetAlreadyHasOne() throws {
+        try verifyPendingDraftWithUnmountedSelectedChat(hasQueuedDraft: true)
+    }
+
+    private func verifyPendingDraftWithUnmountedSelectedChat(hasQueuedDraft: Bool) throws {
+        let name = "pending-unmounted-root-fixture-" + UUID().uuidString
+        let companion = name + "\u{1}secondary"
+        let selected = ChatTabStore.addTab(to: name).selected
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: selected, inPane: name)
+        XCTAssertTrue(ChatTabStore.moveRoot(from: name, to: companion, before: nil))
+        let before = ChatTabStore.state(for: name)
+        XCTAssertEqual(before.selected, selected)
+        XCTAssertFalse(before.ids.contains(0))
+        XCTAssertNil(ChatRegistry.shared.existingChat(project: name, key: namespace))
+        if hasQueuedDraft {
+            ChatRegistry.shared.chat(project: name, key: namespace).pendingDraft = "Already queued fixture task"
+        }
+        let (window, state) = try mountProject(name: name, initialTab: .roadmap)
+        cleanup.append {
+            if let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+               var map = try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8)) {
+                map.removeValue(forKey: companion)
+                if let data = try? JSONEncoder().encode(map), let text = String(data: data, encoding: .utf8) {
+                    UserDefaults.standard.set(text, forKey: ChatTabStore.defaultsKey)
+                    ChatTabStore.reloadForTesting()
+                }
+            }
+        }
+        if !hasQueuedDraft {
+            XCTAssertNil(ChatRegistry.shared.existingChat(project: name, key: namespace),
+                         "Roadmap must not eagerly construct the selected chat")
+        }
+        let carrier = ChatRegistry.shared.chat(for: name, agent: state.chatAgent)
+        carrier.pendingDraft = "Incoming fixture task for unmounted chat"
+        for _ in 0..<10 {
+            settle(window)
+            if let target = ChatRegistry.shared.existingChat(project: name, key: namespace),
+               hasQueuedDraft || target.pendingDraft == "Incoming fixture task for unmounted chat" {
+                break
+            }
+        }
+        let target = ChatRegistry.shared.existingChat(project: name, key: namespace)
+        XCTAssertNotNil(target, "actual incoming route must allocate the selected chat's proper namespace")
+        XCTAssertFalse(target === carrier, "the retired root is only an incoming carrier")
+        XCTAssertEqual(state.tab, .roadmap, "buffering must not manufacture a visible chat transition")
+        XCTAssertEqual(ChatTabStore.state(for: name), before)
+        if hasQueuedDraft {
+            XCTAssertEqual(target?.pendingDraft, "Already queued fixture task\nIncoming fixture task for unmounted chat",
+                           "delivery preserves both queued messages in order")
+            XCTAssertNil(carrier.pendingDraft, "successful merging has one owner and needs no retry")
+        } else {
+            XCTAssertEqual(target?.pendingDraft, "Incoming fixture task for unmounted chat")
+            XCTAssertNil(carrier.pendingDraft, "successful transfer has one owner")
+        }
         XCTAssertEqual(window.nativeCloses, 0)
     }
 
@@ -340,7 +481,7 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertEqual(ChatDraftPrefs.draft(for: ns), "Native fixture unsent text")
         XCTAssertEqual(window.nativeCloses, 0)
     }
-    func testMountedGestureBusyCloseStillAsksAndProtectedRootStillFallsBack() throws {
+    func testMountedGestureBusyCloseAsksForBothRootAndAdditionalTab() throws {
         let name = "gesture-busy-fixture-" + UUID().uuidString
         let before = ChatTabStore.addTab(to: name)
         let (window, state) = try mountProject(name: name)
@@ -352,11 +493,13 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertEqual(ChatTabStore.state(for: name), before)
         if let sheet = window.attachedSheet { window.endSheet(sheet); sheet.orderOut(nil) }
         ChatTabStore.select(0, in: name); settle(window)
-        let fallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
-        UserDefaults.standard.set(ChatTabFallbackPrefs.Mode.roadmap.rawValue, forKey: ChatTabFallbackPrefs.key)
-        defer { if let fallback { UserDefaults.standard.set(fallback, forKey: ChatTabFallbackPrefs.key) } else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) } }
+        let root = ChatRegistry.shared.chat(for: name, agent: state.chatAgent)
+        root.busy = true
+        defer { root.busy = false }
         try stroke([.down, .right], in: window)
-        XCTAssertEqual(state.tab, .roadmap)
+        XCTAssertEqual(state.tab, .chat)
+        XCTAssertNotNil(window.attachedSheet, "root and additional tab use the same busy-close confirmation")
+        XCTAssertTrue(root.busy)
         XCTAssertEqual(ChatTabStore.state(for: name).ids, before.ids)
         XCTAssertEqual(window.nativeCloses, 0)
     }
