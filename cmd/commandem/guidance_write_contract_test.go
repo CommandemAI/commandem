@@ -343,7 +343,13 @@ func TestGuidanceWriteReceipts(t *testing.T) {
 					t.Error("GUIDANCE_RECEIPT_PRIVATE_CONTENT")
 				}
 			}
-			hash := sha256.Sum256([]byte(filepath.Clean(f.dir)))
+			// The product hashes the Git-resolved root; macOS TMPDIR sits under
+			// the /var -> /private/var symlink, so resolve before hashing.
+			scopeDir := filepath.Clean(f.dir)
+			if resolved, rerr := filepath.EvalSymlinks(scopeDir); rerr == nil {
+				scopeDir = resolved
+			}
+			hash := sha256.Sum256([]byte(scopeDir))
 			wantScope := hex.EncodeToString(hash[:])
 			phases := map[string]int{}
 			operationID := ""
