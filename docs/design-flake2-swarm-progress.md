@@ -279,3 +279,31 @@ The archived alternative replaced the production wait in its matrix with immedia
 The 23 full-run skips are explicit live/paid probes, unavailable optional fixture/tool states, receipt regeneration tasks, browser/site opt-ins, route availability and missing web React dependencies; none hides an authored fixture. Source, module, HEAD/status and declared Go/Python/shim/primary-runner guards matched around the original phases and corrective controls. Named leaders were joined and absent when checked. These receipts do not establish escaped-descendant closure, whole-machine quiet or continuously hashed bytes for every executable. The original private `/tmp` overlay helpers referenced above are now absent; the five raw `/private/var/tmp` control packets, delivery witnesses and hashes survive. Their historical-source qualification is distinct from this expanded current-source run.
 
 Receipts: `/private/var/tmp/cm-flake2-int5-20261015/run-075046` (original chain); `/private/var/tmp/f2c-a6562c5d` (matched short-root control); `/private/var/tmp/f2q-a3dcb8fc` (complete corrected CLI); `/private/var/tmp/f2m-54d02480` (clean-main setgid control). The normal commit and coordinator integration receipts determine final acceptance. The bounded task stays pending until accepted land; no provider, native app, install or push was used by this validation.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The pending-integration statements above describe the state when those receipts
+were written. They are retained as history and are superseded for task status
+by this reconciliation. Task `t-2e4d25a5` was accepted and integrated: commit
+`96f587c3c8764210253cdca0b3544302e3dbf67a` is an ancestor of integrate6
+`13a77d24e1cc1d182e615d0091d13fdbc85d518f`, which is on current main.
+The accepted admission fixture is still byte-identical. The production
+acquisition loop retains the same real 150 ms/context wait and twelve retries.
+
+Retained `cm-flake2-int5-20261015/FINAL_READY.json` records coordinator grading,
+normal hook completion and the original receipt paths. The expanded affected
+race result was 798 PASS with six explicit live skips; vet/build passed.
+Complete E2E was 1,206 PASS with six optional skips; the corrected complete
+short-root CLI was 4,148 PASS. The original full result remains FAILED:
+13,651 PASS, four failed nodes and 23 skips. The two overlong socket-path
+failures and reproduced clean-main setgid failure are disclosed above, not
+relabeled passing. Counts include parents and subtests.
+
+This closes the bounded task's missing accepted-land record, not an admission
+policy change or a new test result. No tests or prior experiments were rerun
+for this reconciliation. The historical failed and INVALID controls remain;
+ambient causality, the old 199/200 churn limit, an individual lookup exceeding
+the no-progress bound, and escaped-descendant closure remain unproved. No
+universal flake immunity, live provider, native app or installed-runtime claim
+follows from closing this record.

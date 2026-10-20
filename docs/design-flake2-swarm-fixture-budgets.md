@@ -1,5 +1,5 @@
 ---
-status: implementing
+status: complete
 mission_id: m-0b530a4f
 task_id: t-02a1f9b2
 ---
@@ -331,3 +331,32 @@ The focused stable-design-Mission-ID E2E gate also passed (one named test,
 exit 0, 32.982 s; raw e033f0790594aee48a9c8701d8725e2fda26c5e0b19349e78fbadd93425ce7fa).
 Final changes after the normal/race freeze are comments, evidence and the
 selected roadmap record only; test assertions/logic remain exact.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The pending-integration statements above are preserved historical state.
+Task `t-02a1f9b2` was accepted and integrated: commit
+`6ea40ad278186438ba498dda1720ce3e7f04ca99` entered integrate7 through merge
+`e88b30c3bd7850aad4032d85483975eda2aa576f` and accepted main
+`865335c8393ed236c064201850bd56c208c83ccf`. All are current-main ancestors.
+The identity, planning and real-process-identity helper files, and their
+pre-reconciliation design text, still match the accepted commit's bytes.
+
+Retained `cm-swarm-fixture-bounds-20261015/READY.json` and its commit receipt
+bind the current-source delayed REDs, matched controls and semantic omission
+countercontrols above. The normal coherent commit completed naturally in
+24.938 seconds. The complete focused admission family passed 61 identities
+normally and the same 61 under race, with no failures or skips; the stable
+Mission-ID E2E gate passed one named test. The author did not run a full suite;
+coordinator integration is established by Git ancestry, not converted into an
+author full-suite claim.
+
+Closing this missing integration record requires no new source treatment or
+rerun. The synthetic Darwin mechanism, ordinary held-child evidence, real
+150 ms waits, twelve retries, exact typed refusals and provider tripwires are
+preserved. The 60-second identity fixture context remains distinct from a hard
+wall-clock deadline for synchronous process/lock work. Historical raw REDs,
+unknown ambient cause, collective same-PID release limits and unestablished
+escaped-descendant closure remain disclosed. No live provider, native app,
+installation or arbitrary-load guarantee is claimed.
