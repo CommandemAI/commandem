@@ -376,7 +376,21 @@ full repository suite or provider-runtime qualification.
 
 The Markdown/JSON reference emitters in `man.go` use command Short/Use/flags,
 not Long; a Long-only change is not a reason to hand-edit or broadly regenerate
-unrelated references. Normal commit, safe whole-main adoption, the actual
-reference-contract check and stable-Mission-ID documentation gate remain
-separate pending receipts before READY. No provider, worker, live gate,
-native app, installation or publication is exercised by this help fixture.
+unrelated references. Source commit `f93772fb` passed all six applicable normal
+hooks (the two native hooks had no relevant files). A standard rebase adopted
+main snapshot `b1653a8a`, preserving both adjacent Mission comments and all
+tested non-manifest bytes, as source head `68b7ef34`. No reset, stash, force
+or foreign source repair was used.
+
+On that clean adopted source, the exact `TestSiteReferenceCLIContract` and
+`TestNumberedDesignDocsCarryStableMissionID` E2E leaves both passed, naturally
+in 37.081 seconds with all 314 frozen source/document/reference pins unchanged.
+The neighboring opt-in browser test was not selected. The CLI contract check
+built and ran a private CLI; the review JSON remained equal, so no reference
+regeneration was needed. The direct outer Go and PATH-resolved TestMain builder
+were pinned to Go 1.27.2, with local toolchain selection and jobs 2. This is
+source/PATH resolution evidence, not a separately sampled child-binary hash.
+
+The final prose and roadmap closeout changes no tested Go source. Its normal
+metadata hook and coordinator integration are separate receipts. No provider,
+worker, live gate, native app, installation or publication was exercised.
