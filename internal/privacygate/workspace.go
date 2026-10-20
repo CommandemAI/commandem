@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,9 +115,50 @@ func workspaceCachePath() string {
 	return filepath.Join(support.Dir(), "privacy_scan_cache.json")
 }
 
-func readWorkspaceCache(key string) (privacy.ScanResult, bool) {
-	data, err := os.ReadFile(workspaceCachePath())
+const workspaceCacheByteLimit = 16 << 20
+
+// The derived disk cache is optional. Unsupported platforms deliberately miss;
+// WorkspaceScan still performs and returns its unchanged authoritative scan.
+// The bound applies to serialized input, not every allocation during decoding.
+func readWorkspaceCache(key string) (scan privacy.ScanResult, hit bool) {
+	flags, supported := workspaceCacheOpenFlags()
+	if !supported {
+		return privacy.ScanResult{}, false
+	}
+	path := workspaceCachePath()
+	before, err := os.Lstat(path)
+	if err != nil || !before.Mode().IsRegular() || before.Size() < 0 || before.Size() > workspaceCacheByteLimit {
+		return privacy.ScanResult{}, false
+	}
+	f, err := os.OpenFile(path, flags, 0)
 	if err != nil {
+		return privacy.ScanResult{}, false
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			scan, hit = privacy.ScanResult{}, false
+		}
+	}()
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) ||
+		opened.Size() < 0 || opened.Size() > workspaceCacheByteLimit ||
+		opened.Size() != before.Size() || !opened.ModTime().Equal(before.ModTime()) {
+		return privacy.ScanResult{}, false
+	}
+	// Capture the admitted extent before allocation. The extra byte detects an
+	// observed extension without reading an unbounded growing file.
+	data, err := io.ReadAll(io.LimitReader(f, opened.Size()+1))
+	if err != nil || int64(len(data)) != opened.Size() {
+		return privacy.ScanResult{}, false
+	}
+	readInfo, err := f.Stat()
+	if err != nil || !os.SameFile(opened, readInfo) || readInfo.Size() != opened.Size() ||
+		!readInfo.ModTime().Equal(opened.ModTime()) {
+		return privacy.ScanResult{}, false
+	}
+	after, err := os.Lstat(path)
+	if err != nil || !after.Mode().IsRegular() || !os.SameFile(opened, after) ||
+		after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
 		return privacy.ScanResult{}, false
 	}
 	var entry workspaceCacheEntry
