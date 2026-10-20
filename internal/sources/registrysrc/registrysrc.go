@@ -76,6 +76,12 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 					}
 					ps[i].Claude.WaitingInput = true
 				}
+				// Provider-neutral sibling (Mission 111 follow-up): any
+				// chat proxy, including non-claude agents, can set this.
+				if st.ChatWaitingInput {
+					ps[i].ChatWaitingInput = true
+					ps[i].ChatWaitingAgent = st.ChatWaitingAgent
+				}
 			}
 			// Runtime AgentRuns (the runner / enqueue model) override
 			// the legacy State pointer when the project has a more

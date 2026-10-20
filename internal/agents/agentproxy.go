@@ -125,6 +125,15 @@ func recordLastChatSessionForAgent(project, agent, account, session string) {
 	_ = store.SetLastChatSession(ChatSessionStoreKey(project, agent, account), session)
 }
 
+// setChatWaitingInputForAgent records only neutral waiting metadata, never
+// the Claude transcript's stall inputs. Failures cannot fail a completed turn.
+func setChatWaitingInputForAgent(project, agent, owner string, waiting bool) {
+	store, err := LoadStore()
+	if err == nil && store != nil {
+		_ = store.SetChatWaitingInput(project, agent, waiting, owner)
+	}
+}
+
 func newSessionHandoffRecorder(opts ChatOpts, childAgent string) *sessionHandoffRecorder {
 	parent := strings.TrimSpace(opts.HandoffFromSession)
 	if parent == "" {
@@ -234,6 +243,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
 
 	opts.approvalConversation = approvalConversation()
+	markWaiting := func(waiting bool) {
+		if !opts.Incognito {
+			setChatWaitingInputForAgent(opts.Project, agent.Name(), opts.approvalConversation, waiting)
+		}
+	}
+	defer markWaiting(false)
 	interactive := (agent.Name() == "codex" && CodexApprovalEnabled(opts)) ||
 		(agent.Name() == "gemini" && GeminiApprovalEnabled(opts)) ||
 		(agent.Name() == "local" && LocalToolEnabled(opts)) || APIProviderToolEnabled(agent.Name(), opts)
@@ -444,6 +459,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
 				continue
 			}
+			markWaiting(false)
 			if msg.ID != "" {
 				emit(ChatEvent{Event: "input_started", Ts: nowRFC(), UserMessageID: msg.ID})
 			}
@@ -567,6 +583,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			steers = nil
 			approvalBridge = nil
 			decisions = nil
+			markWaiting(len(pending) == 0)
 			if result.sid != "" {
 				resumeID = result.sid
 			}

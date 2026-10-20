@@ -128,6 +128,12 @@
           "bucket": {
             "type": "string"
           },
+          "chat_waiting_agent": {
+            "type": "string"
+          },
+          "chat_waiting_input": {
+            "type": "boolean"
+          },
           "check_ok": {
             "type": [
               "boolean",

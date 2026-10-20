@@ -217,6 +217,10 @@ type Project struct {
 	// a note never blocks work, unlike an approval).
 	BoardUnread int `json:"board_unread,omitempty"`
 
+	// Provider-neutral waiting observation; it does not certify proxy liveness.
+	ChatWaitingInput bool   `json:"chat_waiting_input,omitempty"`
+	ChatWaitingAgent string `json:"chat_waiting_agent,omitempty"`
+
 	// AcknowledgedCount / AcknowledgedChecks name this periodic project's
 	// currently-failing checks covered by a valid PER-CHECK acknowledge
 	// (`commandem ack <pattern> --check <name>`, see CheckResult.
