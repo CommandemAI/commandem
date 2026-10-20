@@ -15,7 +15,7 @@ package main
 // notification-budget check only, built from in-process data with no
 // subprocess fan-out) as an additive `owner_eye` signal, so a routine
 // health run gets a taste of this without paying for the full sweep (which
-// shells five --json verbs plus scans real session transcripts). The full
+// shells six --json verbs plus scans real session transcripts). The full
 // picture is always `commandem doctor --owner-eye`.
 //
 // See docs/owners-eye.md for the checks' design, scope, and the known
@@ -54,7 +54,7 @@ import (
 // alone fans out git/gh/claude across every registered project and was
 // observed taking ~28-39s even for the cheaper roadmap/status surfaces
 // (2026-10-14, ~260 registered projects, several parallel agent lanes
-// active). The five surfaces are gathered CONCURRENTLY (see
+// active). The surfaces are gathered CONCURRENTLY (see
 // gatherOwnerEyeSurfaces) so the real wall-clock cost is close to the
 // slowest one, not their sum.
 const (
@@ -189,16 +189,7 @@ type ownerEyeSurface struct {
 // it isn't one of the enumerated sentinel surfaces, only a notification
 // source.
 func gatherOwnerEyeSurfaces(ctx context.Context) ([]ownerEyeSurface, []string) {
-	specs := []struct {
-		name string
-		args []string
-	}{
-		{"status", []string{"status", "--json"}},
-		{"inbox", []string{"inbox", "--no-prs", "--json"}},
-		{"queue", []string{"queue", "--json"}},
-		{"activity", []string{"activity", "-n", "500", "--json"}},
-		{"roadmap", []string{"roadmap", "--json"}},
-	}
+	specs := ownereye.RenderSurfaceSpecs()
 	raws := make([][]byte, len(specs))
 	errs := make([]error, len(specs))
 
@@ -209,7 +200,7 @@ func gatherOwnerEyeSurfaces(ctx context.Context) ([]ownerEyeSurface, []string) {
 	for i, spec := range specs {
 		i, spec := i, spec
 		g.Go(func() error {
-			raw, err := ownerEyeSelfExecJSON(gctx, spec.args...)
+			raw, err := ownerEyeSelfExecJSON(gctx, spec.Args...)
 			raws[i], errs[i] = raw, err
 			return nil // never abort the group; a partial failure is a finding, not a crash
 		})
@@ -220,10 +211,10 @@ func gatherOwnerEyeSurfaces(ctx context.Context) ([]ownerEyeSurface, []string) {
 	var errMsgs []string
 	for i, spec := range specs {
 		if errs[i] != nil {
-			errMsgs = append(errMsgs, fmt.Sprintf("%s: %v", spec.name, errs[i]))
+			errMsgs = append(errMsgs, fmt.Sprintf("%s: %v", spec.Name, errs[i]))
 			continue
 		}
-		surfaces = append(surfaces, ownerEyeSurface{name: spec.name, raw: raws[i]})
+		surfaces = append(surfaces, ownerEyeSurface{name: spec.Name, raw: raws[i]})
 	}
 	return surfaces, errMsgs
 }

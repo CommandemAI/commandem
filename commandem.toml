@@ -19814,6 +19814,10 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
     title = "Qualify doctor gather-warning verdict and summary consistency with semantic RED, exact omission and affected race controls"
     done = true
 
+  [[mission.task]]
+    id = "t-047d726a"
+    title = "Qualify bounded Week JSON input coverage in Owner's-eye through actual gather/scorer synthetic delivery controls; preserve broad surface and UI gaps"
+
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
     at = "2026-10-14T09:45:39Z"
