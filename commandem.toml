@@ -19817,6 +19817,7 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.task]]
     id = "t-047d726a"
     title = "Qualify bounded Week JSON input coverage in Owner's-eye through actual gather/scorer synthetic delivery controls; preserve broad surface and UI gaps"
+    done = true
 
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
@@ -19841,6 +19842,10 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.comment]]
     text = "2026-10-20 bounded recurrence-report source audit: Feedback Triager declares prose feedback/ledger.md, but no tracked ledger or machine producer supplies authoritative occurrence counts and explicit regression-class mappings. Do not infer 3+ raises or coverage from similar text/test names. Coordinator selected docs-only blocked finding and prerequisite producer proposal, not a new schema/Go report/CLI or generated tests. Existing three-check doctor/template contract unchanged. docs/design-owners-eye-repeat-ledger.md records source evidence, limits and future discrimination criteria. t-9f51b19c, all six original tasks and broad Mission remain OPEN; no live ledger scan/test/build/provider/native/install. Normal hooks and integration are separate."
     at = "2026-10-20T21:25:13Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 bounded Week-wire coverage child t-047d726a qualified: source consumer WeekView fetches exact week --json, absent from prior five-input gather. Existing-API actual gather/scorer baseline8IDs2healthyPASS5omissionFAIL+parent; SAME8 matchingPASS, affected SAME59 normal/race across25topsPASS, scopedvet/privatebuildPASS. Normal sourcehook6PASS2no-nativeSKIP; whole22598157 adoption preserved5ownednonroadmap pins/all881foreign Missions/nonmission keys, skipped ONLY proven already-accepted C0 duplicate. Rebased source995b4419 finalexact design-ID1PASS pluschangeddependencyvet/privatebuildPASS. Outer/finalexplicitSDK27.2; unused E2ETestMain childGoPATH27.1 route disclosed, no rerun/verdict invented. Onlyboundedchilddone; original6tasksOPEN,parentNOW. Finiteinputcatalog is not universalendpoint/renderedcount/OSdelivery/liveWeek/provider/fullsuite/installedproof. No install/land/push/restart in authorlane; coordinator integration remains separate."
+    at = "2026-10-20T22:21:40Z"
 
 [[mission]]
   id = "m-262fa915"

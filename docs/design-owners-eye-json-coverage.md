@@ -93,8 +93,45 @@ absent with no signals, and retained exact frozen source hashes.
 
 These are focused source-branch results, not a full Go-suite or delivery claim.
 The normal commit, whole-main adoption and exact stable-design-ID gate have
-separate receipts. The bounded new child remains pending until that required
-final-base gate passes; it is not one of the six original broad tasks.
+separate receipts. At the source-stage commit the bounded new child remained
+pending that final-base gate; it is not one of the six original broad tasks.
+
+## Final-base qualification
+
+The ordinary source commit `bb7823ec` passed all six applicable hooks; the two
+native hooks legitimately had no matching files. No install ran. Normal rebase
+onto whole main `22598157` replayed the product unit as `995b4419`. All five
+owned non-roadmap file hashes remained exact, and the roadmap equaled that
+main plus only the pending new child. All 881 foreign Missions, non-Mission
+keys, existing Owner's-eye tasks and comments were preserved. No native or
+build-file change belongs to this unit.
+
+The first rebase stopped while trying to replay already-integrated C0 docs.
+Both doc files and the selected comment text/time were proved byte/semantic
+duplicates before skipping only that duplicate commit; C1 replayed normally.
+An adoption-receipt helper attempted to hash the not-yet-replayed new files
+before checking that stopped rebase, so it raised FileNotFoundError. That
+receipt-capture error and original Git logs are retained as an invalid
+instrument event, not a product failure or an invented successful adoption.
+
+On the rebased source, the exact nonempty
+`TestNumberedDesignDocsCarryStableMissionID` selection passed its one actual
+test in 57.175 seconds. Changed-dependency scoped vet and the separate private
+CLI build passed in 11.532 and 6.083 seconds. The base change included Agents,
+Matrix, E2E and build/native files; it was not assumed docs-only. The existing
+Owner's-eye, health, brief, main, Cobra and module files had no base delta.
+
+The outer test and explicit final vet/build used the cached Go 1.27.2 SDK.
+E2E TestMain also builds an unused CLI via unqualified `go`: its recorded PATH
+resolved to Homebrew's Go 1.27.1 symlink when observed. The data-only design-ID
+test never invokes that CLI. This is not a claim that every nested child used
+the pinned SDK. The route is disclosed, the original environment and raw
+results are preserved, and no product failure is inferred from it.
+
+These final bounded gates justify closing only child `t-047d726a`. The original
+eight delivery assertions remain unchanged, and all six original broad tasks
+remain open with the parent `now`. There is no full-suite, real Week-state,
+installed-binary, rendered-UI, OS-notification, provider or agent-run claim.
 
 ## Limits
 
