@@ -19014,18 +19014,22 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-e4a6b060"
     title = "BUG (found during M4 live sample, 2026-10-15): fleet add --kind managed-agents requires --agent-id, but agents --export --deploy --execute requires an already-registered managed-agents surface (resolveSingleManagedSurface) -- chicken-and-egg, no in-product path from zero to a deployed+registered agent. Workaround used by M4: export --deploy (dry run, no --execute) to get the request body, POST /v1/agents directly outside commandem, then fleet add --agent-id with the resulting id. See docs/data-managed-sample.md section 2.1."
+    done = true
 
   [[mission.task]]
     id = "t-11ba2812"
     title = "BUG (found during M4 live sample, 2026-10-15): agents --export --to managed-agents REFUSES a definition containing a commandem stdio MCP server (managedPatchMCPServers returns ErrManagedUnsupportedEdit, pinned by TestOriginateManagedStdioMCPRefused), contradicting design-agent-builder.md section 1.3's own documented interim behavior for D4 ('Export omits it with a warning unless D4 provides a remote endpoint'). Fix: omit the commandem MCP server with a warning instead of erroring, until M5's remote MCP endpoint ships. See docs/data-managed-sample.md section 2.2."
+    done = true
 
   [[mission.task]]
     id = "t-cf6a4c59"
     title = "BUG (found during M4 live sample, 2026-10-15, real API 400s, not from code review): OriginateManaged's wire shape has two drifts from the live Managed Agents API, both unexercised before this sample. (i) managedOriginateToolset's per-capability configs omit a required 'name' field (API: tools[0].configs[0].name must equal type). (ii) managedPatchMultiagent never writes multiagent.advisor.model when the definition relies on role-based resolution (role=super, no literal model override) because current.Advisor.Model == previous.Model == '' skips the write -- API: multiagent.advisor.model Field required; unlike the top-level model.id, this path has no local refusal guard. Once added, the field must be a bare model-id STRING, not a ModelConfig object (API: invalid value for string field model). Fix: emit configs[].name; add a model.ID==''-style guard (or role-aware resolution) before originating an enabled advisor with no model; fix the advisor model shape to a string. See docs/data-managed-sample.md section 2.3."
+    done = true
 
   [[mission.task]]
     id = "t-32a36c94"
     title = "SEVERE BUG (found during M4 live sample, 2026-10-15, confirmed on 3 real sessions): GET /v1/sessions/{id} (managedagents.Client.GetSession) NEVER returns a top-level stop_reason field on the real API, even though stop_reason is present on the session's own events (session.status_idle). Confirmed for all three outcomes: end_turn (a genuinely successful session), budget_reached, and requires_action. Consequences, all reproduced live: (1) managedPhase's status/stop_reason table is DEAD for every idle session via GetSession -- every one falls into the 'idle + StopReason==nil -> Failed, managedReasonUnexpectedIdle' fallback, so a SUCCESSFULLY COMPLETED session (end_turn, well under budget) is reported by commandem queue/inbox as phase=failed with a misleading reason. (2) approveManagedSession (commandem approve --run <surface>:<session> [--deny]) ALWAYS refuses with 'session is not awaiting a tool confirmation (status=idle stop_reason=none)', even when the session IS genuinely parked at requires_action -- reproduced: a forced-tool-use session showed real pending event_ids in its own events stream, but approve --deny still failed outright. This makes the entire M3c approve-a-managed-session mechanism non-operational against the real API today; commandem kill --run (Interrupt+Archive) still works since it doesn't depend on stop_reason, and is the only way to clear a stuck requires_action session right now. Likely fix: GetSession must either read the session's own latest terminal event (ListEvents, last session.status_idle) to backfill stop_reason client-side, or this is a genuine API contract gap requiring Anthropic clarification -- re-verify against current docs/an Anthropic support channel before assuming client-side-only fix. SECONDARY finding, same sessions: the /bin/zsh.05-budget control session's real spend (session.usage.list_cost) was /bin/zsh.10 -- 2x its configured max_list_cost -- showing Managed Agents budget enforcement is reactive (checked after a turn's cost lands) not preventive; a single expensive turn can overshoot a tight budget. Disclose this in the --max-budget-usd help text/docs (a tight budget is not a hard ceiling on worst-case spend). See docs/data-managed-sample.md sections 3.2/3.3/6 for full event-level evidence."
+    done = true
 
   [[mission.task]]
     id = "t-df39301a"
@@ -19279,6 +19283,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Bounded target-I/O truth t-2642f1a1 qualified on Oct20: actual current-source Cobra/realCLI baseline16identities had10PASS plus4intended directory/mixed failure leaves+2parents, with24actual commands. Minimal os.IsNotExist-preserving artifact inspection repair gives exactsame16PASS; focused existing+new check regressions75PASS/19tops under race,106actual commands, scopedvet/privatebuildPASS. Race qualifies test harnesses; nested E2E CLI is ordinary build. Only target-read truth task closes; missing/unmarked semantics and genuine drift retained, all broaderAgentBuilder/provider/native/ordinary-startup claims stayopen. Normalhooks/sourceREADY/rootreview/land remain separate pending gates; no install/provider/push/restart. See docs/design-778-agent-check-target-io.md."
     at = "2026-10-20T18:52:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 live recheck (docs/data-managed-sample.md section 7, USD 0.13 of 1.20, owner-approved): commandem created and linked agent_019QkbjQaZ1gxqAgWbASnCMM itself (t-e4a6b060, t-cf6a4c59), the stdio MCP server is omitted with a warning (t-11ba2812), budget_reached maps to failed/budget and end_turn to done/ok:true (t-32a36c94). Not exercised: approve/deny (M3c), because the session answered without a tool call. New: the 2x budget overrun reproduced (USD 0.10 on 0.05), and the local dispatch row says done for a session that failed."
+    at = "2026-10-20T20:35:00Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
