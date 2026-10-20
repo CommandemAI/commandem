@@ -9,6 +9,48 @@ import XCTest
 /// reproduce a flush-then-store algorithm inside the test.
 @MainActor
 final class ChatTabSelectionRefusalTests: XCTestCase {
+    // Add inside ChatTabSelectionRefusalTests: DetailFixture already starts
+    // with native tabs [0, 1, 2], selected 1, and allocates ONLY tab 1's chat.
+    // This calls the EXISTING production-handler seam, without mounting the
+    // full detail view or launching any provider process.
+    func testSelectingRetiredRootRefusesBeforeAllocatingAChat() throws {
+        let fixture = DetailFixture()
+        let destination = fixture.pane + "\u{1}secondary"
+        defer {
+            // The RED may expose an allocated (never-started) root object.
+            // Stop that exact object; never start a real provider as cleanup.
+            fixture.registry.existingChat(project: fixture.pane, key: fixture.pane)?.stop()
+            fixture.cleanup()
+            for id in ChatTabStore.state(for: destination).ids {
+                fixture.registry.closeChatTab(namespace:
+                    ChatTabStore.resolvedNamespace(forLocalID: id, inPane: destination))
+            }
+            for key in UserDefaults.standard.dictionaryRepresentation().keys
+                where ChatTabStore.key(key, belongsTo: destination) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: fixture.pane),
+                     "fixture admission: root chat must not already exist")
+        XCTAssertTrue(ChatTabStore.moveRoot(from: fixture.pane, to: destination, before: nil))
+        let before = ChatTabStore.state(for: fixture.pane)
+        XCTAssertFalse(before.ids.contains(0))
+        XCTAssertEqual(before.selected, fixture.sourceID)
+        let sourceChat = fixture.registry.existingChat(project: fixture.pane,
+            key: fixture.sourceNamespace)
+        XCTAssertTrue(sourceChat === fixture.sourceChat)
+
+        fixture.detail.chatTabSelectionFixtureActions.select(0)
+
+        XCTAssertEqual(ChatTabStore.state(for: fixture.pane), before,
+                       "retired identity is not a selectable display tab")
+        XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: fixture.pane),
+                     "refusal must precede prepareChatTab's registry allocation")
+        XCTAssertTrue(fixture.registry.existingChat(project: fixture.pane,
+            key: fixture.sourceNamespace) === sourceChat,
+            "the currently selected conversation stays the same object")
+    }
+
     private enum Route: String {
         case select, add
     }

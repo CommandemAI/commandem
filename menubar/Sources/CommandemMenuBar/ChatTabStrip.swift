@@ -76,7 +76,7 @@ extension UTType {
 }
 
 /// Mission 662's tab strip: one capsule per chat tab, an inline close on every
-/// tab but the pane's own (tab 1), and a trailing "+". A direct retarget of
+/// tab, and a trailing "+". A direct retarget of
 /// TerminalTabView.sessionBar, so the Chat and Shell tabs share one visual
 /// grammar for "several sessions in this pane". Short and shallow by
 /// construction (a handful of tabs), so it stays a plain HStack per the
@@ -153,17 +153,10 @@ struct ChatTabStrip: View {
     /// caller doesn't support it, e.g. a snapshot or test call site).
     var onMoveToOtherPane: ((_ sourceID: Int) -> Void)? = nil
 
-    /// Where a drop landing ON `item` should actually insert: itself, EXCEPT
-    /// tab 0, which the design doc keeps permanently first -- "Dropping
-    /// before the permanent first tab inserts after it" -- so that drop
-    /// redirects to whatever currently sits second (append if tab 0 is the
-    /// only tab). PURE and STATIC (docs/design-tab-strip-appkit-drag.md):
-    /// the AppKit bar (`ChatTabBarView.beforeID(atSlot:)`) shares this exact
-    /// decision rather than reimplementing it, so the drop-on-a-pill path
-    /// and the drop-at-a-raw-slot path can never disagree.
+    /// Every chip identifies its literal insertion position, regardless of
+    /// the conversation's original namespace or current display position.
     static func dropInsertionPoint(in items: [Item], for item: Item) -> Int? {
-        guard item.id == 0 else { return item.id }
-        return items.count > 1 ? items[1].id : nil
+        item.id
     }
 
     /// Slot-indexed sibling of `dropInsertionPoint(in:for:)`: `slot` is an
@@ -181,22 +174,11 @@ struct ChatTabStrip: View {
         Self.dropInsertionPoint(in: items, for: item)
     }
 
-    /// Move-left/move-right (design doc: "through the same validation as
-    /// drops") resolve to the neighbor currently before/after this tab, and
-    /// route through the SAME onMove callback a drop uses -- one path, not
-    /// two. nil at either end of the strip (nothing to move past), and for
-    /// tab 0 (permanently first, never draggable). ALSO nil when the move
-    /// would resolve to "insert before itself" -- the tab immediately after
-    /// the pinned tab 0 moving left has nothing to move past (tab 0 can't
-    /// reorder), and `dropInsertionPoint`'s tab-0 redirect used to resolve
-    /// that straight back to `id`. Before `reordering`'s matching guard, that
-    /// one case silently flung the tab to the END of the strip; hiding the
-    /// action here too means "Move Left" never shows as available for a
-    /// move it can't actually make, matching every other boundary. UNCHANGED
-    /// by the AppKit drag port (docs/design-tab-strip-appkit-drag.md): the
-    /// context menu and VoiceOver actions still call this exact function.
+    /// Menu/accessibility reorders use the same callback as a drop. Only
+    /// the current positional boundary or an actual self-drop is refused;
+    /// the original conversation has no privileged display position.
     func moveAction(_ id: Int, offset: Int) -> (() -> Void)? {
-        guard let onMove, id != 0, let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
+        guard let onMove, let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
         let targetIdx = idx + offset
         guard items.indices.contains(targetIdx) else { return nil }
         let beforeID: Int?
@@ -221,22 +203,9 @@ struct ChatTabStrip: View {
     }
 #endif
 
-    /// Tab 0 is permanently first and never REORDERED (moveAction keeps
-    /// refusing it -- there is nothing to reorder it against while it must
-    /// stay first). It CAN be dragged to the companion pane and "Move to
-    /// Other Pane"d in EVERY shape as of Mission 714 (owner, 2026-10-08: the
-    /// sole-tab-only gate from Mission 710 "is wrong for the first tab on
-    /// the secondary pane -- I would just change that behavior").
-    /// ChatTabStore.moveRoot handles siblings by promoting the next tab into
-    /// the first display slot (never into the root namespace; Task 4 of the
-    /// design doc), so nothing in the store needed to change. CLOSE stays
-    /// sole-tab-only: ChatTabState.closing refuses id 0 with siblings
-    /// present (a pane must always keep a conversation), and for the sole
-    /// tab it follows the fallback preference (Roadmap by default), not a
-    /// store close.
-    func closable(_ item: Item) -> Bool {
-        item.id != 0 || items.count == 1
-    }
+    /// Every tab has the same close affordance. The window applies the
+    /// last-tab fallback and busy confirmation, independent of identity.
+    func closable(_ item: Item) -> Bool { true }
 
     /// AppKit-hosted strip (docs/design-tab-strip-appkit-drag.md, Mission
     /// m-22f667f4): a real `NSDraggingSession` per chip (the chip's OWN

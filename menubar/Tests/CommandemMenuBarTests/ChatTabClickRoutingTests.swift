@@ -163,7 +163,8 @@ final class ChatTabClickRoutingTests: XCTestCase {
         XCTAssertGreaterThan(document.bounds.width, 130)
         XCTAssertGreaterThan(document.bounds.height, 0)
         if switchPane { driver.pane = "fixture-b"; settle(host) }
-        try mousePress(at: document.convert(.init(x: 25, y: document.bounds.midY), to: nil),
+        let rootChip = try XCTUnwrap(objects(host).compactMap { $0 as? ChatTabChipView }.first { $0.item.id == 0 })
+        try mousePress(at: rootChip.convert(.init(x: 14, y: rootChip.bounds.midY), to: nil),
                        in: window, host: host)
         XCTAssertEqual(driver.selections.map { $0.0 }, [switchPane ? "fixture-b" : "fixture-a"])
         XCTAssertEqual(driver.selections.map { $0.1 }, [0])
@@ -172,7 +173,8 @@ final class ChatTabClickRoutingTests: XCTestCase {
         XCTAssertEqual(driver.moves, 0)
         try snapshot(host, name: "root", switchPane: switchPane, dropEnabled: dropEnabled)
         driver.selections.removeAll()
-        try mousePress(at: document.convert(.init(x: 90, y: document.bounds.midY), to: nil),
+        let nextChip = try XCTUnwrap(objects(host).compactMap { $0 as? ChatTabChipView }.first { $0.item.id == 2 })
+        try mousePress(at: nextChip.convert(.init(x: 14, y: nextChip.bounds.midY), to: nil),
                        in: window, host: host)
         XCTAssertEqual(driver.selections.map { $0.0 }, [switchPane ? "fixture-b" : "fixture-a"])
         XCTAssertEqual(driver.selections.map { $0.1 }, [2])
@@ -194,44 +196,53 @@ final class ChatTabClickRoutingTests: XCTestCase {
     func testIdenticalPillAfterPaneSwitchUsesCurrentCallback() throws { try exercise(switchPane: true) }
     func testRootPillPressWithoutDropWrapper() throws { try exercise(switchPane: false, dropEnabled: false) }
 
-    // MARK: Tab drag-reorder Mission (2026-10-12): the pinned-tab-0 boundary
+    // MARK: First-tab parity: boundaries depend on position, not identity.
 
-    /// On the REAL `ChatTabStrip` this fixture already mounts (items id 0
-    /// "Claude", id 2 "Codex" -- Codex is exactly the tab immediately after
-    /// the pinned root), "Move Left" on Codex used to be OFFERED even though
-    /// invoking it resolved `beforeID == id` and (pre-fix) flung the tab to
-    /// the end. It is now hidden: there is nothing left for Codex to move
-    /// past while tab 0 stays pinned first. Exercises the strip's own
-    /// `moveAvailableForTesting` -- the real `moveAction` method, not a
-    /// reimplementation -- against the identical items this fixture mounts.
-    func testMoveLeftIsHiddenForTheTabImmediatelyAfterPinnedTabZero() {
+    func testMoveActionsCrossTheRootBoundaryAndDeliverOriginalIdentity() {
+        var delivered: [(String, Int, Int?)] = []
         let strip = ChatTabStrip(items: [
             .init(id: 0, title: "Claude", agent: "claude", busy: false),
             .init(id: 2, title: "Codex", agent: "codex", busy: false),
         ], selected: 2, onSelect: { _ in }, onClose: { _ in }, onAdd: {}, paneKey: "fixture-a",
-        onMove: { _, _, _ in })
-        XCTAssertFalse(strip.moveAvailableForTesting(2, offset: -1),
-                       "blocked by the pinned tab 0 -- nothing to move past")
-        XCTAssertFalse(strip.moveAvailableForTesting(2, offset: 1),
-                       "Codex is also the last tab -- nothing to move past the other way")
-        XCTAssertFalse(strip.moveAvailableForTesting(0, offset: -1), "tab 0 never reorders")
-        XCTAssertFalse(strip.moveAvailableForTesting(0, offset: 1), "tab 0 never reorders")
+        onMove: { delivered.append(($0, $1, $2)) })
+        XCTAssertTrue(strip.moveAvailableForTesting(2, offset: -1))
+        XCTAssertFalse(strip.moveAvailableForTesting(2, offset: 1), "last position cannot move right")
+        XCTAssertFalse(strip.moveAvailableForTesting(0, offset: -1), "first position cannot move left")
+        XCTAssertTrue(strip.moveAvailableForTesting(0, offset: 1))
+        strip.moveAction(0, offset: 1)?()
+        XCTAssertEqual(delivered.count, 1)
+        XCTAssertEqual(delivered.first?.0, "fixture-a")
+        XCTAssertEqual(delivered.first?.1, 0, "moving the first tab keeps the original conversation identity")
+        XCTAssertNil(delivered.first?.2)
+        strip.moveAction(2, offset: -1)?()
+        XCTAssertEqual(delivered.count, 2)
+        XCTAssertEqual(delivered.last?.1, 2)
+        XCTAssertEqual(delivered.last?.2, 0, "the sibling inserts literally before the root")
     }
 
-    /// The same boundary with a THIRD tab present: Codex (idx 1) still can't
-    /// move left past the pinned root, but CAN move right past the new tab,
-    /// and the new tab can move left past Codex -- the fix narrows exactly
-    /// the one blocked direction, not reordering in general.
-    func testMoveLeftReopensOnceThereIsRoomBehindTheBoundaryTab() {
+    func testInteriorMoveActionsRemainAvailableOnBothSides() {
         let strip = ChatTabStrip(items: [
             .init(id: 0, title: "Claude", agent: "claude", busy: false),
             .init(id: 2, title: "Codex", agent: "codex", busy: false),
             .init(id: 3, title: "Gemini", agent: "gemini", busy: false),
         ], selected: 2, onSelect: { _ in }, onClose: { _ in }, onAdd: {}, paneKey: "fixture-a",
         onMove: { _, _, _ in })
-        XCTAssertFalse(strip.moveAvailableForTesting(2, offset: -1), "still blocked by tab 0")
-        XCTAssertTrue(strip.moveAvailableForTesting(2, offset: 1), "room to swap with Gemini")
-        XCTAssertTrue(strip.moveAvailableForTesting(3, offset: -1), "Gemini can move left past Codex")
+        XCTAssertTrue(strip.moveAvailableForTesting(2, offset: -1))
+        XCTAssertTrue(strip.moveAvailableForTesting(2, offset: 1))
+        XCTAssertTrue(strip.moveAvailableForTesting(3, offset: -1))
+    }
+
+    func testCloseAffordanceAndCallbackTreatRootLikeItsSibling() {
+        let root = ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false)
+        let sibling = ChatTabStrip.Item(id: 2, title: "Codex", agent: "codex", busy: false)
+        var closed: [Int] = []
+        let strip = ChatTabStrip(items: [root, sibling], selected: 0,
+            onSelect: { _ in }, onClose: { closed.append($0) }, onAdd: {})
+        XCTAssertTrue(strip.closable(root))
+        XCTAssertTrue(strip.closable(sibling))
+        strip.onClose(root.id)
+        strip.onClose(sibling.id)
+        XCTAssertEqual(closed, [0, 2])
     }
 
     // MARK: AppKit drag mechanism (docs/design-tab-strip-appkit-drag.md,

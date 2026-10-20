@@ -21525,4 +21525,20 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Named manuscript correction deployed493795a3-51cf-4068-acd8-e4c638e38661froma7d47850. Both author names appear on the live research page, contributions and exact13pagePDFmetadata/byline.78HTTPassetsmatch reviewed package or archived hostingrobots;77uploadedfilesunchanged;Functionsunchanged. Scoped links/inventory/source/PDF checks and negativecontrols pass. Broad current-source site test retains4inherited reference-summary failures, independently identical in primary; not called passing. No private source/companion release or science changes."
     at = "2026-10-19T02:33:07Z"
+
+[[mission]]
+  id = "m-1ac6ca67"
+  design = "docs/design-first-tab-parity.md"
+  title = "First chat tab: normal reorder and close with stable conversation identity"
+  status = "now"
+  note = "Owner Oct20 asks first tab to behave like its siblings beyond drawing. Current source pins id0 during reorder/reload and treats root Close as fallback with siblings. Qualify RED controls, preserve legacy namespace/session/draft and sibling preferences, unify policy, and run native acceptance before integration."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-20f594c8"
+    title = "Qualify normal reorder/close/undo and namespace isolation without migrating conversation keys"
+
+  [[mission.comment]]
+    text = "Actual root-policy baseline9:8 intendedFAIL/1 legacyPASS; isolation5:5 intendedFAIL; launch/delivery4:3 intendedFAIL/1 healthyPASS; SavedViews2 intendedFAIL. Matching191 then final215 native methods PASS0FAIL0unexpected, full package/test build passed. Normal commit and union full-native/integration pending; no installed UI/provider/HID claim. Existing namespace bytes preserved for reorder/undo, root identity cleanup retains sibling project defaults. SavedViews ordered configs use v2 ceiling with exact v1 compatibility and v3 refusal."
+    at = "2026-10-20T07:21:48Z"
 # <<< commandem roadmap <<<

@@ -5654,10 +5654,12 @@ final class ChatRegistry: ObservableObject {
         displayedChatsByPane[pane] = Self.chatStorageKey(key: namespace, agent: agent)
     }
 
-    /// Stops and forgets every chat (all providers) and the view state of one
-    /// closed chat tab. A pane's own namespace is never closed this way.
+    /// Stops and forgets every provider for one closed conversation. A root
+    /// is admitted only after the tab store closes it; its pane-role view
+    /// state remains available for fallback and the surviving selection.
     func closeChatTab(namespace: String) {
-        guard Self.isChatTabKey(namespace) else { return }
+        let isNestedTab = Self.isChatTabKey(namespace)
+        guard isNestedTab || !ChatTabStore.isOpen(namespace: namespace) else { return }
         let prefix = namespace + "\u{1}agent:"
         for k in chats.keys where k.hasPrefix(prefix) {
             chats[k]?.evidenceStopReason = "chat-tab-closed"
@@ -5665,7 +5667,7 @@ final class ChatRegistry: ObservableObject {
             chats.removeValue(forKey: k)
             idleOrder.removeAll { $0 == k }
         }
-        viewStates.removeValue(forKey: namespace)
+        if isNestedTab { viewStates.removeValue(forKey: namespace) }
         displayedChatsByPane = displayedChatsByPane.filter { !$0.value.hasPrefix(prefix) }
     }
 
@@ -6004,6 +6006,13 @@ final class ChatRegistry: ObservableObject {
             .sorted { $0.project < $1.project }
     }
 
+    /// Resolved at dispatch time, after a staggered launch delay. Kept as
+    /// one action boundary so retirement can be checked before allocation.
+    func armedLaunchChat(for project: String) -> CommandemChat? {
+        guard ChatTabStore.isOpen(namespace: project) else { return nil }
+        return chat(for: project)
+    }
+
     // One-shot per process: the launch "resume ALL armed full-auto sessions"
     // pass must run exactly once even though the stream connector (its trigger)
     // can reconnect.
@@ -6027,7 +6036,7 @@ final class ChatRegistry: ObservableObject {
         for (i, project) in projects.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 1.2) { [weak self] in
                 guard let self else { return }
-                let c = self.chat(for: project)
+                guard let c = self.armedLaunchChat(for: project) else { return }
                 guard !c.isRunning else { return } // already open/running
                 let agent = ChatAgentPrefs.agent(for: project)
                 let mode = ChatModePrefs.mode(for: project, agent: agent)

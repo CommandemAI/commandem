@@ -5713,7 +5713,7 @@ struct ProjectDetailView: View {
     }
 
     private func selectChatTab(_ tab: Int) {
-        guard tab != chatTabs.selected else { return }
+        guard chatTabs.ids.contains(tab), tab != chatTabs.selected else { return }
         guard flushDepartingComposer(chatTabs.selected) else {
             model.flash("Preserve conflicting editor drafts before switching tabs."); return
         }
@@ -5764,10 +5764,10 @@ struct ProjectDetailView: View {
     /// tab, by design). It follows the last-tab fallback preference instead
     /// (Roadmap by default, or stay on Chat). The tab/chat itself is untouched:
     /// switching back to Chat shows it exactly as it was.
-    /// Mission 740 lets Command+W reach the protected root even with siblings;
-    /// that root uses the same fallback rather than silently refusing close.
+    /// Every identity follows the same close policy. Only the last remaining
+    /// tab uses the fallback, even if the original conversation was reordered.
     private func requestCloseChatTab(_ tab: Int) {
-        if tab == 0 || chatTabs.ids.count == 1 {
+        if chatTabs.ids.count == 1 {
             state.showLastChatTabFallback()
             return
         }
@@ -5932,12 +5932,41 @@ struct ProjectDetailView: View {
         }
     }
 
-    /// Opens a session from History or the session graph in the selected
-    /// chat tab; with a file tab showing, Chat 1 receives it instead.
+    /// Incoming content targets a real conversation, never a retired root.
+    /// File-only strips get a fresh namespace, preserving all existing tabs.
+    @discardableResult
+    private func selectIncomingChatTab() -> Bool {
+        if chatTabs.fileTab(chatTabs.selected) != nil {
+            if let id = chatTabs.ids.first(where: { chatTabs.fileTab($0) == nil }) {
+                selectChatTab(id)
+            } else {
+                addChatTab()
+            }
+        }
+        guard chatTabs.fileTab(chatTabs.selected) == nil else { return false }
+        prepareChatTab(chatTabs.selected)
+        return true
+    }
+
     private func openSessionInChat(_ id: String, agent: String?, account: String?) {
-        if chatTabs.fileTab(chatTabs.selected) != nil { selectChatTab(0) }
+        guard selectIncomingChatTab() else { return }
         selectedChatState.selectSession(id, agent: agent, account: account)
         state.tab = .chat
+    }
+
+    private func revealIncomingPaneDraft() {
+        guard let draft = chat.pendingDraft else { return }
+        if chatTabs.ids.contains(0) {
+            selectChatTab(0)
+            return
+        }
+        guard selectIncomingChatTab(), let chatRegistry,
+              let target = chatRegistry.existingChat(project: project.name,
+                  key: chatNamespace(chatTabs.selected), agent: selectedChatState.chatAgent),
+              target !== chat else { return }
+        let merged = ChatDraftPrefs.appendingDraft(draft, to: target.pendingDraft ?? "")
+        chat.pendingDraft = nil
+        target.pendingDraft = merged
     }
 
     private var chatTabItems: [ChatTabStrip.Item] {
@@ -6353,10 +6382,10 @@ struct ProjectDetailView: View {
             }
         }
         // Text handed to the pane's chat (roadmap "work on it in chat", a
-        // Matrix handoff) lands in tab 1, the pane's own conversation; show
-        // it rather than leave it waiting behind another tab.
+        // Matrix handoff) reveals the original conversation while it exists.
+        // Once retired, deliver to a real open chat rather than resurrect it.
         .onChange(of: chat.pendingDraft != nil) { hasDraft in
-            if hasDraft, chatTabs.selected != 0 { selectChatTab(0) }
+            if hasDraft { revealIncomingPaneDraft() }
         }
         // Mission 715: a root move that promotes an existing sibling keeps
         // showing Chat; prepare that conversation before its next render.

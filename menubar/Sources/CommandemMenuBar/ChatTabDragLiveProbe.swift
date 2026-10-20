@@ -324,7 +324,7 @@ enum ChatTabDragLiveProbe {
             assertions["sole_first_tab_close_switches_away_from_chat"] = afterCloseSole.closeSoleTab == "Roadmap"
             assertions["sole_first_tab_close_preserves_the_tab"] = afterCloseSole.closeSoleIDs == [0]
 
-            // ---- 4b: first tab close, SIBLING present (negative control) ----
+            // ---- 4b: first tab close, SIBLING present (ordinary close) ----
             try await command("tabDragFixture:setupCloseSibling", model: model)
             await settle(0.8)
             let sibKey = ChatRegistry.storageKey(for: closeSiblingProject, secondary: false)
@@ -344,14 +344,14 @@ enum ChatTabDragLiveProbe {
             } else {
                 log("DEBUG control: no frame for sibling pill id=1, skipping center-click control")
             }
-            log("delivering a real in-process click (no cursor movement, like check 1) for: negative control, first tab with a sibling present")
+            log("delivering a real in-process click (no cursor movement, like check 1) for: ordinary close, first tab with a sibling present")
             try await clickCloseArea(paneKey: sibKey, id: 0, window: window)
             await settle(0.6)
             capture("tabdrag-08-close-sibling-after")
             let afterCloseSibling = try await recordDrag(model: model)
             raw["06-after-close-sibling"] = describe(afterCloseSibling)
-            assertions["sibling_present_first_tab_not_closed"] =
-                afterCloseSibling.closeSiblingIDs == [0, 1] && afterCloseSibling.closeSiblingTab == "Chat"
+            assertions["sibling_present_first_tab_closes_normally"] =
+                afterCloseSibling.closeSiblingIDs == [1] && afterCloseSibling.closeSiblingTab == "Chat"
 
             let overall = !assertions.isEmpty && assertions.values.allSatisfy { $0 }
             try write(Verdict(status: overall ? "PASS" : "FAIL",

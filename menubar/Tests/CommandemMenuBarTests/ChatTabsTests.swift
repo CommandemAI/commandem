@@ -19,9 +19,20 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertEqual(two.state.next, 3)
     }
 
-    func testThePanesOwnTabCannotBeClosed() {
-        let s = ChatTabState().adding().state
-        XCTAssertEqual(s.closing(0), s)
+    func testThePanesOwnTabClosesWhenASiblingRemains() {
+        let s = ChatTabState().adding().state.selecting(0)
+        let closed = s.closing(0)
+        XCTAssertEqual(closed.ids, [1])
+        XCTAssertEqual(closed.selected, 1)
+        XCTAssertEqual(closed.normalized.ids, [1], "reload must not resurrect the closed conversation")
+        XCTAssertEqual(closed.adding().id, 2, "closing the root never reuses its identity")
+    }
+
+    func testTheLastTabIsKeptRegardlessOfItsIdentity() {
+        let root = ChatTabState()
+        XCTAssertEqual(root.closing(0), root)
+        let additional = ChatTabState(ids: [4], selected: 4, next: 5, rootMoved: true)
+        XCTAssertEqual(additional.closing(4), additional)
     }
 
     func testClosingTheSelectedTabFallsBackToTheNeighborThenTheLast() {

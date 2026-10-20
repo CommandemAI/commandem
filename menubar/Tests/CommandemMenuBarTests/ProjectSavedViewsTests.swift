@@ -62,7 +62,7 @@ final class ProjectSavedViewsTests: XCTestCase {
         XCTAssertNil(store.defaultView(for: "Demo"))
     }
     func testCorruptAndFutureStorageCannotBeOverwritten() throws {
-        for data in [Data("bad json".utf8), Data("{\"version\":2,\"views\":[],\"defaults\":{}}".utf8)] {
+        for data in [Data("bad json".utf8), Data("{\"version\":3,\"views\":[],\"defaults\":{}}".utf8)] {
             let preferences = preferences()
             preferences.set(data, forKey: ProjectSavedViewsStore.key)
             let store = ProjectSavedViewsStore(preferences: preferences)
@@ -72,6 +72,90 @@ final class ProjectSavedViewsTests: XCTestCase {
             XCTAssertEqual(preferences.data(forKey: ProjectSavedViewsStore.key), data)
         }
     }
+    func testLegacyV1ConfigurationRoundTripKeepsItsExactSortedBytesAndVersion() throws {
+        let preferences = preferences()
+        let original = view()
+        let document = ProjectSavedViewsStore.Document(version: 1, views: [original], defaults: [:])
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let bytes = try encoder.encode(document)
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("orderedTabs"))
+        preferences.set(bytes, forKey: ProjectSavedViewsStore.key)
+
+        let store = ProjectSavedViewsStore(preferences: preferences)
+        XCTAssertNil(store.loadError)
+        XCTAssertEqual(store.document.version, 1)
+        XCTAssertEqual(preferences.data(forKey: ProjectSavedViewsStore.key), bytes, "reading v1 never rewrites it")
+        try store.save(original)
+        XCTAssertEqual(store.document.version, 1)
+        XCTAssertEqual(preferences.data(forKey: ProjectSavedViewsStore.key), bytes,
+                       "unchanged legacy-only configuration keeps its exact v1 encoding")
+    }
+
+    func testOrderedConfigurationPersistsAndReloadsAsV2WithoutDowngradingAfterDelete() throws {
+        let preferences = preferences()
+        let store = ProjectSavedViewsStore(preferences: preferences)
+        var ordered = view()
+        let chat = try XCTUnwrap(ordered.primary.chat)
+        ordered.primary.orderedTabs = [.file(project: "Demo", path: "docs/first.md"), .chat(chat)]
+        ordered.primary.selectedTab = 1
+        try store.save(ordered)
+        try store.setDefault(ordered, for: "Demo")
+        let bytes = try XCTUnwrap(preferences.data(forKey: ProjectSavedViewsStore.key))
+        XCTAssertEqual(store.document.version, 2)
+        let loaded = ProjectSavedViewsStore(preferences: preferences)
+        XCTAssertNil(loaded.loadError)
+        XCTAssertEqual(loaded.document.version, 2)
+        XCTAssertEqual(loaded.defaultView(for: "Demo"), ordered)
+        XCTAssertEqual(preferences.data(forKey: ProjectSavedViewsStore.key), bytes, "reading v2 never rewrites it")
+        try loaded.delete(ordered.id)
+        XCTAssertTrue(loaded.document.views.isEmpty)
+        XCTAssertEqual(loaded.document.version, 2, "deleting the last ordered view never reopens a v1 writer")
+        XCTAssertEqual(ProjectSavedViewsStore(preferences: preferences).document.version, 2)
+    }
+
+    func testOrderedFileOnlyCompositionIsCompleteAndDoesNotCountLegacyExtras() throws {
+        var ordered = view()
+        ordered.secondary = nil
+        ordered.primary.chat = nil
+        ordered.primary.orderedTabs = [.file(project: "Demo", path: "docs/one.md")]
+        ordered.primary.selectedTab = 0
+        // This obsolete projection cannot add providers or consume the modern
+        // limit once an authoritative full-order configuration is present.
+        ordered.primary.extraTabs = Array(repeating: .chat(.init(agent: "unavailable-legacy-agent",
+            account: "unavailable", model: "old", effort: "old", mode: "old")), count: 30)
+        XCTAssertFalse(ordered.isLegacy)
+        XCTAssertTrue(ordered.configuredAgents.isEmpty)
+        XCTAssertTrue(ordered.primary.summary.contains("files only"))
+        try ordered.validate(projects: ["Demo"], agents: [], accounts: [:], busyPanes: [])
+    }
+
+    func testOrderedValidationRefusesEmptyOversizeSelectionDuplicatesAndConflictingRoleConfiguration() throws {
+        let accounts: [String: Set<String>] = ["codex": ["work", "default"], "claude": ["default"]]
+        let original = view()
+        let configuration = try XCTUnwrap(original.primary.chat)
+        let file = SavedChatTab.file(project: "Demo", path: "docs/one.md")
+        var examples: [ProjectSavedView] = []
+        var invalid = original
+        invalid.primary.orderedTabs = []
+        examples.append(invalid)
+        invalid = original; invalid.primary.orderedTabs = Array(repeating: .chat(configuration), count: 22)
+        examples.append(invalid)
+        invalid = original; invalid.primary.orderedTabs = [.chat(configuration)]; invalid.primary.selectedTab = 1
+        examples.append(invalid)
+        invalid = original; invalid.primary.chat = nil; invalid.primary.orderedTabs = [file, file]
+        examples.append(invalid)
+        invalid = original; invalid.primary.orderedTabs = [.chat(configuration)]
+        invalid.primary.chat?.model = "conflicting-role-model"
+        examples.append(invalid)
+        invalid = original; invalid.primary.chat = nil
+        invalid.primary.orderedTabs = [.init(chat: configuration, fileProject: "Demo", filePath: "docs/one.md")]
+        examples.append(invalid)
+        for (index, example) in examples.enumerated() {
+            XCTAssertThrowsError(try example.validate(projects: ["Demo"], agents: ["codex", "claude"],
+                accounts: accounts, busyPanes: []), "invalid full-order arm \(index)")
+        }
+    }
+
     func testLegacyDelimiterInsideSecondaryContentIsDecodedWithoutInventedConfig() throws {
         let records = ["Split": "Demo\u{1}Chat\u{1}project\u{1}Other\u{1}v",
                        "File": "Demo\u{1}Files\u{1}file\u{1}Other\u{1}notes.md\u{1}h",
