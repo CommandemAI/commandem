@@ -24,6 +24,25 @@ final class SidebarHoverCardControllerTests: XCTestCase {
         }
     }
 
+    /// Wait for the panel's real alpha fade to actually reach the given
+    /// threshold, instead of a fixed sleep. AppKit drives NSWindow.alphaValue
+    /// animations via its own internal timer, not this test's CPU time, so
+    /// under heavy host load the fade can still be mid-flight well past a
+    /// fixed duration -- especially here, where hide(A) and show(B) fire two
+    /// overlapping NSAnimationContext groups on the SAME panel back-to-back
+    /// with no intervening run-loop turn (2026-10-20 full suite at load ~45:
+    /// alphaValue read 0.62 where >= 0.99 was required after a fixed 0.15s
+    /// total wait). Polling the real value never loosens the threshold
+    /// itself -- it only gives a slow-to-converge fade more real time.
+    private func settleUntilAlpha(_ controller: SidebarHoverCardController, atLeast threshold: CGFloat,
+                                   timeout: TimeInterval = 5.0) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (controller.debugPanel?.alphaValue ?? 0) >= threshold { return }
+            settle(0.02)
+        }
+    }
+
     private func model(_ marker: String) -> SidebarHoverCardModel {
         SidebarHoverCardModel(projectName: "Synthetic controller fixture", avatar: ProjectAvatar(),
             bucketLabel: "Review", bucketColor: .orange, reason: marker,
@@ -121,7 +140,7 @@ final class SidebarHoverCardControllerTests: XCTestCase {
             let deadline = Date().addingTimeInterval(1)
             while oldDecisions.isEmpty, Date() < deadline { settle(0.01) }
             XCTAssertEqual(oldDecisions, [false], "The actual old completion must arrive and refuse to order out B")
-            settle(0.15)
+            settleUntilAlpha(controller, atLeast: 0.99)
             XCTAssertEqual(controller.debugOwnerID, ownerB)
             XCTAssertTrue(controller.debugPanel?.isVisible == true)
             XCTAssertGreaterThanOrEqual(controller.debugPanel?.alphaValue ?? 0, 0.99)
