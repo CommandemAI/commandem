@@ -10,6 +10,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -346,11 +347,55 @@ func TestRoadmapAutoSyncAfterMutation(t *testing.T) {
 			if !strings.Contains(string(log), "- [x] one") {
 				t.Errorf("auto-synced body did not carry the toggled task:\n%s", log)
 			}
+			// The detached child keeps writing after the edit (its sync stamp in
+			// the project manifest). Returning now let t.TempDir cleanup race it
+			// ("directory not empty", seen once the e2e cases ran in parallel,
+			// 2026-10-20), so wait until the stamp lands and the project dir is
+			// quiet before returning.
+			waitForAutoSyncChildQuiet(t, filepath.Join(c.home, "Code", "beta"), deadline)
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("detached auto-sync never edited the issue; fake gh log:\n%s", log)
 		}
 		time.Sleep(150 * time.Millisecond)
+	}
+}
+
+// waitForAutoSyncChildQuiet waits until the detached sync child has written
+// its stamp (synced_at) into the project manifest and the project directory
+// has stopped changing, so t.TempDir cleanup never races a live writer.
+func waitForAutoSyncChildQuiet(t *testing.T, dir string, deadline time.Time) {
+	t.Helper()
+	manifest := filepath.Join(dir, "commandem.toml")
+	var lastSig string
+	quietSince := time.Time{}
+	for {
+		data, _ := os.ReadFile(manifest)
+		sig := ""
+		if entries, err := os.ReadDir(dir); err == nil {
+			for _, e := range entries {
+				if info, err := e.Info(); err == nil {
+					sig += fmt.Sprintf("%s:%d:%d;", e.Name(), info.Size(), info.ModTime().UnixNano())
+				}
+			}
+		}
+		if strings.Contains(string(data), "synced_at") {
+			if sig == lastSig {
+				if !quietSince.IsZero() && time.Since(quietSince) >= 500*time.Millisecond {
+					return
+				}
+				if quietSince.IsZero() {
+					quietSince = time.Now()
+				}
+			} else {
+				quietSince = time.Time{}
+			}
+		}
+		lastSig = sig
+		if time.Now().After(deadline.Add(10 * time.Second)) {
+			t.Fatalf("detached auto-sync child never finished writing %s", manifest)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
