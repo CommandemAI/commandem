@@ -860,6 +860,7 @@ struct RoadmapGlanceView: View {
     let onOpenFull: () -> Void
     /// Hermetic snapshot seam, mirroring RoadmapView's.
     var preview: RoadmapPreview? = nil
+    var newsConfiguration: ProjectNewsViewConfiguration? = nil
 
     @State private var missions: [RoadmapMission] = []
     @State private var campaigns: [RoadmapCampaign] = []
@@ -976,24 +977,8 @@ struct RoadmapGlanceView: View {
         return request
     }
 
-    var body: some View {
-        let _ = RenderWatch.tick("RoadmapGlance")
+    @ViewBuilder private var glanceContent: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "map")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text("Roadmap").font(.headline)
-                Spacer()
-                Button { onOpenFull() } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                }
-                .buttonStyle(.borderless)
-                .help("Open the full roadmap (edit missions, campaigns, tasks)")
-                Button { onClose() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless)
-                    .help("Hide the roadmap panel")
-            }
             if !nextAction.isEmpty {
                 Text("Next: " + String(DisplaySlice.head(nextAction, cap: 300).shown)
                      + (nextAction.count > 300 ? "…" : ""))
@@ -1070,6 +1055,37 @@ struct RoadmapGlanceView: View {
             .padding(.top, 2)
             Spacer(minLength: 0)
         }
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("RoadmapGlance")
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "map")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Roadmap").font(.headline)
+                Spacer()
+                Button { onOpenFull() } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(.borderless)
+                .help("Open the full roadmap (edit missions, campaigns, tasks)")
+                Button { onClose() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Hide the roadmap panel")
+            }
+            GeometryReader { geometry in
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
+                    if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
+                        ProjectNewsRegion(project: project, executable: model.commandemPath,
+                            height: newsHeight, configuration: newsConfiguration)
+                    }
+                    glanceContent
+                }
+            }
+        }
         .padding(Space.md)
         // The manifest watcher (see RoadmapManifestWatch). Keyed on project so
         // it restarts on switch and cancels with the view.
@@ -1124,6 +1140,7 @@ struct RoadmapView: View {
     // Roadmap tab, a second-pane Roadmap tab and the companion each get
     // their own key. nil (fixtures) never responds.
     var findPaneKey: String? = nil
+    var newsConfiguration: ProjectNewsViewConfiguration? = nil
     @State private var missionQuery = ""
     @State private var missionSearchPage = 0
     @FocusState private var missionQueryFocused: Bool
@@ -1417,7 +1434,17 @@ struct RoadmapView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            content
+            GeometryReader { geometry in
+                VStack(alignment: .leading, spacing: 0) {
+                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
+                    if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
+                        ProjectNewsRegion(project: project, executable: model.commandemPath,
+                            height: newsHeight, configuration: newsConfiguration)
+                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+                    }
+                    content
+                }
+            }
         }
         // The manifest watcher (see RoadmapManifestWatch), and the chat
         // reference mailbox.

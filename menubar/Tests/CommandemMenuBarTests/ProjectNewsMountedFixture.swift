@@ -1,0 +1,402 @@
+import AppKit
+import Combine
+import SwiftUI
+@testable import CommandemMenuBar
+
+/// Actual detail-route / split-companion composition with a scripted receiver.
+/// No process is launched by the receiver; request receipts qualify delivery
+/// into Reader, not physical child/FD ownership (covered by transport tests).
+@MainActor
+final class ProjectNewsMountedFixture {
+    enum Placement: Equatable { case primary, companionFull, companionGlance }
+    struct Failure: Error, CustomStringConvertible { let description: String }
+    final class Window: NSWindow { override var canBecomeKey: Bool { true } }
+
+    let window: Window
+    let pipeline: Pipeline
+    let model: CommandemModel
+    let chat: CommandemChat
+    let placement: Placement
+    private let driver: Driver
+    private let root: URL
+    private let preferenceNamespace: String
+    private let defaults: UserDefaults
+    private var closed = false
+
+    var sessions: ProjectNewsSessions { pipeline.sessions }
+    var script: Receiver { pipeline.script }
+    var clock: Clock { pipeline.clock }
+    var readers: [ProjectNewsReader] { pipeline.readers }
+    var project: String { driver.selection.project.name }
+
+    init(placement: Placement, width: CGFloat = 1200, height: CGFloat = 760,
+         project: String = "news-mounted-" + UUID().uuidString,
+         pipeline: Pipeline? = nil,
+         visibility: ProjectNewsVisibilityPolicy = .attachedForTesting,
+         colorScheme: ColorScheme? = nil) throws {
+        _ = NSApplication.shared
+        self.placement = placement
+        self.pipeline = pipeline ?? Pipeline()
+        preferenceNamespace = "news-mounted-prefs-" + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: preferenceNamespace) else {
+            throw Failure(description: "Cannot create isolated AppStorage suite")
+        }
+        self.defaults = defaults
+        defaults.set("list", forKey: "commandem.roadmapPhaseView")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(preferenceNamespace)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("# Synthetic mounted fixture only\n".utf8)
+            .write(to: root.appendingPathComponent("commandem.toml"))
+        model = CommandemModel(notificationCenter: NotificationCenterStore(),
+                               synchronizeManifestPreferences: false)
+        model.commandemPath = self.pipeline.executable
+        chat = CommandemChat() // Never attached to a chat tab or started.
+        let selected = Self.selection(project: project, root: root, namespace: preferenceNamespace)
+        driver = Driver(selected)
+        model.projects = [selected.project]
+        let configuration = ProjectNewsViewConfiguration(sessions: self.pipeline.sessions,
+                                                        visibility: visibility)
+        let view = RootView(driver: driver, placement: placement, model: model, chat: chat,
+                            configuration: configuration, preview: Self.roadmap(), defaults: defaults,
+                            colorScheme: colorScheme)
+        window = Window(contentRect: NSRect(x: -10000, y: -10000, width: width, height: height),
+                        styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        if let colorScheme { window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua) }
+        window.contentView = NSHostingView(rootView: view)
+        self.pipeline.mounts += 1
+        settle()
+    }
+
+    /// Explicitly opt into ordered-window production visibility in a native
+    /// lifecycle case; unordered snapshot fixtures never count as that proof.
+    func orderFront() { window.orderFront(nil); settle() }
+
+    func switchProject(_ name: String) {
+        let selected = Self.selection(project: name, root: root, namespace: preferenceNamespace)
+        model.projects = [selected.project]
+        driver.selection = selected
+        settle()
+    }
+
+    func settle() {
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func settleUntil(timeout: TimeInterval = 2, _ predicate: @MainActor () -> Bool) async throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        repeat {
+            settle()
+            if predicate() { return }
+            await Task.yield()
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        throw Failure(description: "Mounted readiness timed out; project=\(project), calls=\(script.calls.count), "
+            + "pending=\(script.pendingCount), visible=\(sessions.visibleSubscriptionCount), "
+            + "sessions=\(sessions.storedSessionCount)")
+    }
+
+    func call(number: Int) async throws -> Receiver.Call {
+        try await settleUntil { self.script.calls.contains { $0.id == number } }
+        guard let call = script.calls.first(where: { $0.id == number }) else {
+            throw Failure(description: "Request disappeared after delivery")
+        }
+        return call
+    }
+
+    func answer(_ call: Receiver.Call, snapshot: String, titles: [String],
+                kind: String = "run", urls: [String?] = []) async throws {
+        let events: [[String: Any]] = titles.enumerated().map { index, title in
+            var row: [String: Any] = ["id": "repeated-source-label", "kind": kind,
+                "project": call.project, "ts": "2026-10-20T12:00:00Z", "title": title, "ok": true]
+            if urls.indices.contains(index), let url = urls[index] { row["url"] = url }
+            return row
+        }
+        let value: [String: Any] = ["project": call.project, "snapshot_id": snapshot,
+            "observed_from": "2026-10-20T12:00:00Z", "observed_at": "2026-10-20T12:00:01Z",
+            "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
+            "limit": call.limit, "git_commit_limit": 10, "count": events.count, "events": events]
+        let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+        try await complete(call, result: ProjectNewsTransport.Result(output: bytes, exitCode: 0,
+            failure: nil, launched: false, childTerminated: false, descriptorsClosed: true))
+        print("news_mounted_answer id=\(call.id) reader=\(call.readerIndex) snapshot=\(snapshot) count=\(events.count)")
+    }
+
+    func fail(_ call: Receiver.Call, failure: ProjectNewsTransport.Failure = .read) async throws {
+        try await complete(call, result: .refused(failure))
+        print("news_mounted_failure id=\(call.id) reader=\(call.readerIndex) failure=\(failure.rawValue)")
+    }
+
+    func complete(_ call: Receiver.Call, result: ProjectNewsTransport.Result) async throws {
+        guard readers.indices.contains(call.readerIndex),
+              let task = readers[call.readerIndex].currentTask else {
+            throw Failure(description: "Delivered request has no owning reader task")
+        }
+        guard script.complete(call.id, result) else {
+            throw Failure(description: "Request \(call.id) was already completed or never delivered")
+        }
+        await task.value
+        print("news_mounted_completion id=\(call.id) reader=\(call.readerIndex) bytes=\(result.output.count) "
+            + "scripted=true closed=\(result.closed) pending=\(script.pendingCount)")
+        settle()
+    }
+
+    func newsText() throws -> NSTextView {
+        let matches = views().compactMap { $0 as? NSTextView }
+            .filter { $0.accessibilityIdentifier() == "project.news.document" }
+        guard matches.count == 1, let value = matches.first else {
+            throw Failure(description: "Expected one actual news NSTextView, found \(matches.count)")
+        }
+        return value
+    }
+
+    var missionTexts: [NSTextView] {
+        views().compactMap { $0 as? NSTextView }
+            .filter { !$0.isEditable && $0.accessibilityIdentifier() != "project.news.document" }
+    }
+
+    func liveDraftField(placeholder: String) throws -> NSTextField {
+        let matches = views().compactMap { $0 as? NSTextField }
+            .filter { $0.isEditable && $0.placeholderString == placeholder }
+        guard matches.count == 1, let field = matches.first else {
+            throw Failure(description: "Expected one live draft field '\(placeholder)', found \(matches.count)")
+        }
+        return field
+    }
+
+    func capture(name: String) throws {
+        guard let destination = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_CAPTURE_DIR"] else { return }
+        guard name == (name as NSString).lastPathComponent, name != ".", name != "..",
+              let content = window.contentView,
+              let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else {
+            throw Failure(description: "Invalid capture name or unavailable mounted bitmap")
+        }
+        settle()
+        content.cacheDisplay(in: content.bounds, to: bitmap)
+        guard let bytes = bitmap.representation(using: .png, properties: [:]) else {
+            throw Failure(description: "Mounted capture did not encode PNG")
+        }
+        try bytes.write(to: URL(fileURLWithPath: destination).appendingPathComponent(name + ".png"))
+    }
+
+    func close() async throws {
+        guard !closed else { return }
+        closed = true
+        driver.mounted = false
+        window.orderOut(nil)
+        window.contentView = nil // Actual representable dismantle releases its own subscription.
+        window.close()
+        // This synthetic chat is never started. Avoid unrelated published chat
+        // mutations during host teardown; an accidental start remains failure.
+        let unexpectedChatStart = chat.everStarted
+        if unexpectedChatStart { chat.stop() }
+        print("news_mounted_chat_teardown everStarted=\(unexpectedChatStart) stopCalled=\(unexpectedChatStart)")
+        pipeline.mounts -= 1
+        defer {
+            defaults.removePersistentDomain(forName: preferenceNamespace)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(preferenceNamespace) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            try? FileManager.default.removeItem(at: root)
+        }
+        await Task.yield()
+        print("news_mounted_unmount mounts=\(pipeline.mounts) visible=\(sessions.visibleSubscriptionCount) "
+            + "stored=\(sessions.storedSessionCount) pending=\(script.pendingCount) polls=\(clock.pendingCount)")
+        if pipeline.mounts == 0 {
+            let leakedOwners = sessions.visibleSubscriptionCount
+            let tasks = readers.compactMap(\.currentTask)
+            script.close()
+            clock.close()
+            // A broken product owner must still permit finite fixture cleanup,
+            // but forced cancellation never converts its leaked token to PASS.
+            if leakedOwners != 0 { readers.forEach { $0.deactivate() } }
+            for task in tasks { await task.value }
+            print("news_mounted_drain mounts=\(pipeline.mounts) visible=\(sessions.visibleSubscriptionCount) "
+                + "stored=\(sessions.storedSessionCount) pending=\(script.pendingCount) polls=\(clock.pendingCount) "
+                + "joined=\(tasks.count) leakedOwners=\(leakedOwners)")
+            guard leakedOwners == 0 else {
+                throw Failure(description: "Actual unmount leaked \(leakedOwners) visible news subscriptions")
+            }
+            try await settleUntil {
+                self.sessions.storedSessionCount == 0 && self.script.pendingCount == 0 && self.clock.pendingCount == 0
+            }
+        }
+        if unexpectedChatStart { throw Failure(description: "Synthetic news fixture unexpectedly started a chat") }
+    }
+
+    private func views() -> [NSView] {
+        guard let content = window.contentView else { return [] }
+        var result: [NSView] = [], pending = [content]
+        while let view = pending.popLast() { result.append(view); pending.append(contentsOf: view.subviews) }
+        return result
+    }
+
+    private struct Selection { let project: CommandemProject; let state: ProjectViewState }
+    private final class Driver: ObservableObject {
+        @Published var selection: Selection
+        @Published var mounted = true
+        init(_ selection: Selection) { self.selection = selection }
+    }
+    private static func selection(project name: String, root: URL, namespace: String) -> Selection {
+        let project = CommandemProject(name: name, workingDir: root.path, isPeriodic: true,
+            checkOK: true, checkResults: nil, error: nil, runningPID: nil, lastCompletion: nil,
+            git: nil, gh: nil, agent: nil, claude: nil, vscodeOpen: nil, tags: nil,
+            group: nil, bucket: "quiet", suggest: nil, links: nil)
+        let state = ProjectViewState(project: name, prefKey: namespace + "|" + name)
+        state.tab = .roadmap
+        return Selection(project: project, state: state)
+    }
+    private static func roadmap() -> RoadmapPreview {
+        let missions = (0..<28).map { index in
+            RoadmapMission(title: "Fixture mission \(index): preserve the selected mission and reading position",
+                status: index < 4 ? "now" : "next", note: "Fixture decision history without external reads.",
+                campaign: nil, tasks: index == 0 ? [RoadmapTask(title: "Fixture selected task")] : nil)
+        }
+        return RoadmapPreview(missions: missions, passed: 3, total: 4, failing: [],
+                              next: "Continue the selected fixture mission.")
+    }
+    private struct RootView: View {
+        @ObservedObject var driver: Driver
+        let placement: Placement
+        let model: CommandemModel
+        let chat: CommandemChat
+        let configuration: ProjectNewsViewConfiguration
+        let preview: RoadmapPreview
+        let defaults: UserDefaults
+        let colorScheme: ColorScheme?
+        @State private var fraction = 0.5
+
+        var body: some View {
+            if driver.mounted {
+                if placement == .primary {
+                    IsolatedHost(key: driver.selection.project.name, colorScheme: colorScheme) {
+                        ProjectDetailView(project: driver.selection.project, model: model, chat: chat,
+                            state: driver.selection.state, previewLocalCommentCount: 0,
+                            previewRoadmap: preview, previewRoadmapSelect: 0, previewNews: configuration)
+                            .defaultAppStorage(defaults)
+                            .environment(\.accessibilityEnabled, true)
+                            .tint(ThemeStore.current.map { Color(hex: $0.accent) }).themedForeground()
+                    }
+                } else {
+                    DraggableSplit(fraction: $fraction) {
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } second: {
+                        IsolatedHost(key: driver.selection.project.name, colorScheme: colorScheme) {
+                            ProjectRoadmapCompanion(project: driver.selection.project.name, model: model,
+                                full: placement == .companionFull, onClose: {}, onOpenFull: {},
+                                preview: preview, previewSelect: 0, newsConfiguration: configuration)
+                                .defaultAppStorage(defaults)
+                                .environment(\.accessibilityEnabled, true)
+                                .tint(ThemeStore.current.map { Color(hex: $0.accent) }).themedForeground()
+                        }
+                    }
+                }
+            } else { Color.clear }
+        }
+    }
+
+    @MainActor
+    final class Pipeline {
+        let executable = "/private/news-mounted-scripted-only"
+        let script = Receiver()
+        let clock = Clock()
+        fileprivate var mounts = 0
+        private(set) var readers: [ProjectNewsReader] = []
+        lazy var sessions = ProjectNewsSessions { [unowned self] executable, _ in
+            let index = readers.count
+            let reader = ProjectNewsReader(executable: executable,
+                runner: { [script] executable, project, limit in
+                    await script.run(executable: executable, project: project, limit: limit, readerIndex: index)
+                }, sleep: { [clock] duration in try await clock.sleep(duration) }, now: { [clock] in clock.now })
+            readers.append(reader)
+            return reader
+        }
+    }
+
+    final class Receiver: @unchecked Sendable {
+        struct Call {
+            let id: Int
+            let executable: String
+            let project: String
+            let limit: Int
+            let readerIndex: Int
+        }
+        private let lock = NSLock()
+        private var recorded: [Call] = []
+        private var pending: [Int: CheckedContinuation<ProjectNewsTransport.Result, Never>] = [:]
+        private var closed = false
+        var calls: [Call] { lock.lock(); defer { lock.unlock() }; return recorded }
+        var pendingCount: Int { lock.lock(); defer { lock.unlock() }; return pending.count }
+        func run(executable: String, project: String, limit: Int, readerIndex: Int) async -> ProjectNewsTransport.Result {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                guard !closed else {
+                    lock.unlock()
+                    print("news_mounted_request_refused reader=\(readerIndex) closed=true pending=0")
+                    continuation.resume(returning: .refused(.cancelled)); return
+                }
+                let call = Call(id: recorded.count + 1, executable: executable, project: project,
+                                limit: limit, readerIndex: readerIndex)
+                recorded.append(call); pending[call.id] = continuation
+                lock.unlock()
+                print("news_mounted_request id=\(call.id) reader=\(readerIndex) executable=\(executable) "
+                    + "project=\(project) projectBytes=\(project.utf8.count) limit=\(limit) scripted=true")
+            }
+        }
+        @discardableResult
+        func complete(_ id: Int, _ result: ProjectNewsTransport.Result) -> Bool {
+            lock.lock(); let continuation = pending.removeValue(forKey: id); lock.unlock()
+            continuation?.resume(returning: result)
+            return continuation != nil
+        }
+        func close() {
+            lock.lock(); closed = true; let continuations = Array(pending.values); pending.removeAll(); lock.unlock()
+            continuations.forEach { $0.resume(returning: .refused(.cancelled)) }
+        }
+    }
+
+    final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var pending: [(UUID, CheckedContinuation<Void, Error>)] = []
+        private var cancelled = Set<UUID>()
+        private var recorded: [UInt64] = []
+        private var date = Date(timeIntervalSince1970: 1_700_000_000)
+        private var closed = false
+        var now: Date { lock.lock(); defer { lock.unlock() }; return date }
+        var durations: [UInt64] { lock.lock(); defer { lock.unlock() }; return recorded }
+        var pendingCount: Int { lock.lock(); defer { lock.unlock() }; return pending.count }
+        func advance(seconds: TimeInterval = 1) { lock.lock(); date.addTimeInterval(seconds); lock.unlock() }
+        func sleep(_ duration: UInt64) async throws {
+            let id = UUID()
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    lock.lock()
+                    guard !closed, cancelled.remove(id) == nil else {
+                        lock.unlock(); continuation.resume(throwing: CancellationError()); return
+                    }
+                    recorded.append(duration); pending.append((id, continuation)); lock.unlock()
+                }
+            } onCancel: { self.cancel(id) }
+        }
+        @discardableResult
+        func fireOne() -> Bool {
+            lock.lock(); let next = pending.isEmpty ? nil : pending.removeFirst(); lock.unlock()
+            next?.1.resume()
+            return next != nil
+        }
+        private func cancel(_ id: UUID) {
+            lock.lock()
+            if let index = pending.firstIndex(where: { $0.0 == id }) {
+                let continuation = pending.remove(at: index).1
+                lock.unlock(); continuation.resume(throwing: CancellationError())
+            } else { if !closed { cancelled.insert(id) }; lock.unlock() }
+        }
+        func close() {
+            lock.lock(); closed = true; let continuations = pending
+            pending.removeAll(); cancelled.removeAll(); lock.unlock()
+            continuations.forEach { $0.1.resume(throwing: CancellationError()) }
+        }
+    }
+}

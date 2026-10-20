@@ -2026,18 +2026,10 @@ struct CommandemWindowView: View {
             // RoadmapView in every eval census proving the knob engaged. The
             // FULL pane is the default today (companionUsesFullPane falls
             // back true); the glance stays one Settings toggle away.
-            Group {
-                if Self.companionUsesFullPane {
-                    let _ = CompanionRenderer.note(full: true)
-                    RoadmapView(project: name, model: model,
-                                findPaneKey: ChatRegistry.storageKey(for: name, secondary: true))
-                } else {
-                    let _ = CompanionRenderer.note(full: false)
-                    RoadmapGlanceView(project: name, model: model,
-                                      onClose: { hideSecondPane() },
-                                      onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
-                }
-            }
+            ProjectRoadmapCompanion(project: name, model: model,
+                full: Self.companionUsesFullPane,
+                onClose: { hideSecondPane() },
+                onOpenFull: { chatRegistry.viewState(for: name).tab = .roadmap })
                 .background(DesktopMiddleGestureRegion(
                     paneKey: "companion|" + name, project: name, secondary: true,
                     identity: "companion|" + name))
@@ -5645,6 +5637,11 @@ struct ProjectDetailView: View {
     // Snapshot-only count injection keeps the visual gate hermetic. Live detail
     // loads the one content-free Project count in its own task below.
     var previewLocalCommentCount: Int? = nil
+    /// Explicit synthetic inputs for the actual detail-route fixture. Ordinary
+    /// source builds never replace project data or subscribe a preview reader.
+    var previewRoadmap: RoadmapPreview? = nil
+    var previewRoadmapSelect: Int? = nil
+    var previewNews: ProjectNewsViewConfiguration? = nil
     // Optional right-aligned accessory rendered in the title row (the second
     // pane passes its project-picker icon + close button here, so they share
     // the title's row instead of a separate header strip above the detail).
@@ -6310,8 +6307,10 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .roadmap:
                 RoadmapView(project: project.name, model: model,
+                             preview: previewRoadmap, previewSelect: previewRoadmapSelect,
                              findPaneKey: ChatRegistry.storageKey(for: project.name,
-                                                                  secondary: secondaryChat))
+                                                                  secondary: secondaryChat),
+                             newsConfiguration: previewNews)
                     .id(project.name)
             case .board:
                 BoardPaneView(project: project.name, model: model,
