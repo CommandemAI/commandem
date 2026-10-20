@@ -100,7 +100,10 @@ final class ChatTabCycleController {
     /// AppKit's event-monitor machinery or a live window.
     static func direction(for event: NSEvent) -> Int? {
         guard event.type == .keyDown,
-              event.charactersIgnoringModifiers == "\t" else { return nil }
+              event.keyCode == 48,
+              event.charactersIgnoringModifiers == "\t"
+                || (event.modifierFlags.contains(.shift)
+                    && event.charactersIgnoringModifiers == "\u{19}") else { return nil }
         switch event.modifierFlags.intersection(.deviceIndependentFlagsMask) {
         case [.option]: return 1
         case [.option, .shift]: return -1

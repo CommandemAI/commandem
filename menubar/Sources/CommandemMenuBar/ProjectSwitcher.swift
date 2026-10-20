@@ -60,16 +60,16 @@ struct MRUSwitcherSession: Equatable {
     let entries: [String]
     private(set) var index: Int
 
-    init(entries: [String]) {
+    init(entries: [String], direction: Int = 1) {
         self.entries = entries
-        // Start on the PREVIOUS project when there is one; otherwise stay put.
-        self.index = entries.count >= 2 ? 1 : 0
+        // Reverse starts at the other end of the same frozen MRU order.
+        self.index = entries.count >= 2 ? (direction < 0 ? entries.count - 1 : 1) : 0
     }
 
-    /// Advance to the next MRU entry, wrapping at the end.
-    mutating func advance() {
+    /// Move through the frozen MRU order in either direction, wrapping.
+    mutating func advance(by delta: Int = 1) {
         guard !entries.isEmpty else { return }
-        index = (index + 1) % entries.count
+        index = (index + delta % entries.count + entries.count) % entries.count
     }
 
     /// The currently-highlighted candidate (nil only for an empty snapshot).
@@ -106,16 +106,16 @@ final class ProjectSwitcherState: ObservableObject {
     @Published private(set) var session = MRUSwitcherSession(entries: [])
     private init() {}
 
-    func open(entries: [String]) {
-        session = MRUSwitcherSession(entries: entries)
+    func open(entries: [String], direction: Int = 1) {
+        session = MRUSwitcherSession(entries: entries, direction: direction)
         isActive = true
     }
 
     /// Mutating the @Published value-type session republishes, so the overlay
     /// re-highlights.
-    func advance() {
+    func advance(by delta: Int = 1) {
         guard isActive else { return }
-        session.advance()
+        session.advance(by: delta)
     }
 
     var currentCandidate: String? { session.currentCandidate }
@@ -153,12 +153,18 @@ final class ProjectSwitcherController {
     }
 
     /// Returns nil to SWALLOW the event, or the event to pass it through.
-    private func handle(_ event: NSEvent) -> NSEvent? {
+    // Internal event seam; the installed monitor calls this exact handler.
+    func handle(_ event: NSEvent) -> NSEvent? {
         let binding = KeyBindingsPrefs.binding(for: .projectSwitcher)
         switch event.type {
         case .keyDown:
             if binding.matchesKey(event) {
-                if state.isActive { state.advance() } else { activate(binding) }
+                // Shift reverses Tab cycling unless it already belongs to the
+                // configured binding. Other rebound keys keep their behavior.
+                let direction = binding.key == "tab" && !binding.shift
+                    && event.modifierFlags.contains(.shift) ? -1 : 1
+                if state.isActive { state.advance(by: direction) }
+                else { activate(binding, direction: direction) }
                 return nil
             }
             if state.isActive, event.keyCode == 53 /* escape */ {
@@ -179,17 +185,17 @@ final class ProjectSwitcherController {
         }
     }
 
-    private func activate(_ binding: KeyBinding) {
+    private func activate(_ binding: KeyBinding, direction: Int = 1) {
         let entries = ProjectMRU.shared.snapshot()
         guard !entries.isEmpty else { return }
         // No held modifier (a user rebound to a bare key): there is no "release"
         // to commit on, so behave as a one-shot jump to the previous project.
         guard binding.holdFlag != nil else {
-            let session = MRUSwitcherSession(entries: entries)
+            let session = MRUSwitcherSession(entries: entries, direction: direction)
             if let name = session.currentCandidate { switchTo(name) }
             return
         }
-        state.open(entries: entries)
+        state.open(entries: entries, direction: direction)
     }
 
     private func commit() {
@@ -234,8 +240,16 @@ extension KeyBinding {
 
     /// Does this keyDown event match the binding (key + all required modifiers)?
     func matchesKey(_ event: NSEvent) -> Bool {
-        guard let chars = event.charactersIgnoringModifiers?.lowercased(), chars == eventCharacter else {
-            return false
+        guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
+        if key == "tab" {
+            // AppKit preserves Shift in charactersIgnoringModifiers and emits
+            // NSBackTabCharacter (U+0019), rather than U+0009, for Shift+Tab.
+            guard event.keyCode == 48,
+                  chars == "\t" || (event.modifierFlags.contains(.shift) && chars == "\u{19}") else {
+                return false
+            }
+        } else {
+            guard chars == eventCharacter else { return false }
         }
         return requiredModifiersPresent(event)
     }

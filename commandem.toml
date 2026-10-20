@@ -3033,10 +3033,18 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-b408eb69"
   title = "Project switcher (MRU): a Cmd-Tab-style overlay for recently-used projects, held-modifier cycling, most-recent-first -- the RECENCY counterpart to Ctrl-Opt-Up/Down's POSITIONAL stepping (shipped). Two different motions: arrows walk the sidebar as painted, the switcher jumps between the 2-3 projects you are actually alternating between without looking. Needs an MRU list (selection history, capped), a transient overlay showing icon+name+last-action, and hold-to-cycle / release-to-commit. Model on VS Code Ctrl-Tab: first press goes to the PREVIOUS project so a double-tap toggles between two."
-  status = "done"
+  status = "now"
   note = "SHIPPED. TRIGGER: the sidebar had POSITIONAL motion (Ctrl-Opt-Up/Down stepSelection, Cmd-[/] moveSelection) but no RECENCY motion -- no way to flip between the 2-3 projects you actually alternate between without hunting the list. MECHANISM/DESIGN: the logic is a pure, testable pair (ProjectSwitcher.swift) -- MRUList (deduped, cap 10, O(1) front-promote) + MRUSwitcherSession (frozen snapshot; index starts at 1 so the first press jumps to the PREVIOUS project and a double-tap toggles the two most-recent, VS Code Ctrl-Tab model). ProjectMRU is the app-lifetime store, recorded from the window's selection onChange as an O(1) splice on a PLAIN (non-@Published) class so a visit never invalidates the window body (render doctrine). Hold-to-cycle needs key-UP, which SwiftUI .keyboardShortcut cannot see, so ProjectSwitcherController owns an AppKit local NSEvent monitor (keyDown advances / matches the binding, flagsChanged commits on modifier release, Esc cancels) -- @MainActor, assumeIsolated in the callback (local monitors fire on the main thread). Commit routes through model.pendingWindowCommand=switchProject:<name> (the existing one-shot), NOT a direct @SceneStorage write. KEYBINDING: registered in the KeybindingRegistry as KBAction.projectSwitcher (rebindable), default Ctrl-Tab (extended KeyBinding to represent the 'tab' key) -- verified free (Cmd-Tab is the OS switcher; Ctrl-Tab is used nowhere in the app's keyboardShortcut sites). TYPE-CHECK CEILING HELD: the overlay is folded into the EXISTING settings .overlay closure as a second ViewBuilder element (ProjectSwitcherOverlay self-observes its state and renders a clear, hit-test-off leaf when idle), so CommandemWindow.body did not grow -- release build type-checks + installs clean. EVIDENCE: 15 new MRUListTests (first-press-previous, double-tap toggle, cap, wrap/advance, single/empty, Ctrl-Tab default, tab serialize round-trip, synthetic-NSEvent match) green; full Swift suite 1083 tests 0 failures; make soak PASS 3/3 (2 refusals on ambient Chrome load first, then clean 90s runs), no STALL/HANG/STORM, no hang_samples. CONFIDENCE: logic proven by unit tests + soak-clean; the overlay PIXELS were not eyeballed live (a transient HUD the off-screen/soak harnesses do not capture, and the switcher was not driven under soak) -- that is the one unverified surface."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+  [[mission.task]]
+    id = "t-d54a7c57"
+    title = "Qualify Ctrl+Shift+Tab reverse activation, held reversal and release commit against native event controls"
+
+  [[mission.comment]]
+    text = "Oct20 owner says Ctrl+Tab works but Shift fails to reverse. Native exact10 controls7PASS3intendedFAIL; controller is forward-only even with admitted Tab+Shift. Unposted CG conversion observes Shift Backtab25; source matcher rejects it. Minimal fix matching pending; customized requiredShift/nonTab behavior preserved, no physicalHID attribution."
+    at = "2026-10-20T07:12:02Z"
 
 [[mission]]
   id = "m-abc7eb49"
@@ -16837,7 +16845,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-2f02f6da"
   title = "Chat tab keyboard switching, file tabs in the strip, scoped Cmd+F search, and resume-latest in fresh tabs"
-  status = "done"
+  status = "now"
   note = "Owner requests 2026-10-09/10. Option+Tab / Option+Shift+Tab cycles a project's chat tabs (plain Shift+Tab rejected: AppKit reverse focus navigation; Cmd+Shift+[ ] shipped first, then replaced). Sidebar file browser and Quick Open open files as editable tabs in the chat strip, with the composer draft flushed first. A tab's caption now follows its own live agent (ObservingViewState). Cmd+F was dead since 3c67a91e7 removed its only trigger; restored with a header button plus an app-level shortcut, and the find bar gained This chat / This project / All scopes via chatsearch --project (a documented TestFlagNamingConventions exception). Fresh tabs stay fresh, but the empty tab offers Resume latest <agent> session, refusing a session another open tab already holds."
   issue = 0
 
@@ -16886,9 +16894,17 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Cmd+F follows the pane you last clicked (second-pane/companion Roadmap)"
     done = true
 
+  [[mission.task]]
+    id = "t-6dd1dd84"
+    title = "Recognize native Shift+Option+Backtab as previous chat tab while preserving forward, sheet and unrelated chord behavior"
+
   [[mission.comment]]
     text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
     at = "2026-10-10T02:21:07Z"
+
+  [[mission.comment]]
+    text = "Oct20 native current-source control confirms OptionShiftBacktab is rejected (nil command); ordinaryOptionTab healthy. Existing tests used plainTab even withShift. CG conversion in test process observes Backtab25. Minimal recognition treatment matching pending, physical owner event unobserved; separate from first-tab parity."
+    at = "2026-10-20T07:12:05Z"
 
 [[mission]]
   id = "m-db56f3a9"
