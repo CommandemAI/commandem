@@ -323,3 +323,60 @@ original test/source pins, stdout/stderr, tree effects and actual process
 closures remain in the private evidence ledger. Broader focused gates are
 reported separately at READY; no full-suite, OS or owner-data verdict is
 implied. Ordinary startup retains the qualification limit above.
+
+## Completion verification disclosure, 2026-10-20
+
+The foreground template launcher sets `verifyGuard: true` when calling
+`runAcrossProjects` in
+[`swarm_template.go`](../cmd/commandem/swarm_template.go). That flag does not
+install a completion verifier by itself. The shared worker path in
+[`orchestrate.go`](../cmd/commandem/orchestrate.go) creates `hooks.Verify` only
+when the resolved worker `verifyCmd` is nonempty. It first executes that
+verifier; after a successful result, the enabled guard can reject severe
+verifier-subversion findings. With no verifier there is no such after-PASS
+guard invocation.
+
+An empty Claude verifier is currently permitted by the separate
+[`validateAgentFlags`](../cmd/commandem/autopilot_agent.go) policy, and
+[`preflightVerifyCommand`](../cmd/commandem/verify_preflight.go) accepts an
+empty command. Thus Claude template completion can be accepted without an
+explicit completion verifier. Other agents' existing verifier requirement is
+a separate admission check; this disclosure does not remove or generalize it.
+The worker still later calls `commitWorktreeQuiet` with the project's
+`check_command` for branch grading. Absence of an explicit completion verifier
+must not be described as absence of every check, and branch grading must not
+be presented as the missing completion hook.
+
+The prior `swarm --help` described foreground execution, confirmation and caps
+without these verification conditions. Criteria were frozen before a new test
+rendered the existing pure command constructor's real help. The unchanged
+source run returned naturally in 101.724 seconds: the existing dispatch-bound
+control passed, the three missing-disclosure controls failed, and their parent
+failed (five identities). These were actual help-text assertions, not a
+missing API, compilation failure, timeout or live ungated-worker experiment.
+The raw negative is retained in `cm-swarm-template-verify-help-20261020`.
+
+The bounded treatment adds only the truthful Long-help paragraph and this
+documentation. It leaves template `verifyGuard: true`, worker dispatch,
+provider admission, verifiers, branch grading and all budgets unchanged.
+Requiring an explicit verifier for every template worker is **PROPOSED ONLY**:
+that policy needs separate owner review and current-source runtime controls
+before implementation. No such refusal is installed by this unit.
+
+The unchanged five-identity matching fixture passed in 46.750 seconds.
+The approved nine-top-level affected selection then passed the same 41 test
+identities normally (6.311 seconds) and under race (83.876 seconds), with no
+failures or skips and the original five identities retained. It includes
+Swarm flag registration, command help/documentation, man JSON/Markdown and
+golden-output checks. Scoped command-package vet passed in 11.092 seconds;
+a private CLI build passed in 19.958 seconds. Recorded children were waited,
+their groups were absent with no signals, and frozen source pins stayed exact.
+The original help omission remains recorded; these are scoped checks, not a
+full repository suite or provider-runtime qualification.
+
+The Markdown/JSON reference emitters in `man.go` use command Short/Use/flags,
+not Long; a Long-only change is not a reason to hand-edit or broadly regenerate
+unrelated references. Normal commit, safe whole-main adoption, the actual
+reference-contract check and stable-Mission-ID documentation gate remain
+separate pending receipts before READY. No provider, worker, live gate,
+native app, installation or publication is exercised by this help fixture.
