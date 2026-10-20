@@ -43,6 +43,24 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# PUSH AUDIT (2026-10-20): origin/main twice advanced, seconds after one of
+# this repo's own pushes, to a newer local main with NO "update by push" in
+# the shared reflog, and the source is unknown. Every `git push` from this
+# repo or any worktree runs this hook whatever remote or URL it targets, so
+# one content-free line per push (time, remote, url, cwd, process chain) names
+# the pusher next time; a mystery push WITHOUT a line here bypassed local git
+# entirely. stdin (the ref list) is deliberately not read here.
+{
+    audit_dir="$(git rev-parse --git-common-dir 2>/dev/null)/commandem-hook"
+    mkdir -p "$audit_dir" 2>/dev/null
+    chain="" p=$$ n=0
+    while [ -n "$p" ] && [ "$p" != "1" ] && [ "$p" != "0" ] && [ $n -lt 8 ]; do
+        chain="$chain | $p:$(ps -o comm= -p "$p" 2>/dev/null | tr -d '\n')"
+        p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"; n=$((n+1))
+    done
+    printf '%s remote=%s url=%s cwd=%s chain=%s\n' "$(date -u +%FT%TZ)" "${1:-}" "${2:-}" "$(pwd)" "$chain" >> "$audit_dir/push-audit.log"
+} 2>/dev/null || true
+
 if [ "${COMMANDEM_SKIP_ROADMAP_CHECK:-}" = "1" ]; then
     echo "pre-push: roadmap-commit binding SKIPPED (COMMANDEM_SKIP_ROADMAP_CHECK=1)." >&2
     exit 0
