@@ -74,3 +74,18 @@ affected vet/build pass. Source pins were stable through every actual run,
 all owned groups closed naturally and no supervisor signals were sent. These
 results certify the bounded internal composition only; HTTP and lazy clients
 remain open. Normal hooks and parent integration remain separate gates.
+
+
+## Parent integration qualification on 2026-10-20
+
+The exact eight-path internal composition was adopted without its author's
+unrelated ancestry into the shortcut/tab union at `ed844ab7`. Its source pins
+match the author-qualified source. The 231 normal and race checks, affected
+vet/build and normal author hooks passed before adoption; the native union
+then passed 3,730 methods with 54 disclosed skips and zero failures. These
+are distinct gates: native tests do not certify the Go archive policy. The
+bounded internal prerequisite is accepted for normal integration; the grant
+issuer, authenticated HTTP operation and lazy client UI remain unimplemented
+and open. No owner archive was read. See the durable
+`codex-archive-host-composition-20261020` and
+`codex-native-shortcut-union-20261020` evidence packets for exact receipts.

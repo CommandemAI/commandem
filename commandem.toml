@@ -3033,7 +3033,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-b408eb69"
   title = "Project switcher (MRU): a Cmd-Tab-style overlay for recently-used projects, held-modifier cycling, most-recent-first -- the RECENCY counterpart to Ctrl-Opt-Up/Down's POSITIONAL stepping (shipped). Two different motions: arrows walk the sidebar as painted, the switcher jumps between the 2-3 projects you are actually alternating between without looking. Needs an MRU list (selection history, capped), a transient overlay showing icon+name+last-action, and hold-to-cycle / release-to-commit. Model on VS Code Ctrl-Tab: first press goes to the PREVIOUS project so a double-tap toggles between two."
-  status = "now"
+  status = "done"
   note = "SHIPPED. TRIGGER: the sidebar had POSITIONAL motion (Ctrl-Opt-Up/Down stepSelection, Cmd-[/] moveSelection) but no RECENCY motion -- no way to flip between the 2-3 projects you actually alternate between without hunting the list. MECHANISM/DESIGN: the logic is a pure, testable pair (ProjectSwitcher.swift) -- MRUList (deduped, cap 10, O(1) front-promote) + MRUSwitcherSession (frozen snapshot; index starts at 1 so the first press jumps to the PREVIOUS project and a double-tap toggles the two most-recent, VS Code Ctrl-Tab model). ProjectMRU is the app-lifetime store, recorded from the window's selection onChange as an O(1) splice on a PLAIN (non-@Published) class so a visit never invalidates the window body (render doctrine). Hold-to-cycle needs key-UP, which SwiftUI .keyboardShortcut cannot see, so ProjectSwitcherController owns an AppKit local NSEvent monitor (keyDown advances / matches the binding, flagsChanged commits on modifier release, Esc cancels) -- @MainActor, assumeIsolated in the callback (local monitors fire on the main thread). Commit routes through model.pendingWindowCommand=switchProject:<name> (the existing one-shot), NOT a direct @SceneStorage write. KEYBINDING: registered in the KeybindingRegistry as KBAction.projectSwitcher (rebindable), default Ctrl-Tab (extended KeyBinding to represent the 'tab' key) -- verified free (Cmd-Tab is the OS switcher; Ctrl-Tab is used nowhere in the app's keyboardShortcut sites). TYPE-CHECK CEILING HELD: the overlay is folded into the EXISTING settings .overlay closure as a second ViewBuilder element (ProjectSwitcherOverlay self-observes its state and renders a clear, hit-test-off leaf when idle), so CommandemWindow.body did not grow -- release build type-checks + installs clean. EVIDENCE: 15 new MRUListTests (first-press-previous, double-tap toggle, cap, wrap/advance, single/empty, Ctrl-Tab default, tab serialize round-trip, synthetic-NSEvent match) green; full Swift suite 1083 tests 0 failures; make soak PASS 3/3 (2 refusals on ambient Chrome load first, then clean 90s runs), no STALL/HANG/STORM, no hang_samples. CONFIDENCE: logic proven by unit tests + soak-clean; the overlay PIXELS were not eyeballed live (a transient HUD the off-screen/soak harnesses do not capture, and the switcher was not driven under soak) -- that is the one unverified surface."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -3041,10 +3041,15 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-d54a7c57"
     title = "Qualify Ctrl+Shift+Tab reverse activation, held reversal and release commit against native event controls"
+    done = true
 
   [[mission.comment]]
     text = "Oct20 owner says Ctrl+Tab works but Shift fails to reverse. Native exact10 controls7PASS3intendedFAIL; controller is forward-only even with admitted Tab+Shift. Unposted CG conversion observes Shift Backtab25; source matcher rejects it. Minimal fix matching pending; customized requiredShift/nonTab behavior preserved, no physicalHID attribution."
     at = "2026-10-20T07:12:02Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
+    at = "2026-10-20T08:02:09Z"
 
 [[mission]]
   id = "m-abc7eb49"
@@ -16845,7 +16850,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 [[mission]]
   id = "m-2f02f6da"
   title = "Chat tab keyboard switching, file tabs in the strip, scoped Cmd+F search, and resume-latest in fresh tabs"
-  status = "now"
+  status = "done"
   note = "Owner requests 2026-10-09/10. Option+Tab / Option+Shift+Tab cycles a project's chat tabs (plain Shift+Tab rejected: AppKit reverse focus navigation; Cmd+Shift+[ ] shipped first, then replaced). Sidebar file browser and Quick Open open files as editable tabs in the chat strip, with the composer draft flushed first. A tab's caption now follows its own live agent (ObservingViewState). Cmd+F was dead since 3c67a91e7 removed its only trigger; restored with a header button plus an app-level shortcut, and the find bar gained This chat / This project / All scopes via chatsearch --project (a documented TestFlagNamingConventions exception). Fresh tabs stay fresh, but the empty tab offers Resume latest <agent> session, refusing a session another open tab already holds."
   issue = 0
 
@@ -16897,6 +16902,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-6dd1dd84"
     title = "Recognize native Shift+Option+Backtab as previous chat tab while preserving forward, sheet and unrelated chord behavior"
+    done = true
 
   [[mission.comment]]
     text = "Correction, recorded honestly: the Option+Tab remap and the Cmd+F keyboard shortcut both land in THIS commit, not earlier. The Option+Tab commit was killed twice by session boundaries and never made it; 056b35f6 shipped the find-bar scopes and header button but no key binding, despite its message saying Cmd+F worked. Both were reported as done before they were. Cmd+F is registered only on the primary pane's mounted chat (ownsFindShortcut, tested). Not verified by a live keypress in the real app: this process cannot drive or capture the window."
@@ -16905,6 +16911,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 native current-source control confirms OptionShiftBacktab is rejected (nil command); ordinaryOptionTab healthy. Existing tests used plainTab even withShift. CG conversion in test process observes Backtab25. Minimal recognition treatment matching pending, physical owner event unobserved; separate from first-tab parity."
     at = "2026-10-20T07:12:05Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
+    at = "2026-10-20T08:02:13Z"
 
 [[mission]]
   id = "m-db56f3a9"
@@ -16934,7 +16944,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-7eabc698"
   design = "docs/design-740-close-active-tab.md"
   title = "Command+W closes the active chat or file tab before the window"
-  status = "now"
+  status = "done"
   note = "Owner reports Command+W closes the right pane instead of the current tab. Source evidence: global Close Pane or Window broadcasts to every CommandemWindow and unconditionally hides the second pane. Route exact active-window/last-focused pane to its mounted existing tab-close action, preserving busy confirmation, protected root/last-tab fallback and sibling panes; verify off-screen native event and routing controls before acceptance."
   issue = 0
 
@@ -16951,6 +16961,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-26bd376b"
     title = "Qualify invalid remembered-click fallback to the current focused pane without changing valid pane-click precedence"
+    done = true
 
   [[mission.comment]]
     text = "740 runtime landed307b7027 after admitted native RED3/0unexpected, affected57/0FAIL, full unfiltered CLI/e2e PASS and mandatory unfiltered Swift normal-hook PASS (364.360s normal commit). Global second-pane broadcast removed; selected focused-pane tab uses existing busy confirmation/root fallback. Actual DRYRUN land0, primary/bench clean equal. Existing handbook gate now correctly refuses exactly FindShortcut and CommandemWindow stale hashes; bounded source rebind is pending. No installed/physical-focus/provider claim."
@@ -16971,6 +16982,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 owner CmdW report: qualified real native fixture RED exact4 IDs (3PASS/1intendedFAIL with2assertions); smallest-marker valid-click/responder/pointer repair passes SAME4 and31affected. Natural/source-exact/groupabsent. Actual physical incident attribution unknown. Full integration and union handbook binding pending; separate M878 root parity untouched."
     at = "2026-10-20T07:05:26Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
+    at = "2026-10-20T08:02:16Z"
 
 [[mission]]
   id = "m-85dae99c"
@@ -20770,6 +20785,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Qualify privacy-receipt installation salt initialization across independent CLI processes before changing first-writer coordination; retain existing receipt contract and log locking, no owner data or raw-salt output."
     done = true
 
+  [[mission.task]]
+    id = "t-37a01800"
+    title = "Diagnose unmodified AppKit transcript initial-bottom/readiness variability with delivered geometry controls; retain Oct20 full pending636-to401 and class initial-distance848 failures, do not label inherited or change scroll policy without causal evidence"
+
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
     at = "2026-10-17T12:01:03Z"
@@ -20833,6 +20852,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-17 salt child t-71713f11: real public DigestFindings API in two independent owned test-helper processes passed missing-state entropy barriers. Original sequentially released writers returned different identifiers; third process matched only second writer. Same oracle now agrees across all three after required publication lock and under-lock winner reread. Separate unavailable-lock defensive requirement also RED then GREEN; existing/empty/distinct-installation healthy controls unchanged. Receipt/store 55 normal and 55 race, CLI3/E2E3 PASS. Root 189 affected/194 CLI/27 E2E plus vet/build/ref equality PASS. No raw salt emitted, no owner receipt, no schema/retention/malformed-state redesign, mixed old/new binary coordination and filesystem timing remain unqualified."
     at = "2026-10-18T02:21:27Z"
+
+  [[mission.comment]]
+    text = "Oct20 shortcut/tab union full1 failed pending option offset636->401; unchanged class passed pending but failed AtBottomOnly initial distance848. Clean-main working-source class10PASS and unchanged full rerun3730PASS54SKIP0FAIL do not establish inheritance. Private three-arm readiness instrument passes healthy-follow, intentional scrolled-up and pending, but does not reproduce636; source observer compile R1 invalid retained. Mechanism UNKNOWN; open task is diagnosis, not shipped scroll fix. Durable codex-native-shortcut-union-20261020 and codex-first-tab-parity-20261020/scroll-readiness evidence."
+    at = "2026-10-20T08:02:26Z"
 
 [[mission]]
   id = "m-983a102b"
@@ -21386,6 +21409,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-f48a48cb"
     title = "Compose immutable exact-session host policy and scoped lazy-key authority; qualify selection, continuation and unsafe-bridge controls before HTTP"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-18 bounded Claude library only: author83ce7a7f integrated2b6128f8 on whole4967508e, exact10sourcepins. 26top-level/71identified testnodes normal+race, affectedvet/build and7omission controls qualified; bothlibrary final gates117PASS0FAIL/SKIP plus CLIbuild. First-use key error shadowing, final-read cancellation andASCII/Unicode aliasREDs preceded narrow repairs. Append-only anchors, not immutable snapshots. Trusted registry/Profile/collision authorizer, HTTP/CLI contracts, clients and other provider codecs remain open. Intentional HTTP RED/WIP excluded and preserved in authorbench. No fullsession UI, liveprovider, ownerhistory or installation claim. Primary landing pending; parent stays NOW."
@@ -21402,6 +21426,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 bounded prerequisite author57771a54 adopted as9b762f17: immutable selection facade through real policy, explicit NewScoped/v2oneleafnamespace, entry-only checks. Finite34PASS with two raw omission-child semanticRED controls+healthyA;231normal231race/vet/build/normalhooksPASS. Immediate recorder group-presence assertion failed; later independent natural group absence retained. No issuer/HTTP/client/currentpaneattestation or final-return revocation guarantee; parent HTTP and lazyclient tasks remain open. Integration pending."
     at = "2026-10-20T07:20:19Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
+    at = "2026-10-20T08:02:19Z"
 
 [[mission]]
   id = "m-3f312136"
@@ -21530,15 +21558,20 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-1ac6ca67"
   design = "docs/design-first-tab-parity.md"
   title = "First chat tab: normal reorder and close with stable conversation identity"
-  status = "now"
+  status = "done"
   note = "Owner Oct20 asks first tab to behave like its siblings beyond drawing. Current source pins id0 during reorder/reload and treats root Close as fallback with siblings. Qualify RED controls, preserve legacy namespace/session/draft and sibling preferences, unify policy, and run native acceptance before integration."
   issue = 0
 
   [[mission.task]]
     id = "t-20f594c8"
     title = "Qualify normal reorder/close/undo and namespace isolation without migrating conversation keys"
+    done = true
 
   [[mission.comment]]
     text = "Actual root-policy baseline9:8 intendedFAIL/1 legacyPASS; isolation5:5 intendedFAIL; launch/delivery4:3 intendedFAIL/1 healthyPASS; SavedViews2 intendedFAIL. Matching191 then final215 native methods PASS0FAIL0unexpected, full package/test build passed. Normal commit and union full-native/integration pending; no installed UI/provider/HID claim. Existing namespace bytes preserved for reorder/undo, root identity cleanup retains sibling project defaults. SavedViews ordered configs use v2 ceiling with exact v1 compatibility and v3 refusal."
     at = "2026-10-20T07:21:48Z"
+
+  [[mission.comment]]
+    text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
+    at = "2026-10-20T08:02:23Z"
 # <<< commandem roadmap <<<
