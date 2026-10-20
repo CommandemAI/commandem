@@ -21488,8 +21488,8 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-5289c6cc"
   design = "docs/design-roadmap-project-home-news.md"
   title = "Make Roadmap a dynamic project homepage with scoped live news"
-  status = "now"
-  note = "Owner proposal 2026-10-18: add a compact scrollable live project-news area above the roadmap. Design-first: recorded events, source links, stable reading position, urgent decisions, stale/partial states and generated shared clients. Three read-only source reviews identify project filtering before limits and bounded read/refresh controls as prerequisites; no feed implementation or approved architecture is claimed."
+  status = "done"
+  note = "Qualified bounded recent recorded-event feed in Roadmap and full/Glance companions. Exact-project contracts, explicit apply, stale/error recovery and mounted continuity preserve reading, selection and unsent task/new-Mission drafts. No older paging, universal freshness or browser permission expansion. Standard no-kill distribution verified; no running-app restart."
   issue = 0
 
   [[mission.task]]
@@ -21505,6 +21505,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-b2f8ea24"
     title = "Review the compact native layout and prove stable reading position, drafts and selection before rollout"
+    done = true
 
   [[mission.task]]
     id = "t-90a31238"
@@ -21563,6 +21564,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Qualified bounded native feed: the unchanged 1,183 native files retain the full result of 3,809 passes, 58 explicit skips and zero failures. The final focused browser group passed all 157 identities with 104 exact test-ID-bound images; the earlier 113-pass/38-failure run is retained. Canonical accessibility and richness assertions pass. The initial immediate docs closure warning is retained; later scoped absence was observed naturally. Normal integration and one standard no-kill install remain pending. Older paging, universal freshness and product browser grants are outside this slice."
     at = "2026-10-20T17:00:48Z"
+
+  [[mission.comment]]
+    text = "Closed the bounded M875 slice after verified standard distribution of b1d2da77. Native 3809 PASS/58 explicit SKIP/0 FAIL; focused browser157PASS and104 exact test-ID-bound images; canonical accessibility/richness assertions accepted. Historical failures and initial immediate closure warning remain retained with later scoped natural absence. Standard CLI install16.579s/app install456.246s/verify1.801s all natural0;89 signed bundle entries exact,6 Mach-O components ARM64, universal CLI both slices VCS b1d2da77 modifiedfalse, persistent designated requirement preserved. Running app27104/birth unchanged; no restart/provider/push. Older paging, universal freshness and live-AT/human-study acceptance are outside this slice."
+    at = "2026-10-20T17:17:04Z"
 
 [[mission]]
   id = "m-d69295ac"
