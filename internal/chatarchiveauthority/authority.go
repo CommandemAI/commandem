@@ -39,9 +39,30 @@ type Request struct {
 type Reader struct {
 	reader         *chatarchive.Reader
 	trustedPrivacy func(context.Context) (privacy.Mode, error)
+	policyVersion  string
 }
 
 func New(config Config) (*Reader, error) {
+	return newReader(config, statePurpose, policyVersion)
+}
+
+// NewScoped binds an explicit host-owned namespace to both cursor state and
+// scope identity. Empty/invalid namespaces never fall back to generic New.
+// Construction performs no state creation or transcript read.
+func NewScoped(config Config, namespace string) (*Reader, error) {
+	const prefix = "chat-archive-host-policy-v2-"
+	if !strings.HasPrefix(namespace, prefix) || len(namespace) != len(prefix)+64 {
+		return nil, errAuthority
+	}
+	for _, c := range namespace[len(prefix):] {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return nil, errAuthority
+		}
+	}
+	return newReader(config, namespace, policyVersion+":"+namespace)
+}
+
+func newReader(config Config, namespace, version string) (*Reader, error) {
 	if !filepath.IsAbs(config.TrustedStateParent) || config.TrustedPrivacy == nil {
 		return nil, errAuthority
 	}
@@ -49,8 +70,8 @@ func New(config Config) (*Reader, error) {
 	if err != nil || parent != filepath.Clean(config.TrustedStateParent) {
 		return nil, errAuthority
 	}
-	result := &Reader{trustedPrivacy: config.TrustedPrivacy}
-	result.reader, err = chatarchive.NewReader(chatarchive.Config{StateDir: filepath.Join(parent, statePurpose), RequireClaudeIdentity: true, Authorize: result.authorize})
+	result := &Reader{trustedPrivacy: config.TrustedPrivacy, policyVersion: version}
+	result.reader, err = chatarchive.NewReader(chatarchive.Config{StateDir: filepath.Join(parent, namespace), RequireClaudeIdentity: true, Authorize: result.authorize})
 	if err != nil {
 		return nil, errAuthority
 	}
@@ -111,7 +132,7 @@ func (r *Reader) resolve(ctx context.Context, request Request) (chatarchive.Scop
 	if err != nil {
 		return chatarchive.Scope{}, errAuthority
 	}
-	return chatarchive.Scope{Project: request.Project, WorkingDir: working, Provider: "claude", Profile: profile.Name, ProfileHome: home, SessionID: request.SessionID, TrustedPrivacy: "standard", RequestedPrivacy: "standard", PolicyVersion: policyVersion}, nil
+	return chatarchive.Scope{Project: request.Project, WorkingDir: working, Provider: "claude", Profile: profile.Name, ProfileHome: home, SessionID: request.SessionID, TrustedPrivacy: "standard", RequestedPrivacy: "standard", PolicyVersion: r.policyVersion}, nil
 }
 func (r *Reader) authorize(ctx context.Context, scope chatarchive.Scope) error {
 	current, err := r.resolve(ctx, Request{Project: scope.Project, Provider: scope.Provider, Profile: scope.Profile, SessionID: scope.SessionID, RequestedPrivacy: scope.RequestedPrivacy})
