@@ -707,3 +707,20 @@ worst case)". Same agent, surface and scratch home as \S7.3. One session,
 without a tool call, R2a'-R2c' are NOT TESTED again (the treatment was
 not delivered), not passed. No further retry without a new owner
 decision.
+
+### 7.5 Forced-tool results (run 2026-10-20 20:48 UTC)
+
+Session `sesn_01NsRKF9obvvSa1wQaBjwRV8`, cost $0.10 (`list_cost` 10).
+
+| ID | Verdict | Evidence |
+|---|---|---|
+| Precondition | delivered | `agent.tool_use` `web_fetch`, then `session.status_idle` `requires_action` with `event_ids: ["sevt_01X6Vht2LpNKPakH1NGeegfk"]` |
+| R2a' | **PASS** | `queue --json` `awaiting-approval`; `inbox --json`: kind `plan`, action `approve --run anthropic-m4r:sesn_01NsRKF9obvvSa1wQaBjwRV8` |
+| R2b' | **PASS** | "Denied the pending tool call(s) on managed session ...", exit 0; event `user.tool_confirmation` result `deny`, deny_message `control`, tool_use_id `sevt_01X6Vht2LpNKPakH1NGeegfk` |
+| R2c' | **PASS** | `agent.tool_result`, `agent.message`, then terminal `session.status_idle` `budget_reached` |
+| S' | **PASS** | $0.10 for this session; recheck total $0.23 of $1.20 |
+
+With \S7.3, every repaired path now has live evidence: agent creation and
+linking, MCP omission, outcome mapping, the inbox approval listing and the
+owner deny. The approve-ALLOW branch is still unexercised live; it shares
+the request path proven here but sends `result: allow`.

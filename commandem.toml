@@ -18984,6 +18984,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-a947e044"
     title = "M3c approve Managed sessions: a requires_action Managed session shows in inbox/attention (M3) but commandem approve/approve-tool cannot answer it. Wire approve to send the user.tool_confirmation event (allow/deny) through the M1 client, audited like local approvals, refused under COMMANDEM_AGENT_RUN and for plugins; acceptance: fake-API e2e proves allow and deny send the right event and the inbox item clears"
+    done = true
 
   [[mission.task]]
     id = "t-9630e3b2"
@@ -19287,6 +19288,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-20 live recheck (docs/data-managed-sample.md section 7, USD 0.13 of 1.20, owner-approved): commandem created and linked agent_019QkbjQaZ1gxqAgWbASnCMM itself (t-e4a6b060, t-cf6a4c59), the stdio MCP server is omitted with a warning (t-11ba2812), budget_reached maps to failed/budget and end_turn to done/ok:true (t-32a36c94). Not exercised: approve/deny (M3c), because the session answered without a tool call. New: the 2x budget overrun reproduced (USD 0.10 on 0.05), and the local dispatch row says done for a session that failed."
     at = "2026-10-20T20:35:00Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 forced-tool live session (owner-approved, USD 0.10): sesn_01NsRKF9obvvSa1wQaBjwRV8 parked at requires_action, inbox listed it as plan with approve --run, approve --deny sent user.tool_confirmation deny for the exact pending event id, session then ended budget_reached. M3c deny path verified live (t-a947e044); allow branch shares the path but is not separately exercised. Recheck total USD 0.23 of 1.20. docs/data-managed-sample.md section 7.5."
+    at = "2026-10-20T20:52:00Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
