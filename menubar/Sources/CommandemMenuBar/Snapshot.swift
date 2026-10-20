@@ -418,6 +418,46 @@ enum Snapshot {
         }
     }
 
+    /// Two synthetic recovery samples, separately callable without rendering
+    /// the full gallery or starting a provider. The caller reviews these before
+    /// treating the recovered settings and role presentation as observed UI.
+    static func renderLocalModelRecoverySamples(into dir: String) {
+        let savedCatalog = ChatProviderModels.localCatalog
+        let savedOverlay = UserDefaults.standard.object(forKey: AgentModelPreferences.key)
+        let modelKey = ChatModelPrefs.defaultKey + ".local"
+        let savedModel = UserDefaults.standard.object(forKey: modelKey)
+        defer {
+            if let savedModel { UserDefaults.standard.set(savedModel, forKey: modelKey) }
+            else { UserDefaults.standard.removeObject(forKey: modelKey) }
+            ChatProviderModels.installLocalCatalogFixture(savedCatalog)
+            if let savedOverlay { UserDefaults.standard.set(savedOverlay, forKey: AgentModelPreferences.key) }
+            else { UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key) }
+        }
+        UserDefaults.standard.set(AgentModelPreferences.encode(.init()), forKey: AgentModelPreferences.key)
+        ChatModelPrefs.setGlobalModel("fixture:7b-q4_K_M", for: "local")
+        ChatProviderModels.installLocalCatalogFixture(.init(
+            server: "https://configured-server.invalid/v1", state: "ready",
+            models: ["fixture:32b-q4_K_M", "fixture:7b-q4_K_M"],
+            evidence: [
+                .init(model: "fixture:32b-q4_K_M", tier: "high", tierSource: "measured",
+                      gradeClass: "tool-grade", gradeScore: 13, gradeTotal: 13,
+                      conformance: "safe", use: "tools", paramB: 32, quant: "q4_k_m",
+                      ramFit: "exceeds", estWeightsGB: 20.7),
+                .init(model: "fixture:7b-q4_K_M", tier: "medium", tierSource: "inferred",
+                      conformance: "unmeasured", use: "unmeasured", paramB: 7, quant: "q4_k_m"),
+            ]))
+        shot("local-model-actions", into: dir, size: CGSize(width: 1000, height: 1000)) {
+            AgentModelSettingsView(projects: ["Fixture"], commandemPath: nil, initialAgent: "local")
+        }
+        let roles = RolesSettingsPayload(
+            roles: [.init(role: "worker", agent: "local", model: "fixture:32b-q4_K_M", source: "global")],
+            tasks: [.init(kind: "implement", role: "worker", source: "default")])
+        shot("local-role-binding", into: dir, size: CGSize(width: 900, height: 700)) {
+            AgentModelSettingsView(projects: ["Fixture"], commandemPath: nil,
+                                   initialAgent: "roles", rolesFixture: roles)
+        }
+    }
+
     static func renderAll(into dir: String) {
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
@@ -4284,6 +4324,37 @@ enum Snapshot {
         shot("58b-agent-model-manager-roles", into: dir, size: CGSize(width: 860, height: 900)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "roles", rolesFixture: .fixture)
+        }
+        // Owner, 2026-10-13: "local models included in agent lists, with an
+        // icon identifying them as local" -- a role bound to `local/<model>`
+        // (internal/roles.Parse already accepts the syntax) must show the
+        // SAME shared badge as every other local-model surface, right in its
+        // Agent/Model Picker's collapsed (selected) label.
+        ChatProviderModels.installLocalCatalogFixture(.init(
+            server: "http://localhost:11434/v1", state: "ready",
+            models: ["qwen2.5-coder:32b", "qwen2.5-coder:7b"],
+            evidence: [
+                .init(model: "qwen2.5-coder:32b", tier: "high", tierSource: "measured",
+                      gradeClass: "tool-grade", gradeScore: 13, gradeTotal: 13,
+                      conformance: "safe", use: "tools", paramB: 32, quant: "q4_k_m"),
+                .init(model: "qwen2.5-coder:7b", tier: "medium", tierSource: "inferred",
+                      conformance: "unmeasured", use: "unmeasured", paramB: 7, quant: "q4_k_m"),
+            ]))
+        trace("58i-roles-local-binding")
+        shot("58i-roles-local-binding", into: dir, size: CGSize(width: 860, height: 900)) {
+            let localFixture = RolesSettingsPayload(
+                roles: [
+                    .init(role: "super", agent: "claude", model: "opus", source: "default", effort: "medium"),
+                    .init(role: "worker", agent: "local", model: "qwen2.5-coder:32b", source: "global"),
+                    .init(role: "research", agent: "claude", model: "haiku", source: "default"),
+                    .init(role: "trivial", agent: "apple", model: "", source: "default"),
+                ],
+                tasks: [("plan", "super"), ("review", "super"), ("implement", "worker"),
+                        ("research", "research"), ("trivial", "trivial")].map {
+                    RolesSettingsPayload.TaskPreference(kind: $0.0, role: $0.1, source: "default")
+                })
+            return AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+                                          initialAgent: "roles", rolesFixture: localFixture)
         }
         trace("58-agent-model-manager")
         shot("58-agent-model-manager", into: dir, size: CGSize(width: 860, height: 680)) {

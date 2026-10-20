@@ -1145,11 +1145,12 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 | `--conformance` | Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates. |
 | `--embedded` | With --sign-in: run native login in the current terminal instead of opening Terminal.app. |
 | `--force` | Set a model the server doesn't list (or ignore an unreachable server). |
-| `--grade` | MEASURE the model: run a small deterministic battery against it, cache the tier (beats name inference for routing). Free (your own server's tokens). |
+| `--grade` | MEASURE the model: run a small deterministic battery against it, cache the tier (beats name inference for routing). Uses the configured server; billing depends on that server. |
 | `--json` | Emit machine-readable JSON. |
 | `--report` | Print a reproducible Markdown table for every downloaded model from saved grade, brief A/B, and conformance evidence. |
 | `--sign-in` | With --agent claude|codex|antigravity: open native interactive sign-in in Terminal. |
 | `--tier` | Override the inferred capability tier: low|medium|high. |
+| `--try` | Send one prompt to the selected model without changing defaults; use - for bounded stdin. Configured server may be metered. |
 | `--url` | The OpenAI-compatible server URL (default: auto-discover). |
 
 ### `commandem nudge [flags] <pattern> ["message"]`

@@ -122,7 +122,12 @@ struct CommandPaletteView: View {
     // typing a project name still surfaces every verb via Fuzzy.rank.
     private func projectVerbItems(_ n: String) -> [Item] {
         [
-            Item(title: "\(n) - Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: n)))", hint: "open") {
+            Item(title: "\(n) - Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: n)))",
+                 // The shared LOCAL badge, text-only here (a palette row is a
+                 // plain title/hint pair, no icon slot): the project's
+                 // configured agent is named, same wording as every other
+                 // local-model surface.
+                 hint: ChatAgentPrefs.agent(for: n) == "local" ? "open · local" : "open") {
                 CommandemDispatch.open(commandemPath: model.commandemPath, project: n)
                 model.flash("Opening \(n) in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: n)))")
             },

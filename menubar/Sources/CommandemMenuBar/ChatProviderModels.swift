@@ -33,6 +33,18 @@ enum ChatProviderModels {
         let gradeTotal: Int?
         let conformance: String
         let use: String
+        // Additive (2026-10-13, owner request: size/fit visible wherever a
+        // local model is listed): parsed from the model NAME + this
+        // machine's RAM, the same fields `model --json` ships for the Local
+        // models pane. A custom decoder (below) defaults every one of these
+        // so an OLDER CLI's response -- missing these keys entirely --
+        // still decodes instead of failing the whole catalog.
+        var isDefault = false
+        var paramB: Int?
+        var quant: String?
+        var ramFit = ""
+        var note = ""
+        var estWeightsGB: Double?
 
         enum CodingKeys: String, CodingKey {
             case model, tier, conformance, use
@@ -40,6 +52,52 @@ enum ChatProviderModels {
             case gradeClass = "grade_class"
             case gradeScore = "grade_score"
             case gradeTotal = "grade_total"
+            case isDefault = "is_default"
+            case paramB = "param_b"
+            case quant
+            case ramFit = "ram_fit"
+            case note
+            case estWeightsGB = "est_weights_gb"
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            model = try values.decode(String.self, forKey: .model)
+            tier = try values.decode(String.self, forKey: .tier)
+            tierSource = try values.decode(String.self, forKey: .tierSource)
+            gradeClass = try values.decodeIfPresent(String.self, forKey: .gradeClass)
+            gradeScore = try values.decodeIfPresent(Int.self, forKey: .gradeScore)
+            gradeTotal = try values.decodeIfPresent(Int.self, forKey: .gradeTotal)
+            conformance = try values.decode(String.self, forKey: .conformance)
+            use = try values.decode(String.self, forKey: .use)
+            isDefault = try values.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
+            paramB = try values.decodeIfPresent(Int.self, forKey: .paramB)
+            quant = try values.decodeIfPresent(String.self, forKey: .quant)
+            ramFit = try values.decodeIfPresent(String.self, forKey: .ramFit) ?? ""
+            note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+            estWeightsGB = try values.decodeIfPresent(Double.self, forKey: .estWeightsGB)
+        }
+
+        /// Memberwise, for Snapshot fixtures and tests that build evidence
+        /// directly instead of decoding JSON.
+        init(model: String, tier: String, tierSource: String, gradeClass: String? = nil,
+             gradeScore: Int? = nil, gradeTotal: Int? = nil, conformance: String, use: String,
+             isDefault: Bool = false, paramB: Int? = nil, quant: String? = nil,
+             ramFit: String = "", note: String = "", estWeightsGB: Double? = nil) {
+            self.model = model
+            self.tier = tier
+            self.tierSource = tierSource
+            self.gradeClass = gradeClass
+            self.gradeScore = gradeScore
+            self.gradeTotal = gradeTotal
+            self.conformance = conformance
+            self.use = use
+            self.isDefault = isDefault
+            self.paramB = paramB
+            self.quant = quant
+            self.ramFit = ramFit
+            self.note = note
+            self.estWeightsGB = estWeightsGB
         }
 
         var badge: String {
@@ -49,6 +107,19 @@ enum ChatProviderModels {
             case "chat_only": return "\(tierLabel) · chat only"
             default: return "\(tierLabel) inferred · not graded"
             }
+        }
+
+        /// The configured server may be remote. Name-derived estimates never
+        /// disable model selection or certify the server's memory.
+        var estimateAdvisory: String? { estWeightsGB == nil ? nil : "Name-based estimate; server memory and billing are unverified." }
+
+        /// A short size/quant caption for a row that has room for one, e.g.
+        /// "32B · q4_K_M". "" when the name carried neither.
+        var sizeCaption: String {
+            var parts: [String] = []
+            if let paramB { parts.append("\(paramB)B") }
+            if let quant, !quant.isEmpty { parts.append(quant) }
+            return parts.joined(separator: " · ")
         }
     }
 
@@ -284,7 +355,8 @@ struct ChatProviderPicker: View {
                                   label: ChatAgentPrefs.label,
                                   handoffAction: canHandoff ? onHandoff : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
-                                  onSettingsAction: onOpenSettings)
+                                  onSettingsAction: onOpenSettings,
+                                  symbolFor: { $0 == "local" ? LocalModelBadge.symbolName : nil })
             ProviderSelectionMenu(title: "Model", symbol: "cpu", selection: $model,
                                   choices: ChatProviderModels.models(for: agent, selected: model,
                                                                     preferencesRaw: preferencesRaw,
@@ -307,7 +379,8 @@ struct ChatProviderPicker: View {
                                   },
                                   onRefreshAction: agent == "local" ? {
                                       _ = localRefreshAction.refresh(commandemPath: commandemPath)
-                                  } : nil)
+                                  } : nil,
+                                  symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(ChatAgentPrefs.label(agent)) model ID").font(.headline)
@@ -416,6 +489,7 @@ private struct ProviderSelectionMenu: View {
     var refreshActionTitle: String? = nil
     var refreshDisabledWhenOpened: (() -> Bool)? = nil
     var onRefreshAction: (() -> Void)? = nil
+    var symbolFor: ((String) -> String?)? = nil
 
     /// Long model ids would otherwise widen the whole row; the full value is
     /// in the menu, the tooltip, and VoiceOver.
@@ -435,10 +509,14 @@ private struct ProviderSelectionMenu: View {
                      tint: ComposerChip.foreground,
                      contextItems: contextItems) {
             let currentChoices = choicesWhenOpened?() ?? choices
-            var items = currentChoices.map { value in
-                DeferredMenu.Item(title: label(value), checked: value == selection) {
+            var items = currentChoices.map { value -> DeferredMenu.Item in
+                var item = DeferredMenu.Item(title: label(value), checked: value == selection) {
                     selection = value
                 }
+                item.symbolName = symbolFor?(value)
+                item.symbolAccessibilityLabel = item.symbolName == nil ? nil : LocalModelBadge.accessibilityLabel
+                item.toolTip = item.symbolName == nil ? nil : LocalModelBadge.tooltip
+                return item
             }
             let others = currentChoices.filter { $0 != selection }
             if let handoffAction, !others.isEmpty {

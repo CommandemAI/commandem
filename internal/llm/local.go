@@ -12,6 +12,7 @@ package llm
 // for why that distinction is load-bearing for the GUI app).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -102,6 +103,103 @@ func DiscoverLocal(ctx context.Context) (url string, models []string, found bool
 		}
 	}
 	return "", nil, false
+}
+
+// maxTryTokens bounds a "try it" reply: generous enough for a real demo
+// answer, bounded so an exploratory tap never runs away on a slow model.
+const maxTryTokens = 512
+
+// TryResult is the outcome of ONE ad-hoc prompt sent to a SPECIFIC local
+// model (`commandem model <name> --try "<prompt>"`). It is the zero-setup
+// "does this model actually work, and how fast" check a model picker needs
+// before anyone commits to a model as a default: no grading battery, no
+// session, just one request and what it cost.
+type TryResult struct {
+	Server           string    `json:"server"`
+	Model            string    `json:"model"`
+	Prompt           string    `json:"prompt"`
+	Reply            string    `json:"reply"`
+	LatencySecs      float64   `json:"latency_secs"`
+	PromptTokens     int       `json:"prompt_tokens,omitempty"`
+	CompletionTokens int       `json:"completion_tokens,omitempty"`
+	TokensPerSec     float64   `json:"tokens_per_sec,omitempty"`
+	When             time.Time `json:"when"`
+}
+
+// TryModel sends one prompt to a specific model on a local OpenAI-compatible
+// server and reports the reply, latency, and throughput. It sends directly to the configured server without provider fallback.
+// That server may be remote or metered; this does not certify locality or cost.
+func TryModel(ctx context.Context, serverURL, model, prompt string) (*TryResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	base := strings.TrimSuffix(strings.TrimSpace(serverURL), "/")
+	model = strings.TrimSpace(model)
+	prompt = strings.TrimSpace(prompt)
+	if base == "" || model == "" || prompt == "" || len(prompt) > 64<<10 {
+		return nil, fmt.Errorf("try needs a local server, a model, and a prompt")
+	}
+	body, err := json.Marshal(map[string]any{
+		"model":      model,
+		"messages":   []map[string]string{{"role": "user", "content": prompt}},
+		"max_tokens": maxTryTokens,
+	})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	start := time.Now()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxModelsBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxModelsBytes {
+		return nil, fmt.Errorf("try response exceeds 1 MiB")
+	}
+	latency := time.Since(start).Seconds()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("try server returned HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage struct {
+			PromptTokens     int `json:"prompt_tokens"`
+			CompletionTokens int `json:"completion_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("parsing %s response: %w", base+"/chat/completions", err)
+	}
+	if len(out.Choices) == 0 {
+		return nil, fmt.Errorf("no choices in response")
+	}
+	result := &TryResult{
+		Server:           base,
+		Model:            model,
+		Prompt:           prompt,
+		Reply:            stripThink(out.Choices[0].Message.Content),
+		LatencySecs:      latency,
+		PromptTokens:     out.Usage.PromptTokens,
+		CompletionTokens: out.Usage.CompletionTokens,
+		When:             time.Now().UTC(),
+	}
+	if result.CompletionTokens > 0 && latency > 0 {
+		result.TokensPerSec = float64(result.CompletionTokens) / latency
+	}
+	return result, nil
 }
 
 // TierForModel is the exported, pure form of the capability inference: given a
