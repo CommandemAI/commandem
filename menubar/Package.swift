@@ -29,6 +29,7 @@ let package = Package(
         .library(name: "DesignTokens", targets: ["DesignTokens"]),
     ],
     dependencies: [
+        .package(path: "../contract"),
         // Independent system-framework-only helper; no private remote or
         // private-source redistribution is required for contributor builds.
         .package(path: "RelaunchSupport"),
@@ -71,6 +72,7 @@ let package = Package(
         .executableTarget(
             name: "CommandemMenuBar",
             dependencies: [
+                .product(name: "ProjectNewsContract", package: "contract"),
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
                 "GestureContract",
@@ -130,7 +132,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract", "DesignTokens"],
+            dependencies: [.product(name: "GestureRecording", package: "GestureSupport"), .product(name: "ProjectNewsContract", package: "contract"), "CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract", "DesignTokens"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]
