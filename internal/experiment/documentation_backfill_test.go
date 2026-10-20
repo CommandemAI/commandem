@@ -148,7 +148,7 @@ func TestLifecycleDocumentationBackfill(t *testing.T) {
 		}
 	}
 	vakra := byName["vakra-native-codex-validation-20261015"]
-	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || vakra.Status != "parked" {
+	if !strings.Contains(vakra.StatusSource, "conditional") || !strings.Contains(vakra.ModelSource, "declared") || !strings.Contains(vakra.ModelSource, "no observed serving identity") || vakra.BillingRoute != "api_credits" || vakra.OwnerApproval == nil || !recordedOwnerApproval(vakra.OwnerApproval) || vakra.OwnerApproval.Quote != "do all of those and approve experimental progress" || vakra.Status != "parked" {
 		t.Fatal("current VAKRA conditional approval lost declared/unobserved provenance or the exact current owner quote")
 	}
 	if vakra.SpendUSD != nil || vakra.SpendSource != "" {

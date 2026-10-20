@@ -136,10 +136,10 @@ func TestLifecycleOwnerApprovalMetadataScopes(t *testing.T) {
 
 	t.Run("vakra-current-preparation-keeps-prior-approval-and-verdicts-separate", func(t *testing.T) {
 		row := byName["vakra-native-codex-validation-20261015"]
-		if row.Status != "parked" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "conditional") || !strings.Contains(row.StatusSource, "HOLD") {
+		if row.Status != "parked" || row.ExecutionPhase != "sample" || !strings.Contains(row.StatusSource, "conditional") || !strings.Contains(row.StatusSource, "after429") {
 			t.Fatal("current VAKRA sample must retain conditional approval and the actual judge rate-limit stop")
 		}
-		if row.OwnerApproval == nil || !recordedOwnerApproval(row.OwnerApproval) || row.OwnerApproval.Date != "2026-10-16" || row.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" {
+		if row.OwnerApproval == nil || !recordedOwnerApproval(row.OwnerApproval) || row.OwnerApproval.Date != "2026-10-20" || row.OwnerApproval.Quote != "do all of those and approve experimental progress" {
 			t.Fatal("fresh VAKRA approval must keep its exact quote/date; historical approval remains separate")
 		}
 		if row.SpendUSD != nil || row.SpendSource != "" || row.CapUSD == nil || *row.CapUSD != 6 || row.BillingRoute != "api_credits" || !reflect.DeepEqual(row.Models, []string{"claude-sonnet-5", "claude-opus-5-5", "gpt-oss:20b"}) || !strings.Contains(row.ModelSource, "declared") || !strings.Contains(row.ModelSource, "no observed serving identity") {
