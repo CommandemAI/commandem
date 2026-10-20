@@ -20971,13 +20971,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-0f84f666"
   design = "docs/design-flake2-broker-budget.md"
   title = "Bound CapBroker decision verification by observed request phase"
-  status = "now"
+  status = "done"
   note = "Trigger: inherited broker decision fixtures timed out during process snapshot preparation. Actual four healthy cases PASS; injected 1.2s snapshot delay yields four intended read-timeout RED with stage=snapshot, decode=0 and eventual request completion. Minimal candidate names the unchanged 15s production deadline and starts the unchanged 1s test wire budget after the next request reaches decode. Matching snapshot cases PASS; delivered slow-action and stale-nonce mutants remain RED. Focused evidence is qualified; full affected/race/CLI/e2e and normal commit/land remain queued after capacity and integrate5. No authorization, nonce, production timing or live-provider claim changes."
   issue = 0
 
   [[mission.task]]
     id = "t-bcb58737"
     title = "Qualify broker phase-aware test budget with actual snapshot-delay RED, matching treatment and slow-action/stale-nonce negative controls, then full affected/race/CLI/e2e/vet/build and normal land. Preserve unchanged production deadlines and authorization predicates."
+    done = true
 
   [[mission.comment]]
     text = "Current acceptance is active under the coordinator full-Go-slot release after integrate5 da0d109d. The retained focused controls qualify the bounded fixture mechanism; one stacked expanded acceptance will check the new base. No live-provider or native certification and no owner design approval is recorded."
@@ -20986,6 +20987,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Expanded stacked validation on integrate5 da0d109d is complete: race 798 PASS with six live skips, vet/build PASS, e2e 1206 PASS with six optional skips. Raw full remains failed (13651 PASS, four failed nodes, 23 skips): two launcher-owned long-TMP socket failures were qualified and corrected; complete corrected CLI passed 4148 nodes with no skips. Exact clean-main setgid control reproduced the remaining inherited leaf/parent failure. No source/assertion change or full replay; final evidence is in the design. Coordinator grading and accepted land remain pending."
     at = "2026-10-15T08:12:00Z"
+
+  [[mission.comment]]
+    text = "Accepted-land reconciliation 2026-10-20: ea349f67 is integrated through13a77d24 and current-main ancestry; broker.go/test exact accepted bytes. Retained baseline/focused verdict+raw hashes qualify actual4snapshot timeoutRED->4matchingPASS,4postdecode actionRED and1stale-nonce semanticRED. FINAL_READY records coordinator accepted grading/normalhooks; shared expandedrace798PASS6liveSKIP, E2E1206PASS6optionalSKIP, correctedCLI4148PASS andvet/buildPASS. OriginalfullFAILED13651PASS4failednodes23SKIP preserved with longTMP controls and exactclean inheritedsetgid failure. Designaddendum/task/parentclosure only, no source/testchange/socket/rerun/liveceremony/provider/install. No arbitraryconcurrency/ambientcause/descendantclosure/universalflake guarantee."
+    at = "2026-10-20T20:37:21Z"
 
 [[mission]]
   id = "m-0b530a4f"

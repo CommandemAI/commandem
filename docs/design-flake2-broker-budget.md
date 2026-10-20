@@ -172,3 +172,38 @@ The archived alternative accepted any later diagnostic sequence or a finished re
 The 23 full-run skips are explicit live/paid probes, unavailable optional fixture/tool states, receipt regeneration tasks, browser/site opt-ins, route availability and missing web React dependencies; none hides an authored fixture. Source, module, HEAD/status and declared Go/Python/shim/primary-runner guards matched around the original phases and corrective controls. Named leaders were joined and absent when checked. These receipts do not establish escaped-descendant closure, whole-machine quiet or continuously hashed bytes for every executable. The original private `/tmp` overlay helpers referenced above are now absent; the five raw `/private/var/tmp` control packets, delivery witnesses and hashes survive. Their historical-source qualification is distinct from this expanded current-source run.
 
 Receipts: `/private/var/tmp/cm-flake2-int5-20261015/run-075046` (original chain); `/private/var/tmp/f2c-a6562c5d` (matched short-root control); `/private/var/tmp/f2q-a3dcb8fc` (complete corrected CLI); `/private/var/tmp/f2m-54d02480` (clean-main setgid control). The normal commit and coordinator integration receipts determine final acceptance. The bounded task stays pending until accepted land; no provider, native app, install or push was used by this validation.
+
+
+## Accepted integration reconciliation (2026-10-20)
+
+The earlier pending labels are retained historical state, superseded for task
+status by the actual accepted integration. Commit
+`ea349f6790d422cfaeb6cb9be2f0d4c60f2c71f5` is an ancestor of integrate6
+`13a77d24e1cc1d182e615d0091d13fdbc85d518f` and current main. Both broker source
+and its decision-test helper remain byte-identical to that accepted unit.
+The unchanged fifteen-second server phase deadline, one-second wire budget,
+exact next isolated diagnostic sequence and authorization predicates remain.
+
+Retained baseline and focused verdict files still match the SHA256 values
+recorded above. They bind four healthy baseline passes, four intended
+snapshot-delay timeouts, four matching snapshot-delay passes, four intended
+postdecode action timeouts and the intended stale-nonce semantic failure.
+These are historical discriminating results; the raw failed countercontrols
+remain failed. `cm-flake2-int5-20261015/FINAL_READY.json` records coordinator
+accepted grading, successful normal hooks and the final broker head.
+
+The expanded affected race evidence remains 798 PASS with six live skips;
+vet/build passed, complete E2E was 1,206 PASS with six optional skips and the
+corrected short-root complete CLI was 4,148 PASS. The original full run remains
+FAILED with 13,651 PASS, four failed nodes and 23 skips. Its overlong socket
+paths and reproduced inherited setgid failure remain disclosed above. Counts
+include parents/subtests. Closing task `t-bcb58737` and its bounded Mission
+reconciles the missing accepted-land record; it does not certify a new full
+run or erase any old failure.
+
+No source/test change, socket opening or test/experiment rerun was needed for
+this reconciliation. This does not claim general concurrent sequence
+correlation, live Touch ID, a production latency improvement, ambient-load
+causality, escaped-descendant closure or universal absence of flakes. The
+historical missing private overlay helpers remain disclosed; retained raw
+receipts do not recreate those absent files.
