@@ -52,6 +52,8 @@ type Record struct {
 	Level       string   `json:"level,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Template    string   `json:"template"`
+	MCPServers  []string `json:"mcp_servers,omitempty"`
+	Globs       []string `json:"globs,omitempty"`
 }
 
 // Bundle is a versioned container of recipes -- the on-the-wire interchange unit.
@@ -66,7 +68,7 @@ func toRecord(r Recipe) Record {
 	return Record{
 		Name: r.Name, Description: r.Description, Category: r.Category,
 		Tags: r.Tags, Stack: r.Stack, Level: r.Level, Version: r.Version,
-		Template: r.Template,
+		Template: r.Template, MCPServers: r.MCPServers, Globs: r.Globs,
 	}
 }
 
@@ -84,6 +86,8 @@ func (rec Record) ToRecipe() Recipe {
 		Version:     rec.Version,
 		Template:    strings.TrimRight(rec.Template, "\n") + "\n",
 		Builtin:     false,
+		MCPServers:  rec.MCPServers,
+		Globs:       rec.Globs,
 	}
 }
 
@@ -137,7 +141,7 @@ func ParseFile(name, raw string) Recipe {
 // through an export/import cycle.
 func ToMarkdown(r Recipe) string {
 	var b strings.Builder
-	if len(r.Tags) > 0 || r.Stack != "" || r.Level != "" || r.Version != "" {
+	if len(r.Tags) > 0 || r.Stack != "" || r.Level != "" || r.Version != "" || len(r.MCPServers) > 0 || len(r.Globs) > 0 {
 		b.WriteString("+++\n")
 		if len(r.Tags) > 0 {
 			quoted := make([]string, len(r.Tags))
@@ -154,6 +158,19 @@ func ToMarkdown(r Recipe) string {
 		}
 		if r.Version != "" {
 			fmt.Fprintf(&b, "version = %s\n", strconv.Quote(r.Version))
+		}
+		for _, facet := range []struct {
+			name   string
+			values []string
+		}{{"mcp_servers", r.MCPServers}, {"globs", r.Globs}} {
+			if len(facet.values) == 0 {
+				continue
+			}
+			quoted := make([]string, len(facet.values))
+			for i, value := range facet.values {
+				quoted[i] = strconv.Quote(value)
+			}
+			fmt.Fprintf(&b, "%s = [%s]\n", facet.name, strings.Join(quoted, ", "))
 		}
 		b.WriteString("+++\n")
 	}
