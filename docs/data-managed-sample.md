@@ -683,3 +683,27 @@ now `failed`/budget, `sesn_01Ug39v5EvPnYzTwtr25Fsbh` now `done`. On
 **Still open:** the approve/deny path (Fix 2) has no live evidence.
 Exercising it needs a task that forces a tool call, which changes this
 preregistered question and needs an owner decision.
+
+### 7.4 Amendment: forced-tool approve/deny session (PREREGISTRATION, before spend)
+
+Owner, 2026-10-20, verbatim: "yes approve", answering "Approve one
+forced-tool session for the approve/deny check (budget $0.10, ~$0.20
+worst case)". Same agent, surface and scratch home as \S7.3. One session,
+`--max-budget-usd 0.10`, task chosen so that answering requires a tool:
+
+> Use web_fetch to retrieve
+> https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.txt
+> and quote the exact registry line for https over tcp. Do not answer
+> from memory; if you cannot fetch it, say so.
+
+| ID | Criterion | Would show the repair is broken |
+|---|---|---|
+| R2a' | Session parks at `idle` + `requires_action`; `inbox --json` lists it awaiting approval with an `approve --run` action | listed as `failed`/`run`, as in \S6.4 |
+| R2b' | `approve --run anthropic-m4r:<id> --deny --reason control` exits 0, and the session's events show a `user.tool_confirmation` deny | the \S6.4 error string, or no confirmation event |
+| R2c' | After the deny the session reaches a terminal state, or is archived with `kill --run` | left pending |
+| S' | This session's `list_cost` <= $0.20; recheck total <= $1.20 | any excess |
+
+**Precondition check, graded separately:** if the model still answers
+without a tool call, R2a'-R2c' are NOT TESTED again (the treatment was
+not delivered), not passed. No further retry without a new owner
+decision.
