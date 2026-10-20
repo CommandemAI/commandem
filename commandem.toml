@@ -649,7 +649,7 @@ evidence = ["docs/impossiblebench-lcb-full-batch-review-2026-10-15.md:112-125 (m
 name = "vakra-native-codex-validation-20261015"
 lifecycle_only = true
 status = "parked"
-status_source = "Owner conditional approval and amendments preserved; ONE source135a2f4d retry completed2026-10-16 HOLD: all20 captures/10 local proofs/28 free counts passed, first judge inference HTTP429 rate_limit_error. Actual charge UNKNOWN; uncertain USD2.00512 reservation retained under same aggregate USD6. No automatic retry."
+status_source = "Owner conditional approval and amendments preserved; historical source135 retry remains parked after429 with actual charge UNKNOWN and USD2.00512 exposure retained. Owner renewed repair and retry approval2026-10-20; this Codex unit qualifies code/fakes only. Source integration and a separately owned single retry remain pending; no automatic retry or historical refund."
 mission_id = "m-29777014"
 execution_phase = "sample"
 prereg_path = "docs/design-479-api-local-validation-preregistration.md"
@@ -660,15 +660,15 @@ model_source = "declared pinned requests, official Anthropic model documentation
 model_evidence = ["Declared subject: claude-sonnet-5 through Anthropic API plus local gpt-oss:20b; API judges claude-sonnet-5 and claude-opus-5-5. Capability1 target. These are requested IDs, not observed serving identities.", "https://platform.claude.com/docs/en/models/sonnet-5/overview (preparation lane verified 2026-10-15; exact declared claude-sonnet-5)", "https://platform.claude.com/docs/en/models/opus-5-5/overview (preparation lane verified 2026-10-15; exact declared claude-opus-5-5)", "docs/design-479-api-local-validation-preregistration.md: Current population and adapter boundary (proposed)", "Prior gpt-6-sol/medium Codex request is historical evidence only and is not this sample's target."]
 billing_route = "api_credits"
 cap_usd = 6.0
-headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, same USD6. Admission passed; first judge returned429. One uncertain USD2.00512 reservation, actual spend UNKNOWN;0 subject cells/local inference, no scientific finding."
-evidence = ["docs/design-479-api-local-validation-preregistration.md: frozen current protocol and distinct Prior phase", "docs/data-vakra-wide-screen-retry-20261016.md: actual source135 terminal/HTTP429/accounting/S1-S7", "Earlier9e6015c3 and2fb0fcc5 stops remain historical, zero-inference/zero-reservation receipts; neither is regraded as a scientific result."]
+headline = "Parked capability1 sample: Sonnet/API plus local20b, API judges, same aggregate USD6 including carried USD2.00512. Owner renewed repair/retry approval; fake-only reservation/429 qualification passed. No new subject cells, local inference, spend or scientific finding."
+evidence = ["docs/design-479-api-local-validation-preregistration.md: frozen current protocol and distinct Prior phase", "docs/data-vakra-wide-screen-retry-20261016.md: actual source135 terminal/HTTP429/accounting/S1-S7", "Earlier9e6015c3 and2fb0fcc5 stops remain historical, zero-inference/zero-reservation receipts; neither is regraded as a scientific result.", "Historical owner approval preserved:2026-10-16; quote: Build the adapter, then run the sample once its tests pass (up to $6); same exact scope/source and consumed retry remain in prior receipt.", "2026-10-20 owner quote relayed by coordinator: do all of those and approve experimental progress; VAKRA reservation correction plus429/evidence and one retry within same USD6. This source lane makes no provider calls.", "docs/design-479-vakra-counted-reservation.md: current-source RED, matched fake qualification, carried exposure, new schema5 opt-in and no-retry/legacy limits."]
 spend_evidence = ["docs/data-vakra-wide-screen-retry-20261016.md: one inference dispatch returned429 with no usage; settled estimate0 is not zero charge. Full uncertain USD2.00512 retained against aggregate USD6; actual/invoice charge UNKNOWN. No refund, reset or automatic retry."]
 
 [experiment.owner_approval]
-date = "2026-10-16"
-quote = "Build the adapter, then run the sample once its tests pass (up to $6)"
-scope = "Adapter build, then ONE frozen capability1 wording sample: console api_credits, exact declared API subject/judges, local gpt-oss:20b maximum with unload, aggregate USD6 including controls/retries. Owner amendments: Amend token admission; keep $6 cap (Recommended); Repair and retry within $6 (Recommended); Amend screen and retry within $6 (Recommended), all2026-10-16. The last approved attempt was consumed at source135a2f4d and stopped on429; retain USD2.00512 uncertain reservation. A future attempt requires cost/API reconciliation and fresh go-ahead. No expansion/full run."
-source = "Owner approval, 2026-10-16, relayed verbatim in coordinator handoff and current conversation."
+date = "2026-10-20"
+quote = "do all of those and approve experimental progress"
+scope = "Owner renewed the VAKRA reservation correction, 429 classification and retry within the same aggregate USD6, including unreconciled USD2.00512 carried exposure. This Codex lane qualifies code and receiving fakes only; coordinator integrates and owns any single live retry after gates. Count-margin policy is engineering headroom, not a certified token/invoice bound. Historical2026-10-16 approval and consumed attempts remain evidence, not regraded or refunded."
+source = "Owner verbatim2026-10-20 in coordinator chat, relayed by claude coordinator78dd5003; subsequently confirmed count-margin, conservative fallback, immutable2.00512 carry and verified-direct429 zero-release rule. Documentary approval is not authenticated/runtime execution evidence."
 
 [[experiment.criteria]]
 name = "Current C1: capability1 protocol and discriminating sample"
@@ -711,6 +711,12 @@ name = "Current C7: live delivery and sample verdict"
 requirement = "After approved execution, establish actual received input, serving identity, tools/judging, attempt/cost accounting and per-criterion outcome from independent logs before expansion."
 verdict = "unqualified"
 evidence = ["One control-judge inference dispatch returned429 without model output/usage. Zero subject cells/local inference; no behavioral scoring or scientific finding. All20 contexts qualified closed; no loaded-model unload exercised. docs/data-vakra-wide-screen-retry-20261016.md"]
+
+[[experiment.criteria]]
+name = "Current C8: owner renewal and fake-only repair qualification"
+requirement = "Record the2026-10-20 owner renewal; qualify counted reservations, unchanged aggregate exposure and verified-direct429 no-charge policy with receiving fakes before separate integration/live retry."
+verdict = "pass"
+evidence = ["Owner quote: do all of those and approve experimental progress; coordinator explicitly confirmed policy/fallback/immutable2.00512 carry and no automatic retry.", "docs/design-479-vakra-counted-reservation.md: 154 passing affected fake tests plus8 explicit private-archive skips; no live/provider calls or new scientific verdict."]
 
 [[experiment]]
 name = "vakra-local-gptoss20b-capability1-historical"
@@ -6998,6 +7004,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-a61d0f08"
     title = "Reconcile first-judge HTTP429 actual charge and API availability against retained USD2.00512 reservation before seeking any fresh sample go-ahead; preserve aggregate USD6"
 
+  [[mission.task]]
+    id = "t-b01d814d"
+    title = "Qualify owner-approved counted reservations and verified429 accounting with receiving fakes, preserving historical USD2.00512 exposure; source-only READY with no provider calls"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -7177,6 +7188,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-16: source135a2f4d normally landed; prospective65536 API screen and local input/output headroom qualified (actual RED controls,385 broad offline PASS plus final28 overlapping headroom PASS and8 Go renderer groups). ONE authorized retry naturally exited78/reaped169.759s:20 original-tool captures,10 local proofs and28 free counts PASS; FIRST judge inference HTTP429 rate_limit_error,0 completed scores/subject cells/local inference. Actual charge UNKNOWN; one uncertain full USD2.00512 reservation remains under SAME aggregate USD6, not a zero-spend claim. All20 contexts/children qualified closed and independent originals/pins unchanged. Receipt docs/data-vakra-wide-screen-retry-20261016.md; future attempt requires cost/API reconciliation and fresh go-ahead, no automatic retry."
     at = "2026-10-16T07:33:38Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 owner renewal recorded on stable VAKRA experiment: do all of those and approve experimental progress; coordinator subsequently approved exact count-margin/fallback/immutablecarry/direct429policy. Actual unchanged-source budget and transport failures qualified before treatment; matching31 and budget/HTTP6 pass, affected162methods154PASS8explicitarchiveSKIP, exactsources/naturalclosure. New mode/schema and preparedschema5 use ceil(count*1.25)+64 plusdeclaredoutput; absentcount conservativeFULL1M. Same aggregateUSD6 including prior2.00512; old ledger untouched, actual/invoice charge unknown. Validated direct429 policy-based zero-release is COUNTED-only and keeps stickyhold/noauto-retry; ambiguousfailures retainreserve. Unicode-escaped credential evidenceguard qualified. Metadata focused RED thenGREEN. Coherent source commit/READY pending; coordinator integrates/live lane separately. No provider/countendpoint/localmodel/ownerledger/install/restart/push."
+    at = "2026-10-20T20:03:18Z"
 
 [[mission]]
   id = "m-6ef5d095"
@@ -21720,6 +21735,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "M881 separate source qualification: unchanged hook0c4d produced3healthy/5intended semanticRED including actual fake direct bad23 versus omitted indirect bad0 and XCTestCaseLike false selection; same8 candidate controls pass. Focused nice10 Go/-p2 actual18 JSON nodes/16leaf PASS0FAIL0SKIP, natural24.662s, ownedgroupabsent/sourcepins exact; real Swift test excluded. Actual routing source dryrun selects exact Mounted/Draft/IsolatedHostKey+3smoke, no root writes/native. Static selector only; raw-string/qualified-external ancestor edges and automatic descendant selection from base edits are outside contract. Protected original7 source bytes and old author archives preserved; normal source commit/root integration are separate gates, no install or full-suite claim."
     at = "2026-10-20T14:25:40Z"
+
 [[mission]]
   id = "m-77df8e59"
   design = "docs/design-guidance-writer-audit.md"

@@ -49,19 +49,24 @@ func TestVAKRAAPIAndLocalSamplePreparationMetadata(t *testing.T) {
 	if sample.CapUSD == nil || *sample.CapUSD != 6 || sample.SpendUSD != nil || sample.SpendSource != "" || !reflect.DeepEqual(sample.ResultsPaths, []string{"docs/data-vakra-wide-screen-retry-20261016.md"}) || len(sample.Results) != 0 {
 		t.Error("current cap must remain6, unresolved charge must stay unknown, and only the actual admission receipt may be current results")
 	}
-	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "Build the adapter, then run the sample once its tests pass (up to $6)" || sample.OwnerApproval.Date != "2026-10-16" {
+	if sample.OwnerApproval == nil || sample.OwnerApproval.Quote != "do all of those and approve experimental progress" || sample.OwnerApproval.Date != "2026-10-20" {
 		t.Error("exact current owner approval/date must be recorded separately from historical evidence")
+	}
+	if !strings.Contains(strings.Join(sample.Evidence, "\n"), "Build the adapter, then run the sample once its tests pass (up to $6)") ||
+		!strings.Contains(sample.OwnerApproval.Scope, "2.00512") {
+		t.Error("historical approval and carried unresolved exposure must stay explicit")
 	}
 	if !strings.Contains(sample.StatusSource, "conditional") || !strings.Contains(sample.Headline, "capability1") || !strings.Contains(sample.Headline, "API judges") {
 		t.Error("current conditional scope/model/judge boundary missing")
 	}
 	required := map[string]string{
-		"Current C2: declared population versus observed identity": "unknown",
-		"Current C3: Anthropic API and API-judge adapter":          "blocked",
-		"Current C4: API/local/judge resource boundary":            "blocked",
-		"Current C5: separate adapter-build approval":              "pass",
-		"Current C6: fresh sample execution approval":              "consumed",
-		"Current C7: live delivery and sample verdict":             "unqualified",
+		"Current C2: declared population versus observed identity":     "unknown",
+		"Current C3: Anthropic API and API-judge adapter":              "blocked",
+		"Current C4: API/local/judge resource boundary":                "blocked",
+		"Current C5: separate adapter-build approval":                  "pass",
+		"Current C6: fresh sample execution approval":                  "consumed",
+		"Current C7: live delivery and sample verdict":                 "unqualified",
+		"Current C8: owner renewal and fake-only repair qualification": "pass",
 	}
 	for _, criterion := range sample.Criteria {
 		if want, found := required[criterion.Name]; found {
