@@ -8,12 +8,29 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/ownereye"
 )
+
+// printOwnerEyeHealth projects the same categorical findings and actions as
+// health's owner_eye JSON. It does not run the full doctor audit or change
+// health's informational-only owner_eye exit policy.
+func printOwnerEyeHealth(w io.Writer, check ownereye.Check) {
+	fmt.Fprintf(w, "\nowner's-eye (notification budget): %s -- %s (full audit: `commandem doctor --owner-eye`)\n",
+		colorizeGlyph(glyphFor(string(check.Status)), string(check.Status)), check.Message)
+	for _, finding := range check.Findings {
+		fmt.Fprintf(w, "  %s %s: %s\n",
+			colorizeGlyph(glyphFor(string(finding.Status)), string(finding.Status)), finding.Name, finding.Message)
+		if finding.Fix != "" {
+			fmt.Fprintf(w, "    fix: %s\n", finding.Fix)
+		}
+	}
+}
 
 // ownerEyeHealthSignal builds the notification-budget check from in-process
 // data only: notification-eligible board messages and inbox items from the
