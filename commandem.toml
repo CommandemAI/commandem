@@ -18457,6 +18457,11 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     id = "t-e9f5bc30"
     title = "S10f design and qualify caller-authorized fixed-extent regular-file evidence capture; no admission or public merge"
 
+  [[mission.task]]
+    id = "t-2c5726a8"
+    title = "Make optional Swarm foreground test interpreters portable: discover Python 3 or explicitly skip, preserving all delivery assertions"
+    done = true
+
   [[mission.comment]]
     text = "S1 landed (claude-swarmlead): internal/swarm record/store/derive + vocab (5 categories) + AgentRun/Receipt swarm_id/swarm_worker. RED before: package symbols + AgentRun fields undefined (compile). GREEN after: 13 internal/swarm tests under -race, TestAgentRunSwarmFieldsAreAdditive, TestSwarmVocabMatchesContract. DISCRIMINATION: removing the flock + ceiling turned TestStoreUpdateSerializesConcurrentWriters and TestStoreUpdateRefusesNewerSchema red; a one-word vocab drift turned TestSwarmVocabMatchesContract red. Codex units S5 core and S8 core can build on it now."
     at = "2026-10-13T10:12:21Z"
@@ -18580,6 +18585,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "2026-10-20 source-only scratch-engine compatibility disclosure: git_exec effective config name probe refuses any filter.* clean/smudge/process/required key, including unrelated global git-lfs settings; it does not first determine path applicability. Accepted Mac fixture TestMain documents private HOME isolation, not a product repair. design-772-swarm-merge-execute.md now states current conservative executable_filter_unsupported boundary and guidance check-attr as a candidate-only scoped refinement requiring separate design/controls. No code, Git settings, engine/test run or policy change; current refusal and existing tasks/status preserved. Normal docs hooks/integration remain separate."
     at = "2026-10-20T21:43:41Z"
+
+  [[mission.comment]]
+    text = "Oct20 coordinator-requested Swarm fixture portability t-2c5726a8 qualified: current-main-exact E2E preimage fails solely python3.14 discovery despite working Python3.13 (natural1/105.141s); same unchanged delivery assertions now pass on3.13 (4nodes/100.823s). Three CLI PTY tests pass race5nodes/190.070s, including both confirmation decisions and expected injected-error owned-child cleanup. Deliberately Python-free PATH gives5 explicit behavior-leaf skips plus1 container pass, not behavior acceptance; natural0/143.747s. Whole bbd5a1aa adopted after preserving two exact candidate files; final normal selected CLI/E2E plus required TestNumberedDesignDocsCarryStableMissionID10nodesPASS0FAIL/SKIP natural0/17.016s. Only interpreter lookup/explicit absence skips change; timeouts, assertions, process identity and cleanup are unchanged. No shared Python permissions, product runtime, provider/native/VM/install/restart/push actions. Evidence codex-archive-recovery-20261020/swarm-python-portability; source-only READY follows normal hooks, coordinator integrates."
+    at = "2026-10-20T21:55:59Z"
 
 [[mission]]
   id = "m-58d35481"
