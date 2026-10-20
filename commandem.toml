@@ -21947,6 +21947,7 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.task]]
     id = "t-0dbd37f9"
     title = "Make guidance previews defer dirty tracked write sets truthfully before Apply, preserving no-change previews and apply-time rechecks"
+    done = true
 
   [[mission.comment]]
     text = "Audit source at aa6afaf9: ProjectLessons uses active same-project newest-three memory; frozen composition100x stable, foreign memory inert, new own memory changes only lessons while directive hash stays fixed. Private source overlays observed real AtomicWrite stacks for explicit brief apply, Health Fix and opt-in notify auto source-change; all3 write all3 tracked guide files despite one already dirty (nine intended safety RED assertions). Five read-only/disabled/same-source controls preserve all guide bytes. Saved18:12 IDs have newer commit-capture timestamps, but exact historical caller remains UNKNOWN; default ask/no current auto receipts and untimestamped app perf row cannot identify it. Proposed shared dirty-target preflight and explicit reviewed refresh for tracked primary, plus source write receipts; behavior unchanged pending owner review."
@@ -21959,4 +21960,8 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.comment]]
     text = "Source READY: three real writers overwrote nine guidance files despite tracked dirt on unchanged product source. Shared guard now refuses tracked dirt, unknown Git and malformed mirrors; automatic writers retain recorded lessons and origin receipts disclose actual hashes/counts. Additional candidate casefold and malformed-preview negatives were qualified then matched. Exact 92 matching identities PASS; same 220 library and 66 CLI/E2E race identities PASS after documented dummy-Git fixture repairs with original assertions retained; scoped vet/build PASS. Normal hook result is recorded separately in the READY packet. Audit child preserved done; parent remains now pending coordinator full suites/integration. No full suite, live project apply, install, provider or historical-caller claim."
     at = "2026-10-20T20:24:59Z"
+
+  [[mission.comment]]
+    text = "Bounded preview follow-up SOURCE READY 2026-10-20: unchanged720b actual Plan/Health Result/brief Cobra private-Git controls yielded exact22 IDs10PASS/9semantic failure leaves+3parents. The same22 then pass after shared Git eligibility in changed write planning and nonfixable deferred health messages. No-change dirty prose and marker precedence retained; Apply still independently rechecks preimages/Git/filter safety. Complete brief+health normal/race same240PASS, selectedCLI race66PASS across17tops, scopedvet/privatebuildPASS. Normal sourcehook sixPASS with no-nativefiles skips, correctScarcrux/noreply identity; wholeccc112 normalrebase preserves allowned runtime/test bytes and foreign roadmap semantics. Exact focused design-Mission-ID gate1PASS on finalbasea695e611. Only this boundedchild closes; parentNOW/coordinatorfullintegration remain pending. No ownerproject apply/fullsuite/provider/native/install/publication or universal filesystem-race claim."
+    at = "2026-10-20T22:14:04Z"
 # <<< commandem roadmap <<<

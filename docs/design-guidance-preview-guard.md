@@ -62,12 +62,27 @@ empty output. Each recorded child returned naturally, was waited, had its
 process group absent and retained exact frozen source, without signals,
 fixture INVALID, test skips or race warnings.
 
-Normal commit hooks, whole-main reconciliation and the required exact
-design-Mission-ID gate remain separate gates recorded before READY. The
-numbered-design gate belongs on that final base because the newer coordinator
-base carries inherited design-frontmatter repairs; this unit does not borrow
-or silently patch those unrelated files. Coordinator full integration remains
-pending after source qualification.
+The normal source commit passed six applicable hooks; the two native hooks
+correctly skipped because no native files changed. Both author and committer
+use the project pseudonym and verified GitHub noreply identity. Installation
+was explicitly skipped by the existing workbench-branch post-commit policy.
+
+Normal rebase adopted all of main `ccc11240`, yielding source `a695e611`, with
+all owned runtime/test/doc bytes preserved and all 881 foreign Missions and
+top-level manifest semantics unchanged. The intervening base changes are
+documents, roadmap records and unrelated Swarm test-only Python discovery;
+there is no production Go, module, shared initialization or overlapping
+guidance-source change. The exact focused
+`TestNumberedDesignDocsCarryStableMissionID` gate then passed: one actual test
+identity, no fail or skip, natural exit 0 in 99.532 seconds. Its 303 numbered
+design inputs and manifest match that accepted clean tree. This unit does not
+borrow or silently patch the coordinator's inherited frontmatter repairs.
+
+The second commit closes only bounded task `t-0dbd37f9` and records these
+results. Its normal metadata hooks are recorded separately in READY. The
+parent remains `now`; coordinator full integration remains pending after
+source qualification. READY names the source commit and the separate metadata
+commit in order, rather than presenting a documentation head as product code.
 
 Health's fixture calls the actual checker and serializes its existing Result;
 the human command's existing label formatter includes that same message. This
