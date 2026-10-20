@@ -20902,6 +20902,7 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.task]]
     id = "t-6b40e1da"
     title = "Review archived: waitany waiting-input attention for codex/gemini/local"
+    done = true
 
   [[mission.task]]
     id = "t-6bb76046"
@@ -21043,6 +21044,10 @@ evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one
   [[mission.comment]]
     text = "Oct20 t-653a6687 KEEP/ADAPT: archived35d1101a Go set_model control and dirty ChatTierRouting/CommandemChat/ChatTierSwitchPlanTests are absent from main81d4; preserve current final-auth-owner/reconnect loop and lane-ledger stop paths rather than replay obsolete files/roadmap. Real Chat unchanged-source finite receiving baseline fails missing set_model capability while interrupt remains healthy; same receiving control and unit opposites GREEN. Added single-pending/identity bound and teardown handling. Archived family equivalence independently fails2 explicit-version assertions; alias-only equivalence repairs them. Final affected Go race82PASS0SKIP; native39PASS0FAIL0unexpected; scoped vet and CLIbuild PASS. No provider call/current vendor probe/install/restart/primary land. Review task closes for source recovery, coordinator sign-off/full merge/distribution remain pending. Causal docs/design-852-archived-tier-switch.md and immutable archive/source receipts at codex-archive-recovery-20261020."
     at = "2026-10-20T20:30:06Z"
+
+  [[mission.comment]]
+    text = "Oct20 t-6b40e1da KEEP/ADAPT: archived provider-neutral wait signal absent on81d4, existing lane ledger is not liveness. Actual result delivered through ChatViaAgent fails baseline; first archive port then fails sibling-clear, task-replacement, task-freshness and neutral-tag controls. Conversation-owned bounded128 observations repair them; same-provider panes, owner-map copy/reload and cap controls included. Claude-only transcript stall inputs remain separate. One native hasWaitingChat predicate now covers App/Model/ActivitySort, Window status, ProjectSwitcher and PolarBear; Go rules cover bucket/tag. Stream schema and TS/Kotlin/CSharp generated. Affected race43PASS/CLIstreamrace15PASS, rules/registry/contract pass, vet/build pass; canonical offline TS/Kotlin drift PASS after initial180s incomplete run. Broader race990PASS5optinSKIP hit240s deadline, retained without hang/source attribution. Native attempt zero tests: Metal dependency compile failed; kill-cache+explicit private lookup still fails although cryptex mount is readable, mechanism not convicted. Coordinator explicitly accepts SOURCE-ONLY delivery and owns focused/full hostSwift and normal commit before integration. Review task done only; not shipped, liveness after crash/mixed-old-writers unresolved. See design-852-archived-provider-waiting.md and immutable codex-archive-recovery-20261020 receipts."
+    at = "2026-10-20T21:02:49Z"
 
   [[mission.comment]]
     text = "Oct20 t-1a833fba CLOSED/SUPERSEDED, not blind-merged: preserved CLEAN claude-flake2 tipd64467690 has497e647fd/d35bf4307, but reachablemain ea349f679 already observes exactly the newly accepted broker request reaching decode before unchanged1s wirebudget and96f587c3c retains real150ms gracewaits while observing all progress/typedrefusal/actualstart. Archived helper accepted anynew/finished request and its Swarm hook skipped waits; replay would duplicate/weaken current controls. Original5file series/source/negative historicalreceipts retained, no new timing/load/runtime verdict. Sourceevidence docs/design-852-preserved-flake2-resumepin-review.md and codex-archive-recovery-20261020/next-two."

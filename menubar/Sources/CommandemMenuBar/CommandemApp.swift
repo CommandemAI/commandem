@@ -1813,7 +1813,7 @@ func activityDate(_ p: CommandemProject) -> Date? {
 // The override is sort-only -- it never changes the displayed recency text,
 // which stays the honest "last known activity" instant.
 func activitySortDate(_ p: CommandemProject) -> Date {
-    if p.claude?.waitingInput == true { return Date() }
+    if p.hasWaitingChat { return Date() }
     if (p.pendingApprovals ?? 0) > 0 { return Date() }
     return activityDate(p) ?? .distantPast
 }
@@ -1973,7 +1973,7 @@ func summary(of p: CommandemProject) -> String {
         return s
     }
     var parts: [String] = []
-    if p.claude?.waitingInput == true {
+    if p.hasWaitingChat {
         parts.append("waiting for input")
     }
     if let mark = focusMarker(p) {

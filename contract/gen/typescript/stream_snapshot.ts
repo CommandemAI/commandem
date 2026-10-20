@@ -44,6 +44,8 @@ export interface CommandemStreamSnapshotEventV1 {
         };
         board_unread?: number;
         bucket: string;
+        chat_waiting_agent?: string;
+        chat_waiting_input?: boolean;
         check_ok: boolean | null;
         check_results:
           | {

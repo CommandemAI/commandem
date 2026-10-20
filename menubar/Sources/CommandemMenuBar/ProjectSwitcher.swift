@@ -311,7 +311,7 @@ struct ProjectSwitcherOverlay: View {
         let dot: Color = {
             guard let p else { return .secondary }
             if model.attentionNames.contains(p.name) { return .orange }
-            if p.claude?.waitingInput == true { return .yellow }
+            if p.hasWaitingChat { return .yellow }
             if model.activeNames.contains(p.name) { return .blue }
             return .secondary
         }()

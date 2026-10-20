@@ -869,6 +869,10 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // (Go-computed in snapshot assembly). Drives the sidebar unread badge.
     // Additive/omitempty -> nil from an older core; NOT an attention trigger.
     var boardUnread: Int? = nil
+    var chatWaitingInput: Bool? = nil
+    var chatWaitingAgent: String? = nil
+
+    var hasWaitingChat: Bool { claude?.waitingInput == true || chatWaitingInput == true }
 
     // PendingApprovals: the number of interactive tool-approval gates ("Allow
     // bash?") this project currently has awaiting Allow/Deny (Go-computed,
@@ -896,6 +900,8 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, urgency, monogram
         case boardUnread = "board_unread"
+        case chatWaitingInput = "chat_waiting_input"
+        case chatWaitingAgent = "chat_waiting_agent"
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case dirMissing = "dir_missing"

@@ -74,6 +74,12 @@ data class Project (
 
     val bucket: String? = null,
 
+    @SerialName("chat_waiting_agent")
+    val chatWaitingAgent: String? = null,
+
+    @SerialName("chat_waiting_input")
+    val chatWaitingInput: Boolean? = null,
+
     @SerialName("check_ok")
     val checkOk: Boolean? = null,
 

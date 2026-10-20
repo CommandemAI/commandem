@@ -169,6 +169,12 @@ public sealed record StreamProject
     [JsonPropertyName("board_unread")]
     public int? BoardUnread { get; init; }
 
+    [JsonPropertyName("chat_waiting_input")]
+    public bool? ChatWaitingInput { get; init; }
+
+    [JsonPropertyName("chat_waiting_agent")]
+    public string? ChatWaitingAgent { get; init; }
+
     [JsonPropertyName("acknowledged_count")]
     public int? AcknowledgedCount { get; init; }
 

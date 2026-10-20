@@ -348,6 +348,58 @@ func TestLastChatSessionUpsertAndRoundTrip(t *testing.T) {
 	}
 }
 
+// TestSetChatWaitingInputUpsertAndRoundTrip is ChatWaitingInput's analog of
+// TestLastChatSessionUpsertAndRoundTrip (Mission 111 follow-up): like
+// SetLastChatSession, and UNLIKE the claude-only SetWaitingInput,
+// SetChatWaitingInput must UPSERT -- a codex-only project may never have
+// gone through claude's `ask`/chat flow, so a missing State would silently
+// swallow the signal forever under a no-op contract.
+func TestSetChatWaitingInputUpsertAndRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt: %v", err)
+	}
+
+	// Upsert into a project with NO prior State (the codex-only-project case).
+	if err := s.SetChatWaitingInput("Fresh", "codex", true); err != nil {
+		t.Fatalf("SetChatWaitingInput (create): %v", err)
+	}
+	got := s.Get("Fresh")
+	if got == nil {
+		t.Fatal("SetChatWaitingInput must create the missing State, not no-op")
+	}
+	if !got.ChatWaitingInput || got.ChatWaitingAgent != "codex" {
+		t.Errorf("ChatWaitingInput/Agent = %v/%q, want true/codex", got.ChatWaitingInput, got.ChatWaitingAgent)
+	}
+
+	// Survives reload.
+	s2, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt (reload): %v", err)
+	}
+	if g := s2.Get("Fresh"); !g.ChatWaitingInput || g.ChatWaitingAgent != "codex" {
+		t.Fatalf("after reload ChatWaitingInput/Agent = %v/%q, want true/codex", g.ChatWaitingInput, g.ChatWaitingAgent)
+	}
+
+	// Clearing drops the agent name too.
+	if err := s2.SetChatWaitingInput("Fresh", "codex", false); err != nil {
+		t.Fatalf("SetChatWaitingInput (clear): %v", err)
+	}
+	s3, _ := LoadStoreAt(path)
+	g := s3.Get("Fresh")
+	if g.ChatWaitingInput || g.ChatWaitingAgent != "" {
+		t.Errorf("after clear ChatWaitingInput/Agent = %v/%q, want false/\"\"", g.ChatWaitingInput, g.ChatWaitingAgent)
+	}
+
+	// The claude-only WaitingInput field must be untouched by the
+	// provider-neutral setter -- they are deliberately independent so a
+	// non-claude wait can never masquerade as a claude one.
+	if g.WaitingInput {
+		t.Error("SetChatWaitingInput must never set the claude-only WaitingInput field")
+	}
+}
+
 // ChatSessionStoreKey's claude branch must be BYTE-IDENTICAL to the inline
 // key-building chat.go used before this helper existed (mission 607 task 8):
 // a drift here would silently orphan every already-persisted claude

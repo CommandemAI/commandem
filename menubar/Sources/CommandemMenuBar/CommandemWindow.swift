@@ -911,7 +911,7 @@ struct CommandemWindowView: View {
         if model.attentionNames.contains(p.name) {
             return stoplight ? StatusPalette.bad : StatusPalette.warn
         }
-        if p.claude?.waitingInput == true {
+        if p.hasWaitingChat {
             return stoplight ? StatusPalette.warn : (StatusPalette.cbSafe ? StatusPalette.warn : .yellow)
         }
         if model.activeNames.contains(p.name) {
@@ -925,7 +925,7 @@ struct CommandemWindowView: View {
     // value that may not == .orange under color-blind-safe).
     private func statusText(_ p: CommandemProject) -> String {
         if model.attentionNames.contains(p.name) { return "needs attention" }
-        if p.claude?.waitingInput == true { return "waiting for input" }
+        if p.hasWaitingChat { return "waiting for input" }
         if model.activeNames.contains(p.name) { return "active" }
         return "idle"
     }

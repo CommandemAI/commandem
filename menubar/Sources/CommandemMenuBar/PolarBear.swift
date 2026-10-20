@@ -77,7 +77,7 @@ private func standingBearMood(_ model: CommandemModel) -> BearMood {
     if appr > 0 { return .approvals(appr) }
     let attn = model.attentionProjects.count
     if attn > 0 { return .attention(attn) }
-    if model.projects.contains(where: { $0.claude?.waitingInput == true }) { return .waitingInput }
+    if model.projects.contains(where: { $0.hasWaitingChat }) { return .waitingInput }
     if !model.activeProjects.isEmpty { return .working }
     // Nothing pressing, but a run finished clean and is waiting to be reviewed:
     // the robot is proud of the completed work instead of merely resting.

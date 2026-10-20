@@ -24,7 +24,10 @@ final class ActivitySortTests: XCTestCase {
                       gitLastCommit: String? = nil,
                       lastActionTime: String? = nil,
                       agentActivity: String? = nil,
-                      pendingApprovals: Int? = nil) -> CommandemProject {
+                      pendingApprovals: Int? = nil,
+                      noClaudeStatus: Bool = false,
+                      chatWaitingInput: Bool? = nil,
+                      chatWaitingAgent: String? = nil) -> CommandemProject {
         var p = CommandemProject(
             name: name, workingDir: "/tmp/\(name)", isPeriodic: true,
             checkOK: true, checkResults: nil, error: nil, runningPID: nil,
@@ -32,13 +35,15 @@ final class ActivitySortTests: XCTestCase {
             git: GitStatus(branch: "main", dirty: false, ahead: 0, behind: 0,
                            lastCommitTime: gitLastCommit, lastCommitSubject: nil),
             gh: nil, agent: nil,
-            claude: ClaudeStatus(sessionCount: 1, lastActivity: claudeLastActivity,
+            claude: noClaudeStatus ? nil : ClaudeStatus(sessionCount: 1, lastActivity: claudeLastActivity,
                                  waitingInput: waitingInput),
             vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet",
             suggest: nil, links: nil)
         p.lastActionTime = lastActionTime
         p.agentActivity = agentActivity
         p.pendingApprovals = pendingApprovals
+        p.chatWaitingInput = chatWaitingInput
+        p.chatWaitingAgent = chatWaitingAgent
         return p
     }
 
@@ -85,6 +90,25 @@ final class ActivitySortTests: XCTestCase {
         XCTAssertEqual(recencyText(waiting), "20m ago")
         XCTAssertEqual(activityDate(waiting), ISODateCache.parse(waiting.claude!.lastActivity!))
         XCTAssertNotEqual(activitySortDate(waiting), activityDate(waiting) ?? .distantPast)
+    }
+
+    func testNonClaudeChatWaitingInputOutranksFresherButInactiveCommit() {
+        let waiting = proj(name: "codex-waiting", noClaudeStatus: true,
+                           chatWaitingInput: true, chatWaitingAgent: "codex",
+                           lastActionTime: iso(20 * 60))
+        let busyElsewhere = proj(name: "quiet-but-fresher-commit",
+                                 gitLastCommit: iso(2 * 60),
+                                 lastActionTime: iso(2 * 60))
+
+        XCTAssertNil(waiting.claude, "fixture must have no claude status at all")
+        // activityDate alone (the OLD sort key) would rank busyElsewhere
+        // first -- its raw timestamp genuinely is fresher.
+        XCTAssertGreaterThan(activityDate(busyElsewhere)!, activityDate(waiting)!)
+
+        // activitySortDate (the fix) reverses that: the live, waiting codex
+        // session sorts to the top, exactly like a claude one does.
+        let sorted = [busyElsewhere, waiting].sorted { activitySortDate($0) > activitySortDate($1) }
+        XCTAssertEqual(sorted.map(\.name), ["codex-waiting", "quiet-but-fresher-commit"])
     }
 
     // A quiet project with no waitingInput signal at all is unaffected --

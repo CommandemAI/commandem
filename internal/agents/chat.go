@@ -1805,6 +1805,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// to nothing, so chat opens a fresh session instead of resuming the
 	// last one), so warn rather than drop the error entirely.
 	var agentStore *Store
+	defer func() {
+		if agentStore != nil {
+			_ = agentStore.SetChatWaitingInput(opts.Project, "claude", false, opts.approvalConversation)
+		}
+	}()
 	if !opts.Incognito {
 		var storeErr error
 		agentStore, storeErr = LoadStore()
@@ -2436,6 +2441,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				copy := e
 				finalTerminal = &copy
 			}
+			if (e.Event == "result" || e.Event == "error") && pending.Load() == 0 && sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
+				_ = agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation)
+			}
 			approvalAwareEmit(e)
 		}
 		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
@@ -2456,6 +2464,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// the waiting-for-input flag so the sidebar dot doesn't stick yellow.
 		if agentStore != nil {
 			_ = agentStore.SetWaitingInput(opts.Project, false)
+			_ = agentStore.SetChatWaitingInput(opts.Project, "claude", false, opts.approvalConversation)
 		}
 
 		// Record this session as the project's @latest target so the next
@@ -2865,6 +2874,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// User is sending a turn: no longer waiting for input.
 		if agentStore != nil {
 			_ = agentStore.SetWaitingInput(opts.Project, false)
+			_ = agentStore.SetChatWaitingInput(opts.Project, "claude", false, opts.approvalConversation)
 		}
 		// Record for the sidecar's context tail (before dispatch, so a
 		// sidecar fired right after sees this turn).

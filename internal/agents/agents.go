@@ -109,6 +109,29 @@ type State struct {
 	// abandoning the previous continuation each time (owner, 2026-10-08).
 	// Additive; older binaries ignore it.
 	OversizeRedirects map[string]string `json:"oversize_redirects,omitempty"`
+	// ChatWaitingInput is the PROVIDER-NEUTRAL sibling of WaitingInput
+	// (Mission 111 follow-up, 2026-10-13): true when a live commandem chat
+	// for this project -- ANY provider (claude, codex, gemini, local,
+	// antigravity, a named API profile) -- finished its most recent turn and
+	// is waiting for the user to type next. WaitingInput stays claude-ONLY on
+	// purpose: snapshot.mergeStallInputs and rules.stalledSession pair it
+	// with claude-transcript-parsed fields (LastRole/LastTurnAt/LastModel),
+	// so a non-claude wait must never set it -- a genuinely stalled claude
+	// session (you spoke, claude went silent) would otherwise read as parked
+	// just because an unrelated codex pane happened to finish a turn. Every
+	// chat proxy -- chat.go's claude path too, so the two signals stay in
+	// lockstep -- sets ChatWaitingInput on turn completion (result/error) and
+	// clears it on the next user turn or session end. ChatWaitingAgent names
+	// which one is waiting ("claude" | "codex" | "gemini" | "local" | ...);
+	// empty when ChatWaitingInput is false. Unlike WaitingInput,
+	// SetChatWaitingInput UPSERTS: a codex-only project (never touched by
+	// `ask`/claude chat) has no State entry yet, and a no-op-if-missing
+	// contract would silently never record the signal.
+	ChatWaitingInput bool `json:"chat_waiting_input,omitempty"`
+	// ChatWaitingAgent is the provider name for ChatWaitingInput; see above.
+	ChatWaitingAgent string `json:"chat_waiting_agent,omitempty"`
+	// One entry per conversation; a pane clears only its own observation.
+	ChatWaitingOwners map[string]string `json:"chat_waiting_owners,omitempty"`
 }
 
 // Store persists one State per project at
@@ -185,9 +208,9 @@ func LoadStoreAt(path string) (*Store, error) {
 // a copy (not the live entry) means a caller can freely read or mutate it
 // without racing a concurrent Set/save -- the prior contract relied on
 // callers honoring a "treat as read-only" comment, which is not
-// enforceable. State has only value fields (no slices/maps), so a shallow
-// copy is a full deep copy. The mutate-then-Set pattern still works (Set
-// persists whatever copy you hand it).
+// enforceable. The provider-neutral waiting-owner map is also copied; other legacy
+// fields retain their existing behavior. Task Set calls preserve the waiting
+// metadata, which is owned by SetChatWaitingInput rather than task updates.
 func (s *Store) Get(project string) *State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -196,13 +219,23 @@ func (s *Store) Get(project string) *State {
 		return nil
 	}
 	cp := *st
+	cp.ChatWaitingOwners = cloneChatWaitingOwners(st.ChatWaitingOwners)
 	return &cp
 }
 
 func (s *Store) Set(st *State) error {
 	return s.mutate(func() error {
 		st.UpdatedAt = time.Now().UTC()
-		s.data[st.Project] = st
+		cp := *st
+		if previous := s.data[st.Project]; previous != nil {
+			// A task update does not own the independent chat observations.
+			cp.ChatWaitingOwners = cloneChatWaitingOwners(previous.ChatWaitingOwners)
+			cp.ChatWaitingInput = previous.ChatWaitingInput
+			cp.ChatWaitingAgent = previous.ChatWaitingAgent
+		} else {
+			cp.ChatWaitingOwners = cloneChatWaitingOwners(st.ChatWaitingOwners)
+		}
+		s.data[st.Project] = &cp
 		return nil
 	})
 }
@@ -220,6 +253,64 @@ func (s *Store) SetWaitingInput(project string, waiting bool) error {
 		st.UpdatedAt = time.Now().UTC()
 		return nil
 	})
+}
+
+// SetChatWaitingInput records an ambient waiting observation. Runtime callers
+// pass a conversation owner; the three-argument form retains an agent-keyed
+// compatibility bucket. It never refreshes an unrelated task's UpdatedAt.
+func (s *Store) SetChatWaitingInput(project, agent string, waiting bool, owners ...string) error {
+	owner := "legacy/" + agent
+	if len(owners) > 0 {
+		owner = owners[0]
+	}
+	if project == "" || strings.TrimSpace(agent) == "" || len(agent) > 256 || owner == "" || len(owner) > 256 {
+		return fmt.Errorf("chat waiting identity is unavailable or exceeds its bound")
+	}
+	return s.mutate(func() error {
+		st := s.data[project]
+		if st == nil {
+			if !waiting {
+				return nil
+			}
+			st = &State{Project: project, CreatedAt: time.Now().UTC()}
+			s.data[project] = st
+		}
+		if waiting {
+			if st.ChatWaitingOwners == nil {
+				st.ChatWaitingOwners = map[string]string{}
+			}
+			if _, exists := st.ChatWaitingOwners[owner]; !exists && len(st.ChatWaitingOwners) >= 128 {
+				return fmt.Errorf("chat waiting owner limit reached")
+			}
+			st.ChatWaitingOwners[owner] = agent
+		} else {
+			delete(st.ChatWaitingOwners, owner)
+		}
+		st.ChatWaitingInput = len(st.ChatWaitingOwners) > 0
+		st.ChatWaitingAgent = ""
+		if st.ChatWaitingInput {
+			keys := make([]string, 0, len(st.ChatWaitingOwners))
+			for key := range st.ChatWaitingOwners {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			st.ChatWaitingAgent = st.ChatWaitingOwners[keys[0]]
+		} else {
+			st.ChatWaitingOwners = nil
+		}
+		return nil
+	})
+}
+
+func cloneChatWaitingOwners(owners map[string]string) map[string]string {
+	if owners == nil {
+		return nil
+	}
+	copy := make(map[string]string, len(owners))
+	for owner, agent := range owners {
+		copy[owner] = agent
+	}
+	return copy
 }
 
 // ChatSessionStoreKey builds the agents.json key LastChatSession/
