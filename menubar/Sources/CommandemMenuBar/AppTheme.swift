@@ -166,8 +166,8 @@ enum StatusPalette {
     // silently reset.
     static var style: StatusPaletteStyle {
         resolveStyle(privateRequested: PrivateDemoLaunch.requestedInProcess,
-                     readString: { UserDefaults.standard.string(forKey: styleKey) },
-                     readBool: { UserDefaults.standard.bool(forKey: cbSafeKey) })
+                     readString: { TestPrefsOverride.defaults.string(forKey: styleKey) },
+                     readBool: { TestPrefsOverride.defaults.bool(forKey: cbSafeKey) })
     }
     static func resolveStyle(privateRequested: Bool, readString: () -> String?, readBool: () -> Bool) -> StatusPaletteStyle {
         if privateRequested { return .colorBlind }
@@ -337,7 +337,7 @@ enum ControlDensityPrefs {
 
     static var current: String {
         resolveCurrent(privateRequested: PrivateDemoLaunch.requestedInProcess,
-                       readStored: { UserDefaults.standard.string(forKey: key) })
+                       readStored: { TestPrefsOverride.defaults.string(forKey: key) })
     }
     static func resolveCurrent(privateRequested: Bool, readStored: () -> String?) -> String {
         if privateRequested { return defaultName }
@@ -383,7 +383,7 @@ enum ThemePrefs {
     static let toolbarStyleKey = "commandem.toolbarStyle"
 
     static func apply(_ preset: ThemePreset) {
-        let d = UserDefaults.standard
+        let d = TestPrefsOverride.defaults
         d.set(preset.mode.rawValue, forKey: modeKey)
         d.set(preset.accent.rawValue, forKey: accentKey)
         d.set(preset.bubble, forKey: ChatAppearancePrefs.colorKey)

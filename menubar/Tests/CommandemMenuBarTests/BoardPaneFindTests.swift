@@ -251,6 +251,8 @@ final class BoardPaneFindTests: ProjectPaneFindFixture {
 
     func testMountedHistoryMetadataProjectionRefreshesWithoutTransport() throws {
         _ = NSApplication.shared
+        // ISOLATION: the base class ProjectPaneFindFixture's setUp/tearDown
+        // already arms TestPrefsOverride for this test's whole lifecycle.
         let name = "pane-find-history-fixture-" + UUID().uuidString
         let key = ChatRegistry.storageKey(for: name, secondary: false)
         ChatRegistry.shared.viewState(for: name, secondary: false).tab = .board
@@ -265,9 +267,6 @@ final class BoardPaneFindTests: ProjectPaneFindFixture {
         w.contentView = NSHostingView(rootView: view)
         defer {
             w.orderOut(nil); w.contentView = nil; w.close()
-            for preference in UserDefaults.standard.dictionaryRepresentation().keys where preference.contains(name) {
-                UserDefaults.standard.removeObject(forKey: preference)
-            }
         }
         MainWindowRegistry.shared.add(w); w.makeKeyAndOrderFront(nil); settle(w)
         awaitDocument(w, identifier: "board.find.history.document") {

@@ -28,20 +28,21 @@ final class ToolbarComposerRedesignTests: XCTestCase {
     }
 
     func testMountedProjectControlsHaveSymmetricVerticalRoom() throws {
-        let defaults = UserDefaults.standard
-        let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, TabLayoutPrefs.hiddenKey,
-                    TabLayoutPrefs.orderKey, "commandem.tabBarIconsOnly", "commandem.tabIconSize"]
-        let old = keys.map { ($0, defaults.object(forKey: $0)) }
+        // ISOLATION: these theme/layout keys have no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the
+        // real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-toolbar-composer-redesign-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         defer {
-            for (key, value) in old {
-                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-            }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
-        for key in keys { defaults.removeObject(forKey: key) }
         defaults.set("dark", forKey: ThemePrefs.modeKey)
         for style in ["glass", "underline"] {
             defaults.set(style, forKey: ThemePrefs.toolbarStyleKey)
-            let host = NSHostingView(rootView: Bars(chat: CommandemChat()))
+            let host = NSHostingView(rootView: Bars(chat: CommandemChat()).defaultAppStorage(defaults))
             let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 980, height: 180),
                                   styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

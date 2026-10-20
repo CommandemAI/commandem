@@ -1,8 +1,29 @@
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: ChatAgentPrefs/ChatPickPrefs/ChatLiveSessionPrefs have no
+// injectable `defaults` parameter -- routed through TestPrefsOverride into a
+// per-test isolated suite instead of racing other `swift test` processes on
+// the real, shared defaults domain.
 @MainActor
 final class IndependentChatPaneTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-independent-chat-pane-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
     func testSecondaryProjectTabUsesItsOwnMemoryOrRoadmap() {
         XCTAssertEqual(ProjectViewState.initialTab(
             isSecondary: true, projectDefault: nil, savedPaneTab: nil,
@@ -125,7 +146,7 @@ final class IndependentChatPaneTests: XCTestCase {
         defer {
             ChatPickPrefs.setPick(.auto, for: project, agent: "claude")
             ChatPickPrefs.setPick(.auto, for: project, agent: "codex")
-            UserDefaults.standard.removeObject(forKey: "commandem.chatAgent.\(project)")
+            defaults.removeObject(forKey: "commandem.chatAgent.\(project)")
         }
 
         ChatAgentPrefs.setAgent("claude", for: project)
@@ -143,8 +164,8 @@ final class IndependentChatPaneTests: XCTestCase {
         let project = "two-pane-prefs-" + UUID().uuidString
         let secondaryKey = ChatRegistry.storageKey(for: project, secondary: true)
         defer {
-            UserDefaults.standard.removeObject(forKey: "commandem.chatAgent.\(project)")
-            UserDefaults.standard.removeObject(forKey: "commandem.chatAgent.\(secondaryKey)")
+            defaults.removeObject(forKey: "commandem.chatAgent.\(project)")
+            defaults.removeObject(forKey: "commandem.chatAgent.\(secondaryKey)")
             ChatPickPrefs.setPick(.auto, for: project)
             ChatPickPrefs.setPick(.auto, for: secondaryKey)
             ChatLiveSessionPrefs.clear(for: project, agent: "codex")

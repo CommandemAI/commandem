@@ -125,44 +125,34 @@ final class ChatTabCrossPaneDropTests: XCTestCase {
         return board
     }
 
-    private var defaultsDomain: String?
-    private var priorDomain: [String: Any]?
+    // ISOLATION: this used to snapshot/restore the WHOLE real
+    // `com.apple.dt.xctest.tool` persistent domain (setPersistentDomain in
+    // tearDown REPLACES the entire domain with the prior snapshot) -- the
+    // most severe form of the shared-preferences hazard this conversion
+    // removes, since it would silently discard anything a CONCURRENT
+    // `swift test` process wrote to that same domain while this test ran.
+    // Routed through TestPrefsOverride into a disposable per-test suite
+    // instead: nothing to snapshot, nothing to clobber, and the whole
+    // domain can be wiped freely at teardown.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        let process = ProcessInfo.processInfo
-        let runner = URL(fileURLWithPath: process.arguments[0]).lastPathComponent
-        let domain = Bundle.main.bundleIdentifier ?? process.processName
-        let testDomains: Set<String> = ["com.apple.dt.xctest.tool", "xctest",
-            "menubar.CommandemMenuBarTests", "CommandemMenuBarTests", "CommandemMenuBarPackageTests"]
-        let testRunners: Set<String> = ["xctest", "CommandemMenuBarTests", "CommandemMenuBarPackageTests"]
-        guard testDomains.contains(domain), testRunners.contains(runner),
-              Bundle(for: Self.self).bundleURL.pathExtension == "xctest" else {
-            throw NSError(domain: "ChatTabCrossPaneDropFixture", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Unknown XCTest preference domain; no state changed"])
-        }
-        defaultsDomain = domain
-        priorDomain = UserDefaults.standard.persistentDomain(forName: domain)
+        suiteName = "commandem-chat-tab-cross-pane-drop-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()
     }
 
     override func tearDown() {
-        guard let domain = defaultsDomain else { super.tearDown(); return }
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()
-        // Includes ProjectViewState's fixture UUID pane preferences, not
-        // just the tab map. Never mutate the installed application's domain.
-        if let priorDomain {
-            UserDefaults.standard.setPersistentDomain(priorDomain, forName: domain)
-        } else {
-            UserDefaults.standard.removePersistentDomain(forName: domain)
-        }
-        XCTAssertEqual(UserDefaults.standard.persistentDomain(forName: domain) as NSDictionary?,
-                       priorDomain as NSDictionary?)
-        ChatTabStore.reloadForTesting()
-        defaultsDomain = nil
-        priorDomain = nil
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
         super.tearDown()
     }
 

@@ -87,9 +87,27 @@ final class ChatTabTransferDeliveryTests: XCTestCase {
         }
     }
 
+    // ISOLATION: ChatTabStore's GLOBAL defaultsKey (and the per-pane
+    // privacyMode/draft keys this file also scans by namespace substring)
+    // have no injectable `defaults` parameter -- routed through
+    // TestPrefsOverride into a per-test isolated suite.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-tab-transfer-delivery-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+        ChatTabStore.resetForTesting()
+    }
+
     override func tearDown() {
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -108,9 +126,9 @@ final class ChatTabTransferDeliveryTests: XCTestCase {
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: id))
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: companion, tab: id))
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            for key in defaults.dictionaryRepresentation().keys
                 where ChatTabStore.key(key, belongsTo: pane) || ChatTabStore.key(key, belongsTo: companion) {
-                UserDefaults.standard.removeObject(forKey: key)
+                defaults.removeObject(forKey: key)
             }
         }
 
@@ -227,9 +245,9 @@ final class ChatTabTransferDeliveryTests: XCTestCase {
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: id))
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: companion, tab: id))
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            for key in defaults.dictionaryRepresentation().keys
                 where ChatTabStore.key(key, belongsTo: pane) || ChatTabStore.key(key, belongsTo: companion) {
-                UserDefaults.standard.removeObject(forKey: key)
+                defaults.removeObject(forKey: key)
             }
         }
 
@@ -310,14 +328,14 @@ final class ChatTabTransferDeliveryTests: XCTestCase {
         let companion = ChatRegistry.storageKey(for: pane, secondary: true)
         let registry = ChatRegistry.shared
         defer {
-            UserDefaults.standard.removeObject(forKey: "commandem.privacyMode.pane." + pane + "\u{1}tab:1")
+            defaults.removeObject(forKey: "commandem.privacyMode.pane." + pane + "\u{1}tab:1")
             for id in [0, 1] {
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: id))
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: companion, tab: id))
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            for key in defaults.dictionaryRepresentation().keys
                 where ChatTabStore.key(key, belongsTo: pane) || ChatTabStore.key(key, belongsTo: companion) {
-                UserDefaults.standard.removeObject(forKey: key)
+                defaults.removeObject(forKey: key)
             }
         }
 

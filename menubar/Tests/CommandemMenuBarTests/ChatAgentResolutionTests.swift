@@ -8,20 +8,31 @@ import XCTest
 /// snapshot) > global default (PrefsSync-reconciled with settings.toml
 /// `agent`) > claude. Before this, the manifest tier did not exist desktop-
 /// side, so the picker could show a default the CLI would never launch.
+// ISOLATION: ChatAgentPrefs.defaultKey is GLOBAL with no injectable
+// `defaults` parameter -- routed through TestPrefsOverride into a per-test
+// isolated suite instead of racing other `swift test` processes on the
+// real, shared UserDefaults.standard domain.
 final class ChatAgentResolutionTests: XCTestCase {
     private let project = "agent-res-test-" + UUID().uuidString
+    private var suiteName: String!
+    private var isolatedDefaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-agent-resolution-test-\(UUID().uuidString)"
+        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = isolatedDefaults
+    }
 
     override func tearDown() {
-        let d = UserDefaults.standard
-        for key in d.dictionaryRepresentation().keys where key.contains(project) {
-            d.removeObject(forKey: key)
-        }
-        d.removeObject(forKey: ChatAgentPrefs.defaultKey)
+        TestPrefsOverride.active = nil
+        isolatedDefaults.removePersistentDomain(forName: suiteName)
+        isolatedDefaults = nil
         super.tearDown()
     }
 
     func testResolutionPrecedence() {
-        let d = UserDefaults.standard
+        let d = TestPrefsOverride.defaults
         // Nothing set -> claude.
         XCTAssertEqual(ChatAgentPrefs.agent(for: project), "claude")
         // Global default applies when nothing narrower exists.
@@ -36,7 +47,7 @@ final class ChatAgentResolutionTests: XCTestCase {
     }
 
     func testManifestMirrorIsChangeGatedAndValidated() {
-        let d = UserDefaults.standard
+        let d = TestPrefsOverride.defaults
         let key = ChatAgentPrefs.manifestKey(project)
         // An unroutable chat agent (open-only CLIs like aider) never enters
         // CHAT resolution.

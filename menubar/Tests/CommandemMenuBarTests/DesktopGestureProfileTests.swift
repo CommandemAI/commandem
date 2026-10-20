@@ -52,16 +52,33 @@ final class DesktopGestureProfileTests:XCTestCase {
         // (KBCommandAction.navigation in KeyBindings.swift) -- this is the
         // Input settings "shortcut hint" telling the user a gesture does
         // not currently duplicate an existing key chord.
+        // ISOLATION: KBCommandPrefs has no injectable `defaults` parameter
+        // -- routed through TestPrefsOverride into an isolated suite
+        // instead of racing other `swift test` processes on the real,
+        // shared UserDefaults.standard domain.
+        let suiteName = "commandem-desktop-gesture-shortcut-hint-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         for action in DesktopGestureAction.allCases {
             let key = KBCommandPrefs.storeKey(try! XCTUnwrap(KBCommandAction.all.first { $0.id == action.rawValue }))
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
             XCTAssertEqual(action.shortcutHint, KBShortcutHint.unassigned, "\(action.rawValue) unexpectedly has a default shortcut")
         }
     }
     func testShortcutHintReflectsAnAssignedCommandBinding() {
+        // ISOLATION: see testShortcutHintReportsNoShortcutForAllSixActionsByDefault.
+        let suiteName = "commandem-desktop-gesture-shortcut-hint-assigned-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         let command = try! XCTUnwrap(KBCommandAction.all.first { $0.id == DesktopGestureAction.nextTab.rawValue })
-        let key = KBCommandPrefs.storeKey(command)
-        defer { UserDefaults.standard.removeObject(forKey: key) }
         let binding = KeyBinding(key: "]", cmd: true, shift: true)
         KBCommandPrefs.set(binding, for: command)
         XCTAssertEqual(DesktopGestureAction.nextTab.shortcutHint, binding.display)

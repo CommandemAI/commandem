@@ -85,19 +85,28 @@ final class ChatStylePresetTests: XCTestCase {
 
 /// These assertions interrogate the rendered document attributes, including
 /// message targeting; storing a preset name alone cannot make them pass.
+///
+/// ISOLATION: ChatAppearancePrefs.bubbleRadius/flat and the @AppStorage-
+/// backed renderer views (AppKitTranscriptView/TranscriptDocView) this
+/// class mounts have no injectable `defaults` parameter of their own --
+/// routed through TestPrefsOverride (plain reads) and `.defaultAppStorage`
+/// (mounted views) into a per-test isolated suite instead of racing other
+/// `swift test` processes on the real, shared UserDefaults.standard domain.
 final class ChatStylePresetRendererTests: XCTestCase {
-    private var saved: [(String, Any?)] = []
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
-        saved = ChatStylePreset.managedKeys.map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        suiteName = "commandem-chat-style-preset-renderer-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ChatStylePreset.bubbles.apply()
     }
 
     override func tearDown() {
-        for (key, value) in saved {
-            if let value { UserDefaults.standard.set(value, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
-        }
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
     }
 
     func testFlatShortUserTurnIsLeadingReadableAndStillTargetable() throws {
@@ -139,7 +148,7 @@ final class ChatStylePresetRendererTests: XCTestCase {
 
     func testStreamingEquatableGateRecognizesFlatAppearanceChange() {
         let bubbles = ChatStreamingBubble(text: "reply", fontDesignName: "System", fontSizeName: "100")
-        UserDefaults.standard.set("None", forKey: ChatAppearancePrefs.colorKey)
+        defaults.set("None", forKey: ChatAppearancePrefs.colorKey)
         let flat = ChatStreamingBubble(text: "reply", fontDesignName: "System", fontSizeName: "100")
         XCTAssertNotEqual(bubbles, flat, "equal text must still repaint a changed appearance")
     }
@@ -202,7 +211,6 @@ final class ChatStylePresetRendererTests: XCTestCase {
     }
 
     func testExplicitZeroRadiusIsDifferentFromMissingAndBoundsStillHold() {
-        let defaults = UserDefaults.standard
         defaults.removeObject(forKey: ChatAppearancePrefs.bubbleRadiusKey)
         XCTAssertEqual(ChatAppearancePrefs.bubbleRadius, 14)
         defaults.set(0, forKey: ChatAppearancePrefs.bubbleRadiusKey)
@@ -215,7 +223,6 @@ final class ChatStylePresetRendererTests: XCTestCase {
 
     func testLongUserStyleChangeRebuildsAlreadyCachedFragmentWithoutRestart() throws {
         let message = CommandemChat.ChatMessage(role: "user", text: String(repeating: "long message ", count: 50))
-        let defaults = UserDefaults.standard
         defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
         let block = TranscriptDoc.Style(bodySize: 14, designName: "System")
         let first = TranscriptDoc.fragment(message, style: block)
@@ -246,8 +253,13 @@ final class ChatStylePresetRendererTests: XCTestCase {
                 fontDesignName: "System", newMarker: nil))),
         ]
         for (name, view) in views {
-            UserDefaults.standard.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
-            let hosting = NSHostingView(rootView: view.frame(width: 640, height: 440))
+            defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+            // ISOLATION: both AppKitTranscriptView and TranscriptDocView
+            // declare @AppStorage(ChatAppearancePrefs.longUserStyleKey),
+            // which resolves its store from `.defaultAppStorage`, not
+            // TestPrefsOverride.
+            let hosting = NSHostingView(rootView: view.frame(width: 640, height: 440)
+                .defaultAppStorage(defaults))
             hosting.frame = NSRect(x: 0, y: 0, width: 640, height: 440)
             let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
@@ -259,14 +271,14 @@ final class ChatStylePresetRendererTests: XCTestCase {
             let initial = try XCTUnwrap(longMessageTextView(in: hosting), "\(name) must mount the actual transcript")
             XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) Block positive control")
 
-            UserDefaults.standard.set("document", forKey: ChatAppearancePrefs.longUserStyleKey)
+            defaults.set("document", forKey: ChatAppearancePrefs.longUserStyleKey)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             hosting.layoutSubtreeIfNeeded()
             let changed = try XCTUnwrap(longMessageTextView(in: hosting))
             XCTAssertTrue(changed === initial, "\(name) must update the existing native view")
             XCTAssertEqual(longMessageAlignment(in: changed), .natural, "\(name) long-style-only Document edit must repaint")
 
-            UserDefaults.standard.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+            defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             hosting.layoutSubtreeIfNeeded()
             XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) return to Block must repaint")

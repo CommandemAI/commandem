@@ -252,7 +252,7 @@ enum ChatTabStore {
     static let defaultsKey = "commandem.chatTabs"
 
     fileprivate static func load() -> [String: ChatTabState] {
-        let raw = UserDefaults.standard.string(forKey: defaultsKey) ?? ""
+        let raw = TestPrefsOverride.defaults.string(forKey: defaultsKey) ?? ""
         let decoded = (try? JSONDecoder().decode([String: ChatTabState].self,
                                                  from: Data(raw.utf8))) ?? [:]
         return decoded.mapValues(\.normalized)
@@ -290,7 +290,7 @@ enum ChatTabStore {
         ChatTabModel.shared.currentOwner = rebuildOwnership(kept)
         guard let data = try? JSONEncoder().encode(kept),
               let raw = String(data: data, encoding: .utf8) else { return }
-        UserDefaults.standard.set(raw, forKey: defaultsKey)
+        TestPrefsOverride.defaults.set(raw, forKey: defaultsKey)
     }
 
     static func state(for paneKey: String) -> ChatTabState {
@@ -553,7 +553,7 @@ enum ChatTabStore {
         closedTabs.removeAll { now.timeIntervalSince($0.closedAt) >= 1800 }
     }
     private static func namespacePreferences(_ namespace: String) -> [String: Any] {
-        UserDefaults.standard.dictionaryRepresentation().filter { key($0.key, belongsTo: namespace) }
+        TestPrefsOverride.defaults.dictionaryRepresentation().filter { key($0.key, belongsTo: namespace) }
     }
     private static func retainClosure(_ id: Int, state: ChatTabState, pane: String) -> Bool {
         let home = state.home(of: id, pane: pane)
@@ -607,13 +607,13 @@ enum ChatTabStore {
         }
         // Admission above refuses namespace writes made since close. Restore
         // before mounting so account/model/session/draft loads see exact values.
-        entry.preferences.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
+        entry.preferences.forEach { TestPrefsOverride.defaults.set($0.value, forKey: $0.key) }
         var map = all(); map[pane] = current; save(map)
         closedTabs.remove(at: index)
         return current
     }
     static func purgePreferences(namespace: String) {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         for key in defaults.dictionaryRepresentation().keys
         where ChatTabStore.key(key, belongsTo: namespace) {
             defaults.removeObject(forKey: key)
@@ -669,7 +669,7 @@ enum ChatTabStore {
 #if DEBUG
     static func resetForTesting() {
         closedTabs = []
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+        TestPrefsOverride.defaults.removeObject(forKey: defaultsKey)
         ChatTabModel.shared.states = [:]
         ChatTabModel.shared.currentOwner = [:]
         ChatTabModel.shared.rootBackfilled = []

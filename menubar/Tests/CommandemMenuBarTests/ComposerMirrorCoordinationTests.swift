@@ -10,8 +10,19 @@ import XCTest
 /// the accepted conservative refusal; matching ordinary drafts need no winner.
 @MainActor
 final class ComposerMirrorCoordinationTests: XCTestCase {
+    // ISOLATION: PrivacyModePrefs (defaults-injectable, but armed here since
+    // the test never passes it explicitly) and ChatTabStore/ChatRegistry
+    // (no injectable parameter at all) -- routed through TestPrefsOverride
+    // into a per-test isolated suite instead of racing other `swift test`
+    // processes on the real, shared UserDefaults.standard domain.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
     override func setUp() {
         super.setUp()
+        suiteName = "commandem-composer-mirror-coordination-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ComposerFlushRegistry.resetForTesting()
         ChatTabStore.resetForTesting()
     }
@@ -19,6 +30,9 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
     override func tearDown() {
         ComposerFlushRegistry.resetForTesting()
         ChatTabStore.resetForTesting()
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -561,8 +575,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         defer {
             for window in windows { window.orderOut(nil); window.contentView = nil }
             ChatRegistry.shared.closeChatTab(namespace: namespace)
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
+            for key in defaults.dictionaryRepresentation().keys where key.contains(project) {
+                defaults.removeObject(forKey: key)
             }
         }
         for _ in 0..<2 {

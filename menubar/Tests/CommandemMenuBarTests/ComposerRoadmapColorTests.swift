@@ -376,16 +376,20 @@ final class ComposerRoadmapColorTests: XCTestCase {
         guard ThemeStore.current == nil else {
             throw InvalidProbe("true default sample requires isolated support without an active theme")
         }
-        let defaults = UserDefaults.standard
+        // ISOLATION: these theme/layout keys have no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the
+        // real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-composer-roadmap-color-baseline-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, ThemePrefs.accentKey,
             ThemeStore.generationKey, TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
             "commandem.tabBarIconsOnly", "commandem.tabIconSize"]
-        let prior = keys.map { ($0, defaults.object(forKey: $0)) }
-        defer {
-            for (key, value) in prior {
-                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-            }
-        }
         for key in keys { defaults.removeObject(forKey: key) }
         defaults.set("glass", forKey: ThemePrefs.toolbarStyleKey)
         _ = NSApplication.shared
@@ -405,7 +409,7 @@ final class ComposerRoadmapColorTests: XCTestCase {
                     synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
                 model.commandemPath = nil
                 let chat = CommandemChat()
-                let host = NSHostingView(rootView: ProductionComposition(model: model, chat: chat))
+                let host = NSHostingView(rootView: ProductionComposition(model: model, chat: chat).defaultAppStorage(defaults))
                 host.frame = NSRect(x: 0, y: 0, width: 1141, height: 620)
                 let window = NSWindow(contentRect: NSRect(x: 100, y: 120, width: 1141, height: 620),
                     styleMask: [.borderless], backing: .buffered, defer: false)
@@ -613,16 +617,17 @@ final class ComposerRoadmapColorTests: XCTestCase {
         ThemeStore.verificationOverride = nil
         defer { ThemeStore.verificationOverride = priorTheme }
         guard ThemeStore.current == nil else { throw InvalidProbe("private fixture unexpectedly has an active theme") }
-        let defaults = UserDefaults.standard
+        // ISOLATION: see testActualComposerMatchesActualRoadmapRaisedCardBaseline.
+        let suiteName = "commandem-composer-roadmap-color-same-host-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, ThemePrefs.accentKey,
             ThemeStore.generationKey, TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
             "commandem.tabBarIconsOnly", "commandem.tabIconSize"]
-        let prior = keys.map { ($0, defaults.object(forKey: $0)) }
-        defer {
-            for (key, value) in prior {
-                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-            }
-        }
         for key in keys { defaults.removeObject(forKey: key) }
         defaults.set("glass", forKey: ThemePrefs.toolbarStyleKey)
         defaults.set("dark", forKey: ThemePrefs.modeKey)
@@ -636,7 +641,7 @@ final class ComposerRoadmapColorTests: XCTestCase {
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
         model.commandemPath = nil
         let chat = CommandemChat()
-        let host = NSHostingView(rootView: ProductionComposition(model: model, chat: chat))
+        let host = NSHostingView(rootView: ProductionComposition(model: model, chat: chat).defaultAppStorage(defaults))
         host.frame = NSRect(x: 0, y: 0, width: 1141, height: 620)
         let window = NSWindow(contentRect: NSRect(x: 100, y: 120, width: 1141, height: 620),
             styleMask: [.borderless], backing: .buffered, defer: false)

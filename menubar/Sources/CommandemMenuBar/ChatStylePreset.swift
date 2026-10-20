@@ -78,7 +78,7 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         ChatAppearancePrefs.thinkingIconKey, ChatAppearancePrefs.longUserStyleKey,
     ]
 
-    static func current(in defaults: UserDefaults = .standard) -> Self? {
+    static func current(in defaults: UserDefaults = TestPrefsOverride.defaults) -> Self? {
         matching(Values.read(from: defaults))
     }
 
@@ -86,7 +86,7 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         allCases.first { $0.values == values }
     }
 
-    func apply(to defaults: UserDefaults = .standard) {
+    func apply(to defaults: UserDefaults = TestPrefsOverride.defaults) {
         let v = values
         defaults.set(v.color, forKey: ChatAppearancePrefs.colorKey)
         defaults.set(v.design, forKey: ChatAppearancePrefs.designKey)

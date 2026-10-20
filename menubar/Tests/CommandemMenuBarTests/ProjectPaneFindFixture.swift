@@ -3,6 +3,13 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: base class for ~10 "*PaneFindTests" subclasses. Their shared
+// per-project pref cleanup (and anything those subclasses write via
+// ProjectViewState/ChatTabPrefs/etc., none of which take an injectable
+// `defaults` parameter) is routed through TestPrefsOverride into a
+// per-test isolated suite here, once, rather than racing other `swift
+// test` processes on the real, shared UserDefaults.standard domain in
+// every subclass separately.
 @MainActor
 class ProjectPaneFindFixture: XCTestCase {
     final class Window: NSWindow { override var canBecomeKey: Bool { true } }
@@ -10,16 +17,24 @@ class ProjectPaneFindFixture: XCTestCase {
     private var roots: [URL] = []
     private var projects: [String] = []
     private var chats: [CommandemChat] = []
+    private var isolationSuiteName: String!
+    private var isolationDefaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        isolationSuiteName = "commandem-project-pane-find-test-\(UUID().uuidString)"
+        isolationDefaults = UserDefaults(suiteName: isolationSuiteName)
+        TestPrefsOverride.active = isolationDefaults
+    }
+
     override func tearDown() {
         for w in windows { w.orderOut(nil); w.contentView = nil; w.close() }
         chats.forEach { $0.stop() }; chats = []
         for root in roots { try? FileManager.default.removeItem(at: root) }
-        for project in projects {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
-        }
         windows = []; roots = []; projects = []
+        TestPrefsOverride.active = nil
+        isolationDefaults.removePersistentDomain(forName: isolationSuiteName)
+        isolationDefaults = nil
         super.tearDown()
     }
     func settle(_ w: NSWindow) {

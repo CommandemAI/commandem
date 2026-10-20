@@ -15,15 +15,21 @@ final class WorkbenchChatTests: XCTestCase {
     }
 
     func testPreferenceIsScopedByPaneAndProvider() {
+        // ISOLATION: ChatWorkbenchPrefs/ProjectViewState have no
+        // injectable `defaults` parameter -- routed through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
+        let suiteName = "commandem-workbench-chat-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolatedDefaults
+        defer {
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
+        }
         let project = "workbench-pref-" + UUID().uuidString
         let primary = project
         let secondary = project + "\u{1}secondary"
-        defer {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
-                where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
-        }
         ChatWorkbenchPrefs.setEnabled(true, for: project, prefKey: primary, agent: "codex")
         XCTAssertTrue(ChatWorkbenchPrefs.enabled(for: project, prefKey: primary, agent: "codex"))
         XCTAssertFalse(ChatWorkbenchPrefs.enabled(for: project, prefKey: secondary, agent: "codex"))

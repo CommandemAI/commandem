@@ -1,18 +1,35 @@
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: ChatTabStore/ChatDraftPrefs keys have no injectable `defaults`
+// parameter -- routed through TestPrefsOverride into a per-test isolated
+// suite instead of racing other `swift test` processes on the real,
+// shared UserDefaults.standard domain.
 @MainActor
 final class ChatTabUndoTests:XCTestCase {
     private var panes:[String]=[]
+    private var suiteName: String!
+    private var defaults: UserDefaults!
     private func pane() -> String { let p="undo-fixture-"+UUID().uuidString;panes.append(p);return p }
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-tab-undo-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+        ChatTabStore.resetForTesting()
+    }
     override func tearDown() {
         for pane in panes {
             for id in 0..<20 { ChatTabStore.purgePreferences(namespace:ChatRegistry.chatTabKey(paneKey:pane,tab:id)) }
         }
-        var map=(try? JSONDecoder().decode([String:ChatTabState].self,from:Data((UserDefaults.standard.string(forKey:ChatTabStore.defaultsKey) ?? "{}").utf8))) ?? [:]
+        var map=(try? JSONDecoder().decode([String:ChatTabState].self,from:Data((defaults.string(forKey:ChatTabStore.defaultsKey) ?? "{}").utf8))) ?? [:]
         panes.forEach { map.removeValue(forKey:$0) }
-        if let data=try? JSONEncoder().encode(map) { UserDefaults.standard.set(String(data:data,encoding:.utf8),forKey:ChatTabStore.defaultsKey) }
-        ChatTabStore.reloadForTesting();panes=[];super.tearDown()
+        if let data=try? JSONEncoder().encode(map) { defaults.set(String(data:data,encoding:.utf8),forKey:ChatTabStore.defaultsKey) }
+        ChatTabStore.reloadForTesting();panes=[]
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
     }
     func testUndoPreservesIdentityDraftOrderAndDoesNotReuseNewTabIDs() {
         let p=pane();let first=ChatTabStore.addTab(to:p).selected

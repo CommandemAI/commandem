@@ -8,8 +8,27 @@ import XCTest
 // window close/reopen and app relaunch.
 //
 // Each test uses a unique project name so concurrent runs don't
-// collide on the same UserDefaults key.
+// collide on the same UserDefaults key -- but ChatModePrefs/ChatPickPrefs
+// have no injectable `defaults` parameter, and unique keys alone still
+// write into the real, shared UserDefaults.standard domain. Routed through
+// TestPrefsOverride into a per-test isolated suite for full isolation.
 final class WindowPrefsTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-window-prefs-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
 
     // MARK: - ChatModePrefs
 
@@ -21,7 +40,7 @@ final class WindowPrefsTests: XCTestCase {
 
     func testChatModePrefsRoundTripsValidMode() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p).claude") }
+        defer { defaults.removeObject(forKey: "commandem.chatMode.\(p).claude") }
         ChatModePrefs.setMode("plan", for: p, agent: "claude")
         XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "plan")
     }
@@ -30,8 +49,8 @@ final class WindowPrefsTests: XCTestCase {
         // Defense against a hand-edited UserDefaults: an invalid
         // mode must NOT slip through; it falls back to the default.
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
-        UserDefaults.standard.set("garbage", forKey: "commandem.chatMode.\(p)")
+        defer { defaults.removeObject(forKey: "commandem.chatMode.\(p)") }
+        defaults.set("garbage", forKey: "commandem.chatMode.\(p)")
         XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "bypassPermissions")
     }
 
@@ -47,7 +66,7 @@ final class WindowPrefsTests: XCTestCase {
 
     func testChatPickPrefsRoundTripsResume() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         let sid = "984e7201-0cdc-4b87-abec-51366108a006"
         ChatPickPrefs.setPick(.resume(sid), for: p)
         if case .resume(let id) = ChatPickPrefs.pick(for: p) {
@@ -59,7 +78,7 @@ final class WindowPrefsTests: XCTestCase {
 
     func testChatPickPrefsRoundTripsFresh() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         ChatPickPrefs.setPick(.fresh, for: p)
         if case .fresh = ChatPickPrefs.pick(for: p) {} else {
             XCTFail("expected .fresh after persist + read")
@@ -70,11 +89,11 @@ final class WindowPrefsTests: XCTestCase {
         // .auto is the default; persisting it should REMOVE the key
         // so a future global-default change picks up cleanly.
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         ChatPickPrefs.setPick(.fresh, for: p)
-        XCTAssertNotNil(UserDefaults.standard.string(forKey: "commandem.chatPick.\(p)"))
+        XCTAssertNotNil(defaults.string(forKey: "commandem.chatPick.\(p)"))
         ChatPickPrefs.setPick(.auto, for: p)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "commandem.chatPick.\(p)"))
+        XCTAssertNil(defaults.string(forKey: "commandem.chatPick.\(p)"))
     }
 
     // MARK: - ChatDraftPrefs
@@ -142,7 +161,25 @@ final class WindowPrefsTests: XCTestCase {
     }
 }
 
+// ISOLATION: see WindowPrefsTests' header comment.
 final class ProviderSessionPickTests: XCTestCase {
+    private var suiteName: String!
+    private var isolatedDefaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-provider-session-pick-test-\(UUID().uuidString)"
+        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = isolatedDefaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        isolatedDefaults.removePersistentDomain(forName: suiteName)
+        isolatedDefaults = nil
+        super.tearDown()
+    }
+
     func testQualifiedPickSurvivesReloadWithoutBecomingClaude() {
         let project = "provider-history-" + UUID().uuidString
         defer { ChatPickPrefs.setPick(.auto, for: project) }

@@ -112,11 +112,17 @@ final class AgentAccountProfilesTests: XCTestCase {
         let project = "codex-account-pref-" + UUID().uuidString
         let second = AgentAccountPrefs.sessionPreferenceKey(
             project, agent: "codex", account: "second")
+        // ISOLATION: AgentAccountPrefs/ChatPickPrefs/ChatLiveSessionPrefs have
+        // no injectable `defaults` parameter -- routed through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
+        let isolationSuite = "commandem-agent-account-namespace-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: isolationSuite)!
+        TestPrefsOverride.active = isolatedDefaults
         defer {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
-                where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: isolationSuite)
         }
 
         XCTAssertEqual(AgentAccountPrefs.sessionPreferenceKey(
@@ -204,17 +210,19 @@ final class AgentAccountProfilesTests: XCTestCase {
     }
 
     func testSelectingDefaultRetiresLegacyCodexGlobal() {
-        let defaults = UserDefaults.standard
+        // ISOLATION: both keys are GLOBAL with no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the real,
+        // shared UserDefaults.standard domain.
+        let suiteName = "commandem-agent-account-legacy-codex-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         let legacy = "commandem.codexAccount.default"
         let generic = "commandem.agentAccount.codex.default"
-        let oldLegacy = defaults.object(forKey: legacy)
-        let oldGeneric = defaults.object(forKey: generic)
-        defer {
-            if let oldLegacy { defaults.set(oldLegacy, forKey: legacy) }
-            else { defaults.removeObject(forKey: legacy) }
-            if let oldGeneric { defaults.set(oldGeneric, forKey: generic) }
-            else { defaults.removeObject(forKey: generic) }
-        }
         defaults.set("old-account", forKey: legacy)
         defaults.removeObject(forKey: generic)
         XCTAssertEqual(AgentAccountPrefs.global(agent: "codex"), "old-account")

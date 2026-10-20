@@ -16,14 +16,20 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         let registry = root.appendingPathComponent("state/projects")
         try FileManager.default.createDirectory(at: registry, withIntermediateDirectories: true)
         let project = "codex-switch-" + UUID().uuidString
+        // ISOLATION: ChatAutoContinuePrefs has no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the
+        // real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-codex-model-switch-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolatedDefaults
         ChatAutoContinuePrefs.setArmed(false, for: project)
         var chat = CommandemChat()
         defer {
             chat.stop()
             try? FileManager.default.removeItem(at: root)
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         let pathJSON = String(data: try JSONSerialization.data(withJSONObject: root.path, options: [.fragmentsAllowed, .withoutEscapingSlashes]), encoding: .utf8)!
         try "name = \"\(project)\"\nworking_dir = \(pathJSON)\n".write(

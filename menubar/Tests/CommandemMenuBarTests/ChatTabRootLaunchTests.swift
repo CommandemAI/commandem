@@ -1,27 +1,47 @@
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: ChatTabStore.defaultsKey is ONE GLOBAL key holding every pane's
+// tab state, with no injectable `defaults` parameter -- redirected through
+// TestPrefsOverride into a per-test isolated suite so this file's reads/
+// writes never race another `swift test` process on the real, shared
+// UserDefaults.standard domain. `ChatTabModel.shared` is an in-process
+// singleton seeded from whichever store was active at its first touch, so
+// `resetForTesting()` in setUp re-syncs it against THIS test's isolated
+// suite before any test body runs.
 @MainActor
 final class ChatTabRootLaunchTests: XCTestCase {
     private var panes: [String] = []
+    private var suiteName: String!
+    private var defaults: UserDefaults!
     private func pane() -> String {
         let p = "root-launch-fixture-" + UUID().uuidString
         panes.append(p)
         return p
     }
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-tab-root-launch-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+        ChatTabStore.resetForTesting()
+    }
     override func tearDown() {
         for p in panes { ChatRegistry.shared.existingChat(for: p)?.stop() }
-        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        for key in defaults.dictionaryRepresentation().keys
         where panes.contains(where: { key.contains($0) }) {
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
         }
-        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
+        let raw = defaults.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
         var states = (try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8))) ?? [:]
         panes.forEach { states.removeValue(forKey: $0) }
         if let data = try? JSONEncoder().encode(states) {
-            UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
+            defaults.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
         }
         ChatTabStore.reloadForTesting()
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
     func testArmedLaunchRefusesRetiredRootWithoutDisarmingSharedPreference() {

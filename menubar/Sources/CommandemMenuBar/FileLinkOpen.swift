@@ -40,12 +40,12 @@ enum FileLinkOpen {
     }
 
     static func destination(rawValue: String? = nil) -> Destination {
-        Destination(rawValue: rawValue ?? UserDefaults.standard.string(forKey: prefKey) ?? "chat-tab")
+        Destination(rawValue: rawValue ?? TestPrefsOverride.defaults.string(forKey: prefKey) ?? "chat-tab")
             ?? .chatTab
     }
 
     static func selectedApplicationName(path: String? = nil) -> String? {
-        let path = path ?? UserDefaults.standard.string(forKey: applicationPathKey)
+        let path = path ?? TestPrefsOverride.defaults.string(forKey: applicationPathKey)
         guard let path, !path.isEmpty else { return nil }
         return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
     }
@@ -211,7 +211,7 @@ enum FileLinkOpen {
 
     @MainActor
     private static func openInSelectedApplication(_ absPath: String, model: CommandemModel) {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         guard let appPath = defaults.string(forKey: applicationPathKey), !appPath.isEmpty else {
             model.flash("Choose an application in Settings › Layout before using this destination.")
             return

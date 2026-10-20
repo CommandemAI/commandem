@@ -3,7 +3,29 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: several tests here write per-project AND global
+// ChatModelPrefs/ChatEffortPrefs/ChatModePrefs keys, none of which take an
+// injectable `defaults` parameter -- redirected through TestPrefsOverride
+// into a per-test isolated suite instead of racing other `swift test`
+// processes on the real, shared UserDefaults.standard domain.
 final class ChatProviderModelsTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-provider-models-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
     @MainActor func testCatalogOverlayOrdersHidesAliasesAndAddsCustomModels() {
         var config = AgentModelCatalogConfig()
         config.agentOrder = ["local", "codex"]
@@ -29,7 +51,7 @@ final class ChatProviderModelsTests: XCTestCase {
 
     @MainActor func testProviderDefaultsYieldToAndReturnAfterProjectOverride() {
         let project = "catalog-defaults-" + UUID().uuidString
-        let defaults = UserDefaults.standard
+        
         let modelKey = ChatModelPrefs.defaultKey + ".codex"
         let effortKey = ChatEffortPrefs.defaultKey + ".codex"
         let modeKey = ChatModePrefs.defaultKey + ".codex"
@@ -96,8 +118,8 @@ final class ChatProviderModelsTests: XCTestCase {
     @MainActor func testAntigravityFullAccessMustBeSelectedForThatProvider() {
         let key = "agy-mode-" + UUID().uuidString
         defer {
-            for stored in UserDefaults.standard.dictionaryRepresentation().keys where stored.contains(key) {
-                UserDefaults.standard.removeObject(forKey: stored)
+            for stored in defaults.dictionaryRepresentation().keys where stored.contains(key) {
+                defaults.removeObject(forKey: stored)
             }
         }
         ChatModePrefs.setMode("bypassPermissions", for: key, agent: "claude")
@@ -109,8 +131,8 @@ final class ChatProviderModelsTests: XCTestCase {
     @MainActor func testSwitchingProviderRestoresItsOwnMode() {
         let project = "provider-mode-" + UUID().uuidString
         defer {
-            for stored in UserDefaults.standard.dictionaryRepresentation().keys where stored.contains(project) {
-                UserDefaults.standard.removeObject(forKey: stored)
+            for stored in defaults.dictionaryRepresentation().keys where stored.contains(project) {
+                defaults.removeObject(forKey: stored)
             }
         }
         let state = ProjectViewState(project: project)
@@ -175,8 +197,8 @@ final class ChatProviderModelsTests: XCTestCase {
     @MainActor func testSwitchingAgentRestoresItsOwnModel() {
         let project = "provider-test-" + UUID().uuidString
         defer {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
+            for key in defaults.dictionaryRepresentation().keys where key.contains(project) {
+                defaults.removeObject(forKey: key)
             }
         }
         ChatAgentPrefs.setAgent("claude", for: project)

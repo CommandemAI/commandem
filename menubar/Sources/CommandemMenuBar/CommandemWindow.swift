@@ -68,7 +68,7 @@ enum ProjectPrefs {
     ]
 
     static func rename(from old: String, to new: String,
-                       in defaults: UserDefaults = .standard) {
+                       in defaults: UserDefaults = TestPrefsOverride.defaults) {
         guard old != new, !old.isEmpty, !new.isEmpty else { return }
         for key in listKeys {
             guard let raw = defaults.string(forKey: key), !raw.isEmpty else { continue }
@@ -431,7 +431,7 @@ struct CommandemWindowView: View {
     // then, or the prediction was wrong and the pane collapses -- the rare
     // reverse of the common jump). The perf latch (launchSettled) is untouched:
     // the companion still mounts at the same protected time.
-    @State private var launchReserveSecondPane = LaunchPaneReservation.expect(defaults: .standard)
+    @State private var launchReserveSecondPane = LaunchPaneReservation.expect(defaults: TestPrefsOverride.defaults)
     // Cache of "does the selected project have a polaris.toml" so the
     // roadmapCompanionProject body-property is syscall-free on every re-render.
     // Refreshed only when the selection changes (refreshCompanionToml), not per
@@ -976,7 +976,7 @@ struct CommandemWindowView: View {
     // selected project. opacity(0)+zero frame keeps them invisible while
     // still live (the shortcut fires when the window is key).
     @ViewBuilder private var shortcutButtons: some View {
-        let kbDefaults = UserDefaults.standard
+        let kbDefaults = TestPrefsOverride.defaults
         let openB = kbBinding(kbDefaults.string(forKey: "commandem.kb.openSelected") ?? "cmd+o", .openSelected)
         let ackB = kbBinding(kbDefaults.string(forKey: "commandem.kb.ackSelected") ?? "cmd+d", .ackSelected)
         let snoozeB = kbBinding(kbDefaults.string(forKey: "commandem.kb.snoozeSelected") ?? "cmd+e", .snoozeSelected)
@@ -1048,7 +1048,7 @@ struct CommandemWindowView: View {
     // treating Claude as the only provider.
     private var preferredUsageProvider: String {
         let selectedProvider = selection.map { chatRegistry.viewState(for: $0).chatAgent }
-        let configured = UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude"
+        let configured = TestPrefsOverride.defaults.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude"
         return UsageView.preferredProvider(selected: selectedProvider, configuredDefault: configured)
     }
 
@@ -1093,7 +1093,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
             PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
             PaletteCommand(title: "Configure Security") {
-                UserDefaults.standard.set(SettingsSection.security.rawValue,
+                TestPrefsOverride.defaults.set(SettingsSection.security.rawValue,
                                           forKey: "commandem.settingsTab")
                 showSettingsPane()
             },
@@ -1129,7 +1129,7 @@ struct CommandemWindowView: View {
     private static let customCommandsKey = "commandem.customCommands"
 
     private var customPaletteCommands: [PaletteCommand] {
-        let raw = (UserDefaults.standard.stringArray(forKey: Self.customCommandsKey)) ?? []
+        let raw = (TestPrefsOverride.defaults.stringArray(forKey: Self.customCommandsKey)) ?? []
         return raw.compactMap { entry in
             let parts = entry.components(separatedBy: "\u{1}")
             guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
@@ -1842,7 +1842,7 @@ struct CommandemWindowView: View {
         case "1": return true
         case "0": return false
         default:
-            let d = UserDefaults.standard
+            let d = TestPrefsOverride.defaults
             return d.object(forKey: "commandem.companionFullPane") as? Bool ?? true
         }
     }
@@ -2845,7 +2845,7 @@ struct CommandemWindowView: View {
                     Text(ConfigurationDestination.loadouts.title)
                 }
                 Button {
-                    UserDefaults.standard.set(SettingsSection.security.rawValue,
+                    TestPrefsOverride.defaults.set(SettingsSection.security.rawValue,
                                               forKey: "commandem.settingsTab")
                     showSettingsPane()
                 } label: {
@@ -3591,7 +3591,7 @@ struct CommandemWindowView: View {
             // left the file browser open lands on the Files destination; the
             // obsolete key is then removed so two persistence sources cannot
             // disagree.
-            let defaults = UserDefaults.standard
+            let defaults = TestPrefsOverride.defaults
             if defaults.object(forKey: "commandem.sidebarFiles") != nil {
                 if defaults.bool(forKey: "commandem.sidebarFiles") {
                     sidebarActivity = .files
@@ -3907,7 +3907,7 @@ struct CommandemWindowView: View {
             case ConfigurationDestination.loadouts.windowCommand:
                 showLoadoutManager = true
             case ConfigurationDestination.security.windowCommand:
-                UserDefaults.standard.set(SettingsSection.security.rawValue,
+                TestPrefsOverride.defaults.set(SettingsSection.security.rawValue,
                                           forKey: "commandem.settingsTab")
                 showSettingsPane()
             case ConfigurationDestination.allSettings.windowCommand, "settings":
@@ -5557,12 +5557,12 @@ struct ProjectRow: View, Equatable {
 enum ObserveBannerDismissals {
     private static let key = "commandem.observeBannerDismissed"
     static func isDismissed(_ project: String) -> Bool {
-        Set(UserDefaults.standard.stringArray(forKey: key) ?? []).contains(project)
+        Set(TestPrefsOverride.defaults.stringArray(forKey: key) ?? []).contains(project)
     }
     static func dismiss(_ project: String) {
-        var s = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        var s = Set(TestPrefsOverride.defaults.stringArray(forKey: key) ?? [])
         s.insert(project)
-        UserDefaults.standard.set(Array(s), forKey: key)
+        TestPrefsOverride.defaults.set(Array(s), forKey: key)
     }
 }
 

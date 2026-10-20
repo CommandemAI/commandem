@@ -38,7 +38,7 @@ enum AutoContinueConsult {
     }
 
     static let prefKey = "commandem.chat.autoContinueConsult"
-    static var enabled: Bool { UserDefaults.standard.bool(forKey: prefKey) }
+    static var enabled: Bool { TestPrefsOverride.defaults.bool(forKey: prefKey) }
 
     /// The tail window the consult is allowed to see. Bounded like the
     /// classifier's own window: a decision needs the parting words, not the
