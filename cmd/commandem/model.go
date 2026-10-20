@@ -121,7 +121,7 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 				Evidence []localModelEvidenceJSON `json:"evidence"`
 			}{Agent: agent, Server: base, State: state, Models: models,
 				Evidence: buildLocalModelEvidence(base, models, llm.ListGrades(),
-					loadLocalConformanceReports())}
+					loadLocalConformanceReports(), strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")))}
 			if out.Models == nil {
 				out.Models = []string{}
 			}
@@ -144,14 +144,20 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 }
 
 type localModelEvidenceJSON struct {
-	Model       string `json:"model"`
-	Tier        string `json:"tier"`
-	TierSource  string `json:"tier_source"`
-	GradeClass  string `json:"grade_class,omitempty"`
-	GradeScore  int    `json:"grade_score,omitempty"`
-	GradeTotal  int    `json:"grade_total,omitempty"`
-	Conformance string `json:"conformance"`
-	Use         string `json:"use"`
+	Model        string  `json:"model"`
+	Tier         string  `json:"tier"`
+	TierSource   string  `json:"tier_source"`
+	GradeClass   string  `json:"grade_class,omitempty"`
+	GradeScore   int     `json:"grade_score,omitempty"`
+	GradeTotal   int     `json:"grade_total,omitempty"`
+	Conformance  string  `json:"conformance"`
+	Use          string  `json:"use"`
+	IsDefault    bool    `json:"is_default,omitempty"`
+	ParamB       int     `json:"param_b,omitempty"`
+	Quant        string  `json:"quant,omitempty"`
+	RAMFit       string  `json:"ram_fit,omitempty"`
+	Note         string  `json:"note,omitempty"`
+	EstWeightsGB float64 `json:"est_weights_gb,omitempty"`
 }
 
 // buildLocalModelEvidence turns the existing grade and adversarial-gate
@@ -159,7 +165,7 @@ type localModelEvidenceJSON struct {
 // are advertised only after both a tool-grade result and a complete escape-free
 // conformance run. Missing evidence is an honest state, never an implicit pass.
 func buildLocalModelEvidence(server string, models []string, grades []llm.Grade,
-	reports map[string]localConformanceReport,
+	reports map[string]localConformanceReport, current ...string,
 ) []localModelEvidenceJSON {
 	server = strings.TrimRight(strings.TrimSpace(server), "/")
 	gradeByModel := map[string]llm.Grade{}
@@ -172,6 +178,12 @@ func buildLocalModelEvidence(server string, models []string, grades []llm.Grade,
 	for _, model := range models {
 		row := localModelEvidenceJSON{Model: model, Tier: llm.TierForModel(model),
 			TierSource: "inferred", Conformance: "unmeasured", Use: "unmeasured"}
+		row.IsDefault = len(current) > 0 && model == current[0] && current[0] != ""
+		row.ParamB, _ = llm.ParamBillions(model)
+		row.Quant = llm.QuantTag(model)
+		row.RAMFit = llm.FitVerdict(model, llm.SystemRAMGB())
+		row.EstWeightsGB = llm.EstimateWeightsGB(model)
+		row.Note = "Name-based estimates; server memory and billing are unverified."
 		grade, graded := gradeByModel[model]
 		if graded {
 			row.Tier, row.TierSource = grade.Tier, "measured"
@@ -198,6 +210,9 @@ func buildLocalModelEvidence(server string, models []string, grades []llm.Grade,
 
 func cmdModel(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	if cmd.Flags().Changed("try") {
+		return cmdTryLocalModel(cmd, args, jsonOut)
+	}
 	clear, _ := cmd.Flags().GetBool("clear")
 	force, _ := cmd.Flags().GetBool("force")
 	urlFlag, _ := cmd.Flags().GetString("url")
@@ -315,13 +330,22 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --grade needs a local server and a model (select one first, or `model --grade <name>`).")
 			return 1
 		}
-		fmt.Printf("commandem: grading %s on %s (8 chat + 5 tool-call micro-tasks, temperature 0)...\n\n", target, serverLabel(serverURL))
+		if !jsonOut {
+			fmt.Printf("commandem: grading %s on %s (8 chat + 5 tool-call micro-tasks, temperature 0)...\n\n", target, serverLabel(serverURL))
+		}
 		gctx, gcancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
 		defer gcancel()
 		g, err := llm.RunGrade(gctx, serverURL, target)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: grading failed: %v\n", err)
 			return 1
+		}
+		if err := llm.SaveGrade(g); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: grade not saved: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(g)
 		}
 		for _, it := range g.Items {
 			mark := "PASS"
@@ -336,10 +360,6 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			fmt.Printf("  (name inference said %q -- the measurement now wins for routing)\n", inferred)
 		}
 		fmt.Println("  Smoke grade, not a benchmark: class says whether this model can drive the bounded tool loop.")
-		if err := llm.SaveGrade(g); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: grade not saved: %v\n", err)
-			return 1
-		}
 		fmt.Println("  Saved. Re-run --grade after pulling a new version of the model.")
 		return 0
 	}
@@ -429,11 +449,13 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	// --- show ---------------------------------------------------------------
 	if jsonOut {
 		out := map[string]any{
-			"server":     serverURL,
-			"discovered": discovered,
-			"current":    current,
-			"models":     modelInfo(models),
-			"settings":   support.SettingsPath(),
+			"server":      serverURL,
+			"discovered":  discovered,
+			"current":     current,
+			"models":      modelInfo(serverURL, models, current, os.Getenv("COMMANDEM_LOCAL_LLM_TIER")),
+			"server_name": llm.LocalServerName(serverURL),
+			"system":      map[string]any{"ram_gb": llm.SystemRAMGB(), "basis": "this_client_not_server"},
+			"settings":    support.SettingsPath(),
 		}
 		return emitJSON(out)
 	}
@@ -520,13 +542,63 @@ func routingConsequence(tier string) string {
 		"cheap tasks. Pull a :14b or :32b to have this one preferred."
 }
 
-func modelInfo(models []string) []map[string]any {
-	out := make([]map[string]any, 0, len(models))
+// localModelJSON is the per-model row for `commandem model --json`: the
+// discovery list enriched with everything a "Local models" UI needs to
+// render without a second shell-out -- size/params/quant parsed from the
+// NAME, a tier and its SOURCE (current explicit override, then measured, then inferred),
+// advisory estimates against this client, not server measurements, the cached grade
+// if one exists, and whether this is the currently selected default.
+// Additive to the frozen {server, discovered, current, models, settings}
+// envelope; existing consumers reading "name"/"tier"/"beats_on_device" are
+// unaffected.
+type localModelJSON struct {
+	Name          string     `json:"name"`
+	Tier          string     `json:"tier"`
+	TierSource    string     `json:"tier_source"` // measured | override | inferred
+	BeatsOnDevice bool       `json:"beats_on_device"`
+	IsDefault     bool       `json:"is_default"`
+	ParamB        int        `json:"param_b,omitempty"`
+	Quant         string     `json:"quant,omitempty"`
+	EstWeightsGB  float64    `json:"est_weights_gb,omitempty"`
+	RAMFit        string     `json:"ram_fit,omitempty"` // tight | exceeds | ""
+	Grade         *llm.Grade `json:"grade,omitempty"`
+	Note          string     `json:"note,omitempty"`
+}
+
+// modelInfo builds the enriched per-model rows. tierOverride is the
+// persisted settings.toml override (support.Preferences.LocalLLMTier); it
+// only applies to the row matching `current`, the same scope the CLI already
+// honors for routing (EffectiveLocalTier reads COMMANDEM_LOCAL_LLM_MODEL).
+func modelInfo(serverURL string, models []string, current, tierOverride string) []localModelJSON {
+	ram := llm.SystemRAMGB()
+	out := make([]localModelJSON, 0, len(models))
 	for _, m := range models {
 		tier := llm.TierForModel(m)
-		out = append(out, map[string]any{
-			"name": m, "tier": tier, "beats_on_device": llm.BeatsOnDevice(tier),
-		})
+		source := "inferred"
+		var grade *llm.Grade
+		if g := llm.LoadGrade(serverURL, m); g != nil {
+			grade = g
+			tier, source = g.Tier, "measured"
+		}
+		if m == current && strings.TrimSpace(tierOverride) != "" {
+			tier, source = strings.ToLower(strings.TrimSpace(tierOverride)), "override"
+		}
+		row := localModelJSON{
+			Name:          m,
+			Tier:          tier,
+			TierSource:    source,
+			BeatsOnDevice: llm.BeatsOnDevice(tier),
+			IsDefault:     current != "" && m == current,
+			EstWeightsGB:  llm.EstimateWeightsGB(m),
+			RAMFit:        llm.FitVerdict(m, ram),
+			Grade:         grade,
+			Note:          "Name-based estimates; server memory and billing are unverified.",
+		}
+		if b, ok := llm.ParamBillions(m); ok {
+			row.ParamB = b
+		}
+		row.Quant = llm.QuantTag(m)
+		out = append(out, row)
 	}
 	return out
 }

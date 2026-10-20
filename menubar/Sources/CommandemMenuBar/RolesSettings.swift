@@ -270,7 +270,15 @@ struct RolesSettingsPane: View {
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red) }
         }
         .disabled(model.saving || commandemPath == nil)
-        .task(id: project) { await model.reload(path: commandemPath, project: project) }
+        .task(id: project) {
+            await model.reload(path: commandemPath, project: project)
+            // Roles can bind a role to `local/<model>` (internal/roles.Parse
+            // already accepts it), so the Model picker below needs the SAME
+            // discovered catalog the chat composer uses -- refreshLocal
+            // self-limits to once/minute, so this is cheap even though every
+            // settings-tab switch re-fires the .task.
+            await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
+        }
     }
 
     private func bindingRow(_ row: RolesSettingsPayload.RoleBinding) -> some View {
@@ -280,8 +288,8 @@ struct RolesSettingsPane: View {
                 Picker("Agent", selection: Binding(get: { row.agent }, set: {
                     save(task: false, key: row.role, value: $0)
                 })) {
-                    ForEach(Array(Set(shownAgents + [row.agent])).sorted(), id: \.self) {
-                        Text(ChatAgentPrefs.label($0)).tag($0)
+                    ForEach(Array(Set(shownAgents + [row.agent])).sorted(), id: \.self) { agentChoice in
+                        agentPickerLabel(agentChoice).tag(agentChoice)
                     }
                 }.labelsHidden()
                 Picker("Model", selection: Binding(get: { row.model.isEmpty ? "default" : row.model }, set: {
@@ -289,8 +297,8 @@ struct RolesSettingsPane: View {
                 })) {
                     ForEach(ChatProviderModels.models(for: row.agent,
                         selected: row.model.isEmpty ? "default" : row.model,
-                        preferencesRaw: catalogRaw), id: \.self) {
-                        Text(ChatProviderModels.label($0, agent: row.agent, preferencesRaw: catalogRaw)).tag($0)
+                        preferencesRaw: catalogRaw), id: \.self) { modelChoice in
+                        modelPickerLabel(modelChoice, agent: row.agent).tag(modelChoice)
                     }
                 }.labelsHidden()
                 Picker("Effort", selection: Binding(get: { row.effort ?? "" }, set: {
@@ -302,6 +310,32 @@ struct RolesSettingsPane: View {
                 }
             }
             Text("\(row.binding) (\(row.source))").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// The shared LOCAL badge on the "local" row of a role's AGENT picker.
+    @ViewBuilder
+    private func agentPickerLabel(_ agent: String) -> some View {
+        if agent == "local" {
+            Label(ChatAgentPrefs.label(agent), systemImage: LocalModelBadge.symbolName)
+                .help(LocalModelBadge.tooltip)
+        } else {
+            Text(ChatAgentPrefs.label(agent))
+        }
+    }
+
+    /// The shared LOCAL badge on each model of a `local`-agent role's MODEL
+    /// picker, with the discovered tier inline where there's room.
+    @ViewBuilder
+    private func modelPickerLabel(_ modelName: String, agent: String) -> some View {
+        let label = ChatProviderModels.label(modelName, agent: agent, preferencesRaw: catalogRaw)
+        if agent == "local", modelName != "default" {
+            let evidence = ChatProviderModels.localEvidence(for: modelName)
+            Label(label + (evidence.map { LocalModelBadge.inlineTier($0.tier) } ?? ""),
+                  systemImage: LocalModelBadge.symbolName)
+                .help(evidence?.estimateAdvisory ?? LocalModelBadge.tooltip)
+        } else {
+            Text(label)
         }
     }
 

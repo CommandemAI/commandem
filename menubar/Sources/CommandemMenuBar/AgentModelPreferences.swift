@@ -501,46 +501,73 @@ struct AgentModelSettingsView: View {
         GroupBox("Models") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(allModels, id: \.self) { model in
-                    HStack(spacing: 8) {
-                        Toggle("", isOn: Binding(
-                            get: { AgentModelPreferences.isModelVisible(model, agent: selectedAgent,
-                                                                         raw: catalogRaw) },
-                            set: { setModelVisible(model, visible: $0) }))
-                            .labelsHidden()
-                            .disabled(model == "default")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(modelLabel(model)).fontWeight(.medium)
-                            if modelLabel(model) != ChatProviderModels.label(model, agent: selectedAgent,
-                                                                             preferencesRaw: "") {
-                                Text(model).font(.caption).foregroundStyle(.secondary)
-                            }
-                            if selectedAgent == "local", model != "default",
-                               let evidence = ChatProviderModels.localEvidence(for: model) {
-                                Text(evidence.badge)
+                    let localEvidence = selectedAgent == "local" && model != "default"
+                        ? ChatProviderModels.localEvidence(for: model) : nil
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Toggle("", isOn: Binding(
+                                get: { AgentModelPreferences.isModelVisible(model, agent: selectedAgent,
+                                                                             raw: catalogRaw) },
+                                set: { setModelVisible(model, visible: $0) }))
+                                .labelsHidden()
+                                .disabled(model == "default")
+                            VStack(alignment: .leading, spacing: 2) {
+                                if selectedAgent == "local", model != "default" {
+                                    Label(modelLabel(model), systemImage: LocalModelBadge.symbolName)
+                                        .fontWeight(.medium)
+                                        .help(LocalModelBadge.tooltip)
+                                } else {
+                                    Text(modelLabel(model)).fontWeight(.medium)
+                                }
+                                if modelLabel(model) != ChatProviderModels.label(model, agent: selectedAgent,
+                                                                                 preferencesRaw: "") {
+                                    Text(model).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let localEvidence {
+                                    HStack(spacing: 6) {
+                                        Text(localEvidence.badge)
+                                        if !localEvidence.sizeCaption.isEmpty {
+                                            Text("· \(localEvidence.sizeCaption)")
+                                        }
+                                    }
                                     .font(.caption)
-                                    .foregroundStyle(evidence.use == "tools" ? Color.green : Color.secondary)
+                                    .foregroundStyle(localEvidence.use == "tools" ? Color.green : Color.secondary)
+                                    if let advisory = localEvidence.estimateAdvisory {
+                                        Text(advisory).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            Spacer()
+                            TextField("Display name", text: aliasBinding(model))
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 150)
+                            if selectedAgent == "local", model != "default", !modelIsSelected(model) {
+                                Button(isGlobal ? "Use globally" : "Use here") { useModel(model) }
+                                    .help(isGlobal ? "Make this the default Local model for all projects"
+                                                  : "Use this Local model for \(scopeProject)")
+                            }
+                            Button { moveModel(model, by: -1) } label: { Image(systemName: "arrow.up") }
+                                .disabled(model == "default" || allModels.firstIndex(of: model) == 1)
+                                .help("Move earlier")
+                            Button { moveModel(model, by: 1) } label: { Image(systemName: "arrow.down") }
+                                .disabled(model == "default" || allModels.last == model)
+                                .help("Move later")
+                            if providerConfig.customModels.contains(model) {
+                                Button(role: .destructive) { removeCustomModel(model) } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .help("Remove custom model")
                             }
                         }
-                        Spacer()
-                        TextField("Display name", text: aliasBinding(model))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 150)
-                        if selectedAgent == "local", model != "default", !modelIsSelected(model) {
-                            Button(isGlobal ? "Use globally" : "Use here") { useModel(model) }
-                                .help(isGlobal ? "Make this the default Local model for all projects"
-                                              : "Use this Local model for \(scopeProject)")
-                        }
-                        Button { moveModel(model, by: -1) } label: { Image(systemName: "arrow.up") }
-                            .disabled(model == "default" || allModels.firstIndex(of: model) == 1)
-                            .help("Move earlier")
-                        Button { moveModel(model, by: 1) } label: { Image(systemName: "arrow.down") }
-                            .disabled(model == "default" || allModels.last == model)
-                            .help("Move later")
-                        if providerConfig.customModels.contains(model) {
-                            Button(role: .destructive) { removeCustomModel(model) } label: {
-                                Image(systemName: "trash")
-                            }
-                            .help("Remove custom model")
+                        if selectedAgent == "local", model != "default" {
+                            LocalModelActionsRow(model: model, commandemPath: commandemPath,
+                                onGraded: {
+                                    Task {
+                                        await ChatProviderModels.refreshLocal(commandemPath: commandemPath, force: true)
+                                        preferenceRevision += 1
+                                    }
+                                },
+                                onChat: { chatWithModel(model) })
                         }
                     }
                     if model != allModels.last { Divider() }
@@ -634,6 +661,17 @@ struct AgentModelSettingsView: View {
         if isGlobal { ChatModelPrefs.setGlobalModel(model, for: selectedAgent) }
         else { ChatModelPrefs.setModel(model, for: scopeProject, agent: selectedAgent) }
         preferenceRevision += 1
+    }
+    /// "Chat with it": makes `model` the default Local agent+model for the
+    /// current scope (the same two writes "Use globally"/"Set agent" already
+    /// make separately), then closes Settings so the user lands back on the
+    /// Chat tab with it selected.
+    private func chatWithModel(_ model: String) {
+        useModel(model)
+        if isGlobal { setGlobalAgent("local") }
+        else { ChatAgentPrefs.setAgent("local", for: scopeProject) }
+        preferenceRevision += 1
+        dismiss()
     }
     private func aliasBinding(_ model: String) -> Binding<String> {
         Binding(get: { providerConfig.aliases[model] ?? "" }, set: { alias in
