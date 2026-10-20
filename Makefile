@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -94,6 +94,43 @@ vocab-recognition: build gallery
 	./commandem man --markdown "$$d/cli-reference.md" && \
 	node scripts/check_vocab_recognition.cjs "$$d" "$$d/cli-reference.md"
 
+# Shared by `universal` (plain `make install`, for distribution) AND
+# `install-native` (the git-hook-only single-arch install, see below):
+# refuse to install from a linked worktree (a `commandem workbench`). Its
+# tree can be AHEAD of main with unreviewed work, and unlike the hooks
+# (which install only from main HEAD after a land, scripts/git-hooks/
+# post-merge), a hand-run `make install` here had no such check -- one
+# did run from a workbench commit and silently reverted 3 fixes already
+# on main, because the recipe's own last-installed-sha bookkeeping then
+# recorded the workbench's SHA as "last installed", blocking the next
+# real main install as stale (is_stale in scripts/git-hooks/post-commit).
+# Refused by default; COMMANDEM_INSTALL_FROM_WORKTREE=1 is the named,
+# logged override for a deliberate workbench-local smoke install.
+define WORKTREE_GUARD
+	@git_dir="$$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"; common_dir="$$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; \
+	if [ -n "$$git_dir" ] && [ -n "$$common_dir" ] && [ "$$git_dir" != "$$common_dir" ]; then \
+		if [ -n "$(COMMANDEM_INSTALL_FROM_WORKTREE)" ]; then \
+			echo "make $@: installing from a linked worktree ($$(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2; \
+		else \
+			echo "make $@: refusing to install from a linked worktree ($$(pwd))." >&2; \
+			echo "make $@: install only from the primary checkout's main HEAD (see CLAUDE.md 'Install only from main HEAD')." >&2; \
+			echo "make $@: set COMMANDEM_INSTALL_FROM_WORKTREE=1 to override deliberately." >&2; \
+			exit 1; \
+		fi; \
+	fi
+endef
+
+# Record what was installed for the post-commit monotonic-install guard
+# (scripts/git-hooks/post-commit, is_stale), shared by `universal` and
+# `install-native`. Its skip message tells you to "run make install
+# yourself if this is deliberate" -- without this line a manual install
+# left the stale record in place and kept every later hook install
+# blocked. A dirty tree is recorded as its HEAD (best effort; the guard
+# only compares commits).
+define RECORD_LAST_INSTALLED_GO_SHA
+	@d="$$(git rev-parse --git-common-dir 2>/dev/null)" && mkdir -p "$$d/commandem-hook" && git rev-parse HEAD > "$$d/commandem-hook/last-installed-go-sha" 2>/dev/null || true
+endef
+
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
 # Intel build (common: a Homebrew/installer Go under Rosetta on Apple
@@ -102,42 +139,59 @@ vocab-recognition: build gallery
 # warning. A universal binary runs natively on Apple Silicon (no
 # Rosetta, no warning) and still runs on Intel Macs. commandem is pure
 # Go stdlib (CGO off), so cross-compiling both slices is clean.
+#
+# `make install` STAYS UNIVERSAL -- this is the distribution build (a
+# fresh machine's own arch is unknown in advance, and `make verify-
+# install`/`verify-architectures` check against a universal install). The
+# git-hook commit path (scripts/git-hooks/post-commit, post-merge) does
+# NOT call this target: it calls `install-native` below, a single-arch
+# build for the committer's OWN machine, because the amd64 slice is pure
+# overhead on every local commit a native-arch Mac makes (see
+# install-native's comment for the measured cost). A hand-run `make
+# install` is unaffected either way.
 install: universal
 universal:
-	@# Refuse to install from a linked worktree (a `commandem workbench`): its
-	@# tree can be AHEAD of main with unreviewed work, and unlike the hooks
-	@# (which install only from main HEAD after a land, scripts/git-hooks/
-	@# post-merge), a hand-run `make install` here had no such check -- one
-	@# did run from a workbench commit and silently reverted 3 fixes already
-	@# on main, because this recipe's last line below then recorded the
-	@# workbench's SHA as "last installed", blocking the next real main
-	@# install as stale (is_stale in scripts/git-hooks/post-commit). Refused
-	@# by default; COMMANDEM_INSTALL_FROM_WORKTREE=1 is the named, logged
-	@# override for a deliberate workbench-local smoke install.
-	@git_dir="$$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"; common_dir="$$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; \
-	if [ -n "$$git_dir" ] && [ -n "$$common_dir" ] && [ "$$git_dir" != "$$common_dir" ]; then \
-		if [ -n "$(COMMANDEM_INSTALL_FROM_WORKTREE)" ]; then \
-			echo "make install: installing from a linked worktree ($$(pwd)) -- COMMANDEM_INSTALL_FROM_WORKTREE=1 set, proceeding deliberately." >&2; \
-		else \
-			echo "make install: refusing to install from a linked worktree ($$(pwd))." >&2; \
-			echo "make install: install only from the primary checkout's main HEAD (see CLAUDE.md 'Install only from main HEAD')." >&2; \
-			echo "make install: set COMMANDEM_INSTALL_FROM_WORKTREE=1 to override deliberately." >&2; \
-			exit 1; \
-		fi; \
-	fi
+	$(call WORKTREE_GUARD)
 	@mkdir -p "$(GOBINDIR)"
 	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/commandem-arm64 ./cmd/commandem
 	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/commandem-amd64 ./cmd/commandem
 	lipo -create -output "$(GOBINDIR)/commandem" /tmp/commandem-arm64 /tmp/commandem-amd64
 	@rm -f /tmp/commandem-arm64 /tmp/commandem-amd64
 	@file "$(GOBINDIR)/commandem"
-	@# Record what was installed for the post-commit monotonic-install guard
-	@# (scripts/git-hooks/post-commit, is_stale). Its skip message tells you
-	@# to "run make install yourself if this is deliberate" -- without this
-	@# line a manual install left the stale record in place and kept every
-	@# later hook install blocked. A dirty tree is recorded as its HEAD
-	@# (best effort; the guard only compares commits).
-	@d="$$(git rev-parse --git-common-dir 2>/dev/null)" && mkdir -p "$$d/commandem-hook" && git rev-parse HEAD > "$$d/commandem-hook/last-installed-go-sha" 2>/dev/null || true
+	$(call RECORD_LAST_INSTALLED_GO_SHA)
+
+# `make install-native` -- single-native-arch (`go env GOARCH`) install,
+# for the git-hook commit path ONLY (scripts/git-hooks/post-commit and
+# post-merge point at this target, not `install`/`universal`). `make
+# install` STAYS UNIVERSAL above; this is an ADDITIVE target, never a
+# replacement, so `make verify-install` (which gates a universal `make
+# install` + the packaged menubar app) is unaffected.
+#
+# Trigger/evidence (2026-10-20 audit, load ~40 so the absolute numbers
+# are inflated -- see the commit introducing this target for a load-aware
+# re-measure): the amd64 cross-compile slice alone -- the half of
+# `universal` a native arm64 Mac never runs -- cost ~7s warm / ~19s cold
+# on top of the native build, paid SYNCHRONOUSLY on every Go-touching
+# commit by post-commit/post-merge. The only local consumer of
+# ~/go/bin/commandem is this Mac's own menubar app, which execs the
+# native slice either way; the amd64 slice exists for DISTRIBUTION (an
+# Intel Mac, or a Rosetta-hosted Go toolchain producing an Intel-only
+# binary), not for a native machine's own commits.
+#
+# Same version ldflags stamp as `universal`, and the same build-to-a-
+# scratch-file-then-replace-only-on-success behavior (`go build -o <tmp>
+# && mv <tmp> <dest>` -- the single-arch analog of universal's build-to-
+# /tmp-then-lipo-into-place: either half failing leaves the installed
+# binary untouched), and the same linked-worktree refusal as `universal`.
+install-native:
+	$(call WORKTREE_GUARD)
+	@mkdir -p "$(GOBINDIR)"
+	@native_tmp="$$(mktemp /tmp/commandem-native.XXXXXX)" && \
+	native_arch="$$(go env GOARCH)" && \
+	CGO_ENABLED=0 GOARCH="$$native_arch" go build $(LDFLAGS) -o "$$native_tmp" ./cmd/commandem && \
+	mv -f "$$native_tmp" "$(GOBINDIR)/commandem"
+	@file "$(GOBINDIR)/commandem"
+	$(call RECORD_LAST_INSTALLED_GO_SHA)
 
 setup-signing:
 	./menubar/setup-signing.sh

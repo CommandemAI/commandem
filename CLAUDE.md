@@ -2689,9 +2689,14 @@ owned paths after restoring, and never drop another lane's stash.
 (commandem only). It installs `scripts/git-hooks/post-commit`, which
 rebuilds + installs the artifact a commit changed so the running app
 never executes stale logic: a Go change (`cmd/`/`internal/`/`go.mod`)
-triggers `make install` (the menubar execs `~/go/bin/commandem`, which a
-bare commit does NOT refresh); a `menubar/` change triggers a
-background `./menubar/build.sh release install`. This closes the gap
+triggers `make install-native` (the menubar execs `~/go/bin/commandem`,
+which a bare commit does NOT refresh); a `menubar/` change triggers a
+background `./menubar/build.sh release install`. `make install-native`
+builds only `go env GOARCH` -- this Mac's own arch -- instead of plain
+`make install`'s universal arm64+amd64 build, since a committer's
+machine only ever runs its own slice locally (measured ~7-19s saved per
+commit, 2026-10-20); `make install` itself stays universal and is what
+distribution / `make verify-install` still use. This closes the gap
 where a "fixed + committed" change silently kept running the old binary
 in the app. Workbench (`agent/*`) commits do NOT install (2026-10-13: an uncleared
 workbench candidate reached the owner's app that way) but DO still capture a
@@ -2702,10 +2707,10 @@ dedup would record it twice. `make hooks` also installs a `post-merge`
 hook, so `commandem workbench land`'s ff-merge into main in the primary
 checkout installs (and captures memory for) the WHOLE landed range
 (`COMMANDEM_HOOK_RANGE=ORIG_HEAD..HEAD`), not just its own HEAD. Install
-only from main HEAD: `make install`/`./menubar/build.sh ... install` both
-refuse to run from a linked worktree (`COMMANDEM_INSTALL_FROM_WORKTREE=1` is
-the logged override) so a workbench's stray `make install` can no longer
-silently revert work already on main. A plain `git pull` on main (merge)
+only from main HEAD: `make install`/`make install-native`/`./menubar/build.sh
+... install` all refuse to run from a linked worktree
+(`COMMANDEM_INSTALL_FROM_WORKTREE=1` is the logged override) so a workbench's
+stray install can no longer silently revert work already on main. A plain `git pull` on main (merge)
 triggers post-merge and installs; `git pull --rebase` does not (no merge
 happens). `commandem workbench land` relays the merge's own output
 (including the installer's) to its own stdout, so a failed install is

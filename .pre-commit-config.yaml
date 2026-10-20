@@ -9,12 +9,23 @@ repos:
       - id: go-fmt
   - repo: local
     hooks:
-      - id: go-vet-all
-        name: go vet ./...
-        entry: bash -c 'go vet ./...'
-        language: system
-        pass_filenames: false
-        types: [go]
+      # Scoped vet (2026-10-20 hooks audit): `go vet ./...` over all 191
+      # packages cost 16.9s cold / 6.5s warm on every commit touching any
+      # .go file. go-vet-changed.sh vets only the packages holding a
+      # changed .go file plus every package that (transitively) imports
+      # one of them, falling back to the full ./... whenever that scoping
+      # could be wrong (go.mod/go.sum changed, an empty/unknown change
+      # set, or any computation step failing) -- see the script's own
+      # header for the full mechanism. `files:` matches go.mod/go.sum too
+      # (a deliberate widening past `.go$` alone) so a dependency-only
+      # commit still reaches the script and gets the ./... fallback,
+      # rather than skipping vet outright.
+      - id: go-vet-changed
+        name: go vet (changed packages + dependents)
+        entry: scripts/git-hooks/go-vet-changed.sh
+        language: script
+        pass_filenames: true
+        files: '(\.go$)|(^go\.(mod|sum)$)'
       # Staged at pre-push, not pre-commit (hooks-audit decision, owner
       # approved): the ~20s warm test run was ~85% of the parallel-session
       # stash-race window documented in CLAUDE.md. Tests now gate every PUSH
