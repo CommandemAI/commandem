@@ -145,6 +145,7 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
         window.orderFrontRegardless()
         defer { quiet.busy = false; plain.busy = false; narrow.busy = false; window.orderOut(nil); window.close() }
         try await Task.sleep(nanoseconds: 400_000_000)
+        try await quiesce(window)
         try snapshot(window, tag: "idle", directory: directory)
         quiet.busy = true
         plain.busy = true
@@ -155,19 +156,23 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
         narrow.turnStartedAt = start
         for (delay, tag) in [(100_000_000, "mounted-busy-100ms"), (400_000_000, "mounted-busy-500ms")] {
             try await Task.sleep(nanoseconds: UInt64(delay))
+            try await quiesce(window)
             try snapshot(window, tag: tag, directory: directory)
         }
         defaults.set("reticulating", forKey: CustomMessages.thinkingWordsKey)
         try await Task.sleep(nanoseconds: 500_000_000)
+        try await quiesce(window)
         try snapshot(window, tag: "long-settled", directory: directory)
         defaults.set("vibing", forKey: CustomMessages.thinkingWordsKey)
         for (delay, tag) in [(100_000_000, "long-to-short-100ms"), (400_000_000, "long-to-short-500ms"),
                              (700_000_000, "long-to-short-1200ms")] {
             try await Task.sleep(nanoseconds: UInt64(delay))
+            try await quiesce(window)
             try snapshot(window, tag: tag, directory: directory)
         }
         defaults.set("  vibing  ", forKey: CustomMessages.thinkingWordsKey)
         try await Task.sleep(nanoseconds: 300_000_000)
+        try await quiesce(window)
         try snapshot(window, tag: "trimmed-custom", directory: directory)
         for (seconds, tag) in [(605.0, "minutes"), (3665.0, "hours"), (36005.0, "long-hours")] {
             let date = Date().addingTimeInterval(-seconds)
@@ -175,15 +180,18 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
             plain.turnStartedAt = date
             narrow.turnStartedAt = date
             try await Task.sleep(nanoseconds: 400_000_000)
+            try await quiesce(window)
             try snapshot(window, tag: tag, directory: directory)
         }
         defaults.set("Reviewing the campaign objectives and coordinating the next mission", forKey: CustomMessages.thinkingWordsKey)
         try await Task.sleep(nanoseconds: 500_000_000)
+        try await quiesce(window)
         try snapshot(window, tag: "custom-long", directory: directory)
         defaults.set("vibing,reticulating", forKey: CustomMessages.thinkingWordsKey)
         var rotatedWordEdges: [Double] = []
         for index in 0..<12 {
             try await Task.sleep(nanoseconds: 250_000_000)
+            try await quiesce(window)
             rotatedWordEdges.append(try XCTUnwrap(snapshot(window, tag: "rotating-\(index)", directory: directory)))
         }
         XCTAssertGreaterThan(try XCTUnwrap(rotatedWordEdges.max()) - XCTUnwrap(rotatedWordEdges.min()), 10,
@@ -193,15 +201,52 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
         print("activity-spacing-directory \(directory.path)")
     }
 
-    @discardableResult
-    private func snapshot(_ window: NSWindow, tag: String, directory: URL) throws -> Double? {
+    private func captureWindowImage(_ window: NSWindow) throws -> CGImage {
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
             throw XCTSkip("Own-window capture unavailable; no permission requested")
         }
         let capture = unsafeBitCast(symbol, to: Capture.self)
-        let image = try XCTUnwrap(capture(.null, CGWindowListOption.optionIncludingWindow.rawValue,
-                                         CGWindowID(window.windowNumber), CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue())
+        return try XCTUnwrap(capture(.null, CGWindowListOption.optionIncludingWindow.rawValue,
+                                     CGWindowID(window.windowNumber), CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue())
+    }
+
+    /// Wait for the window's actual rendered content to quiesce before
+    /// capturing, rather than trusting a fixed sleep to have been long
+    /// enough. Every state mutation this test makes (a busy flip, a new
+    /// `turnStartedAt`, a `defaults.set`) reaches the screen only through an
+    /// async chain this Task's own sleep does not bound: SwiftUI re-render ->
+    /// NSHostingView layout -> real window-server compositing. Under heavy
+    /// host load that chain can still be in flight once a fixed duration
+    /// elapses, so poll the actual captured ink to quiescence (unchanged
+    /// across consecutive probes) instead of guessing a duration. This is
+    /// additive -- the original nominal delay before each call is kept as a
+    /// floor, preserving each checkpoint's intended timing; this only adds a
+    /// generous, bounded wait for the render to have actually landed. It
+    /// never forces convergence toward any particular value, so it is safe
+    /// even for the rotating-word loop, which deliberately samples across
+    /// time: a capture that is already settled when probed returns at once.
+    private func quiesce(_ window: NSWindow, timeout: TimeInterval = 5.0) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last: String?
+        var stableTicks = 0
+        while Date() < deadline {
+            let image = try captureWindowImage(window)
+            let probe = try inkGeometry(image, row: 0)
+            if probe == last {
+                stableTicks += 1
+                if stableTicks >= 3 { return }
+            } else {
+                stableTicks = 0
+            }
+            last = probe
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+    }
+
+    @discardableResult
+    private func snapshot(_ window: NSWindow, tag: String, directory: URL) throws -> Double? {
+        let image = try captureWindowImage(window)
         let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         try data.write(to: directory.appendingPathComponent("\(tag).png"))
         let quiet = try inkGeometry(image, row: 0)

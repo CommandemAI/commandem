@@ -73,18 +73,22 @@ final class ChatElapsedClockTests: XCTestCase {
         window.orderFrontRegardless()
         defer { chat.busy = false; window.orderOut(nil); window.close() }
 
-        try await Task.sleep(nanoseconds: 1_200_000_000)
-        let firstImage = try captureOwnWindow(window)
-        try save(firstImage, to: evidence.appendingPathComponent("first.png"))
-        let firstClock = try clockRegion(firstImage)
-        try save(firstClock, to: evidence.appendingPathComponent("first-clock.png"))
-        let firstPixels = try pixels(firstClock)
-        try await Task.sleep(nanoseconds: 3_200_000_000)
-        let lastImage = try captureOwnWindow(window)
-        try save(lastImage, to: evidence.appendingPathComponent("last.png"))
-        let lastClock = try clockRegion(lastImage)
-        try save(lastClock, to: evidence.appendingPathComponent("last-clock.png"))
-        let lastPixels = try pixels(lastClock)
+        // Each wait below polls for the EXACT condition the following
+        // assertion checks (never a looser one), instead of a fixed sleep.
+        // Under heavy host load the render chain (SwiftUI -> NSHostingView
+        // layout -> window-server composite) and, for the ticking cases, the
+        // real wall-clock second the one-Hz timer needs, can both take
+        // longer than a guessed fixed duration -- a fixed sleep then either
+        // raced a render that hadn't landed, or didn't give the clock enough
+        // real ticks to show a visible difference. Polling with a generous
+        // cap gives both cases the time they actually need while still
+        // returning immediately once the condition is already true.
+        let firstPixels = try await pollForClockRegion(window, timeout: 10, tag: "first", evidence: evidence) {
+            hasVisiblePixels($0)
+        }
+        let lastPixels = try await pollForClockRegion(window, timeout: 20, tag: "last", evidence: evidence) {
+            changedPixelCount(firstPixels, $0) > 25
+        }
         XCTAssertTrue(hasVisiblePixels(firstPixels), "Mounted activity clock must paint immediately")
         XCTAssertTrue(hasVisiblePixels(lastPixels), "The second capture must not be a blank-render false positive")
         let changed = changedPixelCount(firstPixels, lastPixels)
@@ -97,20 +101,71 @@ final class ChatElapsedClockTests: XCTestCase {
         // A new start re-keys the clock without displaying stale previous-turn
         // state. Ending a turn unmounts the clock, not merely a hidden timer.
         chat.turnStartedAt = Date().addingTimeInterval(-5)
-        try await Task.sleep(nanoseconds: 1_200_000_000)
-        let restartImage = try captureOwnWindow(window)
-        try save(restartImage, to: evidence.appendingPathComponent("restart.png"))
-        let restartClock = try clockRegion(restartImage)
-        try save(restartClock, to: evidence.appendingPathComponent("restart-clock.png"))
-        let restartPixels = try pixels(restartClock)
+        let restartPixels = try await pollForClockRegion(window, timeout: 10, tag: "restart", evidence: evidence) {
+            changedPixelCount($0, lastPixels) > 25
+        }
         XCTAssertTrue(hasVisiblePixels(restartPixels))
         XCTAssertGreaterThan(changedPixelCount(restartPixels, lastPixels), 25,
                              "New start must replace the previous elapsed display")
         chat.busy = false
-        try await Task.sleep(nanoseconds: 300_000_000)
-        let idleImage = try captureOwnWindow(window)
-        try save(idleImage, to: evidence.appendingPathComponent("idle.png"))
-        XCTAssertFalse(try hasVisiblePixels(pixels(clockRegion(idleImage))), "Idle must contain no clock")
+        let idlePixels = try await pollForClockRegion(window, timeout: 10, tag: "idle", evidence: evidence) {
+            !hasVisiblePixels($0)
+        }
+        XCTAssertFalse(hasVisiblePixels(idlePixels), "Idle must contain no clock")
+    }
+
+    /// Poll by repeatedly taking a FRESH capture of the clock region and
+    /// testing the given predicate against it, returning the EXACT data
+    /// that satisfied the predicate (and saving ITS evidence PNGs) --
+    /// never a later, separately-taken capture. The first version of this
+    /// conversion captured once inside the poll condition (discarded) and
+    /// again, independently, right after the poll returned; those two
+    /// captures could diverge, because this environment's window-server
+    /// capture occasionally hands back a one-off noisy/stale frame. That
+    /// divergence reproduced BOTH directions in a 15-run diagnostic batch:
+    /// the "last" wait sometimes reported a change on its very first probe
+    /// (0.01s in) yet the real before/after comparison then read 0 changed
+    /// pixels, and other times it ran the full 20s timeout reporting 0
+    /// changed pixels despite real time clearly having passed. Requiring
+    /// the SAME capture on two consecutive probes (50ms apart) before
+    /// accepting it filters out a one-off bad frame -- a genuine value is
+    /// stable for a full one-Hz tick period, a torn/stale read is not.
+    ///
+    /// A thrown error (captureOwnWindow's own XCTSkip when the window
+    /// server has nothing to hand back yet) is retried rather than treated
+    /// as permanent: removing the original fixed floor sleep exposed a real
+    /// race the floor used to paper over -- the very first capture attempt
+    /// can land before `orderFrontRegardless()`'s window is actually
+    /// composited, which this code cannot tell apart from a genuinely
+    /// permission-less environment. A truly permission-less host still
+    /// ends up skipping, just after this call's own timeout.
+    @discardableResult
+    private func pollForClockRegion(_ window: NSWindow, timeout: TimeInterval, tag: String, evidence: URL,
+                                     until predicate: (Data) -> Bool) async throws -> Data {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastError: Error?
+        var previous: Data?
+        while Date() < deadline {
+            do {
+                let image = try captureOwnWindow(window)
+                let clock = try clockRegion(image)
+                let data = try pixels(clock)
+                if predicate(data), data == previous {
+                    try save(image, to: evidence.appendingPathComponent("\(tag).png"))
+                    try save(clock, to: evidence.appendingPathComponent("\(tag)-clock.png"))
+                    return data
+                }
+                previous = data
+                lastError = nil
+            } catch {
+                lastError = error
+                previous = nil
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if let lastError { throw lastError }
+        XCTFail("INVALID_CLOCK_CAPTURE_TIMEOUT: \(tag) condition never became true within \(timeout)s")
+        throw CocoaError(.featureUnsupported)
     }
 
     private func captureOwnWindow(_ window: NSWindow) throws -> CGImage {

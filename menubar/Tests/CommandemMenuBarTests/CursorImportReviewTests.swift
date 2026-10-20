@@ -820,17 +820,58 @@ final class CursorImportReviewTests: XCTestCase {
         try export(scrolledPNG, name: "64-cursor-preview-review-scrolled.png")
     }
 
-    private func settle(_ host: NSView) {
+    /// Poll for the rendered bitmap to actually stop changing, instead of a
+    /// fixed 0.15s guess. The SwiftUI re-render each call site here waits on
+    /// (an editField's delegate callback, or an AX press) lands on the main
+    /// run loop asynchronously relative to this call; under heavy host load
+    /// that re-render can still be in flight once a fixed duration elapses,
+    /// while on a quiet host the fixed duration was pure dead time that only
+    /// widened this test's exposure window to unrelated ambient interference
+    /// (see CursorReviewForegroundObservation, which watches system-wide
+    /// foreground-app identity for the whole test's real duration). Caps
+    /// generously so a genuinely wedged render still fails instead of
+    /// hanging.
+    /// `floor` guards a race pure stability cannot see on its own: if the
+    /// re-render this call is waiting on has not been scheduled on the main
+    /// run loop YET, the first poll or two reads the OLD, already-settled
+    /// bitmap as "unchanged" -- indistinguishable, from in here, from
+    /// "already caught up". Requiring at least the original nominal
+    /// duration to elapse before stability can end the wait gives the
+    /// re-render a real floor to have STARTED in (the AppKitTranscriptView
+    /// settle() helper hit exactly this, confirmed in a combined-file run:
+    /// a sibling test's identity-change hop was read as already-settled
+    /// before it had even been dispatched).
+    private func settle(_ host: NSView, timeout: TimeInterval = 5.0, floor: TimeInterval = 0.15) {
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        host.layoutSubtreeIfNeeded()
-        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        let start = Date()
+        let deadline = start.addingTimeInterval(timeout)
+        var last: Data?
+        var stableTicks = 0
+        var finalBitmap: NSBitmapImageRep?
+        while Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            host.layoutSubtreeIfNeeded()
+            guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                XCTFail("INVALID_CURSOR_UI_INSTRUMENT: owned bitmap unavailable")
+                return
+            }
             host.cacheDisplay(in: host.bounds, to: bitmap)
-            XCTAssertGreaterThan(bitmap.pixelsWide, 0)
-            XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
-        } else { XCTFail("INVALID_CURSOR_UI_INSTRUMENT: owned bitmap unavailable") }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        host.layoutSubtreeIfNeeded()
+            finalBitmap = bitmap
+            let current = bitmap.bitmapData.map { Data(bytes: $0, count: bitmap.bytesPerRow * bitmap.pixelsHigh) }
+            if current == last {
+                stableTicks += 1
+                if stableTicks >= 2, Date().timeIntervalSince(start) >= floor { break }
+            } else {
+                stableTicks = 0
+            }
+            last = current
+        }
+        guard let bitmap = finalBitmap else {
+            XCTFail("INVALID_CURSOR_UI_INSTRUMENT: owned bitmap unavailable")
+            return
+        }
+        XCTAssertGreaterThan(bitmap.pixelsWide, 0)
+        XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
     }
 
     private func editField(_ placeholder: String, value: String, in host: NSView) throws {
@@ -977,7 +1018,26 @@ private final class CursorReviewForegroundObservation {
 
     init() throws {
         _ = NSApplication.shared
-        foregroundPID = try XCTUnwrap(NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        // Settle any already-in-flight foreground transition before
+        // latching the baseline, mirroring finish()'s own drain below.
+        // Capturing a baseline mid-transition would make this observation
+        // see a "change" the instant that transition completes, even
+        // though nothing this test does caused it.
+        let settleDeadline = Date().addingTimeInterval(1.0)
+        var lastSeen = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var stableTicks = 0
+        while Date() < settleDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            let current = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            if current == lastSeen {
+                stableTicks += 1
+                if stableTicks >= 2 { break }
+            } else {
+                stableTicks = 0
+            }
+            lastSeen = current
+        }
+        foregroundPID = try XCTUnwrap(lastSeen)
         guard foregroundPID != ProcessInfo.processInfo.processIdentifier,
               NSApp.activationPolicy() == .prohibited, !NSApp.isActive, NSApp.keyWindow == nil else {
             XCTFail("INVALID_CURSOR_UI_INSTRUMENT: require an already prohibited inactive keyless test process")
