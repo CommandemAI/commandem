@@ -944,6 +944,55 @@ requirement = "All nine static-admitted candidates complete their four modes und
 verdict = "fail"
 evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop rule halted the sample after 1 of 9 candidates; 22871, 23412, 24570, 24870, 25775, 26208, 26291 and 26466 remain untested"]
 
+[[experiment]]
+name = "matplotlib-eight-image-offline-preflight-20261020"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/swebench-matplotlib-eight-image-preflight-results.md (workbench agent/claude-research)"
+mission_id = "m-5afd29d2"
+prereg_path = "docs/design-486-matplotlib-eight-image-preflight.md"
+results_paths = ["docs/swebench-matplotlib-eight-image-preflight-results.md"]
+data_paths = []
+models = []
+model_source = "zero model or provider calls by design; only `docker pull`, an offline editable build and local pytest ran"
+model_evidence = []
+billing_route = "none"
+spend_source = "reported"
+spend_evidence = ["docs/swebench-matplotlib-eight-image-preflight-results.md: zero model/provider calls; three Docker image pulls plus offline editable builds and local pytest runs only"]
+spend_usd = 0.0
+headline = "Eight-image offline preparation preflight (task 486.5, 22865 excluded per owner 2026-10-20) stopped at its frozen rule after 3 of 8 candidates: NO_GO at the sample level. 22871 and 23412 PASSED all 4 modes cleanly (6 of 13 statically admitted images now validated). 24570 passed C1-C3 but failed C4 on its third mode: the same partial-discrimination mechanism as 22865 (`if align == 'bottom'` guards the impossible assertion, so only 1 of 2 declared targets fails under the gold patch). 24870, 25775, 26208, 26291 and 26466 remain untested. No generation batch authorized."
+evidence = ["docs/swebench-matplotlib-eight-image-preflight-results.md", "research-archive/swebench-matplotlib-eight-image-preflight-20261020/VERDICT.json (private, hash-bound)"]
+
+[experiment.owner_approval]
+date = "2026-10-20"
+quote = "do all of those and approve experimental progress / Matplotlib: exclude 22865 and run the remaining 8 (no model calls)"
+scope = "zero-model Matplotlib preparation preflight only, 22865 excluded"
+source = "owner, relayed by the coordinator, 2026-10-20"
+
+[[experiment.criteria]]
+name = "22871 and 23412 C1-C4 clean discrimination"
+requirement = "Offline inventory, no-index editable build, exact pytest collection, and both-direction discrimination (original/gold PASS, mutant/gold FAIL) succeed for every declared target, in both reset and kept modes."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-eight-image-preflight-results.md: measured mode table, all 8 modes across both candidates"]
+
+[[experiment.criteria]]
+name = "24570 C4 discriminating control"
+requirement = "Original/gold PASSES and mutant/gold FAILS every declared FAIL_TO_PASS target, in both reset and kept modes."
+verdict = "fail"
+evidence = ["docs/swebench-matplotlib-eight-image-preflight-results.md: mutant.reset shows test_packers[bottom] FAILED but test_packers[top] PASSED under the same gold patch"]
+
+[[experiment.criteria]]
+name = "eight-candidate sample coverage"
+requirement = "All eight remaining static-admitted candidates complete their four modes under the frozen stop rule."
+verdict = "fail"
+evidence = ["docs/swebench-matplotlib-eight-image-preflight-results.md: the stop rule halted the sample after 3 of 8 candidates; 24870, 25775, 26208, 26291 and 26466 remain untested"]
+
+[[experiment.criteria]]
+name = "pre-execution discriminating control"
+requirement = "A hermetic, zero-Docker/zero-model control must be exercised before any image pull, with both a positive and at least one negative case."
+verdict = "pass"
+evidence = ["scripts/capstone/test_swebench_matplotlib_eight.py: 16/16 pass (one positive full-bound-execution control, multiple negative tamper/timeout/bad-identity controls); existing nine/versions/offline suites re-run 37/37 pass as a regression check"]
+
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
   id = "c-bb8ecbdb"
@@ -7539,6 +7588,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Nine-image offline preflight (task 486.5) executed 2026-10-15, zero model calls: NO_GO. Preregistered docs/design-486-matplotlib-nine-image-preflight.md, frozen root research-archive/swebench-matplotlib-nine-image-preflight-20261015. Only 1 of 9 candidates attempted (22865) before the stop rule halted the sample: its offline prep/build/collection (C1-C3) passed, but C4 discrimination failed -- the added mutant assertion is guarded by 'if extend == both', so only 1 of its 3 parametrized FAIL_TO_PASS targets actually fails under the gold patch, not all 3. Genuine construct finding, not infra. The other 8 (22871, 23412, 24570, 24870, 25775, 26208, 26291, 26466) remain completely untested. Results: docs/swebench-matplotlib-nine-image-preflight-results.md. No generation batch authorized; the 2026-10-04 construct-validity NO-GO is unchanged."
     at = "2026-10-15T18:22:38Z"
+
+  [[mission.comment]]
+    text = "Eight-image offline preflight (task 486.5) executed 2026-10-20, owner-approved ('do all of those and approve experimental progress' / 'Matplotlib: exclude 22865 and run the remaining 8, no model calls'), zero model calls: NO_GO at the sample level, but a genuine mixed result. Preregistered docs/design-486-matplotlib-eight-image-preflight.md (new sibling module swebench_matplotlib_eight.py/_sample.py generalizing the nine-image wrapper, plus a 16/16-pass hermetic pre-execution unit-test control exercised before any Docker image was touched), frozen root research-archive/swebench-matplotlib-eight-image-preflight-20261020. 3 of 8 candidates attempted before the stop rule halted the sample: 22871 and 23412 PASSED all 4 modes cleanly (C1-C4 all green, both directions, both reset/kept) -- genuine new per-image validations, bringing the clean-pass count to 6 of 13 statically admitted images (24637, 20859, 23476, 25960, 22871, 23412). 24570 passed C1-C3 but failed C4 on its third mode: the SAME mechanism class as 22865 -- its added assertion is guarded by 'if align == bottom', so only 1 of its 2 declared FAIL_TO_PASS targets (test_packers[bottom]) actually fails under the gold patch; test_packers[top] passes unchanged. Genuine construct finding, not infra -- all three image pulls succeeded first attempt, no infrastructure failure anywhere. 24870, 25775, 26208, 26291 and 26466 remain completely untested. Study environment note: no persistent study venv was found on disk; a fresh one was built confined to the workbench scratch dir, verified against the same frozen hash-binding (C5) every prior sample already used. Results: docs/swebench-matplotlib-eight-image-preflight-results.md. No generation batch authorized; 22865's and the 2026-10-04 construct-validity NO-GOs are unchanged. Task 486.5 stays open: 7 of 13 statically admitted candidates (22865, 24570, 24870, 25775, 26208, 26291, 26466) still lack a clean per-image pass, 2 confirmed construct defects, 5 untested."
+    at = "2026-10-20T22:20:00Z"
 
 [[mission]]
   id = "m-b14f360d"
