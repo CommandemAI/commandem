@@ -104,7 +104,7 @@ extension CommandemModel {
     /// mounted super-pane and a newly-created Settings scene show the intended
     /// section on their first frame.
     func openSettings(_ section: SettingsSection) {
-        UserDefaults.standard.set(section.rawValue, forKey: "commandem.settingsTab")
+        TestPrefsOverride.defaults.set(section.rawValue, forKey: "commandem.settingsTab")
         pendingWindowCommand = "settings"
     }
 
@@ -686,10 +686,10 @@ struct SettingsWindowView: View {
                 Toggle("Render the transcript as a document (fast; visual pass still owed)",
                        isOn: Binding(
                         get: {
-                            (UserDefaults.standard.object(
+                            (TestPrefsOverride.defaults.object(
                                 forKey: AppKitTranscriptView.defaultsKey) as? NSNumber)?.boolValue ?? false
                         },
-                        set: { UserDefaults.standard.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
+                        set: { TestPrefsOverride.defaults.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
                 Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply immediately.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -724,8 +724,8 @@ struct SettingsWindowView: View {
                 // unknown tokens pass through literally so typos are visible.
                 TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
                           text: Binding(
-                            get: { UserDefaults.standard.string(forKey: "commandem.rowTemplate") ?? "{action}" },
-                            set: { UserDefaults.standard.set($0, forKey: "commandem.rowTemplate") }))
+                            get: { TestPrefsOverride.defaults.string(forKey: "commandem.rowTemplate") ?? "{action}" },
+                            set: { TestPrefsOverride.defaults.set($0, forKey: "commandem.rowTemplate") }))
                     .textFieldStyle(.roundedBorder)
                 Picker("Sidebar single-click", selection: $sidebarSingleClick) {
                     Text("Open project (keep last tab)").tag("open")
@@ -1108,7 +1108,7 @@ struct SettingsWindowView: View {
     ]
 
     private func resetPrefs() {
-        let d = UserDefaults.standard
+        let d = TestPrefsOverride.defaults
         for key in Self.resettableKeys { d.removeObject(forKey: key) }
         for key in d.dictionaryRepresentation().keys
             where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
@@ -1318,12 +1318,12 @@ struct SettingsFileEditor: View {
 // rows ({project} substitutes the selection). Argv only, never a shell line.
 struct CustomCommandsEditor: View {
     @State private var entries: [String] =
-        UserDefaults.standard.stringArray(forKey: "commandem.customCommands") ?? []
+        TestPrefsOverride.defaults.stringArray(forKey: "commandem.customCommands") ?? []
     @State private var newName = ""
     @State private var newArgs = ""
 
     private func persist() {
-        UserDefaults.standard.set(entries, forKey: "commandem.customCommands")
+        TestPrefsOverride.defaults.set(entries, forKey: "commandem.customCommands")
     }
 
     var body: some View {

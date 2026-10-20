@@ -85,7 +85,18 @@ final class ConsultDeciderTests: XCTestCase {
     // by new evidence, not a silent drift. See docs/design-stuck-aware-auto-continue.md
     // Slice 4.
     func testConsultIsOffByDefaultPendingEvidence() {
-        UserDefaults.standard.removeObject(forKey: AutoContinueConsult.prefKey)
+        // ISOLATION: AutoContinueConsult.prefKey is a GLOBAL key with no
+        // injectable `defaults` parameter -- redirected through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real UserDefaults.standard domain.
+        let suiteName = "commandem-consult-decider-test-\(UUID().uuidString)"
+        let isolated = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolated
+        defer {
+            TestPrefsOverride.active = nil
+            isolated.removePersistentDomain(forName: suiteName)
+        }
+        isolated.removeObject(forKey: AutoContinueConsult.prefKey)
         XCTAssertFalse(AutoContinueConsult.enabled,
                        "consult must stay opt-in: no outcome data supports default-on (mission 547.5)")
     }

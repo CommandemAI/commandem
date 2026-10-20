@@ -1989,7 +1989,7 @@ enum TranscriptDoc {
 enum LongUserBubbleStyle: String {
     case pills, block, document
     static var current: Self {
-        UserDefaults.standard.string(forKey: ChatAppearancePrefs.longUserStyleKey)
+        TestPrefsOverride.defaults.string(forKey: ChatAppearancePrefs.longUserStyleKey)
             .flatMap(Self.init(rawValue:)) ?? .block
     }
 }

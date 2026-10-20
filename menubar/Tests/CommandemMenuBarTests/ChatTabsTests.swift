@@ -303,6 +303,19 @@ final class ChatTabsTests: XCTestCase {
     // MARK: Store round trip
 
     func testStorePersistsTabsAndPurgesAClosedTabsPreferences() {
+        // ISOLATION: ChatTabStore.closeTab scans the active preferences
+        // store (via TestPrefsOverride) for keys under this namespace, so
+        // the fixture's manually-seeded "commandem.test.draft." keys must
+        // live in the SAME isolated suite the production scan reads --
+        // redirected here instead of racing other `swift test` processes
+        // on the real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-chat-tabs-store-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         ChatTabStore.resetForTesting()
         defer { ChatTabStore.resetForTesting() }
         let pane = "chat-tabs-store-" + UUID().uuidString
@@ -315,19 +328,19 @@ final class ChatTabsTests: XCTestCase {
 
         let ns1 = ChatRegistry.chatTabKey(paneKey: pane, tab: 1)
         let ns2 = ChatRegistry.chatTabKey(paneKey: pane, tab: 2)
-        UserDefaults.standard.set("draft one", forKey: "commandem.test.draft." + ns1)
-        UserDefaults.standard.set("draft two", forKey: "commandem.test.draft." + ns2)
-        UserDefaults.standard.set("pane draft", forKey: "commandem.test.draft." + pane)
+        defaults.set("draft one", forKey: "commandem.test.draft." + ns1)
+        defaults.set("draft two", forKey: "commandem.test.draft." + ns2)
+        defaults.set("pane draft", forKey: "commandem.test.draft." + pane)
         defer {
-            for k in [ns1, ns2, pane] { UserDefaults.standard.removeObject(forKey: "commandem.test.draft." + k) }
+            for k in [ns1, ns2, pane] { defaults.removeObject(forKey: "commandem.test.draft." + k) }
         }
 
         let closed = ChatTabStore.closeTab(1, in: pane)
         XCTAssertEqual(closed.ids, [0, 2])
         XCTAssertEqual(closed.selected, 2)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "commandem.test.draft." + ns1))
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "commandem.test.draft." + ns2), "draft two")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "commandem.test.draft." + pane), "pane draft")
+        XCTAssertNil(defaults.string(forKey: "commandem.test.draft." + ns1))
+        XCTAssertEqual(defaults.string(forKey: "commandem.test.draft." + ns2), "draft two")
+        XCTAssertEqual(defaults.string(forKey: "commandem.test.draft." + pane), "pane draft")
         XCTAssertFalse(ChatTabStore.isOpen(namespace: ns1))
         XCTAssertTrue(ChatTabStore.isOpen(namespace: ns2))
         XCTAssertTrue(ChatTabStore.isOpen(namespace: pane))

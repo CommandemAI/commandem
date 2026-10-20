@@ -61,16 +61,22 @@ final class ToolbarChromeRenderingTests: XCTestCase {
         }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-        let d = UserDefaults.standard
+        // ISOLATION: these theme/layout keys have no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the
+        // real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-toolbar-chrome-rendering-test-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = d
         let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, ThemePrefs.accentKey,
                     TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey, "commandem.tabBarIconsOnly", "commandem.tabIconSize"]
-        let prior = keys.map { ($0, d.object(forKey: $0)) }
         let priorTheme = ThemeStore.verificationOverride
         let application = NSApplication.shared
         let priorPolicy = application.activationPolicy()
         _ = application.setActivationPolicy(.accessory)
         defer {
-            for (key, value) in prior { if let value { d.set(value, forKey: key) } else { d.removeObject(forKey: key) } }
+            TestPrefsOverride.active = nil
+            d.removePersistentDomain(forName: suiteName)
             ThemeStore.verificationOverride = priorTheme
             _ = application.setActivationPolicy(priorPolicy)
         }

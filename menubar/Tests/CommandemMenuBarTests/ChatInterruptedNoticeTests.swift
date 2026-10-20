@@ -21,6 +21,13 @@ import XCTest
 final class ChatInterruptedNoticeTests: XCTestCase {
     private let runID = UUID().uuidString.prefix(8)
     private var allocatedKeys: [String] = []
+    // ISOLATION: ChatInterruptedPrefs has no injectable `defaults` parameter.
+    // The per-lane keys here were already UUID-qualified (no cross-process
+    // collision in practice), but this still wrote into the real, shared
+    // UserDefaults.standard domain -- routed through TestPrefsOverride for
+    // the same reason every other converted suite in this target is.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     private func makeChat(pane suffix: String, agent: String = "claude") -> CommandemChat {
         let project = "interrupted-\(runID)-\(suffix)"
@@ -32,8 +39,18 @@ final class ChatInterruptedNoticeTests: XCTestCase {
         return c
     }
 
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-interrupted-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
     override func tearDown() {
         for key in allocatedKeys { ChatInterruptedPrefs.clear(for: key) }
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -65,7 +82,7 @@ final class ChatInterruptedNoticeTests: XCTestCase {
     func testGarbageValueDegradesToUnmarkedRatherThanCrashing() {
         let key = "test-pref-\(runID)-c"
         allocatedKeys.append(key)
-        UserDefaults.standard.set(["unexpected": "shape"], forKey: "commandem.chatInterrupted.\(key)")
+        defaults.set(["unexpected": "shape"], forKey: "commandem.chatInterrupted.\(key)")
         XCTAssertFalse(ChatInterruptedPrefs.isMarked(for: key))
         XCTAssertFalse(ChatInterruptedPrefs.consume(for: key))
     }

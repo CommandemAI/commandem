@@ -822,7 +822,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         case "1": return true
         case "0": return false
         default:
-            return (UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber)?.boolValue
+            return (TestPrefsOverride.defaults.object(forKey: defaultsKey) as? NSNumber)?.boolValue
                 ?? false
         }
     }

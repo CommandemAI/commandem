@@ -17,6 +17,13 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
         }
     }
 
+    // ISOLATION: AgentModelPreferences.key (and the other global keys
+    // `preferences()` below inspects) have no injectable `defaults`
+    // parameter. Every test method constructs exactly one Fixture and closes
+    // it, so the override is armed/disarmed here once rather than at each
+    // of the ~11 call sites -- redirected into a per-fixture isolated suite
+    // instead of racing other `swift test` processes on the real, shared
+    // UserDefaults.standard domain.
     @MainActor private final class Fixture {
         let root: URL
         let shim: URL
@@ -26,9 +33,12 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
         let hold: URL
         let ready: URL
         let savedCatalog = ChatProviderModels.localCatalog
-        let savedPreferences = UserDefaults.standard.object(forKey: AgentModelPreferences.key)
+        let suiteName = "commandem-local-catalog-manual-refresh-test-\(UUID().uuidString)"
+        let isolatedDefaults: UserDefaults
 
         init() throws {
+            isolatedDefaults = UserDefaults(suiteName: suiteName)!
+            TestPrefsOverride.active = isolatedDefaults
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("local-manual-refresh-" + UUID().uuidString)
             shim = root.appendingPathComponent("fixture-cli")
@@ -57,7 +67,7 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
             exec /bin/cat \(quote(catalog.path))
             """.write(to: shim, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shim.path)
-            UserDefaults.standard.set(AgentModelPreferences.encode(.init()), forKey: AgentModelPreferences.key)
+            isolatedDefaults.set(AgentModelPreferences.encode(.init()), forKey: AgentModelPreferences.key)
             initialized = true
         }
 
@@ -88,11 +98,8 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
         func close() {
             release()
             ChatProviderModels.installLocalCatalogFixture(savedCatalog)
-            if let savedPreferences {
-                UserDefaults.standard.set(savedPreferences, forKey: AgentModelPreferences.key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key)
-            }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: root)
         }
     }
@@ -191,7 +198,7 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
     }
 
     private func preferences() -> [String: String] {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         return [AgentModelPreferences.key, ChatAgentPrefs.defaultKey,
                 ChatModelPrefs.defaultKey + ".local"].reduce(into: [:]) {
             $0[$1] = String(describing: defaults.object(forKey: $1))

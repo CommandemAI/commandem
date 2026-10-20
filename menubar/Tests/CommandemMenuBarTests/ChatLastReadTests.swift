@@ -17,16 +17,22 @@ import XCTest
 @MainActor
 final class ChatLastReadTests: XCTestCase {
 
-    private let proj = "test-lastread-project"
+    private let proj = "test-lastread-project-\(UUID().uuidString)"
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
+        suiteName = "commandem-chat-lastread-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ChatLastRead.resetForTesting()
-        UserDefaults.standard.removeObject(forKey: "commandem.chatLastRead.\(proj)")
     }
 
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: "commandem.chatLastRead.\(proj)")
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         ChatLastRead.resetForTesting()
         super.tearDown()
     }
@@ -39,7 +45,7 @@ final class ChatLastReadTests: XCTestCase {
         for i in 0..<50 {
             ChatLastRead.set(proj, t0.addingTimeInterval(Double(i)))
         }
-        let stored = UserDefaults.standard.double(forKey: "commandem.chatLastRead.\(proj)")
+        let stored = defaults.double(forKey: "commandem.chatLastRead.\(proj)")
         XCTAssertEqual(stored, t0.timeIntervalSince1970, accuracy: 0.001,
                        "50 messages must leave the FIRST write on disk, not the 50th -- "
                        + "every extra write re-renders the window body")
@@ -55,7 +61,7 @@ final class ChatLastReadTests: XCTestCase {
         XCTAssertEqual(ChatLastRead.get(proj)?.timeIntervalSince1970 ?? 0,
                        newest.timeIntervalSince1970, accuracy: 0.001,
                        "the divider anchor must read what was just set")
-        XCTAssertEqual(UserDefaults.standard.double(forKey: "commandem.chatLastRead.\(proj)"),
+        XCTAssertEqual(defaults.double(forKey: "commandem.chatLastRead.\(proj)"),
                        t0.timeIntervalSince1970, accuracy: 0.001,
                        "...while disk still holds the coalesced value")
     }
@@ -70,7 +76,7 @@ final class ChatLastReadTests: XCTestCase {
         let newest = t0.addingTimeInterval(300)
         ChatLastRead.set(proj, newest)
         ChatLastRead.flush(proj)
-        XCTAssertEqual(UserDefaults.standard.double(forKey: "commandem.chatLastRead.\(proj)"),
+        XCTAssertEqual(defaults.double(forKey: "commandem.chatLastRead.\(proj)"),
                        newest.timeIntervalSince1970, accuracy: 0.001)
     }
 
@@ -78,7 +84,7 @@ final class ChatLastReadTests: XCTestCase {
         let a = "test-lastread-a", b = "test-lastread-b"
         defer {
             for p in [a, b] {
-                UserDefaults.standard.removeObject(forKey: "commandem.chatLastRead.\(p)")
+                defaults.removeObject(forKey: "commandem.chatLastRead.\(p)")
             }
         }
         let t = Date()
@@ -86,9 +92,9 @@ final class ChatLastReadTests: XCTestCase {
         ChatLastRead.set(a, t.addingTimeInterval(60))
         ChatLastRead.set(b, t.addingTimeInterval(90))
         ChatLastRead.flushAll()
-        XCTAssertEqual(UserDefaults.standard.double(forKey: "commandem.chatLastRead.\(a)"),
+        XCTAssertEqual(defaults.double(forKey: "commandem.chatLastRead.\(a)"),
                        t.addingTimeInterval(60).timeIntervalSince1970, accuracy: 0.001)
-        XCTAssertEqual(UserDefaults.standard.double(forKey: "commandem.chatLastRead.\(b)"),
+        XCTAssertEqual(defaults.double(forKey: "commandem.chatLastRead.\(b)"),
                        t.addingTimeInterval(90).timeIntervalSince1970, accuracy: 0.001)
     }
 
@@ -96,7 +102,7 @@ final class ChatLastReadTests: XCTestCase {
     /// pending-empty store is not mistaken for "never read".
     func testReadFallsBackToDiskWhenNothingIsPending() {
         let t = Date().addingTimeInterval(-500)
-        UserDefaults.standard.set(t.timeIntervalSince1970,
+        defaults.set(t.timeIntervalSince1970,
                                   forKey: "commandem.chatLastRead.\(proj)")
         XCTAssertEqual(ChatLastRead.get(proj)?.timeIntervalSince1970 ?? 0,
                        t.timeIntervalSince1970, accuracy: 0.001)

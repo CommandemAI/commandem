@@ -28,11 +28,17 @@ final class CodexRelaunchPaneTests: XCTestCase {
         let namespace = ChatRegistry.storageKey(for: project, secondary: true)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(project)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // ISOLATION: the prefs this pane reads/writes have no injectable
+        // `defaults` parameter -- routed through TestPrefsOverride into an
+        // isolated suite instead of racing other `swift test` processes on
+        // the real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-codex-relaunch-pane-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolatedDefaults
         defer {
             try? FileManager.default.removeItem(at: root)
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         let arguments = root.appendingPathComponent("arguments")
         let fixture = root.appendingPathComponent("commandem")

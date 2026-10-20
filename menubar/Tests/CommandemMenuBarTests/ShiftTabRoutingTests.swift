@@ -9,15 +9,22 @@ final class ShiftTabRoutingTests: XCTestCase {
         override var canBecomeKey: Bool { true }
     }
     private var windows: [Window] = []
-    private var oldBinding: Any?
     private var priorMRU: [String] = []
     private var oldSnapshot: String?
     private var oldSoak: String?
+    // ISOLATION: KeyBindingsPrefs has no injectable `defaults` parameter --
+    // routed through TestPrefsOverride into a per-test isolated suite
+    // instead of racing other `swift test` processes on the real, shared
+    // UserDefaults.standard domain.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared
-        oldBinding = UserDefaults.standard.object(forKey: KeyBindingsPrefs.storeKey(.projectSwitcher))
+        suiteName = "commandem-shift-tab-routing-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         KeyBindingsPrefs.reset(.projectSwitcher)
         priorMRU = ProjectMRU.shared.snapshot()
         priorMRU.forEach { ProjectMRU.shared.remove($0) }
@@ -31,9 +38,9 @@ final class ShiftTabRoutingTests: XCTestCase {
         ProjectSwitcherState.shared.close()
         ProjectMRU.shared.snapshot().forEach { ProjectMRU.shared.remove($0) }
         priorMRU.reversed().forEach { ProjectMRU.shared.record($0) }
-        let key = KeyBindingsPrefs.storeKey(.projectSwitcher)
-        if let oldBinding { UserDefaults.standard.set(oldBinding, forKey: key) }
-        else { UserDefaults.standard.removeObject(forKey: key) }
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         for window in windows { window.orderOut(nil); window.contentView = nil; window.close() }
         windows = []
         if let oldSnapshot { setenv("COMMANDEM_SNAPSHOT", oldSnapshot, 1) }

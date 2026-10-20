@@ -102,15 +102,24 @@ final class HoverBarTests: XCTestCase {
         c.actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                                    copyToComposer: { _ in }, resend: { _ in },
                                    retry: {}, toggleTool: { _ in }, openFile: { _ in })
+        // ISOLATION: stampKey is a GLOBAL key with no injectable `defaults`
+        // parameter -- redirected through TestPrefsOverride into an isolated
+        // suite rather than racing other `swift test` processes on the real
+        // UserDefaults.standard domain.
         let key = ChatAppearancePrefs.stampKey
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
+        let suiteName = "commandem-hover-bar-test-\(UUID().uuidString)"
+        let isolated = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolated
+        defer {
+            TestPrefsOverride.active = nil
+            isolated.removePersistentDomain(forName: suiteName)
+        }
 
-        UserDefaults.standard.set(true, forKey: key) // always-on -> hover stamp omitted
+        isolated.set(true, forKey: key) // always-on -> hover stamp omitted
         XCTAssertNil(c.barSpec(for: m.id)?.stamp,
                      "with the always-on stamp ON, the hover bar must not duplicate it")
 
-        UserDefaults.standard.set(false, forKey: key) // header clean -> hover reveals it
+        isolated.set(false, forKey: key) // header clean -> hover reveals it
         let s = c.barSpec(for: m.id)?.stamp
         XCTAssertNotNil(s, "with the always-on stamp OFF, the hover bar carries the timestamp")
         XCTAssertEqual(s, ChatMessageRow.chatTimestamp(m.timestamp))

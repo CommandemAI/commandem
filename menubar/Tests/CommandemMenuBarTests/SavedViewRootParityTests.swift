@@ -3,10 +3,16 @@ import XCTest
 
 /// Saved Views retain display order/configuration, never conversation identity.
 /// Root identity and display index must therefore be independent here too.
+///
+/// ISOLATION: see ChatTabRootLaunchTests' header comment -- ChatTabStore's
+/// one GLOBAL defaultsKey has no injectable `defaults` parameter, so this
+/// file routes through TestPrefsOverride into a per-test isolated suite.
 @MainActor
 final class SavedViewRootParityTests: XCTestCase {
     private var projects: [String] = []
     private var panes: [String] = []
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     private func fixture() -> (project: String, source: String, destination: String) {
         let project = "saved-root-parity-fixture-" + UUID().uuidString
@@ -17,20 +23,31 @@ final class SavedViewRootParityTests: XCTestCase {
         return (project, source, destination)
     }
 
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-saved-view-root-parity-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+        ChatTabStore.resetForTesting()
+    }
+
     override func tearDown() {
-        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        for key in defaults.dictionaryRepresentation().keys
         where projects.contains(where: { key.contains($0) }) {
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
         }
-        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
+        let raw = defaults.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
         var states = (try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8))) ?? [:]
         panes.forEach { states.removeValue(forKey: $0) }
         if let data = try? JSONEncoder().encode(states) {
-            UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
+            defaults.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
         }
         ChatTabStore.reloadForTesting()
         projects = []
         panes = []
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 

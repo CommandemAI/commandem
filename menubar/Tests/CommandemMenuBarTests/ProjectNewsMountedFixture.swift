@@ -22,6 +22,12 @@ final class ProjectNewsMountedFixture {
     private let preferenceNamespace: String
     private let defaults: UserDefaults
     private var closed = false
+    // Whether THIS fixture armed TestPrefsOverride (vs. finding one already
+    // armed by a sibling fixture still alive in the same test -- e.g.
+    // testTwoMountedConsumersRetainOneReaderUntilTheLastUnmount's `first`/
+    // `second`). Only the arming fixture clears it in close(), so a second
+    // concurrent fixture never yanks the override out from under the first.
+    private let ownsOverride: Bool
 
     var sessions: ProjectNewsSessions { pipeline.sessions }
     var script: Receiver { pipeline.script }
@@ -42,6 +48,21 @@ final class ProjectNewsMountedFixture {
             throw Failure(description: "Cannot create isolated AppStorage suite")
         }
         self.defaults = defaults
+        // ISOLATION: @AppStorage reads inside the mounted views already go
+        // through `.defaultAppStorage(defaults)` below, but the plain
+        // Swift pref stores (ChatTabPrefs, ChatDraftPrefs, ...) this
+        // fixture's ProjectViewState/CommandemChat also touch have no
+        // injectable `defaults` parameter -- armed here too so NEITHER
+        // kind of read/write reaches the real, shared UserDefaults.standard
+        // domain. A sibling fixture already alive (two fixtures mounted at
+        // once in one test) keeps its own override instead of being
+        // silently redirected onto this one's suite.
+        if TestPrefsOverride.active == nil {
+            TestPrefsOverride.active = defaults
+            ownsOverride = true
+        } else {
+            ownsOverride = false
+        }
         defaults.set("list", forKey: "commandem.roadmapPhaseView")
         root = FileManager.default.temporaryDirectory.appendingPathComponent(preferenceNamespace)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -195,10 +216,8 @@ final class ProjectNewsMountedFixture {
         print("news_mounted_chat_teardown everStarted=\(unexpectedChatStart) stopCalled=\(unexpectedChatStart)")
         pipeline.mounts -= 1
         defer {
+            if ownsOverride { TestPrefsOverride.active = nil }
             defaults.removePersistentDomain(forName: preferenceNamespace)
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(preferenceNamespace) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
             try? FileManager.default.removeItem(at: root)
         }
         await Task.yield()

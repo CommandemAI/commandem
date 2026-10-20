@@ -1,11 +1,33 @@
 import XCTest
 @testable import CommandemMenuBar
 
+// ISOLATION: every pref store here (ChatAgentPrefs/AgentAccountPrefs/
+// ChatLiveSessionPrefs/ChatPickPrefs) has no injectable `defaults`
+// parameter -- routed through TestPrefsOverride into a per-test isolated
+// suite instead of racing other `swift test` processes on the real,
+// shared UserDefaults.standard domain.
 @MainActor
 final class CodexRelaunchTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-codex-relaunch-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
     private func clean(_ project: String) {
-        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-            UserDefaults.standard.removeObject(forKey: key)
+        for key in defaults.dictionaryRepresentation().keys where key.contains(project) {
+            defaults.removeObject(forKey: key)
         }
     }
 
@@ -33,7 +55,7 @@ final class CodexRelaunchTests: XCTestCase {
                 live.handle(Data("{\"event\":\"session\",\"session_id\":\"\(session)\"}".utf8))
 
                 XCTAssertEqual(ChatLiveSessionPrefs.id(for: project, agent: "codex", preferenceKey: pref), session)
-                XCTAssertNil(UserDefaults.standard.object(forKey: "commandem.chatPickByProvider.codex.\(pref)"))
+                XCTAssertNil(defaults.object(forKey: "commandem.chatPickByProvider.codex.\(pref)"))
                 let restored = ProjectViewState(project: project, prefKey: namespace)
                 XCTAssertEqual(restored.chatPick, .auto, "saved \(account) session in \(namespace) must resume")
                 XCTAssertEqual(CommandemChat.resumeID(agent: restored.chatAgent, pick: restored.chatPick,

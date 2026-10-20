@@ -9,7 +9,28 @@ import XCTest
 // (ChatModelPrefs, ChatEffortPrefs defaults + invalid, SessionPick
 // equality semantics) and adds parseEventTS coverage (the timestamp
 // parser shared between CommandemChat and the bubble renderer).
+// ISOLATION: ChatModePrefs/ChatModelPrefs/ChatEffortPrefs/ChatPickPrefs
+// have no injectable `defaults` parameter -- routed through
+// TestPrefsOverride into a per-test isolated suite instead of racing
+// other `swift test` processes on the real, shared UserDefaults.standard
+// domain.
 final class CommandemChatPaneTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-pane-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
 
     func testHeaderProfileValueStaysReadableAndBounded() {
         XCTAssertEqual(ChatPaneView.compactHeaderValue("default"), "default")
@@ -86,15 +107,15 @@ final class CommandemChatPaneTests: XCTestCase {
 
     func testChatModePrefsRejectsInvalidStoredValue() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p)") }
-        UserDefaults.standard.set("nonexistent_mode", forKey: "commandem.chatMode.\(p)")
+        defer { defaults.removeObject(forKey: "commandem.chatMode.\(p)") }
+        defaults.set("nonexistent_mode", forKey: "commandem.chatMode.\(p)")
         XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), "bypassPermissions",
                        "invalid stored mode must fall back to the default (Guarded auto)")
     }
 
     func testChatModePrefsAllModesRoundTrip() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatMode.\(p).claude") }
+        defer { defaults.removeObject(forKey: "commandem.chatMode.\(p).claude") }
         for m in ChatModePrefs.all {
             ChatModePrefs.setMode(m, for: p, agent: "claude")
             XCTAssertEqual(ChatModePrefs.mode(for: p, agent: "claude"), m,
@@ -112,22 +133,22 @@ final class CommandemChatPaneTests: XCTestCase {
 
     func testChatModelPrefsRoundTripsValidModel() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatModel.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatModel.\(p)") }
         ChatModelPrefs.setModel("opus", for: p)
         XCTAssertEqual(ChatModelPrefs.model(for: p), "opus")
     }
 
     func testChatModelPrefsPreservesCustomClaudeModelID() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatModel.\(p)") }
-        UserDefaults.standard.set("claude-enterprise-custom", forKey: "commandem.chatModel.\(p)")
+        defer { defaults.removeObject(forKey: "commandem.chatModel.\(p)") }
+        defaults.set("claude-enterprise-custom", forKey: "commandem.chatModel.\(p)")
         XCTAssertEqual(ChatModelPrefs.model(for: p), "claude-enterprise-custom",
                        "custom provider IDs must survive even when discovery does not list them")
     }
 
     func testChatModelPrefsAllModelsRoundTrip() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatModel.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatModel.\(p)") }
         for m in ChatModelPrefs.all {
             ChatModelPrefs.setModel(m, for: p)
             XCTAssertEqual(ChatModelPrefs.model(for: p), m)
@@ -167,22 +188,22 @@ final class CommandemChatPaneTests: XCTestCase {
 
     func testChatEffortPrefsRoundTripsValidEffort() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatEffort.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatEffort.\(p)") }
         ChatEffortPrefs.setEffort("high", for: p)
         XCTAssertEqual(ChatEffortPrefs.effort(for: p), "high")
     }
 
     func testChatEffortPrefsRejectsInvalidStoredValue() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatEffort.\(p)") }
-        UserDefaults.standard.set("turbo", forKey: "commandem.chatEffort.\(p)")
+        defer { defaults.removeObject(forKey: "commandem.chatEffort.\(p)") }
+        defaults.set("turbo", forKey: "commandem.chatEffort.\(p)")
         XCTAssertEqual(ChatEffortPrefs.effort(for: p), "default",
                        "invalid stored effort must fall back to default")
     }
 
     func testChatEffortPrefsAllEffortsRoundTrip() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatEffort.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatEffort.\(p)") }
         for e in ChatEffortPrefs.all {
             ChatEffortPrefs.setEffort(e, for: p)
             XCTAssertEqual(ChatEffortPrefs.effort(for: p), e)
@@ -216,35 +237,35 @@ final class CommandemChatPaneTests: XCTestCase {
 
     func testChatPickPrefsAutoSerializesAsAbsent() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         ChatPickPrefs.setPick(.auto, for: p)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "commandem.chatPick.\(p)"),
+        XCTAssertNil(defaults.string(forKey: "commandem.chatPick.\(p)"),
                      ".auto must remove the key (so global-default changes pick up)")
         XCTAssertEqual(ChatPickPrefs.pick(for: p), .auto)
     }
 
     func testChatPickPrefsFreshSerializesAsFresh() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         ChatPickPrefs.setPick(.fresh, for: p)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "commandem.chatPick.\(p)"), "fresh")
+        XCTAssertEqual(defaults.string(forKey: "commandem.chatPick.\(p)"), "fresh")
         XCTAssertEqual(ChatPickPrefs.pick(for: p), .fresh)
     }
 
     func testChatPickPrefsResumeSerializesWithPrefix() {
         let p = projName()
         let sid = "abc-123"
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
         ChatPickPrefs.setPick(.resume(sid), for: p)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "commandem.chatPick.\(p)"),
+        XCTAssertEqual(defaults.string(forKey: "commandem.chatPick.\(p)"),
                        "resume:abc-123")
         XCTAssertEqual(ChatPickPrefs.pick(for: p), .resume(sid))
     }
 
     func testChatPickPrefsGarbageDecodesAsAuto() {
         let p = projName()
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatPick.\(p)") }
-        UserDefaults.standard.set("unknown_value", forKey: "commandem.chatPick.\(p)")
+        defer { defaults.removeObject(forKey: "commandem.chatPick.\(p)") }
+        defaults.set("unknown_value", forKey: "commandem.chatPick.\(p)")
         XCTAssertEqual(ChatPickPrefs.pick(for: p), .auto,
                        "unrecognized serialized value must fall back to .auto")
     }

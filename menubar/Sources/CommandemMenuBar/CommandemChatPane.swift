@@ -1766,8 +1766,8 @@ struct ChatPaneView: View {
         } else {
             agentAccount = "default"
         }
-        UserDefaults.standard.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
-        UserDefaults.standard.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
+        TestPrefsOverride.defaults.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
+        TestPrefsOverride.defaults.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
         PrivacyModePrefs.set(workMode.privacyMode, paneKey: key)
         privacyMode = workMode.privacyMode
         activeWorkModeID = workMode.id
@@ -2120,7 +2120,7 @@ extension ChatPaneView {
         switch ProcessInfo.processInfo.commandemEnv("ISOLATE_COMPOSER") {
         case "1": return true
         case "0": return false
-        default: return UserDefaults.standard.bool(forKey: "commandem.isolateComposer")
+        default: return TestPrefsOverride.defaults.bool(forKey: "commandem.isolateComposer")
         }
     }
 

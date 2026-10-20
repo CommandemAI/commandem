@@ -57,7 +57,7 @@ enum AgentModelPreferences {
     static let key = "commandem.agentModelCatalog"
 
     static func decode(_ raw: String? = nil) -> AgentModelCatalogConfig {
-        let value = raw ?? UserDefaults.standard.string(forKey: key) ?? ""
+        let value = raw ?? TestPrefsOverride.defaults.string(forKey: key) ?? ""
         guard let data = value.data(using: .utf8),
               let config = try? JSONDecoder().decode(AgentModelCatalogConfig.self, from: data)
         else { return .init() }

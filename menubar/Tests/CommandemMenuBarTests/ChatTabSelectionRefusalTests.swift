@@ -25,9 +25,9 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
                 fixture.registry.closeChatTab(namespace:
                     ChatTabStore.resolvedNamespace(forLocalID: id, inPane: destination))
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            for key in defaults.dictionaryRepresentation().keys
                 where ChatTabStore.key(key, belongsTo: destination) {
-                UserDefaults.standard.removeObject(forKey: key)
+                defaults.removeObject(forKey: key)
             }
         }
         XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: fixture.pane),
@@ -223,51 +223,41 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
             for id in ids where id != 0 {
                 registry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: id))
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            // DetailFixture has no reference to the enclosing test's isolated
+            // `defaults` ivar, so it reads the same TestPrefsOverride
+            // production code resolves to -- correct as long as the
+            // enclosing test's setUpWithError already armed the override.
+            for key in TestPrefsOverride.defaults.dictionaryRepresentation().keys
                 where ChatTabStore.key(key, belongsTo: pane) {
-                UserDefaults.standard.removeObject(forKey: key)
+                TestPrefsOverride.defaults.removeObject(forKey: key)
             }
         }
     }
 
-    private var priorTabs: Any?
-    private var defaultsPrepared = false
+    // ISOLATION: this used to save/restore a single `ChatTabStore.
+    // defaultsKey` value against the real, shared UserDefaults.standard
+    // domain (still a cross-process race on that one key). Routed through
+    // TestPrefsOverride into a disposable per-test suite instead -- nothing
+    // to snapshot, nothing to clobber.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        // Refuse an app-hosted or unknown process before ANY standard-defaults
-        // mutation. Standard writes use the main application's identifier,
-        // falling back to its process name when it has no bundle identifier.
-        let process = ProcessInfo.processInfo
-        let runner = URL(fileURLWithPath: process.arguments[0]).lastPathComponent
-        let domain = Bundle.main.bundleIdentifier ?? process.processName
-        let testBundle = Bundle(for: Self.self)
-        let testDomains: Set<String> = ["com.apple.dt.xctest.tool", "xctest",
-            "menubar.CommandemMenuBarTests", "CommandemMenuBarTests", "CommandemMenuBarPackageTests"]
-        let testRunners: Set<String> = ["xctest", "CommandemMenuBarTests", "CommandemMenuBarPackageTests"]
-        guard testDomains.contains(domain), testRunners.contains(runner),
-              testBundle.bundleURL.pathExtension == "xctest" else {
-            throw NSError(domain: "ChatTabSelectionRefusalFixture", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Unknown XCTest preference domain; no fixture state was changed"])
-        }
-        print("selection-refusal-fixture: preferences domain=\(domain) runner=\(runner)")
-        priorTabs = UserDefaults.standard.object(forKey: ChatTabStore.defaultsKey)
-        defaultsPrepared = true
+        suiteName = "commandem-chat-tab-selection-refusal-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()
     }
 
     override func tearDown() {
-        guard defaultsPrepared else { super.tearDown(); return }
         ComposerFlushRegistry.resetForTesting()
         ChatTabStore.resetForTesting()
-        if let priorTabs { UserDefaults.standard.set(priorTabs, forKey: ChatTabStore.defaultsKey) }
-        XCTAssertEqual(UserDefaults.standard.object(forKey: ChatTabStore.defaultsKey) as? NSObject,
-                       priorTabs as? NSObject,
-                       "restore the test process's prior effective tab preference value")
-        ChatTabStore.reloadForTesting()
-        priorTabs = nil
-        defaultsPrepared = false
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
         super.tearDown()
     }
 
@@ -370,7 +360,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
                            "equal native text cannot repair an unsafe namespace boundary")
         }
         let before = ChatTabStore.state(for: fixture.pane)
-        let rawBefore = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey)
+        let rawBefore = defaults.string(forKey: ChatTabStore.defaultsKey)
         let targetNS = ChatRegistry.chatTabKey(paneKey: fixture.pane, tab: fixture.target(for: route, before: before))
         XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: targetNS))
         XCTAssertNil(fixture.registry.existingViewState(key: targetNS))
@@ -391,7 +381,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
                        "refusal must precede selection and allocation")
         XCTAssertEqual(ChatTabStore.state(for: fixture.pane).selected, fixture.sourceID)
         XCTAssertEqual(ChatTabStore.state(for: fixture.pane).next, before.next)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey), rawBefore)
+        XCTAssertEqual(defaults.string(forKey: ChatTabStore.defaultsKey), rawBefore)
         XCTAssertNil(fixture.registry.existingChat(project: fixture.pane, key: targetNS),
                      "refusal must precede destination chat admission")
         XCTAssertNil(fixture.registry.existingViewState(key: targetNS),

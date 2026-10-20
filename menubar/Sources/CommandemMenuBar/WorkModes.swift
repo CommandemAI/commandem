@@ -44,7 +44,7 @@ enum PrivacyModePrefs {
     static func paneKey(_ key: String) -> String { "commandem.privacyMode.pane." + key }
 
     static func effective(project: String? = nil, paneKey: String? = nil,
-                          defaults: UserDefaults = .standard) -> PrivacyMode {
+                          defaults: UserDefaults = TestPrefsOverride.defaults) -> PrivacyMode {
         let raw = paneKey.flatMap { defaults.string(forKey: self.paneKey($0)) }
             ?? project.flatMap { defaults.string(forKey: projectKey($0)) }
             ?? defaults.string(forKey: globalKey)
@@ -53,7 +53,7 @@ enum PrivacyModePrefs {
     }
 
     static func set(_ mode: PrivacyMode, project: String? = nil, paneKey: String? = nil,
-                    defaults: UserDefaults = .standard) {
+                    defaults: UserDefaults = TestPrefsOverride.defaults) {
         if let paneKey { defaults.set(mode.rawValue, forKey: self.paneKey(paneKey)) }
         else if let project { defaults.set(mode.rawValue, forKey: projectKey(project)) }
         else { defaults.set(mode.rawValue, forKey: globalKey) }
@@ -273,16 +273,16 @@ enum WorkModeStore {
                  integrations: ["release recipes", "GitHub tools"])
     ]
 
-    static func custom(defaults: UserDefaults = .standard) -> [WorkMode] {
+    static func custom(defaults: UserDefaults = TestPrefsOverride.defaults) -> [WorkMode] {
         guard let data = defaults.data(forKey: customKey),
               let modes = try? JSONDecoder().decode([WorkMode].self, from: data) else { return [] }
         return modes.map { mode in var m = mode; m.builtIn = false; return m }
     }
 
-    static func all(defaults: UserDefaults = .standard) -> [WorkMode] { builtIns + custom(defaults: defaults) }
+    static func all(defaults: UserDefaults = TestPrefsOverride.defaults) -> [WorkMode] { builtIns + custom(defaults: defaults) }
 
     static func loadouts(provider: String, account: String,
-                         defaults: UserDefaults = .standard) -> [WorkMode] {
+                         defaults: UserDefaults = TestPrefsOverride.defaults) -> [WorkMode] {
         let target = account.isEmpty ? "default" : account
         return all(defaults: defaults).filter {
             ($0.agent == provider && ($0.account.isEmpty ? "default" : $0.account) == target)
@@ -297,7 +297,7 @@ enum WorkModeStore {
     @discardableResult
     static func replaceAccountReferences(provider: String, account: String,
                                          with replacement: String = "default",
-                                         defaults: UserDefaults = .standard) -> Int {
+                                         defaults: UserDefaults = TestPrefsOverride.defaults) -> Int {
         var modes = custom(defaults: defaults)
         var changed = 0
         for index in modes.indices {
@@ -322,7 +322,7 @@ enum WorkModeStore {
         return changed
     }
 
-    static func saveCustom(_ modes: [WorkMode], defaults: UserDefaults = .standard) {
+    static func saveCustom(_ modes: [WorkMode], defaults: UserDefaults = TestPrefsOverride.defaults) {
         let clean = modes.map { mode -> WorkMode in var m = mode; m.builtIn = false; return m }
         if let data = try? JSONEncoder().encode(clean) { defaults.set(data, forKey: customKey) }
     }
@@ -333,13 +333,13 @@ enum WorkModeStore {
     static func integrationPaneKey(_ key: String) -> String { "commandem.workModes.integrations.pane." + key }
 
     static func activeID(project: String? = nil, paneKey: String? = nil,
-                         defaults: UserDefaults = .standard) -> String? {
+                         defaults: UserDefaults = TestPrefsOverride.defaults) -> String? {
         if let paneKey, let value = defaults.string(forKey: paneActiveKey(paneKey)) { return value }
         if let project, let value = defaults.string(forKey: projectActiveKey(project)) { return value }
         return defaults.string(forKey: activeGlobalKey)
     }
 
-    static func shortcutSnapshot(defaults: UserDefaults = .standard) -> [String: String] {
+    static func shortcutSnapshot(defaults: UserDefaults = TestPrefsOverride.defaults) -> [String: String] {
         var result: [String: String] = [:]
         for action in KBAction.allCases {
             result[KeyBindingsPrefs.storeKey(action)] = KeyBindingsPrefs.binding(for: action).serialized
@@ -396,10 +396,10 @@ struct WorkModeApplyPlan: Equatable {
                 else { AgentAccountPrefs.setGlobal(value, agent: agent) }
             },
             setPrivacy: { mode, project in
-                PrivacyModePrefs.set(mode, project: project, defaults: .standard)
+                PrivacyModePrefs.set(mode, project: project, defaults: TestPrefsOverride.defaults)
             },
             applyTheme: { ThemePrefs.apply($0) },
-            setPreference: { UserDefaults.standard.set($0, forKey: $1) },
+            setPreference: { TestPrefsOverride.defaults.set($0, forKey: $1) },
             postChanged: {
                 NotificationCenter.default.post(name: .commandemWorkModeChanged, object: $0)
             })
@@ -945,7 +945,7 @@ struct WorkModesSettingsView: View {
 
     private func createHighThroughputDraft() {
         do {
-            let clone = try Self.createHighThroughput(from: draft, defaults: .standard)
+            let clone = try Self.createHighThroughput(from: draft, defaults: TestPrefsOverride.defaults)
             customModes = WorkModeStore.custom()
             newlyCreatedID = clone.id
             selectedID = clone.id; draft = clone

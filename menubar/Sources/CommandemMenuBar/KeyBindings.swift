@@ -139,7 +139,7 @@ enum KeyBindingsPrefs {
     static func storeKey(_ a: KBAction) -> String { "commandem.kb.\(a.rawValue)" }
 
     static func binding(for a: KBAction) -> KeyBinding {
-        if let raw = UserDefaults.standard.string(forKey: storeKey(a)),
+        if let raw = TestPrefsOverride.defaults.string(forKey: storeKey(a)),
            let b = KeyBinding.parse(raw) {
             return b
         }
@@ -147,11 +147,11 @@ enum KeyBindingsPrefs {
     }
 
     static func set(_ b: KeyBinding, for a: KBAction) {
-        UserDefaults.standard.set(b.serialized, forKey: storeKey(a))
+        TestPrefsOverride.defaults.set(b.serialized, forKey: storeKey(a))
     }
 
     static func reset(_ a: KBAction) {
-        UserDefaults.standard.removeObject(forKey: storeKey(a))
+        TestPrefsOverride.defaults.removeObject(forKey: storeKey(a))
     }
 }
 
@@ -251,7 +251,7 @@ enum KBCommandPrefs {
     }
 
     static func binding(for action: KBCommandAction) -> KeyBinding? {
-        let defaults = UserDefaults.standard
+        let defaults = TestPrefsOverride.defaults
         guard defaults.object(forKey: storeKey(action)) != nil else {
             return action.defaultBinding
         }
@@ -260,11 +260,11 @@ enum KBCommandPrefs {
     }
 
     static func set(_ binding: KeyBinding?, for action: KBCommandAction) {
-        UserDefaults.standard.set(binding?.serialized ?? "", forKey: storeKey(action))
+        TestPrefsOverride.defaults.set(binding?.serialized ?? "", forKey: storeKey(action))
     }
 
     static func reset(_ action: KBCommandAction) {
-        UserDefaults.standard.removeObject(forKey: storeKey(action))
+        TestPrefsOverride.defaults.removeObject(forKey: storeKey(action))
     }
 }
 

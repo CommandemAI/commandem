@@ -6,15 +6,20 @@ import XCTest
 /// longer pinned." These pin the three ways the migration can go wrong.
 final class ProjectPrefsTests: XCTestCase {
     private var suite: UserDefaults!
-    private let suiteName = "commandem.tests.projectprefs"
+    private var suiteName: String!
 
     override func setUp() {
         super.setUp()
-        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        // ISOLATION: this used to be a FIXED suite name shared by every
+        // `swift test` process on the machine -- a real collision under
+        // parallel/concurrent runs, not merely a style nit. UUID-qualified
+        // like every other isolated suite in this target.
+        suiteName = "commandem-project-prefs-test-\(UUID().uuidString)"
         suite = UserDefaults(suiteName: suiteName)
     }
     override func tearDown() {
-        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        suite.removePersistentDomain(forName: suiteName)
+        suite = nil
         super.tearDown()
     }
 

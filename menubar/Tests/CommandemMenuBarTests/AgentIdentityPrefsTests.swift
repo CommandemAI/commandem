@@ -8,15 +8,27 @@ import XCTest
 /// test pins the two behaviors the copy depends on: the built-in default, and a
 /// user override round-tripping through the same key the empty state / the
 /// notification title read.
+/// ISOLATION: `AgentIdentityPrefs` has no injectable `defaults` parameter --
+/// it's a direct, uncached `UserDefaults.standard` read deliberately kept
+/// cheap for a render leaf (see its doc comment in ChatPrefs.swift). Routed
+/// through `TestPrefsOverride` instead, so this suite can redirect it to an
+/// isolated per-test domain rather than racing every other `swift test`
+/// process on the machine's shared `com.apple.dt.xctest.tool` domain.
 final class AgentIdentityPrefsTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
-        UserDefaults.standard.removeObject(forKey: AgentIdentityPrefs.key)
+        suiteName = "commandem-agent-identity-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
     }
 
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: AgentIdentityPrefs.key)
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -39,11 +51,11 @@ final class AgentIdentityPrefsTests: XCTestCase {
         // stays minimal; the effective name falls back to "Commander".
         AgentIdentityPrefs.setName("Rex")
         AgentIdentityPrefs.setName(AgentIdentityPrefs.defaultName)
-        XCTAssertNil(UserDefaults.standard.string(forKey: AgentIdentityPrefs.key))
+        XCTAssertNil(defaults.string(forKey: AgentIdentityPrefs.key))
         XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
 
         AgentIdentityPrefs.setName("   ")
-        XCTAssertNil(UserDefaults.standard.string(forKey: AgentIdentityPrefs.key))
+        XCTAssertNil(defaults.string(forKey: AgentIdentityPrefs.key))
         XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
     }
 

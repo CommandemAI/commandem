@@ -147,17 +147,20 @@ final class ComposerAndToolbarAppearanceTests: XCTestCase {
         defer { ThemeStore.verificationOverride = priorTheme }
         XCTAssertNil(ThemeStore.current, "default-theme sample requires isolated support with no active theme")
         guard ThemeStore.current == nil else { return }
-        let defaults = UserDefaults.standard
+        // ISOLATION: these theme/layout keys have no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the
+        // real, shared UserDefaults.standard domain.
+        let suiteName = "commandem-composer-chrome-interaction-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, ThemePrefs.accentKey,
                     TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
                     "commandem.tabBarIconsOnly", "commandem.tabIconSize"]
-        let prior = keys.map { ($0, defaults.object(forKey: $0)) }
-        defer {
-            for (key, value) in prior {
-                if let value { defaults.set(value, forKey: key) }
-                else { defaults.removeObject(forKey: key) }
-            }
-        }
         for key in keys { defaults.removeObject(forKey: key) }
         defaults.set("glass", forKey: ThemePrefs.toolbarStyleKey)
         let output = URL(fileURLWithPath: path, isDirectory: true)
@@ -187,7 +190,13 @@ final class ComposerAndToolbarAppearanceTests: XCTestCase {
                 synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
             model.commandemPath = nil
             let chat = CommandemChat()
-            let host = NSHostingView(rootView: StaticProductionComposition(model: model, chat: chat, dark: dark, width: width))
+            // ISOLATION: ChatPaneView's composer chrome reads several
+            // ChatAppearancePrefs/ThemePrefs keys via @AppStorage, which
+            // resolves its store from `.defaultAppStorage`, not
+            // TestPrefsOverride -- applied here so the mounted production
+            // view also honors the isolated suite above.
+            let host = NSHostingView(rootView: StaticProductionComposition(model: model, chat: chat, dark: dark, width: width)
+                .defaultAppStorage(defaults))
             host.frame = NSRect(x: 0, y: 0, width: width, height: 360)
             let window = NSWindow(contentRect: NSRect(x: 100, y: 120, width: width, height: 360),
                 styleMask: [.titled], backing: .buffered, defer: false)

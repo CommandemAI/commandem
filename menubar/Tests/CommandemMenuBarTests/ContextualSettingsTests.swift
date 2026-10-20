@@ -54,9 +54,14 @@ final class ContextualSettingsTests: XCTestCase {
     func testFallbackActionReadsLatestChoiceAndPreservesTheSoleConversation() throws {
         let name = "Fallback action fixture " + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        // ISOLATION: ProjectViewState.tab's didSet writes ChatTabPrefs
+        // (no injectable `defaults` parameter) via TestPrefsOverride --
+        // armed with the SAME isolated suite so that side effect lands
+        // there too, instead of the real UserDefaults.standard domain.
+        TestPrefsOverride.active = defaults
         defer {
+            TestPrefsOverride.active = nil
             defaults.removePersistentDomain(forName: name)
-            UserDefaults.standard.removeObject(forKey: "commandem.tab.\(name)")
         }
         let state = ProjectViewState(project: name)
         let sole = ChatTabStore.state(for: name)
@@ -115,17 +120,24 @@ final class ContextualSettingsTests: XCTestCase {
     }
 
     func testOpenSettingsSelectsSectionBeforeRaisingWindowCommand() {
+        // ISOLATION: CommandemModel.openSettings writes "commandem.settingsTab"
+        // via a bare UserDefaults.standard call (no injectable `defaults`
+        // parameter) -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the real,
+        // shared UserDefaults.standard domain.
         let key = "commandem.settingsTab"
-        let prior = UserDefaults.standard.object(forKey: key)
+        let suiteName = "commandem-open-settings-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         defer {
-            if let prior { UserDefaults.standard.set(prior, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
 
         let model = CommandemModel()
         model.openSettings(.security)
 
-        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "security")
+        XCTAssertEqual(defaults.string(forKey: key), "security")
         XCTAssertEqual(model.pendingWindowCommand, "settings")
     }
 

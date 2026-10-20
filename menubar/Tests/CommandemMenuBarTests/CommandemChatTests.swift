@@ -474,19 +474,29 @@ extension CommandemChatTests {
 
     // The restart-mode policy: default aggressive ("all"), and the derived flags.
     func testFullAutoRestartMode() {
-        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
+        // ISOLATION: ChatAutoContinuePrefs.restartModeKey is GLOBAL with no
+        // injectable `defaults` parameter -- routed through
+        // TestPrefsOverride into an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
+        let suiteName = "commandem-chat-full-auto-restart-mode-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "all", "default aggressive")
         XCTAssertTrue(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
         XCTAssertTrue(ChatAutoContinuePrefs.shouldContinueOnRestart)
 
-        UserDefaults.standard.set("current", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set("current", forKey: ChatAutoContinuePrefs.restartModeKey)
         XCTAssertFalse(ChatAutoContinuePrefs.shouldResumeAllOnLaunch, "current -> no launch spawn")
         XCTAssertTrue(ChatAutoContinuePrefs.shouldContinueOnRestart, "current -> still continues")
 
-        UserDefaults.standard.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
         XCTAssertFalse(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
         XCTAssertFalse(ChatAutoContinuePrefs.shouldContinueOnRestart, "off -> resume only")
-        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
     }
 
     // The control-key format is a single source of truth: the pane and the

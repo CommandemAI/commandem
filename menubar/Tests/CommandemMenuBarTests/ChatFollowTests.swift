@@ -34,8 +34,19 @@ final class ChatFollowTests: XCTestCase {
     }
 
     func testLastReadRoundTrip() {
-        let proj = "commandem-test-lastread-\u{1}hermetic"
-        defer { UserDefaults.standard.removeObject(forKey: "commandem.chatLastRead.\(proj)") }
+        // ISOLATION: ChatLastRead has no injectable `defaults` parameter, and
+        // the prior fixed project name ("...hermetic") was a real cross-process
+        // collision risk under parallel/concurrent `swift test` runs -- a UUID
+        // suite + a UUID-unique project removes both the on-disk and the
+        // in-memory (pending/lastWrite) collision surface.
+        let suiteName = "commandem-chat-lastread-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let proj = "commandem-test-lastread-\(UUID().uuidString)"
         XCTAssertNil(ChatLastRead.get(proj))
         let d = Date(timeIntervalSince1970: 1_753_500_000)
         ChatLastRead.set(proj, d)

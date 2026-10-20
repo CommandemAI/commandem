@@ -44,11 +44,20 @@ final class CloseTabShortcutTests: XCTestCase {
     private var windows: [Window] = []
     private var cleanup: [() -> Void] = []
     private var priorSoak: String?
+    // ISOLATION: ChatTabStore.defaultsKey has no injectable `defaults`
+    // parameter -- routed through TestPrefsOverride into a per-test isolated
+    // suite instead of racing other `swift test` processes on the real,
+    // shared defaults domain.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
         priorSoak = ProcessInfo.processInfo.environment["COMMANDEM_SOAK"]
         setenv("COMMANDEM_SOAK", "1", 1)
+        suiteName = "commandem-close-tab-shortcut-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
     }
 
     override func tearDown() {
@@ -66,8 +75,14 @@ final class CloseTabShortcutTests: XCTestCase {
             window.close()
         }
         windows = []
+        // `cleanup` closures (built in mountProject) reference `self.defaults`,
+        // so the override must still be live while they run -- nil it out
+        // only AFTER they've drained, not before.
         cleanup.reversed().forEach { $0() }
         cleanup = []
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         if let priorSoak { setenv("COMMANDEM_SOAK", priorSoak, 1) }
         else { unsetenv("COMMANDEM_SOAK") }
         super.tearDown()
@@ -212,16 +227,16 @@ final class CloseTabShortcutTests: XCTestCase {
                     ChatTabStore.resolvedNamespace(forLocalID: id, inPane: name))
             }
             // Remove only this fixture's tab topology and preferences.
-            if let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+            if let raw = self.defaults.string(forKey: ChatTabStore.defaultsKey),
                var map = try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8)) {
                 map.removeValue(forKey: name)
                 if let data = try? JSONEncoder().encode(map), let text = String(data: data, encoding: .utf8) {
-                    UserDefaults.standard.set(text, forKey: ChatTabStore.defaultsKey)
+                    self.defaults.set(text, forKey: ChatTabStore.defaultsKey)
                     ChatTabStore.reloadForTesting()
                 }
             }
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(name) {
-                UserDefaults.standard.removeObject(forKey: key)
+            for key in self.defaults.dictionaryRepresentation().keys where key.contains(name) {
+                self.defaults.removeObject(forKey: key)
             }
         }
         XCTAssertEqual(CloseTabTargetNSView.all(in: try XCTUnwrap(window.contentView)).count,
@@ -331,11 +346,11 @@ final class CloseTabShortcutTests: XCTestCase {
         XCTAssertFalse(ChatTabStore.state(for: name).ids.contains(0))
         let (window, state) = try mountProject(name: name)
         cleanup.append {
-            if let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+            if let raw = self.defaults.string(forKey: ChatTabStore.defaultsKey),
                var map = try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8)) {
                 map.removeValue(forKey: companion)
                 if let data = try? JSONEncoder().encode(map), let text = String(data: data, encoding: .utf8) {
-                    UserDefaults.standard.set(text, forKey: ChatTabStore.defaultsKey)
+                    self.defaults.set(text, forKey: ChatTabStore.defaultsKey)
                     ChatTabStore.reloadForTesting()
                 }
             }
@@ -389,11 +404,11 @@ final class CloseTabShortcutTests: XCTestCase {
         }
         let (window, state) = try mountProject(name: name, initialTab: .roadmap)
         cleanup.append {
-            if let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey),
+            if let raw = self.defaults.string(forKey: ChatTabStore.defaultsKey),
                var map = try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8)) {
                 map.removeValue(forKey: companion)
                 if let data = try? JSONEncoder().encode(map), let text = String(data: data, encoding: .utf8) {
-                    UserDefaults.standard.set(text, forKey: ChatTabStore.defaultsKey)
+                    self.defaults.set(text, forKey: ChatTabStore.defaultsKey)
                     ChatTabStore.reloadForTesting()
                 }
             }

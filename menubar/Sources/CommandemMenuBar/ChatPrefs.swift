@@ -123,39 +123,39 @@ enum ChatModePrefs {
     // fallback moved. NB the pairing matters: bypass with a "standard" tier
     // would run without the scoped gate, so the autonomy default moved too.
     static var defaultMode: String {
-        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "bypassPermissions"
+        let m = TestPrefsOverride.defaults.string(forKey: defaultKey) ?? "bypassPermissions"
         return all.contains(m) ? m : "bypassPermissions"
     }
     static func globalMode(for agent: String) -> String {
         let storageKey = agent == "claude" ? defaultKey : defaultKey + "." + agent
-        if let mode = UserDefaults.standard.string(forKey: storageKey),
+        if let mode = TestPrefsOverride.defaults.string(forKey: storageKey),
            modes(for: agent).contains(mode) { return mode }
         if agent == "antigravity" { return "default" }
         return effective(defaultMode, agent: agent)
     }
     static func setGlobalMode(_ mode: String, for agent: String) {
-        UserDefaults.standard.set(mode, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+        TestPrefsOverride.defaults.set(mode, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitMode(for project: String, agent: String) -> String? {
-        UserDefaults.standard.string(forKey: key(project, agent))
+        TestPrefsOverride.defaults.string(forKey: key(project, agent))
     }
     static func clearMode(for project: String, agent: String) {
-        UserDefaults.standard.removeObject(forKey: key(project, agent))
-        if agent == "claude" { UserDefaults.standard.removeObject(forKey: legacyKey(project)) }
+        TestPrefsOverride.defaults.removeObject(forKey: key(project, agent))
+        if agent == "claude" { TestPrefsOverride.defaults.removeObject(forKey: legacyKey(project)) }
     }
     static func mode(for project: String, agent: String) -> String {
-        if let m = UserDefaults.standard.string(forKey: key(project, agent)),
+        if let m = TestPrefsOverride.defaults.string(forKey: key(project, agent)),
            modes(for: agent).contains(m) { return m }
         // Preserve the original Claude preference. Never inherit a generic
         // Guarded-auto value into Antigravity: there it means vendor-wide
         // --dangerously-skip-permissions rather than Commandem's scoped gate.
         if agent == "claude",
-           let m = UserDefaults.standard.string(forKey: legacyKey(project)),
+           let m = TestPrefsOverride.defaults.string(forKey: legacyKey(project)),
            all.contains(m) { return m }
         return globalMode(for: agent)
     }
     static func setMode(_ m: String, for project: String, agent: String) {
-        UserDefaults.standard.set(m, forKey: key(project, agent))
+        TestPrefsOverride.defaults.set(m, forKey: key(project, agent))
     }
 }
 
@@ -216,7 +216,7 @@ enum AgentIdentityPrefs {
     static let defaultName = "Commander"
 
     static var name: String {
-        let n = (UserDefaults.standard.string(forKey: key) ?? "")
+        let n = (TestPrefsOverride.defaults.string(forKey: key) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return n.isEmpty ? defaultName : n
     }
@@ -226,9 +226,9 @@ enum AgentIdentityPrefs {
     static func setName(_ n: String) {
         let t = n.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty || t == defaultName {
-            UserDefaults.standard.removeObject(forKey: key)
+            TestPrefsOverride.defaults.removeObject(forKey: key)
         } else {
-            UserDefaults.standard.set(t, forKey: key)
+            TestPrefsOverride.defaults.set(t, forKey: key)
         }
     }
 }
@@ -253,7 +253,7 @@ enum ChatAppearancePrefs {
     static let speedKey = "commandem.chatAnimationSpeed"
     static let longUserStyleKey = "commandem.longUserBubbleStyle"
     static var flat: Bool {
-        UserDefaults.standard.string(forKey: colorKey) == "None"
+        TestPrefsOverride.defaults.string(forKey: colorKey) == "None"
     }
     /// Show the sender name on each turn. Off collapses the header to the
     /// timestamp (or removes it entirely when timestamps are off too).
@@ -278,10 +278,10 @@ enum ChatAppearancePrefs {
     /// another project's) race on the exact same key. Mirrors
     /// `ChatStylePreset.Values.read(from:)`'s existing injectable-defaults
     /// pattern for the same reason.
-    static func showThinking(in defaults: UserDefaults = .standard) -> Bool {
+    static func showThinking(in defaults: UserDefaults = TestPrefsOverride.defaults) -> Bool {
         defaults.object(forKey: showThinkingKey) as? Bool ?? true
     }
-    static var showThinking: Bool { showThinking(in: .standard) }
+    static var showThinking: Bool { showThinking(in: TestPrefsOverride.defaults) }
 
     /// Host the composer's bottom bar (the AppKit-popup-heavy cluster row)
     /// in its own IsolatedHost, cutting it out of the outer layout pass a
@@ -291,7 +291,7 @@ enum ChatAppearancePrefs {
     /// escape hatch if the boundary ever misbehaves in the field.
     static let isolateComposerBarKey = "commandem.isolateComposerBar"
     static var isolateComposerBar: Bool {
-        UserDefaults.standard.object(forKey: isolateComposerBarKey) as? Bool ?? true
+        TestPrefsOverride.defaults.object(forKey: isolateComposerBarKey) as? Bool ?? true
     }
 
     /// Fold runs of consecutive tool/thinking rows into one "N steps" line.
@@ -299,14 +299,14 @@ enum ChatAppearancePrefs {
     /// for the pref); off keeps every step as its own row.
     static let foldStepsKey = "commandem.chatFoldSteps"
     static var foldSteps: Bool {
-        UserDefaults.standard.object(forKey: foldStepsKey) as? Bool ?? true
+        TestPrefsOverride.defaults.object(forKey: foldStepsKey) as? Bool ?? true
     }
 
     static var showSender: Bool {
-        (UserDefaults.standard.object(forKey: senderKey) as? NSNumber)?.boolValue ?? true
+        (TestPrefsOverride.defaults.object(forKey: senderKey) as? NSNumber)?.boolValue ?? true
     }
     static var showTimestamp: Bool {
-        (UserDefaults.standard.object(forKey: stampKey) as? NSNumber)?.boolValue ?? true
+        (TestPrefsOverride.defaults.object(forKey: stampKey) as? NSNumber)?.boolValue ?? true
     }
 
     /// Bubble corner radius, ONE number for both renderers (the settled
@@ -314,7 +314,7 @@ enum ChatAppearancePrefs {
     /// boxy -- the "rectangular chat boxes" report). Slider in Settings.
     static let bubbleRadiusKey = "commandem.chatBubbleRadius"
     static var bubbleRadius: CGFloat {
-        guard let v = UserDefaults.standard.object(forKey: bubbleRadiusKey) as? NSNumber,
+        guard let v = TestPrefsOverride.defaults.object(forKey: bubbleRadiusKey) as? NSNumber,
               v.doubleValue.isFinite else { return 14 }
         return CGFloat(min(max(v.doubleValue, 0), 24))
     }
@@ -324,7 +324,7 @@ enum ChatAppearancePrefs {
     /// appears on mouseover instead of the row of text below each message").
     static let inlineActionsKey = "commandem.chatInlineActions"
     static var inlineActions: Bool {
-        UserDefaults.standard.object(forKey: inlineActionsKey) as? Bool ?? false
+        TestPrefsOverride.defaults.object(forKey: inlineActionsKey) as? Bool ?? false
     }
 
     /// The thinking/replying indicator's glyph. Empty = the system spinner;
@@ -332,7 +332,7 @@ enum ChatAppearancePrefs {
     static let thinkingIconKey = "commandem.chatThinkingIcon"
     static let thinkingIcons = ["", "\u{2726}", "\u{1F9E0}", "\u{1F914}", "\u{26A1}", "\u{25D0}"]
     static var thinkingIcon: String {
-        UserDefaults.standard.string(forKey: thinkingIconKey) ?? ""
+        TestPrefsOverride.defaults.string(forKey: thinkingIconKey) ?? ""
     }
 
     /// Where the hover action bar sits, as an offset in points from the chat
@@ -354,7 +354,7 @@ enum ChatAppearancePrefs {
     /// `UserDefaults.standard` collides with every other `swift test`
     /// process on the machine via the shared `com.apple.dt.xctest.tool`
     /// domain.
-    static func hoverBarOffset(in defaults: UserDefaults = .standard) -> CGPoint {
+    static func hoverBarOffset(in defaults: UserDefaults = TestPrefsOverride.defaults) -> CGPoint {
         let p = CGPoint(x: defaults.double(forKey: hoverBarDXKey), y: defaults.double(forKey: hoverBarDYKey))
         if abs(p.x) > hoverBarFineTuneBand || abs(p.y) > hoverBarFineTuneBand {
             setHoverBarOffset(.zero, in: defaults)
@@ -362,8 +362,8 @@ enum ChatAppearancePrefs {
         }
         return p
     }
-    static var hoverBarOffset: CGPoint { hoverBarOffset(in: .standard) }
-    static func setHoverBarOffset(_ p: CGPoint, in defaults: UserDefaults = .standard) {
+    static var hoverBarOffset: CGPoint { hoverBarOffset(in: TestPrefsOverride.defaults) }
+    static func setHoverBarOffset(_ p: CGPoint, in defaults: UserDefaults = TestPrefsOverride.defaults) {
         let clamp: (CGFloat) -> Double = {
             Double(min(max($0, -hoverBarFineTuneBand), hoverBarFineTuneBand))
         }
@@ -449,7 +449,7 @@ enum ChatAppearancePrefs {
     // change and re-evaluates this.
     static func chromeFont(_ base: CGFloat, weight: Font.Weight = .regular,
                            design: Font.Design = .default) -> Font {
-        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        let name = TestPrefsOverride.defaults.string(forKey: sizeKey) ?? "100"
         return .system(size: base * CGFloat(percent(name)) / 100,
                        weight: weight, design: design)
     }
@@ -457,7 +457,7 @@ enum ChatAppearancePrefs {
     // chromeScale is the bare zoom factor, for sizes that aren't fonts here
     // (MarkdownText's heading ramp).
     static var chromeScale: CGFloat {
-        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        let name = TestPrefsOverride.defaults.string(forKey: sizeKey) ?? "100"
         return CGFloat(percent(name)) / 100
     }
 }
@@ -479,12 +479,12 @@ enum ChatDraftPrefs {
 
     private static func key(_ p: String) -> String { "commandem.chatDraft.\(p)" }
     static func draft(for project: String) -> String {
-        UserDefaults.standard.string(forKey: key(project)) ?? ""
+        TestPrefsOverride.defaults.string(forKey: key(project)) ?? ""
     }
     static func setDraft(_ s: String, for project: String) {
         let k = key(project)
-        if s.isEmpty { UserDefaults.standard.removeObject(forKey: k) }
-        else { UserDefaults.standard.set(s, forKey: k) }
+        if s.isEmpty { TestPrefsOverride.defaults.removeObject(forKey: k) }
+        else { TestPrefsOverride.defaults.set(s, forKey: k) }
     }
 }
 
@@ -507,7 +507,7 @@ enum ChatLifecyclePrefs {
     static let pauseOnQuitKey = "commandem.chatPauseOnQuit"
     static let boundedWaitSeconds: TimeInterval = 8
     static var pauseOnQuit: PauseOnQuit {
-        PauseOnQuit(rawValue: UserDefaults.standard.string(forKey: pauseOnQuitKey) ?? "") ?? .bounded
+        PauseOnQuit(rawValue: TestPrefsOverride.defaults.string(forKey: pauseOnQuitKey) ?? "") ?? .bounded
     }
 
     // What happens to text that was UNSENT (a queued resend mid-flight) or
@@ -524,7 +524,7 @@ enum ChatLifecyclePrefs {
     }
     static let resumeUnsentKey = "commandem.chatResumeUnsent"
     static var resumeUnsent: ResumeUnsent {
-        ResumeUnsent(rawValue: UserDefaults.standard.string(forKey: resumeUnsentKey) ?? "") ?? .autoResend
+        ResumeUnsent(rawValue: TestPrefsOverride.defaults.string(forKey: resumeUnsentKey) ?? "") ?? .autoResend
     }
 
     // SLICE 1 of the mission: stored + readable only. App-started
@@ -534,7 +534,7 @@ enum ChatLifecyclePrefs {
     // preference for once it IS wired.
     static let detachUnattendedKey = "commandem.detachUnattendedOnQuit"
     static var detachUnattended: Bool {
-        UserDefaults.standard.object(forKey: detachUnattendedKey) as? Bool ?? true
+        TestPrefsOverride.defaults.object(forKey: detachUnattendedKey) as? Bool ?? true
     }
 
     // What a NEW quota hold does by default: wait for the reset and send the
@@ -545,7 +545,7 @@ enum ChatLifecyclePrefs {
     // that choice is persisted here so it sticks for the next hold too.
     static let sendAtResetKey = "commandem.chatSendAtReset"
     static var sendAtReset: Bool {
-        UserDefaults.standard.object(forKey: sendAtResetKey) as? Bool ?? true
+        TestPrefsOverride.defaults.object(forKey: sendAtResetKey) as? Bool ?? true
     }
 }
 
@@ -587,7 +587,7 @@ enum ChatUnsentPrefs {
     }
 
     static func load(for storageKey: String) -> Snapshot? {
-        guard let data = UserDefaults.standard.data(forKey: key(storageKey)),
+        guard let data = TestPrefsOverride.defaults.data(forKey: key(storageKey)),
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data),
               !snap.isEmpty
         else { return nil }
@@ -597,11 +597,11 @@ enum ChatUnsentPrefs {
     static func save(_ snap: Snapshot, for storageKey: String) {
         guard !snap.isEmpty else { clear(for: storageKey); return }
         guard let data = try? JSONEncoder().encode(snap) else { return }
-        UserDefaults.standard.set(data, forKey: key(storageKey))
+        TestPrefsOverride.defaults.set(data, forKey: key(storageKey))
     }
 
     static func clear(for storageKey: String) {
-        UserDefaults.standard.removeObject(forKey: key(storageKey))
+        TestPrefsOverride.defaults.removeObject(forKey: key(storageKey))
     }
 }
 
@@ -629,24 +629,24 @@ enum ChatInterruptedPrefs {
     }
 
     static func mark(for storageKey: String) {
-        UserDefaults.standard.set(true, forKey: key(storageKey))
+        TestPrefsOverride.defaults.set(true, forKey: key(storageKey))
     }
 
     /// True at most once per interruption: reading clears the mark.
     static func consume(for storageKey: String) -> Bool {
         let k = key(storageKey)
-        guard UserDefaults.standard.bool(forKey: k) else { return false }
-        UserDefaults.standard.removeObject(forKey: k)
+        guard TestPrefsOverride.defaults.bool(forKey: k) else { return false }
+        TestPrefsOverride.defaults.removeObject(forKey: k)
         return true
     }
 
     /// Non-consuming check, for tests and diagnostics.
     static func isMarked(for storageKey: String) -> Bool {
-        UserDefaults.standard.bool(forKey: key(storageKey))
+        TestPrefsOverride.defaults.bool(forKey: key(storageKey))
     }
 
     static func clear(for storageKey: String) {
-        UserDefaults.standard.removeObject(forKey: key(storageKey))
+        TestPrefsOverride.defaults.removeObject(forKey: key(storageKey))
     }
 }
 
@@ -676,7 +676,7 @@ enum ChatLiveSessionPrefs {
 
     static func id(for project: String, agent: String = "claude",
                    preferenceKey: String? = nil) -> String? {
-        guard let v = UserDefaults.standard.string(
+        guard let v = TestPrefsOverride.defaults.string(
             forKey: key(project, agent: agent, preferenceKey: preferenceKey)), !v.isEmpty
         else { return nil }
         return v
@@ -684,13 +684,13 @@ enum ChatLiveSessionPrefs {
 
     static func set(_ id: String, for project: String, agent: String = "claude",
                     preferenceKey: String? = nil) {
-        UserDefaults.standard.set(id,
+        TestPrefsOverride.defaults.set(id,
             forKey: key(project, agent: agent, preferenceKey: preferenceKey))
     }
 
     static func clear(for project: String, agent: String = "claude",
                       preferenceKey: String? = nil) {
-        UserDefaults.standard.removeObject(
+        TestPrefsOverride.defaults.removeObject(
             forKey: key(project, agent: agent, preferenceKey: preferenceKey))
     }
 
@@ -701,7 +701,7 @@ enum ChatLiveSessionPrefs {
     static func isRecorded(slot: String, agent: String) -> Bool {
         guard !slot.isEmpty else { return false }
         return [key("", agent: agent, preferenceKey: slot), key(slot, agent: agent, preferenceKey: nil)]
-            .contains { !(UserDefaults.standard.string(forKey: $0) ?? "").isEmpty }
+            .contains { !(TestPrefsOverride.defaults.string(forKey: $0) ?? "").isEmpty }
     }
 }
 
@@ -726,9 +726,9 @@ enum ChatPickPrefs {
                      fallback: SessionPick = .auto) -> SessionPick {
         // Claude adopts the historical pane key once. Other providers must
         // never inherit an unqualified legacy pick, because it is Claude-owned.
-        let raw = UserDefaults.standard.string(forKey: key(project, agent: agent))
+        let raw = TestPrefsOverride.defaults.string(forKey: key(project, agent: agent))
             ?? (agent == "claude"
-                ? UserDefaults.standard.string(forKey: key(project, agent: nil)) : nil)
+                ? TestPrefsOverride.defaults.string(forKey: key(project, agent: nil)) : nil)
         guard let raw,
               !raw.isEmpty else { return fallback }
         if raw == "fresh" {
@@ -781,7 +781,7 @@ enum ChatPickPrefs {
         // switch replaced a pinned Codex conversation with "fresh" and the
         // stored value carried no origin, so the writer had to be inferred
         // from which keys changed. The next unexpected flip names itself.
-        let previous = UserDefaults.standard.string(forKey: k) ?? ""
+        let previous = TestPrefsOverride.defaults.string(forKey: k) ?? ""
         let next: String
         switch p {
         case .auto: next = ""
@@ -797,13 +797,13 @@ enum ChatPickPrefs {
         freshLock.unlock()
         switch p {
         case .auto:
-            UserDefaults.standard.removeObject(forKey: k)
+            TestPrefsOverride.defaults.removeObject(forKey: k)
         case .fresh:
-            UserDefaults.standard.set("fresh", forKey: k)
+            TestPrefsOverride.defaults.set("fresh", forKey: k)
         case .resume(let id):
-            UserDefaults.standard.set("resume:" + id, forKey: k)
+            TestPrefsOverride.defaults.set("resume:" + id, forKey: k)
         case .providerResume(let agent, let id):
-            UserDefaults.standard.set("provider:" + agent + ":" + id, forKey: k)
+            TestPrefsOverride.defaults.set("provider:" + agent + ":" + id, forKey: k)
         }
     }
 }
@@ -818,20 +818,20 @@ enum ChatAutoContinuePrefs {
     private static func key(_ p: String) -> String { "commandem.chatAutoContinue.\(p)" }
 
     static func isArmed(for project: String) -> Bool {
-        UserDefaults.standard.bool(forKey: key(project))
+        TestPrefsOverride.defaults.bool(forKey: key(project))
     }
 
     static func setArmed(_ armed: Bool, for project: String) {
         // Persist an EXPLICIT false too (not remove), so a per-project disarm
         // survives and outranks the global default-on below. Absent key = never
         // touched = follow the default.
-        UserDefaults.standard.set(armed, forKey: key(project))
+        TestPrefsOverride.defaults.set(armed, forKey: key(project))
     }
 
     // hasExplicitSetting: the user has toggled auto-continue for this project at
     // least once (so their per-project choice wins over the global default).
     static func hasExplicitSetting(for project: String) -> Bool {
-        UserDefaults.standard.object(forKey: key(project)) != nil
+        TestPrefsOverride.defaults.object(forKey: key(project)) != nil
     }
 
     // defaultOn: arm auto-continue on EVERY newly-opened chat that the user
@@ -840,10 +840,10 @@ enum ChatAutoContinuePrefs {
     // context menu. A per-project explicit on/off still wins.
     static let defaultOnKey = "commandem.chatAutoContinueDefaultOn"
     static var defaultOn: Bool {
-        UserDefaults.standard.object(forKey: defaultOnKey) as? Bool ?? true
+        TestPrefsOverride.defaults.object(forKey: defaultOnKey) as? Bool ?? true
     }
     static func setDefaultOn(_ on: Bool) {
-        UserDefaults.standard.set(on, forKey: defaultOnKey)
+        TestPrefsOverride.defaults.set(on, forKey: defaultOnKey)
     }
 
     // Should a freshly-opened chat for `project` arm auto-continue? Explicit
@@ -857,8 +857,8 @@ enum ChatAutoContinuePrefs {
     // loaded yet). Used by the launch-time "resume ALL" pass.
     static func armedProjects() -> [String] {
         let prefix = "commandem.chatAutoContinue."
-        return UserDefaults.standard.dictionaryRepresentation().keys
-            .filter { $0.hasPrefix(prefix) && UserDefaults.standard.bool(forKey: $0) }
+        return TestPrefsOverride.defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(prefix) && TestPrefsOverride.defaults.bool(forKey: $0) }
             .map { String($0.dropFirst(prefix.count)) }
             .sorted()
     }
@@ -871,7 +871,7 @@ enum ChatAutoContinuePrefs {
     //   "off"     -> sessions reattach when opened but never auto-continue.
     static let restartModeKey = "commandem.fullAutoRestartMode"
     static var restartMode: String {
-        UserDefaults.standard.string(forKey: restartModeKey) ?? "all"
+        TestPrefsOverride.defaults.string(forKey: restartModeKey) ?? "all"
     }
     // Fire a continuation on resume unless the user chose resume-only.
     static var shouldContinueOnRestart: Bool { restartMode != "off" }
@@ -923,17 +923,17 @@ enum ChatModelPrefs {
         globalModel(for: "claude")
     }
     static func globalModel(for agent: String) -> String {
-        UserDefaults.standard.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+        TestPrefsOverride.defaults.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
             ?? "default"
     }
     static func setGlobalModel(_ model: String, for agent: String) {
-        UserDefaults.standard.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+        TestPrefsOverride.defaults.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitModel(for project: String, agent: String = "claude") -> String? {
-        UserDefaults.standard.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+        TestPrefsOverride.defaults.string(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     static func clearModel(for project: String, agent: String = "claude") {
-        UserDefaults.standard.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
+        TestPrefsOverride.defaults.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     static func model(for project: String, agent: String = "claude", preferenceKey: String? = nil) -> String {
         if let preferenceKey, preferenceKey != project,
@@ -946,7 +946,7 @@ enum ChatModelPrefs {
     }
     static func setModel(_ m: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
         let owner = preferenceKey ?? project
-        UserDefaults.standard.set(m, forKey: key(agent == "claude" ? owner : agent + "." + owner))
+        TestPrefsOverride.defaults.set(m, forKey: key(agent == "claude" ? owner : agent + "." + owner))
     }
 }
 
@@ -977,17 +977,17 @@ enum ChatAgentPrefs {
         return a.prefix(1).uppercased() + a.dropFirst()
     }
     static var globalAgent: String {
-        let value = UserDefaults.standard.string(forKey: defaultKey) ?? "claude"
+        let value = TestPrefsOverride.defaults.string(forKey: defaultKey) ?? "claude"
         return all.contains(value) ? value : "claude"
     }
     static func setGlobalAgent(_ agent: String) {
-        UserDefaults.standard.set(agent, forKey: defaultKey)
+        TestPrefsOverride.defaults.set(agent, forKey: defaultKey)
     }
     static func explicitAgent(for project: String) -> String? {
-        UserDefaults.standard.string(forKey: key(project))
+        TestPrefsOverride.defaults.string(forKey: key(project))
     }
     static func clearAgent(for project: String) {
-        UserDefaults.standard.removeObject(forKey: key(project))
+        TestPrefsOverride.defaults.removeObject(forKey: key(project))
     }
     // Resolution matches cmdChat's documented precedence so the picker shows
     // what an omitted --agent would actually launch (provider-audit finding 3):
@@ -997,23 +997,23 @@ enum ChatAgentPrefs {
     // newer, in-app word for THIS project.
     static func agent(for project: String, preferenceKey: String? = nil) -> String {
         let owner = preferenceKey ?? project
-        if let a = UserDefaults.standard.string(forKey: key(owner)), all.contains(a) { return a }
+        if let a = TestPrefsOverride.defaults.string(forKey: key(owner)), all.contains(a) { return a }
         // A new secondary pane inherits the project's current provider once,
         // then writes its own pane key when the user changes it.
         if owner != project,
-           let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
-        if let m = UserDefaults.standard.string(forKey: manifestKey(project)), all.contains(m) { return m }
+           let a = TestPrefsOverride.defaults.string(forKey: key(project)), all.contains(a) { return a }
+        if let m = TestPrefsOverride.defaults.string(forKey: manifestKey(project)), all.contains(m) { return m }
         return globalAgent
     }
     static func setAgent(_ a: String, for project: String) {
-        UserDefaults.standard.set(a, forKey: key(project))
+        TestPrefsOverride.defaults.set(a, forKey: key(project))
     }
 
     /// Mirror manifest agents into defaults, writing ONLY on change (and only
     /// recognized agent names; an unroutable `agent = "aider"` stays out of
     /// CHAT resolution -- `commandem open` handles those CLIs, chat cannot).
     static func syncManifestMirrors(_ projects: [(name: String, agentCli: String?)]) {
-        let d = UserDefaults.standard
+        let d = TestPrefsOverride.defaults
         for p in projects {
             let k = manifestKey(p.name)
             let want = p.agentCli.flatMap { all.contains($0.lowercased()) ? $0.lowercased() : nil }
@@ -1048,18 +1048,18 @@ enum ChatEffortPrefs {
     }
     static func globalEffort(for agent: String) -> String {
         let key = agent == "claude" ? defaultKey : defaultKey + "." + agent
-        let effort = UserDefaults.standard.string(forKey: key) ?? "default"
+        let effort = TestPrefsOverride.defaults.string(forKey: key) ?? "default"
         return all(for: agent).contains(effort) ? effort : "default"
     }
     static func setGlobalEffort(_ effort: String, for agent: String) {
         let key = agent == "claude" ? defaultKey : defaultKey + "." + agent
-        UserDefaults.standard.set(effort, forKey: key)
+        TestPrefsOverride.defaults.set(effort, forKey: key)
     }
     static func explicitEffort(for project: String, agent: String = "claude") -> String? {
-        UserDefaults.standard.string(forKey: key(agent == "claude" ? project : agent + "." + project))
+        TestPrefsOverride.defaults.string(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     static func clearEffort(for project: String, agent: String = "claude") {
-        UserDefaults.standard.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
+        TestPrefsOverride.defaults.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
     // Codex reasoning effort has the VENDOR's own vocabulary
     // (model_reasoning_effort: minimal/low/medium/high). Provider-isolated
@@ -1085,13 +1085,13 @@ enum ChatEffortPrefs {
             let e = explicitEffort(for: project, agent: agent) ?? globalEffort(for: agent)
             return all(for: agent).contains(e) ? e : "default"
         }
-        if let e = UserDefaults.standard.string(forKey: key(project)),
+        if let e = TestPrefsOverride.defaults.string(forKey: key(project)),
            all.contains(e) { return e }
         return defaultEffort
     }
     static func setEffort(_ e: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
         let owner = preferenceKey ?? project
-        UserDefaults.standard.set(e, forKey: key(agent == "claude" ? owner : agent + "." + owner))
+        TestPrefsOverride.defaults.set(e, forKey: key(agent == "claude" ? owner : agent + "." + owner))
     }
 }
 
@@ -1167,11 +1167,11 @@ func formatRateReset(_ date: Date) -> String {
 // whatever tab was last used anywhere (and let the auto-Diff pane clobber it).
 enum ChatTabPrefs {
     private static func storeKey(_ k: String) -> String { "commandem.tab.\(k)" }
-    static func tab(forKey k: String, defaults: UserDefaults = .standard) -> String? {
+    static func tab(forKey k: String, defaults: UserDefaults = TestPrefsOverride.defaults) -> String? {
         defaults.string(forKey: storeKey(k))
     }
     static func setTab(_ t: String, forKey k: String) {
-        UserDefaults.standard.set(t, forKey: storeKey(k))
+        TestPrefsOverride.defaults.set(t, forKey: storeKey(k))
     }
 
     /// One-time sweep (2026-08-14, owner feedback: Diff over-prioritized).
@@ -1184,7 +1184,7 @@ enum ChatTabPrefs {
     /// (ProjectDefaultViewPrefs) are choices by construction and untouched.
     static let diffMigrationFlag = "commandem.diffTabMigrated"
     @discardableResult
-    static func migrateAwayFromDiffOnce(defaults: UserDefaults = .standard) -> Int {
+    static func migrateAwayFromDiffOnce(defaults: UserDefaults = TestPrefsOverride.defaults) -> Int {
         guard !defaults.bool(forKey: diffMigrationFlag) else { return 0 }
         defaults.set(true, forKey: diffMigrationFlag)
         var reset = 0
@@ -1230,7 +1230,7 @@ enum ChatLastRead {
 
     static func get(_ project: String) -> Date? {
         if let p = pending[project] { return p }
-        let t = UserDefaults.standard.double(forKey: key(project))
+        let t = TestPrefsOverride.defaults.double(forKey: key(project))
         return t > 0 ? Date(timeIntervalSince1970: t) : nil
     }
 
@@ -1253,7 +1253,7 @@ enum ChatLastRead {
     }
 
     private static func writeThrough(_ project: String, _ d: Date, at now: Date) {
-        UserDefaults.standard.set(d.timeIntervalSince1970, forKey: key(project))
+        TestPrefsOverride.defaults.set(d.timeIntervalSince1970, forKey: key(project))
         lastWrite[project] = now
     }
 
@@ -1273,14 +1273,14 @@ enum ChatLastRead {
 enum ProjectDefaultViewPrefs {
     private static func storeKey(_ p: String) -> String { "commandem.defaultView.\(p)" }
     static func tab(for project: String) -> ProjectDetailView.Tab? {
-        UserDefaults.standard.string(forKey: storeKey(project))
+        TestPrefsOverride.defaults.string(forKey: storeKey(project))
             .flatMap(ProjectDetailView.Tab.init(rawValue:))
     }
     static func set(_ t: ProjectDetailView.Tab?, for project: String) {
         if let t {
-            UserDefaults.standard.set(t.rawValue, forKey: storeKey(project))
+            TestPrefsOverride.defaults.set(t.rawValue, forKey: storeKey(project))
         } else {
-            UserDefaults.standard.removeObject(forKey: storeKey(project))
+            TestPrefsOverride.defaults.removeObject(forKey: storeKey(project))
         }
     }
 }
@@ -1299,7 +1299,7 @@ enum ChatTabFallbackPrefs {
         var label: String { self == .roadmap ? "Show Roadmap" : "Stay on Chat" }
     }
 
-    static func mode(in defaults: UserDefaults = .standard) -> Mode {
+    static func mode(in defaults: UserDefaults = TestPrefsOverride.defaults) -> Mode {
         defaults.string(forKey: key).flatMap(Mode.init(rawValue:)) ?? .roadmap
     }
 }
@@ -1314,11 +1314,11 @@ enum ChatWorkbenchPrefs {
     }
 
     static func enabled(for project: String, prefKey: String, agent: String) -> Bool {
-        UserDefaults.standard.bool(forKey: key(project: project, prefKey: prefKey, agent: agent))
+        TestPrefsOverride.defaults.bool(forKey: key(project: project, prefKey: prefKey, agent: agent))
     }
 
     static func setEnabled(_ enabled: Bool, for project: String, prefKey: String, agent: String) {
-        UserDefaults.standard.set(enabled, forKey: key(project: project, prefKey: prefKey, agent: agent))
+        TestPrefsOverride.defaults.set(enabled, forKey: key(project: project, prefKey: prefKey, agent: agent))
     }
 }
 
@@ -1419,7 +1419,7 @@ final class ProjectViewState: ObservableObject {
 
     /// Used by both last-tab move and sole-tab close. Read the current choice
     /// only when that action happens, not on preference writes or pane mount.
-    func showLastChatTabFallback(in defaults: UserDefaults = .standard) {
+    func showLastChatTabFallback(in defaults: UserDefaults = TestPrefsOverride.defaults) {
         tab = ChatTabFallbackPrefs.mode(in: defaults).tab
     }
 
@@ -1463,7 +1463,7 @@ final class ProjectViewState: ObservableObject {
             projectDefault: isSecondary ? nil : ProjectDefaultViewPrefs.tab(for: project)?.rawValue,
             savedPaneTab: ChatTabPrefs.tab(forKey: pk),
             legacyGlobalTab: isSecondary ? nil
-                : UserDefaults.standard.string(forKey: "commandem.lastTab"))
+                : TestPrefsOverride.defaults.string(forKey: "commandem.lastTab"))
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
         self.chatMode = ChatModePrefs.mode(for: pk, agent: agent)
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent, preferenceKey: pk)

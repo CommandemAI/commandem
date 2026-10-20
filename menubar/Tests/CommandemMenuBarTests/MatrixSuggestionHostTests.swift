@@ -24,8 +24,19 @@ final class MatrixSuggestionHostTests: XCTestCase {
         let host: NSHostingView<AnyView>
         let window: NSWindow
         let payload = "PRIVATE_MATRIX_PAYLOAD_CANARY"
+        // ISOLATION: PrivacyModePrefs/ChatTabPrefs and the other pref
+        // stores this fixture's state touches have no injectable
+        // `defaults` parameter (or, for PrivacyModePrefs, default to
+        // TestPrefsOverride.defaults) -- armed here so this fixture's
+        // whole lifecycle lives in an isolated suite instead of racing
+        // other `swift test` processes on the real, shared
+        // UserDefaults.standard domain.
+        let suiteName = "commandem-matrix-suggestion-host-test-\(UUID().uuidString)"
+        let isolatedDefaults: UserDefaults
 
         init(privacy: PrivacyMode = .standard, failSeal: Bool = false) throws {
+            isolatedDefaults = UserDefaults(suiteName: suiteName)!
+            TestPrefsOverride.active = isolatedDefaults
             root = FileManager.default.temporaryDirectory.appendingPathComponent(project)
             executable = root.appendingPathComponent("fake-commandem")
             journal = root.appendingPathComponent("events.jsonl")
@@ -128,9 +139,8 @@ final class MatrixSuggestionHostTests: XCTestCase {
             InteractionEventJournal.flushForTesting()
             InteractionEventJournal.pathOverride = nil
             InteractionEventJournal.resetForTesting()
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(project) {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: root)
         }
 

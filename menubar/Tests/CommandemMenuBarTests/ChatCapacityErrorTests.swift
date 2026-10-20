@@ -187,7 +187,28 @@ final class ChatCapacityResetParsingTests: XCTestCase {
 }
 
 
+// ISOLATION: several tests here write ChatLifecyclePrefs.sendAtResetKey, a
+// GLOBAL key with no injectable `defaults` parameter -- redirected through
+// TestPrefsOverride into a per-test isolated suite rather than racing other
+// `swift test` processes on the real, shared UserDefaults.standard domain.
 final class ChatQuotaHoldTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-quota-hold-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
     private func limitError() -> Data {
         Data(#"{"event":"error","message":"You've hit your session limit · resets 1am (America/New_York)"}"#.utf8)
     }
@@ -266,9 +287,9 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testNewHoldDefaultsToWaitThenSendAndTheChoicePersists() {
         let key = ChatLifecyclePrefs.sendAtResetKey
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
-        UserDefaults.standard.removeObject(forKey: key)
+        let saved = defaults.object(forKey: key)
+        defer { if let saved { defaults.set(saved, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.removeObject(forKey: key)
         let chat = CommandemChat()
         chat.handle(limitError())
         XCTAssertEqual(chat.quotaHold?.sendAtReset, true, "default: wait, then send")
@@ -489,9 +510,9 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testFarResetDefaultsToQueueForMeAndNotifiesInstead() {
         let key = ChatLifecyclePrefs.sendAtResetKey
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
-        UserDefaults.standard.set(true, forKey: key)  // the standing default: wait
+        let saved = defaults.object(forKey: key)
+        defer { if let saved { defaults.set(saved, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.set(true, forKey: key)  // the standing default: wait
 
         let chat = CommandemChat()
         chat.rateLimit = .init(status: "rejected", type: "seven_day",
@@ -508,9 +529,9 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testNearWeeklyResetStillWaitsByDefault() {
         let key = ChatLifecyclePrefs.sendAtResetKey
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
-        UserDefaults.standard.set(true, forKey: key)
+        let saved = defaults.object(forKey: key)
+        defer { if let saved { defaults.set(saved, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.set(true, forKey: key)
 
         let chat = CommandemChat()
         chat.rateLimit = .init(status: "rejected", type: "seven_day",

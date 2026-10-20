@@ -15,16 +15,23 @@ final class PinDefaultTabTests: XCTestCase {
     }
 
     func testDiffTabMigrationRunsExactlyOnce() {
-        let d = UserDefaults.standard
+        // ISOLATION: ChatTabPrefs.migrateAwayFromDiffOnce reads its
+        // `diffMigrationFlag` via the injectable `defaults:` parameter,
+        // defaulting to TestPrefsOverride.defaults -- armed here so this
+        // one-time sweep's flag lives in an isolated suite instead of
+        // racing other `swift test` processes on the real, shared
+        // UserDefaults.standard domain.
+        let suiteName = "commandem-pin-default-tab-test-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = d
         let keys = ["commandem.tab.migrate-proj-a",
                     "commandem.tab.migrate-proj-b\u{1}secondary",
                     "commandem.tab.migrate-proj-c",
                     "commandem.defaultView.migrate-proj-a"]
         defer {
-            for k in keys { d.removeObject(forKey: k) }
-            d.removeObject(forKey: ChatTabPrefs.diffMigrationFlag)
+            TestPrefsOverride.active = nil
+            d.removePersistentDomain(forName: suiteName)
         }
-        d.removeObject(forKey: ChatTabPrefs.diffMigrationFlag)
         d.set("Diff", forKey: keys[0])       // old forced default: reset
         d.set("Diff", forKey: keys[1])       // secondary pane too: reset
         d.set("Roadmap", forKey: keys[2])    // non-Diff: untouched

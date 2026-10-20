@@ -296,12 +296,12 @@ struct ComposerCommandMenu: View, Equatable {
             items.append(.init(title: "Auto-continue settings", submenu: [
                 .init(title: "Nudge after idle for", submenu: [60.0, 120.0, 180.0, 300.0, 600.0, 900.0, 1800.0].map { seconds in
                     .init(title: "\(Int(seconds / 60)) min", checked: chat.autoContinueDelaySec == seconds) {
-                        UserDefaults.standard.set(seconds, forKey: CommandemChat.autoContinueDelayKey)
+                        TestPrefsOverride.defaults.set(seconds, forKey: CommandemChat.autoContinueDelayKey)
                     }
                 }),
                 .init(title: "Maximum nudges", submenu: [10, 25, 50, 100].map { count in
                     .init(title: "\(count)", checked: chat.autoContinueCap == count) {
-                        UserDefaults.standard.set(count, forKey: "commandem.chat.autoContinueCap")
+                        TestPrefsOverride.defaults.set(count, forKey: "commandem.chat.autoContinueCap")
                     }
                 }),
                 .init(title: "Reset nudge count", disabled: !chat.autoContinue) { chat.refillAutoContinue() },
@@ -419,7 +419,7 @@ struct ComposerCommandMenu: View, Equatable {
 
             items.append(.separator)
             items.append(.init(title: "Show thinking updates", checked: ChatAppearancePrefs.showThinking) {
-                UserDefaults.standard.set(!ChatAppearancePrefs.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
+                TestPrefsOverride.defaults.set(!ChatAppearancePrefs.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
             })
             if AgentAccountProfiles.supports(chatAgent) || chatAgent == "antigravity" {
                 items.append(.separator)
@@ -504,7 +504,7 @@ struct ComposerCommandMenu: View, Equatable {
             // cmd-K palette (UserDefaults "commandem.customCommands": name +
             // commandem ARGV, {project} substitution), surfaced in chat too
             // (phase 331). Runs `commandem <argv>`; never a raw shell line.
-            let customRaw = UserDefaults.standard.stringArray(forKey: "commandem.customCommands") ?? []
+            let customRaw = TestPrefsOverride.defaults.stringArray(forKey: "commandem.customCommands") ?? []
             let customs: [(String, [String])] = customRaw.compactMap { entry in
                 let p = entry.components(separatedBy: "\u{1}")
                 guard p.count == 2, !p[0].isEmpty, !p[1].isEmpty else { return nil }
@@ -644,7 +644,7 @@ struct ComposerControlsCluster: View, Equatable {
             Menu("Nudge after idle for") {
                 ForEach([60.0, 120.0, 180.0, 300.0, 600.0, 900.0, 1800.0], id: \.self) { s in
                     Button {
-                        UserDefaults.standard.set(s, forKey: CommandemChat.autoContinueDelayKey)
+                        TestPrefsOverride.defaults.set(s, forKey: CommandemChat.autoContinueDelayKey)
                     } label: { menuCheck(Self.delayLabel(s), selected: abs(chat.autoContinueDelaySec - s) < 0.01) }
                 }
             }
@@ -652,7 +652,7 @@ struct ComposerControlsCluster: View, Equatable {
             Menu("Give up after (nudges)") {
                 ForEach([10, 25, 50, 100], id: \.self) { n in
                     Button {
-                        UserDefaults.standard.set(n, forKey: "commandem.chat.autoContinueCap")
+                        TestPrefsOverride.defaults.set(n, forKey: "commandem.chat.autoContinueCap")
                     } label: { menuCheck("\(n) nudges", selected: chat.autoContinueCap == n) }
                 }
             }

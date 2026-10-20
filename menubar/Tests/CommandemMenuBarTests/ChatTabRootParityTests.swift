@@ -3,9 +3,15 @@ import XCTest
 
 /// The original conversation retains its namespace, not a privileged display
 /// position or close policy. All preferences below use unique fixture panes.
+///
+/// ISOLATION: see ChatTabRootLaunchTests' header comment -- ChatTabStore's
+/// one GLOBAL defaultsKey has no injectable `defaults` parameter, so this
+/// file routes through TestPrefsOverride into a per-test isolated suite.
 @MainActor
 final class ChatTabRootParityTests: XCTestCase {
     private var panes: [String] = []
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     private func pane() -> String {
         let key = "root-parity-fixture-" + UUID().uuidString
@@ -13,19 +19,30 @@ final class ChatTabRootParityTests: XCTestCase {
         return key
     }
 
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-tab-root-parity-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+        ChatTabStore.resetForTesting()
+    }
+
     override func tearDown() {
-        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        for key in defaults.dictionaryRepresentation().keys
         where panes.contains(where: { key.contains($0) }) {
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
         }
-        let raw = UserDefaults.standard.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
+        let raw = defaults.string(forKey: ChatTabStore.defaultsKey) ?? "{}"
         var states = (try? JSONDecoder().decode([String: ChatTabState].self, from: Data(raw.utf8))) ?? [:]
         panes.forEach { states.removeValue(forKey: $0) }
         if let data = try? JSONEncoder().encode(states) {
-            UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
+            defaults.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
         }
         ChatTabStore.reloadForTesting()
         panes = []
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 

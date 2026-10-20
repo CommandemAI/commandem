@@ -29,16 +29,19 @@ final class LocalCatalogRefreshTests: XCTestCase {
 
     func testCompletedDiscoveryRefreshesMountedLocalModelMenu() async throws {
         let saved = ChatProviderModels.localCatalog
-        let savedPreferences = UserDefaults.standard.object(forKey: AgentModelPreferences.key)
+        // ISOLATION: AgentModelPreferences.key has no injectable `defaults`
+        // parameter -- routed through TestPrefsOverride into an isolated
+        // suite instead of racing other `swift test` processes on the real,
+        // shared UserDefaults.standard domain.
+        let suiteName = "commandem-local-catalog-refresh-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
         defer {
             ChatProviderModels.installLocalCatalogFixture(saved)
-            if let savedPreferences {
-                UserDefaults.standard.set(savedPreferences, forKey: AgentModelPreferences.key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key)
-            }
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
         }
-        UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key)
+        defaults.removeObject(forKey: AgentModelPreferences.key)
         ChatProviderModels.installLocalCatalogFixture(.init(
             server: nil, state: "unreachable", models: [], evidence: []))
         let root = FileManager.default.temporaryDirectory

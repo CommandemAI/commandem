@@ -33,6 +33,13 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     // ChatRegistryBoundTests' "bound-probe-"/"keep-probe-" convention.
     private let runID = UUID().uuidString.prefix(8)
     private var allocatedProjects: [String] = []
+    // ISOLATION: the per-pane keys above are already UUID-qualified, but
+    // ChatLifecyclePrefs.resumeUnsentKey is a GLOBAL key with no injectable
+    // `defaults` parameter -- several tests here WRITE it, so without this
+    // redirect two concurrent `swift test` workers could race on the real,
+    // shared defaults domain.
+    private var suiteName: String!
+    private var defaults: UserDefaults!
 
     private func makeChat(pane suffix: String, agent: String = "claude") -> CommandemChat {
         let project = "pause-resume-\(runID)-\(suffix)"
@@ -67,6 +74,13 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
         XCTAssertNil(ChatUnsentPrefs.load(for: key), "an emptied queue clears the persisted record")
     }
 
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-graceful-pause-resume-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
     override func tearDown() {
         // Unsent state is persisted under a key DERIVED from the pane +
         // agent, not the bare project name, so clear via the same
@@ -76,8 +90,9 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
                 ChatUnsentPrefs.clear(for: ChatRegistry.chatStorageKey(for: p, agent: agent))
             }
         }
-        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.pauseOnQuitKey)
-        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         super.tearDown()
     }
 
@@ -221,7 +236,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     // MARK: - (c) resumeUnsent: auto-resend vs chip
 
     func testAutoResendClearsDiskAndNeverPopulatesTheChip() {
-        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)  // default = autoResend
+        defaults.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)  // default = autoResend
         let chat = makeChat(pane: "auto-resend")
         let key = try! XCTUnwrap(chat.unsentStorageKey)
         ChatUnsentPrefs.save(.init(
@@ -236,7 +251,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     }
 
     func testChipPopulatesFromBothPendingResendAndHeldWithoutDoubleFiring() {
-        UserDefaults.standard.set(ChatLifecyclePrefs.ResumeUnsent.chip.rawValue,
+        defaults.set(ChatLifecyclePrefs.ResumeUnsent.chip.rawValue,
                                   forKey: ChatLifecyclePrefs.resumeUnsentKey)
         let chat = makeChat(pane: "chip")
         let key = try! XCTUnwrap(chat.unsentStorageKey)
@@ -262,7 +277,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     // relaunch before the reset auto-resent them into the live limit. The
     // hold must travel with the queue and come back as a hold.
     func testHeldQueuePersistsItsHoldAndRelaunchRestoresTheHoldNotASend() throws {
-        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)  // autoResend
+        defaults.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)  // autoResend
         let reset = Date().addingTimeInterval(3600)
         let before = makeChat(pane: "hold-relaunch")
         let key = try XCTUnwrap(before.unsentStorageKey)
@@ -291,7 +306,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     // Control: once the reset has passed, the restore behaves as before
     // (auto-resend), so the fix cannot strand messages behind a stale hold.
     func testRestoredHoldWhoseResetHasPassedResendsAsBefore() throws {
-        UserDefaults.standard.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)
+        defaults.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)
         let chat = makeChat(pane: "hold-expired")
         let key = try XCTUnwrap(chat.unsentStorageKey)
         var snap = ChatUnsentPrefs.Snapshot(
@@ -308,7 +323,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     func testLegacyUnsentRecordWithoutHoldFieldsStillDecodes() throws {
         let chat = makeChat(pane: "hold-legacy")
         let key = try XCTUnwrap(chat.unsentStorageKey)
-        UserDefaults.standard.set(Data(#"{"held":[{"text":"old","images":[]}]}"#.utf8),
+        defaults.set(Data(#"{"held":[{"text":"old","images":[]}]}"#.utf8),
                                   forKey: "commandem.chatUnsent.\(key)")
         let snap = try XCTUnwrap(ChatUnsentPrefs.load(for: key))
         XCTAssertEqual(snap.held.map(\.text), ["old"])

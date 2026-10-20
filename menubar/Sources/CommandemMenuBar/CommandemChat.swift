@@ -517,7 +517,7 @@ final class CommandemChat {
     // read from UserDefaults directly so it is not an @Observable subscription
     // on this hot object. 25 when unset/invalid.
     var autoContinueCap: Int {
-        let v = UserDefaults.standard.integer(forKey: "commandem.chat.autoContinueCap")
+        let v = TestPrefsOverride.defaults.integer(forKey: "commandem.chat.autoContinueCap")
         return v > 0 ? v : 25
     }
     private(set) var autoContinueRemaining = 0
@@ -533,7 +533,7 @@ final class CommandemChat {
     // clamped to [1min, 60min]. 3 min when unset.
     static let autoContinueDelayKey = "commandem.chat.autoContinueDelaySec"
     var autoContinueDelaySec: Double {
-        let v = UserDefaults.standard.object(forKey: Self.autoContinueDelayKey) as? Double ?? 180
+        let v = TestPrefsOverride.defaults.object(forKey: Self.autoContinueDelayKey) as? Double ?? 180
         return min(3600, max(60, v))
     }
     // The single outstanding idle-nudge timer (nil when none armed). Cancelled +
@@ -558,8 +558,8 @@ final class CommandemChat {
     func saveAutoContinueAsDefault() {
         ChatAutoContinuePrefs.setDefaultOn(autoContinue)
         // Re-affirm the tunables (idempotent -- the menu writes these live).
-        UserDefaults.standard.set(autoContinueCap, forKey: "commandem.chat.autoContinueCap")
-        UserDefaults.standard.set(autoContinueDelaySec, forKey: Self.autoContinueDelayKey)
+        TestPrefsOverride.defaults.set(autoContinueCap, forKey: "commandem.chat.autoContinueCap")
+        TestPrefsOverride.defaults.set(autoContinueDelaySec, forKey: Self.autoContinueDelayKey)
         let mins = Int((autoContinueDelaySec / 60).rounded())
         notice = "Saved as default for new chats: auto-continue \(autoContinue ? "on" : "off"), nudge after \(mins) min idle, give up after \(autoContinueCap)."
     }
@@ -579,11 +579,11 @@ final class CommandemChat {
     func customContinuationText() -> String? {
         let proj = startedProject
         if !proj.isEmpty,
-           let v = UserDefaults.standard.string(forKey: Self.continueTextProjectKey(proj))?
+           let v = TestPrefsOverride.defaults.string(forKey: Self.continueTextProjectKey(proj))?
                .trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty {
             return v
         }
-        let g = (UserDefaults.standard.string(forKey: Self.continueTextGlobalKey) ?? "")
+        let g = (TestPrefsOverride.defaults.string(forKey: Self.continueTextGlobalKey) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return g.isEmpty ? nil : g
     }
@@ -2131,7 +2131,7 @@ final class CommandemChat {
         // old binary ignores an unknown env var). The Go proxy still keeps the
         // hard floor and only honors this alongside a live approval gate.
         if (isClaude || agent == "codex" || agent == "gemini" || agent == "local"),
-           UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
+           TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowElevated") {
             env["COMMANDEM_CHAT_ALLOW_ELEVATED"] = "1"
         }
         // Hard-floor override arm (opt-in, persisted): with the live gate, the
@@ -2143,14 +2143,14 @@ final class CommandemChat {
         // implicitly (the whole floor drops from the argv wall). Skew-safe: an
         // old binary ignores the unknown env var.
         if (isClaude || agent == "codex" || agent == "gemini" || agent == "local"),
-           UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride") {
+           TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowOverride") {
             env["COMMANDEM_CHAT_ALLOW_OVERRIDE"] = "1"
         }
         // Full-auto autonomy contract: only meaningful in bypassPermissions mode
         // (the Go proxy ignores it otherwise). guarded/guarded-web install the
         // scoped gate (reversible auto, outward prompts); full = true full auto.
         // Skew-safe: an old binary ignores the unknown env var (prior behavior).
-        if let tier = Self.launchAutonomy(agent: agent, configured: UserDefaults.standard.string(forKey: "commandem.chatAutonomy")) {
+        if let tier = Self.launchAutonomy(agent: agent, configured: TestPrefsOverride.defaults.string(forKey: "commandem.chatAutonomy")) {
             // Default tier is "guarded" (paired with the bypassPermissions mode
             // default): the "Guarded auto" shipped posture. Set the env
             // ALWAYS (not only when non-standard) so the app's choice is
@@ -3630,7 +3630,7 @@ final class CommandemChat {
     private func scheduleRender() {
         guard !renderScheduled else { return }
         let nanos = ChatAppearancePrefs.renderNanos(
-            UserDefaults.standard.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal")
+            TestPrefsOverride.defaults.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal")
         // (The former transcript-size ADAPTIVE floor is gone: under @Observable
         // with the StreamingTail extraction, a token flush re-evaluates only the
         // two-view tail and re-lays one Text -- transcript size no longer
@@ -3709,7 +3709,7 @@ final class CommandemChat {
     // lighter, cached starter-chip suggestions stay on.
     private func scheduleSmartReplies() {
         replySeq &+= 1 // invalidate any prior fetch even if we bail
-        guard UserDefaults.standard.bool(forKey: "commandem.chatSmartReplies") else {
+        guard TestPrefsOverride.defaults.bool(forKey: "commandem.chatSmartReplies") else {
             if !smartReplies.isEmpty { smartReplies = [] }
             return
         }
@@ -4200,7 +4200,7 @@ final class CommandemChat {
     func armSendAtReset(_ on: Bool) {
         quotaHold?.sendAtReset = on
         // The banner choice is also the default for the next hold.
-        UserDefaults.standard.set(on, forKey: ChatLifecyclePrefs.sendAtResetKey)
+        TestPrefsOverride.defaults.set(on, forKey: ChatLifecyclePrefs.sendAtResetKey)
     }
 
     // End the hold. With dispatch, deliver every held message in order --
@@ -6132,9 +6132,9 @@ final class ChatRegistry: ObservableObject {
                 let resume = CommandemChat.resumeID(
                     agent: agent, pick: ChatPickPrefs.pick(for: sessionPref, agent: agent),
                     project: project, preferenceKey: sessionPref)
-                let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "guarded"
-                let allowElev = UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated")
-                let allowOver = UserDefaults.standard.bool(forKey: "commandem.chatAllowOverride")
+                let autonomy = TestPrefsOverride.defaults.string(forKey: "commandem.chatAutonomy") ?? "guarded"
+                let allowElev = TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowElevated")
+                let allowOver = TestPrefsOverride.defaults.bool(forKey: "commandem.chatAllowOverride")
                 c.controlKey = CommandemChat.controlKey(
                     project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy,
                     allowElevated: allowElev, allowOverride: allowOver)

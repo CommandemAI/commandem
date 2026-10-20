@@ -81,16 +81,27 @@ final class ApprovalNotificationTests: XCTestCase {
     }
 
     func testPrivateRequestsCannotInfluenceLaterStandardAttemptOrdinals() {
+        // ISOLATION: PrivacyModePrefs has an injectable `defaults:` param
+        // defaulting to TestPrefsOverride.defaults -- armed here so this
+        // write lives in an isolated suite instead of racing other
+        // `swift test` processes on the real, shared UserDefaults.standard
+        // domain.
         let project = "notification-privacy-" + UUID().uuidString
         let key = PrivacyModePrefs.projectKey(project)
-        defer { UserDefaults.standard.removeObject(forKey: key) }
-        UserDefaults.standard.set(PrivacyMode.strict.rawValue, forKey: key)
+        let suiteName = "commandem-approval-notification-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = nil
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        defaults.set(PrivacyMode.strict.rawValue, forKey: key)
         XCTAssertEqual(NotificationEvidence.beginRequest(
             identifier: project, kind: .plan, project: project), 1)
         XCTAssertEqual(NotificationEvidence.beginRequest(
             identifier: project, kind: .plan, project: project), 1)
 
-        UserDefaults.standard.set(PrivacyMode.standard.rawValue, forKey: key)
+        defaults.set(PrivacyMode.standard.rawValue, forKey: key)
         XCTAssertEqual(NotificationEvidence.beginRequest(
             identifier: project, kind: .plan, project: project), 1)
         XCTAssertEqual(NotificationEvidence.beginRequest(

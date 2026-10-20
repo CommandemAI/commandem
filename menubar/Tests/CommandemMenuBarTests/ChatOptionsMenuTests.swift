@@ -110,10 +110,16 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
         XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
         XCTAssertFalse(permissions.contains { $0.title.contains("Guarded auto") })
-        let old = UserDefaults.standard.object(forKey: ChatAppearancePrefs.showThinkingKey)
+        // ISOLATION: the menu action toggles the GLOBAL showThinkingKey via
+        // ChatComposerClusters' production code, which has no injectable
+        // `defaults` parameter -- redirected through TestPrefsOverride into
+        // an isolated suite instead of the real, shared UserDefaults.standard.
+        let suiteName = "commandem-chat-options-menu-test-\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        TestPrefsOverride.active = isolatedDefaults
         defer {
-            if let old { UserDefaults.standard.set(old, forKey: ChatAppearancePrefs.showThinkingKey) }
-            else { UserDefaults.standard.removeObject(forKey: ChatAppearancePrefs.showThinkingKey) }
+            TestPrefsOverride.active = nil
+            isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         let before = ChatAppearancePrefs.showThinking
         let thinking = try XCTUnwrap(items[0].submenu?.first { $0.title == "Show thinking updates" })
