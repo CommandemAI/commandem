@@ -16,7 +16,8 @@
 # Selection rules (documented here so a future reader can audit them
 # without reverse-engineering the regex below):
 #   1. A changed TEST file (its path contains /Tests/) contributes its
-#      own XCTestCase class names, verbatim.
+#      own XCTestCase class names, including indirect subclasses. Ancestry
+#      is resolved within that test-target directory, not across targets.
 #   2. A changed SOURCE file (anything else under menubar/**/*.swift)
 #      contributes every XCTestCase class, across every test target,
 #      whose file name starts with the source file's "stem" -- the base
@@ -98,12 +99,139 @@ for f in "$@"; do
     esac
 done
 
+# Build one ancestry index. The former direct-only regex omitted changed
+# subclasses of ProjectPaneFindFixture and accepted XCTestCaseLike prefixes.
+# This is a static class selector, not a Swift type checker. Unknown/ambiguous
+# ancestors and cycles remain excluded; package+test compilation stays below.
+ALL_TEST_FILES="$(find Tests GestureSupport/Tests RelaunchSupport/Tests -name '*.swift' 2>/dev/null)"
+TEST_FILES=()
+while IFS= read -r tf; do
+    [ -n "$tf" ] && TEST_FILES+=("$tf")
+done <<< "$ALL_TEST_FILES"
+CLASS_INDEX=""
+if [ -n "$ALL_TEST_FILES" ]; then
+    CLASS_INDEX="$(awk '
+        function target(path, pieces, n, i, prefix) {
+            n = split(path, pieces, "/")
+            for (i = 1; i <= n; i++) {
+                prefix = prefix (i == 1 ? "" : "/") pieces[i]
+                if (pieces[i] == "Tests" && i < n)
+                    return prefix "/" pieces[i + 1]
+            }
+            return path
+        }
+        function save_class(key) {
+            key = declTarget SUBSEP declName
+            if ((key in parent) && parent[key] != declParent)
+                ambiguous[key] = 1
+            parent[key] = declParent
+            classTarget[key] = declTarget
+            total++
+            files[total] = FILENAME
+            names[total] = declName
+            keys[total] = key
+            declaration = 0
+        }
+        function token(word) {
+            if (!declaration) {
+                if (word == "class") declaration = 1
+                return
+            }
+            if (declaration == 1) {
+                if (word !~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
+                    declaration = 0
+                    return
+                }
+                declName = word
+                declTarget = target(FILENAME)
+                declParent = ""
+                genericDepth = 0
+                declaration = 2
+                return
+            }
+            if (declaration == 2) {
+                if (word == "<") { genericDepth++; return }
+                if (genericDepth) {
+                    if (word == ">") genericDepth--
+                    return
+                }
+                if (word == ":") declaration = 3
+                else if (word == "{") save_class()
+                else declaration = 0
+                return
+            }
+            if (declaration == 3) {
+                if (word ~ /^[A-Za-z_][A-Za-z0-9_.]*$/) {
+                    # Swift puts its superclass before protocol conformances.
+                    # Generic arguments and later protocols are not parents.
+                    declParent = word
+                    declaration = 4
+                } else declaration = 0
+                return
+            }
+            if (word == "{") save_class()
+        }
+        function scan(line, i, c, pair, word) {
+            i = 1
+            while (i <= length(line)) {
+                c = substr(line, i, 1)
+                pair = substr(line, i, 2)
+                if (commentDepth) {
+                    if (pair == "/*") { commentDepth++; i += 2 }
+                    else if (pair == "*/") { commentDepth--; i += 2 }
+                    else i++
+                } else if (tripleString) {
+                    if (substr(line, i, 3) == "\"\"\"") { tripleString = 0; i += 3 }
+                    else i++
+                } else if (quotedString) {
+                    if (c == "\\") i += 2
+                    else { if (c == "\"") quotedString = 0; i++ }
+                } else if (pair == "//") return
+                else if (pair == "/*") { commentDepth = 1; i += 2 }
+                else if (substr(line, i, 3) == "\"\"\"") { tripleString = 1; i += 3 }
+                else if (c == "\"") { quotedString = 1; i++ }
+                else if (c ~ /[[:space:]]/) i++
+                else if (c ~ /[A-Za-z_]/) {
+                    word = c
+                    i++
+                    while (i <= length(line) && substr(line, i, 1) ~ /[A-Za-z0-9_.]/) {
+                        word = word substr(line, i, 1)
+                        i++
+                    }
+                    token(word)
+                } else { token(c); i++ }
+            }
+        }
+        function inherits_test(key, hops, walk) {
+            walk = ++walkNumber
+            for (hops = 0; hops <= total; hops++) {
+                if (!(key in parent) || ambiguous[key] || visited[key] == walk)
+                    return 0
+                visited[key] = walk
+                if (parent[key] == "XCTestCase" || parent[key] == "XCTest.XCTestCase")
+                    return 1
+                key = classTarget[key] SUBSEP parent[key]
+            }
+            return 0
+        }
+        FNR == 1 {
+            declaration = commentDepth = quotedString = tripleString = 0
+        }
+        { scan($0) }
+        END {
+            for (i = 1; i <= total; i++) {
+                outputKey = files[i] SUBSEP names[i]
+                if (!emitted[outputKey] && inherits_test(keys[i])) {
+                    print files[i] "\t" names[i]
+                    emitted[outputKey] = 1
+                }
+            }
+        }
+    ' "${TEST_FILES[@]+"${TEST_FILES[@]}"}")" || exit 1
+fi
+
 extract_classes() {
-    # XCTestCase class declarations: `[final ]class Foo: XCTestCase`.
-    # Attribute lines above the declaration (@MainActor, ...) don't matter
-    # -- the class keyword and base type are always on one line.
-    grep -ohE '(final )?class [A-Za-z0-9_]+[[:space:]]*:[[:space:]]*XCTestCase' "$1" 2>/dev/null \
-        | sed -E 's/^(final )?class //; s/[[:space:]]*:[[:space:]]*XCTestCase$//'
+    printf '%s\n' "$CLASS_INDEX" | awk -F '\t' -v file="$1" '$1 == file { print $2 }'
 }
 
 SELECTED=("${SMOKE_CLASSES[@]}")
@@ -132,8 +260,6 @@ done
 SUFFIXES=(View Pane Row Model Store Manager Controller Service Doc Window
           Card Bar Section List Dialog Sheet Tab Monitor Proxy Watch Guard
           Probe Button Field Picker Menu Overlay Panel Header Footer Cell Item)
-
-ALL_TEST_FILES="$(find Tests GestureSupport/Tests RelaunchSupport/Tests -name '*.swift' 2>/dev/null)"
 
 for f in "${CHANGED[@]+"${CHANGED[@]}"}"; do
     case "$f" in

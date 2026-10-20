@@ -21642,4 +21642,31 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "M880 source and integration grade accepted by peer ac00a386. Final fake race controls passed 66 substantive leaves (76 JSON nodes), selected actual cmd16/e2e3 nodes passed including real CLI steering against a fake provider, and affected vet/build passed. Normal source hooks passed. Distinct typed guard fixes phase attribution, typed-only stderr privacy and pause terminality while preserving caps, Params+Result, FIFO, rejection/held and no replay. Normal Go-only land plus one CLI install are authorized next; running app/proxies stay untouched, distribution proof recorded separately. No full-suite, live provider or historical-cause claim."
     at = "2026-10-20T11:20:57Z"
+
+[[mission]]
+  id = "m-3a62ba02"
+  design = "docs/design-881-swift-focused-inheritance.md"
+  title = "Select inherited XCTest cases in the focused commit hook"
+  status = "done"
+  note = "The M875 source audit found that direct-only XCTestCase extraction omits changed Mounted/Draft subclasses. Private unchanged-hook controls reproduce missing own-file and transitive stem selections plus an XCTestCaseLike prefix false positive; fake Swift proves omitted bad cases return green while direct failure propagates. Resolve exact test-class ancestry with bounded cycles and retained smoke/stem rules, then qualify matching focused fake-only Go controls. No native/full Go, product change or current M875 gate claim."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-fb7acf14"
+    title = "Reproduce unchanged-hook own/stem inheritance omissions and exact-token false positive through bounded real fake-receiver controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-8eadb0a9"
+    title = "Resolve test-target-local class ancestry while retaining own-file/stem/smoke semantics and bounded unknown/cycle/ambiguity exclusions"
+    done = true
+
+  [[mission.task]]
+    id = "t-848fd077"
+    title = "Qualify matching fake-only focused Go and actual omitted-class dryrun controls; preserve source prerequisites and separate normal integration"
+    done = true
+
+  [[mission.comment]]
+    text = "M881 separate source qualification: unchanged hook0c4d produced3healthy/5intended semanticRED including actual fake direct bad23 versus omitted indirect bad0 and XCTestCaseLike false selection; same8 candidate controls pass. Focused nice10 Go/-p2 actual18 JSON nodes/16leaf PASS0FAIL0SKIP, natural24.662s, ownedgroupabsent/sourcepins exact; real Swift test excluded. Actual routing source dryrun selects exact Mounted/Draft/IsolatedHostKey+3smoke, no root writes/native. Static selector only; raw-string/qualified-external ancestor edges and automatic descendant selection from base edits are outside contract. Protected original7 source bytes and old author archives preserved; normal source commit/root integration are separate gates, no install or full-suite claim."
+    at = "2026-10-20T14:25:40Z"
 # <<< commandem roadmap <<<
