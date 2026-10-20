@@ -45,6 +45,10 @@ type Recipe struct {
 	Tags  []string `json:"tags,omitempty"`
 	Stack string   `json:"stack,omitempty"`
 	Level string   `json:"level,omitempty"`
+	// Dependency declarations are inert data. Parsing does not attach MCP
+	// servers, validate preset names, evaluate globs or authorize execution.
+	MCPServers []string `json:"mcp_servers,omitempty"`
+	Globs      []string `json:"globs,omitempty"`
 	// Version opts a recipe into per-version IMMUTABILITY (version.go): once a
 	// (name, version) pair is recorded via Install, its content can never
 	// change under that version -- a later install with different bytes is
@@ -90,10 +94,12 @@ var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 // struct either way, so a recipe authored for a different marketplace's
 // skill/agent convention is accepted as written.
 type recipeFacets struct {
-	Tags    []string `toml:"tags" yaml:"tags"`
-	Stack   string   `toml:"stack" yaml:"stack"`
-	Level   string   `toml:"level" yaml:"level"`
-	Version string   `toml:"version" yaml:"version"`
+	Tags       []string `toml:"tags" yaml:"tags"`
+	Stack      string   `toml:"stack" yaml:"stack"`
+	Level      string   `toml:"level" yaml:"level"`
+	Version    string   `toml:"version" yaml:"version"`
+	MCPServers []string `toml:"mcp_servers" yaml:"mcp_servers"`
+	Globs      []string `toml:"globs" yaml:"globs"`
 }
 
 // parse peels an optional frontmatter block, then an optional
@@ -135,6 +141,7 @@ func parseFrontmatter(raw string, r *Recipe) string {
 	}
 	if err == nil {
 		r.Tags, r.Stack, r.Level, r.Version = fm.Tags, fm.Stack, fm.Level, fm.Version
+		r.MCPServers, r.Globs = fm.MCPServers, fm.Globs
 	}
 	return rest
 }
