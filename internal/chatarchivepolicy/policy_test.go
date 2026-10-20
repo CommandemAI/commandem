@@ -539,3 +539,24 @@ func TestHostPolicyFinalClockWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestHostPolicySingleLeafV2Namespace(t *testing.T) {
+	f := makeFixture(t)
+	before := tree(t, f.root)
+	authorization := f.resolve(t)
+	path := authorization.KeyNamespace()
+	leaf := filepath.Base(path)
+	if filepath.Dir(path) != f.state || !strings.HasPrefix(leaf, "chat-archive-host-policy-v2-") || len(leaf) != len("chat-archive-host-policy-v2-")+64 {
+		t.Fatal("namespace is not exact v2 single leaf")
+	}
+	suffix := strings.TrimPrefix(leaf, "chat-archive-host-policy-v2-")
+	if decoded, err := hex.DecodeString(suffix); err != nil || len(decoded) != 32 || suffix != strings.ToLower(suffix) {
+		t.Fatal("invalid namespace digest")
+	}
+	if !reflect.DeepEqual(before, tree(t, f.root)) {
+		t.Fatal("resolution created namespace")
+	}
+	if path == filepath.Join(f.state, "chat-archive-host-policy-v1", suffix) {
+		t.Fatal("old v1 namespace reused")
+	}
+}

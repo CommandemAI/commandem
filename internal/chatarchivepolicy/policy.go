@@ -30,7 +30,7 @@ const (
 	policyGrants  = 32
 	policyDepth   = 8
 	policyPurpose = "commandem.standard-archive-browse.v1"
-	keyPurpose    = "chat-archive-host-policy-v1"
+	keyPurpose    = "chat-archive-host-policy-v2"
 )
 
 // Principal is supplied by an already-authenticated HOST adapter. Comparing
@@ -224,7 +224,7 @@ func (r *Resolver) bind(revision string, g grant, selection Selection) binding {
 	digest := sha256.Sum256(raw)
 	identity := hex.EncodeToString(digest[:])
 	return binding{revision: revision, digest: identity, selection: selection,
-		namespace: filepath.Join(r.stateParent, keyPurpose, identity)}
+		namespace: filepath.Join(r.stateParent, keyPurpose+"-"+identity)}
 }
 
 func canonicalDirectoryMatches(actual, recorded string) bool {

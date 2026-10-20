@@ -87,3 +87,13 @@ This unit enables no issuer, owner grant writer, CLI, HTTP route, generated
 payload or client loader. It grants no broad project/Profile permission and
 does not attest a remote pane, original retention mode or vendor authenticity.
 The remaining API and lazy-scroll work must retain these limits explicitly.
+
+
+## Internal composition revision
+
+The scoped host composition advances only the cursor/key semantic domain and
+physical namespace to a single v2 leaf under the existing configured parent.
+The policy record purpose and grant fields remain unchanged. No old keys or
+cursors have a migration or shared fallback. The resolver still creates no
+state. See design-chat-archive-policy-composition.md for the exact-target
+facade and entry-only freshness limits. HTTP/issuer/client work remains open.
