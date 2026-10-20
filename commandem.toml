@@ -21581,9 +21581,9 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
 
 [[mission]]
   id = "m-b68983ca"
-  title = "Bound standard macOS build jobs and isolate Metal capability discovery"
-  status = "now"
-  note = "Oct20 same-source capped prebuild633.684s then standard build636.86s each compiled29targets+2plugins. Original invalidation cause UNKNOWN: missing first plan; tiny controlled sample reused objects across resolution-flag removal and jobs2->1, so jobs-induced rebuild hypothesis not supported. Proven independent gaps: build.sh ignores an explicit jobs env; TOOLCHAINS can influence capability probe while final Swift pins XcodeDefault. Actual automatic Metal version0 vs explicitDefault1 REFUTES explicitly pinning Metal. Add opt-in fixedargv jobs and probe-only TOOLCHAINS clearing, preserving automatic downloaded lookup. No cache/performance/CPU-thread hard-cap claim."
+  title = "Request standard macOS build jobs and stabilize Metal discovery"
+  status = "done"
+  note = "The owner asked about repeated release compilation. The installer now accepts a validated opt-in SwiftPM jobs request in one standard call, and its automatic Metal capability probe ignores custom TOOLCHAINS locally while preserving downloaded compiler discovery. Both changes were qualified with unchanged-source failure controls. The original duplicate-build cause remains unknown: the first compiler plan was missing, and the small cache experiment did not reproduce the hypothesis. This requests SwiftPM jobs; it does not cap WMO threads or prove CPU, memory, cache or speed improvements."
   issue = 0
   estimate = "XS"
 
@@ -21595,6 +21595,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-51797318"
     title = "Qualify the committed wrapper and standard single-call capped installation through normal gates; preserve no-kill packaging, signing and ARM64 verification without claiming cache-cause diagnosis"
+    done = true
 
   [[mission.task]]
     id = "t-dfaeb7e9"
@@ -21612,4 +21613,24 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 full unmodified rerun ACTUALLY natural0/726.476s3730PASS54sameSKIP0FAIL, exact3784identities/1161sourcepins, direct/group observed closure. First full3727PASS54SKIP3failedmethods and unchanged focused15PASS preserved; no source/assertion/exclusion changes, original failure causeUNKNOWN. Fixedargv jobs16 and scopedMetal8 controls plus siteverification/independent source-reviewPASS. Accepted source0a41b4e9, handbook187hashes/327surfaces/date retained. Normal main integration and ONE directlycapped standard installation/no prebuild still pending, no installed-performance/cache-cause claim."
     at = "2026-10-20T10:50:06Z"
+
+  [[mission.comment]]
+    text = "Distribution verified on clean main fe365eeee: ONE standard app installation with COMMANDEM_SWIFT_JOBS=2, no separate prebuild. CLI install 26.559s, app build/install 538.088s, verify-install 1.518s; every stage natural exit 0. Actual SwiftPM argv contained --jobs 2; the saved plan uses -j2 and 16 WMO threads. All 89 packaged/installed entries match; persistent deep/strict signature, designated requirements, ARM64 helpers and universal CLI passed. Running app PID 12419 and birth remained unchanged after the owner-initiated relaunch. Full rerun 3,730 passed / 54 unchanged skips / 0 failures; initial failures remain preserved with cause unknown. No restart, push or provider call. This following closeout is metadata only; installed code stays fe365eeee."
+    at = "2026-10-20T11:01:28Z"
+
+[[mission]]
+  id = "m-3e49ff57"
+  title = "Diagnose Codex pending-event overflow with phase-safe telemetry"
+  status = "now"
+  note = "The owner reported Codex initialization event limit exceeded. Commandem buffers at most 64 unmatched RPC events and 16 MiB of Params+Result while awaiting a reply. The same helper runs during startup and steering, so the label can be misleading. The scoped log audit found no exact receipt; the historical phase and trigger remain unknown. Another Codex lane owns fake-server qualification and bounded phase/count/byte diagnostics, with no prompt contents or threshold increase. The budget is not a total wire/memory limit."
+  issue = 0
+  estimate = "XS"
+
+  [[mission.task]]
+    id = "t-c00ef94d"
+    title = "Qualify fake-server count/byte/start/steer boundaries and add payload-free phase diagnostics; preserve existing caps until actual cause is known"
+
+  [[mission.comment]]
+    text = "Read-only protocol review complete. Basic 64/65 and exact-byte/+1 boundaries are existing healthy/refusal contracts, not invented regressions. Expected failures to qualify: runtime overflow mislabeled initialization, raw stderr decoration leaking canaries, and an increment-pause path possibly swallowing an overflow after consuming a lifecycle event. Narrow source scope approved only after matching fake controls; preserve reply priority, FIFO, existing bounds, rejection versus held semantics and no automatic resend. Actual owner incident remains unclassified."
+    at = "2026-10-20T11:01:29Z"
 # <<< commandem roadmap <<<
