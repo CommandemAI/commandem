@@ -16918,7 +16918,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   id = "m-7eabc698"
   design = "docs/design-740-close-active-tab.md"
   title = "Command+W closes the active chat or file tab before the window"
-  status = "done"
+  status = "now"
   note = "Owner reports Command+W closes the right pane instead of the current tab. Source evidence: global Close Pane or Window broadcasts to every CommandemWindow and unconditionally hides the second pane. Route exact active-window/last-focused pane to its mounted existing tab-close action, preserving busy confirmation, protected root/last-tab fallback and sibling panes; verify off-screen native event and routing controls before acceptance."
   issue = 0
 
@@ -16932,6 +16932,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
     title = "Rebind affected handbook contracts to accepted Command+W source and record actual normal-gate/land closeout"
     done = true
 
+  [[mission.task]]
+    id = "t-26bd376b"
+    title = "Qualify invalid remembered-click fallback to the current focused pane without changing valid pane-click precedence"
+
   [[mission.comment]]
     text = "740 runtime landed307b7027 after admitted native RED3/0unexpected, affected57/0FAIL, full unfiltered CLI/e2e PASS and mandatory unfiltered Swift normal-hook PASS (364.360s normal commit). Global second-pane broadcast removed; selected focused-pane tab uses existing busy confirmation/root fallback. Actual DRYRUN land0, primary/bench clean equal. Existing handbook gate now correctly refuses exactly FindShortcut and CommandemWindow stale hashes; bounded source rebind is pending. No installed/physical-focus/provider claim."
     at = "2026-10-10T15:25:18Z"
@@ -16943,6 +16947,14 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Fix (Claude audit, 2026-10-12): ChatTabStore.closeTab gated the ENTIRE close on retainClosure succeeding, so a tab whose namespace preferences serialize over the 512 KiB undo cap could not be closed at all -- the close button and Cmd+W both silently no-op, CommandemWindow.swift flashing 'Tab could not be retained safely for undo' as if that explained a successful action. retainClosure is now best-effort: the tab always closes; an oversized namespace just has no undo entry. ChatTabUndoTests.testTenEntryBoundAndOversizedRetentionLeavesOpenTabUntouched (itself encoding the bug: asserted the tab stayed open) is split; the new testOversizedRetentionNeverBlocksTheCloseButLeavesNoUndoEntry asserts the tab actually closes with no undo entry (fails pre-fix on both assertions). The window-level guard on next==before is kept as a defensive invariant for a genuinely-missing tab id, reworded since it can no longer mean an undo-capacity refusal."
     at = "2026-10-12T17:41:17Z"
+
+  [[mission.comment]]
+    text = "2026-10-20 owner reports Command+W did not work well on a tab. Current source shares menu/local-monitor routing, and a remembered same-window click outside every pane suppresses current-responder fallback before ordinary window-close. This is a source hypothesis, not incident attribution. A new isolated CloseTabFocusFallbackTests fixture admits a real native focused text field, exact primary marker and retained focus before four-method current-source sample; production remains unchanged and runtime verdict pending. Valid second-pane click must retain priority, unrelated windows/sheets/root and busy policy stay separate. Peer owns NEW M878 first-tab parity, not this bounded focus extraction; existing close tests are untouched in this lane."
+    at = "2026-10-20T06:53:50Z"
+
+  [[mission.comment]]
+    text = "Oct20 owner CmdW report: qualified real native fixture RED exact4 IDs (3PASS/1intendedFAIL with2assertions); smallest-marker valid-click/responder/pointer repair passes SAME4 and31affected. Natural/source-exact/groupabsent. Actual physical incident attribution unknown. Full integration and union handbook binding pending; separate M878 root parity untouched."
+    at = "2026-10-20T07:05:26Z"
 
 [[mission]]
   id = "m-85dae99c"
