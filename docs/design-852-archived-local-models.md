@@ -1,3 +1,6 @@
+---
+mission_id: m-9a41596e
+---
 # Archived local-model discovery and actions recovery
 
 Mission: m-9a41596e, task t-6bb76046.

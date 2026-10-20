@@ -1,3 +1,6 @@
+---
+mission_id: m-9a41596e
+---
 # Archived provider-neutral chat waiting recovery
 
 Mission: m-9a41596e (archive recovery), task t-6b40e1da.
