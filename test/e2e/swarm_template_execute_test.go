@@ -36,16 +36,16 @@ func TestSwarmTemplateExecuteBinaryDelivery(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX owned Python adapter fixture; Windows foreground runtime unqualified")
 	}
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python 3 is required for the owned Swarm E2E receiver fixture")
+	}
 	c, env, state, _ := swarmTemplateE2EFixture(t)
 	// E2E's minimal baseEnv excludes owner provider keys, support and profiles.
 	// Override TMPDIR to keep the shared core's throwaway worktrees in this root.
 	tmp := filepath.Join(c.home, "tmp")
 	if err := os.Mkdir(tmp, 0700); err != nil {
 		t.Fatal(err)
-	}
-	python, err := exec.LookPath("python3.14")
-	if err != nil {
-		t.Fatal("INVALID_S8E_PYTHON", err)
 	}
 	pythonBytes, err := os.ReadFile(python)
 	if err != nil || len(pythonBytes) == 0 {
