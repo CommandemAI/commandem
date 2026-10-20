@@ -20,6 +20,7 @@ func TestSiteLaunchBrowser(t *testing.T) {
 	if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") != "1" {
 		t.Skip("build with make site-verify, then set COMMANDEM_SITE_DOCS_BROWSER=1")
 	}
+	siteBrowserChrome(t)
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -33,8 +34,15 @@ func TestSiteLaunchBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(dist, "*.html"))
-	if err != nil || len(files) != 39 {
-		t.Fatalf("expected explicit 39-page build: %d, %v", len(files), err)
+	if err != nil {
+		t.Fatalf("read built HTML inventory: %v", err)
+	}
+	pageNames := make([]string, len(files))
+	for i, file := range files {
+		pageNames[i] = filepath.Base(file)
+	}
+	if err := validateSiteLaunchHTMLInventory(pageNames); err != nil {
+		t.Fatal(err)
 	}
 	static := http.FileServer(http.Dir(dist))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +165,8 @@ window.addEventListener('load', () => setTimeout(() => {
     const clear = document.getElementById('reference-clear');
     const rows = Array.from(document.querySelectorAll('[data-reference-row]'));
     const visible = () => rows.filter(row => !row.hidden);
-    if (query.disabled || rows.length !== 525) fail('search not initialized or coverage changed without browser review');
+    // Extent is coupled to TestSiteReferenceIdentityInventory's exact authored+served tuple digest.
+    if (query.disabled || rows.length !== ` + siteReferenceReviewedRowCount + `) fail('search not initialized or coverage changed without browser review');
     query.value = 'account'; query.dispatchEvent(new Event('input'));
     if (!visible().length || visible().length === rows.length || visible().some(row => !row.textContent.toLowerCase().includes('account'))) fail('account search does not filter');
     kind.value = 'cli'; kind.dispatchEvent(new Event('change'));

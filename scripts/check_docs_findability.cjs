@@ -102,6 +102,8 @@ const AUDIT_FN = `function audit(doc){
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe',
+    // Use noninteractive OSCrypt test storage for this ephemeral QA profile.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     '--user-data-dir=' + fs.mkdtempSync(path.join(output, 'chrome-'))
   ], {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
 

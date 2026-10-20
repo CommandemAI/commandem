@@ -43,10 +43,7 @@ func TestSiteReferenceOfflineBrowser(t *testing.T) {
 	if os.Getenv("COMMANDEM_SITE_DOCS_BROWSER") != "1" {
 		t.Skip("opt-in browser gate")
 	}
-	chrome, ok := webshot.ChromePath()
-	if !ok {
-		t.Fatal("headless Chrome required for this explicit gate")
-	}
+	chrome := siteBrowserChrome(t)
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
