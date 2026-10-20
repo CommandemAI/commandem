@@ -20882,6 +20882,7 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.task]]
     id = "t-9bd8bb84"
     title = "Recover the archived pure ReconcileFields planner as a tested standalone library on current canonical types, without inbound protocol, runtime wiring or authority-policy changes."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-17 recovery qualification resumed on accepted a1fb568f in codex-steer. Current ChatViaAgent forwards Codex/Gemini resume IDs after cwd-scoped history misses. Criteria fixed in docs/design-852-provider-resume-safety.md before execution; actual owned executable dispatch controls will discriminate foreign versus own/missing/malformed/profile identities. Old34e8603ad remains draft evidence. Focused only; root owns full integration; no real provider/spend/install/restart/push."
@@ -20970,6 +20971,10 @@ evidence = ["docs/swebench-matplotlib-nine-image-preflight-results.md: the stop 
   [[mission.comment]]
     text = "Oct20 t-6c46fcf9 TRIAGE DONE only: CLEAN claude-resumepin tip9043f4360/12commits/42paths compared againstmain3b2c49ba, exactseries andtiphashes saved. Health7b7b446f9 andMissioncomment6d9b9e321 are patch-equivalent landed; main bf5194217/7ca52f133 add import-only refusal/pollhealth. Portablefilelocks/priority alreadye81936439; Windowsliveness exists but unverifiedtree-signaling doesnot. KEEP-DRAFT UNBUILT collabcatalog/history/index/peer+peerdesigndoc andWindowsTaskScheduler/terminal/groupkill; no transport/durable replay/revocation andno VM verification, never replacefailclosedstubs. Coordinator78dd explicitly excludes these now. Recover ONLY pureReconcileFields as separatelytested unwiredlibrary, notInboundObservation orruntime. Feature/certification/Windowsparents remainopen. Full42-file table andgaplist in design-852-preserved-flake2-resumepin-review.md."
     at = "2026-10-20T21:27:46Z"
+
+  [[mission.comment]]
+    text = "Oct20 t-9bd8bb84 CLOSED/KEEP-DRAFT by coordinator decision, not shipped: archived pure ReconcileFields parity claim is disproven. API-shape-only adapted comparison naturally1/6.750s:10casesPASS but touched_app_winsFAIL; current internal/roadmap/sync.go field-level Reconcile accepts remote done while archived unknown-base/touched policy keeps local ask. This is not a main defect; do not install a second unwired policy. Initial Python permission and obsolete-test-API preparations retained INVALID with zero semantic verdicts. All original archive and exact comparison bytes preserved; only3owned untracked preparation files removed after hash-verified backup. No planner, protocol, runtime or authority policy change. File-level triage and negative evidence: docs/design-852-preserved-flake2-resumepin-review.md and codex-archive-recovery-20261020/next-two/planner-keep-draft. Remaining privacy review, preview failure and scroll readiness tasks stay open."
+    at = "2026-10-20T21:36:35Z"
 
 [[mission]]
   id = "m-983a102b"
