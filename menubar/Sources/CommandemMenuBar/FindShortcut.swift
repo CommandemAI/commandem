@@ -196,15 +196,22 @@ final class FindShortcutController {
     func activePaneMarker(in key: NSWindow) -> PaneMarkerNSView? {
         guard let content = key.contentView else { return nil }
         let markers = PaneMarkerNSView.all(in: content).map { ($0, $0.convert($0.bounds, to: nil)) }
-        var point: NSPoint?
-        if let click = lastClick, click.window == key.windowNumber { point = click.point }
-        if point == nil, let responder = key.firstResponder as? NSView, responder.window === key {
-            let r = responder.convert(responder.bounds, to: nil)
-            point = NSPoint(x: r.midX, y: r.midY)
+        func marker(at point: NSPoint) -> PaneMarkerNSView? {
+            markers.filter { $0.1.contains(point) }
+                .min { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
         }
-        let target = point ?? key.mouseLocationOutsideOfEventStream
-        return markers.filter { $0.1.contains(target) }
-            .min { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
+        // A toolbar or other out-of-pane click must not mask valid text focus.
+        if let click = lastClick, click.window == key.windowNumber,
+           let clickedMarker = marker(at: click.point) {
+            return clickedMarker
+        }
+        if let responder = key.firstResponder as? NSView, responder.window === key {
+            let r = responder.convert(responder.bounds, to: nil)
+            if let focusedMarker = marker(at: NSPoint(x: r.midX, y: r.midY)) {
+                return focusedMarker
+            }
+        }
+        return marker(at: key.mouseLocationOutsideOfEventStream)
     }
 }
 
