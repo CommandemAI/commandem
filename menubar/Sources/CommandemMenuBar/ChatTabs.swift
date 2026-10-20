@@ -34,8 +34,8 @@ struct TabRef: Codable, Equatable {
 }
 
 struct ChatTabState: Codable, Equatable {
-    /// Open tabs in display order. Tab 0, the pane's own conversation, is
-    /// always present and always first.
+    /// Open tabs in display order. The original tab keeps the pane namespace,
+    /// but its identity does not constrain its display position.
     var ids: [Int] = [0]
     var selected: Int = 0
     /// Ids are never reused, so a closed tab's swept preferences can never
@@ -61,6 +61,9 @@ struct ChatTabState: Codable, Equatable {
     /// key (nil optionals are omitted by the synthesized encoder), keeping the
     /// persisted shape byte-identical for the common case.
     var rootMoved: Bool? = nil
+    /// The original namespace was explicitly closed, not moved. Prevents
+    /// legacy normalization from recreating it; undo clears this marker.
+    var rootClosed: Bool? = nil
 
     func fileTab(_ id: Int) -> ChatFileTab? {
         fileTabs?.first { $0.id == id }
@@ -95,16 +98,14 @@ struct ChatTabState: Codable, Equatable {
         return (s, id)
     }
 
-    /// Closes `id`; tab 0 cannot be closed, and a pane is never emptied.
-    /// Selection falls back to the neighbor that took the closed tab's place,
-    /// else the new last tab, matching TerminalRegistry.close. The
-    /// `ids.count > 1` guard preserves "a pane always keeps at least one tab"
-    /// for a `rootMoved` pane, which no longer has an un-closable id 0 (Mission
-    /// 667 task 4).
+    /// Closes any open ID when a sibling remains. Selection falls back to
+    /// the neighbor that took its place, then the new last tab. The same
+    /// last-tab protection applies to native and moved conversations.
     func closing(_ id: Int) -> ChatTabState {
-        guard id != 0, ids.count > 1, let idx = ids.firstIndex(of: id) else { return self }
+        guard ids.count > 1, let idx = ids.firstIndex(of: id) else { return self }
         var s = self
         s.ids.remove(at: idx)
+        if id == 0 { s.rootClosed = true }
         s.fileTabs?.removeAll { $0.id == id }
         if s.fileTabs?.isEmpty == true { s.fileTabs = nil }
         s.externalRefs?.removeValue(forKey: id)
@@ -136,7 +137,7 @@ struct ChatTabState: Codable, Equatable {
     /// Moves `id` to a new position within this SAME pane (no namespace or
     /// ownership change at all -- a cross-pane move is a different
     /// operation, `ChatTabStore.move`). `beforeID` nil appends at the end.
-    /// Tab 0 never moves (it is permanently first, per the design doc).
+    /// Every open ID can move; its namespace remains unchanged.
     ///
     /// `beforeID == id` is a drop (or a boundary move-left/-right) that
     /// resolves to "insert this tab before itself" -- a real reachable case,
@@ -152,7 +153,7 @@ struct ChatTabState: Codable, Equatable {
     /// a drop, Move Left, Move Right -- funnels through, fixes all of them
     /// at once instead of chasing it at each call site.
     func reordering(_ id: Int, before beforeID: Int?) -> ChatTabState {
-        guard id != 0, beforeID != id, let from = ids.firstIndex(of: id) else { return self }
+        guard beforeID != id, let from = ids.firstIndex(of: id) else { return self }
         var s = self
         s.ids.remove(at: from)
         if let beforeID, let to = s.ids.firstIndex(of: beforeID) {
@@ -169,11 +170,10 @@ struct ChatTabState: Codable, Equatable {
         var s = self
         var seen = Set<Int>()
         s.ids = s.ids.filter { $0 >= 0 && seen.insert($0).inserted }
-        s.ids.removeAll { $0 == 0 }
-        if s.rootMoved == true {
-            // The original tab 0 (namespace == this pane key) moved to another
-            // pane; re-inserting id 0 here would resurrect a tab that collides
-            // with the moved conversation (Mission 667 task 4). Keep a non-empty
+        if s.rootMoved == true || s.rootClosed == true {
+            s.ids.removeAll { $0 == 0 }
+            // The original tab was moved or explicitly closed. Re-inserting
+            // it would revive a retired conversation. Keep a non-empty
             // strip of non-zero tabs instead, synthesizing a fresh first
             // conversation only if a corrupt decode left it empty.
             if s.ids.isEmpty {
@@ -182,7 +182,8 @@ struct ChatTabState: Codable, Equatable {
                 s.next = fresh + 1
                 s.selected = fresh
             }
-        } else {
+        } else if !s.ids.contains(0) {
+            // Repair old damaged state without repinning an existing root.
             s.ids.insert(0, at: 0)
         }
         if !s.ids.contains(s.selected) { s.selected = s.ids.first ?? 0 }
@@ -409,8 +410,7 @@ enum ChatTabStore {
     /// Moves the tab shown as `sourceID` in `sourcePane` into `destPane`,
     /// before `beforeID` (nil appends). The moved chat's namespace NEVER
     /// changes -- only which pane's strip currently lists it. Refuses (no
-    /// state change, returns false) tab 0 (the drag-UI path never moves the
-    /// original first tab -- that is `moveRoot`, gated off in the UI), a
+    /// state change, returns false) tab 0 (handled by `moveRoot`), a
     /// same-pane "move" (that is `reorder`), a source id not actually open
     /// there, or landing the SAME file already open in the destination
     /// (refuses rather than silently duplicating or closing one, per the
@@ -435,9 +435,8 @@ enum ChatTabStore {
     /// the "Task 4" section of docs/design-pane-tab-transfer.md for the policy
     /// and why it loses no user state. Refuses a same-pane move and a pane
     /// that has no id 0 (already `rootMoved`; re-move its conversation with the
-    /// plain `move` path). STORE-COMPLETE but intentionally NOT wired into the
-    /// drag UI: `ChatTabStrip` still refuses to drag tab 0, because enabling it
-    /// needs a window-layer pane-ROLE fix the design doc records.
+    /// plain `move` path). Wired through the same UI validation as other moves; the special
+    /// store entry point retires the source namespace without rekeying it.
     @discardableResult
     static func moveRoot(from sourcePane: String, to destPane: String, before beforeID: Int?) -> Bool {
         performMove(0, from: sourcePane, to: destPane, before: beforeID)
@@ -490,7 +489,7 @@ enum ChatTabStore {
             // event is emitted, so it stays on Chat.
             ChatTabModel.shared.rootBackfilled.remove(sourcePane)
             if source.selected == 0 || !source.ids.contains(source.selected) {
-                source.selected = source.ids[0]
+                source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
             }
         } else if source.selected == sourceID {
             source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
@@ -522,12 +521,19 @@ enum ChatTabStore {
         return true
     }
 
-    /// Whether `namespace` is still an open chat tab. A pane's own key (tab
-    /// 0) is always open. Lets late writers (a draft flushed as the selection
-    /// moves off a tab being closed) skip a namespace that was just purged.
+    /// Whether the true home namespace is still represented by an open tab.
+    /// A moved conversation lives in its current owner's strip; an absent
+    /// legacy root must not accept a late draft flush after closure.
     static func isOpen(namespace: String) -> Bool {
-        guard let (pane, id) = ChatRegistry.splitChatTabKey(namespace) else { return true }
-        return state(for: pane).ids.contains(id)
+        let home: TabRef
+        if let split = ChatRegistry.splitChatTabKey(namespace) {
+            home = TabRef(pane: split.pane, id: split.tab)
+        } else {
+            home = TabRef(pane: namespace, id: 0)
+        }
+        let pane = currentOwner(of: namespace) ?? home.pane
+        let current = state(for: pane)
+        return current.ids.contains { current.home(of: $0, pane: pane) == home }
     }
 
     // Memory-only undo: ten entries per pane, 32 globally, 30 minutes. No
@@ -592,6 +598,7 @@ enum ChatTabStore {
         let entry = closedTabs[index]
         var current = state(for: pane)
         current.ids.insert(entry.id, at: min(entry.index, current.ids.count))
+        if entry.id == 0 { current.rootClosed = nil }
         current.next = max(current.next, entry.id + 1)
         current.selected = entry.id
         if let file = entry.file { current.fileTabs = (current.fileTabs ?? []) + [file] }
@@ -616,10 +623,45 @@ enum ChatTabStore {
     /// True when `key` contains `namespace` as a whole tab id, so purging tab
     /// 1 never touches tab 12 ("...tab:1" is a prefix of "...tab:12").
     nonisolated static func key(_ key: String, belongsTo namespace: String) -> Bool {
+        if ChatRegistry.splitChatTabKey(namespace) == nil {
+            return rootConversationKey(key, belongsTo: namespace)
+        }
         var search = key.startIndex..<key.endIndex
         while let hit = key.range(of: namespace, range: search) {
             if hit.upperBound == key.endIndex || !key[hit.upperBound].isNumber { return true }
             search = hit.upperBound..<key.endIndex
+        }
+        return false
+    }
+
+    /// A root namespace is also a project/pane configuration namespace.
+    /// Capture and sweep only its conversation identity, never inherited
+    /// model/account defaults, pane selection or another tab's preferences.
+    private nonisolated static func rootConversationKey(_ key: String, belongsTo namespace: String) -> Bool {
+        let agents = ChatAgentPrefs.all
+        func isSlot(_ slot: String) -> Bool {
+            if slot == namespace { return true }
+            for agent in AgentAccountProfiles.supportedProviders {
+                let prefix = namespace + "#" + agent + "-account:"
+                guard slot.hasPrefix(prefix) else { continue }
+                let account = slot.dropFirst(prefix.count)
+                return !account.isEmpty && !account.contains("\u{1}") && !account.contains("#")
+            }
+            return false
+        }
+        for prefix in ["commandem.chatDraft.", "commandem.chatPick.", "commandem.chatLiveSession."] {
+            if key.hasPrefix(prefix), isSlot(String(key.dropFirst(prefix.count))) { return true }
+        }
+        for agent in agents {
+            for family in ["commandem.chatPickByProvider.", "commandem.chatLiveSessionByPane.",
+                           "commandem.chatLiveSessionByProvider."] {
+                let prefix = family + agent + "."
+                if key.hasPrefix(prefix), isSlot(String(key.dropFirst(prefix.count))) { return true }
+            }
+            let storage = namespace + "\u{1}agent:" + agent
+            if key == "commandem.chatUnsent." + storage || key == "commandem.chatInterrupted." + storage {
+                return true
+            }
         }
         return false
     }
