@@ -1,6 +1,61 @@
 import AppKit
 import SwiftUI
 
+/// Shared `cacheDisplay` call site for every permission-free (no Screen
+/// Recording) capture path in this file (`WindowSelfCapture.
+/// captureViewHierarchy` and `LiveSnapshot.capture`). Three independent
+/// mechanisms can make a `cacheDisplay` capture misrepresent what was
+/// actually on screen; this closes the two that are actually fixable here.
+/// Investigated for Mission m-59b6972f's nested `.sheet()`-on-`.sheet()`
+/// capture bug (Profiles -> Personas -> Agent Builder).
+///
+/// 1) LAYOUT (CONVICTED against the real bug): `cacheDisplay` does not
+///    itself trigger `-layout`. A view whose geometry is still dirty
+///    (`needsLayout == true`, observed via `logWindowDiagnostics` at the
+///    exact moment of capture, right after the Agent Builder sheet
+///    presented) draws using stale prior geometry/content instead of the
+///    new state that was just presented. `layoutSubtreeIfNeeded()` forces
+///    the pending pass to run synchronously before the bitmap is drawn.
+/// 2) APPEARANCE (hardened proactively, NOT independently reproduced
+///    here): `cacheDisplay` resolves dynamic system/theme colors against
+///    whatever `NSAppearance` happens to be ambient at the moment it
+///    runs, not necessarily the CAPTURED window's own appearance -- the
+///    exact "must not depend on ambient Aqua" class `ChromePalette.
+///    resolve` already guards for layer colors via
+///    `NSAppearance.performAsCurrentDrawingAppearance`. Flagged by the
+///    Fleet/Swarms panes' own `live-11`/`live-12` white-background symptom
+///    (only hardcoded, non-dynamic colors survived); applying the same
+///    guard here is cheap insurance for any future pane that DOES depend
+///    on ambient appearance, but the Agent Builder sheet's own window
+///    reported `effectiveAppearance == NSAppearanceNameDarkAqua` correctly
+///    even without this guard, so appearance was NOT this bug's cause.
+/// 3) COMPOSITING (CONVICTED as the Agent Builder sheet's REMAINING,
+///    UNFIXABLE-without-Screen-Recording cause): `cacheDisplay` cannot
+///    composite Core-Animation-hosted SwiftUI content AT ALL -- the
+///    limitation this file's header comment already named before either
+///    fix above existed. Measured on `live-10-agent-builder.png` with
+///    BOTH fixes above applied and `needsLayout == false`: an
+///    `opaqueSampleFraction` of 0.0 (vs the `WindowSelfCapture.
+///    captureViewHierarchy` popover path's 0.80 completeness floor) --
+///    `cacheDisplay` wrote an almost entirely TRANSPARENT bitmap, which an
+///    image viewer renders as a misleading plain white field rather than
+///    visibly "missing". `LiveSnapshot.capture` now measures and LOGS this
+///    (see its own cacheDisplay call site) instead of silently claiming a
+///    faithful capture; getting a true one needs `COMMANDEM_LIVE_COMPOSITE=1`
+///    (the Screen-Recording-gated `CGWindowListCreateImage` path already in
+///    this file) or the macOS Screen Recording permission grant -- neither
+///    of which a sandboxed/headless CI-style run can obtain. This is the
+///    honest, documented stopping point: see "How the ASSEMBLED window is
+///    tested visually" in CLAUDE.md for the durable record.
+@MainActor
+func cacheDisplayCorrectly(_ view: NSView, in rect: NSRect,
+                           to bitmap: NSBitmapImageRep, window: NSWindow) {
+    view.layoutSubtreeIfNeeded()
+    window.effectiveAppearance.performAsCurrentDrawingAppearance {
+        view.cacheDisplay(in: rect, to: bitmap)
+    }
+}
+
 /// A privacy-scoped capture of Commandem's own main window.
 ///
 /// Prefer the WindowServer's composed pixels because `cacheDisplay` cannot see
@@ -102,7 +157,7 @@ enum WindowSelfCapture {
             throw CaptureError.bitmapUnavailable
         }
         bitmap.size = bounds.size
-        view.cacheDisplay(in: bounds, to: bitmap)
+        cacheDisplayCorrectly(view, in: bounds, to: bitmap, window: window)
         // SwiftUI/AppKit controls are frequently hosted in Core Animation
         // surfaces that `cacheDisplay` cannot composite. Saving that partial
         // bitmap made normal panes look like huge black and white blocks and
@@ -216,6 +271,50 @@ enum LiveSnapshot {
         FileHandle.standardError.write("commandem-livesnapshot: \(ts) \(s)\n".data(using: .utf8) ?? Data())
     }
 
+    // Diagnostic-only (Mission m-59b6972f): dumps a window's identity +
+    // NSView subtree (class, frame, bounds, hidden/layer state) so a nested
+    // -.sheet()-on-.sheet() capture that comes out blank can be CONVICTED
+    // rather than guessed at -- is the wrong window captured, is its content
+    // view not laid out yet, or does the window's own backing differ from a
+    // normal top-level window. Bounded depth; stderr only, never persisted.
+    @MainActor
+    private static func logViewSubtree(_ view: NSView, depth: Int = 0, maxDepth: Int = 5) {
+        guard depth <= maxDepth else { return }
+        let indent = String(repeating: "  ", count: depth)
+        log("\(indent)view=\(type(of: view)) frame=\(view.frame) bounds=\(view.bounds) "
+            + "hidden=\(view.isHidden) alpha=\(view.alphaValue) wantsLayer=\(view.wantsLayer) "
+            + "layer=\(view.layer != nil) subviews=\(view.subviews.count)")
+        for sub in view.subviews { logViewSubtree(sub, depth: depth + 1, maxDepth: maxDepth) }
+    }
+
+    @MainActor
+    private static func logWindowDiagnostics(_ window: NSWindow, label: String) {
+        log("\(label): class=\(type(of: window)) number=\(window.windowNumber) "
+            + "isVisible=\(window.isVisible) isKey=\(window.isKeyWindow) isSheet=\(window.isSheet) "
+            + "frame=\(window.frame) backing=\(window.backingType.rawValue) "
+            + "occludedVisible=\(window.occlusionState.contains(.visible)) "
+            + "appearance=\(window.appearance?.name.rawValue ?? "nil(inherits)") "
+            + "effectiveAppearance=\(window.effectiveAppearance.name.rawValue)")
+        if let parent = window.sheetParent {
+            log("\(label): sheetParent=\(type(of: parent)) number=\(parent.windowNumber)")
+        }
+        guard let cv = window.contentView else {
+            log("\(label): contentView=nil")
+            return
+        }
+        log("\(label): contentView=\(type(of: cv)) needsLayout=\(cv.needsLayout) "
+            + "needsDisplay=\(cv.needsDisplay)")
+        logViewSubtree(cv, depth: 1)
+    }
+
+    @MainActor
+    private static func logAllWindows(_ label: String) {
+        log("\(label): \(NSApp.windows.count) NSApp.windows total")
+        for w in NSApp.windows where w.isVisible {
+            logWindowDiagnostics(w, label: label)
+        }
+    }
+
     // The main Commandem document window (the wide split-view window, not a
     // menu-bar popover / panel / dialog sheet).
     private static func mainWindow() -> NSWindow? {
@@ -277,14 +376,45 @@ enum LiveSnapshot {
             return
         }
         rep.size = b.size
-        cv.cacheDisplay(in: b, to: rep)
+        cacheDisplayCorrectly(cv, in: b, to: rep, window: win)
         guard let png = rep.representation(using: .png, properties: [:]) else {
             log("png encode failed for \(name)")
             return
         }
         do {
             try png.write(to: dst)
-            log("wrote \(name).png (cacheDisplay; grant Screen Recording for a full-fidelity sidebar)")
+            // THIRD mechanism this file now convicts for a cacheDisplay
+            // fallback capture, distinct from layout timing and appearance
+            // resolution (both fixed above): `cacheDisplay` cannot
+            // COMPOSITE Core-Animation-hosted SwiftUI content at all --
+            // the limitation this file's own header comment already names
+            // ("cacheDisplay cannot see every Core Animation-hosted SwiftUI
+            // surface"), reused here via the SAME `opaqueSampleFraction`
+            // gate `WindowSelfCapture.captureViewHierarchy` already throws
+            // on. Proven on live-10-agent-builder.png (Mission m-59b6972f):
+            // a heavily SwiftUI-native sheet (template gallery, DiffDoc
+            // preview) sampled at 0.0 opaque fraction -- cacheDisplay wrote
+            // an almost entirely TRANSPARENT bitmap (alpha near 0 nearly
+            // everywhere), which an image viewer renders as a misleading
+            // plain white field rather than visibly "missing". Unlike the
+            // popover path, LiveSnapshot.capture must keep running the rest
+            // of the scripted sequence, so this LOGS the measured fraction
+            // instead of throwing -- but it logs loudly and names the fix
+            // (COMMANDEM_LIVE_COMPOSITE=1, this file's existing
+            // Screen-Recording-gated composite path) rather than silently
+            // claiming a faithful capture the way the old one-line "grant
+            // Screen Recording for a full-fidelity sidebar" note did for
+            // every capture alike, regardless of how incomplete it was.
+            let fraction = WindowSelfCapture.opaqueSampleFraction(rep)
+            if fraction < 0.80 {
+                log("wrote \(name).png (cacheDisplay) -- INCOMPLETE: only "
+                    + "\(Int(fraction * 100))% of the sampled grid is opaque. "
+                    + "This view is likely Core-Animation-hosted SwiftUI content "
+                    + "cacheDisplay cannot composite without Screen Recording "
+                    + "permission (COMMANDEM_LIVE_COMPOSITE=1 for a faithful capture).")
+            } else {
+                log("wrote \(name).png (cacheDisplay; grant Screen Recording for a full-fidelity sidebar)")
+            }
         } catch {
             log("write failed for \(name): \(error)")
         }
@@ -635,20 +765,52 @@ enum LiveSnapshot {
             // skipping two levels of synthetic clicks.
             let windowBeforeSheet = mainWindow()
             model.pendingWindowCommand = "agentBuilderLive"
-            await settle(1.2) // sheet transition + the templates listing fetch (Profiles sheet)
-            // This is a sheet STACKED on a sheet (Profiles -> Personas -> Agent
-            // Builder): NSApp.windows' ordering is not reliably innermost-last,
-            // but macOS always makes the TOPMOST presented sheet the key
-            // window, so prefer that over a bare "first other window" sweep
-            // (which can land on the intermediate Profiles window instead of
-            // the Agent Builder sheet nested inside it).
-            let sheetWindow = (NSApp.keyWindow.flatMap { $0 !== windowBeforeSheet ? $0 : nil })
-                ?? NSApp.windows.first { w in
-                    w.isVisible && w !== windowBeforeSheet
-                        && (w.contentView?.bounds.width ?? 0) > 400
-                        && (w.contentView?.bounds.height ?? 0) > 300
+            // DIAGNOSTIC + FIX (Mission m-59b6972f): the Agent Builder sheet
+            // opens only after AgentPersonaSettingsPane's own .task(id:
+            // project) finishes an ASYNC model.reload (it shells the CLI to
+            // list personas), so a fixed settle raced that reload on a loaded
+            // machine. Worse, the ORIGINAL logic broke on the FIRST non-main
+            // window it found, which is the OUTER Profiles sheet (it becomes
+            // key within ~0.3s) -- never proving the INNER Agent Builder sheet
+            // had actually presented. Track the non-main window COUNT over
+            // time instead (bounded poll, same discipline as the chat-tab
+            // wait above) and log every visible window + its content view's
+            // layout state right before capture, so a capture that lands on
+            // the outer sheet -- or comes out blank -- is CONVICTED, not
+            // silently accepted as "found".
+            var waitedForBuilder = 0.0
+            var sheetWindow: NSWindow? = nil
+            var sawSecondSheet = false
+            while waitedForBuilder < 10.0 {
+                await settle(0.3)
+                waitedForBuilder += 0.3
+                let otherWindows = NSApp.windows.filter { $0.isVisible && $0 !== windowBeforeSheet
+                    && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
+                log("agent-builder-timeline: t=\(waitedForBuilder) otherWindows=\(otherWindows.count) "
+                    + "numbers=\(otherWindows.map(\.windowNumber))")
+                if otherWindows.count >= 2 {
+                    // Two sheets deep: the LAST (most recently ordered-front)
+                    // entry in NSApp.windows is the innermost/topmost one in
+                    // practice, confirmed against isKeyWindow below.
+                    sheetWindow = otherWindows.first { $0.isKeyWindow } ?? otherWindows.last
+                    sawSecondSheet = true
+                    break
                 }
-            log("agent-builder sheet window: \(sheetWindow != nil ? "found" : "NOT FOUND, falling back to the main window")")
+                if waitedForBuilder >= 3.0, let only = otherWindows.first, otherWindows.count == 1 {
+                    // Only the outer sheet ever showed up; stop waiting once
+                    // this has been stable for a few ticks rather than running
+                    // the full 10s budget every time.
+                    sheetWindow = only
+                }
+            }
+            log("agent-builder sheet window: sawSecondSheet=\(sawSecondSheet) "
+                + (sheetWindow != nil ? "captured a window after \(waitedForBuilder)s" : "NOT FOUND after \(waitedForBuilder)s, falling back to the main window"))
+            logAllWindows("agent-builder-pre-capture")
+            // The content view can report isVisible/keyWindow true while still
+            // mid-layout on the very frame it was just attached in -- settle one
+            // more beat so cacheDisplay draws a laid-out tree, not a transient one.
+            await settle(0.4)
+            if let sheetWindow { logWindowDiagnostics(sheetWindow, label: "agent-builder-captured-window") }
             capture("live-10-agent-builder", window: sheetWindow)
             model.pendingWindowCommand = "agentBuilderLiveClose"
             await settle(0.4)
