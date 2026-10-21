@@ -18431,6 +18431,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-dddc04b3"
     title = "S8 [codex] Templates: internal/swarmtemplate/*(+tests) TOML, versioned v<N> never overwritten, {{param}} textual render, recipe task per project, roles/accounts routing, loadout provenance; cmd/commandem/swarm_template.go (template ls|show|save|rm|history, swarm run). Tests: TemplateParse, TemplateSaveNeverOverwrites, TemplateRenderParams, TemplateRejectsUnresolvedPlaceholder, TemplateRecipeRendersPerProject, TemplateSaveFromSwarm, SwarmRunDryRunWritesNothing, SwarmRunPinsTemplateRevision. Deps: S3."
+    done = true
 
   [[mission.task]]
     id = "t-925c47e7"
@@ -18444,10 +18445,12 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-bc2fb707"
     title = "S11 [claude] Web + MCP read surfaces + node passthrough: cmd/commandem/web_swarms.go(+test), web.go routes + swarm_id on /api/queue rows, internal/fleet RemoteRun + execsurface NodeSurface copy, mcp.go commandem_swarms tool + commandem://swarms resource. Tests: WebSwarmsTokenGated, WebSwarmStopNeedsAllowDispatch, MCPSwarmsToolReadOnly, NodeRunsCarrySwarmID. Deps: S3,S7."
+    done = true
 
   [[mission.task]]
     id = "t-cf9fb51c"
     title = "S12 [claude] e2e: test/e2e/swarm_test.go -- ls/show/report on a seeded record, template save + run dry-run, stop on a fake run, exit-code contracts. Deps: S3,S7,S8."
+    done = true
 
   [[mission.task]]
     id = "t-77f37ae5"
@@ -18703,6 +18706,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "2026-10-20 final swarm-help source qualification: source normal hooks6PASS/2no-file native SKIP; safe whole-main b165 adoption preserved both M772 comments and tested pins as68b7ef34. Final exact SiteReferenceCLIContract +NumberedDesignDocsCarryStableMissionID2PASS natural37.081s on314frozen source/doc/reference pins; no neighboring browser selected and no reference regeneration. Outer/direct and PATH-resolved child builder pinnedGo1.27.2/local/jobs2; no separate child-binary hash claim. Final doc/roadmap metadata only; runtime policy/tasks/status unchanged. Ordered source+closeout READY, coordinator integration/delivery separate, no provider/worker/native/install/publication."
     at = "2026-10-20T23:09:41Z"
+
+  [[mission.comment]]
+    text = "claude-swarmread (S11/S12 pass, Mission m-7aaf3a41): S8 (t-dddc04b3) marked done -- already fully shipped before this lane: cmd/commandem/swarm_template.go registers template ls|show|history|save|rm plus swarm run (matches CLAUDE.md's verb index), backed by internal/swarmtemplate/{template,store,render,fromswarm}.go and a wide S8-qualification sweep (t-e07d9c28/d1ea437d/0896f405/bfe57554/7be26da8/3e039bb9/b0e58927/8b8c65c7/9be6304a/97482233, all already done) plus e2e coverage in test/e2e/swarm_template_test.go and swarm_template_execute_test.go. Nothing re-implemented. S11 (t-bc2fb707): the MCP half (commandem_swarms tool, swarm_id on queue, node passthrough) was already landed (9e88a0622, 5cf1412b8, 4ed85c0ff); this pass added the missing web half -- GET /api/swarms + GET /api/swarm in cmd/commandem/web_swarms.go (webRoutes entries, reusing swarmListRowFor/swarmReadReport/mcpSwarmReport for byte-identical shape/redaction) -- plus the missing commandem://swarms MCP resource (mcp.go + mcpswarms.go). Deliberately NOT added: a web stop/kill route (the Mission's own test list names WebSwarmStopNeedsAllowDispatch) -- the coordinator scoped this lane to read-only, no new mutating route; swarm stop/kill/steer/budget/add/remove stay CLI-only (S7, already shipped). S12 (t-cf9fb51c): added test/e2e/swarm_test.go (ls/show/report on a seeded record, stop on a fake in-flight run, exit-code contracts) -- did not duplicate the template save+run-dry-run e2e coverage, which already existed. Commits on agent/claude-swarmread: d699de6a, 6b11063e, b162bdb5."
+    at = "2026-10-21T03:34:03Z"
 
 [[mission]]
   id = "m-58d35481"
