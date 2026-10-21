@@ -1,0 +1,185 @@
+# Experiment: fixed-path warm app-build workbench slots
+
+**Pre-registered 2026-10-21, before any build command in this workbench
+runs.** Owner-approved: "Set up warm app-build workbenches." Written per
+the CLAUDE.md "Validate an experiment on a sample before the full run"
+directive, in a normal docs workbench (`claude-warmslots`), before the
+slot workbenches are built.
+
+## Question
+
+If a workbench lives at a FIXED filesystem path that is reused across
+many tasks (never cloned to a new path; `.build` is created once and then
+kept, with each new task only moving the SAME working directory's branch
+tip via `git checkout -B .../... main` + a rebuild), does a rebuild after
+jumping the slot forward across a realistic multi-commit range of main
+recompile substantially less than a cold build from scratch -- or does it
+behave like a cold build anyway?
+
+## Why this is a different question from the one already answered
+
+`docs/experiments/buildcache-clone-seed-results.md` (committed `037f987b`)
+already tested and REJECTED a related idea: cloning a warm `.build` tree
+(`cp -c -R`) into a brand-NEW workbench path. That failed for a specific,
+diagnosed mechanism: Clang's module cache (four separate directories) and
+llbuild's own build database both bake in the ABSOLUTE PATH of the
+`.build` directory they were built under. A clone changes the path, so
+the module cache hard-errors ("missing required module 'SwiftShims'")
+until deleted, and even after deleting it llbuild still treated 91-96% of
+the task graph as unbuilt, because the database itself is path-keyed.
+
+This experiment's design removes that exact mechanism by construction:
+a slot workbench is created ONCE at a path that never changes again
+(`<worktrees>/commandem-claude-slot1`, etc). Moving it
+to a different commit is `git checkout -B agent/claude-slot1 main` run
+IN PLACE -- no copy, no new directory, no path ever written into a cache
+that wasn't already true. So the specific failure mode that killed the
+clone-seed idea should not apply here. What this experiment actually
+tests is a narrower, previously-unmeasured risk: whether `git checkout`
+moving many commits at once (content changes across 18 files, no
+`Package.swift` change) causes llbuild to treat the delta as small (the
+desired outcome) or, via some other path -- e.g. mtime churn across
+rewritten files, or SwiftPM/llbuild re-planning conservatively on a large
+jump -- effectively invalidates most of the graph anyway despite the path
+being identical throughout.
+
+## Known facts fixed before any run
+
+- Slot commit pair: older main = `59f340f9` (2026-10-21 12:59:54 -0400,
+  `HEAD~30` from this prereg's authoring point), current main =
+  `175cc597` (2026-10-21 18:58:07 -0400, `HEAD`).
+- `git diff --name-only 59f340f9 175cc597 -- menubar/` lists exactly 18
+  files (9 under `Sources/CommandemMenuBar`, 9 under
+  `Tests/CommandemMenuBarTests`), and **`menubar/Package.swift` is NOT
+  among them** -- confirmed by direct diff. This is deliberate: the prior
+  experiment's confound (a manifest change forces SwiftPM to re-resolve
+  regardless of caching) is avoided here, so a high recompile count in
+  this run cannot be blamed on manifest churn the way it legitimately
+  could be there.
+- Machine load at authoring time: `uptime` reported load averages
+  `90.76 67.53 58.53` with 4 other lanes already queued on swiftlock.
+  Every build in this experiment runs through swiftlock (one Swift
+  compile machine-wide at a time, per lane-rules.md) and under load, so
+  **all wall-clock timings are supplementary only, never load-bearing for
+  a verdict** -- the same principle CLAUDE.md's soak-harness section
+  states for exactly this reason ("a soak rate measured on a busy machine
+  is not evidence"). Compiled-unit counts and exit codes are the
+  evidence; they are determined by what llbuild decides to do, not by how
+  fast the machine does it.
+
+## Procedure (fixed before any run)
+
+1. Create `claude-slot1` (`commandem workbench new claude-slot1
+   Commandem`), which checks out at current main (`175cc597`).
+2. **Warm it**: through swiftlock, run a full `swift build --build-tests`
+   in `claude-slot1/menubar` at `175cc597`. This is the one deliberate
+   cold build this slot ever pays for.
+3. **Rewind**: `git checkout -B agent/claude-slot1 59f340f9` in place
+   (same directory, same `.build`), then through swiftlock run the
+   project's focused build/test invocation
+   (`./swiftpm.sh test --filter '<smoke set>' --jobs 2`, smoke set =
+   the five classes `scripts/git-hooks/swift-test-focused.sh` always
+   runs: `WireVocabTests|StreamArgumentsTests|RenderStormGuardTests|
+   AgentCopyGuardTests|ResetCompletenessTests`). Record its compiled-unit
+   count for completeness; this step is not independently graded (it is
+   the reverse of the measured transition, included so step 4 measures a
+   real forward jump rather than a no-op).
+4. **Fast-forward (the measured step)**: `git checkout -B
+   agent/claude-slot1 175cc597` in place, then through swiftlock run the
+   SAME focused command. This is **C2**'s numerator.
+5. **Discrimination control (C3)**: append one comment line to a single
+   `menubar/Sources/CommandemMenuBar/*.swift` file already warm from step
+   4, run the SAME focused command again through swiftlock, then revert
+   the comment. Its compiled-unit count must be small and must name the
+   touched file.
+6. **Cold control (C5)**: create a brand-new workbench at a path that has
+   never held a `.build` (`commandem workbench new claude-slotcontrol
+   Commandem`, OR reuse any never-built workbench already on disk if one
+   is at `175cc597` -- disclosed either way), run the SAME focused command
+   through swiftlock once, with NO prior build. This is the control named
+   in the task: proof that a genuinely cold path really is cold, not an
+   assumption carried over from the separate clone-seed experiment.
+7. **Correctness (C4)**: the focused command's own pass/fail (0 failures,
+   exit 0) at step 4 and step 6 is the evidence; no separate run needed.
+
+## Compiled-unit counting method (unchanged from the clone-seed experiment,
+for comparability)
+
+Numerator: count of literal `Compiling`-style progress lines naming a
+source file or module in the build's verbose log. Denominator, both
+reported, verdict uses the stricter (lower) bar:
+(a) the terminal `[n/N]` planned-task total SwiftPM/llbuild prints at the
+end of the run, and (b) the static proxy: total `.swift` files across
+every LOCAL target's `path:` in `menubar/Package.swift` (not the three
+vendored dependency packages, which should not recompile at all once
+warm since their source never changes across this commit pair).
+
+## Criteria (fixed before any run)
+
+- **C1 -- Builds at all, and NOT via the clone-seed failure mode.** Step 4
+  exits 0. Additionally, its log must NOT contain the module-cache
+  path-mismatch error string (`was compiled with module cache path`) --
+  that failure is structurally impossible here (the path never changes),
+  and its presence would mean something unrelated broke, not a reproduction
+  of the clone-seed finding.
+- **C2 -- Reuse ratio.** Step 4 compiles at most **20%** of the stricter
+  denominator. This bar is looser than the clone-seed experiment's 10%
+  (chosen to tolerate incidental overhead -- e.g. any files whose content
+  is byte-identical across the two commits but whose mtime `git checkout`
+  still bumps, plus ordinary transitive recompiles of anything importing
+  one of the 18 changed files) while still being decisively far from the
+  91-96% this project already measured for the rejected clone-seed
+  approach. A result between 20% and the 18-file/796-local-file ballpark
+  (~2.3%) is reported as a genuine partial finding, not forced into pass
+  or fail.
+- **C3 -- Discrimination control.** Step 5's compiled-unit count is small
+  (single digits) and includes the touched file by name. This proves (a)
+  the counting method still discriminates a real one-file change from
+  "everything", and (b), more important for THIS experiment, that the
+  slot's `.build` was genuinely still warm after step 4 -- a method that
+  can't tell step 5 apart from step 4 would mean the slot never actually
+  reached a stable warm state at all.
+- **C4 -- Correctness.** The focused smoke-set command exits 0 with 0
+  failures at step 4 (the fast-forwarded state) and at step 6 (the cold
+  control).
+- **C5 -- Cold control is really cold.** Step 6 compiles at least **80%**
+  of its own denominator. If the cold control itself comes in low, this
+  experiment's whole comparison is invalid (it would mean something ELSE
+  is making builds look warm, e.g. a leftover shared cache), and that is
+  reported as a broken design, not papered over.
+
+## What result means the design is broken
+
+If **C2 fails** (step 4 compiles well above 20%, approaching the 91-96%
+range the clone-seed experiment measured for a path-mismatched clone)
+despite the path never changing, the mechanism this experiment set out to
+avoid is not actually what was costing the clone-seed approach its
+savings -- something else (most plausibly checkout-driven mtime churn,
+or llbuild/SwiftPM re-planning conservatively across a multi-commit jump)
+invalidates the graph anyway, and fixed-path slot reuse provides no real
+benefit over an ordinary cold workbench. In that case: do not build
+`slot.sh`/`land_slot.sh` as a relied-upon optimization, do not add the
+WARM SLOTS rule to lane-rules.md, and the three slot workbenches get
+documented as a negative result (freed or left idle, owner's call).
+
+If **C1 fails** on the specific clone-seed error string, that would be
+the most surprising possible outcome (it implies some other process
+wrote stale module-cache state into this slot, e.g. a stray reuse of
+another workbench's cache path) and must be investigated before any
+conclusion is drawn -- it would NOT confirm the clone-seed finding, since
+the triggering condition (a path change) is absent by construction.
+
+If **C5 fails**, the comparison baseline itself is unreliable and no
+verdict on C2 can be trusted until a genuinely cold baseline is
+established.
+
+## Scope of what gets built, gated on this result
+
+Per the task: only if C1-C5 pass does `claude-slot2`/`claude-slot3` get
+warmed and does the WARM SLOTS rule get added to lane-rules.md. The
+`slot.sh`/`land_slot.sh` orchestration scripts are infrastructure
+(coordinator tooling, not product code) and are written regardless, since
+building them is explicitly asked for in the task and they do nothing
+destructive on their own (acquire/release/status are inspectable,
+land_slot.sh mirrors the already-shipped land_lane.sh). Their *use* as a
+standing practice is what is gated on the experiment passing.
