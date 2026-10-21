@@ -237,9 +237,18 @@ enum LiveSnapshot {
     //  2) cacheDisplay on the content view -- no permission needed, renders the
     //     laid-out NSView hierarchy, but scroll/table split panes (the sidebar)
     //     come out blank. Always available; the reliable floor.
+    // `window` overrides the default main-window lookup -- needed for any
+    // state presented as a REAL attached NSWindow (a `.sheet`, a popover)
+    // rather than an in-window "super-pane" overlay: `mainWindow()` matches
+    // the first VISIBLE window over the given size floor, and a sizable
+    // `.sheet` (AgentModelSettingsView's own `minWidth: 760, minHeight:
+    // 560`) satisfies that floor too, so without an explicit override the
+    // capture can silently land back on the UNCHANGED main window behind
+    // the sheet instead of the sheet itself (see the saved-views popover's
+    // own dedicated capture path for the same class of issue).
     @MainActor
-    static func capture(_ name: String) {
-        guard let dir, let win = mainWindow(), let cv = win.contentView else {
+    static func capture(_ name: String, window: NSWindow? = nil) {
+        guard let dir, let win = window ?? mainWindow(), let cv = win.contentView else {
             log("no window yet for \(name)")
             return
         }
@@ -615,6 +624,34 @@ enum LiveSnapshot {
             } else {
                 log("skip project-switcher: MRU has \(mru.count) entries (<2)")
             }
+
+            // AGENT BUILDER sheet (Mission m-ad137ec2 task t-04075665, U1):
+            // a NEW window-level overlay (a sheet stacked two levels deep --
+            // Profiles -> Personas -> Agent Builder), which the off-screen
+            // harness renders in isolation (Snapshot.swift) but cannot prove
+            // reachable from the real assembled window. "agentBuilderLive"
+            // opens Profiles straight to Personas with the sheet already
+            // presented (see CommandemWindow's pendingWindowCommand switch),
+            // skipping two levels of synthetic clicks.
+            let windowBeforeSheet = mainWindow()
+            model.pendingWindowCommand = "agentBuilderLive"
+            await settle(1.2) // sheet transition + the templates listing fetch (Profiles sheet)
+            // This is a sheet STACKED on a sheet (Profiles -> Personas -> Agent
+            // Builder): NSApp.windows' ordering is not reliably innermost-last,
+            // but macOS always makes the TOPMOST presented sheet the key
+            // window, so prefer that over a bare "first other window" sweep
+            // (which can land on the intermediate Profiles window instead of
+            // the Agent Builder sheet nested inside it).
+            let sheetWindow = (NSApp.keyWindow.flatMap { $0 !== windowBeforeSheet ? $0 : nil })
+                ?? NSApp.windows.first { w in
+                    w.isVisible && w !== windowBeforeSheet
+                        && (w.contentView?.bounds.width ?? 0) > 400
+                        && (w.contentView?.bounds.height ?? 0) > 300
+                }
+            log("agent-builder sheet window: \(sheetWindow != nil ? "found" : "NOT FOUND, falling back to the main window")")
+            capture("live-10-agent-builder", window: sheetWindow)
+            model.pendingWindowCommand = "agentBuilderLiveClose"
+            await settle(0.4)
 
             // Notification center super-pane (phase 138): the unified ranked
             // stream, driven open through the SAME production command the menu +

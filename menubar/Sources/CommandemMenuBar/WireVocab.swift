@@ -189,3 +189,54 @@ enum InboxKindVocab: String, CaseIterable {
     case run
     case killed
 }
+
+// Agent Builder (Mission m-ad137ec2, docs/design-agent-builder.md section
+// 1.2's "Contract resilience"): the commandem.agent v1 enum-like strings.
+// Already shipped Go-side (internal/agentdef/agentdef.go's Engines() /
+// PermissionModes() / PropertyKinds() / ArtifactKinds() / CompileTargets() /
+// MappingClasses(), asserted against contract/vocab.json by
+// internal/agentdef's TestAgentDefinitionVocabMatchesContract); these six
+// mirror them Swift-side for the Agent Builder sheet (AgentBuilderModel.swift),
+// asserted against the SAME fixture by WireVocabTests so a rename on either
+// side of the build boundary fails a test, exactly like every other wire
+// vocabulary above.
+
+/// Mirrors agentdef.Engine: the engines a definition can route to and
+/// compile for.
+enum AgentDefEngineVocab: String, CaseIterable {
+    case claude, codex, gemini, antigravity, local
+}
+
+/// Mirrors agentdef.PermissionMode.
+enum AgentDefPermissionModeVocab: String, CaseIterable {
+    case plan, ask, edit
+}
+
+/// Mirrors agentdef.PropertyKind (the Console tags-as-properties: outcome
+/// gate, stage-only schedule, artifact path).
+enum AgentDefPropertyKindVocab: String, CaseIterable {
+    case outcome, schedule, artifact
+}
+
+/// Mirrors agentdef.ArtifactKind.
+enum AgentDefArtifactKindVocab: String, CaseIterable {
+    case markdown, json, csv, png
+}
+
+/// Mirrors agentdef.CompileTarget: the five local engine targets plus the
+/// `managed-agents` hosted wire target (`--export --to managed-agents`).
+enum AgentDefCompileTargetVocab: String, CaseIterable {
+    case claude, codex, gemini, antigravity, local
+    case managedAgents = "managed-agents"
+}
+
+/// Mirrors agentdef.MappingClass: the import/export fidelity classes section
+/// 1.3's field-by-field map uses (exact/mapped/lossy-export/lossy-import/
+/// cmd-only/passthrough).
+enum AgentDefMappingClassVocab: String, CaseIterable {
+    case exact, mapped
+    case lossyExport = "lossy-export"
+    case lossyImport = "lossy-import"
+    case commandemOnly = "cmd-only"
+    case passthrough
+}

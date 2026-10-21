@@ -4532,6 +4532,56 @@ enum Snapshot {
                                   request: .duplicate(of: personaFixtures[1]),
                                   fixtureBody: "Plan the work as numbered steps before any edit.\n")
         }
+        // Mission m-ad137ec2 (Agent Builder) U1: the sheet extending the
+        // Personas pane above -- existing agents (reused, not re-fetched)
+        // alongside a template picked from the real built-in set, before and
+        // after a create. Real template names/descriptions (not placeholder
+        // text) so the gallery-to-be (U2) has an honest row shape to design
+        // against.
+        let builderTemplates = [
+            AgentTemplateInfo(slug: "blank", name: "Blank",
+                              description: "A blank starting point with the core toolset, under the fleet policy.",
+                              engine: "claude"),
+            AgentTemplateInfo(slug: "deep-researcher", name: "Deep researcher",
+                              description: "Conducts multi-step web research with source synthesis and citations.",
+                              engine: "claude", hasOutcome: true),
+            AgentTemplateInfo(slug: "bug-hunter-auditor", name: "Bug hunter auditor",
+                              description: "Reads one slice of a code change and reports only the bugs it can prove, each graded and cited by file:line.",
+                              engine: "claude", hasOutcome: true),
+            AgentTemplateInfo(slug: "release-manager", name: "Release Manager",
+                              description: "Owns the merge queue: stacks full test suites, installs only from main HEAD, and ships to TestFlight once everything is green.",
+                              engine: "codex"),
+            AgentTemplateInfo(slug: "feedback-triager", name: "Feedback Triager",
+                              description: "Keeps the owner feedback ledger current: files new feedback, flags repeated asks, and never lets a decision go unrecorded.",
+                              engine: "claude", hasSchedule: true),
+        ]
+        trace("58i-agent-builder")
+        shot("58i-agent-builder", into: dir, size: CGSize(width: 700, height: 540)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher")
+        }
+        trace("58j-agent-builder-created")
+        shot("58j-agent-builder-created", into: dir, size: CGSize(width: 700, height: 540)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher",
+                              created: (
+                                AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
+                                                       template: "deep-researcher", project: "Commandem"),
+                                AgentValidateResult(slug: "deep-researcher", valid: true),
+                                AgentCompileResult(slug: "deep-researcher", applied: false, targets: [
+                                    .init(target: "claude", files: [
+                                        .init(path: ".claude/agents/deep-researcher.md", status: "new"),
+                                    ]),
+                                    .init(target: "codex", files: [
+                                        .init(path: ".codex/agents/deep-researcher.toml", status: "new"),
+                                    ], warnings: [
+                                        .init(field: "mcp_servers", message: "not settable per-agent; configure ~/.codex/config.toml instead"),
+                                    ]),
+                                ])
+                              ))
+        }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.
         let captionItems: [ChatTabStrip.Item] = [

@@ -158,6 +158,9 @@ struct AgentModelSettingsView: View {
     let projects: [String]
     let commandemPath: String?
     let rolesFixture: RolesSettingsPayload?
+    /// Harness-only (LiveSnapshot): forwarded to the Personas pane so a
+    /// scripted live capture can reach the Agent Builder sheet in one hop.
+    let autoOpenBuilder: Bool
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AgentModelPreferences.key) private var catalogRaw = ""
@@ -174,11 +177,15 @@ struct AgentModelSettingsView: View {
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 
-    init(projects: [String], commandemPath: String?, initialAgent: String = "claude", rolesFixture: RolesSettingsPayload? = nil) {
+    init(projects: [String], commandemPath: String?, initialAgent: String = "claude",
+        rolesFixture: RolesSettingsPayload? = nil, autoOpenBuilder: Bool = false,
+        initialProject: String = "") {
         self.rolesFixture = rolesFixture
         self.projects = projects
         self.commandemPath = commandemPath
+        self.autoOpenBuilder = autoOpenBuilder
         _selectedAgent = State(initialValue: initialAgent)
+        _scopeProject = State(initialValue: initialProject)
     }
 
     private var orderedAgents: [String] {
@@ -233,7 +240,8 @@ struct AgentModelSettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         if selectedAgent == "personas" {
-                            AgentPersonaSettingsPane(project: scopeProject, commandemPath: commandemPath)
+                            AgentPersonaSettingsPane(project: scopeProject, commandemPath: commandemPath,
+                                                     autoOpenBuilder: autoOpenBuilder)
                                 .id(scopeProject)
                         } else if selectedAgent == "roles" {
                             RolesSettingsPane(project: scopeProject, commandemPath: commandemPath,

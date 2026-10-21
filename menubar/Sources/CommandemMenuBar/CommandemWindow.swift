@@ -498,6 +498,11 @@ struct CommandemWindowView: View {
     @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
     @State private var showProfileManager = false
+    // Harness-only (LiveSnapshot): opens the Profiles window straight to
+    // Personas with the Agent Builder sheet already presented, so a scripted
+    // live capture reaches that new window-level overlay in one hop instead
+    // of synthesizing clicks through two nested sheets.
+    @State private var profileManagerAutoOpenBuilder = false
     @State private var showLoadoutManager = false
     @State private var showAgents = false
     @State private var showBrief = false
@@ -3268,7 +3273,10 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showProfileManager) {
                 AgentModelSettingsView(projects: model.projects.map(\.name),
-                                       commandemPath: model.commandemPath)
+                                       commandemPath: model.commandemPath,
+                                       initialAgent: profileManagerAutoOpenBuilder ? "personas" : "claude",
+                                       autoOpenBuilder: profileManagerAutoOpenBuilder,
+                                       initialProject: profileManagerAutoOpenBuilder ? (selection ?? "") : "")
             }
             .sheet(isPresented: $showLoadoutManager) {
                 WorkModesManagerView(projects: model.projects.map(\.name),
@@ -3908,6 +3916,16 @@ struct CommandemWindowView: View {
             case "help": showHelp = true
             case ConfigurationDestination.profiles.windowCommand:
                 showProfileManager = true
+            // Harness-only (LiveSnapshot, Mission m-ad137ec2 U1): opens
+            // Profiles straight to Personas with the Agent Builder sheet
+            // already presented, so a scripted live capture reaches that new
+            // window-level overlay in one hop.
+            case "agentBuilderLive" where LiveSnapshot.enabled:
+                profileManagerAutoOpenBuilder = true
+                showProfileManager = true
+            case "agentBuilderLiveClose" where LiveSnapshot.enabled:
+                showProfileManager = false
+                profileManagerAutoOpenBuilder = false
             case ConfigurationDestination.loadouts.windowCommand:
                 showLoadoutManager = true
             case ConfigurationDestination.security.windowCommand:
